@@ -15,17 +15,12 @@ impl<'a> FunctionChecker<'a> {
             .filter(|expected| adt::type_matches_descriptor(&expected.ty, constructor.descriptor));
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {
-            body.constructors.insert(
+            body.constructor(
                 expr.node_id,
-                crate::typing_oracle::observations::SelectedConstructor {
-                    projected: expected.is_some_and(|expected| {
-                        matches!(expected.source, ExpectedTypeSource::AdmittedAggregate)
-                    }),
-                    committed: false,
-                    identity: constructor.descriptor.identity(),
-                    type_name: constructor.descriptor.type_name.clone(),
-                    variant: constructor.variant.name.clone(),
-                },
+                constructor,
+                expected.is_some_and(|expected| {
+                    matches!(expected.source, ExpectedTypeSource::AdmittedAggregate)
+                }),
             );
         }
         let diagnostic_count = self.diagnostics.len();

@@ -438,7 +438,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 24 reader](typing-facts-v24.pl) reads `typing_facts(24).` followed
+The [version 25 reader](typing-facts-v25.pl) reads `typing_facts(25).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -467,12 +467,12 @@ origins (`none`) and from source definitions with similar spelling. The
 marker by itself supplies neither a signature nor a claim of admission.
 
 A `selected_constructor(Node,Owner,TypeName,Variant)` records the declaration
-selected for a payload constructor call independently of its expected or
-synthesized type. `Owner` uses the nominal owner vocabulary; `TypeName` is the
-unqualified declaration name. The fact does not record inferred type arguments,
-payload admission, or a standalone type for the callee syntax. A call with no
-selected constructor has no such fact. Nullary constructor references use the
-ordinary name form and do not emit this fact.
+selected for a payload call or a nullary constructor name independently of
+its expected or synthesized type. `Owner` uses the nominal owner vocabulary;
+`TypeName` is the unqualified declaration name. A selected nullary variant
+can lack inferred type arguments. The fact records neither those arguments
+nor admission or a standalone type for the callee syntax. An unresolved or
+ambiguous constructor has no selection fact.
 
 `projected_constructor(Node,Committed)` distinguishes a context supplied by
 aggregate construction from a context that fixes the constructor result type

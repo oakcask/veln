@@ -91,6 +91,10 @@ to incomplete, nested and multiply constrained instances when independent
 payload witnesses are available. Do not take type arguments from the observed
 result.
 
+Use the selected nullary constructor identity to compare references whose
+source declaration or complete expected type determines all type arguments.
+Keep ambiguous names and unavailable arguments distinct from that fragment.
+
 Other remaining families include generic applications with written arguments outside the closed immutable fragment or no committed instance beyond [recovered primitive contexts](../specification/typing/README.md#recovered-parameter-context),
 residual, nested same-root, and module-root refined field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
 function value selections with unavailable declaration types or provisional effects, generic source constructors with partial or inferred arguments and payloads requiring source variance, propagation with an incomplete operand or independent recovery evidence still missing, inferred branch joins beyond same-base builtin and local source variant unions and unequal nominal argument contexts, and independent projection for imported source constructor pattern bindings.

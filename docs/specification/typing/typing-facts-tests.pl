@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v24.pl').
+:- use_module('typing-facts-v25.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -46,7 +46,7 @@ committed_match_facts(Facts,Caller,Before,After) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(23).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(24).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -81,7 +81,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v24,_),_))]) :-
+        throws(error(domain_error(typing_facts_v25,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -94,7 +94,7 @@ handler_entry_facts(Facts) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(24).'),
+    with_output_to(string(Wire),(writeln('typing_facts(25).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -148,6 +148,21 @@ test(selected_constructor_identity) :-
     memberchk(node(_,Last,call,_,adt(resolved('Local'),'Local',[]),_,_),Facts),
     memberchk(decision(Wrap,wrap,some(_),true,true,_),Facts),
     assertion(\+ memberchk(selected_constructor(Wrap,_,_,_),Facts)).
+
+test(nullary_constructor_selection) :-
+    module_facts("type First\n  Ready\nend\ntype Second\n  Ready\nend\nfn fixed() -> First\n  Ready\nend\nfn qualified() -> Second\n  Second::Ready\nend\nfn ambiguous() -> ()\n  let value = Ready\n  ()\nend\nfn open() -> ()\n  let value = None\n  ()\nend\nfn value() -> Int\n  1\nend\nfn unrelated() -> fn() -> Int\n  value\nend\n",Facts),
+    findall(Owner-Name,
+        ( member(selected_constructor(Id,Owner,Type,'Ready'),Facts),
+          memberchk(node(F,Id,name(_),[],adt(Owner,Type,[]),_,_),Facts),
+          memberchk(signature(F,Name,_,_,_,false),Facts) ),Ready),
+    assertion(Ready == [resolved('First')-fixed,resolved('Second')-qualified]),
+    memberchk(node(_,Unresolved,name(['Ready']),[],none,none,_),Facts),
+    assertion(\+ memberchk(selected_constructor(Unresolved,_,_,_),Facts)),
+    memberchk(node(_,None,name(['None']),[],none,none,_),Facts),
+    memberchk(selected_constructor(None,builtin,'Option','None'),Facts),
+    memberchk(node(_,Reference,name([value]),[],_,_,_),Facts),
+    memberchk(reference(Reference,_),Facts),
+    assertion(\+ memberchk(selected_constructor(Reference,_,_,_),Facts)).
 
 test(runtime_declaration_origin) :-
     module_facts("fn println(text: String) -> String\n  text\nend\nfn write(text: String) -> () effects [stdio]\n  let unchanged = println(text)\n  stdio::println(unchanged)\nend\n",Facts),
@@ -762,7 +777,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(24).'),
+    with_output_to(string(Text), (writeln('typing_facts(25).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
