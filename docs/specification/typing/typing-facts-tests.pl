@@ -442,6 +442,23 @@ test(collection_corrupt_both, [forall(member(Tail-Wrong,["[Ready, Closed]"-adt(b
     selectchk(node(F,N,K,C,_,_,[]),Edited,node(F,N,K,C,Wrong,Wrong,[]),Changed),
     private_comparison(Changed,_).
 
+private_contributed_vector(Pair,Facts) :-
+    format(string(Source),"fn values(a: fn({id: Int}) -> Int, b: fn({id: Int, label: String}) -> Int)\n [~s]\nend\n",[Pair]),
+    module_facts(Source,Facts).
+
+test(private_contributed_vector_permutations, [forall(member(Pair,["a, b","b, a"]))]) :-
+    private_contributed_vector(Pair,Facts), private_comparison(Facts,Statuses),
+    assertion(Statuses == [supported]).
+
+test(corrupt_private_contributed_vector,
+        [throws(error(invalid_certificate(test,result(_),private_contributed_vector(_,_,_)),_))]) :-
+    private_contributed_vector("a, b",Facts),
+    Wrong = adt(builtin,'Vec',[fn([record([id-int])],none,int,effects([]))]),
+    selectchk(signature(F,values,Ps,_,[],false),Facts,signature(F,values,Ps,Wrong,[],false),Edited),
+    memberchk(root(F,expr,N),Edited),
+    selectchk(node(F,N,vec,C,_,_,[]),Edited,node(F,N,vec,C,Wrong,Wrong,[]),Changed),
+    private_comparison(Changed,_).
+
 test(collection_without_witness, [forall(member(case(Failed,Child,Extra),[
         case(true,node(1,3,int,[],int,int,[]),[]),case(false,node(1,3,int,[],int,none,[]),[]),
         case(false,node(1,3,call,[4],int,int,[]),[decision(3,f,some(1),true,true,[]),node(1,4,name([f]),[],none,none,[])])]))]) :-
