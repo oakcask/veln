@@ -71,6 +71,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_pattern_binder_programs(Observer,Rules),
     check_qualified_pattern_programs(Observer,Rules),
     check_field_arm_programs(Observer,Rules),
+    check_temporary_field_programs(Observer,Rules),
     check_committed_match_programs(Observer,Rules),
     check_perform_programs(Observer,Rules),
     check_handler_programs(Observer,Rules),
@@ -768,6 +769,17 @@ check_field_arm_programs(Observer,Rules) :-
           ( observe(Observer,Source,false,Facts), memberchk(arm(_,N,variant([Tag],[])),Facts),
             memberchk(node(_,N,field(state),_,_,Wire,[]),Facts), observed_type(Wire,Type) -> true
           ; throw(error(generated_field_arm_mismatch(Record,Source),_)) ) )).
+
+check_temporary_field_programs(Observer,Rules) :-
+    Base = adt(owner(resolved,'State'),'State',[]),
+    forall((member(Text,["keep(holder).state","{ state: holder.state }.state","(holder |> keep()).state"]),
+            member(Type-Written,[Base-"State",singleton(Base,'Ready')-"State::Ready"])),
+        ( once(derive(Rules,arm_temporary_field(Base,Result),_)),
+          ( Result == Type -> Failed = false ; Failed = true ),
+          format(string(Source),'type State~n\tReady~n\tClosed~nend~n~nfn keep(holder: { state : State }) -> { state : State }~n\tholder~nend~n~nfn pick(holder: { state : State }) -> ~s~n\tmatch ~s~n\t\tReady => ~s~n\t\tClosed => Ready~n\tend~nend~n',[Written,Text,Text]),
+          ( observe(Observer,Source,Failed,Facts), memberchk(arm(_,N,variant(['Ready'],[])),Facts),
+            memberchk(node(_,N,field(state),_,_,Wire,[]),Facts), observed_type(Wire,Result) -> true
+          ; throw(error(generated_temporary_field_mismatch(Text,Type,Source),_)) ) )).
 
 check_hole_programs(Observer,Rules) :-
     forall(member(Type-Text-Value,[int-"Int"-"1",bool-"Bool"-"false"]),

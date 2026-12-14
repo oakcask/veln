@@ -814,6 +814,7 @@ rule(arm_set_constructor, arm_constructor(finite_set(B,Vs),V,B), [variant_member
 rule(arm_residual_variants, arm_residual(B,Tags,Feasible,Covered,T),
      [mask_union(Covered,Feasible,Feasible),selected_tags(Tags,Covered,[_|_],_),
       residual(Feasible,Covered,Rest),selected_tags(Tags,Rest,Vs,no),union_type(no,B,Vs,T)]).
+rule(arm_temporary_field, arm_temporary_field(T,T), []).
 rule(arm_unchanged_empty, arm_unchanged([]), []).
 rule(arm_unchanged_distinct, arm_unchanged([distinct|Roots]), [arm_unchanged(Roots)]).
 

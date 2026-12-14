@@ -2585,7 +2585,7 @@ case verifies the available computed-expression, invalid-annotation, and
 restoration boundaries. The checked
 [`adt-variant-refinement-match-computed-field-boundary`](../../examples/specification/check/adt-variant-refinement-match-computed-field-boundary/)
 case verifies that call and record-constructor bases remain outside field-path
-refinement. The qualified module-value
+refinement (see [`arm_temporary_field`](typing/README.md#record-field-selection)). The qualified module-value
 [`human`](../../examples/specification/check/adt-variant-refinement-qualified-module-value-human/)
 and
 [`JSON`](../../examples/specification/check/adt-variant-refinement-qualified-module-value-json/)

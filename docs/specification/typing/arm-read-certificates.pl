@@ -181,6 +181,9 @@ field_path(I,F,N,Depth,Root,After,Fields) :-
     ; Kind = field(Label), Depth > 0, trie_lookup(I,field_base(N),Base),
       Remaining is Depth-1, field_path(I,F,Base,Remaining,Root,[Label|After],Fields) ).
 
+arm_field_type(Rules,I,F,N,_,Declared,Type) :-
+    temporary_field_path(I,F,N,8), !,
+    once(derive(Rules,arm_temporary_field(Declared,Type),_)).
 arm_field_type(Rules,I,F,N,Failed,Declared,Type) :-
     field_path(I,F,N,Place), Place = place(Root,_),
     ( arm_keeps_root(Rules,I,N,key(Root)) -> Type = Declared
@@ -188,6 +191,14 @@ arm_field_type(Rules,I,F,N,Failed,Declared,Type) :-
       ( trie_lookup(I,arm_field(N),constructor(Place,Path,Args)) ->
           constructor_type(Rules,I,Path,Args,Declared,Type)
       ; residual_type(Rules,I,N,Place,Declared,Type) ) ).
+
+% Re-evaluating a computed base cannot identify an arm's stable place.
+% Do not infer this from a missing binding key: names may be module roots.
+temporary_field_path(I,F,N,Depth) :-
+    trie_lookup(I,node(N),value(F,Kind,_,_)),
+    ( Kind = field(_), Depth > 0, trie_lookup(I,field_base(N),Base) ->
+        Remaining is Depth-1, temporary_field_path(I,F,Base,Remaining)
+    ; memberchk(Kind,[call,record(_),binary('PipeGreater')]) ).
 
 arm_keeps_binding(Rules,I,N,Key) :-
     ( trie_lookup(I,node(N),value(F,_,_,_)) -> known_root(I,F,Key,Root) ; Root = unknown ),

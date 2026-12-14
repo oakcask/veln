@@ -1893,6 +1893,27 @@ test(corrupt_field_refinement,
               node(F,Id,field(state),Children,Hint,Base,[]),Changed),
     certificate(Changed,_).
 
+temporary_field_inputs(Facts) :-
+    module_facts("type State\n  Ready\n  Closed\nend\nfn keep(r: { state : State }) -> { state : State }\n  r\nend\nfn accept(value: State::Ready) -> State\n  value\nend\nfn read(r: { state : State }) -> State\n  match keep(r).state\n    Ready => keep(r).state\n    Closed => r.state\n  end\nend\nfn rejected(r: { state : State }) -> State\n  match { state: r.state }.state\n    Ready => accept({ state: r.state }.state)\n    Closed => r.state\n  end\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+
+test(temporary_field_reads) :-
+    temporary_field_inputs(Facts), certificate(Facts,Summary),
+    assertion(\+ sub_string(Summary,_,_,_,"unsupported field:")),
+    assertion(sub_string(Summary,_,_,_,"synthesized field: 8")),
+    memberchk(signature(F,rejected,_,_,[],true),Facts),
+    memberchk(node(F,N,field(state),[Base],singleton(_,'Ready'),adt(_,_,[]),[]),Facts),
+    memberchk(node(F,Base,record([state]),_,_,_,[]),Facts),
+    memberchk(node(F,_,call,[_,N],_,_,_),Facts).
+
+test(temporary_field_rejects_forged_narrowing,
+     [throws(error(invalid_certificate(test,_,field(state,_,singleton(_,'Ready'),[])),_))]) :-
+    temporary_field_inputs(Facts),
+    memberchk(signature(F,read,_,_,[],false),Facts),
+    memberchk(arm(_,N,variant(['Ready'],[])),Facts),
+    selectchk(node(F,N,field(state),Ids,E,Base,[]),Facts,
+              node(F,N,field(state),Ids,E,singleton(Base,'Ready'),[]),Edited),
+    certificate(Edited,_).
+
 test(corrupt_selection, [forall(member(case(Name,Children,T,Effects),[
     case(x,[3],string,[]), case(y,[3],none,[]), case(x,[3],int,[fs]),
     case(x,[4],int,[]), case(y,[3],int,[])])),
