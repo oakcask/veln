@@ -906,6 +906,7 @@ fn selects_only_main(manifest: &CaseManifest, root: &Path) -> bool {
 }
 
 fn explicit_corpus_project(
+    repository: &Path,
     case: &str,
     root: &str,
     files: &[&str],
@@ -951,12 +952,20 @@ fn explicit_corpus_project(
     for (name, path) in support {
         project.files.push(veln_source::SourceFile::new(
             name,
-            fs::read_to_string(path)?,
+            fs::read_to_string(repository.join(path))?,
         ));
     }
     project.files.sort_by(|a, b| a.path().cmp(b.path()));
     Ok(project)
 }
+
+const HTTP2_SERVICE_FIXTURE_CASES: &[&str] = &[
+    "http2-service-callback-failure",
+    "http2-service-join-failure-json",
+    "http2-service-protocol-failure-json",
+    "http2-service-transport-failure-json",
+    "http2-service-two-connections",
+];
 
 fn effect_fixture_project(path: &str) -> Option<&str> {
     let prefix = path.strip_suffix("fixture_effects.veln")?;
@@ -964,6 +973,7 @@ fn effect_fixture_project(path: &str) -> Option<&str> {
         .strip_prefix("examples/specification/run/")?
         .strip_suffix('/')?;
     (case == "http2-adapter-core-write-boundary"
+        || HTTP2_SERVICE_FIXTURE_CASES.contains(&case)
         || (case.starts_with("socket-stream-adapter-") && !case.contains('/')))
     .then_some(prefix)
 }
@@ -1116,7 +1126,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
                     let case = case.ok_or_else(|| {
                         io::Error::other("Explicit corpus project requires a case manifest")
                     })?;
-                    explicit_corpus_project(case, root, &paths, fixture)?
+                    explicit_corpus_project(Path::new("."), case, root, &paths, fixture)?
                 } else {
                     Project::discover(root, &[])?
                 };
@@ -1310,6 +1320,7 @@ mod tests {
             );
         }
         let project = explicit_corpus_project(
+            Path::new("."),
             case.to_str().unwrap(),
             root.to_str().unwrap(),
             &files,
@@ -1328,6 +1339,66 @@ mod tests {
             line.starts_with("fact(handler_clause(")
                 && line.contains("'std::host_effects::Network','request',")
         }));
+    }
+
+    #[test]
+    fn http2_service_cases_load_support_without_counting_support_bodies() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let files = ["fixture_effects.veln", "main.veln"];
+        for case in HTTP2_SERVICE_FIXTURE_CASES {
+            let prefix = format!("examples/specification/run/{case}/");
+            let fixture = format!("{prefix}fixture_effects.veln");
+            assert_eq!(effect_fixture_project(&fixture), Some(prefix.as_str()));
+            let root = repository.join(&prefix);
+            let manifest = root.join("case.toml");
+            let project = explicit_corpus_project(
+                &repository,
+                manifest.to_str().unwrap(),
+                root.to_str().unwrap(),
+                &files,
+                true,
+            )
+            .unwrap();
+            let inputs: Vec<_> = project
+                .files
+                .iter()
+                .map(|file| file.path().as_str())
+                .collect();
+            assert_eq!(
+                inputs,
+                [
+                    "fake_effects.veln",
+                    "fixture_effects.veln",
+                    "http2_service_effects.veln",
+                    "main.veln"
+                ],
+                "{case}"
+            );
+            // Every manifest selects the same support files. Observe one case
+            // to check the separate output boundary without replaying its peers.
+            if *case != "http2-service-callback-failure" {
+                continue;
+            }
+            let mut batch = Vec::new();
+            write_project_sources(&mut batch, &project, &files, &prefix, None).unwrap();
+            let text = String::from_utf8(batch).unwrap();
+            let emitted: Vec<_> = text
+                .lines()
+                .filter(|line| line.starts_with("fact(source("))
+                .collect();
+            assert_eq!(
+                emitted,
+                files.map(|file| format!("fact(source('{prefix}{file}',0)).")),
+                "{case}"
+            );
+            assert!(
+                text.lines().any(|line| {
+                    line.starts_with("fact(external_signature(")
+                        && line.contains(",'fake_effects.veln','create_state',")
+                }),
+                "{case}: expected a signature from the selected support file"
+            );
+        }
     }
 
     #[test]
