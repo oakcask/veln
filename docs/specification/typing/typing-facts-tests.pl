@@ -1120,6 +1120,30 @@ test(corrupt_constructor_root_read,[throws(error(invalid_certificate(test,_,synt
               node(F,N,local(Key,subject),[],E,singleton(B,'Ready'),[]),Corrupt),
     certificate(Corrupt,_).
 
+residual_arm_inputs(Facts) :-
+    module_facts("type Signal\n  Amber(Int)\n  Green\n  Red\nend\nfn read(input: Signal) -> Signal\n  match input\n    Amber(_) => Green\n    _ => input\n  end\nend\nfn select(holder: {signal: Signal}) -> Signal\n  match holder.signal\n    Amber(_) => Green\n    Red => Green\n    catch => holder.signal\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(residual_match_arms) :-
+    residual_arm_inputs(Facts), certificate(Facts,Summary),
+    forall(member(Expected,["synthesized local: 4","synthesized field: 2","incompatible bool: 1"]),
+           assertion(sub_string(Summary,_,_,_,Expected))).
+
+test(corrupt_residual_local,
+     [throws(error(invalid_certificate(test,_,synthesis(local(_,input),_)),_))]) :-
+    residual_arm_inputs(Facts), memberchk(signature(F,read,_,_,_,false),Facts),
+    B = adt(resolved('Signal'),'Signal',[]),
+    selectchk(node(F,N,local(K,input),[],E,finite_set(B,['Green','Red']),[]),Facts,
+              node(F,N,local(K,input),[],E,singleton(B,'Green'),[]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_residual_field,
+     [throws(error(invalid_certificate(test,_,field(signal,_,_,[])),_))]) :-
+    residual_arm_inputs(Facts), memberchk(signature(F,select,_,_,_,false),Facts),
+    B = adt(resolved('Signal'),'Signal',[]),
+    selectchk(node(F,N,field(signal),Cs,E,singleton(B,'Green'),[]),Facts,
+              node(F,N,field(signal),Cs,E,singleton(B,'Red'),[]),Changed),
+    certificate(Changed,_).
+
 test(nested_arm_root_comparison) :-
     rules(Rules), index_rules(Rules,Index),
     assertion(derive(Index,arm_unchanged([distinct,distinct]),_)),

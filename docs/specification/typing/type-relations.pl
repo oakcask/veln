@@ -712,6 +712,11 @@ rule(perform_result, perform_result(operation(E,_,_,T),T,row([ref(nominal,E)],[]
 rule(arm_base_constructor, arm_constructor(adt(O,N,Args),_,adt(O,N,Args)), []).
 rule(arm_singleton_constructor, arm_constructor(singleton(B,V),V,B), []).
 rule(arm_set_constructor, arm_constructor(finite_set(B,Vs),V,B), [variant_member(V,Vs)]).
+% The match's ordered constructor prefix has at least one admitted
+% tag. Both masks refer to the same canonical declaration universe.
+rule(arm_residual_variants, arm_residual(B,Tags,Feasible,Covered,T),
+     [mask_union(Covered,Feasible,Feasible),selected_tags(Tags,Covered,[_|_],_),
+      residual(Feasible,Covered,Rest),selected_tags(Tags,Rest,Vs,no),union_type(no,B,Vs,T)]).
 rule(arm_unchanged_empty, arm_unchanged([]), []).
 rule(arm_unchanged_distinct, arm_unchanged([distinct|Roots]), [arm_unchanged(Roots)]).
 
