@@ -57,6 +57,13 @@ pub struct Instance {
 }
 
 #[derive(Debug)]
+pub struct SelectedConstructor {
+    pub identity: String,
+    pub type_name: String,
+    pub variant: String,
+}
+
+#[derive(Debug)]
 pub struct Performed {
     pub effect: String,
     pub name: String,
@@ -173,6 +180,7 @@ pub struct Body {
     pub function_references: HashMap<NodeId, Declaration>,
     pub value_instances: HashMap<NodeId, (Vec<ObservedType>, ObservedType)>,
     pub decisions: HashMap<NodeId, Decision>,
+    pub constructors: HashMap<NodeId, SelectedConstructor>,
     pub performed: HashMap<NodeId, Performed>,
     pub schema_operations: HashMap<NodeId, SchemaOperation>,
     pub instances: HashMap<NodeId, Instance>,

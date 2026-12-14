@@ -28,6 +28,13 @@ pub fn opt(t: Option<&ObservedType>) -> String {
 pub fn ty(t: &ObservedType) -> String {
     term(&t.shape())
 }
+pub fn nominal_owner(identity: &str) -> String {
+    if identity.starts_with("internal:compiler:") {
+        "builtin".into()
+    } else {
+        format!("resolved({})", atom(identity))
+    }
+}
 fn term(t: &Shape<'_>) -> String {
     match t {
         Shape::Named {
@@ -53,11 +60,7 @@ fn term(t: &Shape<'_>) -> String {
             if identity.starts_with("type-parameter:") {
                 return format!("rigid({},{})", atom(identity), atom(name));
             }
-            let owner = if identity.starts_with("internal:compiler:") {
-                "builtin".into()
-            } else {
-                format!("resolved({})", atom(identity))
-            };
+            let owner = nominal_owner(identity);
             format!(
                 "adt({owner},{},{})",
                 atom(name),
