@@ -164,8 +164,9 @@ when the surrounding effect judgment can supply an independent context.
 Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
 to selected declarations outside standalone sources and to richer
 construction expressions. Beyond bounded sequential blocks and explicit
-two-way conditionals, cover wider branch forms and scope-dependent binding
-reads with independently derived rows.
+two-way conditionals and written parameter reads outside refinement scopes,
+cover wider branch forms and other scope-dependent reads with independently
+derived rows.
 [Resolved operation clauses](../specification/typing/README.md#observing-a-checked-function-body)
 provide observed expression trees, context and operation argument keys, and an
 independent result obligation. Check retained clause effects against their

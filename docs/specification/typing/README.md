@@ -1496,12 +1496,16 @@ comparison and use the already resolved effect identities.
 
 The certificate derives closed rows for supported subtrees of literals,
 resolved fixed named calls, admitted operations, and nested handle
-expressions with complete entries. A bounded `begin` block can compose these
+expressions with complete entries. In a successfully checked body,
+`synth_local` supplies the type and empty row of a written non-variadic
+parameter read from its exact declaration key. The handler comparison
+does not use this case in match arms or deferred computations. A bounded
+`begin` block can compose these
 subtrees: `handler_block_union` combines the effects of each direct or deferred
 line, `handler_block_result` preserves a final expression's type, and
 `handler_block_statement` or `handler_block_empty` selects `()` for a final
 statement or an empty block. The block comparison models simple unannotated
-bindings without scope-dependent reads; it is bounded to 32 expression roots
+binding initializers, but does not infer their types for later reads; it is bounded to 32 expression roots
 and 16 distinct labels per block. `handler_conditional` joins an explicit
 `if`/`else` with one Boolean condition and combines the effects of the
 condition and both branches; it applies when those subtrees and their join

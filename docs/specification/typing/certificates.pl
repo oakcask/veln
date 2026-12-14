@@ -108,8 +108,8 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)
         ; ( Kind = binary(_) ; Kind = prefix(_) ), Sig = body(F,_,Failed,_), Fact = node(F,_,_,_,_,_,_) ->
             check_operator(Rules,Index,Path,Fact,Failed,Status)
-        ; Kind = handle(_), Sig = body(F,_,_,_), Fact = node(F,_,_,_,_,_,_) ->
-            check_handle(Rules,Index,Path,Fact,Status)
+        ; Kind = handle(_), Sig = body(F,_,Failed,_), Fact = node(F,_,_,_,_,_,_) ->
+            check_handle(Rules,Index,Path,Fact,Failed,Status)
         ; Kind = perform(_,_), Sig = body(_,_,Failed,_) ->
             check_perform(Rules,Index,Path,Fact,Failed,Status)
         ; memberchk(Kind,[decode,encode,validate]), Sig = body(_,_,Failed,_) ->

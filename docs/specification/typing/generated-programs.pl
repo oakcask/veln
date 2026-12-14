@@ -8,6 +8,7 @@
 :- use_module('direct-calls.pl').
 :- use_module('function-values.pl').
 :- use_module('handler-certificates.pl').
+:- use_module('arm-read-certificates.pl', [index_parameter_roots/3]).
 :- use_module('perform-certificates.pl', [mark_effect_children/2]).
 :- use_module('operator-certificates.pl').
 :- use_module('constructor-certificates.pl').
@@ -63,6 +64,7 @@ generate(Depth,Seed) :-
     check_published_initializer_programs(Rules),
     check_handler_block_programs(Rules),
     check_handler_conditional_programs(Rules),
+    check_handler_parameter_programs(Rules),
     check_private_explicit_programs(Rules),
     check_private_conditional_programs(Rules),
     check_private_constructor_programs(Rules),
@@ -585,7 +587,7 @@ check_handler_programs(Rules) :-
               ( observe(Source,Failed,Facts), memberchk(signature(F,sample,[],T,Expected,Failed),Facts),
                 Node = node(F,_,handle(2),_,_,T,_), memberchk(Node,Facts),
                 setup_call_cleanup(trie_new(I),
-                    ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,Status) ),
+                    ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,Failed,Status) ),
                     trie_destroy(I)) -> true
               ; throw(error(generated_handler_mismatch(Ts,Written,Source),_)) ) ))).
 
@@ -597,7 +599,7 @@ check_handler_block_programs(Rules) :-
           ( observe(Source,false,Facts), memberchk(signature(F,sample,[],T,['Pending'],false),Facts),
             Node = node(F,_,handle(1),_,_,T,_), memberchk(Node,Facts),
             setup_call_cleanup(trie_new(I),
-                ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,admitted) ),
+                ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,false,admitted) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_handler_block_mismatch(Mode,Source),_)) ) )).
 
@@ -610,9 +612,26 @@ check_handler_conditional_programs(Rules) :-
           ( observe(Source,false,Facts), memberchk(signature(F,sample,[],T,['Gate','Log'],false),Facts),
             Node = node(F,_,handle(1),_,_,T,_), memberchk(Node,Facts),
             setup_call_cleanup(trie_new(I),
-                ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,admitted) ),
+                ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,false,admitted) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_handler_conditional_mismatch(A,B,Source),_)) ) )).
+
+check_handler_parameter_programs(Rules) :-
+    forall(member(T-Written-Value,[int-"Int"-"42",bool-"Bool"-"false"]),
+        ( once(derive(Rules,synth(bound(seed,T),local(seed),U,row([],[])),_)),
+          once(derive(Rules,handle_result([entry([yes],[no],[no])],body(U,[yes]),U,[no]),_)),
+          format(string(Source),'effect Supply~n\tvalue(x: ~s) -> ~s~nend~n~nhandler supply(seed: ~s) for Supply~n\tvalue(x) => seed~nend~n~nfn sample(seed: ~s) -> ~s~n\thandle perform Supply::value(seed) with~n\t\tsupply(seed)~n\tend~nend~n~nfn refused() -> ~s~n\thandle ~s with~n\t\tsupply("wrong")~n\tend~nend~n',[Written,Written,Written,Written,Written,Written,Value]),
+          ( observe(Source,true,Facts),
+            memberchk(signature(F,sample,Params,U,[],false),Facts),
+            memberchk(signature(G,refused,[],U,[],true),Facts),
+            Node = node(F,_,handle(1),_,_,U,_), memberchk(Node,Facts),
+            Refused = node(G,_,handle(1),_,_,_,_), memberchk(Refused,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), index_parameter_roots(I,F,Params),
+                  check_handle(Rules,I,generated,Node,false,admitted),
+                  check_handle(Rules,I,generated,Refused,true,refused) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_handler_parameter_mismatch(T,Source),_)) ) )).
 
 branch_operation(ask,"Ask::value()",[yes,no,no]).
 branch_operation(log,"Log::count()",[no,no,yes]).

@@ -1,4 +1,4 @@
-:- module(handler_certificates,[index_handler_node/2,check_handle/5,mark_handler_body_scope/2,residual_call_effects/4]).
+:- module(handler_certificates,[index_handler_node/2,check_handle/6,mark_handler_body_scope/2,residual_call_effects/4]).
 :- use_module('typing-model.pl').
 :- use_module('observed-types.pl').
 :- use_module('type-terms.pl').
@@ -50,9 +50,12 @@ tree_form(begin).
 tree_form(if).
 tree_form(branch).
 
-check_handle(Rules,I,Path,node(F,N,handle(_),_,_,_,_),Status) :-
+check_handle(Rules,I,Path,node(F,N,handle(_),_,_,_,_),Failed,Status) :-
+    ( Failed == false, \+ trie_lookup(I,arm(N),_), \+ trie_lookup(I,deferred(N),true) ->
+        Reads = written
+    ; Reads = none ),
     ( \+ trie_lookup(I,conditional_effect(N),true),
-      tree(Rules,I,F,N,64,T,Expected,Checks,Nodes) ->
+      tree(Rules,I,scope(F,Reads),N,64,T,Expected,Checks,Nodes) ->
         maplist(compare_admission(Path),Checks),
         ( member(decision(_,_,false,_),Checks) -> Status = refused
         ; maplist(compare_result(I,Path),Nodes),
@@ -65,29 +68,40 @@ check_handle(Rules,I,Path,node(F,N,handle(_),_,_,_,_),Status) :-
 % View used in this adapter: type, pre-handler effects, and a list of
 % observations to compare. Neither observed result types nor observed
 % effects supply a premise of a derivation.
-tree(Rules,I,F,N,Depth,T,Effects,Checks,[N-T|Nodes]) :-
+tree(Rules,I,Scope,N,Depth,T,Effects,Checks,[N-T|Nodes]) :-
+    Scope = scope(F,_),
     Depth > 0, Next is Depth - 1,
     trie_lookup(I,handler_node(N),seen(F,K,Children,_,_)),
-    tree_form(K,Rules,I,F,N,Next,Children,T,Effects,Checks,Nodes).
+    ( trie_lookup(I,defer_line(N),true) -> Here = scope(F,none) ; Here = Scope ),
+    tree_form(K,Rules,I,Here,N,Next,Children,T,Effects,Checks,Nodes).
 
 tree_form(K,Rules,_,_,_,_,[],T,[],[],[]) :-
     modeled_feature(literal(K)),
     once(derive(Rules,synth([],literal(K),T,row([],[])),_)).
-tree_form(perform(_,Name),Rules,I,F,N,Depth,Ids,T,Effects,Checks,Nodes) :-
+% A written non-variadic parameter supplies a value type without using
+% the occurrence's expected or inferred type. The traversal never enters
+% a match, and its starting point must not inherit a refinement scope.
+tree_form(local(Key,Name),Rules,I,scope(F,written),_,_,[],T,[],[],[]) :-
+    \+ trie_lookup(I,omitted_parameter(F,Key),true),
+    trie_lookup(I,parameter_wire(F,Key),written(Name,Wire)),
+    observed_type(Wire,T), modeled_feature(local(T)),
+    once(derive(Rules,synth(bound(Key,T),local(Key),T,row([],[])),_)).
+tree_form(perform(_,Name),Rules,I,Scope,N,Depth,Ids,T,Effects,Checks,Nodes) :-
     trie_lookup(I,performed(N),operation(Effect,Name,Raw,Result,Observed)),
     maplist(observed_type,Raw,Ps), observed_type(Result,T),
-    inputs(Rules,I,F,Depth,Ids,As,ArgEffects,Prior,Nodes),
+    inputs(Rules,I,Scope,Depth,Ids,As,ArgEffects,Prior,Nodes),
     modeled_feature(scoped_direct(I,Ps,T,As)), label(Effect),
     once(derive_scoped(Rules,I,synth(operation(Effect,Name,Ps,T),perform(Name,As),T,row([ref(nominal,Effect)],[])),_)),
     sort([Effect|ArgEffects],Effects),
     Checks = [decision(N,operation,true,Observed)|Prior].
-tree_form(call,Rules,I,F,N,Depth,[C|Ids],T,Effects,Checks,Nodes) :-
+tree_form(call,Rules,I,Scope,N,Depth,[C|Ids],T,Effects,Checks,Nodes) :-
+    Scope = scope(F,_),
     trie_lookup(I,decision(N),decision(_,some(D),_,Observed,_)),
     \+ trie_lookup(I,binders(D),_),
     trie_lookup(I,node(C),value(F,name([_|_]),_,_)),
     trie_lookup(I,signature(D),signature(_,Params,Result,Labels)),
     maplist(fixed_parameter,Params,Ps), observed_type(Result,T), maplist(label,Labels),
-    inputs(Rules,I,F,Depth,Ids,As,ArgEffects,Prior,Nodes),
+    inputs(Rules,I,Scope,Depth,Ids,As,ArgEffects,Prior,Nodes),
     modeled_feature(scoped_direct(I,Ps,T,As)),
     once(derive_scoped(Rules,I,fixed_arguments(Ps,As),_)),
     append(Labels,ArgEffects,Total), sort(Total,Effects),
@@ -102,12 +116,13 @@ tree_form(Kind,Rules,I,F,_,Depth,Ids,T,Effects,Checks,Nodes) :-
     labels(Universe,Retained,Effects).
 % Explicit two-way branches. Both arms and the condition contribute to the
 % static row, irrespective of which arm is chosen at runtime.
-tree_form(if,Rules,I,F,N,Depth,[Cond,Then,Else],T,Effects,Checks,Nodes) :-
+tree_form(if,Rules,I,Scope,N,Depth,[Cond,Then,Else],T,Effects,Checks,Nodes) :-
+    Scope = scope(F,_),
     trie_lookup(I,node(Then),value(F,branch,_,_)),
     trie_lookup(I,node(Else),value(F,branch,_,_)),
-    tree(Rules,I,F,Cond,Depth,C,CE,CC,CN),
-    tree(Rules,I,F,Then,Depth,A,AE,AC,AN),
-    tree(Rules,I,F,Else,Depth,B,BE,BC,BN),
+    tree(Rules,I,Scope,Cond,Depth,C,CE,CC,CN),
+    tree(Rules,I,Scope,Then,Depth,A,AE,AC,AN),
+    tree(Rules,I,Scope,Else,Depth,B,BE,BC,BN),
     append([CE,AE,BE],All), sort(All,Universe), length(Universe,W), W =< 16,
     bits(Universe,CE,CB), bits(Universe,AE,AB), bits(Universe,BE,BB),
     trie_lookup(I,node(N),value(F,if,Expected,_)),
