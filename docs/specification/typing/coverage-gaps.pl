@@ -128,7 +128,8 @@ target_call(I,Id,Call,Callee) :-
     ; trie_lookup(I,applied_by(Id),Callee), trie_lookup(I,consumer(Callee),Call) ).
 
 call_gap(I,Call,Callee,Body,Class,Detail) :-
-    ( trie_lookup(I,decision(Call),decision(_,Origin,_,_,_)) ->
+    ( trie_lookup(I,schema_decoder(Call),_) -> Class = rules, Detail = schema_decoder_domain
+    ; trie_lookup(I,decision(Call),decision(_,Origin,_,_,_)) ->
         decision_gap(I,Callee,Origin,Body,Class,Detail)
     ; trie_lookup(I,projected_constructor(Call),false) -> Class = facts, Detail = uncommitted_projected_constructor
     ; trie_lookup(I,selected_constructor(Call),_) -> Class = rules, Detail = constructor_instance_domain

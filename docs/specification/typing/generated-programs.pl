@@ -12,7 +12,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v34.pl').
+:- use_module('typing-facts-v35.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -69,6 +69,7 @@ generate(Depth,Seed) :-
     check_inferred_constructor_programs(Rules),
     check_projected_constructor_programs(Rules),
     check_schema_programs(Rules),
+    check_schema_decoder_programs(Rules),
     check_value_variance_programs(Rules),
     check_fixed_reference_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
@@ -693,6 +694,29 @@ check_inferred_constructor_programs(Rules) :-
             memberchk(node(F,N,call,[_,P],none,Wire,[]),Facts), observed_type(Wire,Result),
             memberchk(node(F,P,call,_,none,Operand,[]),Facts), observed_type(Operand,singleton(Base,'Here')) -> true
           ; throw(error(generated_constructor_contribution_mismatch(Complete,Source),_)) ) )).
+
+check_schema_decoder_programs(Rules) :-
+    forall((member(Format-Clause-Field,[binary-"\tformat binary\n\n"-"uint8",neutral-"\n"-"Int"]),
+            decoder_operand(Format,A,Input)),
+        ( Record = record([tag-int]),
+          once(derive(Rules,schema_signature(decoder(Format,Record),decode_helper,[P],R),_)),
+          Row = row([],[]),
+          ( once(derive(Rules,synth(direct(wire,[P],R,Row),call(wire,[arg(A,accepted)]),R,Row),_)) ->
+              Admitted = true, Failed = false
+          ; Admitted = false, Failed = true ),
+          format(string(Source),'schema Wire~n~s\ttag: ~s~nend~n~nfn sample(input: ~s) -> Result<{ tag : Int }, String>~n\tbyte_decode_wire(input)~nend~n',
+                 [Clause,Field,Input]),
+          ( observe(Source,Failed,Facts), memberchk(schema_decoder(N,'Wire',Format,Record),Facts),
+            memberchk(decision(N,byte_decode_wire,none,true,Admitted,[evidence(Arg,accepted)]),Facts),
+            memberchk(node(F,N,call,_,_,Wire,[]),Facts), observed_type(Wire,R),
+            memberchk(node(F,Arg,local(_,input),[],Expected,Actual,[]),Facts),
+            observed_type(Expected,P), observed_type(Actual,A) -> true
+          ; throw(error(generated_schema_decoder_mismatch(Format,A,Source),_)) ) )).
+
+decoder_operand(binary,adt(owner(resolved,'ByteView'),'ByteView',[]),"ByteView").
+decoder_operand(binary,int,"Int").
+decoder_operand(neutral,record([tag-int]),"{ tag : Int }").
+decoder_operand(neutral,record([tag-bool]),"{ tag : Bool }").
 
 % The fixed schema declaration supplies the record. Vary the type of the
 % operand independently of the written result and compare both decisions.
