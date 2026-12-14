@@ -860,6 +860,23 @@ incomplete context, other owners and wrong arity remain unsupported. In
 particular, checked Core can reject arity after a body has retained a
 constructor type.
 
+### Inferred payload constructors
+
+`inferred_option_some` takes the `Some` operand as its sole type argument.
+`inferred_source_direct_payloads` uses a local source variant whose parameters
+are each used once as a whole payload. It puts the inferred arguments in
+**declaration** order, not payload order. For an observation with no expected
+result or operand type, the [checker](constructor-certificates.pl) derives the
+singleton from the selected declaration and the synthesized operand types.
+`target_selected_variant` checks the terminal variant name without resolving
+its qualifier. There is no standalone callable type for the target syntax.
+
+The certificate does not infer from partial context, repeated or nested
+parameters, or an unavailable declaration. It neither checks constructor
+arity after body checking nor treats an incomplete instance as a refused
+invocation. In a failed body it uses only scalar local or literal operands and
+reports an absent result separately.
+
 ### Schema operation certificates
 
 The [schema operation rules](../source-surface.md#schema-operations) consume

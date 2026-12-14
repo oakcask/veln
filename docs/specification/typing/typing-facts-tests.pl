@@ -1200,6 +1200,31 @@ test(partial_sibling_hint) :-
     memberchk(node(_,Last,_,_,none,singleton(_, 'Ok'),_),Facts),
     certificate(Facts,Summary), assertion(\+ sub_string(Summary,_,_,_,"contextual call:")).
 
+inferred_constructor_facts(Facts) :-
+    module_facts("type Pair<A, B>\n  Build(B, A)\nend\nfn sample() -> ()\n  let one = Some(1)\n  let two = Pair::Build(\"text\", 1)\n  ()\nend\nfn bad_root() -> Int\n  false\nend\nfn incompatible() -> Option<Int>\n  Some(\"not an Int\")\nend\n",Facts).
+
+test(inferred_constructors) :-
+    inferred_constructor_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 2")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_payload call: 1")),
+    assertion(sub_string(Summary,_,_,_,"target name: 2")).
+
+test(corrupt_inferred_constructor,
+    [throws(error(invalid_certificate(test,_,inferred_constructor(_,_,_,_,_)),_))]) :-
+    inferred_constructor_facts(Facts),
+    memberchk(selected_constructor(N,resolved('Pair'),'Pair','Build'),Facts),
+    Pair = adt(resolved('Pair'),'Pair',[int,string]), Wrong = adt(resolved('Pair'),'Pair',[string,int]),
+    selectchk(node(F,N,call,Cs,none,singleton(Pair,'Build'),[]),Facts,
+        node(F,N,call,Cs,none,singleton(Wrong,'Build'),[]),Corrupt),
+    certificate(Corrupt,_).
+
+test(corrupt_inferred_constructor_target,
+    [throws(error(invalid_certificate(test,_,target(selected_variant('Build'),_,_,int,_)),_))]) :-
+    inferred_constructor_facts(Facts),
+    selectchk(node(F,N,name(['Pair','Build']),[],none,none,[]),Facts,
+        node(F,N,name(['Pair','Build']),[],none,int,[]),Corrupt),
+    certificate(Corrupt,_).
+
 test(constructors_from_source) :-
     module_facts("fn result() -> Result<Int, String>\n  Ok(1)\nend\nfn list() -> List<Int>\n  Cons(1, Nil)\nend\nfn empty() -> Option<Int>\n  None\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
     certificate(Facts,Summary),

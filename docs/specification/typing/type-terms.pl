@@ -51,6 +51,7 @@ modeled_feature(target(local(K,H))) :- atom(K), atom(H).
 modeled_feature(target(helper(H))) :- atom(H).
 modeled_feature(target(direct(H))) :- atom(H).
 modeled_feature(target(imported(H))) :- atom(H).
+modeled_feature(target(selected_variant(V))) :- atom(V).
 modeled_feature(target(variant(B,V))) :- atom(B), atom(V).
 modeled_feature(literal(Form)) :- primitive(Form).
 modeled_feature(operator(Op,As,Hint)) :-
@@ -89,6 +90,10 @@ modeled_feature(ordered(Bs,Xs,Ts)) :-
     maplist(rigid_name,Bs,Ns), sort(Ns,Unique), same_length(Ns,Unique),
     maplist(modeled_template(Bs),Ts).
 modeled_feature(payloads(As,Ts)) :- maplist(comparable_type,As,Ts).
+modeled_feature(inferred_declaration(builtin('Some'))).
+modeled_feature(inferred_declaration(source(Id,V,Bs,Ps))) :-
+    atom(Id), atom(V), Bs = [_|_], maplist(type_term,Bs),
+    msort(Bs,Sorted), sort(Bs,Sorted), msort(Ps,Sorted).
 modeled_feature(constructor(adt(builtin,Name,[_]))) :- memberchk(Name,['List','Option']).
 modeled_feature(constructor(adt(builtin,'Result',[_,_]))).
 modeled_feature(projection(R)) :- type_term(R).

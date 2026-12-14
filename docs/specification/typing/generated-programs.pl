@@ -30,6 +30,7 @@ generate(Depth,Seed) :-
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
     check_fixed_constructor_programs(Rules),
+    check_inferred_constructor_programs(Rules),
     check_schema_programs(Rules),
     check_value_variance_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
@@ -178,6 +179,17 @@ check_fixed_constructor_programs(Rules) :-
               [BS,AS]),
           ( observe(Source,Failed,_) -> true
           ; throw(error(generated_constructor_variance_mismatch(AS,BS,Source),_)) ) )).
+
+% Vary the operand in an unannotated initializer. The result is derived
+% before consulting the compiler and is not used to identify the declaration.
+check_inferred_constructor_programs(Rules) :-
+    forall(member(T-Text,[int-"42",bool-"false",string-"\"text\""]),
+        ( once(derive(Rules,inferred_constructor(builtin('Some'),[T],Result),_)),
+          format(string(Source),'fn sample() -> ()~n\tlet some = Some(~s)~n\t()~nend~n',[Text]),
+          ( observe(Source,false,Facts),
+            memberchk(selected_constructor(N,builtin,'Option','Some'),Facts),
+            memberchk(node(_,N,call,_,none,Wire,[]),Facts), observed_type(Wire,Result) -> true
+          ; throw(error(generated_inferred_constructor_mismatch(T,Source),_)) ) )).
 
 % The fixed schema declaration supplies the record. Vary the type of the
 % operand independently of the written result and compare both decisions.

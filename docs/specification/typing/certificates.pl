@@ -72,6 +72,10 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; trie_lookup(Index,checked_pipeline_rhs(Id),true) -> Status = target
         ; Kind = name(_), Sig = body(_,_,false,_), trie_lookup(Index,reference(Id),Key) ->
             check_reference(Rules,Index,Path,Key,Fact,Status)
+        ; Fact = node(F,Id,call,[ConstructorTarget|_],none,_,_), Sig = body(F,_,Failed,_),
+          trie_lookup(Index,selected_constructor(Id),_) ->
+            check_inferred_constructor(Rules,Index,Path,Fact,Failed,Role,Status),
+            ( Status == contextual -> trie_insert(Index,target(ConstructorTarget),role(F,Role)) ; true )
         ; constructor_node(Index,Fact,Base,V,Args), Sig = body(_,_,Failed,_) ->
             check_constructor(Rules,Index,Path,Fact,ctor(Base,V,Args),Failed,Status)
         ; Fact = node(_,_,call,[Callee|_],_,_,_), trie_lookup(Index,helper(Callee),H) ->

@@ -2184,7 +2184,9 @@ with expected type context. When visible ADTs share an unqualified constructor
 leaf, an expected ADT selects the variant owned by that ADT for both nullary
 and payload-carrying constructors. Without that expectation the ordinary
 ambiguity rule applies. Nullary generic constructors still require surrounding
-type context.
+type context. The [rules `inferred_option_some` and
+`inferred_source_direct_payloads`](typing/README.md#inferred-payload-constructors)
+check applications whose whole payloads determine distinct type arguments.
 
 An explicit import alias is one of these import qualifiers; it does not create
 a second type, schema, or constructor identity. After the import is selected,

@@ -74,11 +74,10 @@ declaration inputs. Cover nominal effects and open rows when facts identify thei
 and binders. Keep calls without an identified declaration distinct from
 checked direct calls.
 
-Use the selected constructor identity to instantiate payload constructor calls
-without expected ADT context. Start with variants whose direct payloads fix
-all parameters; keep incomplete and multiply constrained instances visible
-until they have independent witnesses. Do not take type arguments from the
-observed result.
+Extend [inferred payload constructors](../specification/typing/README.md#inferred-payload-constructors)
+to incomplete, nested and multiply constrained instances when independent
+payload witnesses are available. Do not take type arguments from the observed
+result.
 
 Other remaining families include generic applications with written arguments outside the closed immutable fragment or no committed instance beyond [recovered primitive contexts](../specification/typing/README.md#recovered-parameter-context),
 refined field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
