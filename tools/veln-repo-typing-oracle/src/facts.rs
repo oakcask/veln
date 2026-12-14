@@ -613,10 +613,11 @@ const CORPUS_PROJECTS: &[&str] = &[
     "examples/specification/run/generic-joint-public-stable-shared-rows/",
 ];
 
-// Each listed case selects its own package root. Dependencies resolve
+// Each listed example or case selects its own package root. Dependencies resolve
 // declarations from their manifests, but tracked vendor sources remain
 // separate standalone inputs; they are not root package source batches.
 const CORPUS_MANIFEST_PROJECTS: &[&str] = &[
+    "examples/order_desk/backend/",
     "examples/specification/check/generic-cross-package-explicit-calls-human/",
     "examples/specification/check/generic-cross-package-explicit-calls-json/",
     "examples/specification/check/generic-cross-package-source-identity-effect-declared/",
