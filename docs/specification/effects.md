@@ -1575,6 +1575,12 @@ time::is_cancelled(token: CancelToken) -> Bool effects [time]
 time::wait_until_cancellable(deadline: Deadline, token: CancelToken) -> CancellableWaitOutcome effects [time]
 ```
 
+The [executable invocation rules `runtime_time_monotonic`, `runtime_time_wall`,
+`runtime_time_timeout`, `runtime_time_deadline_after`, `runtime_time_deadline_at`,
+`runtime_time_wait`, `runtime_time_wait_cancellable`, `runtime_time_owner`,
+`runtime_time_token`, `runtime_time_cancel`, and `runtime_time_cancelled`](typing/README.md#fixed-time-invocations)
+check the signatures above without executing the time operations.
+
 These calls infer `time`. `time::wall_time` returns a normalized structural
 `WallTime` record whose `unix_seconds` counts UTC seconds relative to the Unix
 epoch and whose `nanosecond` is in `0..999999999`; host clock resolution and

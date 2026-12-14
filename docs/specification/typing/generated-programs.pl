@@ -25,6 +25,7 @@ generate(Depth,Seed) :-
     check_pipeline_programs(Rules),
     check_hole_programs(Rules),
     check_stdio_programs(Rules),
+    check_time_programs(Rules),
     check_nominal_invocation_programs(Rules),
     check_selected_query_programs(Rules),
     check_callsite_programs(Rules),
@@ -80,6 +81,19 @@ check_stdio_programs(Rules) :-
             memberchk(decision(N,'stdio::println',runtime,true,Admitted,[_]),Facts),
             memberchk(node(_,N,call,_,_,Wire,Effects),Facts), observed_type(Wire,R) -> true
           ; throw(error(generated_stdio_mismatch(T,Source),_)) ) )).
+
+check_time_programs(Rules) :-
+    forall(member(T-Text,[int-"7",bool-"false"]),
+        ( once(derive(Rules,runtime_signature([time,deadline_after_ms],Ps,R,[time]),_)),
+          Row = row([ref(builtin,time)],[]),
+          ( once(derive(Rules,synth(direct(deadline,Ps,R,Row),call(deadline,[arg(T,accepted)]),R,Row),_)) ->
+              Rejected = false, Admitted = true, Effects = [time]
+          ; Rejected = true, Admitted = false, Effects = [] ),
+          format(string(Source),'fn sample() -> Deadline effects [time]~n\ttime::deadline_after_ms(~s)~nend~n',[Text]),
+          ( observe(Source,Rejected,Facts),
+            memberchk(decision(N,'time::deadline_after_ms',runtime,true,Admitted,[_]),Facts),
+            memberchk(node(_,N,call,_,_,Wire,Effects),Facts), observed_type(Wire,R) -> true
+          ; throw(error(generated_time_mismatch(T,Source),_)) ) )).
 
 % Query inputs vary independently of the scalar result. The standard
 % prelude body also exercises an actual source-selected (not fallback) call.

@@ -60,8 +60,8 @@ outcome(Rules, Goal, Outcome) :-
       effect_mask(Labels,Labels), effect_mask(Labels,Remaining),
       maplist(handler_step(Labels),Steps) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = callsite_type(T), type_term(T) -> decide(Rules,Goal,Outcome)
-    ; ground(Goal), Goal = runtime_signature([stdio,Name],Ps,T,Labels),
-      memberchk(Name,[print,println,eprint,eprintln]), maplist(type_term,Ps), type_term(T), is_list(Labels) ->
+    ; ground(Goal), Goal = runtime_signature(Path,Ps,T,Labels),
+      modeled_feature(fixed_runtime(Path)), maplist(type_term,Ps), type_term(T), is_list(Labels) ->
         decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = inferred_constructor(Declaration,Ts,T),
       modeled_feature(inferred_declaration(Declaration)), maplist(type_term,Ts), type_term(T) ->
