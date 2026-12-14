@@ -18,12 +18,40 @@ pub(crate) fn same_type_identity(
 }
 
 pub(crate) fn invariant_args_match(expected: &[Type], actual: &[Type]) -> bool {
+    invariant_args_match_with_registry(expected, actual, None)
+}
+
+pub(super) fn same_type_identity_with_registry(
+    expected_name: &str,
+    expected_identity: &str,
+    actual_name: &str,
+    actual_identity: &str,
+    adts: Option<&dyn ParameterVarianceLookup>,
+) -> bool {
+    same_type_identity(
+        expected_name,
+        expected_identity,
+        actual_name,
+        actual_identity,
+    ) && (expected_identity == actual_identity
+            // A bare spelling may be a recovery type, but can also identify
+            // a real declaration. Never use recovery to equate two declarations.
+            || !adts.is_some_and(|adts| {
+                adts.known_distinct_type_identities(expected_identity, actual_identity)
+            }))
+}
+
+pub(super) fn invariant_args_match_with_registry(
+    expected: &[Type],
+    actual: &[Type],
+    adts: Option<&dyn ParameterVarianceLookup>,
+) -> bool {
     if expected.len() != actual.len() {
         return false;
     }
     let mut pending = expected.iter().zip(actual).collect::<Vec<_>>();
     while let Some((expected, actual)) = pending.pop() {
-        if !invariant_pair_matches(expected, actual, &mut pending) {
+        if !invariant_pair_matches(expected, actual, adts, &mut pending) {
             return false;
         }
     }
@@ -33,6 +61,7 @@ pub(crate) fn invariant_args_match(expected: &[Type], actual: &[Type]) -> bool {
 fn invariant_pair_matches<'a>(
     expected: &'a Type,
     actual: &'a Type,
+    adts: Option<&dyn ParameterVarianceLookup>,
     pending: &mut Vec<(&'a Type, &'a Type)>,
 ) -> bool {
     match (expected, actual) {
@@ -59,6 +88,7 @@ fn invariant_pair_matches<'a>(
                 identity: actual_identity,
                 args: actual_args,
             },
+            adts,
             pending,
         ),
         (
@@ -93,6 +123,7 @@ fn invariant_pair_matches<'a>(
                 },
                 variants: actual_variants,
             },
+            adts,
             pending,
         ),
         (Type::Record(expected_fields), Type::Record(actual_fields)) => {
@@ -154,9 +185,10 @@ struct FunctionInvariantParts<'a> {
 fn invariant_named_args_match<'a>(
     expected: NamedInvariantParts<'a>,
     actual: NamedInvariantParts<'a>,
+    adts: Option<&dyn ParameterVarianceLookup>,
     pending: &mut Vec<(&'a Type, &'a Type)>,
 ) -> bool {
-    if !invariant_named_identity_and_arity_match(expected, actual) {
+    if !invariant_named_identity_and_arity_match(expected, actual, adts) {
         return false;
     }
     pending.extend(expected.args.iter().zip(actual.args));
@@ -166,9 +198,10 @@ fn invariant_named_args_match<'a>(
 fn invariant_variant_args_match<'a>(
     expected: VariantInvariantParts<'a>,
     actual: VariantInvariantParts<'a>,
+    adts: Option<&dyn ParameterVarianceLookup>,
     pending: &mut Vec<(&'a Type, &'a Type)>,
 ) -> bool {
-    if !invariant_named_identity_and_arity_match(expected.named, actual.named)
+    if !invariant_named_identity_and_arity_match(expected.named, actual.named, adts)
         || expected.variants != actual.variants
     {
         return false;
@@ -180,12 +213,14 @@ fn invariant_variant_args_match<'a>(
 fn invariant_named_identity_and_arity_match(
     expected: NamedInvariantParts<'_>,
     actual: NamedInvariantParts<'_>,
+    adts: Option<&dyn ParameterVarianceLookup>,
 ) -> bool {
-    same_type_identity(
+    same_type_identity_with_registry(
         expected.name,
         expected.identity,
         actual.name,
         actual.identity,
+        adts,
     ) && expected.args.len() == actual.args.len()
 }
 
@@ -232,6 +267,14 @@ fn invariant_function_parts_match<'a>(
     true
 }
 
-pub(super) fn invariant_types_match(expected: &Type, actual: &Type) -> bool {
-    invariant_args_match(std::slice::from_ref(expected), std::slice::from_ref(actual))
+pub(super) fn invariant_types_match(
+    expected: &Type,
+    actual: &Type,
+    adts: Option<&dyn ParameterVarianceLookup>,
+) -> bool {
+    invariant_args_match_with_registry(
+        std::slice::from_ref(expected),
+        std::slice::from_ref(actual),
+        adts,
+    )
 }

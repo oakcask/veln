@@ -6,8 +6,10 @@ pub(crate) use failure_trace::{
     AssignabilityFailure, AssignabilityPathSegment, ComparisonDirection,
     assignability_failure_with_registry,
 };
-use invariance::invariant_types_match;
 pub(crate) use invariance::{invariant_args_match, same_type_identity};
+use invariance::{
+    invariant_args_match_with_registry, invariant_types_match, same_type_identity_with_registry,
+};
 pub(crate) use presentation::TypePresentationJoin;
 #[cfg(test)]
 pub(crate) use presentation::{
@@ -276,11 +278,12 @@ fn push_assignable_variant_refinement<'a>(
         .iter()
         .map(String::as_str)
         .collect::<HashSet<_>>();
-    same_type_identity(
+    same_type_identity_with_registry(
         expected.named.name,
         expected.named.identity,
         actual.named.name,
         actual.named.identity,
+        adts,
     ) && actual.variants.iter().all(|variant| {
         record_variant_set_lookup();
         expected_variants.contains(variant.as_str())
@@ -300,11 +303,12 @@ fn push_assignable_named_type<'a>(
     adts: Option<&dyn ParameterVarianceLookup>,
     pending: &mut Vec<(&'a Type, &'a Type)>,
 ) -> bool {
-    same_type_identity(
+    same_type_identity_with_registry(
         expected.name,
         expected.identity,
         actual.name,
         actual.identity,
+        adts,
     ) && push_assignable_named_args(
         expected.identity,
         expected.args,
@@ -380,7 +384,7 @@ fn push_assignable_named_args<'a>(
         return true;
     }
     if expected_identity != actual_identity {
-        return invariant_args_match(expected_args, actual_args);
+        return invariant_args_match_with_registry(expected_args, actual_args, adts);
     }
     let registry_variances = adts.and_then(|adts| {
         adts.parameter_variances_for_identity(expected_identity, expected_args.len())
@@ -392,7 +396,7 @@ fn push_assignable_named_args<'a>(
         match variance {
             Variance::Covariant => pending.push((expected, actual)),
             Variance::Contravariant => pending.push((actual, expected)),
-            Variance::Invariant if !invariant_types_match(expected, actual) => return false,
+            Variance::Invariant if !invariant_types_match(expected, actual, adts) => return false,
             Variance::Invariant | Variance::Irrelevant => {}
         }
     }

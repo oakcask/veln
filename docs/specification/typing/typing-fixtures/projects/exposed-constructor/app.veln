@@ -4,7 +4,7 @@ fn chunk(values: Vec<Byte>) -> ByteChunk
 	ByteChunk(values)
 end
 
-fn refuse(values: Vec<decoy::Other>) -> ByteChunk
+fn refuse(values: Vec<decoy::Byte>) -> ByteChunk
 	ByteChunk(values)
 end
 

@@ -698,3 +698,46 @@ fn infers_prelude_helper_calls_from_expected_types() {
             .expect("complete prelude core should lower to IR"),
     );
 }
+
+#[test]
+fn exposed_constructor_rejects_nested_nominal_namesakes() {
+    let source = SourceFile::new(
+        "app.veln",
+        concat!(
+            "use local as decoy\n",
+            "fn accepted(values: Vec<Byte>) -> ByteChunk\n",
+            "  ByteChunk(values)\n",
+            "end\n",
+            "fn refused(values: Vec<decoy::Byte>) -> ByteChunk\n",
+            "  ByteChunk(values)\n",
+            "end\n",
+        ),
+    );
+    let prelude = veln_ast::UseDecl::implicit_standard_prelude(
+        "app".to_string(),
+        source.span(veln_source::TextRange::new(0, 0)),
+    );
+    let mut project = crate::types::embedded_standard_surface_module();
+    let mut application = merged_modules_with_identities(vec![
+        (
+            "local",
+            SourceFile::new("local.veln", "pub type Byte\n  pub Byte(Int)\nend\n"),
+        ),
+        ("app", source),
+    ]);
+    project.module = application.module.take();
+    application.uses.push(prelude);
+    extend_surface_module(&mut project, application);
+    let diagnostics = lower_checked_surface_module(&project).diagnostics;
+    let diagnostics = diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic
+                .span
+                .as_ref()
+                .is_some_and(|span| span.file.as_str() == "app.veln")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    assert_eq!(diagnostics[0].id, "type.mismatch");
+}
