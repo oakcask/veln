@@ -582,7 +582,17 @@ check_inferred_constructor_programs(Rules) :-
           ( observe(Source,false,Facts),
             memberchk(selected_constructor(N,builtin,'Option','Some'),Facts),
             memberchk(node(_,N,call,_,none,Wire,[]),Facts), observed_type(Wire,Result) -> true
-          ; throw(error(generated_inferred_constructor_mismatch(T,Source),_)) ) )).
+          ; throw(error(generated_inferred_constructor_mismatch(T,Source),_)) ) )),
+    forall(member(Complete-Tags-Mask-Syntax,[yes-['Here']-[yes]-"",no-['Here','There']-[yes,no]-"\tThere\n"]),
+        ( Base = adt(owner(resolved,'Shape'),'Shape',[]),
+          once(derive(Rules,source_join(Base,Tags,[Mask],Contribution),_)),
+          once(derive(Rules,inferred_constructor(builtin('Some'),[Contribution],Result),_)),
+          format(string(Source),'type Shape~n\tHere(Int)~n~send~n~nfn sample() -> ()~n\tlet some = Some(Here(5))~n\t()~nend~n',[Syntax]),
+          ( observe(Source,false,Facts),
+            memberchk(selected_constructor(N,builtin,'Option','Some'),Facts),
+            memberchk(node(F,N,call,[_,P],none,Wire,[]),Facts), observed_type(Wire,Result),
+            memberchk(node(F,P,call,_,none,Operand,[]),Facts), observed_type(Operand,singleton(Base,'Here')) -> true
+          ; throw(error(generated_constructor_contribution_mismatch(Complete,Source),_)) ) )).
 
 % The fixed schema declaration supplies the record. Vary the type of the
 % operand independently of the written result and compare both decisions.

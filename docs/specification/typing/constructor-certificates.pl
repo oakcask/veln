@@ -1,4 +1,4 @@
-:- module(constructor_certificates, [constructor_node/5,inferred_declaration/4,check_constructor/7,check_inferred_constructor/7,check_projected_some/6,check_selected_nullary/6]).
+:- module(constructor_certificates, [constructor_node/5,inferred_declaration/4,payload_contribution/4,check_constructor/7,check_inferred_constructor/7,check_projected_some/6,check_selected_nullary/6]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -83,12 +83,21 @@ check_inferred_constructor(Rules,I,Path,node(F,N,call,[C|Args],none,A,Effects),F
     ( trie_lookup(I,selected_constructor(N),Selected),
       inferred_declaration(I,Selected,Declaration,Role),
       trie_lookup(I,node(C),value(F,name(_),_,_)),
-      maplist(inferred_operand(I,F,Failed),Args,Ts),
+      maplist(inferred_operand(I,F,Failed),Args,Inputs),
+      maplist(payload_contribution(I,Rules),Inputs,Ts),
       once(derive(Rules,inferred_constructor(Declaration,Ts,T),_)) ->
         ( observed_type(A,T), Effects == [] -> Status = contextual
         ; A == none, Failed == true -> Status = missing
         ; invalid(Path,N,inferred_constructor(Declaration,Ts,T,A,Effects)) )
     ; Status = unsupported ).
+
+% A singleton expression stays a singleton. As a generic contribution, its
+% refinement exhausts a one-variant declaration and the join uses the base.
+payload_contribution(I,Rules,Type,T) :-
+    ( Type = singleton(Base,V), Base = adt(owner(resolved,Id),Id,Args),
+      trie_lookup(I,source_adt(Id),universe(Arity,[V])), length(Args,Arity) ->
+        once(derive(Rules,source_join(Base,[V],[[yes]],T),_))
+    ; T = Type ).
 
 inferred_declaration(_,selected(builtin,'Option','Some'),builtin('Some'),variant('Option','Some')).
 inferred_declaration(I,selected(resolved(Id),_,V),source(Id,V,Bs,Ps),selected_variant(V)) :-

@@ -2183,7 +2183,11 @@ same-ADT constructor refinements by the aggregate join rule. Other incompatible
 later payloads report `type.mismatch` at that payload expression. If payloads
 leave a constructor type argument as `unknown`, the
 constructor reports `type.inference_ambiguous` with a constructor slot kind,
-current inferred type, and constructor type-context constraint. Bare,
+current inferred type, and constructor type-context constraint. Where an independently inferred whole
+payload covers every variant of its source ADT, its type-argument contribution
+is the base ADT by the [`union_complete`](typing/README.md#inferred-payload-constructors),
+even if the ADT declares only one variant. The payload expression itself
+keeps its singleton type. Bare,
 type-qualified,
 import-alias-qualified, and import-alias-and-type-qualified constructor forms
 use the same visibility and descriptor resolution rules as constructor calls

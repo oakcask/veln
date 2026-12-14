@@ -1877,6 +1877,27 @@ test(corrupt_inferred_constructor,
         node(F,N,call,Cs,none,singleton(Wrong,'Build'),[]),Corrupt),
     certificate(Corrupt,_).
 
+canonical_constructor_facts(Facts,N,Base) :-
+    module_facts("type Whole\n Only(Int)\nend\ntype Part\n One(Int)\n Other\nend\nfn sample() -> ()\n let complete = Some(Only(1))\n let partial = Some(One(2))\n ()\nend\nfn bad_root() -> Int\n false\nend\n",Facts),
+    Base = adt(resolved('Whole'),'Whole',[]),
+    member(node(F,N,call,[_,P],none,_,[]),Facts),
+    memberchk(node(F,P,call,_,none,singleton(Base,'Only'),[]),Facts), !.
+
+test(canonical_constructor_contribution_preserves_operand) :-
+    canonical_constructor_facts(Facts,N,Base),
+    assertion(memberchk(node(_,N,call,_,none,singleton(adt(builtin,'Option',[Base]),'Some'),[]),Facts)),
+    Part = adt(resolved('Part'),'Part',[]),
+    assertion(memberchk(node(_,_,call,_,none,singleton(adt(builtin,'Option',[singleton(Part,'One')]),'Some'),[]),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 4")).
+
+test(corrupt_constructor_contribution,
+    [throws(error(invalid_certificate(test,_,inferred_constructor(_,_,_,_,_)),_))]) :-
+    canonical_constructor_facts(Facts,N,Base),
+    selectchk(node(F,N,call,Cs,none,singleton(adt(builtin,'Option',[Base]),'Some'),[]),Facts,
+        node(F,N,call,Cs,none,singleton(adt(builtin,'Option',[singleton(Base,'Only')]),'Some'),[]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_inferred_constructor_target,
     [throws(error(invalid_certificate(test,_,target(selected_variant('Build'),_,_,int,_)),_))]) :-
     inferred_constructor_facts(Facts),
