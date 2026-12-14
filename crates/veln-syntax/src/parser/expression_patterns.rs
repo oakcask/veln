@@ -146,6 +146,13 @@ impl<'a> ExprParser<'a> {
         let mut segments = vec![first_segment.text];
         while self.eat(TokenKind::DoubleColon).is_some() {
             if !self.at_contextual_identifier() {
+                self.error_current(
+                    "parse.name_path",
+                    "expected a pattern path segment after `::`",
+                    vec!["path segment"],
+                    RecoveryStrategy::InsertToken,
+                    None,
+                );
                 break;
             }
             let segment = self.bump();
