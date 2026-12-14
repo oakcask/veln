@@ -731,6 +731,27 @@ certificate(Facts, Summary) :-
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
 
+handler_row_facts(Facts) :-
+    module_facts("effect Supply\n value() -> Int\nend\neffect Request\n value() -> Int\nend\nhandler supply(x: Int) for Supply\n value() => x\nend\nhandler request() for Request effects [Supply]\n value() => perform Supply::value()\nend\nfn flat() -> Int\n handle perform Request::value() with\n  supply(42),\n  request()\n end\nend\nfn reverse_order() -> Int effects [Supply]\n handle perform Request::value() with\n  request(),\n  supply(42)\n end\nend\nfn outer_argument() -> Int effects [Supply]\n handle handle 0 with request() with supply(perform Supply::value())\nend\nfn wrong_type() -> Int\n handle 0 with supply(false)\nend\nfn wrong_arity() -> Int\n handle 0 with supply()\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
+
+test(handler_rows_in_written_order) :-
+    handler_row_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted handle: 3")),
+    assertion(sub_string(Summary,_,_,_,"refused handle: 2")).
+
+test(corrupt_handler_row,[throws(error(invalid_certificate(test,_,handler_result(int,['Supply'],[])),_))]) :-
+    handler_row_facts(Facts), memberchk(signature(F,reverse_order,_,_,_,_),Facts),
+    selectchk(node(F,N,handle(2),Cs,E,T,['Supply']),Facts,node(F,N,handle(2),Cs,E,T,[]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_handler_argument_decision,
+     [throws(error(invalid_certificate(test,_,handler_admission(entry(0),false,true)),_))]) :-
+    handler_row_facts(Facts), memberchk(signature(F,wrong_type,_,_,_,_),Facts),
+    memberchk(node(F,N,handle(1),_,_,_,_),Facts),
+    selectchk(handler_entry(N,0,H,E,Ps,D,Args,false),Facts,
+              handler_entry(N,0,H,E,Ps,D,Args,true),Changed),
+    certificate(Changed,_).
+
 callsite_facts(Facts) :-
     module_facts("fn line() -> Int callsite\n  callsite.start_line\nend\nfn wrong() -> {other: Int} callsite\n  callsite\nend\nfn ordinary(callsite: Int) -> Int\n  callsite\nend\n",Facts).
 

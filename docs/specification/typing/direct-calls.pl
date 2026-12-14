@@ -4,6 +4,7 @@
 :- use_module('observed-types.pl').
 :- use_module('source-payloads.pl').
 :- use_module('source-variance.pl').
+:- use_module('handler-certificates.pl').
 
 % A local callable can shadow a same-named function. Use the selected
 % declaration identity, never a lookup by spelling.
@@ -23,6 +24,7 @@ index(Index,Path,Fact) :-
     ; Fact = omitted(Id,_,true) -> store(Index,Path,inferred_result(Id),true)
     ; Fact = binders(Id,Ns,E) -> store(Index,Path,binders(Id),binders(Ns,E))
     ; Fact = node(F,Id,K,_,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
+        index_handler_node(Index,Fact),
         ( Fact = node(_,_,binary('PipeGreater'),[_,Right],_,_,_) ->
             store(Index,Path,pipeline_rhs(Right),true)
         ; Fact = node(_,_,field(_),[Base],_,_,_) -> store(Index,Path,field_base(Id),Base)

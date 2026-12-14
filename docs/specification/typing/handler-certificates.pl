@@ -1,0 +1,111 @@
+:- module(handler_certificates,[index_handler_node/2,check_handle/5]).
+:- use_module('typing-model.pl').
+:- use_module('observed-types.pl').
+:- use_module('type-terms.pl').
+
+% Index only candidate subtrees, using the wire's preorder. All expressions
+% are still counted separately by the ordinary certificate traversal.
+index_handler_node(I,node(F,N,K,Children,_,Actual,Effects)) :-
+    ( K = handle(_) ; trie_lookup(I,handler_child(N),true) ), !,
+    trie_insert(I,handler_node(N),seen(F,K,Children,Actual,Effects)),
+    ( tree_form(K) ->
+        forall(member(C,Children),trie_update(I,handler_child(C),true))
+    ; true ).
+index_handler_node(_,_).
+
+tree_form(handle(_)).
+tree_form(perform(_,_)).
+tree_form(call).
+
+check_handle(Rules,I,Path,node(F,N,handle(_),_,_,_,_),Status) :-
+    ( \+ trie_lookup(I,conditional_effect(N),true),
+      tree(Rules,I,F,N,64,T,Expected,Checks,Nodes) ->
+        maplist(compare_admission(Path),Checks),
+        ( member(decision(_,_,false,_),Checks) -> Status = refused
+        ; maplist(compare_result(I,Path),Nodes),
+          findall(L,(member(Id-_,Nodes),trie_lookup(I,handler_node(Id),seen(_,_,_,_,Labels)),member(L,Labels)),All),
+          sort(All,Actual),
+          ( Expected == Actual -> Status = admitted
+          ; invalid(Path,N,handler_result(T,Expected,Actual)) ) )
+    ; Status = unsupported ).
+
+% View used in this adapter: type, pre-handler effects, and a list of
+% observations to compare. Neither observed result types nor observed
+% effects supply a premise of a derivation.
+tree(Rules,I,F,N,Depth,T,Effects,Checks,[N-T|Nodes]) :-
+    Depth > 0, Next is Depth - 1,
+    trie_lookup(I,handler_node(N),seen(F,K,Children,_,_)),
+    tree_form(K,Rules,I,F,N,Next,Children,T,Effects,Checks,Nodes).
+
+tree_form(K,Rules,_,_,_,_,[],T,[],[],[]) :-
+    modeled_feature(literal(K)),
+    once(derive(Rules,synth([],literal(K),T,row([],[])),_)).
+tree_form(perform(_,Name),Rules,I,F,N,Depth,Ids,T,Effects,Checks,Nodes) :-
+    trie_lookup(I,performed(N),operation(Effect,Name,Raw,Result,Observed)),
+    maplist(observed_type,Raw,Ps), observed_type(Result,T),
+    inputs(Rules,I,F,Depth,Ids,As,ArgEffects,Prior,Nodes),
+    modeled_feature(scoped_direct(I,Ps,T,As)), label(Effect),
+    once(derive_scoped(Rules,I,synth(operation(Effect,Name,Ps,T),perform(Name,As),T,row([ref(nominal,Effect)],[])),_)),
+    sort([Effect|ArgEffects],Effects),
+    Checks = [decision(N,operation,true,Observed)|Prior].
+tree_form(call,Rules,I,F,N,Depth,[C|Ids],T,Effects,Checks,Nodes) :-
+    trie_lookup(I,decision(N),decision(_,some(D),_,Observed,_)),
+    \+ trie_lookup(I,binders(D),_),
+    trie_lookup(I,node(C),value(F,name([_|_]),_,_)),
+    trie_lookup(I,signature(D),signature(_,Params,Result,Labels)),
+    maplist(fixed_parameter,Params,Ps), observed_type(Result,T), maplist(label,Labels),
+    inputs(Rules,I,F,Depth,Ids,As,ArgEffects,Prior,Nodes),
+    modeled_feature(scoped_direct(I,Ps,T,As)),
+    once(derive_scoped(Rules,I,fixed_arguments(Ps,As),_)),
+    append(Labels,ArgEffects,Total), sort(Total,Effects),
+    Checks = [decision(N,call,true,Observed)|Prior].
+tree_form(handle(Count),Rules,I,F,N,Depth,[Body|Args],T,Effects,Checks,Nodes) :-
+    Count > 0,
+    entries(Rules,I,F,N,Depth,0,Count,Entries,Args,EntryChecks,ArgNodes),
+    tree(Rules,I,F,Body,Depth,Inner,BodyEffects,BodyChecks,BodyNodes),
+    % One finite label universe per handler. Effect identities are selected
+    % before typing; no same-spelling comparison of written paths is needed.
+    maplist(entry_labels,Entries,Labels), append([BodyEffects|Labels],All), sort(All,Universe),
+    bits(Universe,BodyEffects,BodyBits), maplist(entry_bits(Universe),Entries,Steps),
+    once(derive(Rules,handle_result(Steps,body(Inner,BodyBits),T,Retained),_)),
+    labels(Universe,Retained,Effects),
+    append(EntryChecks,BodyChecks,Checks), append(BodyNodes,ArgNodes,Nodes).
+
+entries(_,_,_,_,_,Count,Count,[],[],[],[]).
+entries(Rules,I,F,N,Depth,Pos,Count,[entry(E,A,D)|Entries],Ids,Checks,Nodes) :-
+    Pos < Count, Next is Pos+1,
+    trie_lookup(I,handler_entry(N,Pos),entry(_,E,Raw,D,ArgIds,Observed)),
+    append(ArgIds,Rest,Ids), label(E), maplist(label,D), maplist(observed_type,Raw,Ps),
+    inputs(Rules,I,F,Depth,ArgIds,As,A,ArgChecks,ArgNodes),
+    modeled_feature(scoped_direct(I,Ps,unit,As)),
+    ( once(derive_scoped(Rules,I,handler_arguments(Ps,As),_)) -> Admit = true ; Admit = false ),
+    entries(Rules,I,F,N,Depth,Next,Count,Entries,Rest,OtherChecks,OtherNodes),
+    append([decision(N,entry(Pos),Admit,Observed)|ArgChecks],OtherChecks,Checks),
+    append(ArgNodes,OtherNodes,Nodes).
+
+inputs(_,_,_,_,[],[],[],[],[]).
+inputs(Rules,I,F,Depth,[N|Ids],[arg(T,accepted)|As],Effects,Checks,Nodes) :-
+    tree(Rules,I,F,N,Depth,T,Here,Local,Own),
+    inputs(Rules,I,F,Depth,Ids,As,There,Other,Rest),
+    append(Here,There,Total), sort(Total,Effects),
+    append(Local,Other,Checks), append(Own,Rest,Nodes).
+
+fixed_parameter(param(_,_,false,W),T) :- observed_type(W,T).
+label(L) :- atom(L), \+ sub_atom(L,0,3,_,'...').
+entry_labels(entry(E,A,D),Labels) :- append([E|A],D,Labels).
+entry_bits(U,entry(E,A,D),entry(Removed,Args,Declared)) :-
+    bits(U,[E],Removed), bits(U,A,Args), bits(U,D,Declared).
+bits(U,L,Bs) :- maplist(bit(L),U,Bs).
+bit(Labels,L,B) :- ( memberchk(L,Labels) -> B = yes ; B = no ).
+labels([],[],[]).
+labels([L|Ls],[yes|Bs],[L|Es]) :- labels(Ls,Bs,Es).
+labels([_|Ls],[no|Bs],Es) :- labels(Ls,Bs,Es).
+
+compare_admission(Path,decision(N,K,Expected,Actual)) :-
+    ( Expected == Actual -> true ; invalid(Path,N,handler_admission(K,Expected,Actual)) ).
+compare_result(I,Path,N-T) :-
+    trie_lookup(I,handler_node(N),seen(_,_,_,Actual,_)),
+    ( observed_type(Actual,T) -> true ; invalid(Path,N,handler_type(T,Actual)) ).
+
+invalid(Path,N,Fact) :- throw(error(invalid_certificate(Path,N,Fact),
+    'Check the selected handler, context types and ordered retained effects against effects.md')).
