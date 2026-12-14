@@ -39,6 +39,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,selected_constructor(Id),selected(Owner,Type,Variant))
     ; Fact = schema_operation(Id,Identity,Shape,Admitted) ->
         store(Index,Path,schema_operation(Id),resolved(Identity,Shape,Admitted))
+    ; Fact = handler_entry(Id,Pos,Name,Effect,Ps,Retained,Args,Admitted) ->
+        store(Index,Path,handler_entry(Id,Pos),entry(Name,Effect,Ps,Retained,Args,Admitted))
     ; Fact = performed(Id,Effect,Name,Ps,Return,Admitted) ->
         store(Index,Path,performed(Id),operation(Effect,Name,Ps,Return,Admitted))
     ; Fact = pipeline_decision(Id,Name,Declaration,Arity,Admitted,Args) ->

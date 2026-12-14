@@ -35,7 +35,7 @@ fn form(expr: &Expr, body: &Body) -> String {
         Perform {
             effect, operation, ..
         } => return format!("perform({},{})", atoms(effect), atom(operation)),
-        Handle { .. } => "handle",
+        Handle { entries, .. } => return format!("handle({})", entries.len()),
         SchemaDecode { .. } => "decode",
         SchemaEncode { .. } => "encode",
         SchemaValidate { .. } => "validate",
@@ -151,6 +151,28 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                         "fact(arm({id},{},{})).",
                         arm.expr.node_id.as_u32(),
                         pattern_term(&arm.pattern)
+                    )?;
+                }
+            }
+            ExprKind::Handle { entries, .. } => {
+                for (index, entry) in entries.iter().enumerate() {
+                    let Some(selected) = b.selected_handlers.get(&(key, index)) else {
+                        continue;
+                    };
+                    writeln!(
+                        out,
+                        "fact(handler_entry({id},{index},{},{},{},{},{},{})).",
+                        atom(&selected.target),
+                        atom(&selected.effect),
+                        list(selected.parameters.iter().map(ty)),
+                        atoms(&selected.retained),
+                        list(
+                            entry
+                                .args
+                                .iter()
+                                .map(|arg| arg.node_id.as_u32().to_string())
+                        ),
+                        selected.admitted
                     )?;
                 }
             }
@@ -515,11 +537,11 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(19).")?;
+        writeln!(out, "typing_facts(20).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return observations(&mut out, &module, None).and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(19).")?;
+    writeln!(out, "typing_facts(20).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -555,7 +577,7 @@ pub fn project(root: &str, files: &[String]) -> io::Result<()> {
         .collect::<io::Result<Vec<_>>>()?;
     let (module, _) = veln_analysis::load_surface_module(&project);
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(19).")?;
+    writeln!(out, "typing_facts(20).")?;
     observe_project_sources(&module, selected, |path, observed| {
         let parsed = veln_syntax::parse(sources[path]);
         writeln!(

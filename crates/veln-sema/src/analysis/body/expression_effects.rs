@@ -481,8 +481,8 @@ impl<'a> FunctionChecker<'a> {
     ) -> (Vec<ResolvedHandler>, Vec<Vec<EffectUse>>) {
         let mut resolved = Vec::with_capacity(entries.len());
         let mut argument_effects = Vec::with_capacity(entries.len());
-        for entry in entries {
-            resolved.push(self.infer_handler_entry(expr, entry));
+        for (position, entry) in entries.iter().enumerate() {
+            resolved.push(self.infer_handler_entry(expr, entry, position));
             argument_effects.push(self.inferred_effects.split_off(before_handle));
         }
         (resolved, argument_effects)
@@ -492,6 +492,7 @@ impl<'a> FunctionChecker<'a> {
         &mut self,
         expr: &Expr,
         entry: &veln_ast::HandlerApplication,
+        _position: usize,
     ) -> ResolvedHandler {
         let resolution = self.environment.handler_path_in_owner(
             &entry.handler,
@@ -505,7 +506,7 @@ impl<'a> FunctionChecker<'a> {
                     self.diagnostics
                         .push(handler_argument_arity_diagnostic(expr, entry, &handler));
                 }
-                self.check_call_arguments(
+                let _admission = self.check_call_arguments(
                     &entry.args,
                     &handler.params,
                     None,
@@ -520,6 +521,17 @@ impl<'a> FunctionChecker<'a> {
                         schema_encode: false,
                     },
                 );
+                #[cfg(feature = "typing-oracle")]
+                if let Some(body) = self.observations.as_mut()
+                    && let Some(selection) =
+                        crate::typing_oracle::observations::SelectedHandler::from_signature(
+                            &handler,
+                            _admission.is_some(),
+                        )
+                {
+                    body.selected_handlers
+                        .insert((expr.node_id, _position), selection);
+                }
                 Some((handler.effect, handler.effects, handler.qualified_name))
             }
             HandlerPathResolution::PrivateCompanionTargetMismatch { handler, access } => {

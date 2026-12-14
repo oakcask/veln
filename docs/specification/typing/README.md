@@ -437,7 +437,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 19 reader](typing-facts-v19.pl) reads `typing_facts(19).` followed
+The [version 20 reader](typing-facts-v20.pl) reads `typing_facts(20).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -467,6 +467,17 @@ unqualified declaration name. The fact does not record inferred type arguments,
 payload admission, or a standalone type for the callee syntax. A call with no
 selected constructor has no such fact. Nullary constructor references use the
 ordinary name form and do not emit this fact.
+
+A `handler_entry(Node,Position,Target,Effect,Parameters,Retained,Arguments,Admitted)`
+records the selected declaration for a handle entry. `Position` is its
+zero-based written order; the node form `handle(Count)` includes the total
+written entry count, including unresolved entries. `Arguments` lists its
+construction expression IDs in order, including extra arguments in a wrong-arity application. `Effect`
+identifies the handled nominal effect, and `Retained` is the declaration's
+row, not the result of discharging the node. An entry without a resolved
+handler or complete parameter types emits no fact. `Admitted` is the local
+construction-argument decision (including arity), not a body-wide outcome.
+The fact does not report execution or effects left after handling.
 
 A `schema_operation(Node,Identity,Shape,Admitted)` records a selected
 schema helper by its resolved schema identity within the source's environment.
