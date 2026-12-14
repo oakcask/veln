@@ -233,6 +233,16 @@ rule(runtime_time_wait_cancellable, runtime_signature([time,wait_until_cancellab
      [adt(owner(resolved,'Deadline'),'Deadline',[]),adt(owner(resolved,'CancelToken'),'CancelToken',[])],
      adt(owner(resolved,'CancellableWaitOutcome'),'CancellableWaitOutcome',[]),[time]), []).
 
+% Concurrency Calls: either the complete expected Option or the known
+% receiver selects the item. The receiver must have exactly that item type.
+rule(recv_expected_item, recv_signature(expected(T),_,Receiver,Option),
+     [recv_types(T,Receiver,Option)]).
+rule(recv_receiver_item, recv_signature(from_receiver,Receiver,Receiver,Option),
+     [recv_types(T,Receiver,Option)]).
+rule(recv_types, recv_types(T,adt(owner(resolved,'Receiver'),'Receiver',[T]),adt(builtin,'Option',[T])), []).
+rule(recv_admission, recv_admission(Receiver,Receiver,[concurrency]),
+     [recv_types(_,Receiver,_)]).
+
 % Fixed parameters supply argument context even when the call is rejected.
 % A ground argument can have accepted provenance yet fail assignment.
 rule(synth_direct, synth(direct(F,Ps,T),call(F,Args),T,row([],[])),

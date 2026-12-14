@@ -124,6 +124,8 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
       memberchk(H,[vec_len,vec_is_empty,list_is_empty]),
       Children = [C|Args], declared_target(Rules,Index,F,C,D,H) ->
         check_selected_query(Rules,Index,Path,F,Id,H,Args,invocation(Actual,Effects,DecisionFact),Status)
+    ; DecisionFact = decision('channel::recv',runtime,_,_,_) ->
+        check_receive(Rules,Index,Path,F,Id,Children,Context,Actual,Effects,DecisionFact,Status)
     ; DecisionFact = decision(Symbol,Origin,Arity,Admitted,Evidence),
       decision_name(Index,Origin,Symbol,Name),
       Children = [Callee|Ids],
@@ -150,6 +152,26 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
           ( Observed == Expected -> true
           ; invalid(Path,Id,direct_effects(Expected,Observed)) )
         ; Status = unsupported )
+    ; Status = unsupported ).
+
+% Receiver identity is independent of the observed invocation result. A
+% complete parameter hint and independently typed operand are both needed
+% to compare refusal. Recovery-only evidence is not a channel witness.
+check_receive(Rules,I,Path,F,N,Cs,Hint,Actual,Effects,Decision,Status) :-
+    ( Cs = [C,A], trie_lookup(I,node(C),value(F,name([channel,recv]),_,_)),
+      trie_lookup(I,node(A),value(F,_,Expected,Wire)), ground_type(Wire,Receiver),
+      once(derive(Rules,recv_types(_,Receiver,_),_)), \+ trie_lookup(I,source_adt('Receiver'),_),
+      ( ground_type(Hint,adt(builtin,'Option',[Item])) -> Context = expected(Item)
+      ; Context = from_receiver ),
+      once(derive(Rules,recv_signature(Context,Receiver,Parameter,Result),_)),
+      Decision = decision(_,_,Arity,Admitted,Evidence), Evidence \= [evidence(A,recovery)] ->
+        ( Arity == true, complete(Expected,Parameter), complete(Actual,Result) -> true
+        ; invalid(Path,N,receive_signature(Parameter,Result,Expected,Actual,Arity)) ),
+        ( once(derive(Rules,recv_admission(Parameter,Receiver,Row),_)) -> Ok = true
+        ; Ok = false, Row = [] ),
+        ( Evidence == [evidence(A,accepted)], Admitted == Ok, Effects == Row ->
+            ( Ok == true -> Status = admitted ; Status = refused )
+        ; invalid(Path,N,receive_admission(Ok,Admitted,Row,Effects,Evidence)) )
     ; Status = unsupported ).
 
 % Rejected qualified calls may retain the written path as the decision symbol.
