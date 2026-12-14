@@ -715,3 +715,13 @@ rule(operator_or, operator_family('Or',logical), []).
 rule(operator_and, operator_family('And',logical), []).
 rule(operator_equal, operator_family('Equal',equality), []).
 rule(operator_not_equal, operator_family('NotEqual',equality), []).
+
+% Effects: fold from the body outward in written outermost-first order.
+% Removed is the one-bit mask for the entry's selected nominal effect.
+rule(handler_context_arguments, handler_arguments(Ps,As), [fixed_arguments(Ps,As)]).
+rule(handle_preserves_result, handle_result(Entries,body(T,Body),T,Remaining),
+     [handler_row(Entries,Body,Remaining)]).
+rule(handler_row_body, handler_row([],Body,Body), []).
+rule(handler_row_entry, handler_row([entry(Removed,Arguments,Declared)|Entries],Body,Outer),
+     [handler_row(Entries,Body,Inner),residual(Inner,Removed,Rest),
+      mask_union(Arguments,Rest,WithArgs),mask_union(WithArgs,Declared,Outer)]).

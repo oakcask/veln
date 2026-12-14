@@ -98,9 +98,11 @@ solely because its enclosing body failed.
 ## Nominal effect operations
 
 Extend the [nominal operation certificate](../specification/typing/README.md#effect-operation-calls)
-to nested operations whose retained row depends on an outer decision. Expose
-handler context parameter types and resolved identities per ordered entry, then check row
-subtraction and resume typing separately.
+when the surrounding effect judgment can supply an independent context.
+Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
+to selected declarations outside standalone sources and to richer
+construction expressions and handled bodies with independently derived rows.
+Handler execution and clause dispatch are not inputs to either comparison.
 
 ## Recovery and holes
 

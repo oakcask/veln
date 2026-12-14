@@ -5,6 +5,7 @@
 :- use_module('typing-model.pl').
 :- use_module('private-flow.pl').
 :- use_module('direct-calls.pl').
+:- use_module('handler-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
 :- use_module('typing-facts-v20.pl').
@@ -27,6 +28,7 @@ generate(Depth,Seed) :-
     check_callsite_programs(Rules),
     check_arm_read_programs(Rules),
     check_perform_programs(Rules),
+    check_handler_programs(Rules),
     check_private_explicit_programs(Rules),
     check_import_target_paths(Rules),
     check_variance_programs(Rules),
@@ -122,6 +124,29 @@ check_perform_programs(Rules) :-
           ( observe(Source,Rejected,Facts), memberchk(performed(N,'Supply',sample,[int],int,Admitted),Facts),
             memberchk(node(_,N,perform(_,sample),_,_,Result,['Supply']),Facts) -> true
           ; throw(error(generated_perform_mismatch(Ts,Source),_)) ) )).
+
+check_handler_programs(Rules) :-
+    ForSupply = entry([yes,no],[no,no],[no,no]),
+    ForRequest = entry([no,yes],[no,no],[yes,no]),
+    forall(member(Ts-Arg,[[int]-"42",[bool]-"false",[]-""]),
+        forall(member(Pairs,[[ForSupply-supply,ForRequest-request],[ForRequest-request,ForSupply-supply]]),
+            ( pairs_keys_values(Pairs,Steps,Written), maplist(pure_argument,Ts,As),
+              once(derive(Rules,handle_result(Steps,body(int,[no,yes]),T,[Supply,no]),_)),
+              ( Supply == yes -> Effect = " effects [Supply]", Expected = ['Supply']
+              ; Effect = "", Expected = [] ),
+              ( once(derive(Rules,handler_arguments([int],As),_)) -> Failed = false, Status = admitted
+              ; Failed = true, Status = refused ),
+              maplist(handler_source_entry(Arg),Written,Applications), atomic_list_concat(Applications,',\n\t\t',List),
+              format(string(Source),'effect Supply~n\tvalue() -> Int~nend~n~neffect Request~n\tvalue() -> Int~nend~n~nhandler supply(x: Int) for Supply~n\tvalue() => x~nend~n~nhandler request() for Request effects [Supply]~n\tvalue() => perform Supply::value()~nend~n~nfn sample() -> Int~s~n\thandle perform Request::value() with~n\t\t~w~n\tend~nend~n',[Effect,List]),
+              ( observe(Source,Failed,Facts), memberchk(signature(F,sample,[],T,Expected,Failed),Facts),
+                Node = node(F,_,handle(2),_,_,T,_), memberchk(Node,Facts),
+                setup_call_cleanup(trie_new(I),
+                    ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,Status) ),
+                    trie_destroy(I)) -> true
+              ; throw(error(generated_handler_mismatch(Ts,Written,Source),_)) ) ))).
+
+handler_source_entry(Arg,supply,Text) :- format(atom(Text),'supply(~s)',[Arg]).
+handler_source_entry(_,request,'request()').
 
 check_arm_read_programs(Rules) :-
     forall(member(Name-Relation,['other'-distinct,'subject'-same]),
