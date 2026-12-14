@@ -1643,6 +1643,23 @@ test(corrupt_residual_field,
               node(F,N,field(signal),Cs,E,singleton(B,'Red'),[]),Changed),
     certificate(Changed,_).
 
+residual_binder_inputs(Facts) :-
+    module_facts("type Signal\n  Amber(Int)\n  Green\n  Red\nend\nfn read(input: Signal) -> Signal\n  let alias = input\n  match alias\n    Amber(_) => Green\n    remaining => remaining\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(residual_match_binding) :-
+    residual_binder_inputs(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 3")),
+    assertion(\+ sub_string(Summary,_,_,_,"unsupported local:")).
+
+test(corrupt_residual_binding,
+     [throws(error(invalid_certificate(test,_,synthesis(local(_,remaining),_)),_))]) :-
+    residual_binder_inputs(Facts),
+    B = adt(resolved('Signal'),'Signal',[]),
+    memberchk(arm(_,N,binding(K,remaining)),Facts),
+    selectchk(node(F,N,local(K,remaining),[],E,finite_set(B,['Green','Red']),[]),Facts,
+              node(F,N,local(K,remaining),[],E,B,[]),Changed),
+    certificate(Changed,_).
+
 test(nested_arm_root_comparison) :-
     rules(Rules), index_rules(Rules,Index),
     assertion(derive(Index,arm_unchanged([distinct,distinct]),_)),

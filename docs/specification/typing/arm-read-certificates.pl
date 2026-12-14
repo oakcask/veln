@@ -1,4 +1,4 @@
-:- module(arm_read_certificates,[index_parameter_roots/3,mark_arm_reads/2,remember_root/3,arm_keeps_binding/4, arm_constructor_type/6, arm_field_type/7]).
+:- module(arm_read_certificates,[index_parameter_roots/3,mark_arm_reads/2,remember_root/3,arm_keeps_binding/4, arm_constructor_type/6, arm_field_type/7, residual_binding_type/6]).
 :- use_module('typing-model.pl').
 :- use_module('source-payloads.pl').
 :- use_module('observed-types.pl').
@@ -61,7 +61,16 @@ arm_constructor_type(Rules,I,N,Key,T,U) :-
     trie_lookup(I,node(N),value(F,local(Key,_),_,_)), known_root(I,F,Key,key(Root)),
     ( trie_lookup(I,arm_variant(N),constructor(Root,Path,Args)) ->
         constructor_type(Rules,I,Path,Args,T,U)
-    ; residual_type(Rules,I,N,place(Root,[]),T,U) ).
+    ; residual_type(Rules,I,N,place(Root,[]),Seed,U),
+      ( T == Seed
+      ; T == U, trie_lookup(I,residual_binder(F,Key),Arm),
+        trie_lookup(I,arm_residual(N),residual(Arm,_,_,_)) ) ).
+
+% The final arm binds the independently derived residual, not the full
+% scrutinee and not the retained type of the later read.
+residual_binding_type(Rules,I,F,Arm,Key,T) :-
+    trie_lookup(I,residual_binder(F,Key),Arm),
+    residual_type(Rules,I,Arm,place(_,[]),_,T).
 
 % Seed the feasible domain from the written root parameter rather than
 % the observed scrutinee. Only an entire local may use the alias path here.
@@ -72,7 +81,10 @@ mark_residual(I,M,F,S,Outer,key(Key),Arms) :-
       Arms = [_,_|_], length(Arms,N), N =< 16,
       append(Prefix,[Last],Arms), trie_lookup(I,arm(M,Last),P), irrefutable(P),
       maplist(preceding_constructor(I,M),Prefix,Prior) ->
-        trie_insert(I,arm_residual(Last),residual(place(Key,Fields),Wire,Prior))
+        trie_insert(I,arm_residual(Last),residual(Last,place(Key,Fields),Wire,Prior)),
+        ( Fields == [], P = binding(Binder,_) ->
+            trie_insert(I,residual_binder(F,Binder),Last)
+        ; true )
     ; true ).
 mark_residual(_,_,_,_,_,Root,_) :- Root \= key(_).
 
@@ -93,7 +105,7 @@ preceding_constructor(I,M,N,constructor(Path,Args)) :-
     trie_lookup(I,arm(M,N),variant(Path,Args)), maplist(irrefutable,Args).
 
 residual_type(Rules,I,N,Place,T,U) :-
-    trie_lookup(I,arm_residual(N),residual(Place,Wire,Prior)),
+    trie_lookup(I,arm_residual(N),residual(_,Place,Wire,Prior)),
     Place = place(_,Fields), observed_type(Wire,Root), type_term(Root),
     parameter_projection(Rules,Fields,Root,T),
     base_domain(Rules,I,T,Base,Tags,Feasible),

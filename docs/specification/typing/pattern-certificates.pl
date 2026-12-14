@@ -3,13 +3,14 @@
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
 :- use_module('source-payloads.pl').
+:- use_module('arm-read-certificates.pl', [residual_binding_type/6]).
 
 % Scope and shadowing have already been resolved to distinct declaration
 % keys. Never use an arm's result as a premise for its own bindings.
 pattern_bindings(Rules,Index,node(F,Id,K,Children,E,A,_),Bindings) :-
     ( K == match, Children = [Input|Arms],
       trie_lookup(Index,node(Input),value(F,_,_,Wire)), observed_type(Wire,T), type_term(T) ->
-        findall(B,(member(Arm,Arms),arm_binding(Rules,Index,Id,Arm,T,B)),Here)
+        findall(B,(member(Arm,Arms),arm_binding(Rules,Index,F,Id,Arm,T,B)),Here)
     ; Here = [] ),
     ( trie_lookup(Index,decompose(Id),let(Annotated,Pattern)),
       initializer(Annotated,E,A,Value), observed_type(Value,Type), type_term(Type) ->
@@ -19,9 +20,10 @@ pattern_bindings(Rules,Index,node(F,Id,K,Children,E,A,_),Bindings) :-
 % A qualified pattern selects an owner in the source resolver. Its type
 % comes from the scrutinee and selected payload templates, not the name path
 % or the type retained for the subsequent binding read.
-arm_binding(Rules,I,M,Arm,T,B) :-
+arm_binding(Rules,I,F,M,Arm,T,B) :-
     trie_lookup(I,arm(M,Arm),P),
-    ( trie_lookup(I,selected_pattern(M,Arm),selected(Owner,V)) ->
+    ( P = binding(Key,_), residual_binding_type(Rules,I,F,Arm,Key,U) -> binding(Rules,I,U,P,B)
+    ; trie_lookup(I,selected_pattern(M,Arm),selected(Owner,V)) ->
         P = variant(_,Args), selected_payloads(Rules,I,T,Owner,V,Ts),
         same_length(Args,Ts), payload_member(Args,Ts,Sub,U), binding(Rules,I,U,Sub,B)
     ; binding(Rules,I,T,P,B) ).
