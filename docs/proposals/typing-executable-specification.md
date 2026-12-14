@@ -94,6 +94,7 @@ selected cases with a manifest at the invoked package root, and the order
 desk backend and distributed KVS application packages. Selected explicit-file
 cases, including [network fixture cases](../specification/typing/README.md#versioned-typing-facts),
 also supply shared context using the input lists in their own case manifests.
+This includes single-file specification run cases that import `std::http2`.
 Extend shared observations to other independently identified toolchain and example
 projects without increasing the counted sources or expressions. For [published
 module values](../specification/typing/README.md#published-module-value-reads),
