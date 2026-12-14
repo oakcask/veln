@@ -519,6 +519,8 @@ fn write_observations(
 // These cases invoke `check .` or `run main .`; each fixture's own files
 // share one implicit project. Do not group unrelated examples or fixtures
 // whose manifest selects a file, nested project or other workspace root.
+// Keep an explicit allowlist: probe a candidate against the unchanged corpus
+// before replacing its standalone observations.
 const CORPUS_PROJECTS: &[&str] = &[
     "crates/veln-stdlib/veln/",
     "examples/specification/check/generic-cross-module-explicit-arity-human/",
@@ -527,6 +529,36 @@ const CORPUS_PROJECTS: &[&str] = &[
     "examples/specification/check/generic-cross-module-explicit-calls-human/",
     "examples/specification/check/generic-cross-module-explicit-calls-json/",
     "examples/specification/run/generic-cross-module-explicit-calls/",
+    "examples/specification/check/generic-joint-public-admission-boundaries-human/",
+    "examples/specification/check/generic-joint-public-admission-recovery-human/",
+    "examples/specification/check/generic-joint-public-admission-recovery-json/",
+    "examples/specification/check/generic-joint-public-call-admission-human/",
+    "examples/specification/check/generic-joint-public-callable-result-cycles-human/",
+    "examples/specification/check/generic-joint-public-callable-result-cycles-json/",
+    "examples/specification/check/generic-joint-public-conflicting-release-human/",
+    "examples/specification/check/generic-joint-public-conflicting-release-json/",
+    "examples/specification/check/generic-joint-public-constant-comparison-controls/",
+    "examples/specification/check/generic-joint-public-constant-comparison-orbits-human/",
+    "examples/specification/check/generic-joint-public-constant-comparison-orbits-json/",
+    "examples/specification/check/generic-joint-public-effect-annotation-errors-human/",
+    "examples/specification/check/generic-joint-public-effect-annotation-errors-json/",
+    "examples/specification/check/generic-joint-public-explicit-effect-arguments/",
+    "examples/specification/check/generic-joint-public-explicit-effect-arguments-human/",
+    "examples/specification/check/generic-joint-public-explicit-effect-arguments-json/",
+    "examples/specification/check/generic-joint-public-factory-orbits-human/",
+    "examples/specification/check/generic-joint-public-factory-orbits-json/",
+    "examples/specification/check/generic-joint-public-function-selection-human/",
+    "examples/specification/check/generic-joint-public-mixed-rejection-orbits-human/",
+    "examples/specification/check/generic-joint-public-mixed-rejection-orbits-json/",
+    "examples/specification/check/generic-joint-public-nominal-annotations-human/",
+    "examples/specification/check/generic-joint-public-nominal-annotations-json/",
+    "examples/specification/check/generic-joint-public-ordinary-shape-orbits-human/",
+    "examples/specification/check/generic-joint-public-ordinary-shape-orbits-json/",
+    "examples/specification/check/generic-joint-public-prelude-admission-human/",
+    "examples/specification/check/generic-joint-public-stable-shared-rows/",
+    "examples/specification/run/generic-joint-public-admission-recovery/",
+    "examples/specification/run/generic-joint-public-nested-callable-annotations/",
+    "examples/specification/run/generic-joint-public-stable-shared-rows/",
 ];
 
 fn corpus_project(path: &str) -> Option<(&'static str, &str)> {
