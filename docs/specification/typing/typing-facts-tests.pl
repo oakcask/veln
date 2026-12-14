@@ -52,6 +52,14 @@ handler_clause_facts(Facts) :-
 clause_parameter_facts(Facts) :-
     module_facts("effect Sample\n value(x: Int) -> Int\nend\nhandler good(x: Bool, saved: Int) for Sample\n value(x) => if x > 0\n  saved\n else\n  x\n end\nend\nhandler wrong(x: Bool) for Sample\n value(b) => x\nend\nfn anchor() -> Int\n 1\nend\n",Facts).
 
+clause_match_facts(Facts,F,Key,Read) :-
+    module_facts("effect Sample\n value(input: Option<Int>) -> Int\nend\nfn consume<T>(value: T, size: Int) -> T\n value\nend\nhandler sample() for Sample\n value(input) => begin\n  let before = match input\n   Some(kept) => kept\n   None => 0\n  end\n  consume<Int>(match input\n   Some(discarded) => discarded\n   None => 0\n  end, false)\n  before\n end\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n", Facts),
+    memberchk(handler_clause(F,'Sample',value,_,int,true),Facts),
+    memberchk(arm(_,Read,variant(['Some'],[binding(Key,kept)])),Facts),
+    memberchk(arm(_,_,variant(['Some'],[binding(Discarded,discarded)])),Facts),
+    findall(K-T,member(match_binding(F,K,T),Facts),Bindings),
+    assertion(Bindings == [Key-int]), assertion(\+ memberchk(Discarded-_,Bindings)).
+
 initializer_facts(Facts) :-
     module_facts("let positive: Int = 7\nlet good: Int = -7\nlet wrong: Int = false\nlet rec: {item: Int} = {item: 3}\nlet alias: Int = good\nlet absent: Missing = 3\nlet dict: Dict<Int, Int> = {}\n", Facts).
 
@@ -945,6 +953,25 @@ test(corrupt_handler_clause_parameter_identity,
     memberchk(handler_clause(G,'Sample',value,[param(Outer,x,false,bool),_,param(Inner,x,false,int)],int,false),Facts),
     selectchk(node(G,N,local(Inner,x),[],int,int,[]),Facts,node(G,N,local(Outer,x),[],int,int,[]),Changed),
     certificate(Changed,_).
+
+test(check_committed_clause_pattern_binding) :-
+    clause_match_facts(Facts,F,Key,_), certificate(Facts,Summary),
+    selectchk(match_binding(F,Key,int),Facts,Without), certificate(Without,Missing),
+    assertion(sub_string(Summary,_,_,_,"no_declaration local: 2")),
+    assertion(sub_string(Missing,_,_,_,"no_declaration local: 3")).
+
+test(corrupt_committed_clause_pattern_read,
+        [throws(error(invalid_certificate(test,_,synthesis(local(_,kept),bool)),_))]) :-
+    clause_match_facts(Facts,F,Key,Read),
+    selectchk(node(F,Read,local(Key,kept),[],E,int,[]),Facts,
+              node(F,Read,local(Key,kept),[],E,bool,[]),Changed),
+    certificate(Changed,_).
+
+test(completed_clause_initializer_declaration) :-
+    module_facts("effect Sample\n value() -> Int\nend\nhandler sample() for Sample\n value() => begin\n  let inferred = {}\n  let typed: Dict<String, Int> = inferred\n  0\n end\nend\n",Facts),
+    memberchk(handler_clause(F,'Sample',value,[],int,false),Facts),
+    memberchk(decompose(_,false,binding(Key,inferred)),Facts),
+    assertion(memberchk(completed_local(F,Key,adt(builtin,'Dict',[string,int])),Facts)).
 
 test(check_handler_clause_result_obligation) :-
     handler_clause_facts(Facts), certificate(Facts,Summary),
