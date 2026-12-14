@@ -952,10 +952,17 @@ singleton from the selected declaration and the synthesized operand types.
 `target_selected_variant` checks the terminal variant name without resolving
 its qualifier. There is no standalone callable type for the target syntax.
 
+For a selected nongeneric source variant, the resolved declaration already
+fixes the base type and all payload types. `synth_source_constructor` and
+`check_source_constructor` compare those payloads without a result
+expectation. For example, `let x = Packet::Frame(1)` has type
+`Packet::Frame` when `Frame` declares an `Int` payload; `Frame(false)` fails
+that payload check. A recovered singleton does not make the payload valid.
+
 The certificate does not infer from partial context, repeated or nested
 parameters, or an unavailable declaration. It neither checks constructor
 arity after body checking nor treats an incomplete instance as a refused
-invocation. In a failed body the context-free checker uses only scalar local
+invocation. In a failed body the generic context-free checker uses only scalar local
 or literal operands and reports an absent result separately.
 
 `projected_option_some` also checks a committed `Some` under an aggregate

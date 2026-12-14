@@ -1393,6 +1393,24 @@ test(corrupt_projected_some,
     selectchk(node(F,N,call,Cs,B,A,[]),Facts,node(F,N,call,Cs,B,singleton(B,'Some'),[]),Changed),
     A \== singleton(B,'Some'), certificate(Changed,_).
 
+inferred_fixed_constructor_facts(Facts) :-
+    module_facts("type Packet\n  Frame(Int)\n  Empty\nend\nfn build() -> ()\n  let good = Packet::Frame(1)\n  let bad = Packet::Frame(false)\n  ()\nend\nfn ok() -> Int\n  1\nend\nfn wrong() -> Int\n  false\nend\n",Facts).
+
+test(inferred_fixed_constructor_payloads) :-
+    inferred_fixed_constructor_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_payload call: 1")),
+    assertion(sub_string(Summary,_,_,_,"target name: 1")).
+
+test(corrupt_inferred_fixed_constructor,
+    [throws(error(invalid_certificate(test,_,constructor(_,_,_)),_))]) :-
+    inferred_fixed_constructor_facts(Facts), Base = adt(resolved('Packet'),'Packet',[]),
+    memberchk(node(F,N,call,[C,I],none,singleton(Base,'Frame'),[]),Facts),
+    memberchk(node(F,I,int,[],_,int,[]),Facts),
+    selectchk(node(F,N,call,[C,I],none,singleton(Base,'Frame'),[]),Facts,
+        node(F,N,call,[C,I],none,singleton(Base,'Empty'),[]),Changed),
+    certificate(Changed,_).
+
 test(inferred_constructors) :-
     inferred_constructor_facts(Facts), certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"contextual call: 2")),

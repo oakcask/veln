@@ -3428,7 +3428,9 @@ case also verifies that imported alias-qualified constructor context supplies
 generic payload arguments and that target-qualified and differently
 alias-qualified patterns preserve those payload binding types.
 
-A resolved constructor expression has its singleton variant type. The expected
+A resolved constructor expression has its singleton variant type. The
+[`synth_source_constructor` and `check_source_constructor` certificates](typing/README.md#inferred-payload-constructors)
+use a nongeneric declaration even when there is no result expectation. The expected
 base ADT can supply generic arguments to the constructor, and the singleton can
 widen directly to that base without a runtime conversion. An unannotated local
 binding retains the singleton, including while a later expected type fills an
