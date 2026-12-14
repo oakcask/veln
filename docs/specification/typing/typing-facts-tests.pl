@@ -1914,6 +1914,21 @@ test(temporary_field_rejects_forged_narrowing,
               node(F,N,field(state),Ids,E,singleton(Base,'Ready'),[]),Edited),
     certificate(Edited,_).
 
+disjoint_field_inputs(Facts) :-
+    module_facts("type State\n  Ready\n  Closed\nend\nfn pick(r: { entry : { left : State, right : State }, flag : Bool }) -> State\n  let alias = r\n  match r.flag\n    true => match r.entry.left\n      Ready => alias.entry.right\n      Closed => alias.entry.right\n    end\n    false => r.entry.right\n  end\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+
+test(disjoint_field_path_preserves_siblings_in_nested_arms) :-
+    disjoint_field_inputs(Facts), certificate(Facts,Summary),
+    assertion(\+ sub_string(Summary,_,_,_,"unsupported field:")),
+    assertion(sub_string(Summary,_,_,_,"synthesized field: 9")).
+
+test(disjoint_field_path_rejects_refinement_from_sibling,
+     [throws(error(invalid_certificate(test,_,field(right,_,singleton(_,'Ready'),[])),_))]) :-
+    disjoint_field_inputs(Facts), memberchk(arm(_,N,variant(['Ready'],[])),Facts),
+    selectchk(node(F,N,field(right),Ids,E,Base,[]),Facts,
+              node(F,N,field(right),Ids,E,singleton(Base,'Ready'),[]),Edited),
+    certificate(Edited,_).
+
 test(corrupt_selection, [forall(member(case(Name,Children,T,Effects),[
     case(x,[3],string,[]), case(y,[3],none,[]), case(x,[3],int,[fs]),
     case(x,[4],int,[]), case(y,[3],int,[])])),

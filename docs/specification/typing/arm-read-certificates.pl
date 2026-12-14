@@ -13,9 +13,11 @@ index_parameter_roots(I,Owner,Params) :-
 % Preorder visits each match before its arms and each let before later reads.
 % An inner match extends only the contexts of its own arms, not its scrutinee.
 mark_arm_reads(I,node(F,N,match,[Subject|Arms],_,_,_)) :- !,
-    ( trie_lookup(I,arm(N),Outer) -> inherit_arm(I,N,Outer,Subject) ; Outer = [] ),
+    ( trie_lookup(I,arm(N),Scope) -> inherit_arm(I,N,Scope,Subject), Scope = scope(Outer,OuterPlaces)
+    ; Outer = [], OuterPlaces = [] ),
     subject_root(I,F,Subject,Root), add_root(Outer,Root,Inner),
-    maplist(mark_match_arm(I,N,F,Subject,Outer,Root,Inner),Arms),
+    add_place(I,F,Subject,Root,OuterPlaces,Places),
+    maplist(mark_match_arm(I,N,F,Subject,Outer,Root,scope(Inner,Places)),Arms),
     mark_residual(I,N,F,Subject,Outer,Root,Arms).
 mark_arm_reads(I,node(_,N,_,Children,_,_,_)) :-
     ( trie_lookup(I,arm(N),Scope) -> maplist(inherit_arm(I,N,Scope),Children) ; true ).
@@ -149,6 +151,16 @@ add_root(Outer,key(Key),Inner) :- is_list(Outer), !,
     ; Inner = unknown ).
 add_root(_,_,unknown).
 
+% Keep the exact bounded places as well as the coarse root set. An
+% unresolved subject cannot attest that a path is independent of it.
+add_place(_,_,_,none,Outer,Outer) :- !.
+add_place(I,F,N,key(Key),Outer,Inner) :- is_list(Outer), !,
+    ( field_path(I,F,N,Place) -> true ; Place = place(Key,[]) ),
+    ( memberchk(Place,Outer) -> Inner = Outer
+    ; length(Outer,Count), Count < 8 -> Inner = [Place|Outer]
+    ; Inner = unknown ).
+add_place(_,_,_,_,_,unknown).
+
 subject_root(I,F,N,Root) :-
     ( trie_lookup(I,node(N),value(F,Kind,_,_)) ->
         ( Kind = field(_) ->
@@ -188,9 +200,15 @@ arm_field_type(Rules,I,F,N,Failed,Declared,Type) :-
     field_path(I,F,N,Place), Place = place(Root,_),
     ( arm_keeps_root(Rules,I,N,key(Root)) -> Type = Declared
     ; Failed == false,
-      ( trie_lookup(I,arm_field(N),constructor(Place,Path,Args)) ->
+      ( arm_keeps_place(Rules,I,N,Place) -> Type = Declared
+      ; trie_lookup(I,arm_field(N),constructor(Place,Path,Args)) ->
           constructor_type(Rules,I,Path,Args,Declared,Type)
       ; residual_type(Rules,I,N,Place,Declared,Type) ) ).
+
+arm_keeps_place(Rules,I,N,place(Root,Fields)) :-
+    trie_lookup(I,arm(N),scope(_,Places)), is_list(Places),
+    forall(member(place(Root,Other),Places),
+           once(derive(Rules,disjoint_field_paths(Fields,Other),_))).
 
 % Re-evaluating a computed base cannot identify an arm's stable place.
 % Do not infer this from a missing binding key: names may be module roots.
@@ -205,7 +223,7 @@ arm_keeps_binding(Rules,I,N,Key) :-
     arm_keeps_root(Rules,I,N,Root).
 
 arm_keeps_root(Rules,I,N,Root) :-
-    ( trie_lookup(I,arm(N),Scope) ->
+    ( trie_lookup(I,arm(N),scope(Scope,_)) ->
         ( Scope == [] -> once(derive(Rules,arm_unchanged([]),_))
         ; is_list(Scope), Root = key(Key),
           maplist(root_relation(Key),Scope,Relations),

@@ -28,6 +28,7 @@ derive_scoped(Rules, Scope, Goal, Proof) :-
 % Bounded integer input relations of the literal-only guards.
 prove(_, _, shift_count(N), input) :- !, between(0,63,N).
 prove(_, _, nonzero_integer(N), input) :- !, dif(N,0).
+prove(_, _, distinct_field_labels(A,B), input) :- !, dif(A,B).
 prove(_, Scope, source_classes(Id,Vs), input) :- !,
     Scope \== none, trie_lookup(Scope,source_classes(Id),Vs).
 prove(Rules, Scope, Goal, proof(Id, Children)) :-
@@ -103,6 +104,8 @@ outcome(Rules, Goal, Outcome) :-
       Declaration = source(Id,V,[B],Ps), atom(Id), atom(V), type_term(B),
       Ps = [_,_|_], maplist(type_term,Ps), join_column(Column,_), type_term(T) ->
         decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = disjoint_field_paths(As,Bs), is_list(As), is_list(Bs),
+      maplist(atom,As), maplist(atom,Bs) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = arm_temporary_field(T,U), maplist(type_term,[T,U]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = arm_constructor(T,Tag,B), atom(Tag), type_term(T),
       B = adt(_,_,_), type_term(B) -> decide(Rules,Goal,Outcome)
