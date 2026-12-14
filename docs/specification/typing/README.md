@@ -885,9 +885,15 @@ child expectation to be absent.
 
 `check_delayed_empty_vector` checks an empty, unannotated local initializer
 against a later `Vec` context. In a successful function the first read of the
-binding must be either the entire initializer of a standalone annotated
-local or the final expression with a complete declared return type. The
-certificate uses that written type, then compares the completed declaration
+binding can be the entire initializer of a standalone annotated local, the
+final expression with a complete declared return type, or a bare argument
+to a checked call at a non-tail expression or unannotated let root. The call
+must have a selected source declaration, fixed parameters and no result
+expectation. A written ordinary type application instantiates those
+parameters without using the observed inference instance. The invocation
+itself must have an admitted certificate; inferred instances and unresolved
+row binders do not establish this argument context. The certificate uses the
+written type, then compares the completed declaration
 and the read's expected and actual types. It checks the initializer's type if
 one was retained; a synthesis observation is not required on the earlier
 empty literal. These checks count as `delayed_context`, not synthesis. An

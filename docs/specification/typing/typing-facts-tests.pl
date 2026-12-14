@@ -2056,6 +2056,24 @@ corrupt_vector_context(read_hint,F,Key,_,T,Other,Facts,Changed) :-
     selectchk(node(F,Read,local(Key,values),[],T,T,[]),Facts,
               node(F,Read,local(Key,values),[],Other,T,[]),Changed).
 
+delayed_vector_call_facts(Facts) :-
+    module_facts("fn fixed(values: Vec<Int>, tag: Bool) -> Vec<Int>\n values\nend\nfn keeping<T>(values: Vec<T>, tag: Bool) -> Vec<T>\n values\nend\nfn fixed_use() -> ()\n let values = []\n fixed(values, true)\n ()\nend\nfn explicit_use() -> ()\n let values = []\n let kept = keeping<String>(values, false)\n ()\nend\nfn refused_use() -> ()\n let values = []\n keeping<Int>(values, 1)\n let completed: Vec<String> = values\n ()\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(delayed_empty_vector_at_checked_call) :-
+    delayed_vector_call_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"delayed_context vec: 2")),
+    assertion(sub_string(Summary,_,_,_,"missing vec: 1")),
+    memberchk(signature(F,refused_use,[],unit,[],true),Facts),
+    memberchk(completed_local(F,_,adt(builtin,'Vec',[string])),Facts).
+
+test(corrupt_delayed_vector_at_explicit_call,
+    [throws(error(invalid_certificate(test,_,delayed_vector_context(_,_,adt(builtin,'Vec',[string]))),_))]) :-
+    delayed_vector_call_facts(Facts),
+    memberchk(signature(F,explicit_use,[],unit,[],false),Facts),
+    selectchk(completed_local(F,Key,adt(builtin,'Vec',[string])),Facts,
+              completed_local(F,Key,adt(builtin,'Vec',[int])),Changed),
+    certificate(Changed,_).
+
 test(corrupt_vector, [forall(member(case(E,A,Element,Child),[
     case(int,int,none,int), case(int,bool,int,int), case(int,int,int,bool)])),
     throws(error(invalid_certificate(test,2,_),_))]) :-
