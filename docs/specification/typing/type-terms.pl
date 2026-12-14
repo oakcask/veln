@@ -64,6 +64,8 @@ modeled_feature(target(public_alias(H))) :- atom(H).
 modeled_feature(target(selected_variant(V))) :- atom(V).
 modeled_feature(target(variant(B,V))) :- atom(B), atom(V).
 modeled_feature(literal(Form)) :- primitive(Form).
+modeled_feature(literal_operator(Op)) :-
+    memberchk(Op,['ShiftLeft','ShiftRight','ShiftRightLogical','Remainder']).
 modeled_feature(operator(Op,As,Hint)) :-
     memberchk(Hint,[ordinary,float]), operator_arity(Op,N), length(As,N), maplist(type_term,As).
 modeled_feature(wrapper_result(T)) :- ( T == none -> true ; primitive(T) ).

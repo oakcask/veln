@@ -836,6 +836,13 @@ rule(op_integer, operator(binary(Op),[int,int],_,int), [operator_family(Op,bitwi
 rule(op_boolean, operator(binary(Op),[bool,bool],_,bool), [operator_family(Op,logical)]).
 rule(op_equality, operator(binary(Op),[_,_],_,bool), [operator_family(Op,equality)]).
 
+% An ordinary integer operator's type is independent of its literal-only
+% admission guard. The guard does not evaluate computed expressions.
+rule(op_shift_left_literal, literal_operator_operand('ShiftLeft',N), [shift_count(N)]).
+rule(op_shift_right_literal, literal_operator_operand('ShiftRight',N), [shift_count(N)]).
+rule(op_shift_right_logical_literal, literal_operator_operand('ShiftRightLogical',N), [shift_count(N)]).
+rule(op_remainder_literal, literal_operator_operand('Remainder',N), [nonzero_integer(N)]).
+
 rule(numeric_int_unary, numeric_mode([int],ordinary,int), []).
 rule(numeric_int_binary, numeric_mode([int,int],ordinary,int), []).
 rule(numeric_float_expected, numeric_mode(Types,float,float), [numeric_operands(Types)]).

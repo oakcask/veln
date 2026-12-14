@@ -35,6 +35,7 @@ index(Index,Path,Fact) :-
         index_handler_node(Index,Fact),
         ( Fact = node(_,_,binary('PipeGreater'),[_,Right],_,_,_) ->
             store(Index,Path,pipeline_rhs(Right),true)
+        ; Fact = node(_,_,prefix('Negate'),[Child],_,_,_) -> store(Index,Path,negated_operand(Id),Child)
         ; Fact = node(_,_,field(_),[Base],_,_,_) -> store(Index,Path,field_base(Id),Base)
         ; Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child), trie_update(Index,applied_by(Child),Id)
         ; Fact = node(_,_,call,[C|Args],_,_,Labels) ->
@@ -49,6 +50,10 @@ index(Index,Path,Fact) :-
         store(Index,Path,refused_pipeline_target(Id),true)
     ; Fact = refused_operator_operand(Id) ->
         store(Index,Path,refused_operator_operand(Id),true)
+    ; Fact = operator_integer_token(Id,Value) ->
+        store(Index,Path,operator_integer_token(Id),Value)
+    ; Fact = refused_literal_operand(Id,Reason) ->
+        store(Index,Path,refused_literal_operand(Id),Reason)
     ; Fact = blocked_selection(Id,Namespace,Reason) ->
         store(Index,Path,blocked_selection(Id,Namespace,Reason),true)
     ; Fact = selected_constructor(Id,Owner,Type,Variant) ->

@@ -160,8 +160,8 @@ operands outside the comparison domain, recovery and unresolved external definit
 ### Remaining operator comparisons
 
 Check remaining pipeline invocations outside the direct call domain. Retain the [operator refusal evidence boundary](../specification/typing/README.md#operator-results)
-when extending to operands whose type is missing. Literal-specific restrictions
-should use independent literal values and must not follow from a failed body.
+when extending to operands whose type is missing. Keep missing body or
+operand observations separate from independently diagnosed refusals.
 
 ### Remaining generated schema calls
 

@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v42.pl').
+:- use_module('typing-facts-v43.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -111,7 +111,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(blocked_selection(-1,value,unresolved)).",
         "fact(blocked_selection(1,pattern,unresolved)).",
         "fact(blocked_selection(1,call_target,failed)).",
-        "fact(refused_operator_operand(-1)).", "fact(refused_pipeline_target(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
+        "fact(refused_operator_operand(-1)).", "fact(operator_integer_token(1,-1)).", "fact(operator_integer_token(1,9223372036854775808)).", "fact(refused_literal_operand(1,unspecified)).", "fact(refused_pipeline_target(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
         "fact(handler_entry(1,0,h,'',[],[],[],true)).", "fact(handler_entry(1,0,h,e,[none],[],[],true)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
         "fact(schema_operation(1,part,binary_decode(int),true)).", "fact(schema_callable(1,'',decode,binary,record([]))).",
         "fact(schema_callable(1,wire,decode,encode,record([]))).", "fact(schema_callable(1,wire,step,neutral,record([]))).",
@@ -126,7 +126,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v42,_),_))]) :-
+        throws(error(domain_error(typing_facts_v43,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -169,7 +169,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(42).'),
+    with_output_to(string(Wire),(writeln('typing_facts(43).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -903,7 +903,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(42).'),
+    with_output_to(string(Text), (writeln('typing_facts(43).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1582,7 +1582,7 @@ test(operator_result_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized prefix: 1")).
 
 operator_refusal_facts(Facts) :-
-    module_facts("fn wrong_number() -> Int\n  1 + false\nend\nfn wrong_not() -> Bool\n  not 1\nend\nfn wrong_value() -> Int\n  2 % 0\nend\nfn unrelated() -> Bool\n  1 + 2\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+    module_facts("fn wrong_number() -> Int\n  1 + false\nend\nfn wrong_not() -> Bool\n  not 1\nend\nfn unrelated() -> Bool\n  1 + 2\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
 
 test(operator_refusal_from_source) :-
     operator_refusal_facts(Facts),
@@ -1595,7 +1595,7 @@ test(operator_refusal_from_source) :-
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
     assertion(sub_string(Summary,_,_,_,"refused prefix: 1")),
-    assertion(sub_string(Summary,_,_,_,"synthesized binary: 2")).
+    assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")).
 
 test(no_specific_refusal_not_checked) :-
     operator_refusal_facts(Facts), exclude(is_operand_refusal,Facts,Edited),
@@ -1611,6 +1611,42 @@ test(corrupt_operator_refusal,
     memberchk(signature(F,unrelated,_,bool,[],true),Facts),
     memberchk(node(F,_,binary('Add'),[A,_],_,_,_),Facts),
     certificate([refused_operator_operand(A)|Facts],_).
+
+literal_operator_facts(Facts) :-
+    module_facts("fn small() -> Int\n  2 << 0\nend\nfn large() -> Int\n  2 >>> 64\nend\nfn negative() -> Int\n  2 >> -1\nend\nfn zero() -> Int\n  2 % -0\nend\nfn computed() -> Int\n  2 % (1 - 1)\nend\nfn other_error() -> Bool\n  2 % -1\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+
+test(literal_admission_from_source) :-
+    literal_operator_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 3")),
+    assertion(sub_string(Summary,_,_,_,"synthesized binary: 4")).
+
+test(no_literal_refusal_without_matching_event) :-
+    literal_operator_facts(Facts),
+    exclude(is_literal_refusal,Facts,Edited), certificate(Edited,Summary),
+    assertion(sub_string(Summary,_,_,_,"unsupported binary: 3")).
+
+is_literal_refusal(refused_literal_operand(_,_)).
+
+test(literal_shift_rejects_forged_count,
+     [throws(error(invalid_certificate(test,_,literal_operator_refusal('ShiftRightLogical',integer(63),shift_out_of_range)),_))]) :-
+    literal_operator_facts(Facts),
+    select(operator_integer_token(R,64),Facts,Rest),
+    certificate([operator_integer_token(R,63)|Rest],_).
+
+test(literal_remainder_rejects_forged_diagnostic,
+     [throws(error(invalid_certificate(test,_,literal_operator_refusal('Remainder',integer(-1),zero_divisor)),_))]) :-
+    literal_operator_facts(Facts),
+    memberchk(signature(F,other_error,_,bool,[],true),Facts),
+    memberchk(node(F,_,binary('Remainder'),[_,R],_,_,_),Facts),
+    certificate([refused_literal_operand(R,zero_divisor)|Facts],_).
+
+test(corrupt_literal_in_clean_body,
+     [throws(error(invalid_certificate(test,_,literal_operator_admission(binary('ShiftLeft'),64)),_))]) :-
+    literal_operator_facts(Facts),
+    memberchk(signature(F,small,_,int,[],false),Facts),
+    memberchk(node(F,_,binary('ShiftLeft'),[_,R],_,_,_),Facts),
+    select(operator_integer_token(R,0),Facts,Rest),
+    certificate([operator_integer_token(R,64)|Rest],_).
 
 perform_inputs(Facts) :-
     module_facts("effect Supply\n  sample(x: Int) -> Int\nend\nfn good() -> Int\n  perform Supply::sample(1)\nend\nfn wrong_type() -> Int\n  perform Supply::sample(true)\nend\nfn wrong_arity() -> Int\n  perform Supply::sample()\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Bool\n  1\nend\n",Facts).
