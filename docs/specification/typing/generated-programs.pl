@@ -25,6 +25,7 @@ generate(Depth,Seed) :-
     check_pipeline_programs(Rules),
     check_hole_programs(Rules),
     check_stdio_programs(Rules),
+    check_nominal_invocation_programs(Rules),
     check_callsite_programs(Rules),
     check_arm_read_programs(Rules),
     check_perform_programs(Rules),
@@ -63,6 +64,18 @@ check_stdio_programs(Rules) :-
             memberchk(decision(N,'stdio::println',runtime,true,Admitted,[_]),Facts),
             memberchk(node(_,N,call,_,_,Wire,Effects),Facts), observed_type(Wire,R) -> true
           ; throw(error(generated_stdio_mismatch(T,Source),_)) ) )).
+
+check_nominal_invocation_programs(Rules) :-
+    forall(member(T-Text,[int-"7",bool-"false"]),
+        ( Row = row([ref(nominal,'Request')],[]),
+          Goal = synth(direct(provide,[int],int,Row),call(provide,[arg(T,accepted)]),int,Row),
+          ( once(derive(Rules,Goal,_)) -> Rejected = false, Admitted = true, Labels = ['Request']
+          ; Rejected = true, Admitted = false, Labels = [] ),
+          format(string(Source),'effect Request~n\tvalue(x: Int) -> Int~nend~n~nfn provide(x: Int) -> Int effects [Request]~n\tperform Request::value(x)~nend~n~nfn sample() -> Int effects [Request]~n\tprovide(~s)~nend~n',[Text]),
+          ( observe(Source,Rejected,Facts), memberchk(signature(F,sample,[],int,_,Rejected),Facts),
+            memberchk(decision(N,provide,some(_),true,Admitted,[_]),Facts),
+            memberchk(node(F,N,call,_,_,int,Labels),Facts) -> true
+          ; throw(error(generated_nominal_invocation_mismatch(T,Source),_)) ) )).
 
 % Qualifiers are resolved before typing. Vary the prefix length but keep
 % the declaration leaf fixed, then mutate the leaf or add a value type.
