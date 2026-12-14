@@ -55,8 +55,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,runtime_constructor(Id),Payloads)
     ; Fact = projected_constructor(Id,Committed) ->
         store(Index,Path,projected_constructor(Id),Committed)
-    ; Fact = schema_decoder(Id,Identity,Format,Record) ->
-        store(Index,Path,schema_decoder(Id),decoder(Identity,Format,Record))
+    ; Fact = schema_callable(Id,Identity,Direction,Format,Record) ->
+        store(Index,Path,schema_callable(Id),schema(Identity,Direction,Format,Record))
     ; Fact = schema_operation(Id,Identity,Shape,Admitted) ->
         store(Index,Path,schema_operation(Id),resolved(Identity,Shape,Admitted))
     ; Fact = handler_entry(Id,Pos,Name,Effect,Ps,Retained,Args,Admitted) ->
@@ -207,16 +207,17 @@ index_fixed_arguments(I,F,[Id|Ids],[P|Ps]) :- !,
     index_fixed_arguments(I,F,Ids,Rest).
 index_fixed_arguments(_,_,[],_).
 
-% A generated declaration supplies its record independently of the call's
-% observed result. The pure signature wraps that shape for the selected format.
+% A generated declaration supplies its direction-specific record, independently
+% of the observed operands and result. The pure signature fixes the wrapper.
 invocation_signature(Rules,I,_,_,F,N,C,Name,none,_,_,schema(Identity,Names),runtime(Ps,R),[]) :-
-    trie_lookup(I,schema_decoder(N),decoder(Identity,Format,Wire)), !,
+    trie_lookup(I,schema_callable(N),schema(Identity,Direction,Format,Wire)), !,
     trie_lookup(I,node(C),value(F,name(Names),_,_)),
     atomic_list_concat(Names,'::',Name),
     \+ trie_lookup(I,local_target(C),_),
     observed_type(Wire,Record), type_term(Record),
-    once(derive(Rules,schema_signature(decoder(Format,Record),decode_helper,Ps,R),_)),
-    \+ ( Format == binary, trie_lookup(I,source_adt('ByteView'),_) ).
+    schema_callable_kind(Direction,Format,Record,Kind,Opaque),
+    \+ ( member(Type,Opaque), trie_lookup(I,source_adt(Type),_) ),
+    once(derive(Rules,schema_signature(Kind,_,Ps,R),_)).
 
 % The selected send uses the ordinary fixed-call comparison once the
 % independently typed sender fixes its item. Do not use a recovered endpoint
@@ -228,6 +229,11 @@ invocation_signature(Rules,I,_,_,F,_,_, 'channel::send',runtime,[Sender,Value],
     once(derive(Rules,send_signature(Endpoint,Ps,T,Labels),_)).
 invocation_signature(Rules,I,Path,Body,F,_,Callee,Name,Origin,_,_,Key,Raw,Open) :-
     callable(Rules,I,Path,Body,F,Callee,Name,Origin,Key,Raw,Open).
+
+schema_callable_kind(decode,binary,Record,decoder(binary,Record),['ByteView']).
+schema_callable_kind(decode,neutral,Record,decoder(neutral,Record),[]).
+schema_callable_kind(encode,binary,Record,binary_encode(Record),['ByteChunk','EncodeError']).
+schema_callable_kind(encode,neutral,Record,neutral_encode(Record),[]).
 
 % Receiver identity is independent of the observed invocation result. A
 % complete parameter hint and independently typed operand are both needed

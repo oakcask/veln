@@ -160,7 +160,7 @@ pub(crate) struct CallOrigin {
     #[cfg(feature = "typing-oracle")]
     pub(crate) declaration_package: Option<String>,
     #[cfg(feature = "typing-oracle")]
-    pub(crate) schema_decoder: Option<crate::typing_oracle::observations::SchemaDecoder>,
+    pub(crate) schema_callable: Option<crate::typing_oracle::observations::SchemaCallable>,
     pub(crate) node_id: NodeId,
     pub(crate) span: SourceSpan,
     pub(crate) declaration_span: Option<SourceSpan>,

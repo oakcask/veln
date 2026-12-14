@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v35.pl').
+:- use_module('typing-facts-v36.pl').
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
@@ -195,8 +195,8 @@ nullary_root(_,_,_,_,_,_,S,S).
 % callee's value observations. Do not resolve an arbitrary name by spelling.
 mark_target(I,F,Id,C,Status) :-
     ( memberchk(Status,[admitted,refused]), trie_lookup(I,decision(Id),decision(H,Origin,_,_,_)) ->
-        ( trie_lookup(I,schema_decoder(Id),_) ->
-            atomic_list_concat(Names,'::',H), trie_insert(I,target(C),role(F,schema_decoder(Names)))
+        ( trie_lookup(I,schema_callable(Id),_) ->
+            atomic_list_concat(Names,'::',H), trie_insert(I,target(C),role(F,schema_callable(Names)))
         ; mark_invocation_target(I,F,C,H,Origin) )
     ; Status == contextual, trie_lookup(I,helper(C),H) ->
         trie_insert(I,target(C),role(F,helper(H)))

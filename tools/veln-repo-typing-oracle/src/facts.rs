@@ -11,8 +11,8 @@ use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
 use veln_repo_toolchain_case::CaseManifest;
 use veln_sema::typing_oracle::observations::{
     Body, Declaration, DeclaredNominalRow, Evidence, ModuleValueRead, ObservedType, OwnedSource,
-    Payload, SchemaShape, SourceObservation, observe_prelude_scheme, observe_project_sources,
-    observe_source,
+    Payload, SchemaDirection, SchemaShape, SourceObservation, observe_prelude_scheme,
+    observe_project_sources, observe_source,
 };
 
 fn form(expr: &Expr, body: &Body) -> String {
@@ -256,13 +256,17 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                 )?;
             }
         }
-        if let Some(decoder) = b.schema_decoders.get(&key) {
-            let kind = if decoder.binary { "binary" } else { "neutral" };
+        if let Some(callable) = b.schema_callables.get(&key) {
+            let format = if callable.binary { "binary" } else { "neutral" };
+            let direction = match callable.direction {
+                SchemaDirection::Decode => "decode",
+                SchemaDirection::Encode => "encode",
+            };
             writeln!(
                 out,
-                "fact(schema_decoder({id},{},{kind},{})).",
-                atom(&decoder.identity),
-                ty(&decoder.record)
+                "fact(schema_callable({id},{},{direction},{format},{})).",
+                atom(&callable.identity),
+                ty(&callable.record)
             )?;
         }
         if let Some(operation) = b.schema_operations.get(&key) {
@@ -865,12 +869,12 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(35).")?;
+        writeln!(out, "typing_facts(36).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return write_observations(&mut out, &module, None, observe_source(&module))
             .and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(35).")?;
+    writeln!(out, "typing_facts(36).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -886,7 +890,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(35).")?;
+    writeln!(out, "typing_facts(36).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, root, &[], &paths, "", None)?;
     out.flush()

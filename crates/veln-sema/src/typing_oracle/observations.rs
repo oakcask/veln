@@ -212,42 +212,59 @@ impl SchemaOperation {
     }
 }
 
-/// The resolved record exposed by the selected one-shot decoder declaration.
-/// This comes from the declaration, not from context or the call result.
+/// Record shape from the selected one-shot schema declaration, not from
+/// the argument's synthesized type, context, or the call result.
 #[derive(Clone, Debug)]
-pub struct SchemaDecoder {
+pub struct SchemaCallable {
     pub identity: String,
+    pub direction: SchemaDirection,
     pub binary: bool,
     pub record: ObservedType,
 }
 
-impl SchemaDecoder {
+#[derive(Clone, Copy, Debug)]
+pub enum SchemaDirection {
+    Decode,
+    Encode,
+}
+
+impl SchemaCallable {
     pub(crate) fn selected(
         signature: &crate::types::signatures::FunctionSignature,
     ) -> Option<Self> {
         use crate::types::signatures::{
-            SCHEMA_DECODE_TARGET_PREFIX, SCHEMA_NEUTRAL_DECODE_TARGET_PREFIX,
+            SCHEMA_DECODE_TARGET_PREFIX, SCHEMA_ENCODE_TARGET_PREFIX,
+            SCHEMA_NEUTRAL_DECODE_TARGET_PREFIX, SCHEMA_NEUTRAL_ENCODE_TARGET_PREFIX,
         };
+        use SchemaDirection::{Decode, Encode};
         let signature = signature.declaration();
-        let target = &signature.target_name;
-        let (identity, binary) =
-            if let Some(identity) = target.strip_prefix(SCHEMA_DECODE_TARGET_PREFIX) {
-                (identity, true)
-            } else {
-                (
-                    target.strip_prefix(SCHEMA_NEUTRAL_DECODE_TARGET_PREFIX)?,
-                    false,
-                )
-            };
-        let Type::Named { name, args, .. } = &signature.return_type else {
-            return None;
+        let (identity, direction, binary) = [
+            (SCHEMA_DECODE_TARGET_PREFIX, Decode, true),
+            (SCHEMA_NEUTRAL_DECODE_TARGET_PREFIX, Decode, false),
+            (SCHEMA_ENCODE_TARGET_PREFIX, Encode, true),
+            (SCHEMA_NEUTRAL_ENCODE_TARGET_PREFIX, Encode, false),
+        ]
+        .into_iter()
+        .find_map(|(prefix, direction, binary)| {
+            Some((
+                signature.target_name.strip_prefix(prefix)?,
+                direction,
+                binary,
+            ))
+        })?;
+        let record = match direction {
+            Decode => match &signature.return_type {
+                Type::Named { name, args, .. } if name == "Result" => args.first()?,
+                _ => return None,
+            },
+            Encode => signature.params.first()?,
         };
-        let record = args.first()?;
-        if name != "Result" || !matches!(record, Type::Record(_)) {
+        if !matches!(record, Type::Record(_)) {
             return None;
         }
         Some(Self {
             identity: identity.into(),
+            direction,
             binary,
             record: ObservedType::ground(record)?,
         })
@@ -287,7 +304,7 @@ pub struct Body {
     pub blocked_selections: HashMap<u32, BTreeSet<(&'static str, &'static str)>>,
     pub selected_handlers: HashMap<(NodeId, usize), SelectedHandler>,
     pub schema_operations: HashMap<NodeId, SchemaOperation>,
-    pub schema_decoders: HashMap<NodeId, SchemaDecoder>,
+    pub schema_callables: HashMap<NodeId, SchemaCallable>,
     pub instances: HashMap<NodeId, Instance>,
     pub effects: HashMap<NodeId, Vec<String>>,
     pub parameters: Vec<Option<ObservedType>>,
@@ -429,10 +446,10 @@ impl Body {
         arguments: impl Iterator<Item = (&'a Expr, &'a Type, bool)>,
     ) {
         let Some(id) = self.current_call else { return };
-        if let Some(decoder) = &origin.schema_decoder {
-            self.schema_decoders.insert(id, decoder.clone());
+        if let Some(callable) = &origin.schema_callable {
+            self.schema_callables.insert(id, callable.clone());
         } else {
-            self.schema_decoders.remove(&id);
+            self.schema_callables.remove(&id);
         }
         let arguments = arguments
             .map(|(arg, actual, valid)| {

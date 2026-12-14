@@ -450,7 +450,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 34 reader](typing-facts-v35.pl) reads `typing_facts(35).` followed
+The [version 36 reader](typing-facts-v36.pl) reads `typing_facts(36).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -1157,18 +1157,24 @@ result. Schema declaration eligibility, unresolved targets, validation
 predicate evaluation and operand effects are not checked here. Failed bodies
 are checked only with independently readable literal or local operands.
 
-### Selected generated decoders
+### Selected one-shot schema helpers
 
-`schema_decoder(Id,Identity,Format,Record)` supplies the selected generated
-one-shot decoder's owner identity, format and decoded record. The compiler
-obtains the record from the selected declaration, not from the expression's
-hint or synthesized result. An ordinary same-prefixed function does not
-supply this fact. `schema_decode_binary_helper` expects one `ByteView`;
-`schema_decode_neutral_helper` expects the record itself. Both produce
-`Result<Record, String>` with no invocation effects. The ordinary call
-comparison checks the parameter, admission and effect observations;
-`target_schema_decoder` checks the resolved named target role. It does not
-check codec execution, schema eligibility or helper synthesis.
+`schema_callable(Id,Identity,Direction,Format,Record)` supplies the selected
+helper's schema identity, direction, format, and record. For decode, the
+record is the declaration's successful result type; for encode, it is the
+declaration's parameter. Neither record is taken from the call's hint,
+operand observation, or result observation. An ordinary same-prefixed
+function does not supply this fact.
+
+`schema_decode_binary_helper` expects one `ByteView`; the
+`schema_decode_neutral_helper` rule expects the record itself. Both produce
+`Result<Record, String>`. `schema_binary_encode` expects the generated record
+and returns `Result<ByteChunk, EncodeError>`. `schema_neutral_encode` expects
+the generated record and returns `Result<Record, String>`. All four have no
+invocation effects. The ordinary call comparison checks the parameters,
+result, admission and row; `target_schema_callable` checks the selected
+named target role. This comparison does not check codec execution, schema
+eligibility, or generation of the declaration's record.
 
 ### Contextual local constructors
 
