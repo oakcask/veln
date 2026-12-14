@@ -66,8 +66,9 @@ to the selected owner, including when a local declaration shadows its spelling.
 Extend [local reads](../specification/typing/README.md#local-expression-certificates)
 to residual arms on inferred or aliased roots, first-class catch-all bindings,
 refined field paths, nested same-root and alias refinements, and completed monotypes at
-uses other than standalone typed roots, with evidence that an enclosing
-invocation did not roll back the constraint. Unchanged reads include fresh
+uses beyond standalone typed roots and direct arguments to admitted standalone
+fixed calls. Nested uses need evidence that the enclosing transaction retained
+completion. Unchanged reads include fresh
 payload and record subpattern bindings when every active root is known.
 Extend root checks to unequal source arguments when variance is available.
 

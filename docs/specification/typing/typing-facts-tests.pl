@@ -2371,6 +2371,34 @@ test(corrupt_completed_type, [throws(error(invalid_certificate(test,_,synthesis(
               completed_local(F,K,adt(builtin,'Vec',[string])),Changed),
     certificate(Changed,_).
 
+completed_argument_facts(Facts) :-
+    module_facts("fn fresh<T>() -> Option<T>\n None\nend\nfn accept(value: Option<Int>) -> ()\n ()\nend\nfn sample() -> ()\n let value = fresh()\n accept(value)\nend\nfn ok() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(completed_local_argument) :-
+    completed_argument_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 1")),
+    assertion(\+ sub_string(Summary,_,_,_,"unsupported local:")).
+
+test(corrupt_completed_local_argument,
+     [throws(error(invalid_certificate(test,_,synthesis(local(_,value),_)),_))]) :-
+    completed_argument_facts(Facts),
+    T = adt(builtin,'Option',[int]),
+    selectchk(node(F,N,local(Key,value),[],T,T,[]),Facts,
+              node(F,N,local(Key,value),[],T,singleton(T,'None'),[]),Changed),
+    % The narrowed observation is still assignable to the fixed parameter.
+    % The read itself must synthesize its declaration's type, not just fit it.
+    certificate(Changed,_).
+
+test(completed_local_argument_inside_rejected_call) :-
+    module_facts("fn fresh<T>() -> Option<T>\n None\nend\nfn accept(value: Option<Int>) -> Int\n 1\nend\nfn outer(x: Int, y: Bool) -> ()\n ()\nend\nfn sample() -> ()\n let value = fresh()\n outer(accept(value), 7)\n let fixed: Option<String> = value\n ()\nend\nfn ok() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
+    memberchk(signature(F,sample,[],unit,[],true),Facts),
+    memberchk(completed_local(F,K,adt(builtin,'Option',[string])),Facts),
+    memberchk(node(F,N,local(K,value),[],_,adt(builtin,'Option',[int]),[]),Facts),
+    memberchk(decision(_,accept,_,true,true,[evidence(N,accepted)]),Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"unsupported local: 1")),
+    assertion(sub_string(Summary,_,_,_,"compatible local: 1")).
+
 test(completed_local_does_not_certify_rolled_back_operand) :-
     module_facts("fn need_some(value: Option<Int>::Some) -> ()\n ()\nend\nfn caller() -> ()\n let value = None\n need_some(value)\n let fixed: Option<String> = value\n ()\nend\nfn ok() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
     memberchk(signature(F,caller,[],unit,[],true),Facts),

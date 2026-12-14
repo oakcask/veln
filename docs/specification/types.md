@@ -1995,8 +1995,11 @@ The expected type must be concrete; expected types that still contain
 `unknown` are not enough to fix the binding. The binding remains monomorphic:
 after one concrete type is fixed, a later incompatible use reports
 `type.mismatch`. The [`synth_local` certificate](typing/README.md#local-expression-certificates)
-checks typed roots against the completed declaration independently of the read. If no same-function use fixes every `unknown` part of the
-binding type, checking reports `type.local_inference_incomplete` at the
+checks typed roots against the completed declaration independently of the read.
+For a bare argument to an admitted standalone fixed call, the certificate can
+also use a parameter type independently derived from the selected declaration
+when it equals the completed binding type. If no same-function use fixes every
+`unknown` part of the binding type, checking reports `type.local_inference_incomplete` at the
 omitted binding. Initializers with an ambiguous concrete shape, including
 empty collection literals, `Nil`, empty dictionary literals, and nullary
 generic constructors, use the existing ambiguity diagnostics until a concrete
