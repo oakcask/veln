@@ -511,6 +511,9 @@ fn write_observations(
     writeln!(out, "fact(end_source).")
 }
 
+const STANDARD_ROOT: &str = "crates/veln-stdlib/veln";
+const STANDARD_PREFIX: &str = "crates/veln-stdlib/veln/";
+
 fn corpus(out: &mut impl Write) -> io::Result<()> {
     let files = Command::new("git")
         .args([
@@ -519,7 +522,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
             "--",
             "examples",
             "crates/veln-cli/tests/toolchain_cases",
-            "crates/veln-stdlib/veln",
+            STANDARD_ROOT,
         ])
         .output()?;
     if !files.status.success() {
@@ -528,6 +531,13 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
         ));
     }
     let files = String::from_utf8(files.stdout).map_err(io::Error::other)?;
+    let mut standard_paths = Some(
+        files
+            .split('\0')
+            .filter(|path| path.ends_with(".veln"))
+            .filter_map(|path| path.strip_prefix(STANDARD_PREFIX))
+            .collect::<Vec<_>>(),
+    );
     let mut count = 0;
     let mut cases = 0;
     for path in files.split('\0') {
@@ -536,6 +546,15 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
             writeln!(out, "fact(case({})).", atom(path))?;
         }
         if !path.ends_with(".veln") {
+            continue;
+        }
+        if path.starts_with(STANDARD_PREFIX) {
+            // This tracked subtree is contiguous in Git's path order. Its
+            // files keep their wire order, but share one resolved project.
+            if let Some(paths) = standard_paths.take() {
+                write_project_sources(out, STANDARD_ROOT, &paths, STANDARD_PREFIX)?;
+                count += paths.len();
+            }
             continue;
         }
         count += 1;
@@ -585,8 +604,21 @@ pub fn run(mode: &str) -> io::Result<()> {
     out.flush()
 }
 
-/// Resolve the dependency environment once, then export one source namespace.
+/// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    writeln!(out, "typing_facts(23).")?;
+    let paths: Vec<_> = files.iter().map(String::as_str).collect();
+    write_project_sources(&mut out, root, &paths, "")?;
+    out.flush()
+}
+
+fn write_project_sources(
+    out: &mut impl Write,
+    root: &str,
+    files: &[&str],
+    path_prefix: &str,
+) -> io::Result<()> {
     let project = veln_project::Project::discover(root, &[])?;
     let sources: BTreeMap<_, _> = project
         .files
@@ -597,7 +629,7 @@ pub fn project(root: &str, files: &[String]) -> io::Result<()> {
         .iter()
         .map(|file| {
             sources
-                .get_key_value(&veln_source::SourcePath::new(file.as_str()))
+                .get_key_value(&veln_source::SourcePath::new(*file))
                 .map(|(path, _)| *path)
                 .ok_or_else(|| {
                     io::Error::other(
@@ -607,17 +639,14 @@ pub fn project(root: &str, files: &[String]) -> io::Result<()> {
         })
         .collect::<io::Result<Vec<_>>>()?;
     let (module, _) = veln_analysis::load_surface_module(&project);
-    let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(23).")?;
     observe_project_sources(&module, selected, |path, observed| {
         let parsed = veln_syntax::parse(sources[path]);
         writeln!(
             out,
             "fact(source({},{})).",
-            atom(path.as_str()),
+            atom(&format!("{path_prefix}{}", path.as_str())),
             parsed.diagnostics.len()
         )?;
-        write_observations(&mut out, &module, Some(path), observed)
-    })?;
-    out.flush()
+        write_observations(out, &module, Some(path), observed)
+    })
 }

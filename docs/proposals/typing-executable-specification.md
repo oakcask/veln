@@ -69,8 +69,14 @@ pending dictionary and function initializers. Separate unchanged distinct-root
 reads from reads that depend on the active refinement. Extend root checks to unequal source arguments when variance is available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
-to inferred callback results after recovery. Measure imported calls separately from standalone sources using project
-declaration inputs. Use the shared project snapshot to compare tracked standard-library sources without changing the corpus source or expression count. Extend selected collection query checks to missing or incompatible operands and dictionary queries. Extend fixed nominal invocation rows to labels without a local selected effect witness, and cover open rows when facts identify their owners and binders. Keep calls without an identified declaration distinct from
+to inferred callback results after recovery. The corpus already supplies
+project declarations for tracked standard-library sources. Extend shared
+observations to independently identified toolchain and example projects
+without increasing the counted sources or expressions. Extend selected
+collection query checks to missing or incompatible operands and dictionary
+queries. Extend fixed nominal invocation rows to labels without a local
+selected effect witness, and cover open rows when facts identify their owners
+and binders. Keep calls without an identified declaration distinct from
 checked direct calls. Extend the [fixed runtime invocation comparison](../specification/typing/README.md#fixed-stdio-invocations)
 with other documented signatures. Do not assume dependent concurrency
 signatures from the qualified target name alone.
