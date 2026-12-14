@@ -768,12 +768,15 @@ this whole-binding comparison. `arm_base_constructor`, `arm_singleton_constructo
 domain. The checker also requires a resolved constructor and matching payload
 arity; it does not derive the tag from the read. `arm_residual_variants`
 checks a final wildcard or binding catch-all after one or more valid distinct
-constructor arms. It starts with the feasible domain of a directly matched
-parameter or its field path, subtracts each preceding constructor and checks
-the matching parameter or field read against the remaining singleton or
-finite union. The check requires a completed body, irrefutable payload
-patterns, and no enclosing match on the same root. It does not yet check a
-read through the catch-all binding itself or matches on wider local aliases.
+constructor arms. It starts with the feasible domain of a written parameter
+or its direct field path, subtracts each preceding constructor and checks
+the remaining singleton or finite union. The match can select a transparent
+local alias of the whole parameter, and the read can select an alias of the
+same root whose declared type agrees with the parameter's domain. An alias's
+wider declaration cannot enlarge the seed. The check requires a successful
+body, irrefutable payload patterns, and no enclosing match on the same root.
+It does not derive the declaration type of a catch-all binding or start from
+an inferred local root.
 The checker stores at most eight distinct known roots per nested scope, then
 leaves that scope unmodeled.
 
