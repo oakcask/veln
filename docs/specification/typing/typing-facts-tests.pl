@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v18.pl').
+:- use_module('typing-facts-v19.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -32,7 +32,7 @@ schema_operation_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(17).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(18).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -61,7 +61,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v18,_),_))]) :-
+        throws(error(domain_error(typing_facts_v19,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -100,6 +100,13 @@ test(selected_constructor_identity) :-
     memberchk(node(_,Last,call,_,adt(resolved('Local'),'Local',[]),_,_),Facts),
     memberchk(decision(Wrap,wrap,some(_),true,true,_),Facts),
     assertion(\+ memberchk(selected_constructor(Wrap,_,_,_),Facts)).
+
+test(runtime_declaration_origin) :-
+    module_facts("fn println(text: String) -> String\n  text\nend\nfn write(text: String) -> () effects [stdio]\n  let unchanged = println(text)\n  stdio::println(unchanged)\nend\n",Facts),
+    memberchk(signature(F,println,_,string,[],false),Facts),
+    memberchk(decision(_,println,some(F),true,true,_),Facts),
+    memberchk(decision(N,'stdio::println',runtime,true,true,[evidence(A,accepted)]),Facts),
+    memberchk(node(_,N,call,[_,A],unit,unit,[stdio]),Facts).
 
 test(resolved_schema_operation_shapes) :-
     schema_operation_facts(Facts),
@@ -686,7 +693,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(18).'),
+    with_output_to(string(Text), (writeln('typing_facts(19).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).

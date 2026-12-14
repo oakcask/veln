@@ -72,7 +72,9 @@ Extend the [direct call comparison](../specification/typing/README.md#direct-cal
 to inferred callback results after recovery. Measure imported calls separately from standalone sources using project
 declaration inputs. Cover nominal effects and open rows when facts identify their owners
 and binders. Keep calls without an identified declaration distinct from
-checked direct calls.
+checked direct calls. Compare the resolved fixed stdio signatures against
+[Stdio Calls](../specification/effects.md#stdio-calls); do not assume dependent
+concurrency signatures from the qualified target name alone.
 
 Extend [inferred payload constructors](../specification/typing/README.md#inferred-payload-constructors)
 to incomplete, nested and multiply constrained instances when independent

@@ -7,7 +7,7 @@
 :- use_module('direct-calls.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v18.pl').
+:- use_module('typing-facts-v19.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
