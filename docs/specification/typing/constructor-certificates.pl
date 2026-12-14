@@ -52,6 +52,15 @@ check_projected_some(Rules,I,Path,node(F,N,call,[C|Args],E,A,Effects),Committed,
         ; invalid(Path,N,projected_some(Result,Hint,A,Effects)) )
     ; Status = unsupported ).
 
+% A nongeneric source declaration fixes its base and payload types without
+% a result expectation. The resolved descriptor, not the call path or its
+% synthesized singleton, identifies the constructor.
+check_inferred_constructor(Rules,I,Path,Node,Failed,selected_variant(V),Status) :-
+    Node = node(F,N,call,[C|Args],none,_,_),
+    trie_lookup(I,selected_constructor(N),selected(resolved(Id),_,V)),
+    trie_lookup(I,node(C),value(F,name(_),_,_)),
+    trie_lookup(I,payloads(Id,V),descriptor(Id,V,_,[],_)), !,
+    check_constructor(Rules,I,Path,Node,ctor(adt(owner(resolved,Id),Id,[]),V,Args),Failed,Status).
 % No expected type or observed result supplies a parameter. A source variant
 % in this fragment uses each declaration parameter once as an entire payload.
 % Multiple bounds, partial hints and nested templates are separate judgements.
