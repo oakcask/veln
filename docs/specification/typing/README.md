@@ -1124,6 +1124,26 @@ comparison does not infer an item from the result or check runtime delivery.
 Unresolved or recovery-only endpoints and source declarations that share the
 runtime nominal identity remain unmodeled.
 
+### Channel receiver-list selection invocations
+
+`select_many_types` uses an observed complete `List<Receiver<T>>` to obtain
+`Option<{index: Int, value: T}>`, using the compiler-owned list and receiver
+identities. `select_many_priority_signature` requires only that list, and
+`select_many_timeout_signature` adds an `Int` timeout.
+`select_many_timeout_result_signature` retains both parameters and uses
+`select_many_result` to wrap the option in `Result<_, SelectError>`.
+`select_many_timeout_cancellable_signature` uses the same result, requires a
+`CancelToken`, and contributes `time` as well as `concurrency`.
+
+For a selected runtime call, the certificate uses the list operand, not the
+observed result or the admission flag, to select the item. It compares arity,
+any emitted argument contexts, argument assignment, the retained result and
+the invocation effects. An incompatibility within the assignment domain or a
+wrong arity produces no invocation row. A missing list type, recovery-only argument evidence, a source declaration
+sharing an opaque runtime identity, a conflicting result expectation or an
+implicit pipeline argument stays outside this comparison. Runtime selection
+priority, waiting and cancellation are not modeled.
+
 ### Contextual builtin constructors
 
 For a complete builtin `Option`, `Result` or `List` expectation,

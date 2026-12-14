@@ -52,6 +52,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_time_programs(Observer,Rules),
     check_channel_receive_programs(Observer,Rules),
     check_channel_send_programs(Observer,Rules),
+    check_channel_select_many_programs(Observer,Rules),
     check_channel_bounded_programs(Observer,Rules),
     check_task_join_programs(Observer,Rules),
     check_nominal_invocation_programs(Observer,Rules),
@@ -363,6 +364,27 @@ check_channel_send_programs(Observer,Rules) :-
             memberchk(node(_,N,call,_,_,Wire,Row),Facts), observed_type(Wire,T),
             memberchk(node(_,V,_,[],int,Value,[]),Facts) -> true
           ; throw(error(generated_channel_send_mismatch(Value,Source),_)) ) )).
+
+check_channel_select_many_programs(Observer,Rules) :-
+    forall((member(Item-Type,[int-"Int",string-"String"]),
+            member(Kind-Extra-Tail,[select_many_priority-[]-"",
+                select_many_timeout-[arg(int,accepted)]-", 0",
+                select_many_timeout-[arg(bool,accepted)]-", false"])),
+        ( Receivers = adt(builtin,'List',[adt(owner(resolved,'Receiver'),'Receiver',[Item])]),
+          once(derive(Rules,select_many_signature(Kind,Receivers,Ps,T,[concurrency]),_)),
+          Row = row([ref(builtin,concurrency)],[]), Args = [arg(Receivers,accepted)|Extra],
+          ( once(derive(Rules,synth(direct(Kind,Ps,T,Row),call(Kind,Args),T,Row),_)) ->
+              Rejected = false, Ok = true, Status = admitted
+          ; Rejected = true, Ok = false, Status = refused ),
+          format(string(Source),'fn choose(list: List<Receiver<~s>>) -> Option<{ index : Int, value : ~s }> effects [concurrency]~n\tchannel::~w(list~s)~nend~n',[Type,Type,Kind,Tail]),
+          atomic_list_concat([channel,Kind],'::',Symbol),
+          ( observe(Observer,Source,Rejected,Facts), memberchk(decision(N,Symbol,runtime,true,Ok,_),Facts),
+            Call = node(F,N,call,_,_,Wire,_), memberchk(Call,Facts), observed_type(Wire,T),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts),
+                  check_call(Rules,I,generated,body(F,T,Rejected,_),Call,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_channel_select_many_mismatch(Item,Kind,Source),_)) ) )).
 
 check_channel_bounded_programs(Observer,Rules) :-
     forall((member(Item-Written,[int-"Int",record([item-int])-"{item:Int}"]),

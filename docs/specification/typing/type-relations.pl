@@ -262,6 +262,26 @@ rule(send_signature,
           adt(builtin,'Result',[unit,adt(owner(resolved,'SendError'),'SendError',[])]),
           [concurrency]), []).
 
+% Concurrency Calls: the resolved receiver list supplies the selected value type.
+rule(select_many_priority_signature,
+     select_many_signature(select_many_priority,Receivers,[Receivers],Selected,[concurrency]),
+     [select_many_types(Receivers,Selected)]).
+rule(select_many_timeout_signature,
+     select_many_signature(select_many_timeout,Receivers,[Receivers,int],Selected,[concurrency]),
+     [select_many_types(Receivers,Selected)]).
+rule(select_many_timeout_result_signature,
+     select_many_signature(select_many_timeout_result,Receivers,[Receivers,int],Result,[concurrency]),
+     [select_many_types(Receivers,Selected),select_many_result(Selected,Result)]).
+rule(select_many_timeout_cancellable_signature,
+     select_many_signature(select_many_timeout_cancellable,Receivers,
+          [Receivers,int,adt(owner(resolved,'CancelToken'),'CancelToken',[])],Result,[time,concurrency]),
+     [select_many_types(Receivers,Selected),select_many_result(Selected,Result)]).
+rule(select_many_types,
+     select_many_types(adt(builtin,'List',[adt(owner(resolved,'Receiver'),'Receiver',[T])]),
+          adt(builtin,'Option',[record([index-int,value-T])])), []).
+rule(select_many_result,
+     select_many_result(Selected,adt(builtin,'Result',[Selected,adt(owner(resolved,'SelectError'),'SelectError',[])])), []).
+
 % Task completion keeps the handle's item and supplies a fixed failure type.
 rule(task_join_signature,
      task_join_signature(adt(owner(resolved,'Task'),'Task',[T]),
