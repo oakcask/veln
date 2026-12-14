@@ -881,9 +881,13 @@ const CORPUS_MANIFEST_PROJECTS: &[&str] = &[
     "examples/specification/run/generic-public-scheme-aliases/",
 ];
 
+const COMPANION_SCHEMA_PROJECT: &str =
+    "examples/specification/check/companion-private-schema-access/";
+
 // These cases select specific tracked files. Read their case commands so
 // an extra source next to the entry cannot participate in name selection.
 const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
+    COMPANION_SCHEMA_PROJECT,
     "examples/specification/check/companion-private-schema-boundaries/",
     "examples/specification/check/schema-decode-expression-diagnostics/",
     "examples/specification/check/schema-encode-expression-diagnostics/",
@@ -976,6 +980,29 @@ fn explicit_corpus_project(
         ));
     }
     project.files.sort_by(|a, b| a.path().cmp(b.path()));
+    Ok(project)
+}
+
+// The check command selects the companion. Project discovery adds its target;
+// it must not fall back to loading the whole case directory.
+fn companion_schema_project(
+    repository: &Path,
+    case: &str,
+    root: &str,
+    files: &[&str],
+) -> io::Result<Project> {
+    let project = explicit_corpus_project(repository, case, root, &["math.test.veln"], false)?;
+    if files != ["math.test.veln", "math.veln"]
+        || !project
+            .files
+            .iter()
+            .map(|file| file.path().as_str())
+            .eq(files.iter().copied())
+    {
+        return Err(io::Error::other(format!(
+            "{case}: companion and discovered target no longer match the expected source batch; review corpus grouping"
+        )));
+    }
     Ok(project)
 }
 
@@ -1149,7 +1176,11 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
                     let case = case.ok_or_else(|| {
                         io::Error::other("Explicit corpus project requires a case manifest")
                     })?;
-                    explicit_corpus_project(Path::new("."), case, root, &paths, fixture)?
+                    if prefix == COMPANION_SCHEMA_PROJECT {
+                        companion_schema_project(Path::new("."), case, root, &paths)?
+                    } else {
+                        explicit_corpus_project(Path::new("."), case, root, &paths, fixture)?
+                    }
                 } else {
                     Project::discover(root, &[])?
                 };
@@ -1502,6 +1533,52 @@ mod tests {
                 "{prefix}: missing {reason} observation"
             );
         }
+    }
+
+    #[test]
+    fn schema_companion_loads_its_implicitly_selected_target() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = repository.join(COMPANION_SCHEMA_PROJECT);
+        let case = root.join("case.toml");
+        let files = ["math.test.veln", "math.veln"];
+        for file in files {
+            assert_eq!(
+                corpus_project(
+                    &format!("{COMPANION_SCHEMA_PROJECT}{file}"),
+                    &BTreeSet::new()
+                ),
+                Some((COMPANION_SCHEMA_PROJECT, file)),
+            );
+        }
+        let project = companion_schema_project(
+            &repository,
+            case.to_str().unwrap(),
+            root.to_str().unwrap(),
+            &files,
+        )
+        .unwrap();
+        let mut batch = Vec::new();
+        write_project_sources(&mut batch, &project, &files, COMPANION_SCHEMA_PROJECT, None)
+            .unwrap();
+        let text = String::from_utf8(batch).unwrap();
+        let (companion, target) = text.split_once("fact(end_source).\n").unwrap();
+        for selected in [
+            "'Packet',binary_decode(",
+            "'Packet',binary_encode(",
+            "'RefinedPacket',neutral_encode(",
+            "'CompanionEnvelope',binary_decode(",
+        ] {
+            assert!(
+                companion
+                    .lines()
+                    .any(|line| line.starts_with("fact(schema_operation(")
+                        && line.contains(selected)),
+                "missing {selected}"
+            );
+        }
+        assert!(target.starts_with(&format!(
+            "fact(source('{COMPANION_SCHEMA_PROJECT}math.veln',0)).\n"
+        )));
     }
 
     #[test]
