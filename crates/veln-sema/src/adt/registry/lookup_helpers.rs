@@ -152,7 +152,7 @@ impl AdtRegistry {
         )
     }
 
-    fn consistent_imported_type_path_descriptor(
+    pub(crate) fn consistent_imported_type_path_descriptor(
         &self,
         name: &str,
         args_len: Option<usize>,
