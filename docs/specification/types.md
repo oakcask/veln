@@ -4406,7 +4406,9 @@ type as specified by [inferred direct calls](#inferred-generic-direct-calls).
 Operator typing permits `Int` operands where a selected `Float` operator
 expects a numeric operand. This widening is limited to numeric operators;
 ordinary assignment, return, record, vec, and call argument checking still
-require `Float` where `Float` is declared.
+require `Float` where `Float` is declared. The [comparison using
+`op_arithmetic` and `op_negate`](typing/README.md#operator-results) distinguishes
+a rejected operand from an unrelated enclosing error.
 
 A completed `Int` local keeps its type when an operator widens its value. For
 example, with `small: Int` and `large: Float`, `-small * large / 2` has type

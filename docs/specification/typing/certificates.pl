@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v29.pl').
+:- use_module('typing-facts-v30.pl').
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
@@ -101,8 +101,8 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; Kind == call -> check_call(Rules,Index,Path,Sig,Fact,Status)
         ; Kind = field(_), Sig = body(_,_,Failed,_) -> check_selection(Rules,Index,Path,Fact,Failed,Status)
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)
-        ; ( Kind = binary(_) ; Kind = prefix(_) ), Sig = body(F,_,_,_), Fact = node(F,_,_,_,_,_,_) ->
-            check_operator(Rules,Index,Path,Fact,Status)
+        ; ( Kind = binary(_) ; Kind = prefix(_) ), Sig = body(F,_,Failed,_), Fact = node(F,_,_,_,_,_,_) ->
+            check_operator(Rules,Index,Path,Fact,Failed,Status)
         ; Kind = handle(_), Sig = body(F,_,_,_), Fact = node(F,_,_,_,_,_,_) ->
             check_handle(Rules,Index,Path,Fact,Status)
         ; Kind = perform(_,_), Sig = body(_,_,Failed,_) ->
