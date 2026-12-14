@@ -1117,9 +1117,16 @@ expectation. See the [field fixtures](typing-fixtures/expressions/accepted/field
 The [certificate](record-certificates.pl) requires one base node in the same
 function. A missing label with no result counts as `absent_field` only in a
 failed body. A present label with no result counts as missing, not as a
-confirmed rejection. Nominal bases, incomplete base types and ADT fields
-inside match arms remain outside this check: a path refinement can change
-the selected type without changing the record.
+confirmed rejection. Nominal and incomplete base types stay unmodeled. ADT fields
+inside match arms require an additional stability check: a path refinement
+can change the selected type without changing the record. For paths with a
+known local declaration root, the same `arm_unchanged_*` rules apply when
+none of the enclosing arms match that root. In a completed body,
+`arm_*_constructor` narrows a read of the same ordered field path when the
+arm has one resolved constructor with irrefutable payloads of the correct
+arity and no enclosing arm matches its root. Root aliases share the path.
+The checker follows up to eight field steps. Residual paths, nested
+same-root matches, and module roots remain unmodeled.
 
 ## Recovered parameter context
 
