@@ -12,7 +12,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v37.pl').
+:- use_module('typing-facts-v38.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -40,6 +40,7 @@ generate(Depth,Seed) :-
     check_channel_bounded_programs(Rules),
     check_nominal_invocation_programs(Rules),
     check_unconstrained_row_programs(Rules),
+    check_selected_scheme_alias_programs(Rules),
     check_handled_invocation_programs(Rules),
     check_selected_query_programs(Rules),
     check_callsite_programs(Rules),
@@ -210,6 +211,29 @@ check_unconstrained_row_programs(Rules) :-
             ( Admitted == true -> memberchk(instance(C,[int],[bind('$explicit_call_row',Solution)],T),Facts)
             ; \+ memberchk(instance(C,_,_,_),Facts) ) -> true
           ; throw(error(generated_unconstrained_row_mismatch(Arg,Tail,Source),_)) ) )).
+
+check_selected_scheme_alias_programs(Rules) :-
+    B = rigid(ref(builtin,relay),t),
+    forall(member([First,Second],[[int,string],[string,int]]),
+        ( alias_program_argument(Rules,B,First,A,X), alias_program_argument(Rules,B,Second,Z,Y),
+          format(string(Source),'fn relay<T, effect E>(value: T) -> T~n\tvalue~nend~n~npub fn forwarded = relay~n~nfn sample() -> ~s~n\tlet again = forwarded~n\tagain<~s>(~s)~n\tforwarded<~s>(~s)~nend~n',[Z,A,X,Z,Y]),
+          ( observe(Source,false,Facts), memberchk(scheme_alias_binding(F,K,D),Facts),
+            generated_alias_selection(Rules,Facts,F,D,local(K),local(K,again),[again],First),
+            generated_alias_selection(Rules,Facts,F,D,public_alias(forwarded),public_alias(forwarded),[forwarded],Second) -> true
+          ; throw(error(generated_scheme_alias_mismatch(First,Second,Source),_)) ) )).
+
+alias_program_argument(Rules,B,T,Annotation,Literal) :-
+    memberchk(T-Annotation-Literal,[int-"Int"-"7",string-"String"-"\"ok\""]),
+    once(derive(Rules,instantiate_all([B],[T],[B,B],[T,T]),_)).
+
+generated_alias_selection(Rules,Facts,F,D,Source,Role,Names,T) :-
+    memberchk(selected_scheme_alias(Leaf,D,Source),Facts),
+    memberchk(node(F,Leaf,name(Names),[],none,none,[]),Facts),
+    once(derive(Rules,target(Role,name(Names),none,none,[]),_)),
+    memberchk(node(F,C,apply([_]),[Leaf],none,none,[]),Facts),
+    memberchk(instance(C,[T],[bind('$explicit_call_row',[])],T),Facts),
+    memberchk(node(F,N,call,[C,V],_,T,[]),Facts),
+    memberchk(decision(N,relay,some(D),true,true,[evidence(V,accepted)]),Facts).
 
 check_stdio_programs(Rules) :-
     forall(member(T-Text,[string-"\"hello\"",int-"7"]),

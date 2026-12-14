@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v37.pl').
+:- use_module('typing-facts-v38.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -58,7 +58,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(36).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(37).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -111,7 +111,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v37,_),_))]) :-
+        throws(error(domain_error(typing_facts_v38,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -154,7 +154,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(37).'),
+    with_output_to(string(Wire),(writeln('typing_facts(38).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -871,7 +871,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(37).'),
+    with_output_to(string(Text), (writeln('typing_facts(38).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -2644,6 +2644,34 @@ test(corrupt_unconstrained_row, [throws(error(invalid_certificate(test,_,
 test(corrupt_invocation_row, [throws(error(invalid_certificate(test,_,direct_effects([stdio],[])),_))]) :-
     callback_instance("stdio, "," effects [stdio]",Facts),
     selectchk(node(F,N,call,C,string,string,[stdio]),Facts,node(F,N,call,C,string,string,[]),Changed),
+    certificate(Changed,_).
+
+scheme_alias_facts(Facts) :-
+    module_facts("fn relay<T, effect E>(value: T) -> T\n value\nend\npub fn forwarded = relay\nfn sample() -> String\n let again = forwarded\n again<Int>(7)\n forwarded<String>(\"ok\")\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(explicit_applications_preserve_original_scheme) :-
+    scheme_alias_facts(Facts),
+    assertion((member(scheme_alias_binding(_,K,D),Facts),
+        memberchk(selected_scheme_alias(_,D,local(K)),Facts),
+        memberchk(selected_scheme_alias(_,D,public_alias(forwarded)),Facts))),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"2 admitted, 0 refused")),
+    assertion(sub_string(Summary,_,_,_,"target apply: 2")).
+
+test(corrupt_scheme_alias_origin, [throws(error(invalid_certificate(test,_,scheme_alias_origin(99999,_)),_))]) :-
+    scheme_alias_facts(Facts),
+    selectchk(selected_scheme_alias(C,_,public_alias(forwarded)),Facts,
+        selected_scheme_alias(C,99999,public_alias(forwarded)),Changed),
+    certificate(Changed,_).
+
+test(corrupt_scheme_alias_binding, [throws(error(invalid_certificate(test,_,scheme_alias_binding(_,99999,_)),_))]) :-
+    scheme_alias_facts(Facts),
+    selectchk(scheme_alias_binding(F,K,_),Facts,scheme_alias_binding(F,K,99999),Changed),
+    certificate(Changed,_).
+
+test(corrupt_public_alias_name, [throws(error(invalid_certificate(test,_,scheme_alias_target(public_alias(relay),[forwarded])),_))]) :-
+    scheme_alias_facts(Facts),
+    selectchk(selected_scheme_alias(C,D,public_alias(forwarded)),Facts,
+        selected_scheme_alias(C,D,public_alias(relay)),Changed),
     certificate(Changed,_).
 
 test(variadic_local_invocations) :-

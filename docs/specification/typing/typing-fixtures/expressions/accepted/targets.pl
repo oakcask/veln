@@ -9,3 +9,4 @@ target(local(k,f),name([f]),none,none,[]).
 synth(direct(local(k),[int,rest(string)],int,row([ref(builtin,fs)],[])),
       call(local(k),[arg(int,accepted),arg(string,accepted)]),int,row([ref(builtin,fs)],[])).
 target(imported(f),name([package,module,f]),none,none,[]).
+target(public_alias(other),name([api,other]),none,none,[]).
