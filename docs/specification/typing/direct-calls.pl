@@ -75,6 +75,9 @@ index(Index,Path,Fact) :-
     ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P))
     ; Fact = helper(Id,Name) -> store(Index,Path,helper(Id),Name)
     ; Fact = local_target(Id,K) -> store(Index,Path,local_target(Id),K)
+    ; Fact = root(F,let(binding(K,H),none),_) -> store(Index,Path,alias_candidate(F,K),H)
+    ; Fact = scheme_alias_binding(F,K,D) -> store(Index,Path,scheme_alias_binding(F,K),D)
+    ; Fact = selected_scheme_alias(Id,D,Source) -> store(Index,Path,selected_scheme_alias(Id),alias(D,Source))
     ; Fact = module_initializer(F,_,_) -> store(Index,Path,module_initializer(F),true)
     ; Fact = published_module_value(Key,T) -> store(Index,Path,published_module_value(Key),T)
     ; Fact = module_value_reference(Id,Key) -> store(Index,Path,module_value_reference(Id),Key)
@@ -422,13 +425,29 @@ call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,T) :-
     ( declared_target(Rules,Index,F,Callee,Key,Name) -> Mode = inferred(Bs,Types)
     ; trie_lookup(Index,node(Callee),value(F,apply(Texts),_,_)),
       trie_lookup(Index,applied(Callee),Child),
-      declared_target(Rules,Index,F,Child,Key,Name),
+      explicit_target(Rules,Index,Path,F,Child,Key,Name),
       maplist(explicit,Texts,Expected),
       ( Rows == [] -> Mode = explicit ; Mode = explicit_row ),
       ( same_length(Expected,Args) -> maplist(check_argument(Path,Id),Expected,Args)
       ; invalid(Path,Id,type_arguments(Expected,Args)) ) ),
     once(derive(Rules,instantiate_all(Bs,Args,Types,[T|Ps]),_)),
     ( complete(Reported,T) -> true ; invalid(Path,Id,instance_result(T,Reported)) ).
+
+% The selected alias is a resolution input, separate from the instance.
+% A local alias must also belong to a retained unannotated binding in this body.
+explicit_target(Rules,I,Path,F,C,D,H) :-
+    ( trie_lookup(I,selected_scheme_alias(C),alias(Decl,Source)) ->
+        ( D == Decl -> true ; invalid(Path,C,scheme_alias_origin(Decl,D)) ),
+        ( Source = local(K) ->
+            trie_lookup(I,scheme_alias_binding(F,K),Original),
+            ( Original == D -> true ; invalid(Path,C,scheme_alias_binding(K,Original,D)) ),
+            trie_lookup(I,alias_candidate(F,K),Name), Role = local(K,Name)
+        ; Role = Source ),
+        trie_lookup(I,node(C),value(F,name(Names),_,_)),
+        ( once(derive(Rules,target(Role,name(Names),none,none,[]),_)) ->
+            trie_update(I,selected_alias_role(C),Role)
+        ; invalid(Path,C,scheme_alias_target(Role,Names)) )
+    ; declared_target(Rules,I,F,C,D,H) ).
 
 declared_target(_,I,F,C,schema(_,Names),_) :- !,
     trie_lookup(I,node(C),value(F,name(Names),_,_)).

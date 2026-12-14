@@ -160,6 +160,14 @@ impl<'a> FunctionChecker<'a> {
             return;
         }
         let admitted = self.admitted_let_binding(&binding, context);
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = &mut self.observations
+            && let Some(scheme) = &admitted.generic_scheme
+            && let Some(declaration) = body.scheme_declaration(scheme)
+        {
+            body.scheme_alias_bindings
+                .insert(binding.node_id, declaration);
+        }
         if let Some(pending) = &context.pending_generic_call
             && let Some(group) = admitted.transparent_alias_group
         {
