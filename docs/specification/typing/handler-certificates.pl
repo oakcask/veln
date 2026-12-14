@@ -1,4 +1,4 @@
-:- module(handler_certificates,[index_handler_node/2,check_handle/5]).
+:- module(handler_certificates,[index_handler_node/2,check_handle/5,mark_handler_body_scope/2,residual_call_effects/4]).
 :- use_module('typing-model.pl').
 :- use_module('observed-types.pl').
 :- use_module('type-terms.pl').
@@ -12,6 +12,36 @@ index_handler_node(I,node(F,N,K,Children,_,Actual,Effects)) :-
         forall(member(C,Children),trie_update(I,handler_child(C),true))
     ; true ).
 index_handler_node(_,_).
+
+% The per-use row is retained at the call's node. A handler's own argument
+% effects and declaration effects have different sites, hence do not add
+% labels to this call's row. Stop at a transaction or an unknown handler.
+mark_handler_body_scope(I,node(_,N,K,Children,_,_,_)) :-
+    ( trie_lookup(I,defer_line(N),true) -> true
+    ; K = handle(Count), Children = [Body|_],
+      ( trie_lookup(I,handler_body_scope(N),Outer) -> true
+      ; \+ trie_lookup(I,conditional_effect(N),true), Outer = [] ) ->
+        ( Count > 0, Count =< 32, handler_masks(I,N,0,Count,Declared) ->
+            append(Outer,Declared,Labels), sort(Labels,Removed),
+            trie_insert(I,handler_body_scope(Body),Removed)
+        ; true )
+    ; transparent_body_edge(K), trie_lookup(I,handler_body_scope(N),Scope) ->
+        forall(member(C,Children),trie_insert(I,handler_body_scope(C),Scope))
+    ; true ).
+
+transparent_body_edge(begin).
+transparent_body_edge(branch).
+transparent_body_edge(if).
+
+handler_masks(_,_,N,N,[]) :- !.
+handler_masks(I,Handle,N,Count,[Label|Labels]) :-
+    trie_lookup(I,handler_entry(Handle,N),entry(_,Label,_,_,_,true)), label(Label),
+    Next is N+1, handler_masks(I,Handle,Next,Count,Labels).
+
+residual_call_effects(Rules,Labels,Removed,Residual) :-
+    bits(Labels,Labels,All), bits(Labels,Removed,Mask),
+    once(derive(Rules,residual(All,Mask,Retained),_)),
+    labels(Labels,Retained,Residual).
 
 tree_form(handle(_)).
 tree_form(perform(_,_)).
