@@ -418,10 +418,13 @@ swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests
 ```
 
 To inspect an import in its project environment, run
-`target/debug/veln-repo-typing-oracle --project-facts ROOT SOURCE`. `SOURCE`
-is a project-relative Veln file under `ROOT`. The project loader supplies
-resolved declarations, including available dependencies. Only `SOURCE`
-contributes expression nodes, body signatures and private slots. The
+`target/debug/veln-repo-typing-oracle --project-facts ROOT SOURCE [SOURCE ...]`.
+Each `SOURCE` is a project-relative Veln file under `ROOT`. The project loader
+supplies resolved declarations, including available dependencies. The command
+prepares one type environment for the selected files and emits separate source
+batches in argument order. Each batch includes only that file's expression
+nodes, body signatures and private slots. It does not import another file's
+numeric node IDs into the batch. The
 `--corpus` stream still checks each tracked source in isolation; project
 fixtures do not increase its denominator or its coverage.
 
