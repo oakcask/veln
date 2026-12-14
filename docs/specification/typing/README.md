@@ -1075,6 +1075,18 @@ effects, and the callee and type application roles. It does not use the
 result to obtain the item. Unresolved source type arguments, conflicting
 complete inputs and recovery-only capacities remain unmodeled. Other channel operations are not covered here.
 
+### Task join invocations
+
+`task_join_signature` derives the parameter and successful result item from
+an observed complete `Task<T>` operand at a selected `task::join` call. The
+result is `Result<T, JoinError>` and an admitted invocation contributes
+`concurrency`. The surrounding result context does not choose `T`. With a
+complete first argument, an extra argument fails the independent arity check
+and does not add an invocation effect. Without a complete task operand, or
+when an opaque runtime type identity conflicts with a source declaration,
+the comparison remains unsupported. The rule checks the invocation, not
+waiting, cancellation or any runtime outcome.
+
 ### Channel send invocations
 
 `send_signature` derives the value parameter from the resolved `Sender<T>`

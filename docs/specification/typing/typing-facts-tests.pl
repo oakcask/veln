@@ -1139,6 +1139,22 @@ test(corrupt_channel_bounded_result,
               node(F,N,call,Cs,Hint,none,[concurrency]),Changed),
     certificate(Changed,_).
 
+task_join_inputs(Facts) :-
+    module_facts("fn joined(work: Task<Int>) -> Result<Int, JoinError> effects [concurrency]\n task::join(work)\nend\nfn extra(work: Task<String>) -> Result<String, JoinError> effects [concurrency]\n task::join(work, 0)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n", Facts).
+
+test(task_join_uses_handle_item) :-
+    task_join_inputs(Facts), certificate(Facts,Summary),
+    forall(member(Check,["admitted call: 1","refused call: 1","target name: 2"]),
+        assertion(sub_string(Summary,_,_,_,Check))).
+
+test(corrupt_task_join_result,
+        [throws(error(invalid_certificate(test,_,result(adt(builtin,'Result',[int,_]),adt(builtin,'Result',[bool,_]))),_))]) :-
+    task_join_inputs(Facts),
+    memberchk(signature(F,joined,_,_,_,false),Facts),
+    selectchk(node(F,N,call,Cs,E,adt(builtin,'Result',[int,Error]),[concurrency]),Facts,
+              node(F,N,call,Cs,E,adt(builtin,'Result',[bool,Error]),[concurrency]),Changed),
+    certificate(Changed,_).
+
 channel_send_inputs(Facts) :-
     module_facts("fn send(tx: Sender<Int>) -> Result<(), SendError> effects [concurrency]\n  channel::send(tx, 1)\nend\nfn mismatch(tx: Sender<Int>) -> Result<(), SendError> effects [concurrency]\n  channel::send(tx, false)\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
 

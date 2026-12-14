@@ -1960,6 +1960,10 @@ multi-argument task spawn calls are not standard task operations; callers
 carry multiple values through one context argument. Arguments are frozen
 before crossing into the task, and the result value is frozen before it
 crosses back through the task handle.
+The [`task_join_signature` rule](typing/README.md#task-join-invocations)
+checks the result item from the supplied handle and the invocation row
+independently of the result context.
+
 `task::join` waits for completion and returns `Ok(value)` when the task returns
 normally. Cancellation, interruption, contract failure, and another
 non-runtime task failure return `Err(JoinError)`. An ordinary runtime failure
