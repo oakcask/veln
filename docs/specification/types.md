@@ -68,7 +68,10 @@ builtin payload assignment and the retained variant. The analogous
 use the resolved source declaration.
 Nullary generic constructors require surrounding type context; when no
 assignment, return, call, match, or other expected type determines the omitted
-parameter, inference reports an ambiguous constructor type. A partial
+parameter, inference reports an ambiguous constructor type. The
+[rules `synth_constructor` and `synth_source_constructor`](typing/README.md#selected-nullary-constructors)
+uses the declaration and complete argument context to derive the singleton
+and empty effect row. A partial
 expected ADT type does not discard bounds already obtained from a payload:
 for example, a head of type `Int` completes the `Nil` tail in
 `list_reverse(Cons(1, Nil))`. Concrete expected components continue to constrain

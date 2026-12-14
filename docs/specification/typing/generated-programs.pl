@@ -44,6 +44,7 @@ generate(Depth,Seed) :-
     check_propagation_programs(Rules),
     check_projection_programs(Rules),
     check_fixed_constructor_programs(Rules),
+    check_nullary_programs(Rules),
     check_inferred_constructor_programs(Rules),
     check_projected_constructor_programs(Rules),
     check_schema_programs(Rules),
@@ -387,6 +388,19 @@ check_fixed_constructor_programs(Rules) :-
               [BS,AS]),
           ( observe(Source,Failed,_) -> true
           ; throw(error(generated_constructor_variance_mismatch(AS,BS,Source),_)) ) )).
+
+check_nullary_programs(Rules) :-
+    forall(member(Name-Owner,['State'-'State','Other'-'Other']),
+        ( Base = adt(owner(resolved,Owner),Owner,[]),
+          Target = adt(owner(resolved,'State'),'State',[]),
+          Descriptor = descriptor(Owner,'Ready',rigid(Owner,self),[],[]),
+          once(derive(Rules,synth(source(Base,Descriptor),construct('Ready',[]),Type,row([],[])),_)),
+          ( once(derive(Rules,assignable(Type,Target),_)) -> Failed = false ; Failed = true ),
+          format(string(Source),'type State~n\tReady~nend~n~ntype Other~n\tReady~nend~n~nfn sample() -> State~n\t~w::Ready~nend~n',[Name]),
+          ( observe(Source,Failed,Facts),
+            memberchk(selected_constructor(N,resolved(Owner),Name,'Ready'),Facts),
+            memberchk(node(_,N,name(_),[],_,Wire,[]),Facts), observed_type(Wire,Type) -> true
+          ; throw(error(generated_nullary_mismatch(Owner,Source),_)) ) )).
 
 % Vary the operand in an unannotated initializer. The result is derived
 % before consulting the compiler and is not used to identify the declaration.
