@@ -363,7 +363,10 @@ argument rejects the call even when its binder does not occur in a parameter
 or result type.
 
 Value arguments must be assignable to the substituted parameter types, and the
-result must be assignable to its surrounding expected type. Explicit arguments
+result must be assignable to its surrounding expected type. The checker can
+compare an [argument refusal using `instance_first` and `instance_later`](typing/README.md#explicit-argument-refusal-without-an-instance)
+without a committed instance when an independent argument refutes the fixed
+parameter. Explicit arguments
 are fixed: an incompatible value or result context does not widen or replace
 them. Wrong type-argument counts, unresolved type names, and type arguments on
 monomorphic functions are errors. Generic definitions are still checked once

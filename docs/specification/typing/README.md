@@ -1358,6 +1358,20 @@ fails this check. This is an additional obligation, not a full certificate
 for either expression or a proof that another written name is unresolved.
 An early exit with no outer decision does not supply this premise.
 
+## Explicit argument refusal without an instance
+
+A full written ordinary type list can fix one parameter independently of
+uncommitted choices elsewhere. Apply ordered substitution (`instance_first`
+and `instance_later`) to that parameter, then require an incompatible,
+independently typed argument:
+a scalar literal or a written scalar parameter read with the same type.
+The declaration must fix arity and the selected callee must belong to the
+application. A different parameter can still contain an open callback row.
+Compare the rejection of this invocation and the absence of invocation
+effects; the recovered expression type is not a checked instance. A missing
+instance, unresolved type argument or failed enclosing body alone establishes
+no refusal. Other refusal causes remain outside this comparison.
+
 ## Committed generic instances
 
 For a fixed-arity ordinary generic call, pair the committed arguments with

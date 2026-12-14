@@ -40,6 +40,7 @@ generate(Depth,Seed) :-
     check_channel_bounded_programs(Rules),
     check_nominal_invocation_programs(Rules),
     check_unconstrained_row_programs(Rules),
+    check_explicit_refusal_programs(Rules),
     check_selected_scheme_alias_programs(Rules),
     check_handled_invocation_programs(Rules),
     check_selected_query_programs(Rules),
@@ -211,6 +212,19 @@ check_unconstrained_row_programs(Rules) :-
             ( Admitted == true -> memberchk(instance(C,[int],[bind('$explicit_call_row',Solution)],T),Facts)
             ; \+ memberchk(instance(C,_,_,_),Facts) ) -> true
           ; throw(error(generated_unconstrained_row_mismatch(Arg,Tail,Source),_)) ) )).
+
+check_explicit_refusal_programs(Rules) :-
+    B = rigid(ref(builtin,relay),t),
+    forall(member(Arg-A-Text,[int-"Int"-"x",bool-"Bool"-"x",bool-"Bool"-"false"]),
+        ( once(derive(Rules,instantiate_all([B],[int],[B],[P]),_)),
+          ( once(derive(Rules,assignable(Arg,P),_)) -> Failed = false, Admitted = true, Row = [stdio]
+          ; Failed = true, Admitted = false, Row = [] ),
+          format(string(Source),'fn relay<T, effect E>(f: fn(T) -> T effects [...E], value: T) -> T effects [...E]~n\tf(value)~nend~n~nfn traced(value: Int) -> Int effects [stdio]~n\tstdio::println("value")~n\tvalue~nend~n~nfn sample(x: ~s) -> Int effects [stdio]~n\trelay<Int>(traced, ~s)~nend~n',[A,Text]),
+          ( observe(Source,Failed,Facts), memberchk(decision(N,relay,some(_),true,Admitted,_),Facts),
+            memberchk(node(_,N,call,[C,_,_],_,_,Row),Facts),
+            ( Admitted == true -> memberchk(instance(C,[int],[bind('$explicit_call_row',[stdio])],int),Facts)
+            ; \+ memberchk(instance(C,_,_,_),Facts) ) -> true
+          ; throw(error(generated_explicit_refusal_mismatch(Arg,Source),_)) ) )).
 
 check_selected_scheme_alias_programs(Rules) :-
     B = rigid(ref(builtin,relay),t),
