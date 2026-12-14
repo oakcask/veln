@@ -104,7 +104,7 @@ impl FunctionChecker<'_> {
     ) -> Type {
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {
-            body.constructor(expr.node_id, constructor, false);
+            body.constructor(expr.node_id, constructor, &self.environment.adts, false);
         }
         let diagnostics_before = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
