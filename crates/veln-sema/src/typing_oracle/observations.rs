@@ -271,6 +271,28 @@ impl SchemaCallable {
     }
 }
 
+/// Selected source constructor at a qualified pattern, independent of its bindings.
+#[derive(Clone, Debug)]
+pub struct SelectedPattern {
+    pub identity: String,
+    pub variant: String,
+}
+
+impl SelectedPattern {
+    pub(crate) fn resolved(
+        constructor: AdtConstructor<'_>,
+        registry: &AdtRegistry,
+    ) -> Option<Self> {
+        (constructor.variant.kind == AdtVariantKind::Source
+            && registry.declaration_span(constructor.descriptor).is_some()
+            && !registry.descriptor_is_quarantined(constructor.descriptor))
+        .then(|| Self {
+            identity: constructor.descriptor.identity(),
+            variant: constructor.variant.name.clone(),
+        })
+    }
+}
+
 /// A resolved declaration from the finished publication environment, not
 /// the inferred type or the written path of a reference expression.
 pub struct ModuleValueRead {
@@ -289,6 +311,7 @@ pub struct Body {
     pub local_targets: HashMap<NodeId, String>,
     /// Ground match-binding declarations retained for Core after admission.
     pub match_bindings: HashMap<NodeId, ObservedType>,
+    pub selected_patterns: HashMap<NodeId, SelectedPattern>,
     /// Ground type of an omitted local completed by a later use and retained for Core.
     pub completed_locals: HashMap<NodeId, ObservedType>,
     pub prelude_helpers: HashMap<NodeId, String>,
@@ -476,6 +499,12 @@ impl Body {
     }
 
     pub(crate) fn finish(&mut self, checked: &FunctionCallTypes) {
+        self.selected_patterns.extend(
+            checked
+                .selected_patterns
+                .iter()
+                .map(|(&id, p)| (id, p.clone())),
+        );
         self.completed_locals.extend(
             checked
                 .completed_locals

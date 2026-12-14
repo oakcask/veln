@@ -216,6 +216,8 @@ impl FunctionChecker<'_> {
                     BindingInferenceChange::PendingGenericCall { group, .. } => {
                         *group < parent.alias_group_count
                     }
+                    #[cfg(feature = "typing-oracle")]
+                    BindingInferenceChange::SelectedPattern { .. } => true,
                     BindingInferenceChange::CompletedGenericCall { .. }
                     | BindingInferenceChange::CompletedExpression { .. }
                     | BindingInferenceChange::EqualityOperand { .. }
@@ -237,6 +239,16 @@ impl FunctionChecker<'_> {
                 BindingInferenceChange::Binding { index, ty } => self.bindings[index].ty = ty,
                 BindingInferenceChange::PendingGenericCall { group, pending } => {
                     self.transparent_alias_groups[group].pending_generic_call = Some(pending);
+                }
+                #[cfg(feature = "typing-oracle")]
+                BindingInferenceChange::SelectedPattern { node_id, previous } => {
+                    if let Some(previous) = previous {
+                        self.checked_call_types
+                            .selected_patterns
+                            .insert(node_id, previous);
+                    } else {
+                        self.checked_call_types.selected_patterns.remove(&node_id);
+                    }
                 }
                 BindingInferenceChange::PatternBinding { node_id, previous } => {
                     if let Some(previous) = previous {

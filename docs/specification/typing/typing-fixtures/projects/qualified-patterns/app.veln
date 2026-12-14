@@ -1,0 +1,45 @@
+use library as imported
+
+type Payload<A, B>
+	Pack(A)
+	Empty
+end
+
+fn loaded(value: imported::Payload<Int, String>) -> String
+	match value
+		imported::Payload::Pack(saved) => begin
+			let _ = saved
+			"saved"
+		end
+		_ => ""
+	end
+end
+
+fn local(value: Payload<Int, String>) -> Int
+	match value
+		Payload::Pack(own) => own
+		_ => 0
+	end
+end
+
+fn accept(size: Int, value: String) -> String
+	value
+end
+
+fn rejected(value: imported::Payload<Int, String>) -> String
+	accept(false, match value
+		imported::Payload::Pack(rolled_back) => rolled_back
+		_ => ""
+	end)
+end
+
+fn wrong_owner(value: imported::Payload<Int, String>) -> String
+	match value
+		Payload::Pack(unselected) => ""
+		_ => ""
+	end
+end
+
+fn wrong() -> Int
+	false
+end

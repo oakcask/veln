@@ -344,6 +344,10 @@ impl FunctionChecker<'_> {
         accepted: bool,
     ) {
         if accepted {
+            #[cfg(feature = "typing-oracle")]
+            previous.selected_patterns.extend(std::mem::take(
+                &mut self.checked_call_types.selected_patterns,
+            ));
             previous.completed_locals.extend(std::mem::take(
                 &mut self.checked_call_types.completed_locals,
             ));
