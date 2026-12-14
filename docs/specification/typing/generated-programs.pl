@@ -8,7 +8,7 @@
 :- use_module('handler-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v27.pl').
+:- use_module('typing-facts-v28.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -70,13 +70,13 @@ check_initializer_programs(Rules,Literals) :-
           ; throw(error(generated_initializer_mismatch(T,Source),_)) ) )).
 
 check_clause_programs(Rules) :-
-    forall(member(Kind-Text,[int-"7",bool-"false"]),
-        ( once(derive(Rules,synth([],literal(Kind),T,row([],[])),_)),
+    forall(member(Type-Syntax,[int-"Int",bool-"Bool"]),
+        ( once(derive(Rules,synth(bound(key,Type),local(key),T,row([],[])),_)),
           ( once(derive(Rules,assignable(T,int),_)) -> Failed = false ; Failed = true ),
-          format(string(Source),'effect Sample~n\tvalue() -> Int~nend~n~nhandler sample() for Sample~n\tvalue() => ~s~nend~n',[Text]),
+          format(string(Source),'effect Sample~n\tvalue() -> Int~nend~n~nhandler sample(x: ~s) for Sample~n\tvalue() => x~nend~n',[Syntax]),
           ( observe(Source,Failed,Facts),
-            memberchk(handler_clause(F,'Sample',value,int,Failed),Facts),
-            memberchk(root(F,expr,N),Facts), memberchk(node(F,N,Kind,[],int,T,[]),Facts) -> true
+            memberchk(handler_clause(F,'Sample',value,[param(K,x,false,Type)],int,Failed),Facts),
+            memberchk(root(F,expr,N),Facts), memberchk(node(F,N,local(K,x),[],int,T,[]),Facts) -> true
           ; throw(error(generated_clause_result_mismatch(T,Source),_)) ) )).
 
 check_callsite_programs(Rules) :-

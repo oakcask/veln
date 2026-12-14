@@ -199,6 +199,8 @@ impl Ord for BindingIdentity {
 #[cfg_attr(not(test), derive(Clone))]
 pub(crate) struct Binding {
     pub(crate) identity: BindingIdentity,
+    #[cfg(feature = "typing-oracle")]
+    pub(crate) handler_parameter: Option<String>,
     pub(crate) name: String,
     pub(crate) ty: Type,
     pub(crate) transparent_alias_group: Option<usize>,
@@ -240,6 +242,8 @@ impl Clone for Binding {
         BINDING_CLONES.set(BINDING_CLONES.get() + 1);
         Self {
             identity: self.identity.clone(),
+            #[cfg(feature = "typing-oracle")]
+            handler_parameter: self.handler_parameter.clone(),
             name: self.name.clone(),
             ty: self.ty.clone(),
             transparent_alias_group: self.transparent_alias_group,
@@ -282,6 +286,8 @@ impl Binding {
     pub(crate) fn new(name: String, ty: Type) -> Self {
         Self {
             identity: Default::default(),
+            #[cfg(feature = "typing-oracle")]
+            handler_parameter: None,
             name,
             ty,
             transparent_alias_group: None,
@@ -301,6 +307,8 @@ impl Binding {
     pub(crate) fn builtin_callsite() -> Self {
         Self {
             identity: Default::default(),
+            #[cfg(feature = "typing-oracle")]
+            handler_parameter: None,
             name: "callsite".to_string(),
             ty: Type::source_location(),
             transparent_alias_group: None,
@@ -320,6 +328,8 @@ impl Binding {
     pub(crate) fn private_function_value(name: String, ty: Type, target: FunctionKey) -> Self {
         Self {
             identity: Default::default(),
+            #[cfg(feature = "typing-oracle")]
+            handler_parameter: None,
             name,
             ty,
             transparent_alias_group: None,
@@ -339,6 +349,8 @@ impl Binding {
     pub(crate) fn diagnosed_unknown(name: String, ty: Type) -> Self {
         Self {
             identity: Default::default(),
+            #[cfg(feature = "typing-oracle")]
+            handler_parameter: None,
             name,
             ty,
             transparent_alias_group: None,

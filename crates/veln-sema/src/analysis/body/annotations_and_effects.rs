@@ -370,6 +370,7 @@ impl<'a> FunctionChecker<'a> {
         &mut self,
         name: &str,
         ty: Type,
+        _node_id: veln_ast::NodeId,
     ) {
         if invalid_value_binding_name(name) {
             self.invalid_binding_recoveries
@@ -381,6 +382,16 @@ impl<'a> FunctionChecker<'a> {
         }
         let mut binding = Binding::new(name.to_string(), ty.clone());
         binding.transparent_alias_group = self.fresh_transparent_alias_group(ty);
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = &mut self.observations {
+            let key = _node_id.display("param");
+            body.clause_parameters.push((
+                key.clone(),
+                name.to_string(),
+                crate::typing_oracle::observations::ObservedType::ground(&binding.ty),
+            ));
+            binding.handler_parameter = Some(key);
+        }
         self.push_binding(binding);
     }
 

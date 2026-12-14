@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v27.pl').
+:- use_module('typing-facts-v28.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -49,13 +49,16 @@ committed_match_facts(Facts,Caller,Before,After) :-
 handler_clause_facts(Facts) :-
     module_facts("effect Sample\n value(x: Int) -> Int\nend\nhandler good() for Sample\n value(x) => 1\nend\nhandler wrong_result() for Sample\n value(x) => false\nend\nhandler wrong_arity() for Sample\n value() => 7\nend\nhandler unknown() for Sample\n absent(x) => 8\nend\n",Facts).
 
+clause_parameter_facts(Facts) :-
+    module_facts("effect Sample\n value(x: Int) -> Int\nend\nhandler good(x: Bool, saved: Int) for Sample\n value(x) => if x > 0\n  saved\n else\n  x\n end\nend\nhandler wrong(x: Bool) for Sample\n value(b) => x\nend\nfn anchor() -> Int\n 1\nend\n",Facts).
+
 initializer_facts(Facts) :-
     module_facts("let positive: Int = 7\nlet good: Int = -7\nlet wrong: Int = false\nlet rec: {item: Int} = {item: 3}\nlet alias: Int = good\nlet absent: Missing = 3\nlet dict: Dict<Int, Int> = {}\n", Facts).
 
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(26).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(27).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -63,8 +66,9 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[],[variant(b,[parameter(0)])])).", "fact(node(1,2,int,[],int,parameter(0),[])).",
         "fact(node(1,2,int,[],int,int)).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
-        "fact(handler_clause(1,'',operation,int,false)).",
-        "fact(handler_clause(1,effect,operation,none,false)).",
+        "fact(handler_clause(1,'',operation,[],int,false)).",
+        "fact(handler_clause(1,effect,operation,[],none,false)).",
+        "fact(handler_clause(1,effect,operation,[param(k,x,true,int)],int,false)).",
         "fact(module_initializer(1,none,false)).", "fact(module_initializer(1,int,none)).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
         "fact(external_signature(1,'',f,[],int,[])).",
@@ -113,9 +117,19 @@ test(module_initializer_obligations) :-
     assertion(\+ member(signature(_,_,_,_,_,_),Facts)),
     assertion(\+ member(omitted(_,_,_),Facts)).
 
+test(handler_clause_parameter_identity) :-
+    clause_parameter_facts(Facts),
+    memberchk(handler_clause(G,'Sample',value,[param(Outer,x,false,bool),param(Capture,saved,false,int),
+                                             param(Inner,x,false,int)],int,false),Facts),
+    assertion(Outer \== Inner),
+    findall(Key-Actual,member(node(G,_,local(Key,_),[],_,Actual,[]),Facts),Reads),
+    assertion(Reads == [Inner-int,Capture-int,Inner-int]),
+    memberchk(handler_clause(B,'Sample',value,[param(K,x,false,bool),param(_,b,false,int)],int,true),Facts),
+    memberchk(root(B,expr,N),Facts), assertion(memberchk(node(B,N,local(K,x),[],int,bool,[]),Facts)).
+
 test(resolved_handler_clause_observations) :-
     handler_clause_facts(Facts),
-    findall(F-K-A-D, (member(handler_clause(F,'Sample',value,int,D),Facts),
+    findall(F-K-A-D, (member(handler_clause(F,'Sample',value,_,int,D),Facts),
                      memberchk(root(F,expr,N),Facts), memberchk(node(F,N,K,[],int,A,[]),Facts)),Resolved),
     assertion(Resolved = [_-int-int-false,_-bool-bool-true]),
     findall(F,member(node(F,_,int,[],none,none,[]),Facts),Unresolved),
@@ -125,7 +139,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(27).'),
+    with_output_to(string(Wire),(writeln('typing_facts(28).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -820,7 +834,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(27).'),
+    with_output_to(string(Text), (writeln('typing_facts(28).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -837,6 +851,18 @@ test(corrupt_module_initializer_body_status,
     selectchk(module_initializer(F,int,true),Facts,module_initializer(F,int,false),Changed),
     certificate(Changed,_).
 
+test(check_handler_clause_parameter_reads) :-
+    clause_parameter_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 3")),
+    assertion(sub_string(Summary,_,_,_,"incompatible local: 1")).
+
+test(corrupt_handler_clause_parameter_identity,
+        [throws(error(invalid_certificate(test,_,synthesis(local(_,x),int)),_))]) :-
+    clause_parameter_facts(Facts),
+    memberchk(handler_clause(G,'Sample',value,[param(Outer,x,false,bool),_,param(Inner,x,false,int)],int,false),Facts),
+    selectchk(node(G,N,local(Inner,x),[],int,int,[]),Facts,node(G,N,local(Outer,x),[],int,int,[]),Changed),
+    certificate(Changed,_).
+
 test(check_handler_clause_result_obligation) :-
     handler_clause_facts(Facts), certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"compatible int: 1")),
@@ -846,8 +872,8 @@ test(check_handler_clause_result_obligation) :-
 test(corrupt_handler_clause_body_status,
         [throws(error(invalid_certificate(test,_,root(bool,int,rejected,failed(false))),_))]) :-
     handler_clause_facts(Facts),
-    selectchk(handler_clause(F,'Sample',value,int,true),Facts,
-              handler_clause(F,'Sample',value,int,false),Changed),
+    selectchk(handler_clause(F,'Sample',value,Params,int,true),Facts,
+              handler_clause(F,'Sample',value,Params,int,false),Changed),
     certificate(Changed,_).
 
 handler_row_facts(Facts) :-

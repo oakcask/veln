@@ -116,7 +116,10 @@ impl<'a> FunctionChecker<'a> {
         };
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = &mut self.observations
-            && let Some((declaration, _)) = self.local_names.get(name)
+            && let Some(declaration) = self.bindings[binding_index]
+                .handler_parameter
+                .as_ref()
+                .or_else(|| self.local_names.get(name).map(|(key, _)| key))
         {
             body.local_targets
                 .insert(callee.node_id, declaration.clone());
