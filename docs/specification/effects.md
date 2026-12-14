@@ -1850,7 +1850,9 @@ being replaced by a hole-bearing context. This also supplies constraints to
 an enclosing inferred generic call. If no receiver item type is available,
 the partial expected payload remains recovery context, not a completed type.
 The tests in `crates/veln-sema/src/tests/channel_recv_type_context.rs` check
-surface and Core signatures and generic-call completion.
+surface and Core signatures and generic-call completion. The independent
+[`recv_expected_item`, `recv_receiver_item` and `recv_admission` rules](typing/README.md#channel-receive-invocations)
+check the result and invocation decision when the operand type is available.
 
 `channel::clone` returns another sender endpoint for the same channel and
 preserves the sender item type. `channel::send` waits while a positive-capacity

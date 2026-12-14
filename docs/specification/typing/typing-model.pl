@@ -67,6 +67,11 @@ outcome(Rules, Goal, Outcome) :-
     ; ground(Goal), Goal = runtime_signature(Path,Ps,T,Labels),
       modeled_feature(fixed_runtime(Path)), maplist(type_term,Ps), type_term(T), is_list(Labels) ->
         decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = recv_signature(Context,A,P,T),
+      ( Context == from_receiver ; Context = expected(Item), type_term(Item) ),
+      maplist(type_term,[A,P,T]) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = recv_admission(P,A,E),
+      maplist(type_term,[P,A]), E == [concurrency] -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = inferred_constructor(Declaration,Ts,T),
       modeled_feature(inferred_declaration(Declaration)), maplist(type_term,Ts), type_term(T) ->
         decide(Rules,Goal,Outcome)

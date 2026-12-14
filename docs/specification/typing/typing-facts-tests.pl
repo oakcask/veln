@@ -857,6 +857,28 @@ test(qualified_stdio_calls) :-
     assertion(sub_string(Summary,_,_,_,"refused call: 2")),
     assertion(sub_string(Summary,_,_,_,"target name: 3")).
 
+channel_receive_inputs(Facts) :-
+    module_facts("fn receive(input: Receiver<Int>) -> Option<Int> effects [concurrency]\n  channel::recv(input)\nend\nfn mismatched(input: Receiver<String>) -> Option<Int> effects [concurrency]\n  channel::recv(input)\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(channel_receive_from_source) :-
+    channel_receive_inputs(Facts), certificate(Facts,Summary),
+    forall(member(Expected,["admitted call: 1","refused call: 1","target name: 2"]),
+           assertion(sub_string(Summary,_,_,_,Expected))).
+
+test(corrupt_channel_receive_result,
+     [throws(error(invalid_certificate(test,_,receive_signature(_,_,_,adt(builtin,'Option',[string]),true)),_))]) :-
+    channel_receive_inputs(Facts), memberchk(signature(F,receive,_,_,_,false),Facts),
+    selectchk(node(F,N,call,Cs,Expected,adt(builtin,'Option',[int]),[concurrency]),Facts,
+              node(F,N,call,Cs,Expected,adt(builtin,'Option',[string]),[concurrency]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_channel_receive_admission,
+     [throws(error(invalid_certificate(test,_,receive_admission(false,true,[],[],_)),_))]) :-
+    channel_receive_inputs(Facts),
+    selectchk(decision(N,'channel::recv',runtime,true,false,Evidence),Facts,
+              decision(N,'channel::recv',runtime,true,true,Evidence),Changed),
+    certificate(Changed,_).
+
 test(corrupt_stdio_admission,
      [throws(error(invalid_certificate(test,_,admission(_,rejected,true)),_))]) :-
     stdio_facts(Facts),

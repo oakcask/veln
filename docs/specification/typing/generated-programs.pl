@@ -26,6 +26,7 @@ generate(Depth,Seed) :-
     check_hole_programs(Rules),
     check_stdio_programs(Rules),
     check_time_programs(Rules),
+    check_channel_receive_programs(Rules),
     check_nominal_invocation_programs(Rules),
     check_selected_query_programs(Rules),
     check_callsite_programs(Rules),
@@ -97,6 +98,19 @@ check_time_programs(Rules) :-
             memberchk(decision(N,'time::deadline_after_ms',runtime,true,Admitted,[_]),Facts),
             memberchk(node(_,N,call,_,_,Wire,Effects),Facts), observed_type(Wire,R) -> true
           ; throw(error(generated_time_mismatch(T,Source),_)) ) )).
+
+check_channel_receive_programs(Rules) :-
+    forall(member(Item-Text,[int-"Int",string-"String"]),
+        ( Receiver = adt(owner(resolved,'Receiver'),'Receiver',[Item]),
+          once(derive(Rules,recv_signature(expected(int),Receiver,P,T),_)),
+          ( once(derive(Rules,recv_admission(P,Receiver,Row),_)) -> Rejected = false, Ok = true
+          ; Rejected = true, Ok = false, Row = [] ),
+          format(string(Source),'fn receive(input: Receiver<~s>) -> Option<Int> effects [concurrency]~n\tchannel::recv(input)~nend~n',[Text]),
+          ( observe(Source,Rejected,Facts),
+            memberchk(decision(N,'channel::recv',runtime,true,Ok,[evidence(A,accepted)]),Facts),
+            memberchk(node(_,N,call,_,_,Wire,Row),Facts), observed_type(Wire,T),
+            memberchk(node(_,A,local(_,input),[],Hint,_,[]),Facts), observed_type(Hint,P) -> true
+          ; throw(error(generated_channel_receive_mismatch(Item,Source),_)) ) )).
 
 % Query inputs vary independently of the scalar result. The standard
 % prelude body also exercises an actual source-selected (not fallback) call.

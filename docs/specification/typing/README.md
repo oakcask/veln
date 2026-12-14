@@ -164,7 +164,6 @@ check need not infer which headings are normative.
 | effects | File System Calls | Filesystem operations require host execution. |
 | effects | Scoped host adapters | Handler execution is not modeled. |
 | effects | Process Calls | Process behavior is outside row checking. |
-| effects | Concurrency Calls | The model does not execute or schedule concurrent calls. |
 | effects | Limits | Runtime effect boundaries require more than label comparisons. |
 | effects | References | Evidence routes are not judgments. |
 
@@ -928,6 +927,20 @@ a source declaration in the observations claims one of those same identities.
 The direct invocation comparison checks arity, parameter contexts, admission,
 retained result and the `time` effect, not clock values, deadlines elapsing,
 or runtime cancellation behavior.
+
+### Channel receive invocations
+
+For the selected compiler-known `channel::recv`, `recv_expected_item`
+selects the item from a complete expected `Option<T>`, and
+`recv_receiver_item` selects it from the operand's `Receiver<T>` otherwise.
+`recv_types` relates the receiver and result by their resolved ownership and
+identical item type. `recv_admission` requires that receiver type and adds
+`concurrency`; a mismatched receiver retains the expected result type without
+an invocation effect. The certificate compares both types, admission, and
+the direct target role. It does not take the item from the result. A source
+declaration with the same opaque receiver identity, an unavailable receiver
+type, a type containing unresolved binders, or recovery-only evidence stays
+outside this comparison. Other channel operations are not covered here.
 
 ### Contextual builtin constructors
 
