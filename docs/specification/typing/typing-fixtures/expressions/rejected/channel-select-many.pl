@@ -1,0 +1,9 @@
+select_many_signature(select_many_timeout,adt(builtin,'List',[adt(owner(local,'Receiver'),'Receiver',[int])]),
+    [adt(builtin,'List',[adt(owner(local,'Receiver'),'Receiver',[int])]),int],
+    adt(builtin,'Option',[record([index-int,value-int])]),[concurrency]).
+select_many_signature(select_many_timeout_result,adt(builtin,'List',[adt(owner(resolved,'Receiver'),'Receiver',[int])]),
+    [adt(builtin,'List',[adt(owner(resolved,'Receiver'),'Receiver',[int])]),int],
+    adt(builtin,'Result',[adt(builtin,'Option',[record([index-int,value-bool])]),adt(owner(resolved,'SelectError'),'SelectError',[])]),[concurrency]).
+select_many_signature(select_many_timeout_cancellable,adt(builtin,'List',[adt(owner(resolved,'Receiver'),'Receiver',[int])]),
+    [adt(builtin,'List',[adt(owner(resolved,'Receiver'),'Receiver',[int])]),int,adt(owner(resolved,'CancelToken'),'CancelToken',[])],
+    adt(builtin,'Result',[adt(builtin,'Option',[record([index-int,value-int])]),adt(owner(resolved,'SelectError'),'SelectError',[])]),[concurrency]).

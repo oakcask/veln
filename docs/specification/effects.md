@@ -1916,6 +1916,10 @@ value is selected, and `Err(SelectError)` when the supplied `CancelToken`
 is already cancelled or becomes cancelled before a ready receiver wins. The
 cancellable channel-first adapter maps that result into an ordinary source
 route outcome so cancellation is a visible adapter completion state.
+The [`select_many_priority_signature`, `select_many_timeout_signature`,
+`select_many_timeout_result_signature`, and `select_many_timeout_cancellable_signature`
+rules](typing/README.md#channel-receiver-list-selection-invocations) compare
+the parameters, result and invocation effects of these four calls.
 `channel::select_timeout(left, right, timeout_ms)` has the same receiver and
 return typing as `channel::select`, plus an `Int` millisecond timeout. It
 returns `None` when the timeout elapses before a value is selected. Negative

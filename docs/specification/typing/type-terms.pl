@@ -127,6 +127,8 @@ modeled_feature(binding_path(T,Ps)) :- type_term(T), is_list(Ps), maplist(bindin
 modeled_feature(local(T)) :- type_term(T).
 modeled_feature(local_context(A,T)) :- comparable_type(A,T).
 modeled_feature(variadic(T)) :- type_term(T).
+modeled_feature(receiver_list_selection(Kind)) :-
+    memberchk(Kind,[select_many_priority,select_many_timeout,select_many_timeout_result,select_many_timeout_cancellable]).
 modeled_feature(fixed_helpers).
 modeled_feature(generic_helpers).
 modeled_feature(collection_queries).
