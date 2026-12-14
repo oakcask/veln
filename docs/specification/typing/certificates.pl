@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v20.pl').
+:- use_module('typing-facts-v21.pl').
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
@@ -106,9 +106,12 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ( Fact = node(Caller,Id,call,[Dest|_],_,_,_) -> mark_target(Index,Caller,Id,Dest,Status) ; true ),
         extend(Path,Pending,Fact,Sig,WithRoot),
         remember_root(Index,Pending,Fact),
-        ( WithRoot = body(Owner,Result,false,Before), Fact = node(Owner,_,_,_,_,_,_) ->
-            pattern_bindings(Rules,Index,Fact,New), foldl(bind(Path),New,Before,After),
-            S = body(Owner,Result,false,After)
+        ( WithRoot = body(Owner,Result,FailedBody,Before), Fact = node(Owner,_,_,_,_,_,_) ->
+            ( FailedBody == false ->
+                pattern_bindings(Rules,Index,Fact,New), foldl(bind(Path),New,Before,Derived)
+            ; Derived = Before ),
+            committed_arm_bindings(Index,Fact,Committed), foldl(bind_input(Path),Committed,Derived,After),
+            S = body(Owner,Result,FailedBody,After)
         ; S = WithRoot ),
         functor(Kind,Form,_), count(Status,Form,C,WithNode),
         ( gap(Status,Index,Fact,Sig,Class,Detail) ->
@@ -160,6 +163,11 @@ check_target(Rules,I,Path,role(F,Role),node(Owner,N,K,Cs,E,A,Effects)) :-
 bind(Path,binding(Key,Name,T),Before,After) :-
     ( modeled_feature(literal(T)) -> Value = T ; Value = derived(T) ),
     declare(Path,Key,Name,Value,Before,After).
+
+% Keep independently derived projections ahead of declaration-only inputs.
+bind_input(Path,binding(Key,Name,T),Before,After) :-
+    ( get_assoc(Key,Before,_) -> After = Before
+    ; bind(Path,binding(Key,Name,T),Before,After) ).
 
 parameter(Path,param(Key,Name,Rest,T),Before,After) :-
     ( Rest == false -> Value = T ; T == none -> Value = none ; Value = rest(T) ),

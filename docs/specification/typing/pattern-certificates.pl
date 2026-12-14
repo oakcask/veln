@@ -1,4 +1,4 @@
-:- module(pattern_certificates, [pattern_bindings/4]).
+:- module(pattern_certificates, [pattern_bindings/4, committed_arm_bindings/3]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -15,6 +15,20 @@ pattern_bindings(Rules,Index,node(F,Id,K,Children,E,A,_),Bindings) :-
       initializer(Annotated,E,A,Value), observed_type(Value,Type), type_term(Type) ->
         findall(B,binding(Rules,Index,Type,Pattern,B),There), append(Here,There,Bindings)
     ; Bindings = Here ).
+
+% A retained declaration supplies a read environment, not proof of pattern
+% admission or of the projection from the scrutinee. Use the resolved key and
+% the owning arm's binding name, never an observation of the read itself.
+committed_arm_bindings(Index,node(F,N,match,[_|Arms],_,_,_),Bindings) :- !,
+    findall(binding(Key,Name,T),
+        ( member(Arm,Arms), trie_lookup(Index,arm(N,Arm),Pattern),
+          binding_key(Pattern,Key,Name), trie_lookup(Index,match_binding(F,Key),Wire),
+          observed_type(Wire,T), type_term(T) ), Bindings).
+committed_arm_bindings(_,_,[]).
+
+binding_key(binding(Key,Name),Key,Name).
+binding_key(fields(Fs),Key,Name) :- member(_-P,Fs), binding_key(P,Key,Name).
+binding_key(variant(_,Args),Key,Name) :- member(P,Args), binding_key(P,Key,Name).
 
 initializer(true,E,_,E).
 initializer(false,_,A,A) :- A \== record([]), A \= fn(_,_,_,_).

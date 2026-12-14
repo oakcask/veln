@@ -8,7 +8,7 @@
 :- use_module('handler-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v20.pl').
+:- use_module('typing-facts-v21.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -28,6 +28,7 @@ generate(Depth,Seed) :-
     check_nominal_invocation_programs(Rules),
     check_callsite_programs(Rules),
     check_arm_read_programs(Rules),
+    check_committed_match_programs(Rules),
     check_perform_programs(Rules),
     check_handler_programs(Rules),
     check_private_explicit_programs(Rules),
@@ -52,6 +53,18 @@ check_callsite_programs(Rules) :-
             memberchk(signature(F,sample,[],T,[],Failed),Facts),
             memberchk(node(F,_,local(_,callsite),[],_,Wire,[]),Facts), observed_type(Wire,Location) -> true
           ; throw(error(generated_callsite_mismatch(T,Source),_)) ) )).
+
+% Vary the written payload type, keeping an unrelated result error.
+check_committed_match_programs(Rules) :-
+    forall(member(T-Text-Zero,[int-"Int"-"0",bool-"Bool"-"false"]),
+        ( once(derive(Rules,binding_type(adt(builtin,'Option',[T]),[payload('Some',only)],U),_)),
+          once(derive(Rules,synth(bound(payload,U),local(payload),Read,row([],[])),_)),
+          format(string(Source),'fn sample(x: Option<~s>) -> Int~n\tlet y = match x~n\t\tSome(payload) => payload~n\t\tNone => ~s~n\tend~n\t"wrong result"~nend~n',[Text,Zero]),
+          ( observe(Source,true,Facts), memberchk(signature(F,sample,_,int,[],true),Facts),
+            memberchk(arm(_,N,variant(['Some'],[binding(Key,payload)])),Facts),
+            memberchk(match_binding(F,Key,Type),Facts), observed_type(Type,U),
+            memberchk(node(F,N,local(Key,payload),[],_,Actual,[]),Facts), observed_type(Actual,Read) -> true
+          ; throw(error(generated_committed_match_mismatch(T,Source),_)) ) )).
 
 check_stdio_programs(Rules) :-
     forall(member(T-Text,[string-"\"hello\"",int-"7"]),

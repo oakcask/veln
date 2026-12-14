@@ -1,17 +1,17 @@
-% Wire vocabulary for typing_facts(20). Add a new version for a changed shape.
-:- module(typing_facts_v20, [read_header/1, read_fact/2, fold_corpus/5]).
+% Wire vocabulary for typing_facts(21). Add a new version for a changed shape.
+:- module(typing_facts_v21, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(20) -> true
+    ( Header == typing_facts(21) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
 read_fact(Stream, Fact) :-
     read_term(Stream, Term, []),
     ( ground(Term), acyclic_term(Term), Term = fact(Value), once(valid(Value)) -> Fact = Value
-    ; throw(error(domain_error(typing_facts_v20, Term),
+    ; throw(error(domain_error(typing_facts_v21, Term),
                   'Correct the serializer or bump the version and add a corresponding reader')) ).
 
 valid(case(Path)) :- atom(Path).
@@ -41,6 +41,8 @@ valid(node(Owner, Id, Form, Children, Expected, Actual, Effects)) :-
     uint(Owner), uint(Id), form(Form), maplist(uint, Children),
     optional(Expected), optional(Actual), atoms(Effects).
 valid(arm(Match, Result, Pattern)) :- uint(Match), uint(Result), pattern(Pattern).
+valid(match_binding(Owner,Key,Type)) :-
+    uint(Owner), atom(Key), Key \== '', type(Type).
 valid(decompose(Id, Annotated, Pattern)) :- uint(Id), boolean(Annotated), pattern(Pattern).
 valid(helper(Id, Name)) :- uint(Id), atom(Name), Name \= ''.
 valid(local_target(Id, Key)) :- uint(Id), atom(Key), Key \== ''.
@@ -157,6 +159,6 @@ consume(Stream, Step, totals(C,S,N), Totals, State, Final) :-
 read_source(Stream,Facts,N,Total) :-
     read_fact(Stream,Fact),
     ( Fact == end_source -> Facts = [], Total = N
-    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,prelude_scheme,signature,external_signature,binders,omitted,arm,decompose,decision,pipeline_decision,performed,handler_entry,selected_constructor,schema_operation,instance,helper,local_target,reference,value_instance]),
+    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,prelude_scheme,signature,external_signature,binders,omitted,arm,match_binding,decompose,decision,pipeline_decision,performed,handler_entry,selected_constructor,schema_operation,instance,helper,local_target,reference,value_instance]),
       ( Kind == node -> Next is N+1 ; Next = N ),
       Facts = [Fact|Rest], read_source(Stream,Rest,Next,Total) ).

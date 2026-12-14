@@ -437,7 +437,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 20 reader](typing-facts-v20.pl) reads `typing_facts(20).` followed
+The [version 21 reader](typing-facts-v21.pl) reads `typing_facts(21).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -467,6 +467,13 @@ unqualified declaration name. The fact does not record inferred type arguments,
 payload admission, or a standalone type for the callee syntax. A call with no
 selected constructor has no such fact. Nullary constructor references use the
 ordinary name form and do not emit this fact.
+
+A `match_binding(Owner,Key,Type)` records the ground declaration type
+retained for a match pattern after admission, using the same key as the
+binding in `arm` and its resolved reads. This entry is emitted even when an
+unrelated obligation makes the enclosing body fail. A rejected invocation
+does not retain its tentative binding declarations. The fact does not
+record a read, derive the scrutinee type, or identify its constructor.
 
 A `handler_entry(Node,Position,Target,Effect,Parameters,Retained,Arguments,Admitted)`
 records the selected declaration for a handle entry. `Position` is its
@@ -845,11 +852,15 @@ the selected tag to belong to the refinement. Only an exact payload count
 allows the checker to descend into the supplied subpatterns.
 
 The certificate compares later reads by declaration key, even if an inner
-binding shadows an outer one. It counts reads, not patterns. Imported constructors,
-unsupported templates, unresolved roots and arm-local ADT refinements cannot
-establish a checked read here. A failed derivation is not by itself evidence
-of a compiler rejection. The model assumes name resolution and does not
-verify exhaustiveness or scope.
+binding shadows an outer one. It counts reads, not patterns. If projection
+is not modeled, a committed match declaration can instead supply `bound(Key,T)`
+for `synth_local`. This includes reads in a failed body when its pattern
+binding survived, but not bindings lost when an enclosing call rolled back.
+An independently derived type takes precedence. A committed declaration
+alone does not check imported constructor resolution, unsupported projections,
+arm-local refinements, or pattern admission. A failed derivation is not by
+itself evidence of compiler rejection. The model assumes name resolution
+and does not verify exhaustiveness or scope.
 
 ### Match results
 
