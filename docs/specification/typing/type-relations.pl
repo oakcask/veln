@@ -201,7 +201,7 @@ rule(target_imported, target(imported(H),name([_|Tail]),none,none,[]), [target_l
 rule(target_leaf_last, target_leaf([H],H), []).
 rule(target_leaf_next, target_leaf([_|Tail],H), [target_leaf(Tail,H)]).
 rule(target_runtime, target(runtime(Path),name(Path),none,none,[]), []).
-rule(target_schema_decoder, target(schema_decoder(Path),name(Path),none,none,[]), []).
+rule(target_schema_callable, target(schema_callable(Path),name(Path),none,none,[]), []).
 rule(target_application, target(application,application,none,none,[]), []).
 rule(target_helper, target(helper(H),name([H]),none,none,[]), []).
 rule(target_prelude, target(helper(H),name([prelude,H]),none,none,[]), []).
