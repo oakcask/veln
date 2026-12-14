@@ -42,6 +42,7 @@ generate(Depth,Seed) :-
     check_handled_invocation_programs(Rules),
     check_selected_query_programs(Rules),
     check_callsite_programs(Rules),
+    check_completed_argument_programs(Rules),
     check_arm_read_programs(Rules),
     check_residual_arm_programs(Rules),
     check_pattern_binder_programs(Rules),
@@ -100,6 +101,19 @@ check_callsite_programs(Rules) :-
             memberchk(signature(F,sample,[],T,[],Failed),Facts),
             memberchk(node(F,_,local(_,callsite),[],_,Wire,[]),Facts), observed_type(Wire,Location) -> true
           ; throw(error(generated_callsite_mismatch(T,Source),_)) ) )).
+
+check_completed_argument_programs(Rules) :-
+    forall(member(T-Text,[int-"Int",string-"String"]),
+        ( B = adt(builtin,'Option',[T]), Row = row([],[]),
+          once(derive(Rules,synth(bound(key,B),local(key),Read,Row),_)),
+          once(derive(Rules,synth(direct(accept,[B],unit,Row),call(accept,[arg(Read,accepted)]),unit,Row),_)),
+          format(string(Source),'fn fresh<T>() -> Option<T>~n\tNone~nend~n~nfn accept(value: Option<~s>) -> ()~n\t()~nend~n~nfn sample() -> ()~n\tlet value = fresh()~n\taccept(value)~nend~n',[Text]),
+          ( observe(Source,false,Facts), memberchk(signature(F,sample,[],unit,[],false),Facts),
+            memberchk(completed_local(F,K,B),Facts),
+            memberchk(node(F,N,local(K,value),[],B,Read,[]),Facts),
+            memberchk(decision(Call,accept,_,true,true,[evidence(N,accepted)]),Facts),
+            memberchk(root(F,expr,Call),Facts) -> true
+          ; throw(error(generated_completed_argument_mismatch(T,Source),_)) ) )).
 
 % Vary the written payload type, keeping an unrelated result error.
 check_committed_match_programs(Rules) :-

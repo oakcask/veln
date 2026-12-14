@@ -72,6 +72,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         mark_scope(Index,Fact), S = Sig, R = none, Updated = C
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
         R = none, mark_scope(Index,Fact),
+        mark_standalone_call(Index,Pending,Fact),
         mark_arm_reads(Index,Fact),
         mark_handler_body_scope(Index,Fact),
         mark_effect_children(Index,Fact),
@@ -279,8 +280,22 @@ classify(Rules,model(Synthesis,Checks),Index,Path,Id,node(F,Id,K,Children,Expect
         ; Status = synthesized )
     ; Status = unsupported ).
 
-% A rejected surrounding expression may have provisionally constrained the
-% local even if the function succeeds. Require a standalone root obligation.
+mark_standalone_call(I,root(F,_,Id),node(F,Id,call,_,_,_,_)) :- !,
+    ( trie_lookup(I,deferred(Id),true) -> true
+    ; trie_insert(I,standalone_call(Id),true) ).
+mark_standalone_call(_,_,_).
+
+% A fixed parameter confirms the completion context only at an admitted
+% standalone invocation. Neither a speculative inner call nor a narrowed
+% read under a match arm establishes this declaration-typed presentation.
+completed_read(I,Id,body(F,_,_,Bindings),_,Expected,_) :-
+    trie_lookup(I,fixed_argument(Id),T),
+    trie_lookup(I,node(Id),value(F,local(Key,_),_,_)),
+    get_assoc(Key,Bindings,binding(_,completed(Wire))),
+    \+ trie_lookup(I,arm(Id),_),
+    observed_type(Expected,T), observed_type(Wire,T).
+% A rejected surrounding expression can provisionally constrain the local.
+% A standalone typed read supplies its own obligation without an invocation.
 completed_read(Index,Id,body(F,Return,_,_),root(F,Kind,Id),Expected,Actual) :-
     Actual \== record([]), observed_type(Actual,T), type_term(T),
     obligation(Index,Id,Kind,Return,Expected), observed_type(Expected,Target), type_term(Target).

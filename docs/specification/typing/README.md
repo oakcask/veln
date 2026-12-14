@@ -770,7 +770,11 @@ example, after `let xs = []` and `let fixed: Vec<Int> = xs`, a later
 `let other: Vec<String> = xs` continues to read `Vec<Int>` and fails the
 assignment. An earlier read in a rejected invocation may carry only a
 provisional type from that invocation; the final declaration does not
-certify it. Within a `match` arm, ADT and variadic bindings can have an
+certify it. A bare argument to an admitted standalone fixed call also uses
+`synth_local` if its independently compared parameter type exactly matches the
+completed declaration. It does not use the read's result type to establish
+completion. Nested calls, deferred scopes, and match arms do not supply this
+witness. Within a `match` arm, ADT and variadic bindings can have an
 arm-local refinement, including through aliases. A payload or record
 subpattern binding has its own root; a complete binding catch-all shares
 the scrutinee's root. Once a binding type is available, `arm_unchanged_distinct`
