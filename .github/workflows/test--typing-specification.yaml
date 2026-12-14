@@ -45,7 +45,7 @@ jobs:
       - name: Check typing fixtures and project the rules as Markdown
         run: node workflow-scripts/check-typing-executable.mjs
       - name: Compare types and effect rows with the compiler and check relation laws
-        run: cargo run --locked -p veln-repo-typing-oracle
+        run: cargo run --locked --profile test -p veln-repo-typing-oracle
       - name: Compare generated programs, mutations, carrier paths and permutations
         run: timeout 20s swipl -q --on-error=halt -f none -l docs/specification/typing/generated-programs.pl -g 'generate(2,73)' -t halt
       - name: Check deeper paths with multiple seeds

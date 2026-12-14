@@ -5,6 +5,7 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     process::Command,
+    thread,
 };
 use terms::*;
 use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
@@ -453,8 +454,8 @@ fn module(out: &mut impl Write, path: &str, text: &str) -> io::Result<()> {
         atom(path),
         parsed.diagnostics.len()
     )?;
-    let m = veln_ast::lower_surface_ast(&parsed.tree);
-    write_observations(out, &m, None, observe_source(&m))
+    let module = veln_ast::lower_surface_ast(&parsed.tree);
+    write_observations(out, &module, None, observe_source(&module))
 }
 
 fn params(f: &veln_ast::Function, parameters: &[Option<ObservedType>]) -> String {
@@ -791,6 +792,25 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/run/standard-library-network-system-handler/",
 ];
 
+// A single-file command still loads declarations from its imported package.
+// Do not give it a neighboring file, a fixture or a different command root.
+fn single_main_project(case: &str, root: &str) -> io::Result<Option<Project>> {
+    let case = Path::new(case);
+    let root = Path::new(root);
+    let manifest = CaseManifest::parse_for_source_selection(case, &fs::read_to_string(case)?)
+        .map_err(io::Error::other)?;
+    if !selects_only_main(&manifest, root) {
+        return Ok(None);
+    }
+    let project = Project::discover(root, &[PathBuf::from("main.veln")])?;
+    Ok((project.files.len() == 1).then_some(project))
+}
+
+fn selects_only_main(manifest: &CaseManifest, root: &Path) -> bool {
+    manifest.command_root(root) == root
+        && manifest.selected_source_inputs(root, root) == [PathBuf::from("main.veln")]
+}
+
 fn explicit_corpus_project(
     case: &str,
     root: &str,
@@ -872,6 +892,76 @@ fn corpus_project<'a>(path: &'a str, fixtures: &BTreeSet<&'a str>) -> Option<(&'
         })
 }
 
+// Each command has an independent declaration environment. Observe eligible
+// inputs on at most four workers; the writer still emits batches in Git order.
+fn single_file_batches<'a>(
+    paths: impl Iterator<Item = &'a str>,
+    case_paths: &BTreeMap<&str, &str>,
+    fixtures: &BTreeSet<&'a str>,
+) -> io::Result<BTreeMap<&'a str, Vec<u8>>> {
+    let mut projects = Vec::new();
+    for path in paths {
+        let Some(prefix) = path.strip_suffix("main.veln") else {
+            continue;
+        };
+        if !prefix.starts_with("examples/specification/run/")
+            || corpus_project(path, fixtures).is_some()
+        {
+            continue;
+        }
+        let Some(case) = case_paths.get(prefix) else {
+            continue;
+        };
+        let bytes = fs::read(path)?;
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            continue;
+        };
+        let source = veln_source::SourceFile::new(path, text);
+        let parsed = veln_syntax::parse(&source);
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        if module.uses.iter().any(|import| {
+            !import.recovered
+                && import.package.as_deref() == Some("std")
+                && import.name.split("::").next() == Some("http2")
+        }) && let Some(project) = single_main_project(case, prefix.trim_end_matches('/'))?
+        {
+            projects.push((path, prefix, project));
+        }
+    }
+    let workers = thread::available_parallelism().map_or(1, |count| count.get().min(4));
+    let chunk_size = projects.len().div_ceil(workers).max(1);
+    thread::scope(|scope| {
+        let workers: Vec<_> = projects
+            .chunks(chunk_size)
+            .map(|chunk| {
+                scope.spawn(move || {
+                    chunk
+                        .iter()
+                        .map(|(path, prefix, project)| {
+                            let mut batch = Vec::new();
+                            write_project_sources(
+                                &mut batch,
+                                project,
+                                &["main.veln"],
+                                prefix,
+                                None,
+                            )?;
+                            Ok((*path, batch))
+                        })
+                        .collect::<io::Result<Vec<_>>>()
+                })
+            })
+            .collect();
+        let mut batches = BTreeMap::new();
+        for worker in workers {
+            batches.extend(worker.join().map_err(|_| {
+                io::Error::other("A single-file typing observation worker stopped")
+            })??);
+        }
+        Ok(batches)
+    })
+}
+
 fn corpus(out: &mut impl Write) -> io::Result<()> {
     let files = Command::new("git")
         .args([
@@ -904,6 +994,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
             projects.entry(prefix).or_default().push(relative);
         }
     }
+    let mut single_file = single_file_batches(files.split('\0'), &case_paths, &fixtures)?;
     let mut count = 0;
     let mut cases = 0;
     let mut emitted_case = None;
@@ -947,6 +1038,10 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
             continue;
         }
         count += 1;
+        if let Some(batch) = single_file.remove(path) {
+            out.write_all(&batch)?;
+            continue;
+        }
         let bytes = fs::read(path)?;
         match std::str::from_utf8(&bytes) {
             Ok(text) => module(out, path, text)?,
@@ -1054,4 +1149,39 @@ fn write_project_sources(
             write_observations(out, &module, Some(source), observed)
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_main_observation_requires_exact_case_inputs() {
+        let root = Path::new("case");
+        let case = root.join("case.toml");
+        for (name, selection, expected) in [
+            ("single input", r#"["run", "main", "main.veln"]"#, true),
+            (
+                "program argument is not a source input",
+                r#"["run", "main", "main.veln", "--", "other.veln"]"#,
+                true,
+            ),
+            ("different file", r#"["run", "main", "other.veln"]"#, false),
+            ("directory input", r#"["run", "main", "."]"#, false),
+            (
+                "extra input",
+                r#"["run", "main", "main.veln", "other.veln"]"#,
+                false,
+            ),
+            (
+                "different command root",
+                "[\"run\", \"main\", \"main.veln\"]\ncwd = \"nested\"",
+                false,
+            ),
+        ] {
+            let text = format!("command = {selection}\n");
+            let manifest = CaseManifest::parse_for_source_selection(&case, &text).unwrap();
+            assert_eq!(selects_only_main(&manifest, root), expected, "{name}");
+        }
+    }
 }
