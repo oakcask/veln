@@ -166,6 +166,7 @@ rule(residual_empty, residual([],[],[]), []).
 rule(residual_covered, residual([_|As],[yes|Bs],[no|Cs]), [residual(As,Bs,Cs)]).
 rule(residual_needed, residual([A|As],[no|Bs],[A|Cs]), [residual(As,Bs,Cs)]).
 % Each supplied callback subtracts its own fixed prefix, not the callee row.
+rule(callback_empty, callback_solution([],[no,no,no,no,no,no,no,no]), []).
 rule(callback_last, callback_solution([bound(A,P)],S), [residual(A,P,S)]).
 rule(callback_more, callback_solution([bound(A,P),B|Bs],S),
      [residual(A,P,L),callback_solution([B|Bs],R),mask_union(L,R,S)]).

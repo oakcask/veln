@@ -39,6 +39,7 @@ generate(Depth,Seed) :-
     check_channel_send_programs(Rules),
     check_channel_bounded_programs(Rules),
     check_nominal_invocation_programs(Rules),
+    check_unconstrained_row_programs(Rules),
     check_handled_invocation_programs(Rules),
     check_selected_query_programs(Rules),
     check_callsite_programs(Rules),
@@ -191,6 +192,24 @@ generated_byte_argument(read,View,View,"view","(view: ByteView)","Result<Int, St
 generated_byte_argument(read,_,int,"7","()","Result<Int, String>").
 generated_byte_argument(write,_,int,"7","()","Result<ByteChunk, String>").
 generated_byte_argument(write,_,bool,"false","()","Result<ByteChunk, String>").
+
+check_unconstrained_row_programs(Rules) :-
+    B = rigid(ref(builtin,relay),t),
+    once(derive(Rules,callback_solution([],Mask),_)),
+    type_terms:builtin_labels(Labels),
+    findall(L,(nth0(I,Mask,yes),nth0(I,Labels,L)),Solution),
+    forall((member(Arg-Text,[int-"7",bool-"false"]), member(Tail,["",", ...E"])),
+        ( once(derive(Rules,instantiate_all([B],[int],[B,B],[T,P]),_)),
+          Row = row([ref(builtin,stdio)],[]),
+          ( once(derive(Rules,synth(direct(relay,[P],T,Row),call(relay,[arg(Arg,accepted)]),T,Row),_)) ->
+              Rejected = false, Admitted = true, Result = T, Effects = [stdio]
+          ; Rejected = true, Admitted = false, Result = none, Effects = [] ),
+          format(string(Source),'fn relay<T, effect E>(value: T) -> T effects [stdio~s]~n\tstdio::println("relay")~n\tvalue~nend~n~nfn sample() -> Int effects [stdio]~n\trelay<Int>(~s)~nend~n',[Tail,Text]),
+          ( observe(Source,Rejected,Facts), memberchk(decision(N,relay,some(_),true,Admitted,[_]),Facts),
+            memberchk(node(_,N,call,[C,_],_,Result,Effects),Facts),
+            ( Admitted == true -> memberchk(instance(C,[int],[bind('$explicit_call_row',Solution)],T),Facts)
+            ; \+ memberchk(instance(C,_,_,_),Facts) ) -> true
+          ; throw(error(generated_unconstrained_row_mismatch(Arg,Tail,Source),_)) ) )).
 
 check_stdio_programs(Rules) :-
     forall(member(T-Text,[string-"\"hello\"",int-"7"]),

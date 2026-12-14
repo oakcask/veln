@@ -93,7 +93,7 @@ modeled_feature(record_assignment(Fs,Rs)) :- maplist(comparable_field(Fs),Rs).
 modeled_feature(fields([F|Fs])) :- type_term(record([F|Fs])).
 modeled_feature(field(Fs)) :- type_term(record(Fs)).
 modeled_feature(template(B,T)) :- B = rigid(_,_), modeled_template(B,T).
-modeled_feature(callback_bounds([B|Bs])) :- maplist(callback_bits,[B|Bs]).
+modeled_feature(callback_bounds(Bs)) :- is_list(Bs), maplist(callback_bits,Bs).
 modeled_feature(ordered(Bs,Xs,Ts)) :-
     Bs = [_|_], same_length(Bs,Xs), maplist(type_term,Xs),
     maplist(rigid_name,Bs,Ns), sort(Ns,Unique), same_length(Ns,Unique),
