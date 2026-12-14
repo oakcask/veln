@@ -39,6 +39,7 @@ generate(Depth,Seed) :-
     check_channel_receive_programs(Rules),
     check_channel_send_programs(Rules),
     check_channel_bounded_programs(Rules),
+    check_task_join_programs(Rules),
     check_nominal_invocation_programs(Rules),
     check_unconstrained_row_programs(Rules),
     check_explicit_refusal_programs(Rules),
@@ -353,6 +354,25 @@ check_channel_bounded_programs(Rules) :-
                   check_call(Rules,I,generated,body(F,unit,Rejected,_),Call,Status) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_channel_bounded_mismatch(Cap,Source),_)) ) )).
+
+check_task_join_programs(Rules) :-
+    forall((member(Item-Type,[int-"Int",string-"String"]), member(Extra,[false,true])),
+        ( Task = adt(owner(resolved,'Task'),'Task',[Item]),
+          once(derive(Rules,task_join_signature(Task,Ps,T,[concurrency]),_)),
+          Row = row([ref(builtin,concurrency)],[]), A = arg(Task,accepted),
+          ( Extra == true -> Args = [A,arg(int,extra)], Tail = ", 0" ; Args = [A], Tail = "" ),
+          ( once(derive(Rules,synth(direct(join,Ps,T,Row),call(join,Args),T,Row),_)) ->
+              Ok = true, Status = admitted, Effects = [concurrency]
+          ; Ok = false, Status = refused, Effects = [] ),
+          format(string(Source),'fn wait(work: Task<~s>) -> Result<~s, JoinError> effects [concurrency]~n\ttask::join(work~s)~nend~n',[Type,Type,Tail]),
+          % The source observation ends before Core's arity diagnostic.
+          % Here the call decision, not the body diagnostic flag, is compared.
+          ( observe(Source,false,Facts), memberchk(decision(N,'task::join',runtime,Ok,Ok,_),Facts),
+            Call = node(F,N,call,_,_,Wire,Effects), memberchk(Call,Facts), observed_type(Wire,T),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,T,_,_),Call,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_task_join_mismatch(Item,Extra,Source),_)) ) )).
 
 % Query inputs vary independently of the scalar result. The standard
 % prelude body also exercises an actual source-selected (not fallback) call.

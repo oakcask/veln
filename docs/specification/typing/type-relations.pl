@@ -262,6 +262,13 @@ rule(send_signature,
           adt(builtin,'Result',[unit,adt(owner(resolved,'SendError'),'SendError',[])]),
           [concurrency]), []).
 
+% Task completion keeps the handle's item and supplies a fixed failure type.
+rule(task_join_signature,
+     task_join_signature(adt(owner(resolved,'Task'),'Task',[T]),
+          [adt(owner(resolved,'Task'),'Task',[T])],
+          adt(builtin,'Result',[T,adt(owner(resolved,'JoinError'),'JoinError',[])]),
+          [concurrency]), []).
+
 % Concurrency Calls: a written or contextual item instantiates both endpoints.
 rule(bounded_signature, bounded_signature(T,[int],
      record([rx-adt(owner(resolved,'Receiver'),'Receiver',[T]),
