@@ -1,4 +1,4 @@
-:- module(pattern_certificates, [pattern_bindings/4, committed_arm_bindings/3]).
+:- module(pattern_certificates, [pattern_bindings/4, committed_arm_bindings/3, completed_decomposition/3]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -25,6 +25,14 @@ committed_arm_bindings(Index,node(F,N,match,[_|Arms],_,_,_),Bindings) :- !,
           binding_key(Pattern,Key,Name), trie_lookup(Index,match_binding(F,Key),Wire),
           observed_type(Wire,T), type_term(T) ), Bindings).
 committed_arm_bindings(_,_,[]).
+
+% Scope and order still come from the binding pattern of this initializer.
+completed_decomposition(Index,node(F,Id,_,_,_,_,_),Bindings) :-
+    ( trie_lookup(Index,decompose(Id),let(false,Pattern)) ->
+        findall(binding(Key,Name,T),
+            ( binding_key(Pattern,Key,Name), trie_lookup(Index,completed_local(F,Key),T) ),
+            Bindings)
+    ; Bindings = [] ).
 
 binding_key(binding(Key,Name),Key,Name).
 binding_key(fields(Fs),Key,Name) :- member(_-P,Fs), binding_key(P,Key,Name).

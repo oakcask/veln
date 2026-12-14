@@ -1991,7 +1991,8 @@ operand type under the [operator rules](#operators-and-diagnostics).
 The expected type must be concrete; expected types that still contain
 `unknown` are not enough to fix the binding. The binding remains monomorphic:
 after one concrete type is fixed, a later incompatible use reports
-`type.mismatch`. If no same-function use fixes every `unknown` part of the
+`type.mismatch`. The [`synth_local` certificate](typing/README.md#local-expression-certificates)
+checks typed roots against the completed declaration independently of the read. If no same-function use fixes every `unknown` part of the
 binding type, checking reports `type.local_inference_incomplete` at the
 omitted binding. Initializers with an ambiguous concrete shape, including
 empty collection literals, `Nil`, empty dictionary literals, and nullary

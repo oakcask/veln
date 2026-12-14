@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v23.pl').
+:- use_module('typing-facts-v24.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -46,7 +46,7 @@ committed_match_facts(Facts,Caller,Before,After) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(22).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(23).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -66,7 +66,8 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(arm(1,2,variant([x],[bogus]))).", "fact(decompose(1,none,wildcard)).",
         "fact(decompose(1,false,fields([binding(x,y)]))).",
         "fact(match_binding(1,'',int)).", "fact(match_binding(1,k,none)).",
-        "fact(match_binding(-1,k,int)).",
+        "fact(match_binding(-1,k,int)).", "fact(completed_local(1,k,none)).",
+        "fact(completed_local(1,'',int)).",
         "fact(local_target(1,'')).", "fact(local_target(-1,x)).", "fact(local_target(1,2)).",
         "fact(helper(2,[])).", "fact(helper(1,'')).", "fact(reference(1,-1)).", "fact(value_instance(2,[int],int)).",
         "fact(selected_constructor(1,resolved(''),'Option','Some')).",
@@ -80,7 +81,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v23,_),_))]) :-
+        throws(error(domain_error(typing_facts_v24,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -93,7 +94,7 @@ handler_entry_facts(Facts) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(23).'),
+    with_output_to(string(Wire),(writeln('typing_facts(24).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -743,7 +744,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(23).'),
+    with_output_to(string(Text), (writeln('typing_facts(24).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1589,6 +1590,40 @@ test(local_keys) :-
     assertion(sub_string(Summary,_,_,_,"5/7 expressions checked")),
     assertion(sub_string(Summary,_,_,_,"1 without a declaration, 1 without a binding type")),
     assertion(sub_string(Summary,_,_,_,"synthesized local: 3")).
+
+completed_local_facts(Facts) :-
+    module_facts("fn empty<T>() -> Vec<T>\n []\nend\nfn caller() -> ()\n let xs = empty()\n let dict = {}\n let ghost = []\n let first: Vec<Int> = xs\n let resolved: Dict<String, Int> = dict\n let wrong: Vec<String> = xs\n ()\nend\nfn hold() -> Dict<String, Int>\n begin\n  let v = {}\n  let fixed: Dict<String, Int> = v\n  fixed\n end\nend\nfn ok() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(completed_local_reads) :-
+    completed_local_facts(Facts),
+    memberchk(signature(F,caller,[],unit,[],true),Facts),
+    findall(Key-Type,member(completed_local(F,Key,Type),Facts),Completed),
+    memberchk(root(F,let(binding(V,xs),none),_),Facts),
+    memberchk(root(F,let(binding(D,dict),none),_),Facts),
+    assertion(Completed == [V-adt(builtin,'Vec',[int]),D-adt(builtin,'Dict',[string,int])]),
+    memberchk(signature(G,hold,[],_,[],false),Facts),
+    memberchk(decompose(_,false,binding(N,v)),Facts),
+    assertion(memberchk(completed_local(G,N,adt(builtin,'Dict',[string,int])),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"compatible local: 2")),
+    assertion(sub_string(Summary,_,_,_,"incompatible local: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 1")).
+
+test(corrupt_completed_type, [throws(error(invalid_certificate(test,_,synthesis(local(_,xs),_)),_))]) :-
+    completed_local_facts(Facts),
+    selectchk(completed_local(F,K,adt(builtin,'Vec',[int])),Facts,
+              completed_local(F,K,adt(builtin,'Vec',[string])),Changed),
+    certificate(Changed,_).
+
+test(completed_local_does_not_certify_rolled_back_operand) :-
+    module_facts("fn need_some(value: Option<Int>::Some) -> ()\n ()\nend\nfn caller() -> ()\n let value = None\n need_some(value)\n let fixed: Option<String> = value\n ()\nend\nfn ok() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
+    memberchk(signature(F,caller,[],unit,[],true),Facts),
+    memberchk(completed_local(F,K,singleton(adt(builtin,'Option',[string]),'None')),Facts),
+    memberchk(node(F,N,local(K,value),[],_,singleton(adt(builtin,'Option',[int]),'None'),[]),Facts),
+    memberchk(decision(_,need_some,_,true,false,[evidence(N,_)]),Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"compatible local: 1")),
+    assertion(sub_string(Summary,_,_,_,"unsupported local: 1")).
 
 test(composite_from_source) :-
     module_facts("fn rest(xs: ...Int) -> List<Int>\n  xs\nend\nfn id<T>(v: T) -> T\n  v\nend\nfn failed() -> Int\n  let n: Int = 1\n  false\nend\n", Facts),
