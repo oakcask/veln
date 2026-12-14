@@ -655,13 +655,13 @@ check_arm_read_programs(Rules) :-
           ; throw(error(generated_arm_read_mismatch(Matched,Name,Source),_)) ) )).
 
 check_residual_arm_programs(Rules) :-
-    forall(permutation(['Amber','Red'],[X,Y]),
+    forall((permutation(['Amber','Red'],[X,Y]), member(Matched-Read,[input-alias,alias-input])),
         ( Base = adt(owner(resolved,'Signal'),'Signal',[]),
           once(derive(Rules,arm_residual(Base,['Amber','Green','Red'],[yes,yes,yes],[yes,no,yes],Type),_)),
-          format(string(Source),'type Signal~n\tAmber~n\tGreen~n\tRed~nend~n~nfn pick(input: Signal) -> Signal~n\tmatch input~n\t\t~w => Green~n\t\t~w => Green~n\t\t_ => input~n\tend~nend~n',[X,Y]),
+          format(string(Source),'type Signal~n\tAmber~n\tGreen~n\tRed~nend~n~nfn pick(input: Signal) -> Signal~n\tlet alias = input~n\tmatch ~w~n\t\t~w => Green~n\t\t~w => Green~n\t\t_ => ~w~n\tend~nend~n',[Matched,X,Y,Read]),
           ( observe(Source,false,Facts), memberchk(arm(_,N,wildcard),Facts),
-            memberchk(node(_,N,local(_,input),[],_,Wire,[]),Facts), observed_type(Wire,Type) -> true
-          ; throw(error(generated_residual_arm_mismatch(X,Y,Source),_)) ) )).
+            memberchk(node(_,N,local(_,Read),[],_,Wire,[]),Facts), observed_type(Wire,Type) -> true
+          ; throw(error(generated_residual_arm_mismatch(X,Y,Matched,Read,Source),_)) ) )).
 
 check_pattern_binder_programs(Rules) :-
     forall(member(Item-Text-Fallback,[int-"Int"-"0",bool-"Bool"-"false"]),

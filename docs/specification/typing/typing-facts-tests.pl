@@ -1620,11 +1620,11 @@ test(corrupt_constructor_root_read,[throws(error(invalid_certificate(test,_,synt
     certificate(Corrupt,_).
 
 residual_arm_inputs(Facts) :-
-    module_facts("type Signal\n  Amber(Int)\n  Green\n  Red\nend\nfn read(input: Signal) -> Signal\n  match input\n    Amber(_) => Green\n    _ => input\n  end\nend\nfn select(holder: {signal: Signal}) -> Signal\n  match holder.signal\n    Amber(_) => Green\n    Red => Green\n    catch => holder.signal\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+    module_facts("type Signal\n  Amber(Int)\n  Green\n  Red\nend\nfn read(input: Signal) -> Signal\n  let alias = input\n  match alias\n    Amber(_) => Green\n    _ => input\n  end\nend\nfn select(holder: {signal: Signal}) -> Signal\n  match holder.signal\n    Amber(_) => Green\n    Red => Green\n    catch => holder.signal\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
 
 test(residual_match_arms) :-
     residual_arm_inputs(Facts), certificate(Facts,Summary),
-    forall(member(Expected,["synthesized local: 4","synthesized field: 2","incompatible bool: 1"]),
+    forall(member(Expected,["synthesized local: 5","synthesized field: 2","incompatible bool: 1"]),
            assertion(sub_string(Summary,_,_,_,Expected))).
 
 test(corrupt_residual_local,

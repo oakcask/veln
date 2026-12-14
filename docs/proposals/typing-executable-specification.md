@@ -64,7 +64,8 @@ to the selected owner, including when a local declaration shadows its spelling.
 ## Remaining expression families
 
 Extend [local reads](../specification/typing/README.md#local-expression-certificates)
-to residual arms on inferred or aliased roots, first-class catch-all bindings,
+to residual arms on inferred roots, reads with different declared domains in
+a transparent alias group, and first-class catch-all bindings,
 refined field paths, nested matches on the same root, and completed monotypes at
 uses beyond standalone typed roots and direct arguments to admitted standalone
 fixed calls. Nested uses need evidence that the enclosing transaction retained

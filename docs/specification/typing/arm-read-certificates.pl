@@ -58,18 +58,17 @@ irrefutable(binding(_,_)).
 % A field path has its own place and must not narrow the whole root.
 % Neither the read observation nor a recovered arm supplies the tag or arity.
 arm_constructor_type(Rules,I,N,Key,T,U) :-
-    ( trie_lookup(I,arm_variant(N),constructor(Root,Path,Args)),
-      trie_lookup(I,node(N),value(F,local(Key,_),_,_)), known_root(I,F,Key,key(Root)) ->
+    trie_lookup(I,node(N),value(F,local(Key,_),_,_)), known_root(I,F,Key,key(Root)),
+    ( trie_lookup(I,arm_variant(N),constructor(Root,Path,Args)) ->
         constructor_type(Rules,I,Path,Args,T,U)
-    ; residual_type(Rules,I,N,place(Key,[]),T,U) ).
+    ; residual_type(Rules,I,N,place(Root,[]),T,U) ).
 
-% Only a direct parameter gives this comparison the full feasible input
-% without inspecting compiler refinement state. A transparent local may
-% have a wider declared type than its actual stable domain.
+% Seed the feasible domain from the written root parameter rather than
+% the observed scrutinee. Only an entire local may use the alias path here.
 mark_residual(I,M,F,S,Outer,key(Key),Arms) :-
     ( is_list(Outer), \+ memberchk(Key,Outer),
       trie_lookup(I,parameter_wire(F,Key),written(_,Wire)),
-      direct_parameter_path(I,F,S,8,Key,Fields),
+      residual_parameter_path(I,F,S,Key,Fields),
       Arms = [_,_|_], length(Arms,N), N =< 16,
       append(Prefix,[Last],Arms), trie_lookup(I,arm(M,Last),P), irrefutable(P),
       maplist(preceding_constructor(I,M),Prefix,Prior) ->
@@ -77,7 +76,12 @@ mark_residual(I,M,F,S,Outer,key(Key),Arms) :-
     ; true ).
 mark_residual(_,_,_,_,_,Root,_) :- Root \= key(_).
 
-% Unlike field_path/4 this must not walk through inferred root aliases.
+residual_parameter_path(I,F,N,Key,Fields) :-
+    ( trie_lookup(I,node(N),value(F,local(Selected,_),_,_)) ->
+        known_root(I,F,Selected,key(Key)), Fields = []
+    ; direct_parameter_path(I,F,N,8,Key,Fields) ).
+
+% Keep field-path seeding restricted to a direct parameter path.
 direct_parameter_path(I,F,N,Depth,Key,Fields) :-
     trie_lookup(I,node(N),value(F,K,_,_)),
     ( K = local(Key,_) -> Fields = []
