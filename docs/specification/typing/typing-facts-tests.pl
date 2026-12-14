@@ -2674,6 +2674,21 @@ test(corrupt_public_alias_name, [throws(error(invalid_certificate(test,_,scheme_
         selected_scheme_alias(C,D,public_alias(relay)),Changed),
     certificate(Changed,_).
 
+uncommitted_refusal_facts(Facts) :-
+    module_facts("fn relay<T, effect E>(f: fn(T) -> T effects [...E], value: T) -> T effects [...E]\n f(value)\nend\nfn good(x: Int) -> Int\n x\nend\nfn bad(size: Bool) -> Int\n relay<Int>(good, size)\nend\nfn wrong() -> Int\n false\nend\n",Facts).
+
+test(explicit_refusal_does_not_require_closing_other_parameters) :-
+    uncommitted_refusal_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"0 admitted, 1 refused")),
+    assertion(sub_string(Summary,_,_,_,"target apply: 1")).
+
+test(corrupt_uncommitted_refusal, [forall(member(Admission-Row,[true-[],false-[stdio]])),
+        throws(error(invalid_certificate(test,_,explicit_refusal(_,int,bool,true,Admission,Row)),_))]) :-
+    uncommitted_refusal_facts(Facts),
+    selectchk(decision(N,relay,D,true,false,E),Facts,decision(N,relay,D,true,Admission,E),First),
+    selectchk(node(F,N,call,Cs,Hint,A,[]),First,node(F,N,call,Cs,Hint,A,Row),Changed),
+    certificate(Changed,_).
+
 test(variadic_local_invocations) :-
     module_facts("fn f(g: fn(Int, ...String) -> Int effects [fs]) -> Int effects [fs]\n g(1, \"ok\")\n g(1, 2)\n g()\n g(1)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
     certificate(Facts,S), assertion(sub_string(S,_,_,_,"2 admitted, 2 refused")),
