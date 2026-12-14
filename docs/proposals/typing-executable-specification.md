@@ -130,7 +130,7 @@ report unresolved names separately from missing source descriptors and
 incomplete argument contexts. Compare imported descriptors when available.
 [Selected source-less nominal constructors with closed monomorphic payloads](../specification/typing/README.md#inferred-payload-constructors)
 now use their own declarations. Extend the comparison to independently fixed
-arguments for selected generic compiler-provided constructors.
+arguments for selected generic compiler-provided constructors. For [selected prelude aliases](../specification/typing/README.md#inferred-payload-constructors), extend scalar payload comparisons to nominal payloads whose types require projection through the same exposure.
 
 Other remaining families include generic applications with written arguments outside the closed immutable fragment or no committed instance beyond [recovered primitive contexts](../specification/typing/README.md#recovered-parameter-context),
 residual, nested same-root, and module-root refined field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,

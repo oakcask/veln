@@ -1,0 +1,3 @@
+pub type Wrapper
+	pub ByteCount(String)
+end

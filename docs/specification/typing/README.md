@@ -450,7 +450,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 38 reader](typing-facts-v38.pl) reads `typing_facts(38).` followed
+The [version 39 reader](typing-facts-v39.pl) reads `typing_facts(39).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -528,6 +528,11 @@ type binders. It accompanies `selected_constructor` on that same occurrence.
 Its types come from the selected descriptor, not from the expression's
 annotation or result. The list is not a variant universe and provides no
 variance information for other uses.
+
+`selected_constructor_alias(Node,Terminal)` records the registered source
+terminal of a selected nongeneric standard prelude alias whose identity
+changes on exposure. It accompanies `selected_constructor`; it never replaces
+the selected result identity. It supplies neither payload types nor variance.
 
 `projected_constructor(Node,Committed)` distinguishes a context supplied by
 aggregate construction from a context that fixes the constructor result type
@@ -1145,6 +1150,14 @@ from its occurrence's `runtime_constructor` declaration. A source declaration
 with the same displayed name supplies no evidence for that occurrence.
 This comparison includes selected nullary names; it does not check the
 constructor's runtime representation or load missing declarations.
+
+A selected prelude constructor alias can have a different identity from its
+registered terminal source declaration. For a nongeneric variant with scalar
+payloads, the certificate uses the terminal declaration's payloads and
+retains the selected alias identity for the result and target. A namesake
+variant cannot provide the declaration. Missing terminal declarations and
+nominal payloads that themselves need exposure projection remain unsupported.
+
 
 The certificate does not infer from partial context, repeated or nested
 parameters, or an unavailable declaration. It neither checks constructor

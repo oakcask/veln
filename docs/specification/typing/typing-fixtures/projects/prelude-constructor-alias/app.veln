@@ -1,0 +1,21 @@
+use local as decoy
+
+fn count() -> ByteCount
+	ByteCount(1)
+end
+
+fn bad_count() -> ByteCount
+	ByteCount(false)
+end
+
+fn other() -> decoy::Wrapper
+	decoy::Wrapper::ByteCount("local payload")
+end
+
+fn good_root() -> Int
+	1
+end
+
+fn bad_root() -> Int
+	false
+end

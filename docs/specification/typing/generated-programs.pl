@@ -1,5 +1,6 @@
 :- module(generated_programs,[generate/2]).
 :- use_module(library(process)).
+:- use_module(library(filesex),[delete_directory_and_contents/1]).
 :- use_module(library(random)).
 :- use_module('typing-rules-export.pl').
 :- use_module('typing-model.pl').
@@ -12,7 +13,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v38.pl').
+:- use_module('typing-facts-v39.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -69,6 +70,7 @@ generate(Depth,Seed) :-
     check_projection_programs(Rules),
     check_fixed_constructor_programs(Rules),
     check_runtime_constructor_programs(Rules),
+    check_constructor_alias_programs(Rules),
     check_nullary_programs(Rules),
     check_refined_constructor_programs(Rules),
     check_inferred_constructor_programs(Rules),
@@ -704,6 +706,39 @@ check_runtime_constructor_programs(Rules) :-
                   check_constructor(Rules,I,generated,Node,ctor(Base,V,Operands),Failed,Status) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_runtime_constructor_mismatch(T,Source),_)) ) )).
+
+check_constructor_alias_programs(Rules) :-
+    forall((member(Id,['ByteCount','ByteOffset']),member(T-Text,[int-"1",bool-"false"])),
+        ( Base = adt(owner(resolved,Id),Id,[]),
+          Self = rigid(ref(owner(resolved,Id),'$self'),'$self'),
+          Env = source(Base,descriptor(Id,Id,Self,[],[int])),
+          ( once(derive(Rules,check(Env,construct(Id,[T]),Base,row([],[])),_)) ->
+                Failed = false, Status = contextual
+          ; Failed = true, Status = incompatible_payload ),
+          format(string(Source),'fn sample() -> ~a~n\t~a(~s)~nend~n',[Id,Id,Text]),
+          ( once(parse_source_text(Source)), generated_project_facts(Source,Facts),
+            memberchk(signature(F,sample,[],_,[],Failed),Facts),
+            memberchk(root(F,expr,N),Facts), Node = node(F,N,call,_,_,_,[]), memberchk(Node,Facts),
+            atom_concat('std::bytes::',Id,Terminal),
+            memberchk(selected_constructor_alias(N,Terminal),Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), constructor_node(I,Node,Base,Id,Operands),
+                  check_constructor(Rules,I,generated,Node,ctor(Base,Id,Operands),Failed,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_constructor_alias_mismatch(Id,T,Source),_)) ) )).
+
+generated_project_facts(Source,Facts) :-
+    tmp_file(typing_alias,Root),
+    setup_call_cleanup(make_directory(Root),
+        ( directory_file_path(Root,'app.veln',Path),
+          setup_call_cleanup(open(Path,write,File),write(File,Source),close(File)),
+          process_create('target/debug/veln-repo-typing-oracle',['--project-facts',Root,'app.veln'],
+                         [stdout(pipe(Out)),process(Pid)]),
+          setup_call_cleanup(true,
+              (read_header(Out),read_fact(Out,source('app.veln',0)),read_body(Out,Facts),
+               read_term(Out,end_of_file,[])),
+              (close(Out),process_wait(Pid,exit(0)))) ),
+        delete_directory_and_contents(Root)).
 
 check_fixed_constructor_programs(Rules) :-
     forall(variance_direction(A,AS,B,BS),

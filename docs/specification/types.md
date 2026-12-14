@@ -65,7 +65,10 @@ The [constructor rules `synth_constructor`, `check_constructor_payloads` and
 `cons_head_context`](typing/README.md#contextual-builtin-constructors) check
 builtin payload assignment and the retained variant. The analogous
 [local rules `synth_source_constructor` and `check_source_constructor`](typing/README.md#contextual-local-constructors)
-use the resolved source declaration.
+use the resolved source declaration. The [selected alias comparison using
+`synth_source_constructor` and `check_source_constructor`](typing/README.md#inferred-payload-constructors)
+uses the registered terminal source declaration for scalar payloads without
+replacing the selected result identity.
 Nullary generic constructors require surrounding type context; when no
 assignment, return, call, match, or other expected type determines the omitted
 parameter, inference reports an ambiguous constructor type. The
