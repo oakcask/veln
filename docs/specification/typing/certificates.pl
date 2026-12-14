@@ -73,6 +73,9 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; trie_lookup(Index,checked_pipeline_rhs(Id),true) -> Status = target
         ; Kind = name(_), Sig = body(_,_,false,_), trie_lookup(Index,reference(Id),Key) ->
             check_reference(Rules,Index,Path,Key,Fact,Status)
+        ; Kind = name(_), Sig = body(_,_,Failed,_), trie_lookup(Index,selected_constructor(Id),_) ->
+            check_selected_nullary(Rules,Index,Path,Fact,Failed,Synthesis),
+            nullary_root(Rules,Index,Path,Fact,Sig,Pending,Synthesis,Status)
         ; Kind == call, trie_lookup(Index,projected_constructor(Id),Constructed),
           trie_lookup(Index,selected_constructor(Id),selected(builtin,'Option','Some')) ->
             check_projected_some(Rules,Index,Path,Fact,Constructed,Status)
@@ -122,6 +125,15 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
             increment(gap(Status,Form,Class,Detail),WithNode,Updated)
         ; Updated = WithNode )
     ; S = Sig, R = none, Updated = C ).
+
+% A mismatching constructor can still have a valid singleton type. Compare
+% assignment only when the declared result independently fixes the obligation.
+nullary_root(Rules,I,Path,node(F,N,Kind,[],E,A,_),body(F,Return,Failed,_),root(F,expr,N),contextual,Status) :-
+    obligation(I,N,expr,Return,E),
+    observed_type(E,T), observed_type(A,U), scoped_comparable(I,U,T),
+    \+ once(derive_scoped(Rules,I,assignable(U,T),_)), !,
+    root_status(rejected,Failed,Path,N,Kind,T,Status).
+nullary_root(_,_,_,_,_,_,S,S).
 
 % A certified application identifies its callee independently of the
 % callee's value observations. Do not resolve an arbitrary name by spelling.
