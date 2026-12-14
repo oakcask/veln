@@ -844,6 +844,29 @@ test(corrupt_stdio_target,
               node(F,N,name([other,print]),[],none,none,[]),Changed),
     certificate(Changed,_).
 
+time_facts(Facts) :-
+    module_facts("fn clock() -> Int effects [time]\n  time::monotonic_ms()\nend\nfn deadline() -> Deadline effects [time]\n  time::deadline_after_ms(12)\nend\nfn wait(value: Deadline) -> () effects [time]\n  time::wait_until(value)\nend\nfn wrong() -> Deadline\n  time::deadline_after_ms(false)\nend\nfn wrong_count() -> ()\n  time::wait_until()\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+
+test(fixed_time_calls) :-
+    time_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 3")),
+    assertion(sub_string(Summary,_,_,_,"refused call: 2")),
+    assertion(sub_string(Summary,_,_,_,"target name: 5")).
+
+test(ambiguous_time_type_is_not_checked) :-
+    module_facts("type Deadline\n  Pretend\nend\nfn wait() -> () effects [time]\n  time::wait_until(Pretend)\nend\nfn clock() -> Int effects [time]\n  time::monotonic_ms()\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 1")),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | call | rules | runtime_call_signature | 1 |" )).
+
+test(corrupt_deadline_identity,
+     [throws(error(invalid_certificate(test,_,result(adt(owner(resolved,'Deadline'),'Deadline',[]),
+           adt(resolved('other::Deadline'),'Deadline',[]))),_))]) :-
+    time_facts(Facts), memberchk(decision(N,'time::deadline_after_ms',runtime,_,true,_),Facts),
+    selectchk(node(F,N,call,Cs,E,adt(resolved('Deadline'),'Deadline',[]),[time]),Facts,
+              node(F,N,call,Cs,E,adt(resolved('other::Deadline'),'Deadline',[]),[time]),Changed),
+    certificate(Changed,_).
+
 test(imported_calls_and_function_values) :-
     project_facts(Facts), certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"admitted call: 3")),

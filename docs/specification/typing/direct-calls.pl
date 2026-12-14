@@ -226,9 +226,11 @@ callable(_,I,Path,body(F,_,_,Bindings),F,C,Name,Origin,local(K),source(Ps,R),Lab
     ; invalid(Path,C,local_name(K,Name,Declared)) ),
     Type = fn(Fixed,Rest,R,effects(Labels)),
     ( Rest == none -> Ps = Fixed ; Rest = some(E), append(Fixed,[rest(E)],Ps) ).
-callable(Rules,_,_,_,_,_,Name,runtime,runtime(Names),source(Ps,T),Labels) :-
+callable(Rules,I,_,_,_,_,Name,runtime,runtime(Names),runtime(Ps,T),Labels) :-
     atomic_list_concat(Names,'::',Name),
-    once(derive(Rules,runtime_signature(Names,Ps,T,Labels),_)).
+    once(derive(Rules,runtime_signature(Names,Ps,T,Labels),_)),
+    \+ ( sub_term(adt(owner(resolved,Id),_,_),[T|Ps]),
+         trie_lookup(I,source_adt(Id),_) ).
 callable(_,I,_,_,_,_,Name,Origin,Key,Raw,Open) :- signature(I,Origin,Name,Key,Raw,Open).
 
 signature(Index,some(Key),Name,Key,source(Templates,Return),Declared) :-
@@ -236,6 +238,9 @@ signature(Index,some(Key),Name,Key,source(Templates,Return),Declared) :-
     parameters(Params,Templates).
 signature(_,prelude,Name,prelude(Name),prelude,[]).
 
+call_types(Rules,Index,_,_,F,selected(Key,Name),Callee,runtime(Ps,T),fixed,Ps,T) :-
+    \+ trie_lookup(Index,instance(Callee),_),
+    declared_target(Rules,Index,F,Callee,Key,Name).
 call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,source(Templates,Return),row_only,Ps,T) :-
     trie_lookup(Index,binders(Key),binders([],some(_))),
     trie_lookup(Index,instance(Callee),instance([],_,Reported)),

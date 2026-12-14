@@ -162,7 +162,6 @@ check need not infer which headings are normative.
 | types | References | Evidence routes are not judgments. |
 | effects | Representative usage | The example combines effect operations and execution. |
 | effects | File System Calls | Filesystem operations require host execution. |
-| effects | Network And Time Boundary Calls | Host network and clock behavior is outside row checking. |
 | effects | Scoped host adapters | Handler execution is not modeled. |
 | effects | Process Calls | Process behavior is outside row checking. |
 | effects | Concurrency Calls | The model does not execute or schedule concurrent calls. |
@@ -914,6 +913,21 @@ qualified name is an invocation target, not a separately typed function value.
 The rules require a selected runtime declaration. A source function with a
 similar name uses its own declaration. Runtime output, enclosing effect
 obligations and other runtime signatures are not checked by these rules.
+
+### Fixed time invocations
+
+The [`time` boundary](../effects.md#network-and-time-boundary-calls) supplies
+fixed declarations for clock reads (`runtime_time_monotonic`, `runtime_time_wall`),
+deadlines and waits (`runtime_time_timeout`, `runtime_time_deadline_after`,
+`runtime_time_deadline_at`, `runtime_time_wait`, `runtime_time_wait_cancellable`),
+and cancellation (`runtime_time_owner`, `runtime_time_token`,
+`runtime_time_cancel`, `runtime_time_cancelled`). `WallTime` is a structural
+record. `Deadline`, `CancelOwner`, `CancelToken`, and `CancellableWaitOutcome`
+use their resolved nominal identities. The comparison skips a signature if
+a source declaration in the observations claims one of those same identities.
+The direct invocation comparison checks arity, parameter contexts, admission,
+retained result and the `time` effect, not clock values, deadlines elapsing,
+or runtime cancellation behavior.
 
 ### Contextual builtin constructors
 
