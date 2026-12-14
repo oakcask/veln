@@ -71,6 +71,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,schema_callable(Id),schema(Identity,Direction,Format,Record))
     ; Fact = schema_operation(Id,Identity,Shape,Admitted) ->
         store(Index,Path,schema_operation(Id),resolved(Identity,Shape,Admitted))
+    ; Fact = schema_selection_failure(Id,Reason) ->
+        store(Index,Path,schema_selection_failure(Id),Reason)
     ; Fact = handler_entry(Id,Pos,Name,Effect,Ps,Retained,Args,Admitted) ->
         store(Index,Path,handler_entry(Id,Pos),entry(Name,Effect,Ps,Retained,Args,Admitted)),
         trie_update(Index,nominal_effect(Effect),true)

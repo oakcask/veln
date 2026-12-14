@@ -1331,6 +1331,16 @@ result. Schema declaration eligibility, unresolved targets, validation
 predicate evaluation and operand effects are not checked here. Failed bodies
 are checked only with independently readable literal or local operands.
 
+For an unsupported operation, an observed eligible signature takes precedence
+and reports `rules / schema_operand_domain`. Without that signature, the
+same operation's retained failure reports `selection` with a distinct reason
+for unresolved, ambiguous, private, and wrong-kind targets, or
+`rules / schema_helper_eligibility` for a selected declaration without the
+requested helper. Without either observation the reason remains
+`facts / schema_declaration`. A selection failure can depend on which project
+inputs the oracle loaded, so the `selection` rows remain open rather than
+claiming scope exclusions. These rows do not change the expression counts.
+
 ### Selected one-shot schema helpers
 
 `schema_callable(Id,Identity,Direction,Format,Record)` supplies the selected
