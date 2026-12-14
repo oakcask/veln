@@ -2344,6 +2344,9 @@ Completed match-pattern binding types are retained from the checker for Core
 lowering, including nested constructor payloads. Another module's same-spelled
 ADT does not change those binding types when declarations are reordered; a
 rejected enclosing invocation publishes none of its tentative pattern facts.
+A retained pattern declaration can supply the binding environment for
+[`synth_local`](typing/README.md#pattern-bindings) even if an unrelated
+obligation fails in the same function.
 The declaration-order and rejection regressions in
 `crates/veln-sema/src/pipeline/core_completion_tests.rs` exercise this boundary.
 Source-declared constructor patterns may use bare, type-qualified,
