@@ -424,9 +424,12 @@ supplies resolved declarations, including available dependencies. The command
 prepares one type environment for the selected files and emits separate source
 batches in argument order. Each batch includes only that file's expression
 nodes, body signatures and private slots. It does not import another file's
-numeric node IDs into the batch. The
-`--corpus` stream still checks each tracked source in isolation; project
-fixtures do not increase its denominator or its coverage.
+numeric node IDs into the batch. `--corpus` loads the checked-in standard
+package once and observes its tracked sources in that shared environment.
+Other tracked cases and examples still use standalone source observations.
+Each tracked source still contributes one source batch; an imported
+declaration supplies a signature, not extra bodies or expression nodes.
+The `--project-facts` fixtures are separate from the corpus.
 
 The repository-only module observer in `veln-sema`
 collects local source ADTs in the same resolved environment as function
