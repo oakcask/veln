@@ -814,8 +814,12 @@ provisional type from that invocation; the final declaration does not
 certify it. A bare argument to an admitted standalone fixed call also uses
 `synth_local` if its independently compared parameter type exactly matches the
 completed declaration. It does not use the read's result type to establish
-completion. Nested calls, deferred scopes, and match arms do not supply this
-witness. Within a `match` arm, ADT and variadic bindings can have an
+completion. After both the invocation and that read have been checked, later
+reads of the same declaration in a successful body can reuse the witness.
+The read must be outside a deferred scope and its root must be unchanged by
+any active refinement. An earlier read cannot reuse a later witness. Nested
+calls, deferred scopes, and match arms do not supply this witness. Within a
+`match` arm, ADT and variadic bindings can have an
 arm-local refinement, including through aliases. A payload or record
 subpattern binding has its own root; a complete binding catch-all shares
 the scrutinee's root. Once a binding type is available, `arm_unchanged_distinct`

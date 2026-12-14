@@ -163,12 +163,13 @@ check_completed_argument_programs(Observer,Rules) :-
         ( B = adt(builtin,'Option',[T]), Row = row([],[]),
           once(derive(Rules,synth(bound(key,B),local(key),Read,Row),_)),
           once(derive(Rules,synth(direct(accept,[B],unit,Row),call(accept,[arg(Read,accepted)]),unit,Row),_)),
-          format(string(Source),'fn fresh<T>() -> Option<T>~n\tNone~nend~n~nfn accept(value: Option<~s>) -> ()~n\t()~nend~n~nfn sample() -> ()~n\tlet value = fresh()~n\taccept(value)~nend~n',[Text]),
+          format(string(Source),'fn fresh<T>() -> Option<T>~n\tNone~nend~n~nfn accept(value: Option<~s>) -> ()~n\t()~nend~n~nfn sample() -> ()~n\tlet value = fresh()~n\taccept(value)~n\tlet _ = value~n\t()~nend~n',[Text]),
           ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],unit,[],false),Facts),
             memberchk(completed_local(F,K,B),Facts),
             memberchk(node(F,N,local(K,value),[],B,Read,[]),Facts),
             memberchk(decision(Call,accept,_,true,true,[evidence(N,accepted)]),Facts),
-            memberchk(root(F,expr,Call),Facts) -> true
+            memberchk(root(F,expr,Call),Facts),
+            memberchk(node(F,Later,local(K,value),[],none,Read,[]),Facts), Later \== N -> true
           ; throw(error(generated_completed_argument_mismatch(T,Source),_)) ) )).
 
 % Vary the written payload type, keeping an unrelated result error.

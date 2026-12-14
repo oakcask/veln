@@ -278,11 +278,12 @@ classify(Rules,model(Synthesis,Checks),Index,Path,Id,node(F,Id,K,Children,Expect
         ; Form == local(none) -> Status = no_binding_type
         ; ( Children \== [] ; Effects \== [] ) -> mismatch(Path,Id,invalid_leaf(K,Children,Effects))
         ; Actual == none -> Status = missing
-        ; Form = local(completed(_)), \+ completed_read(Index,Id,Sig,Root,Expected,Actual) ->
+        ; Form = local(completed(_)), \+ completed_read(Rules,Index,Id,Sig,Root,Expected,Actual) ->
             Status = unsupported
         ; Form = local(Wire), \+ modeled_feature(literal(Wire)) ->
             Sig = body(F,_,Failed,_),
             composite_read(Rules,Index,Path,Id,K,Wire,Actual,Failed,Read),
+            remember_completion(Index,F,Id,K,Wire,Expected,Read),
             ( Read = synthesized(Env), K = local(Key,_), Root = root(F,Kind,Id),
               Sig = body(F,Return,Failed,_), obligation(Index,Id,Kind,Return,Expected),
               observed_type(Expected,Target), type_term(Target) ->
@@ -306,17 +307,30 @@ mark_standalone_call(_,_,_).
 % A fixed parameter confirms the completion context only at an admitted
 % standalone invocation. Neither a speculative inner call nor a narrowed
 % read under a match arm establishes this declaration-typed presentation.
-completed_read(I,Id,body(F,_,_,Bindings),_,Expected,_) :-
-    trie_lookup(I,fixed_argument(Id),T),
+completed_read(Rules,I,Id,body(F,_,Failed,Bindings),_,Expected,_) :-
     trie_lookup(I,node(Id),value(F,local(Key,_),_,_)),
     get_assoc(Key,Bindings,binding(_,completed(Wire))),
-    \+ trie_lookup(I,arm(Id),_),
-    observed_type(Expected,T), observed_type(Wire,T).
+    ( fixed_completion(I,Id,Expected,Wire,_)
+    ; Failed == false, trie_lookup(I,verified_completion(F,Key),T),
+      \+ trie_lookup(I,deferred(Id),true), arm_keeps_binding(Rules,I,Id,Key),
+      observed_type(Wire,T) ).
 % A rejected surrounding expression can provisionally constrain the local.
 % A standalone typed read supplies its own obligation without an invocation.
-completed_read(Index,Id,body(F,Return,_,_),root(F,Kind,Id),Expected,Actual) :-
+completed_read(_,Index,Id,body(F,Return,_,_),root(F,Kind,Id),Expected,Actual) :-
     Actual \== record([]), observed_type(Actual,T), type_term(T),
     obligation(Index,Id,Kind,Return,Expected), observed_type(Expected,Target), type_term(Target).
+
+fixed_completion(I,Id,Expected,Wire,T) :-
+    trie_lookup(I,fixed_argument(Id),T), \+ trie_lookup(I,arm(Id),_),
+    observed_type(Expected,T), observed_type(Wire,T).
+
+% The fixed invocation and the witness read have both been compared. The
+% preorder walk has not visited subsequent body lines yet. Only a later read
+% of this key can use this evidence; no earlier read can acquire it retroactively.
+remember_completion(I,F,Id,local(Key,_),completed(Wire),Expected,synthesized(_)) :-
+    fixed_completion(I,Id,Expected,Wire,T), !,
+    trie_update(I,verified_completion(F,Key),T).
+remember_completion(_,_,_,_,_,_,_).
 
 bind_completed(Path,binding(Key,Name,Type),Before,After) :-
     ( get_assoc(Key,Before,_) -> After = Before

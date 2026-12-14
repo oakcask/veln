@@ -69,7 +69,9 @@ a transparent alias group, and catch-all bindings beyond a final arm on a
 written whole parameter with independent preceding constructor coverage.
 Extend refined field paths, nested matches on the same root, and completed monotypes at
 uses beyond standalone typed roots and direct arguments to admitted standalone
-fixed calls. Nested uses need evidence that the enclosing transaction retained
+fixed calls. Later reads can already reuse an independently compared standalone fixed
+call in a successful body. Extend completion witnesses to other sources;
+nested completing uses need evidence that the enclosing transaction retained
 completion. Unchanged reads include fresh
 payload and record subpattern bindings when every active root is known.
 Extend root checks to unequal source arguments when variance is available.
