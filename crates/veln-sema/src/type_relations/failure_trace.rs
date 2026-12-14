@@ -211,11 +211,12 @@ impl<'a> FailureTrace<'a> {
                     args: actual_args,
                     ..
                 },
-            ) if same_type_identity(
+            ) if same_type_identity_with_registry(
                 expected_name,
                 expected_identity,
                 actual_name,
                 actual_identity,
+                Some(self.adts),
             ) =>
             {
                 self.push_named_comparison(
@@ -387,7 +388,7 @@ impl<'a> FailureTrace<'a> {
             Variance::Contravariant => {
                 self.push_pair(actual, expected, path, direction.reversed());
             }
-            Variance::Invariant if !invariant_types_match(expected, actual) => {
+            Variance::Invariant if !invariant_types_match(expected, actual, Some(self.adts)) => {
                 self.push_failure(path, ComparisonDirection::ExactMatch);
             }
             Variance::Invariant | Variance::Irrelevant => {}
