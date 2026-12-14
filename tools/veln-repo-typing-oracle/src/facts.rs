@@ -884,6 +884,11 @@ const CORPUS_MANIFEST_PROJECTS: &[&str] = &[
 // These cases select specific tracked files. Read their case commands so
 // an extra source next to the entry cannot participate in name selection.
 const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
+    "examples/specification/check/companion-private-schema-boundaries/",
+    "examples/specification/check/schema-decode-expression-diagnostics/",
+    "examples/specification/check/schema-encode-expression-diagnostics/",
+    "examples/specification/check/schema-runtime-validation-targets-human/",
+    "examples/specification/check/schema-runtime-validation-targets-json/",
     "examples/specification/run/direct-conditional-bodies/",
     "examples/specification/run/hpack-fixture-codec-boundary/",
     "examples/specification/run/observability-buffered-json-lines-host-boundary/",
@@ -1410,6 +1415,91 @@ mod tests {
                     line.starts_with("fact(handler_entry(") && line.contains(handler)
                 }),
                 "{prefix}: missing selection of {handler}"
+            );
+        }
+    }
+
+    #[test]
+    fn schema_diagnostic_projects_keep_selected_input_boundaries() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let codecs = ["facade.veln", "main.veln", "wire.veln"];
+        let validation = [
+            "first.veln",
+            "hidden.veln",
+            "other.test.veln",
+            "other.veln",
+            "second.veln",
+        ];
+        for (case, files, reason) in [
+            (
+                "schema-decode-expression-diagnostics",
+                codecs.as_slice(),
+                "wrong_kind",
+            ),
+            (
+                "schema-encode-expression-diagnostics",
+                codecs.as_slice(),
+                "wrong_kind",
+            ),
+            (
+                "schema-runtime-validation-targets-human",
+                validation.as_slice(),
+                "private",
+            ),
+            (
+                "schema-runtime-validation-targets-json",
+                validation.as_slice(),
+                "private",
+            ),
+            (
+                "companion-private-schema-boundaries",
+                [
+                    "isolated.test.veln",
+                    "isolated.veln",
+                    "math.test.veln",
+                    "math.veln",
+                    "math_test.veln",
+                    "other.test.veln",
+                    "support.veln",
+                ]
+                .as_slice(),
+                "private",
+            ),
+        ] {
+            let prefix = format!("examples/specification/check/{case}/");
+            for file in files {
+                let path = format!("{prefix}{file}");
+                assert_eq!(
+                    corpus_project(&path, &BTreeSet::new()),
+                    Some((prefix.as_str(), *file)),
+                    "{prefix}: {file}"
+                );
+            }
+            let root = repository.join(&prefix);
+            let project = explicit_corpus_project(
+                &repository,
+                root.join("case.toml").to_str().unwrap(),
+                root.to_str().unwrap(),
+                files,
+                false,
+            )
+            .unwrap_or_else(|err| panic!("{prefix}: {err}"));
+            let mut batch = Vec::new();
+            write_project_sources(&mut batch, &project, files, &prefix, None).unwrap();
+            let text = String::from_utf8(batch).unwrap();
+            assert_eq!(
+                text.lines()
+                    .filter(|line| line.starts_with("fact(source("))
+                    .count(),
+                files.len(),
+                "{prefix}"
+            );
+            let suffix = format!(",{reason})).");
+            assert!(
+                text.lines()
+                    .any(|line| line.starts_with("fact(schema_selection_failure(")
+                        && line.ends_with(&suffix)),
+                "{prefix}: missing {reason} observation"
             );
         }
     }

@@ -449,6 +449,10 @@ run cases likewise use their selected local modules, including nested paths.
 The direct and unit conditional and paired-defer run cases load the tracked
 Trace fixture named in their `run` commands, preserving the selected operation
 signatures in `main.veln`. Formatter counterparts do not inherit those inputs.
+The explicit-file schema diagnostic cases for decode, encode, validation and
+companion privacy likewise load the support declarations named by `check`.
+An observed selection failure can then distinguish an inaccessible target
+from a missing target rather than inferring either from the absent signature.
 The oracle does not run these cases. If the batch differs from the command’s
 inputs, review the grouping before comparing coverage.
 For a specification run case with a non-recovered `std::http2` import in
