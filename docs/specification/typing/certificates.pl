@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v15.pl').
+:- use_module('typing-facts-v16.pl').
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
@@ -16,6 +16,7 @@
 :- use_module('operator-certificates.pl').
 :- use_module('hole-certificates.pl').
 :- use_module('arm-read-certificates.pl').
+:- use_module('perform-certificates.pl').
 :- use_module('coverage-gaps.pl').
 :- use_module(library(assoc)).
 :- use_module(library(pairs)).
@@ -64,6 +65,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
         R = none, mark_scope(Index,Fact),
         mark_arm_reads(Index,Fact),
+        mark_effect_children(Index,Fact),
         ( trie_lookup(Index,target(Id),Role) ->
             check_target(Rules,Index,Path,Role,Fact), Status = target
         ; trie_lookup(Index,checked_pipeline_rhs(Id),true) -> Status = target
@@ -81,6 +83,8 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)
         ; ( Kind = binary(_) ; Kind = prefix(_) ), Sig = body(F,_,_,_), Fact = node(F,_,_,_,_,_,_) ->
             check_operator(Rules,Index,Path,Fact,Status)
+        ; Kind = perform(_,_), Sig = body(_,_,Failed,_) ->
+            check_perform(Rules,Index,Path,Fact,Failed,Status)
         ; Kind == hole -> check_hole(Rules,Index,Path,Fact,Sig,Pending,Status)
         ; Kind == try, Sig = body(F,Return,Failed,_), Fact = node(F,_,_,_,_,_,_) ->
             check_try(Rules,Index,Path,Fact,Return,Failed,Status)

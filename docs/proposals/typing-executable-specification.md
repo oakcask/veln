@@ -88,6 +88,13 @@ the operator. The [operator result certificate](../specification/typing/README.m
 does not check literal-specific restrictions or confirm refusal of an operator
 solely because its enclosing body failed.
 
+## Nominal effect operations
+
+Extend the [nominal operation certificate](../specification/typing/README.md#effect-operation-calls)
+to nested operations whose retained row depends on an outer decision. Expose
+handler context parameter types and resolved identities, then check row
+subtraction and resume typing separately.
+
 ## Recovery and holes
 
 Extend the [hole context certificate](../specification/typing/README.md#hole-context-and-recovery)

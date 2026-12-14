@@ -35,6 +35,11 @@ unsupported(I,node(_,Id,local(Key,_),_,_,_,_),body(_,_,_,Bindings),rules,Detail)
     ( get_assoc(Key,Bindings,binding(_,pending)) -> Detail = pending_initializer
     ; trie_lookup(I,arm(Id),_) -> Detail = arm_local_read
     ; Detail = composite_binding ).
+unsupported(I,node(_,N,perform(_,_),_,_,_,_),_,Class,Detail) :- !,
+    ( trie_lookup(I,performed(N),_) ->
+        ( trie_lookup(I,conditional_effect(N),true) -> Class = rules, Detail = enclosing_effect_context
+        ; Class = rules, Detail = operation_argument_domain )
+    ; Class = facts, Detail = operation_signature ).
 unsupported(I,node(_,_,binary('PipeGreater'),[_,Right],_,_,_),Body,Class,Detail) :- !,
     ( trie_lookup(I,pipeline_call(Right),site(C,_,_)) ->
         ( trie_lookup(I,pipeline_decision(Right),decision(_,Origin,_,_,_)) ->

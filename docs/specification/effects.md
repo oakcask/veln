@@ -1202,7 +1202,8 @@ missing modules remain independently reported.
 
 `perform E::operation(arguments)` resolves `E` as a nominal effect and resolves
 `operation` in that effect declaration. The checker validates the argument
-count and types against the declared operation parameters. A wrong count
+count and types against the declared operation parameters
+([`synth_perform`, `perform_result`](typing/README.md#effect-operation-calls)). A wrong count
 reports `core.call_arity_mismatch` at the perform expression, with expected and
 actual counts in `details.facts` and the operation declaration in `related`.
 The argument-error

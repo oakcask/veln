@@ -617,6 +617,10 @@ rule(scheme_result_and_then, generic_helper(result_and_then,[A,B,E],
 
 % Types: ordinary operator results on completed operands. Numeric promotion
 % is local to the operator, not a change to assignability.
+rule(synth_perform, synth(operation(E,Name,Ps,T),perform(Name,As),T,row([ref(nominal,E)],[])),
+     [fixed_arguments(Ps,As)]).
+rule(perform_result, perform_result(operation(E,_,_,T),T,row([ref(nominal,E)],[])), []).
+
 % An arm can affect a binding only through the same stable root.
 rule(arm_unchanged_empty, arm_unchanged([]), []).
 rule(arm_unchanged_distinct, arm_unchanged([distinct|Roots]), [arm_unchanged(Roots)]).
