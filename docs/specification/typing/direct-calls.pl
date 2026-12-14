@@ -272,16 +272,15 @@ invocation_signature(Rules,I,_,_,F,_,_, 'channel::send',runtime,[Sender,Value],
     trie_lookup(I,node(Sender),value(F,_,_,Wire)), ground_type(Wire,Endpoint),
     \+ trie_lookup(I,source_adt('Sender'),_), \+ trie_lookup(I,source_adt('SendError'),_),
     once(derive(Rules,send_signature(Endpoint,Ps,T,Labels),_)).
-% The first operand must supply a complete runtime receiver list. A
-% conflicting call expectation could have selected another item; that
-% separate contextual case is not witnessed by this signature.
+% An independently complete first operand fixes the selection item. A
+% conflicting result expectation or a recovery-only argument is not evidence.
 invocation_signature(Rules,I,_,_,F,N,C,Symbol,runtime,[First|_],Evidence,
-        runtime([channel,Kind]),receiver_list(Ps,T),Labels) :-
-    select_many_symbol(Symbol,Kind),
+        runtime([channel,Kind]),receiver_selection(Ps,T),Labels) :-
     trie_lookup(I,node(C),value(F,name([channel,Kind]),_,_)),
-    trie_lookup(I,node(First),value(F,_,_,Wire)), ground_type(Wire,Receivers),
+    selection_family(Symbol,Kind,Family),
+    trie_lookup(I,node(First),value(F,_,_,Wire)), ground_type(Wire,Seed),
     \+ memberchk(evidence(_,recovery),Evidence),
-    once(derive(Rules,select_many_signature(Kind,Receivers,Ps,T,Labels),_)),
+    once(selection_signature(Family,Rules,Kind,Seed,Ps,T,Labels)),
     \+ ( sub_term(adt(owner(resolved,Id),_,_),[T|Ps]),
          memberchk(Id,['Receiver','SelectError','CancelToken']), trie_lookup(I,source_adt(Id),_) ),
     trie_lookup(I,node(N),value(F,call,Hint,_)), ( Hint == none ; complete(Hint,T) ).
@@ -293,10 +292,15 @@ invocation_signature(Rules,I,_,_,F,_,_, 'task::join',runtime,[Handle|_],
 invocation_signature(Rules,I,Path,Body,F,_,Callee,Name,Origin,_,_,Key,Raw,Open) :-
     callable(Rules,I,Path,Body,F,Callee,Name,Origin,Key,Raw,Open).
 
-select_many_symbol('channel::select_many_priority',select_many_priority).
-select_many_symbol('channel::select_many_timeout',select_many_timeout).
-select_many_symbol('channel::select_many_timeout_result',select_many_timeout_result).
-select_many_symbol('channel::select_many_timeout_cancellable',select_many_timeout_cancellable).
+selection_family(Symbol,Kind,Family) :-
+    ( modeled_feature(receiver_list_selection(Kind)) -> Family = list
+    ; modeled_feature(receiver_pair_selection(Kind)), Family = pair ),
+    atomic_list_concat([channel,Kind],'::',Symbol).
+
+selection_signature(list,Rules,Kind,Seed,Ps,T,Labels) :-
+    derive(Rules,select_many_signature(Kind,Seed,Ps,T,Labels),_).
+selection_signature(pair,Rules,Kind,Seed,Ps,T,Labels) :-
+    derive(Rules,select_pair_signature(Kind,Seed,Ps,T,Labels),_).
 
 schema_callable_kind(decode,binary,Record,decoder(binary,Record),['ByteView']).
 schema_callable_kind(decode,neutral,Record,decoder(neutral,Record),[]).
@@ -465,7 +469,7 @@ signature(_,prelude,Name,prelude(Name),prelude,[]).
 call_types(Rules,Index,_,_,F,selected(Key,Name),Callee,runtime(Ps,T),fixed,Ps,T) :-
     \+ trie_lookup(Index,instance(Callee),_),
     declared_target(Rules,Index,F,Callee,Key,Name).
-call_types(_,Index,_,_,_,_,Callee,receiver_list(Ps,T),receiver_list,Ps,T) :-
+call_types(_,Index,_,_,_,_,Callee,receiver_selection(Ps,T),receiver_selection,Ps,T) :-
     \+ trie_lookup(Index,instance(Callee),_).
 call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,source(Templates,Return),row_only,Ps,T) :-
     trie_lookup(Index,binders(Key),binders([],some(_))),
@@ -569,7 +573,7 @@ binary_name('Dict') --> "Dict".
 binary_name('Result') --> "Result".
 
 supported(row_only,_,_,_,_).
-supported(receiver_list,_,_,_,_).
+supported(receiver_selection,_,_,_,_).
 supported(fixed,_,_,_,_).
 supported(explicit_row,_,_,_,_).
 supported(explicit,_,_,_,_).
@@ -609,7 +613,7 @@ arguments(_,_,[],_,[],_,[]).
 arguments(Index,F,[Id|Ids],[P|Ps],[evidence(Id,S)|Evidence],Mode,[arg(A,S)|Args]) :-
     ( P = rest(T) -> Types = [P] ; T = P, Types = Ps ),
     trie_lookup(Index,node(Id),value(F,_,E,A)),
-    ( E == none -> ( Mode = inferred(_,_) ; Mode == row_only ; Mode == receiver_list ; Mode == explicit_row, T = fn(_,_,_,_) ) ; complete(E,T) ),
+    ( E == none -> ( Mode = inferred(_,_) ; Mode == row_only ; Mode == receiver_selection ; Mode == explicit_row, T = fn(_,_,_,_) ) ; complete(E,T) ),
     arguments(Index,F,Ids,Types,Evidence,Mode,Args).
 arguments(Index,F,[Id|Ids],[],[],Mode,[arg(A,extra)|Args]) :-
     trie_lookup(Index,node(Id),value(F,_,none,A)),

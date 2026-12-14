@@ -282,6 +282,30 @@ rule(select_many_types,
 rule(select_many_result,
      select_many_result(Selected,adt(builtin,'Result',[Selected,adt(owner(resolved,'SelectError'),'SelectError',[])])), []).
 
+% Concurrency Calls: two endpoints share the item and the selected value
+% shape of receiver-list selection. No runtime list construction is implied.
+rule(select_signature,
+     select_pair_signature(select,Receiver,[Receiver,Receiver],Selected,[concurrency]),
+     [select_many_types(adt(builtin,'List',[Receiver]),Selected)]).
+rule(select_priority_signature,
+     select_pair_signature(select_priority,Receiver,[Receiver,Receiver],Selected,[concurrency]),
+     [select_many_types(adt(builtin,'List',[Receiver]),Selected)]).
+rule(select_timeout_signature,
+     select_pair_signature(select_timeout,Receiver,[Receiver,Receiver,int],Selected,[concurrency]),
+     [select_many_types(adt(builtin,'List',[Receiver]),Selected)]).
+rule(select_result_signature,
+     select_pair_signature(select_result,Receiver,[Receiver,Receiver],Result,[concurrency]),
+     [select_many_types(adt(builtin,'List',[Receiver]),Selected),select_many_result(Selected,Result)]).
+rule(select_priority_result_signature,
+     select_pair_signature(select_priority_result,Receiver,[Receiver,Receiver],Result,[concurrency]),
+     [select_many_types(adt(builtin,'List',[Receiver]),Selected),select_many_result(Selected,Result)]).
+rule(select_timeout_result_signature,
+     select_pair_signature(select_timeout_result,Receiver,[Receiver,Receiver,int],Result,[concurrency]),
+     [select_many_types(adt(builtin,'List',[Receiver]),Selected),select_many_result(Selected,Result)]).
+rule(select_timeout_cancellable_signature,
+     select_pair_signature(select_timeout_cancellable,Receiver,[Receiver,Receiver,int,adt(owner(resolved,'CancelToken'),'CancelToken',[])],Result,[time,concurrency]),
+     [select_many_types(adt(builtin,'List',[Receiver]),Selected),select_many_result(Selected,Result)]).
+
 % Task completion keeps the handle's item and supplies a fixed failure type.
 rule(task_join_signature,
      task_join_signature(adt(owner(resolved,'Task'),'Task',[T]),

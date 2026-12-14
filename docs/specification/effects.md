@@ -1934,6 +1934,11 @@ before a ready receiver wins.
 `channel::select_result`, `channel::select_priority_result`, and
 `channel::select_timeout_result` use the same selection rules as their
 non-result counterparts with the same result boundary.
+The [`select_signature`, `select_priority_signature`, `select_timeout_signature`,
+`select_result_signature`, `select_priority_result_signature`,
+`select_timeout_result_signature`, and `select_timeout_cancellable_signature`
+rules](typing/README.md#channel-receiver-pair-selection-invocations) compare
+these seven two-receiver invocation signatures.
 `channel::close` closes the sender endpoint, wakes waiting receivers, and
 returns `()`.
 

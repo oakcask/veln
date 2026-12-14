@@ -1212,6 +1212,29 @@ test(corrupt_channel_select_many_effect,
               node(F,N,call,Cs,E,T,[concurrency]),Changed),
     certificate(Changed,_).
 
+channel_select_pair_inputs(Facts) :-
+    module_facts("fn choose(left: Receiver<Int>, right: Receiver<Int>) -> Option<{index: Int, value: Int}> effects [concurrency]\n channel::select(left, right)\nend\nfn wrapped(left: Receiver<String>, right: Receiver<String>) -> Result<Option<{index: Int, value: String}>, SelectError> effects [concurrency]\n channel::select_priority_result(left, right)\nend\nfn cancel(left: Receiver<Int>, right: Receiver<Int>, token: CancelToken) -> Result<Option<{index: Int, value: Int}>, SelectError> effects [time, concurrency]\n channel::select_timeout_cancellable(left, right, 0, token)\nend\nfn wrong_pair(left: Receiver<Int>, right: Receiver<String>) -> Option<{index: Int, value: Int}> effects [concurrency]\n channel::select_priority(left, right)\nend\nfn wrong_timeout(left: Receiver<Int>, right: Receiver<Int>) -> Option<{index: Int, value: Int}> effects [concurrency]\n channel::select_timeout(left, right, false)\nend\nfn wrong_token(left: Receiver<Int>, right: Receiver<Int>, owner: CancelOwner) -> Result<Option<{index: Int, value: Int}>, SelectError> effects [time, concurrency]\n channel::select_timeout_cancellable(left, right, 0, owner)\nend\nfn extra(left: Receiver<Int>, right: Receiver<Int>) -> Option<{index: Int, value: Int}> effects [concurrency]\n channel::select(left, right, 0)\nend\nfn conflicting(left: Receiver<Int>, right: Receiver<Int>) -> Option<{index: Int, value: String}> effects [concurrency]\n channel::select(left, right)\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
+
+test(channel_select_pair_compares_both_receivers_and_controls) :-
+    channel_select_pair_inputs(Facts), certificate(Facts,Summary),
+    forall(member(Check,["admitted call: 3","refused call: 3","target name: 6","unsupported call: 2"]),
+        assertion(sub_string(Summary,_,_,_,Check))).
+
+test(corrupt_channel_select_pair_result,
+     [throws(error(invalid_certificate(test,_,result(adt(builtin,'Option',[record([index-int,value-int])]),
+                                    adt(builtin,'Option',[record([index-int,value-bool])]))),_))]) :-
+    channel_select_pair_inputs(Facts), memberchk(signature(F,choose,_,_,_,false),Facts),
+    selectchk(node(F,N,call,Cs,E,_,[concurrency]),Facts,
+              node(F,N,call,Cs,E,adt(builtin,'Option',[record([index-int,value-bool])]),[concurrency]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_channel_select_pair_effect,
+     [throws(error(invalid_certificate(test,_,direct_effects([concurrency,time],[concurrency])),_))]) :-
+    channel_select_pair_inputs(Facts), memberchk(signature(F,cancel,_,_,_,false),Facts),
+    selectchk(node(F,N,call,Cs,E,T,[time,concurrency]),Facts,
+              node(F,N,call,Cs,E,T,[concurrency]),Changed),
+    certificate(Changed,_).
+
 task_join_inputs(Facts) :-
     module_facts("fn joined(work: Task<Int>) -> Result<Int, JoinError> effects [concurrency]\n task::join(work)\nend\nfn extra(work: Task<String>) -> Result<String, JoinError> effects [concurrency]\n task::join(work, 0)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n", Facts).
 

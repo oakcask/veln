@@ -127,8 +127,10 @@ and [send comparisons](../specification/typing/README.md#channel-send-invocation
 to other dependent concurrency signatures only when an independent item
 witness is available. Extend [receiver-list selection](../specification/typing/README.md#channel-receiver-list-selection-invocations)
 to conflicting result expectations, implicit pipeline operands and incomplete
-receiver lists when those contexts supply an independent item. The pairwise
-variants still need a comparison. [Task join](../specification/typing/README.md#task-join-invocations)
+receiver lists when those contexts supply an independent item. Extend the
+[receiver-pair comparison](../specification/typing/README.md#channel-receiver-pair-selection-invocations)
+to right operands with differing items when their assignment relation is
+independently modeled, and to separately justified result or pipeline contexts. [Task join](../specification/typing/README.md#task-join-invocations)
 already derives the item from a complete task operand. Spawn, cancellation and
 error queries require separate signature inputs. Explicit channel construction compares one
 validated closed caller annotation. Conflicting complete item contexts,

@@ -1,0 +1,15 @@
+select_pair_signature(select,adt(owner(local,'Receiver'),'Receiver',[int]),
+    [adt(owner(resolved,'Receiver'),'Receiver',[int]),adt(owner(resolved,'Receiver'),'Receiver',[int])],
+    adt(builtin,'Option',[record([index-int,value-int])]),[concurrency]).
+select_pair_signature(select_priority,adt(owner(resolved,'Receiver'),'Receiver',[int]),
+    [adt(owner(resolved,'Receiver'),'Receiver',[int]),adt(owner(resolved,'Receiver'),'Receiver',[bool])],
+    adt(builtin,'Option',[record([index-int,value-int])]),[concurrency]).
+select_pair_signature(select_timeout,adt(owner(resolved,'Receiver'),'Receiver',[int]),
+    [adt(owner(resolved,'Receiver'),'Receiver',[int]),adt(owner(resolved,'Receiver'),'Receiver',[int]),bool],
+    adt(builtin,'Option',[record([index-int,value-int])]),[concurrency]).
+select_pair_signature(select_result,adt(owner(resolved,'Receiver'),'Receiver',[int]),
+    [adt(owner(resolved,'Receiver'),'Receiver',[int]),adt(owner(resolved,'Receiver'),'Receiver',[int])],
+    adt(builtin,'Result',[adt(builtin,'Option',[record([index-int,value-string])]),adt(owner(resolved,'SelectError'),'SelectError',[])]),[concurrency]).
+select_pair_signature(select_timeout_cancellable,adt(owner(resolved,'Receiver'),'Receiver',[int]),
+    [adt(owner(resolved,'Receiver'),'Receiver',[int]),adt(owner(resolved,'Receiver'),'Receiver',[int]),int,adt(owner(resolved,'CancelToken'),'CancelToken',[])],
+    adt(builtin,'Result',[adt(builtin,'Option',[record([index-int,value-int])]),adt(owner(resolved,'SelectError'),'SelectError',[])]),[concurrency]).
