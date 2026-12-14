@@ -51,9 +51,11 @@ lean -j1 -s8192 -DwarningAsError=true --run Safety.lean | swipl -q --on-error=ha
 
 [Rows](proofs/Rows.lean) proves inclusion reflexive and transitive, composition
 associative, and substitution of a fixed row for one formal monotone in the
-input. These proofs apply to arbitrary lists of atoms with decidable equality,
-not just the two nominal labels and two binder identities in the sample.
-Composition concatenates lists; membership ignores order and repetition.
+input. A composed row is included in an upper row exactly when each operand
+is included, and composition is monotone in both operands. These proofs apply
+to arbitrary lists of atoms with decidable equality, not just the two nominal
+labels and two binder identities in the sample. Composition concatenates
+lists; membership ignores order and repetition.
 
 [Types](proofs/Types.lean) represents the [bounded comparison](#bounded-comparison)
 by a shape key and four arbitrary-width masks. The key distinguishes nominal
