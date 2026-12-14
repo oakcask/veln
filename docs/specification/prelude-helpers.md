@@ -86,7 +86,8 @@ Its `time` effect and boundary behavior are specified in
 compiler-known call that returns the left text followed by the right text.
 Empty strings contribute no characters. It does not change either input or
 insert a separator. This qualified helper is separate from the numeric `+`
-operator.
+operator. The [executable rule `runtime_string_concat`](typing/README.md#fixed-string-concatenation)
+checks the signature without running the helper.
 
 Every selected module is checked with an implicit import of `std::prelude`.
 The single bootstrap exception is `std::prelude` itself. Other `std` modules

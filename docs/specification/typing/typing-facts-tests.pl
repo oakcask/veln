@@ -964,6 +964,20 @@ test(corrupt_stdio_target,
               node(F,N,name([other,print]),[],none,none,[]),Changed),
     certificate(Changed,_).
 
+string_concat_facts(Facts) :-
+    module_facts("fn join(left: String) -> String\n  string::concat(left, \"\")\nend\nfn wrong_type() -> String\n  string::concat(7, \"\")\nend\nfn wrong_arity() -> String\n  string::concat(\"\")\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+
+test(fixed_string_concat_calls) :-
+    string_concat_facts(Facts), certificate(Facts,Summary),
+    forall(member(Expected,["admitted call: 1","refused call: 2","target name: 3"]),
+           assertion(sub_string(Summary,_,_,_,Expected))).
+
+test(corrupt_string_concat_result,
+     [throws(error(invalid_certificate(test,_,result(string,bool)),_))]) :-
+    string_concat_facts(Facts), memberchk(decision(N,'string::concat',runtime,true,true,_),Facts),
+    selectchk(node(F,N,call,Cs,E,string,[]),Facts,node(F,N,call,Cs,E,bool,[]),Changed),
+    certificate(Changed,_).
+
 time_facts(Facts) :-
     module_facts("fn clock() -> Int effects [time]\n  time::monotonic_ms()\nend\nfn deadline() -> Deadline effects [time]\n  time::deadline_after_ms(12)\nend\nfn wait(value: Deadline) -> () effects [time]\n  time::wait_until(value)\nend\nfn wrong() -> Deadline\n  time::deadline_after_ms(false)\nend\nfn wrong_count() -> ()\n  time::wait_until()\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
 
