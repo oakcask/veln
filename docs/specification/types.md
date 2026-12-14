@@ -2411,6 +2411,12 @@ refinement ([`arm_unchanged_empty`, `arm_unchanged_distinct`](typing/README.md#l
 case demonstrates constructor and residual arms, transparent root aliases,
 nested refinement, and restoration.
 
+A name introduced by a payload or record subpattern denotes a separate
+immutable binding, not a transparent alias of the complete scrutinee.
+A later match can refine that new binding without refining the complete
+value. The [`arm_unchanged_distinct` comparison](typing/README.md#local-expression-certificates)
+distinguishes these roots from a complete binding catch-all.
+
 A singleton or finite-union scrutinee restricts the match domain to its current
 variant set. Transparent aliases share the feasible domain of the same
 immutable value. A valid widening changes one alias's declared type without
