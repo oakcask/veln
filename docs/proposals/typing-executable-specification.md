@@ -174,11 +174,6 @@ inputs, including remaining nested and dependency package sources. Retain gaps f
 selected declarations without eligible helpers until eligibility can be
 compared independently or a scope boundary is established.
 
-Extend the generated helper comparison beyond [one-shot helpers](../specification/typing/README.md#selected-one-shot-schema-helpers)
-and [step decoders](../specification/typing/README.md#selected-schema-step-decoder-calls)
-to refinement validators. Use the selected declaration's erased and refined
-record shapes, not the written helper name or call result.
-
 ## Nominal effect operations
 
 Extend the [nominal operation certificate](../specification/typing/README.md#effect-operation-calls)

@@ -139,6 +139,20 @@ impl Performed {
     }
 }
 
+fn schema_record(ty: &Type) -> Option<ObservedType> {
+    match ty {
+        Type::Record(_) => ObservedType::ground(ty),
+        _ => None,
+    }
+}
+
+fn schema_payload(ty: &Type, wrapper: &str) -> Option<ObservedType> {
+    match ty {
+        Type::Named { name, args, .. } if name == wrapper => schema_record(args.first()?),
+        _ => None,
+    }
+}
+
 /// Resolved schema helper inputs before applying an expression's result wrapper.
 #[derive(Debug)]
 pub enum SchemaShape {
@@ -167,45 +181,34 @@ impl SchemaOperation {
             SCHEMA_DECODE_STEP_TARGET_PREFIX, SCHEMA_ENCODE_TARGET_PREFIX,
             SCHEMA_NEUTRAL_ENCODE_TARGET_PREFIX, SCHEMA_REFINEMENT_VALIDATE_TARGET_PREFIX,
         };
-        fn record(ty: &Type) -> Option<ObservedType> {
-            match ty {
-                Type::Record(_) => ObservedType::ground(ty),
-                _ => None,
-            }
-        }
-        fn result_field(ty: &Type, wrapper: &str) -> Option<ObservedType> {
-            match ty {
-                Type::Named { name, args, .. } if name == wrapper => record(args.first()?),
-                _ => None,
-            }
-        }
         let target = &signature.target_name;
-        let (identity, shape) =
-            if let Some(name) = target.strip_prefix(SCHEMA_DECODE_STEP_TARGET_PREFIX) {
-                (
-                    name,
-                    SchemaShape::BinaryDecode(result_field(&signature.return_type, "DecodeStep")?),
-                )
-            } else if let Some(name) = target.strip_prefix(SCHEMA_ENCODE_TARGET_PREFIX) {
-                (
-                    name,
-                    SchemaShape::BinaryEncode(record(signature.params.first()?)?),
-                )
-            } else if let Some(name) = target.strip_prefix(SCHEMA_NEUTRAL_ENCODE_TARGET_PREFIX) {
-                (
-                    name,
-                    SchemaShape::NeutralEncode(record(signature.params.first()?)?),
-                )
-            } else {
-                let name = target.strip_prefix(SCHEMA_REFINEMENT_VALIDATE_TARGET_PREFIX)?;
-                (
-                    name,
-                    SchemaShape::Validate {
-                        erased: record(signature.params.first()?)?,
-                        refined: result_field(&signature.return_type, "Result")?,
-                    },
-                )
-            };
+        let (identity, shape) = if let Some(name) =
+            target.strip_prefix(SCHEMA_DECODE_STEP_TARGET_PREFIX)
+        {
+            (
+                name,
+                SchemaShape::BinaryDecode(schema_payload(&signature.return_type, "DecodeStep")?),
+            )
+        } else if let Some(name) = target.strip_prefix(SCHEMA_ENCODE_TARGET_PREFIX) {
+            (
+                name,
+                SchemaShape::BinaryEncode(schema_record(signature.params.first()?)?),
+            )
+        } else if let Some(name) = target.strip_prefix(SCHEMA_NEUTRAL_ENCODE_TARGET_PREFIX) {
+            (
+                name,
+                SchemaShape::NeutralEncode(schema_record(signature.params.first()?)?),
+            )
+        } else {
+            let name = target.strip_prefix(SCHEMA_REFINEMENT_VALIDATE_TARGET_PREFIX)?;
+            (
+                name,
+                SchemaShape::Validate {
+                    erased: schema_record(signature.params.first()?)?,
+                    refined: schema_payload(&signature.return_type, "Result")?,
+                },
+            )
+        };
         Some(Self {
             identity: identity.to_owned(),
             shape,
@@ -217,11 +220,18 @@ impl SchemaOperation {
 /// Record shape from the selected generated schema declaration, not from
 /// the argument's synthesized type, context, or the call result.
 #[derive(Clone, Debug)]
-pub struct SchemaCallable {
-    pub identity: String,
-    pub direction: SchemaDirection,
-    pub binary: bool,
-    pub record: ObservedType,
+pub enum SchemaCallable {
+    Codec {
+        identity: String,
+        direction: SchemaDirection,
+        binary: bool,
+        record: ObservedType,
+    },
+    RefinementValidator {
+        identity: String,
+        erased: ObservedType,
+        refined: ObservedType,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -235,6 +245,7 @@ impl SchemaCallable {
     pub(crate) fn selected(
         signature: &crate::types::signatures::FunctionSignature,
     ) -> Option<Self> {
+        use crate::types::signatures::SCHEMA_REFINEMENT_VALIDATE_TARGET_PREFIX;
         use crate::types::signatures::{
             SCHEMA_DECODE_STEP_TARGET_PREFIX, SCHEMA_DECODE_TARGET_PREFIX,
             SCHEMA_ENCODE_TARGET_PREFIX, SCHEMA_NEUTRAL_DECODE_TARGET_PREFIX,
@@ -242,6 +253,16 @@ impl SchemaCallable {
         };
         use SchemaDirection::{Decode, DecodeStep, Encode};
         let signature = signature.declaration();
+        if let Some(identity) = signature
+            .target_name
+            .strip_prefix(SCHEMA_REFINEMENT_VALIDATE_TARGET_PREFIX)
+        {
+            return Some(Self::RefinementValidator {
+                identity: identity.into(),
+                erased: schema_record(signature.params.first()?)?,
+                refined: schema_payload(&signature.return_type, "Result")?,
+            });
+        }
         let (identity, direction, binary) = [
             (SCHEMA_DECODE_TARGET_PREFIX, Decode, true),
             (SCHEMA_DECODE_STEP_TARGET_PREFIX, DecodeStep, true),
@@ -258,26 +279,15 @@ impl SchemaCallable {
             ))
         })?;
         let record = match direction {
-            Decode | DecodeStep => {
-                let wrapper = match direction {
-                    DecodeStep => "DecodeStep",
-                    _ => "Result",
-                };
-                match &signature.return_type {
-                    Type::Named { name, args, .. } if name == wrapper => args.first()?,
-                    _ => return None,
-                }
-            }
-            Encode => signature.params.first()?,
+            Decode => schema_payload(&signature.return_type, "Result")?,
+            DecodeStep => schema_payload(&signature.return_type, "DecodeStep")?,
+            Encode => schema_record(signature.params.first()?)?,
         };
-        if !matches!(record, Type::Record(_)) {
-            return None;
-        }
-        Some(Self {
+        Some(Self::Codec {
             identity: identity.into(),
             direction,
             binary,
-            record: ObservedType::ground(record)?,
+            record,
         })
     }
 }

@@ -487,7 +487,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 45 reader](typing-facts-v45.pl) reads `typing_facts(45).` followed
+The [version 46 reader](typing-facts-v46.pl) reads `typing_facts(46).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -1378,6 +1378,18 @@ payload. A same-prefixed ordinary function does not supply this fact.
 compares the result, argument contexts, admission, and empty invocation row,
 including refusals with independently comparable operand types. It leaves
 schema eligibility and decoding behavior outside this comparison.
+
+### Selected schema refinement validator calls
+
+For a selected generated format-neutral refinement validator,
+`schema_callable` uses `validate,neutral,refined_validate(Erased,Refined)`.
+`Erased` is the declaration's first parameter, and `Refined` is its
+successful result payload; both must be complete record shapes.
+`schema_validate_refined` derives the ordered contexts `Erased` and
+`ByteOffset` and the result `Result<Refined, DecodeError>`. The direct-call
+comparison checks admission, the retained contexts and result, and the empty
+invocation row. This comparison does not prove that the validator was
+eligible to be generated or evaluate its predicates.
 
 ### Contextual local constructors
 

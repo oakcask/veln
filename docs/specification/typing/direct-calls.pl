@@ -269,8 +269,7 @@ invocation_signature(Rules,I,_,_,F,N,C,Name,none,_,_,schema(Identity,Names),runt
     trie_lookup(I,node(C),value(F,name(Names),_,_)),
     atomic_list_concat(Names,'::',Name),
     \+ trie_lookup(I,local_target(C),_),
-    observed_type(Wire,Record), type_term(Record),
-    schema_callable_kind(Direction,Format,Record,Kind,Opaque),
+    schema_callable_input(Direction,Format,Wire,Kind,Opaque),
     \+ ( member(Type,Opaque), trie_lookup(I,source_adt(Type),_) ),
     once(derive(Rules,schema_signature(Kind,_,Ps,R),_)).
 
@@ -311,6 +310,13 @@ selection_signature(list,Rules,Kind,Seed,Ps,T,Labels) :-
     derive(Rules,select_many_signature(Kind,Seed,Ps,T,Labels),_).
 selection_signature(pair,Rules,Kind,Seed,Ps,T,Labels) :-
     derive(Rules,select_pair_signature(Kind,Seed,Ps,T,Labels),_).
+
+schema_callable_input(validate,neutral,refined_validate(A,B),refined_validate(Erased,Refined),
+        ['ByteOffset','DecodeError']) :- !,
+    observed_type(A,Erased), type_term(Erased), observed_type(B,Refined), type_term(Refined).
+schema_callable_input(Direction,Format,Wire,Kind,Opaque) :-
+    observed_type(Wire,Record), type_term(Record),
+    schema_callable_kind(Direction,Format,Record,Kind,Opaque).
 
 schema_callable_kind(decode,binary,Record,decoder(binary,Record),['ByteView']).
 schema_callable_kind(step,binary,Record,binary_decode(Record),['ByteView','ByteOffset','DecodeStep']).
