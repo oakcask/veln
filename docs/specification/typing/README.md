@@ -1156,6 +1156,25 @@ sharing an opaque runtime identity, a conflicting result expectation or an
 implicit pipeline argument stays outside this comparison. Runtime selection
 priority, waiting and cancellation are not modeled.
 
+### Channel receiver-pair selection invocations
+
+`select_signature` and `select_priority_signature` take two `Receiver<T>`
+operands and return the same `Option<{index: Int, value: T}>` as list
+selection. `select_timeout_signature` adds an `Int` timeout. The three
+`*_result_signature` rules wrap the option in `Result<_, SelectError>`.
+`select_timeout_cancellable_signature` also takes a `CancelToken` and
+contributes `time` and `concurrency`; the other signatures contribute only
+`concurrency`.
+
+The selected runtime invocation's complete left receiver supplies `T`.
+The checker compares the right receiver and control arguments, the retained
+result and the invocation row without using the admission flag as evidence.
+It leaves different receiver items unmodeled when assignment would require
+an unavailable variance comparison. As with the list variants, the checker
+does not derive a signature from a conflicting result expectation, a source
+namesake, recovery-only evidence, or an implicit pipeline operand. It does
+not check priority, waiting or cancellation at runtime.
+
 ### Contextual builtin constructors
 
 For a complete builtin `Option`, `Result` or `List` expectation,

@@ -1,0 +1,21 @@
+select_pair_signature(select,adt(owner(resolved,'Receiver'),'Receiver',[int]),
+    [adt(owner(resolved,'Receiver'),'Receiver',[int]),adt(owner(resolved,'Receiver'),'Receiver',[int])],
+    adt(builtin,'Option',[record([index-int,value-int])]),[concurrency]).
+select_pair_signature(select_priority,adt(owner(resolved,'Receiver'),'Receiver',[string]),
+    [adt(owner(resolved,'Receiver'),'Receiver',[string]),adt(owner(resolved,'Receiver'),'Receiver',[string])],
+    adt(builtin,'Option',[record([index-int,value-string])]),[concurrency]).
+select_pair_signature(select_timeout,adt(owner(resolved,'Receiver'),'Receiver',[int]),
+    [adt(owner(resolved,'Receiver'),'Receiver',[int]),adt(owner(resolved,'Receiver'),'Receiver',[int]),int],
+    adt(builtin,'Option',[record([index-int,value-int])]),[concurrency]).
+select_pair_signature(select_result,adt(owner(resolved,'Receiver'),'Receiver',[int]),
+    [adt(owner(resolved,'Receiver'),'Receiver',[int]),adt(owner(resolved,'Receiver'),'Receiver',[int])],
+    adt(builtin,'Result',[adt(builtin,'Option',[record([index-int,value-int])]),adt(owner(resolved,'SelectError'),'SelectError',[])]),[concurrency]).
+select_pair_signature(select_priority_result,adt(owner(resolved,'Receiver'),'Receiver',[bool]),
+    [adt(owner(resolved,'Receiver'),'Receiver',[bool]),adt(owner(resolved,'Receiver'),'Receiver',[bool])],
+    adt(builtin,'Result',[adt(builtin,'Option',[record([index-int,value-bool])]),adt(owner(resolved,'SelectError'),'SelectError',[])]),[concurrency]).
+select_pair_signature(select_timeout_result,adt(owner(resolved,'Receiver'),'Receiver',[int]),
+    [adt(owner(resolved,'Receiver'),'Receiver',[int]),adt(owner(resolved,'Receiver'),'Receiver',[int]),int],
+    adt(builtin,'Result',[adt(builtin,'Option',[record([index-int,value-int])]),adt(owner(resolved,'SelectError'),'SelectError',[])]),[concurrency]).
+select_pair_signature(select_timeout_cancellable,adt(owner(resolved,'Receiver'),'Receiver',[string]),
+    [adt(owner(resolved,'Receiver'),'Receiver',[string]),adt(owner(resolved,'Receiver'),'Receiver',[string]),int,adt(owner(resolved,'CancelToken'),'CancelToken',[])],
+    adt(builtin,'Result',[adt(builtin,'Option',[record([index-int,value-string])]),adt(owner(resolved,'SelectError'),'SelectError',[])]),[time,concurrency]).

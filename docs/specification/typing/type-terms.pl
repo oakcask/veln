@@ -129,6 +129,9 @@ modeled_feature(local_context(A,T)) :- comparable_type(A,T).
 modeled_feature(variadic(T)) :- type_term(T).
 modeled_feature(receiver_list_selection(Kind)) :-
     memberchk(Kind,[select_many_priority,select_many_timeout,select_many_timeout_result,select_many_timeout_cancellable]).
+modeled_feature(receiver_pair_selection(Kind)) :-
+    memberchk(Kind,[select,select_priority,select_timeout,select_result,select_priority_result,
+                   select_timeout_result,select_timeout_cancellable]).
 modeled_feature(fixed_helpers).
 modeled_feature(generic_helpers).
 modeled_feature(collection_queries).
