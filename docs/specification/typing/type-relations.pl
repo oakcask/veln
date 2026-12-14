@@ -379,6 +379,8 @@ rule(cons_head_context,
 % Each source position is a distinct declaration binder in this fragment.
 rule(inferred_option_some,
      inferred_constructor(builtin('Some'),[T],singleton(adt(builtin,'Option',[T]),'Some')), []).
+rule(projected_option_some, projected_some(adt(builtin,'Option',[E]),T,R),
+     [assignable(T,E),inferred_constructor(builtin('Some'),[T],R)]).
 rule(inferred_source_direct_payloads,
      inferred_constructor(source(Id,V,Bs,Ps),Ts,singleton(adt(owner(resolved,Id),Id,Args),V)),
      [constructor_slots(Bs,Args),instantiate_all(Bs,Args,Ps,Ts)]).

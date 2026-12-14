@@ -1,4 +1,4 @@
-:- module(constructor_certificates, [constructor_node/5,check_constructor/7,check_inferred_constructor/7]).
+:- module(constructor_certificates, [constructor_node/5,check_constructor/7,check_inferred_constructor/7,check_projected_some/6]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -37,6 +37,19 @@ check_constructor(Rules,Index,Path,node(F,Id,_,_,_,A,Effects),ctor(Base,V,Args),
             ; invalid(Path,Id,constructor(T,Hints,A)) )
         ; Failed == true -> Status = incompatible_payload
         ; invalid(Path,Id,payloads(V,Ts,Actuals)) )
+    ; Status = unsupported ).
+
+% A projected context guides the payload, but a successful contribution
+% supplies the type argument. Never use a rolled-back/recovered singleton.
+check_projected_some(Rules,I,Path,node(F,N,call,[C|Args],E,A,Effects),Committed,Status) :-
+    ( Committed == true, Args = [Arg],
+      observed_type(E,Base), Base = adt(builtin,'Option',[Expected]),
+      trie_lookup(I,node(C),value(F,name(_),_,_)),
+      argument(I,F,Arg,Hint,T), T \== none,
+      scoped_comparable(I,T,Expected),
+      once(derive_scoped(Rules,I,projected_some(Base,T,Result),_)) ->
+        ( context(Expected,Hint), observed_type(A,Result), Effects == [] -> Status = contextual
+        ; invalid(Path,N,projected_some(Result,Hint,A,Effects)) )
     ; Status = unsupported ).
 
 % No expected type or observed result supplies a parameter. A source variant

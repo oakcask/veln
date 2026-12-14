@@ -42,6 +42,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
     ; Fact = selected_constructor(Id,Owner,Type,Variant) ->
         store(Index,Path,selected_constructor(Id),selected(Owner,Type,Variant))
+    ; Fact = projected_constructor(Id,Committed) ->
+        store(Index,Path,projected_constructor(Id),Committed)
     ; Fact = schema_operation(Id,Identity,Shape,Admitted) ->
         store(Index,Path,schema_operation(Id),resolved(Identity,Shape,Admitted))
     ; Fact = handler_entry(Id,Pos,Name,Effect,Ps,Retained,Args,Admitted) ->

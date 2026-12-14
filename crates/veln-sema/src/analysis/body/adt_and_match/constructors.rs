@@ -9,11 +9,19 @@ impl<'a> FunctionChecker<'a> {
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor,
     ) -> Type {
+        let has_aggregate_context = expected.is_some()
+            && Type::is_compiler_covariant_identity(&constructor.descriptor.identity());
+        let expected = expected
+            .filter(|expected| adt::type_matches_descriptor(&expected.ty, constructor.descriptor));
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {
             body.constructors.insert(
                 expr.node_id,
                 crate::typing_oracle::observations::SelectedConstructor {
+                    projected: expected.is_some_and(|expected| {
+                        matches!(expected.source, ExpectedTypeSource::AdmittedAggregate)
+                    }),
+                    committed: false,
                     identity: constructor.descriptor.identity(),
                     type_name: constructor.descriptor.type_name.clone(),
                     variant: constructor.variant.name.clone(),
@@ -22,10 +30,6 @@ impl<'a> FunctionChecker<'a> {
         }
         let diagnostic_count = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
-        let has_aggregate_context = expected.is_some()
-            && Type::is_compiler_covariant_identity(&constructor.descriptor.identity());
-        let expected = expected
-            .filter(|expected| adt::type_matches_descriptor(&expected.ty, constructor.descriptor));
         let mut inferred_type_args =
             self.infer_constructor_type_args(expr, args, expected, constructor);
         fill_unknown_constructor_type_args(&mut inferred_type_args, expected, constructor);

@@ -70,6 +70,7 @@ target_call(I,Id,Call,Callee) :-
 call_gap(I,Call,Callee,Body,Class,Detail) :-
     ( trie_lookup(I,decision(Call),decision(_,Origin,_,_,_)) ->
         decision_gap(I,Callee,Origin,Body,Class,Detail)
+    ; trie_lookup(I,projected_constructor(Call),false) -> Class = facts, Detail = uncommitted_projected_constructor
     ; trie_lookup(I,selected_constructor(Call),_) -> Class = rules, Detail = constructor_instance_domain
     ; trie_lookup(I,helper(Callee),_) -> Class = rules, Detail = prelude_helper
     ; Class = facts, Detail = call_decision ).

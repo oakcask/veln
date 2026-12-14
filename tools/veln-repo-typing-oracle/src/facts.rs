@@ -210,6 +210,13 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                 atom(&constructor.type_name),
                 atom(&constructor.variant)
             )?;
+            if constructor.projected {
+                writeln!(
+                    out,
+                    "fact(projected_constructor({id},{})).",
+                    constructor.committed
+                )?;
+            }
         }
         if let Some(operation) = b.schema_operations.get(&key) {
             let shape = match &operation.shape {
@@ -561,11 +568,11 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(22).")?;
+        writeln!(out, "typing_facts(23).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return observations(&mut out, &module, None).and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(22).")?;
+    writeln!(out, "typing_facts(23).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -601,7 +608,7 @@ pub fn project(root: &str, files: &[String]) -> io::Result<()> {
         .collect::<io::Result<Vec<_>>>()?;
     let (module, _) = veln_analysis::load_surface_module(&project);
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(22).")?;
+    writeln!(out, "typing_facts(23).")?;
     observe_project_sources(&module, selected, |path, observed| {
         let parsed = veln_syntax::parse(sources[path]);
         writeln!(

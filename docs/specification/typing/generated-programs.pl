@@ -8,7 +8,7 @@
 :- use_module('handler-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v22.pl').
+:- use_module('typing-facts-v23.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -39,6 +39,7 @@ generate(Depth,Seed) :-
     check_projection_programs(Rules),
     check_fixed_constructor_programs(Rules),
     check_inferred_constructor_programs(Rules),
+    check_projected_constructor_programs(Rules),
     check_schema_programs(Rules),
     check_value_variance_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
@@ -82,6 +83,20 @@ check_stdio_programs(Rules) :-
 
 % Query inputs vary independently of the scalar result. The standard
 % prelude body also exercises an actual source-selected (not fallback) call.
+check_projected_constructor_programs(Rules) :-
+    forall(member(Value,[1,2]),
+        ( State = adt(owner(resolved,'State'),'State',[]),
+          Input = singleton(State,'Ready'), Hint = adt(builtin,'Option',[State]),
+          once(derive(Rules,projected_some(Hint,Input,Result),_)),
+          outcome(Rules,projected_some(Hint,Input,singleton(Hint,'Some')),rejected),
+          format(string(Source),'type State~n\tReady(Int)~n\tClosed~nend~n~ntype Middle~n\tWrap(Option<State>)~nend~n~nfn sample() -> Middle~n\tlet x = Wrap(Some(Ready(~d)))~n\tx~nend~n',[Value]),
+          ( observe(Source,false,Facts),
+            memberchk(selected_constructor(N,builtin,'Option','Some'),Facts),
+            memberchk(projected_constructor(N,true),Facts),
+            memberchk(node(_,N,call,_,Expected,Actual,[]),Facts),
+            observed_type(Expected,Hint), observed_type(Actual,Result) -> true
+          ; throw(error(generated_projected_constructor_mismatch(Value,Source),_)) ) )).
+
 check_selected_query_programs(Rules) :-
     forall(member(T,[int,string]),
         ( V = adt(builtin,'Vec',[T]),

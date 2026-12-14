@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v22.pl').
+:- use_module('typing-facts-v23.pl').
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
@@ -73,6 +73,9 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; trie_lookup(Index,checked_pipeline_rhs(Id),true) -> Status = target
         ; Kind = name(_), Sig = body(_,_,false,_), trie_lookup(Index,reference(Id),Key) ->
             check_reference(Rules,Index,Path,Key,Fact,Status)
+        ; Kind == call, trie_lookup(Index,projected_constructor(Id),Constructed),
+          trie_lookup(Index,selected_constructor(Id),selected(builtin,'Option','Some')) ->
+            check_projected_some(Rules,Index,Path,Fact,Constructed,Status)
         ; Fact = node(F,Id,call,[ConstructorTarget|_],none,_,_), Sig = body(F,_,Failed,_),
           trie_lookup(Index,selected_constructor(Id),_) ->
             check_inferred_constructor(Rules,Index,Path,Fact,Failed,Role,Status),
@@ -126,6 +129,9 @@ mark_target(I,F,Id,C,Status) :-
         mark_invocation_target(I,F,C,H,Origin)
     ; Status == contextual, trie_lookup(I,helper(C),H) ->
         trie_insert(I,target(C),role(F,helper(H)))
+    ; Status == contextual, trie_lookup(I,projected_constructor(Id),true),
+      trie_lookup(I,selected_constructor(Id),selected(builtin,'Option','Some')) ->
+        trie_insert(I,target(C),role(F,selected_variant('Some')))
     ; Status == contextual, trie_lookup(I,node(Id),value(_,call,adt(_,Base,_),_)),
       trie_lookup(I,node(C),value(_,name(Path),_,_)), last(Path,V) ->
         trie_insert(I,target(C),role(F,variant(Base,V)))
