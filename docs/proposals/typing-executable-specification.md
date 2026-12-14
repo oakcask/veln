@@ -170,7 +170,7 @@ operand observations separate from independently diagnosed refusals.
 
 Use the [schema gap reasons](../specification/typing/README.md#schema-operation-certificates)
 to check incomplete observation contexts against each case's declaration
-inputs, including workspace packages with nested roots. Retain gaps for
+inputs, including remaining nested and dependency package sources. Retain gaps for
 selected declarations without eligible helpers until eligibility can be
 compared independently or a scope boundary is established.
 
