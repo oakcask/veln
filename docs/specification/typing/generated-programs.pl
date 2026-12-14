@@ -10,7 +10,7 @@
 :- use_module('operator-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v30.pl').
+:- use_module('typing-facts-v31.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -25,6 +25,7 @@ generate(Depth,Seed) :-
     length(Literals,3),
     check_operator_programs(Rules),
     check_pipeline_programs(Rules),
+    check_pipeline_refusals(Rules),
     check_hole_programs(Rules),
     check_string_concat_programs(Rules),
     check_text_helper_programs(Rules),
@@ -487,6 +488,17 @@ check_pipeline_programs(Rules) :-
           ( observe(Source,Failed,Facts), memberchk(node(_,_,binary('PipeGreater'),[L,R],_,int,[]),Facts),
             memberchk(pipeline_decision(R,pick,some(_),true,Admitted,[evidence(L,_),evidence(_,_)]),Facts) -> true
           ; throw(error(generated_pipeline_mismatch(T,Source),_)) ) )).
+
+check_pipeline_refusals(Rules) :-
+    forall((member(Target-Text,[expression-"2",call(other)-"make(0, callback)(2)",call(name)-"make(0, callback)"]),
+            member(Left,["1","false"])),
+        ( ( once(derive(Rules,pipeline_target_refusal(Target),_)) -> Refused = true ; Refused = false ),
+          format(string(Source),'fn make(value: Int, callback: fn(Int) -> Int) -> fn(Int) -> Int~n\tcallback~nend~n~nfn sample(callback: fn(Int) -> Int) -> fn(Int) -> Int~n\t~s |> ~s~nend~n',[Left,Text]),
+          ( observe(Source,true,Facts),
+            memberchk(node(_,_,binary('PipeGreater'),[_,Right],_,Actual,[]),Facts),
+            ( Refused == true -> Actual == none, memberchk(refused_pipeline_target(Right),Facts)
+            ; \+ memberchk(refused_pipeline_target(Right),Facts) ) -> true
+          ; throw(error(generated_pipeline_target_mismatch(Target,Left,Source),_)) ) )).
 
 pure_argument(T,arg(T,accepted)).
 

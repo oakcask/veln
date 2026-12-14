@@ -4397,7 +4397,10 @@ Implemented operator typing (see the
   expression is checked as the first argument of that call, and the pipeline
   result is the call result
   ([`pipeline_insert_first`](typing/README.md#pipeline-invocations)). A non-call
-  target, or a call whose callee is not a name path, reports `type.pipeline_target`.
+  target reports `type.pipeline_target`
+  ([`pipeline_refuse_expression`](typing/README.md#pipeline-invocations)), as does
+  a call whose callee is not a name path
+  ([`pipeline_refuse_indirect_call`](typing/README.md#pipeline-invocations)).
 
 A selected numeric operand type can complete a bare monomorphic local whose
 annotation was omitted. For example, `observed + 1`, `-observed`, or

@@ -42,6 +42,8 @@ index(Index,Path,Fact) :-
         ; true )
     ; Fact = decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
+    ; Fact = refused_pipeline_target(Id) ->
+        store(Index,Path,refused_pipeline_target(Id),true)
     ; Fact = refused_operator_operand(Id) ->
         store(Index,Path,refused_operator_operand(Id),true)
     ; Fact = selected_constructor(Id,Owner,Type,Variant) ->
@@ -108,7 +110,14 @@ check_call(Rules,Index,Path,Body,Fact,Status) :-
 % The RHS has the invocation's own effects and decision. Its standalone
 % syntax does not have a separately synthesized type.
 check_pipeline(Rules,I,Path,Body,node(F,N,binary('PipeGreater'),Children,Context,Actual,PipeEffects),Role,Status) :-
-    ( Children = [Left,Right], trie_lookup(I,pipeline_call(Right),site(C,Written,Effects)),
+    ( Children = [_,Right], trie_lookup(I,refused_pipeline_target(Right),true) ->
+        Role = none,
+        ( trie_lookup(I,node(Right),value(F,missing,_,_)) -> Status = unsupported
+        ; Body = body(F,_,true,_), Actual == none, PipeEffects == [],
+          pipeline_target_form(I,F,Right,Shape),
+          once(derive(Rules,pipeline_target_refusal(Shape),_)) -> Status = refused
+        ; invalid(Path,N,pipeline_target_refusal(Right,Actual,PipeEffects)) )
+    ; Children = [Left,Right], trie_lookup(I,pipeline_call(Right),site(C,Written,Effects)),
       trie_lookup(I,node(Right),value(F,call,RightContext,RightActual)),
       trie_lookup(I,node(C),value(F,name([_|_]),_,_)),
       trie_lookup(I,pipeline_decision(Right),Decision),
@@ -120,6 +129,17 @@ check_pipeline(Rules,I,Path,Body,node(F,N,binary('PipeGreater'),Children,Context
         ; true ),
         Role = rhs(Right,C,Decision)
     ; Status = unsupported, Role = none ).
+
+% Syntactic eligibility uses resolved core forms, not the right-hand
+% expression's type or the checker diagnostic's textual reason.
+pipeline_target_form(I,F,Right,Shape) :-
+    trie_lookup(I,node(Right),value(F,Form,_,_)),
+    ( Form == call ->
+        trie_lookup(I,pipeline_call(Right),site(C,_,_)),
+        trie_lookup(I,node(C),value(F,Callee,_,_)),
+        ( ( Callee = name(_) ; Callee = local(_,_) ) -> Shape = call(name)
+        ; Shape = call(other) )
+    ; Shape = expression ).
 
 check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
     ( DecisionFact = decision(_,some(D),_,_,_),
