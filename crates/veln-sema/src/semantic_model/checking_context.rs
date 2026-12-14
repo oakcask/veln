@@ -157,6 +157,8 @@ pub(crate) struct CallOrigin {
     /// A qualified standard-symbol route, not a source declaration or binding.
     #[cfg(feature = "typing-oracle")]
     pub(crate) runtime_declaration: bool,
+    #[cfg(feature = "typing-oracle")]
+    pub(crate) declaration_package: Option<String>,
     pub(crate) node_id: NodeId,
     pub(crate) span: SourceSpan,
     pub(crate) declaration_span: Option<SourceSpan>,

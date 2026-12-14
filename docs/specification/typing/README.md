@@ -530,9 +530,11 @@ the previous header and decisions without a declaration slot.
 In project mode, `external_signature(Id,Path,Name,Params,Return,Effects)`
 records a referenced declaration with complete written parameter and result
 types. The declaration key is outside the file-local AST ID range because
-numeric node IDs can repeat between files. A call or reference retains the
-key for the declaration selected by the checker, not a name search in the
-fact reader. A generic external signature has the same `binders` record as
+numeric node IDs can repeat between files. The oracle also distinguishes
+package owners before classifying a source or declaration as local: a
+dependency's `main.veln` does not become part of the root `main.veln` batch.
+A call or reference retains the key for the declaration selected by the
+checker, not a name search in the fact reader. A generic external signature has the same `binders` record as
 a body signature, but there is no external body failure or admission flag.
 Missing signatures and unresolved declarations do not certify a call.
 

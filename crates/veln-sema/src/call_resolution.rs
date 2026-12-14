@@ -292,6 +292,8 @@ fn type_binding_call_signature(
         origin: CallOrigin {
             #[cfg(feature = "typing-oracle")]
             runtime_declaration: false,
+            #[cfg(feature = "typing-oracle")]
+            declaration_package: None,
             node_id: callee.node_id,
             span: callee.span.clone(),
             declaration_span: None,
@@ -535,6 +537,8 @@ fn function_type_call_signature(
         origin: CallOrigin {
             #[cfg(feature = "typing-oracle")]
             runtime_declaration: false,
+            #[cfg(feature = "typing-oracle")]
+            declaration_package: function.package_name.clone(),
             node_id: function.node_id,
             span: function.span.clone(),
             declaration_span: Some(function.span.clone()),
