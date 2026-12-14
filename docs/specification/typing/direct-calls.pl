@@ -178,7 +178,8 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
           Goal = synth(direct(Key,Ps,Result,Row),call(Key,As),Result,Row),
           ( once(derive_scoped(Rules,Index,Goal,_)) -> Decision = accepted ; Decision = rejected ),
           ( Decision == accepted, Admitted == true -> Status = admitted,
-              expected_call_effects(Rules,RowKind,Labels,Expected)
+              expected_call_effects(Rules,RowKind,Labels,Expected),
+              index_fixed_arguments(Index,F,Id,Mode,Ids,Ps)
           ; Decision == rejected, Admitted == false -> Status = refused, Expected = []
           ; invalid(Path,Id,admission(Goal,Decision,Admitted)) ),
           sort(Effects,Observed),
@@ -186,6 +187,17 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
           ; invalid(Path,Id,direct_effects(Expected,Observed)) )
         ; Status = unsupported )
     ; Status = unsupported ).
+
+index_fixed_arguments(I,F,N,fixed,Ids,Ps) :- trie_lookup(I,standalone_call(N),true), !,
+    index_fixed_arguments(I,F,Ids,Ps).
+index_fixed_arguments(_,_,_,_,_,_).
+
+index_fixed_arguments(I,F,[Id|Ids],[P|Ps]) :- !,
+    ( P = rest(T) -> Rest = [P] ; T = P, Rest = Ps ),
+    ( trie_lookup(I,node(Id),value(F,local(_,_),_,_)) -> trie_insert(I,fixed_argument(Id),T)
+    ; true ),
+    index_fixed_arguments(I,F,Ids,Rest).
+index_fixed_arguments(_,_,[],_).
 
 % The selected send uses the ordinary fixed-call comparison once the
 % independently typed sender fixes its item. Do not use a recovered endpoint
