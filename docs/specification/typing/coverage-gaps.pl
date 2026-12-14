@@ -112,6 +112,7 @@ unsupported(I,node(_,N,perform(_,_),_,_,_,_),_,Class,Detail) :- !,
 unsupported(I,node(_,N,Kind,_,_,_,_),_,Class,Detail) :-
     memberchk(Kind,[decode,encode,validate]), !,
     ( trie_lookup(I,schema_operation(N),_) -> Class = rules, Detail = schema_operand_domain
+    ; trie_lookup(I,schema_selection_failure(N),Reason) -> schema_selection_gap(Reason,Class,Detail)
     ; Class = facts, Detail = schema_declaration ).
 unsupported(I,node(_,_,binary('PipeGreater'),[_,Right],_,_,_),Body,Class,Detail) :- !,
     ( trie_lookup(I,pipeline_call(Right),site(C,_,_)) ->
@@ -125,6 +126,14 @@ unsupported(I,node(_,_,Kind,Children,_,_,_),_,Class,Detail) :-
         Class = facts, Detail = child_type
     ; memberchk(Form,[binary,prefix]) -> Class = rules, Detail = operator_admission
     ; Class = rules, Detail = expression_domain ).
+
+% A failure in the loaded context does not establish that the case's
+% declaration inputs were complete. Keep these rows open, not outside.
+schema_selection_gap(unresolved,selection,unresolved_schema_target).
+schema_selection_gap(ambiguous,selection,ambiguous_schema_target).
+schema_selection_gap(wrong_kind,selection,wrong_schema_target_kind).
+schema_selection_gap(private,selection,private_schema_target).
+schema_selection_gap(selected_without_helper,rules,schema_helper_eligibility).
 
 handler_declarations(I,N,Count) :- Count > 0, Last is Count-1,
     forall(between(0,Last,Pos), trie_lookup(I,handler_entry(N,Pos),_)).
@@ -169,7 +178,7 @@ signature_gap(I,Callee,Key,Labels,Class,Detail) :-
 report_gaps([]) :- !.
 report_gaps(Pairs) :-
     format('~n### Unmodeled observations by reason~n~n'),
-    format('Use missing facts to plan observation changes and rule gaps to plan certificate extensions. Scope exclusions remain in the denominator. No gap counts as checked.~n~n'),
+    format('Use missing facts to plan observation changes and rule gaps to plan certificate extensions. For schema selection gaps, verify the loaded declaration inputs before treating the observed failure as outside scope. Scope exclusions remain in the denominator. No gap counts as checked.~n~n'),
     format('| Status | Kind | Gap | Reason | Count |~n| --- | --- | --- | --- | ---: |~n'),
     forall(member(gap(Status,Kind,Class,Detail)-N,Pairs),
            format('| ~w | ~w | ~w | ~w | ~d |~n',[Status,Kind,Class,Detail,N])).

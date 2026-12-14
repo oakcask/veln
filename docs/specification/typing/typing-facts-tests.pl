@@ -1455,6 +1455,36 @@ test(coverage) :-
     assertion(sub_string(Summary,_,_,_,"| unsupported | vec | facts | body_observations | 1 |")),
     assertion(sub_string(Summary,_,_,_,"| missing | int | facts | body_observations | 1 |")).
 
+test(schema_gap_reports_observed_selection_without_excluding_it) :-
+    schema_operation_facts(Facts),
+    selectchk(schema_selection_failure(N,unresolved),Facts,Without),
+    certificate(Without,Summary),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | decode | facts | schema_declaration | 1 |")),
+    forall(member(Reason-Class-Detail,[
+        unresolved-selection-unresolved_schema_target,
+        ambiguous-selection-ambiguous_schema_target,
+        wrong_kind-selection-wrong_schema_target_kind,
+        private-selection-private_schema_target,
+        selected_without_helper-rules-schema_helper_eligibility]),
+        ( certificate([schema_selection_failure(N,Reason)|Without],Out),
+          format(string(Row),'| unsupported | decode | ~w | ~w | 1 |',[Class,Detail]),
+          assertion(sub_string(Out,_,_,_,Row)),
+          assertion(\+ sub_string(Out,_,_,_,"| unsupported | decode | facts | schema_declaration |")),
+          assertion(\+ sub_string(Out,_,_,_,"| unsupported | decode | outside |")),
+          assertion(sub_string(Out,_,_,_,"admitted decode: 1")),
+          assertion(sub_string(Out,_,_,_,"refused decode: 1")) )).
+
+test(schema_gap_does_not_replace_selected_signature) :-
+    certificate([signature(1,example,[],unit,[],true),
+        node(1,2,decode,[3,4],none,none,[]),
+        node(1,3,missing,[],none,none,[]),node(1,4,missing,[],none,none,[]),
+        schema_operation(2,'Wire',binary_decode(record([tag-int])),false),
+        schema_selection_failure(2,unresolved),
+        signature(5,good,[],int,[],false),root(5,expr,6),node(5,6,int,[],int,int,[]),
+        signature(7,bad,[],int,[],true),root(7,expr,8),node(7,8,bool,[],int,bool,[])],Summary),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | decode | rules | schema_operand_domain | 1 |")),
+    assertion(\+ sub_string(Summary,_,_,_,"| unsupported | decode | selection |")).
+
 test(blocked_selection_at_the_resolver_subject) :-
     module_facts("type Left\n Same(Int)\nend\ntype Right\n Same(Int)\nend\nfn keep(value: Int) -> Int\n value\nend\nfn check() -> Int\n let lost = missing\n let call = unknown<Int>(1)\n let pipe = 1 |> vanished()\n let unclear = Same(1)\n let refused = keep(false)\n Same\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
     memberchk(signature(F,check,[],int,[],true),Facts),
