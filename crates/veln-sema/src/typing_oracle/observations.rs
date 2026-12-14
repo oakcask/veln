@@ -1,4 +1,5 @@
 //! Observations belong to one final body check. They are never lowering inputs.
+use crate::adt::descriptors::AdtConstructor;
 use crate::semantic_model::{CallOrigin, FunctionCallTypes, GroundType, Type};
 use crate::types::{TypeEnvironment, admission::Admission};
 use std::{
@@ -250,6 +251,24 @@ impl Declarations {
 }
 
 impl Body {
+    pub(crate) fn constructor(
+        &mut self,
+        id: NodeId,
+        constructor: AdtConstructor<'_>,
+        projected: bool,
+    ) {
+        self.constructors.insert(
+            id,
+            SelectedConstructor {
+                projected,
+                committed: false,
+                identity: constructor.descriptor.identity(),
+                type_name: constructor.descriptor.type_name.clone(),
+                variant: constructor.variant.name.clone(),
+            },
+        );
+    }
+
     pub(crate) fn expression(&mut self, expr: &Expr, expected: Option<&Type>, actual: &Type) {
         self.expressions.insert(
             expr.node_id,
