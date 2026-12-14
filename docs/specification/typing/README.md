@@ -957,7 +957,7 @@ argument. Such a hint alone does not fix the entire instance.
 
 The [value checker](function-values.pl) matches a `reference` to its
 same-source declaration by ID, not by name. For completed bodies and
-non-generic signatures with closed builtin effects,
+non-generic signatures with closed effects,
 `synth_reference` requires the full declared function type. The reference
 itself is pure, even if invocation requires effects. A final `...Int`
 remains a variadic element, not a fixed `Int` or its body binding `List<Int>`.
@@ -1298,9 +1298,13 @@ the signature's labels, even if the caller discards the result. A refused
 invocation must contribute none. Label order and repetitions do not matter.
 The checker compares argument nodes separately: refusing an outer call does
 not erase an accepted inner call's effects or transfer them to the outer node.
-An [unsupported signature row](typing-fixtures/expressions/unmodeled/invocation-effects.pl)
-with a nominal label, unknown label or open tail excludes that call from
-comparison; it does not exclude its children.
+A fixed named source call can use a closed nominal row if each nominal label
+has an exact resolved operation or handler selection in that source and no
+enclosing invocation or handler could have changed the observed effects.
+Such labels use `ref(nominal,Identity)`, distinct from builtins. The comparison
+never promotes an arbitrary unresolved row label by its spelling. A row
+with an [unresolved label or open tail](typing-fixtures/expressions/unmodeled/invocation-effects.pl)
+still leaves the invocation unmodeled; it does not exclude its children.
 
 ## Private scalar evidence
 

@@ -26,8 +26,11 @@ type_term(record(Fields)) :-
     is_list(Fields), maplist(field, Fields, Names), is_ordset(Names).
 type_term(fn(Params, Variadic, Return, row(Labels, Variables))) :-
     is_list(Params), maplist(type_term, Params), variadic(Variadic), type_term(Return),
-    is_ordset(Labels), maplist(core_term, Labels),
+    is_ordset(Labels), maplist(effect_term, Labels),
     is_ordset(Variables), maplist(row_variable, Variables).
+
+effect_term(ref(nominal,Identity)) :- atom(Identity), Identity \== ''.
+effect_term(Label) :- core_term(Label).
 
 field(Name-Type, Name) :- atom(Name), type_term(Type).
 variadic(none).
@@ -121,11 +124,13 @@ modeled_feature(scoped_direct(S,Params,Result,Args)) :-
     call_parameters(Params), type_term(Result), comparable_arguments(S,Params,Args).
 modeled_feature(invocation_row(row(Labels,[]))) :- maplist(builtin_effect,Labels).
 modeled_feature(direct(Params,Result,Args,Row)) :-
-    modeled_feature(invocation_row(Row)), modeled_feature(direct(Params,Result,Args)).
+    Row = row(Labels,[]), maplist(invocation_effect,Labels), modeled_feature(direct(Params,Result,Args)).
 modeled_feature(source(Name)) :- member(Name,['Producer','Consumer','Fixed','Ignored','Twice']).
 
 builtin_labels([stdio,fs,net,db,time,random,process,concurrency]).
 builtin_effect(ref(builtin,Name)) :- builtin_labels(Labels), memberchk(Name,Labels).
+invocation_effect(E) :- builtin_effect(E).
+invocation_effect(ref(nominal,Identity)) :- atom(Identity), Identity \== ''.
 callback_bits(bound(A,P)) :- builtin_labels(Labels), same_length(Labels,A), same_length(A,P),
     append(A,P,Bits), forall(member(Bit,Bits),memberchk(Bit,[yes,no])).
 
