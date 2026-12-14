@@ -1363,6 +1363,24 @@ test(corrupt_committed_match_read,
               node(F,N,local(Key,first),[],Hint,string,[]),Changed),
     certificate(Changed,_).
 
+pattern_root_facts(Facts) :-
+    module_facts("fn nested(value: Option<Option<Int>>) -> Int\n match value\n Some(payload) => begin\n  let kept = payload\n  match payload\n   Some(item) => begin\n    let narrower = payload\n    item\n   end\n   None => 0\n  end\n end\n None => 0\n end\nend\nfn alias(value: Option<Int>) -> Int\n match value\n whole => match whole\n  Some(item) => begin\n   let narrowed = value\n   item\n  end\n  None => 0\n end\n end\nend\nfn ok() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n", Facts).
+
+test(pattern_binder_roots) :-
+    pattern_root_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 7")),
+    assertion(sub_string(Summary,_,_,_,"unsupported local: 2")).
+
+test(corrupt_pattern_binder_read,
+    [forall(member(Which,[before,nested])),
+    throws(error(invalid_certificate(test,_,synthesis(local(_,payload),_)),_))]) :-
+    pattern_root_facts(Facts), Base = adt(builtin,'Option',[int]),
+    ( Which == before -> From = Base, To = singleton(Base,'Some')
+    ; From = singleton(Base,'Some'), To = Base ),
+    selectchk(node(F,N,local(Key,payload),[],Hint,From,[]),Facts,
+              node(F,N,local(Key,payload),[],Hint,To,[]),Corrupt),
+    certificate(Corrupt,_).
+
 test(nested_bindings_from_source) :-
     module_facts("fn inspect(x: Option<{a: Int}>) -> Int\n  match x\n    Some({a: y}) => y\n    None => 0\n  end\nend\nfn select(x: {a: Int}) -> Int\n  let {a: v} = x\n  v\nend\nfn scoped(x: Option<Int>) -> Int\n  match x\n    Some(n) => begin\n      let m = n\n      m\n    end\n    None => 1\n  end\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
     certificate(Facts,Summary),

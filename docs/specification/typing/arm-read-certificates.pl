@@ -16,6 +16,7 @@ mark_arm_reads(I,node(_,N,_,Children,_,_,_)) :-
 
 mark_match_arm(I,Match,F,Subject,Outer,Root,Scope,Arm) :-
     trie_insert(I,arm(Arm),Scope),
+    ( trie_lookup(I,arm(Match,Arm),Pattern) -> index_pattern_roots(I,F,Root,Pattern) ; true ),
     ( Root = key(Key), is_list(Outer), \+ memberchk(Key,Outer),
       trie_lookup(I,node(Subject),value(F,local(Key,_),_,_)),
       trie_lookup(I,arm(Match,Arm),variant(Path,Args)), maplist(irrefutable,Args) ->
@@ -26,6 +27,17 @@ mark_match_arm(I,Match,F,Subject,Outer,Root,Scope,Arm) :-
       trie_lookup(I,arm(Match,Arm),variant(FieldPath,Payload)), maplist(irrefutable,Payload) ->
         trie_insert(I,arm_field(Arm),constructor(place(RootKey,Fields),FieldPath,Payload))
     ; true ).
+
+% Only a binding of the complete scrutinee inherits its stable root.
+% Payload and record subpatterns introduce distinct immutable declarations.
+index_pattern_roots(I,F,Root,binding(Key,_)) :- !,
+    ( Root == none -> Origin = key(Key) ; Origin = Root ),
+    trie_update(I,binding_root(F,Key),Origin).
+index_pattern_roots(I,F,_,variant(_,Args)) :- !,
+    maplist(index_pattern_roots(I,F,none),Args).
+index_pattern_roots(I,F,_,fields(Fields)) :- !,
+    forall(member(_-P,Fields),index_pattern_roots(I,F,none,P)).
+index_pattern_roots(_,_,_,_).
 
 inherit_arm(I,N,Scope,Child) :-
     trie_insert(I,arm(Child),Scope),
