@@ -9,3 +9,5 @@ synth(direct(local(k),[int,rest(string)],int,row([ref(builtin,fs)],[])),
       call(local(other),[arg(int,accepted),arg(string,accepted)]),int,row([ref(builtin,fs)],[])).
 synth(direct(local(k),[int,rest(string)],int,row([ref(builtin,fs)],[])),
       call(local(k),[arg(int,accepted),arg(int,accepted)]),int,row([ref(builtin,fs)],[])).
+target(imported(f),name([module,other]),none,none,[]).
+target(imported(f),name([module,f]),none,int,[]).

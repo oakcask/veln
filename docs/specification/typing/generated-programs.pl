@@ -20,10 +20,21 @@ generate(Depth,Seed) :-
     findall(T-E,(derive(Shuffled,synth([],E,T,row([],[])),_),scalar(T,_,_)),Literals),
     length(Literals,3),
     check_operator_programs(Rules),
+    check_import_target_paths(Rules),
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
+
+% Qualifiers are resolved before typing. Vary the prefix length but keep
+% the declaration leaf fixed, then mutate the leaf or add a value type.
+check_import_target_paths(Rules) :-
+    forall(between(1,3,N),
+        ( length(Prefix,N), maplist(=(qualifier),Prefix),
+          append(Prefix,[selected],Path), append(Prefix,[unrelated],Wrong),
+          once(derive(Rules,target(imported(selected),name(Path),none,none,[]),_)),
+          outcome(Rules,target(imported(selected),name(Wrong),none,none,[]),rejected),
+          outcome(Rules,target(imported(selected),name(Path),none,int,[]),rejected) )).
 
 % Exhaust the scalar arithmetic/ordering matrix in the relation, then
 % compare a bounded set of distinguishing programs with the compiler.

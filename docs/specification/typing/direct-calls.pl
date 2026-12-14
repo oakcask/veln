@@ -14,7 +14,8 @@ index(Index,Path,Fact) :-
     ( Fact = signature(Id,Name,Params,T,Effects,_) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects))
     ; Fact = external_signature(Id,_,Name,Params,T,Effects) ->
-        store(Index,Path,signature(Id),signature(Name,Params,T,Effects))
+        store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
+        store(Index,Path,external_declaration(Id),true)
     ; Fact = source_adt(Id,Params,Variants) ->
         findall(V,member(variant(V,_),Variants),Names), sort(Names,Tags),
         length(Params,Arity), store(Index,Path,source_adt(Id),universe(Arity,Tags)),
@@ -69,7 +70,8 @@ check_recovery(Rules,I,Path,Facts) :-
           ; invalid(Path,N,recovered_argument(A,T,U,Expected)) ) )).
 
 check_call(Rules,Index,Path,Body,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
-    ( trie_lookup(Index,decision(Id),decision(Name,Origin,Arity,Admitted,Evidence)),
+    ( trie_lookup(Index,decision(Id),decision(Symbol,Origin,Arity,Admitted,Evidence)),
+      decision_name(Index,Origin,Symbol,Name),
       Children = [Callee|Ids],
       callable(Index,Path,Body,F,Callee,Name,Origin,Key,Raw,Open),
       close_signature(Rules,Index,Path,Id,F,Key,Callee,Ids,Raw,Open,Source,Declared),
@@ -94,6 +96,14 @@ check_call(Rules,Index,Path,Body,node(F,Id,call,Children,Context,Actual,Effects)
           ; invalid(Path,Id,direct_effects(Expected,Observed)) )
         ; Status = unsupported )
     ; Status = unsupported ).
+
+% Rejected qualified calls may retain the written path as the decision symbol.
+% Use the selected declaration's name for the shared invocation judgement.
+decision_name(I,some(Key),Symbol,Name) :-
+    trie_lookup(I,external_declaration(Key),true), !,
+    trie_lookup(I,signature(Key),signature(Name,_,_,_)),
+    atomic_list_concat(Segments,'::',Symbol), last(Segments,Name).
+decision_name(_,_,Name,Name).
 
 % Only a declaration-owned row in positive callback position is solved here.
 % Nested/negative bounds and open argument rows are not closed observations.
@@ -154,16 +164,16 @@ signature(Index,some(Key),Name,Key,source(Templates,Return),Declared) :-
     parameters(Params,Templates).
 signature(_,prelude,Name,prelude(Name),prelude,[]).
 
-call_types(_,Index,Path,Id,F,selected(Key,Name),Callee,source(Templates,Return),row_only,Ps,T) :-
+call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,source(Templates,Return),row_only,Ps,T) :-
     trie_lookup(Index,binders(Key),binders([],some(_))),
     trie_lookup(Index,instance(Callee),instance([],_,Reported)),
-    trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)),
+    declared_target(Rules,Index,F,Callee,Key,Name),
     ground_type(Return,T), maplist(ground_parameter,Templates,Ps),
     ( complete(Reported,T) -> true ; invalid(Path,Id,instance_result(T,Reported)) ).
-call_types(_,Index,_,_,F,selected(Key,Name),Callee,source(Templates,Return),fixed,Ps,T) :-
+call_types(Rules,Index,_,_,F,selected(Key,Name),Callee,source(Templates,Return),fixed,Ps,T) :-
     \+ trie_lookup(Index,binders(Key),_),
     \+ trie_lookup(Index,instance(Callee),_),
-    trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)),
+    declared_target(Rules,Index,F,Callee,Key,Name),
     ground_type(Return,T),
     % An omitted result may retain a provisional callback row during recovery.
     ( trie_lookup(Index,inferred_result(Key),true) -> \+ sub_term(fn(_,_,_,_),T) ; true ),
@@ -175,16 +185,22 @@ call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,T) :-
     scheme(Rules,Index,Key,Source,Names,Bs,Types),
     ( same_length(Bs,Args) -> true ; invalid(Path,Id,type_arguments(Names,Args)) ),
     modeled_feature(ordered(Bs,Args,Types)),
-    ( trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)) -> Mode = inferred(Bs,Types)
+    ( declared_target(Rules,Index,F,Callee,Key,Name) -> Mode = inferred(Bs,Types)
     ; trie_lookup(Index,node(Callee),value(F,apply(Texts),_,_)),
       trie_lookup(Index,applied(Callee),Child),
-      trie_lookup(Index,node(Child),value(F,name([Name]),_,_)),
+      declared_target(Rules,Index,F,Child,Key,Name),
       maplist(explicit,Texts,Expected),
       ( Rows == [] -> Mode = explicit ; Mode = explicit_row ),
       ( same_length(Expected,Args) -> maplist(check_argument(Path,Id),Expected,Args)
       ; invalid(Path,Id,type_arguments(Expected,Args)) ) ),
     once(derive(Rules,instantiate_all(Bs,Args,Types,[T|Ps]),_)),
     ( complete(Reported,T) -> true ; invalid(Path,Id,instance_result(T,Reported)) ).
+
+declared_target(Rules,I,F,C,D,Name) :-
+    trie_lookup(I,node(C),value(F,name(Names),_,_)),
+    ( Names == [Name] -> true
+    ; trie_lookup(I,external_declaration(D),true),
+      once(derive(Rules,target(imported(Name),name(Names),none,none,[]),_)) ).
 
 scheme(_,Index,Key,source(Templates,Return),Names,Bs,Types) :-
     trie_lookup(Index,binders(Key),binders(Names,_)),
