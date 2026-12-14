@@ -669,10 +669,16 @@ arm with only binding or wildcard payloads narrows the read to that single
 tag. `arm_base_constructor`, `arm_singleton_constructor` and
 `arm_set_constructor` require the tag to fit the binding's declared variant
 domain. The checker also requires a resolved constructor and matching payload
-arity; it does not derive the tag from the read. It leaves residual arms,
-same-root nested arms, aliases and field-path refinement open. The checker
-stores at most eight distinct known roots per nested scope, then leaves that
-scope unmodeled.
+arity; it does not derive the tag from the read. `arm_residual_variants`
+checks a final wildcard or binding catch-all after one or more valid distinct
+constructor arms. It starts with the feasible domain of a directly matched
+parameter or its field path, subtracts each preceding constructor and checks
+the matching parameter or field read against the remaining singleton or
+finite union. The check requires a completed body, irrefutable payload
+patterns, and no enclosing match on the same root. It does not yet check a
+read through the catch-all binding itself or matches on wider local aliases.
+The checker stores at most eight distinct known roots per nested scope, then
+leaves that scope unmodeled.
 
 For composite reads, `check_synth` also checks assignment at typed roots.
 For example, a read of `{a: Int, b: String}` can supply `{a: Int}` but the

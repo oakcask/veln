@@ -34,6 +34,7 @@ generate(Depth,Seed) :-
     check_selected_query_programs(Rules),
     check_callsite_programs(Rules),
     check_arm_read_programs(Rules),
+    check_residual_arm_programs(Rules),
     check_pattern_binder_programs(Rules),
     check_field_arm_programs(Rules),
     check_committed_match_programs(Rules),
@@ -330,6 +331,15 @@ check_arm_read_programs(Rules) :-
               once(derive(Rules,arm_constructor(Nominal,'Ready',Nominal),_)),
               Actual == singleton(Base,'Ready') ) -> true
           ; throw(error(generated_arm_read_mismatch(Name,Source),_)) ) )).
+
+check_residual_arm_programs(Rules) :-
+    forall(permutation(['Amber','Red'],[X,Y]),
+        ( Base = adt(owner(resolved,'Signal'),'Signal',[]),
+          once(derive(Rules,arm_residual(Base,['Amber','Green','Red'],[yes,yes,yes],[yes,no,yes],Type),_)),
+          format(string(Source),'type Signal~n\tAmber~n\tGreen~n\tRed~nend~n~nfn pick(input: Signal) -> Signal~n\tmatch input~n\t\t~w => Green~n\t\t~w => Green~n\t\t_ => input~n\tend~nend~n',[X,Y]),
+          ( observe(Source,false,Facts), memberchk(arm(_,N,wildcard),Facts),
+            memberchk(node(_,N,local(_,input),[],_,Wire,[]),Facts), observed_type(Wire,Type) -> true
+          ; throw(error(generated_residual_arm_mismatch(X,Y,Source),_)) ) )).
 
 check_pattern_binder_programs(Rules) :-
     forall(member(Item-Text-Fallback,[int-"Int"-"0",bool-"Bool"-"false"]),

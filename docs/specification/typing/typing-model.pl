@@ -79,6 +79,10 @@ outcome(Rules, Goal, Outcome) :-
         decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = arm_constructor(T,Tag,B), atom(Tag), type_term(T),
       B = adt(_,_,_), type_term(B) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = arm_residual(B,Tags,Feasible,Covered,T),
+      B = adt(_,_,_), maplist(type_term,[B,T]), is_list(Tags), length(Tags,N), N =< 32,
+      is_ordset(Tags), maplist(atom,Tags), effect_mask(Tags,Feasible), effect_mask(Tags,Covered) ->
+        decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = propagation_scope(Scope,Decision), modeled_feature(propagation_scope),
       memberchk(Scope,[ordinary,deferred]), memberchk(Decision,[permitted,forbidden]) ->
         decide(Rules,Goal,Outcome)

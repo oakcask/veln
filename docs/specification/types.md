@@ -2427,7 +2427,10 @@ base ADT.
 
 Each valid constructor arm removes its variant from the residual set. A binding
 catch-all receives the complete residual refinement and becomes a transparent
-alias for the complete matched value. A non-binding `_` catch-all gives the
+alias for the complete matched value. The
+[`arm_residual_variants` rule](typing/README.md#local-expression-certificates)
+checks the difference between the feasible domain and the earlier valid
+constructor arms. A non-binding `_` catch-all gives the
 existing scrutinee and its transparent aliases that same refinement. Complete
 constructor coverage or one catch-all makes the match exhaustive. A nested
 `match` observes and can refine the current arm's shared finite domain. Leaving
