@@ -527,6 +527,18 @@ impl Body {
         );
     }
 
+    pub(crate) fn observe_type_arguments(&mut self, callee: NodeId, types: Option<&[Type]>) {
+        if let Some(types) = types.and_then(|ts| {
+            ts.iter()
+                .map(ObservedType::ground)
+                .collect::<Option<Vec<_>>>()
+        }) {
+            self.resolved_type_arguments.insert(callee, types);
+        } else {
+            self.resolved_type_arguments.remove(&callee);
+        }
+    }
+
     pub(crate) fn finish(&mut self, checked: &FunctionCallTypes) {
         self.selected_patterns.extend(
             checked

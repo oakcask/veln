@@ -204,15 +204,8 @@ impl FunctionChecker<'_> {
             generic::explicit_arguments(callee, self.function, self.environment);
         let resolved_arguments = written_arguments.is_some();
         #[cfg(feature = "typing-oracle")]
-        if let Some(body) = &mut self.observations
-            && let Some(arguments) = &written_arguments
-            && let Some(resolved) = arguments
-                .iter()
-                .map(crate::typing_oracle::observations::ObservedType::ground)
-                .collect::<Option<Vec<_>>>()
-        {
-            body.resolved_type_arguments
-                .insert(callee.node_id, resolved);
+        if let Some(body) = &mut self.observations {
+            body.observe_type_arguments(callee.node_id, written_arguments.as_deref());
         }
         let result = if resolved_arguments && let Some(substitutions) = &substitutions {
             self.instantiate_explicit_call_rows(

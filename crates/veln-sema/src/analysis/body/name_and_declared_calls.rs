@@ -349,7 +349,21 @@ impl<'a> FunctionChecker<'a> {
             },
         )?;
 
-        let annotations_accepted = self.declared_call_annotations_are_accepted(callee);
+        let written_arguments = self.declared_call_type_arguments(callee);
+        let annotations_accepted = written_arguments.is_ok();
+        #[cfg(feature = "typing-oracle")]
+        if origin.runtime_declaration
+            && origin.symbol == "channel::bounded"
+            && let Some(body) = &mut self.observations
+        {
+            body.observe_type_arguments(
+                callee.node_id,
+                written_arguments
+                    .as_ref()
+                    .ok()
+                    .and_then(|resolved| resolved.as_deref()),
+            );
+        }
         if !annotations_accepted {
             self.rejected_call_applications += 1;
             self.begin_binding_inference_transaction();
@@ -387,22 +401,18 @@ impl<'a> FunctionChecker<'a> {
         })
     }
 
-    fn declared_call_annotations_are_accepted(&mut self, callee: &Expr) -> bool {
+    fn declared_call_type_arguments(&mut self, callee: &Expr) -> Result<Option<Vec<Type>>, ()> {
         // Compiler-known typed calls can retain a concrete recovery signature
         // for a rejected annotation. Use the generic-call annotation checks in
         // the caller's scope too: name validation alone does not diagnose
         // unknown effect labels or unbound rows in written type arguments.
-        if matches!(callee.kind, ExprKind::TypeApply { .. }) {
-            self.parse_explicit_generic_arguments(callee).is_some()
-                && crate::call_resolution::generic::explicit_arguments(
-                    callee,
-                    self.function,
-                    self.environment,
-                )
-                .is_some()
-        } else {
-            true
+        if !matches!(callee.kind, ExprKind::TypeApply { .. }) {
+            return Ok(None);
         }
+        self.parse_explicit_generic_arguments(callee).ok_or(())?;
+        crate::call_resolution::generic::explicit_arguments(callee, self.function, self.environment)
+            .map(Some)
+            .ok_or(())
     }
 
     fn infer_ambiguous_declared_call(&mut self, callee: &Expr, args: &[Expr]) {

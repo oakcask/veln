@@ -1111,6 +1111,27 @@ test(channel_bounded_from_source) :-
     forall(member(Expected,["admitted call: 1","refused call: 1","target name: 2","target apply: 1"]),
            assertion(sub_string(Summary,_,_,_,Expected))).
 
+source_channel_bounded_facts(Facts) :-
+    module_facts("type Report\n Ready\nend\ntype Other\n Ready\nend\nfn chosen_other(item: Other) -> ()\n ()\nend\nfn sample() -> () effects [concurrency]\n let pair = channel::bounded<Report>(1)\n let bad = channel::bounded<Report>(false)\n let unresolved = channel::bounded<Absent>(1)\n ()\nend\nfn good() -> Int\n 1\nend\nfn wrong() -> Int\n false\nend\n", Facts).
+
+test(channel_bounded_uses_resolved_item) :-
+    source_channel_bounded_facts(Facts),
+    findall(C, member(resolved_type_arguments(C,[adt(resolved(_),'Report',[])]),Facts), Report),
+    assertion(Report = [_,_]),
+    memberchk(node(_,Unresolved,apply(['Absent']),_,_,_,_),Facts),
+    assertion(\+ memberchk(resolved_type_arguments(Unresolved,_),Facts)),
+    certificate(Facts,Summary),
+    forall(member(Check,["admitted call: 1","refused call: 1","target apply: 2","unsupported call: 1"]),
+        assertion(sub_string(Summary,_,_,_,Check))).
+
+test(corrupt_channel_bounded_source_item,
+        [throws(error(invalid_certificate(test,_,bounded_signature(adt(owner(resolved,_),_,[]),_,_,_,true)),_))]) :-
+    source_channel_bounded_facts(Facts),
+    memberchk(signature(_,chosen_other,[param(_,item,false,adt(resolved(Other),'Other',[]))],unit,[],false),Facts),
+    selectchk(resolved_type_arguments(C,[adt(resolved(_),'Report',[])]),Facts,
+              resolved_type_arguments(C,[adt(resolved(Other),'Other',[])]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_channel_bounded_result,
      [throws(error(invalid_certificate(test,_,bounded_signature(string,_,_,none,true)),_))]) :-
     channel_bounded_inputs(Facts), memberchk(signature(F,contextual,_,_,_,false),Facts),
