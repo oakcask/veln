@@ -617,6 +617,10 @@ rule(scheme_result_and_then, generic_helper(result_and_then,[A,B,E],
 
 % Types: ordinary operator results on completed operands. Numeric promotion
 % is local to the operator, not a change to assignability.
+% An arm can affect a binding only through the same stable root.
+rule(arm_unchanged_empty, arm_unchanged([]), []).
+rule(arm_unchanged_distinct, arm_unchanged([distinct|Roots]), [arm_unchanged(Roots)]).
+
 rule(hole_required, hole_context(required(T),T), []).
 rule(hole_discarded, hole_context(discarded,none), []).
 
