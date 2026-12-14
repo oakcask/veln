@@ -882,6 +882,13 @@ const CORPUS_MANIFEST_PROJECTS: &[&str] = &[
 // an extra source next to the entry cannot participate in name selection.
 const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/run/hpack-fixture-codec-boundary/",
+    "examples/specification/run/observability-buffered-json-lines-host-boundary/",
+    "examples/specification/run/observability-event-callsite/",
+    "examples/specification/run/observability-json-lines-encoder/",
+    "examples/specification/run/observability-json-lines-host-boundary/",
+    "examples/specification/run/observability-log-severities/",
+    "examples/specification/run/observability-span-runtime-failure-human/",
+    "examples/specification/run/observability-span-runtime-failure-json/",
     "examples/specification/run/standard-library-network-system-handler/",
     "examples/specification/test/multiple-handler-cleanup-failure-precedence/",
 ];
@@ -1338,6 +1345,53 @@ mod tests {
         assert!(batches[0].lines().any(|line| {
             line.starts_with("fact(handler_clause(")
                 && line.contains("'std::host_effects::Network','request',")
+        }));
+    }
+
+    #[test]
+    fn observability_encoder_case_keeps_nested_input_and_marker_order() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let prefix = "examples/specification/run/observability-json-lines-encoder/";
+        let root = repository.join(prefix);
+        let case = root.join("case.toml");
+        let manifest = format!("{prefix}case.toml");
+        let files = ["a/b.veln", "clock.veln", "exporter.veln", "main.veln"];
+        for file in files {
+            let path = format!("{prefix}{file}");
+            assert_eq!(
+                corpus_project(&path, &BTreeSet::new()),
+                Some((prefix, file))
+            );
+        }
+        let project = explicit_corpus_project(
+            &repository,
+            case.to_str().unwrap(),
+            root.to_str().unwrap(),
+            &files,
+            false,
+        )
+        .unwrap();
+        let mut batch = Vec::new();
+        write_project_sources(&mut batch, &project, &files, prefix, Some(&manifest)).unwrap();
+        let text = String::from_utf8(batch).unwrap();
+        let markers: Vec<_> = text
+            .lines()
+            .filter(|line| line.starts_with("fact(source(") || line.starts_with("fact(case("))
+            .collect();
+        assert_eq!(
+            markers,
+            [
+                format!("fact(source('{prefix}a/b.veln',0))."),
+                format!("fact(case('{manifest}'))."),
+                format!("fact(source('{prefix}clock.veln',0))."),
+                format!("fact(source('{prefix}exporter.veln',0))."),
+                format!("fact(source('{prefix}main.veln',0)).")
+            ]
+        );
+        let main = text.split("fact(end_source).").nth(3).unwrap();
+        assert!(main.lines().any(|line| {
+            line.starts_with("fact(external_signature(")
+                && line.contains(",'a/b.veln','emit_nested_log',")
         }));
     }
 

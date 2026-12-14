@@ -442,8 +442,9 @@ boundary case and five HTTP/2 service cases, the oracle uses the harness's
 under their prepared names. It loads only support named by the command and
 emits no separate batches for it. The multiple-handler cleanup precedence case
 uses the two tracked files named by its `test` command, so the handler clauses
-and their uses share the same resolved declarations. The oracle does not run
-these cases. If the batch differs from the command’s inputs, review the
+and their uses share the same resolved declarations. Multi-file observability
+run cases likewise use their selected local modules, including nested paths.
+The oracle does not run these cases. If the batch differs from the command’s inputs, review the
 grouping before comparing coverage.
 For a specification run case with a non-recovered `std::http2` import in
 `main.veln`, the oracle uses the case project when its command runs at that
