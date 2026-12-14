@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v30.pl').
+:- use_module('typing-facts-v31.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -58,7 +58,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(29).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(30).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -93,14 +93,14 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(selected_constructor(1,builtin,'Option','')).",
         "fact(selected_constructor(-1,builtin,'Option','Some')).",
         "fact(projected_constructor(1,unknown)).",
-        "fact(refused_operator_operand(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
+        "fact(refused_operator_operand(-1)).", "fact(refused_pipeline_target(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
         "fact(handler_entry(1,0,h,'',[],[],[],true)).", "fact(handler_entry(1,0,h,e,[none],[],[],true)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
         "fact(schema_operation(1,part,binary_decode(int),true)).",
         "fact(schema_operation(1,part,refined_validate(int,record([])),false)).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v30,_),_))]) :-
+        throws(error(domain_error(typing_facts_v31,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -142,7 +142,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(30).'),
+    with_output_to(string(Wire),(writeln('typing_facts(31).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -859,7 +859,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(30).'),
+    with_output_to(string(Text), (writeln('typing_facts(31).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1437,6 +1437,33 @@ test(corrupt_operator_result, [forall(member(Kind-Operands-Expected-Result,[
     findall(Id,member(node(_,Id,_,_,_,_,_),Children),Ids),
     append([signature(1,f,[],int,[],false),node(1,2,Kind,Ids,Expected,string,[])],Children,Facts),
     certificate(Facts,_).
+
+pipeline_target_inputs(Facts) :-
+    module_facts("fn make(value: Int, callback: fn(Int) -> Int) -> fn(Int) -> Int\n  callback\nend\nfn non_call() -> Int\n  1 |> 2\nend\nfn non_name(callback: fn(Int) -> Int) -> Int\n  1 |> make(0, callback)(2)\nend\nfn ordinary(callback: fn(Int) -> Int) -> Int\n  1 |> make(callback)\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Bool\n  1\nend\n",Facts).
+
+test(pipeline_target_refusal_from_source) :-
+    pipeline_target_inputs(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 2")),
+    findall(R,member(refused_pipeline_target(R),Facts),Targets),
+    assertion(length(Targets,2)),
+    exclude(is_pipeline_target_refusal,Facts,Unobserved), certificate(Unobserved,Unproved),
+    assertion(\+ sub_string(Unproved,_,_,_,"refused binary:")).
+
+is_pipeline_target_refusal(refused_pipeline_target(_)).
+
+test(corrupt_pipeline_target, [forall(member(Corruption,[named_call,result])),
+    throws(error(invalid_certificate(test,_,pipeline_target_refusal(_,_,_)),_))]) :-
+    pipeline_target_inputs(Facts),
+    ( Corruption == named_call ->
+        once((member(Old,Facts), Old = node(F,N,binary('PipeGreater'),[L,R],E,_,[]),
+              memberchk(pipeline_decision(R,make,some(_),true,true,_),Facts))),
+        New = node(F,N,binary('PipeGreater'),[L,R],E,none,[]),
+        Extra = [refused_pipeline_target(R)]
+    ; once((member(Old,Facts), Old = node(F,N,binary('PipeGreater'),[L,R],E,none,[]),
+            memberchk(refused_pipeline_target(R),Facts))),
+      New = node(F,N,binary('PipeGreater'),[L,R],E,int,[]), Extra = [] ),
+    append(Prefix,[Old|Suffix],Facts), !,
+    append(Prefix,[New|Suffix],Mutated), append(Mutated,Extra,Input), certificate(Input,_).
 
 test(selection_from_source) :-
     module_facts("fn choose(r: {a: String, b: Int}) -> Int\n  r.b\nend\nfn fail(r: {a: Int}) -> Int\n  r.b\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> Bool\n  1\nend\n",Facts),

@@ -77,6 +77,20 @@ fn json_string_field_is(value: &JsonValue, field: &str, expected: &str) -> bool 
     )
 }
 
+#[cfg(feature = "typing-oracle")]
+fn observed_diagnostic_expression(diagnostic: &Diagnostic) -> Option<u32> {
+    diagnostic
+        .details
+        .as_object()?
+        .iter()
+        .find(|(field, _)| field == "node_id")?
+        .1
+        .as_text()?
+        .strip_prefix("expr-")?
+        .parse()
+        .ok()
+}
+
 fn valid_value_binding_name(name: &str) -> bool {
     name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
 }
@@ -206,26 +220,20 @@ impl FunctionChecker<'_> {
                 .or_default()
                 .push(effect.effect.clone());
         }
-        // Use only final, structured refusals at an operator's operand.
-        // An enclosing error or a numeric value restriction is not one.
-        body.refused_operator_operands
-            .extend(self.diagnostics.iter().filter_map(|diagnostic| {
-                if diagnostic.id != "type.mismatch"
-                    || !json_string_field_is(&diagnostic.details, "constraint", "operator_operand")
-                {
-                    return None;
-                }
-                diagnostic
-                    .details
-                    .as_object()?
-                    .iter()
-                    .find(|(field, _)| field == "node_id")?
-                    .1
-                    .as_text()?
-                    .strip_prefix("expr-")?
-                    .parse::<u32>()
-                    .ok()
-            }));
+        // Keep the final refusal at its subject rather than inferring one
+        // from an enclosing error or from a numeric value restriction.
+        for diagnostic in &self.diagnostics {
+            let (constraint, subjects) = match diagnostic.id.as_str() {
+                "type.mismatch" => ("operator_operand", &mut body.refused_operator_operands),
+                "type.pipeline_target" => ("pipeline_target", &mut body.refused_pipeline_targets),
+                _ => continue,
+            };
+            if json_string_field_is(&diagnostic.details, "constraint", constraint)
+                && let Some(id) = observed_diagnostic_expression(diagnostic)
+            {
+                subjects.insert(id);
+            }
+        }
         body.failed = self
             .diagnostics
             .iter()
