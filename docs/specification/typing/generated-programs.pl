@@ -9,7 +9,7 @@
 :- use_module('handler-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v28.pl').
+:- use_module('typing-facts-v29.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -266,10 +266,15 @@ check_nominal_invocation_programs(Rules) :-
           Goal = synth(direct(provide,[int],int,Row),call(provide,[arg(T,accepted)]),int,Row),
           ( once(derive(Rules,Goal,_)) -> Rejected = false, Admitted = true, Labels = ['Request']
           ; Rejected = true, Admitted = false, Labels = [] ),
-          format(string(Source),'effect Request~n\tvalue(x: Int) -> Int~nend~n~nfn provide(x: Int) -> Int effects [Request]~n\tperform Request::value(x)~nend~n~nfn sample() -> Int effects [Request]~n\tprovide(~s)~nend~n',[Text]),
+          format(string(Source),'effect Request~n\tvalue(x: Int) -> Int~nend~n~nfn provide(x: Int) -> Int effects [Request]~n\tx~nend~n~nfn sample() -> Int effects [Request]~n\tprovide(~s)~nend~n',[Text]),
           ( observe(Source,Rejected,Facts), memberchk(signature(F,sample,[],int,_,Rejected),Facts),
-            memberchk(decision(N,provide,some(_),true,Admitted,[_]),Facts),
-            memberchk(node(F,N,call,_,_,int,Labels),Facts) -> true
+            memberchk(decision(N,provide,some(D),true,Admitted,[_]),Facts),
+            memberchk(declared_nominal_row(D,[],['Request']),Facts),
+            Call = node(F,N,call,_,_,int,Labels), memberchk(Call,Facts),
+            ( Admitted == true -> Status = admitted ; Status = refused ),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,int,Rejected,_),Call,Status) ),
+                trie_destroy(I)) -> true
           ; throw(error(generated_nominal_invocation_mismatch(T,Source),_)) ) )).
 
 % Qualifiers are resolved before typing. Vary the prefix length but keep

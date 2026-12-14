@@ -8,8 +8,9 @@ use std::{
 use terms::*;
 use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
 use veln_sema::typing_oracle::observations::{
-    Body, Declaration, Evidence, ObservedType, OwnedSource, Payload, SchemaShape,
-    SourceObservation, observe_prelude_scheme, observe_project_sources, observe_source,
+    Body, Declaration, DeclaredNominalRow, Evidence, ObservedType, OwnedSource, Payload,
+    SchemaShape, SourceObservation, observe_prelude_scheme, observe_project_sources,
+    observe_source,
 };
 
 fn form(expr: &Expr, body: &Body) -> String {
@@ -386,6 +387,18 @@ fn declaration_owner(out: &mut impl Write, id: u64, f: &veln_ast::Function) -> i
     Ok(())
 }
 
+fn nominal_row(out: &mut impl Write, id: u64, row: Option<&DeclaredNominalRow>) -> io::Result<()> {
+    if let Some(row) = row {
+        writeln!(
+            out,
+            "fact(declared_nominal_row({id},{},{})).",
+            atoms(&row.builtin),
+            atoms(&row.nominal),
+        )?;
+    }
+    Ok(())
+}
+
 fn write_observations(
     out: &mut impl Write,
     m: &veln_ast::SurfaceModule,
@@ -444,6 +457,7 @@ fn write_observations(
             ty(&external.result),
             atoms(&external.effects),
         )?;
+        nominal_row(out, id, external.declared_nominal_row.as_ref())?;
         declaration_owner(out, id, f)?;
         binders(out, id, f)?;
     }
@@ -459,6 +473,7 @@ fn write_observations(
             atoms(&b.signature_effects),
             b.failed
         )?;
+        nominal_row(out, id.into(), b.declared_nominal_row.as_ref())?;
         declaration_owner(out, id.into(), f)?;
         binders(out, id.into(), f)?;
         if matches!(f.kind, veln_ast::FunctionKind::Function)
@@ -729,12 +744,12 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(28).")?;
+        writeln!(out, "typing_facts(29).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return write_observations(&mut out, &module, None, observe_source(&module))
             .and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(28).")?;
+    writeln!(out, "typing_facts(29).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -750,7 +765,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(28).")?;
+    writeln!(out, "typing_facts(29).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, root, &paths, "", None)?;
     out.flush()

@@ -1,17 +1,17 @@
-% Wire vocabulary for typing_facts(28). Add a new version for a changed shape.
-:- module(typing_facts_v26, [read_header/1, read_fact/2, fold_corpus/5]).
+% Wire vocabulary for typing_facts(29). Add a new version for a changed shape.
+:- module(typing_facts_v29, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(28) -> true
+    ( Header == typing_facts(29) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
 read_fact(Stream, Fact) :-
     read_term(Stream, Term, []),
     ( ground(Term), acyclic_term(Term), Term = fact(Value), once(valid(Value)) -> Fact = Value
-    ; throw(error(domain_error(typing_facts_v26, Term),
+    ; throw(error(domain_error(typing_facts_v29, Term),
                   'Correct the serializer or bump the version and add a corresponding reader')) ).
 
 valid(case(Path)) :- atom(Path).
@@ -24,6 +24,9 @@ valid(source_adt(Id,Parameters,Variants)) :-
     Variants = [_|_], maplist(source_variant(Arity),Variants,Names), distinct_names(Names).
 valid(signature(Id, Name, Params, Return, Effects, Failed)) :-
     uint(Id), atom(Name), maplist(param, Params), optional(Return), atoms(Effects), boolean(Failed).
+valid(declared_nominal_row(Id,Builtin,Nominal)) :-
+    uint(Id), distinct_names(Builtin), distinct_names(Nominal), Nominal = [_|_],
+    maplist(builtin_label,Builtin), maplist(nominal_label,Nominal).
 valid(module_initializer(Id,Return,Failed)) :-
     uint(Id), type(Return), boolean(Failed).
 valid(handler_clause(Id, Effect, Operation, Params, Return, Failed)) :-
@@ -79,6 +82,9 @@ schema_shape(binary_decode(record(Fs))) :- type(record(Fs)).
 schema_shape(binary_encode(record(Fs))) :- type(record(Fs)).
 schema_shape(neutral_encode(record(Fs))) :- type(record(Fs)).
 schema_shape(refined_validate(record(Es),record(Fs))) :- type(record(Es)), type(record(Fs)).
+
+builtin_label(L) :- memberchk(L,[stdio,fs,net,db,time,random,process,concurrency]).
+nominal_label(L) :- \+ builtin_label(L), \+ sub_atom(L,0,3,_,'...').
 
 distinct_names(Names) :-
     atoms(Names), \+ memberchk('',Names), sort(Names,Unique), same_length(Names,Unique).
@@ -169,6 +175,6 @@ consume(Stream, Step, totals(C,S,N), Totals, State, Final) :-
 read_source(Stream,Facts,N,Total) :-
     read_fact(Stream,Fact),
     ( Fact == end_source -> Facts = [], Total = N
-    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,prelude_scheme,signature,handler_clause,module_initializer,external_signature,declaration_owner,binders,omitted,arm,match_binding,completed_local,decompose,decision,pipeline_decision,performed,handler_entry,selected_constructor,projected_constructor,schema_operation,instance,helper,local_target,reference,value_instance]),
+    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,prelude_scheme,signature,handler_clause,module_initializer,external_signature,declared_nominal_row,declaration_owner,binders,omitted,arm,match_binding,completed_local,decompose,decision,pipeline_decision,performed,handler_entry,selected_constructor,projected_constructor,schema_operation,instance,helper,local_target,reference,value_instance]),
       ( Kind == node -> Next is N+1 ; Next = N ),
       Facts = [Fact|Rest], read_source(Stream,Rest,Next,Total) ).

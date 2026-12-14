@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v28.pl').
+:- use_module('typing-facts-v29.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -58,7 +58,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(27).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(28).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -72,6 +72,9 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(module_initializer(1,none,false)).", "fact(module_initializer(1,int,none)).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
         "fact(external_signature(1,'',f,[],int,[])).",
+        "fact(declared_nominal_row(1,[stdio],[])).", "fact(declared_nominal_row(1,[unresolved],[a])).",
+        "fact(declared_nominal_row(1,[],[stdio])).", "fact(declared_nominal_row(1,[],[a,a])).",
+        "fact(declared_nominal_row(1,[],['...E'])).",
         "fact(declaration_owner(1,std,'')).", "fact(declaration_owner(-1,std,'std::prelude')).",
         "fact(external_signature(1,other,f,[param(x,x,false,none)],int,[])).",
         "fact(prelude_scheme(a,[x,x],none,fn([],none,int,effects([])))).",
@@ -97,7 +100,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v26,_),_))]) :-
+        throws(error(domain_error(typing_facts_v29,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -139,7 +142,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(28).'),
+    with_output_to(string(Wire),(writeln('typing_facts(29).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -856,7 +859,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(28).'),
+    with_output_to(string(Text), (writeln('typing_facts(29).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -966,6 +969,41 @@ test(corrupt_nominal_invocation_row,
     nominal_call_facts(Facts),
     selectchk(node(F,N,call,Cs,E,T,['Request']),Facts,node(F,N,call,Cs,E,T,['Other']),Changed),
     certificate(Changed,_).
+
+imported_nominal_rows(Facts) :-
+    project_sources('docs/specification/typing/typing-fixtures/projects/nominal-rows',['app.veln'],[Facts]).
+
+test(imported_nominal_invocation_rows_without_body) :-
+    imported_nominal_rows(Facts),
+    memberchk(external_signature(L,'first.veln',show,_,int,['first::Log',stdio]),Facts),
+    memberchk(external_signature(R,'second.veln',show,_,int,['second::Log']),Facts),
+    memberchk(declared_nominal_row(L,[stdio],['first::Log']),Facts),
+    memberchk(declared_nominal_row(R,[],['second::Log']),Facts),
+    assertion(\+ memberchk(performed(_,_,_,_,_,_),Facts)),
+    assertion(\+ memberchk(handler_entry(_,_,_,_,_,_,_,_),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 2")),
+    assertion(sub_string(Summary,_,_,_,"refused call: 1")).
+
+test(corrupt_imported_nominal_invocation_row,
+     [throws(error(invalid_certificate(test,_,direct_effects(['first::Log',stdio],['second::Log',stdio])),_))]) :-
+    imported_nominal_rows(Facts),
+    selectchk(node(F,N,call,C,E,T,['first::Log',stdio]),Facts,
+              node(F,N,call,C,E,T,['second::Log',stdio]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_imported_signature_and_invocation_row,
+     [throws(error(invalid_certificate(test,_,declared_effects(['first::Log',stdio],['second::Log',stdio])),_))]) :-
+    imported_nominal_rows(Facts),
+    selectchk(external_signature(D,'first.veln',show,Ps,int,['first::Log',stdio]),Facts,
+              external_signature(D,'first.veln',show,Ps,int,['second::Log',stdio]),Edited),
+    selectchk(node(F,N,call,C,E,T,['first::Log',stdio]),Edited,
+              node(F,N,call,C,E,T,['second::Log',stdio]),Changed),
+    certificate(Changed,_).
+
+test(invalid_or_open_declaration_has_no_nominal_row) :-
+    module_facts("effect Log\n next() -> Int\nend\nfn unknown() -> Int effects [Log, Missing]\n 1\nend\nfn open<effect E>() -> Int effects [Log, ...E]\n 1\nend\n",Facts),
+    assertion(\+ memberchk(declared_nominal_row(_,_,_),Facts)).
 
 projection_without_result_facts(Facts) :-
     module_facts("fn projected(value: Result<Int, String>) -> Int\n let copy = value?\n copy\nend\nfn contextual(value: Result<Int, String>) -> Int\n value?\nend\nfn bad() -> Int\n false\nend\n",Facts).
