@@ -49,6 +49,7 @@ generate(Depth,Seed) :-
     check_handler_conditional_programs(Rules),
     check_private_explicit_programs(Rules),
     check_private_conditional_programs(Rules),
+    check_private_constructor_programs(Rules),
     check_import_target_paths(Rules),
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
@@ -329,6 +330,21 @@ check_private_conditional_programs(Rules) :-
           ( observe(Source,false,Facts), memberchk(signature(_,choose,_,Wire,[],false),Facts),
             observed_type(Wire,T), private_statuses(Rules,Facts,[supported]) -> true
           ; throw(error(generated_private_conditional_mismatch(Inputs,Source),_)) ) )).
+
+check_private_constructor_programs(Rules) :-
+    State = adt(owner(resolved,'State'),'State',[]),
+    B = rigid(ref(owner(resolved,scheme),t),t), Decl = source('Pair','Paired',[B],[B,B]),
+    Tags = ['Closed','Failed','Ready'], Joined = finite_set(State,['Closed','Ready']),
+    forall(member(Args-Column,["first, second"-source_join(State,Tags,[[no,no,yes],[yes,no,no]],Joined),
+                              "second, first"-source_join(State,Tags,[[yes,no,no],[no,no,yes]],Joined),
+                              "1, 2"-contributions([int],int,int),
+                              "1, true"-contributions([bool],int,int)]),
+        ( ( once(derive(Rules,repeated_constructor(Decl,Column,T),_)) -> Failed = false, Status = supported
+          ; Failed = true, Status = unsupported ),
+          format(string(Source),'type State~n\tReady~n\tClosed~n\tFailed~nend~n~ntype Pair<T>~n\tPaired(T, T)~nend~n~nfn make(first: State::Ready, second: State::Closed)~n\tPaired(~s)~nend~n',[Args]),
+          ( observe(Source,Failed,Facts), private_statuses(Rules,Facts,[Status]),
+            ( Failed == true ; memberchk(signature(_,make,_,Wire,[],false),Facts), observed_type(Wire,T) ) -> true
+          ; throw(error(generated_private_constructor_mismatch(Args,Source),_)) ) )).
 
 check_perform_programs(Rules) :-
     forall(member(Ts-Text,[[int]-"1",[bool]-"true",[]-""]),

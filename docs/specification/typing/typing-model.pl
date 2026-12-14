@@ -80,6 +80,10 @@ outcome(Rules, Goal, Outcome) :-
     ; ground(Goal), Goal = inferred_constructor(Declaration,Ts,T),
       modeled_feature(inferred_declaration(Declaration)), maplist(type_term,Ts), type_term(T) ->
         decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = repeated_constructor(Declaration,Column,T),
+      Declaration = source(Id,V,[B],Ps), atom(Id), atom(V), type_term(B),
+      Ps = [_,_|_], maplist(type_term,Ps), join_column(Column,_), type_term(T) ->
+        decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = arm_constructor(T,Tag,B), atom(Tag), type_term(T),
       B = adt(_,_,_), type_term(B) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = arm_residual(B,Tags,Feasible,Covered,T),

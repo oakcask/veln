@@ -1583,6 +1583,29 @@ the observed conditional to obtain a branch type. A diagnostically failed
 body supplies no positive result proof from this fragment. Annotated locals,
 extra branch lines, and match patterns need separate witnesses.
 
+### Private constructor results
+
+For a successfully checked body with an omitted result, a selected constructor
+at the tail can supply an independent singleton type. Payloads must come from
+literals, written parameters, selected nongeneric nullary constructors or
+another supported constructor application. The comparison follows at most
+three nonnullary constructors on any path and eight payloads per application.
+It does not read the inferred expectation or type written onto the tail or
+children. Failed bodies, calls returning an ADT rather than constructing one,
+and other payloads that require contextual completion are not witnesses.
+
+`check_source_constructor` checks a nongeneric declaration's fixed payloads.
+`inferred_option_some` and `inferred_source_direct_payloads` handle a single
+whole-payload position per type parameter. `repeated_source_payloads` joins
+all payload positions when the same single parameter is the complete template
+in each position. `payload_source_column` and `payload_ordinary_column` check
+that the contribution count matches the declaration; `joined_column` checks
+the source variant or ordinary join. As a generic contribution, a singleton
+that exhausts a one-variant source declaration joins to the base by
+`union_complete`, without changing the type of the constructor expression
+itself. Incompatible contributions, mixed templates and substitutions into
+nested generic payload templates are not inferred by this fragment.
+
 ### Private callback inputs
 
 For a direct monomorphic function reference, `callback_direct` can supply

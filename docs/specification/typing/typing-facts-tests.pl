@@ -452,6 +452,28 @@ test(corrupt_private_conditional_result,
     selectchk(signature(F,choose,Ps,_,[],false),Facts,signature(F,choose,Ps,bool,[],false),Changed),
     private_comparison(Changed,_).
 
+private_constructor_source(Before,Tail,Facts) :-
+    atomics_to_string(["type State\n  Ready\n  Closed\n  Failed\nend\ntype Pair<T>\n  Paired(T, T)\nend\ntype Wrap\n  Wrapped(State)\n  Empty\nend\ntype Solo\n  Sole(State)\nend\nfn make(first: State::Ready, second: State::Closed)\n",Before,"  ",Tail,"\nend\n"],Source),
+    module_facts(Source,Facts).
+
+test(private_constructor_results, [forall(member(Tail,["Paired(first, second)",
+    "Paired(second, first)","Paired(1, 2)","Some(Wrapped(Ready))","Some(Sole(Ready))","Sole(Ready)"]))]) :-
+    private_constructor_source("",Tail,Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [supported]).
+
+test(private_constructor_without_witness, [forall(member(Before-Tail,
+    [""-"Paired(1, true)","  let broken: Int = false\n"-"Paired(first, second)",""-"Some([])"]))]) :-
+    private_constructor_source(Before,Tail,Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [unsupported]).
+
+test(corrupt_private_constructor_result,
+     [throws(error(invalid_certificate(test,result(_),private_constructor(_,bool)),_))]) :-
+    private_constructor_source("","Paired(first, second)",Facts),
+    selectchk(signature(F,make,Ps,_,[],false),Facts,signature(F,make,Ps,bool,[],false),Edited),
+    memberchk(root(F,expr,N),Edited),
+    selectchk(node(F,N,call,Children,_,_,[]),Edited,node(F,N,call,Children,bool,bool,[]),Changed),
+    private_comparison(Changed,_).
+
 selected_wrappers(Extra,Order,Facts) :-
     Base = "fn original<T, U, effect E>() -> Int effects [net]\n 42\nend\npub fn renamed = original\nfn sink(value) -> ()\n ()\nend\n",
     Wrappers = "fn selected()\n let {bad: v} = {bad: renamed}\n if true\n  v\n else\n  v\n end\nend\nfn missing()\n let v = {bad: renamed<Int, Missing>()}.bad\n begin\n  v\n end\nend\n",
