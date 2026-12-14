@@ -35,13 +35,14 @@ check_perform(Rules,I,Path,node(F,N,perform(_,Name),Ids,_,Actual,Effects),Failed
         ( Labels == Retained -> true ; invalid(Path,N,operation_effects(Retained,Labels)) )
     ; Status = unsupported ).
 
-% The shared scope includes only resolved handled bodies, not construction
-% arguments or descendants of an invocation transaction.
+% Only resolved handled bodies and direct construction arguments supply a
+% mask. Neither path enters a descendant of an invocation transaction.
 operation_scope(I,N,Failed,Removed) :-
     ( trie_lookup(I,conditional_effect(N),true) ->
         Failed == false,
         \+ trie_lookup(I,deferred(N),true),
-        trie_lookup(I,handler_body_scope(N),Removed)
+        ( trie_lookup(I,handler_body_scope(N),Removed) -> true
+        ; trie_lookup(I,handler_argument_scope(N),Removed) )
     ; Removed = [] ).
 
 retained_operation_effects(_,Effect,[],[Effect]) :- !.

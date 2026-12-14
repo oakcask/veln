@@ -1608,10 +1608,15 @@ compares that row directly outside enclosing handler and invocation contexts.
 Inside the [resolved handled body](#fixed-calls-inside-a-resolved-handler-body)
 of a successfully checked function or clause, it uses the same selected mask
 and `residual_empty`, `residual_covered`, and `residual_needed` to compare the
-operation's retained contribution. It does not use this comparison for
-construction arguments, deferred computations, or operands of an enclosing
-invocation. Incomplete operation signatures and other enclosing contexts remain
-unsupported.
+operation's retained contribution. For an operation that is itself a
+construction argument in a successfully checked body, every entry must have
+an admitted selection and the ordered argument IDs must agree with the
+handler's child list. The removed labels are those from enclosing handled
+bodies and strictly earlier entries of the same application, not from the
+current or later entries. The comparison does not descend into more complex
+construction expressions, deferred computations or operands of an enclosing
+invocation. Incomplete operation signatures and other enclosing contexts
+remain unsupported.
 Runtime dispatch is not proved by this check.
 
 ## Ordered handler applications

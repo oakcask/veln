@@ -80,6 +80,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_committed_match_programs(Observer,Rules),
     check_perform_programs(Observer,Rules),
     check_handler_programs(Observer,Rules),
+    check_construction_operation_programs(Observer,Rules),
     check_clause_programs(Observer,Rules),
     check_clause_pattern_programs(Observer,Rules),
     check_initializer_programs(Observer,Rules,Literals),
@@ -701,6 +702,22 @@ check_handler_programs(Observer,Rules) :-
                     ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,Failed,Status) ),
                     trie_destroy(I)) -> true
               ; throw(error(generated_handler_mismatch(Ts,Written,Source),_)) ) ))).
+
+check_construction_operation_programs(Observer,Rules) :-
+    Ask = "ask(0)", Other = "other(perform Ask::value())",
+    forall(member(Args-Mask,[[Ask,Other]-[yes],[Other,Ask]-[no]]),
+        ( once(derive(Rules,residual([yes],Mask,Residual),_)),
+          ( Residual == [no] -> Effect = "", Labels = []
+          ; Residual == [yes], Effect = " effects [Ask]", Labels = ['Ask'] ),
+          atomic_list_concat(Args,',\n\t\t',List),
+          format(string(Source),'effect Ask~n\tvalue() -> Int~nend~n~neffect Other~n\tvalue() -> Int~nend~n~nhandler ask(seed: Int) for Ask~n\tvalue() => seed~nend~n~nhandler other(seed: Int) for Other~n\tvalue() => seed~nend~n~nfn sample() -> Int~s~n\thandle 0 with~n\t\t~w~n\tend~nend~n',[Effect,List]),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],int,Labels,false),Facts),
+            Use = node(F,_,perform(['Ask'],value),[],int,int,Labels), memberchk(Use,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), forall(member(Node,Facts),extend_effect_scope(I,Node)),
+                  check_perform(Rules,I,generated,Use,false,admitted) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_construction_operation_mismatch(Mask,Source),_)) ) )).
 
 check_handler_block_programs(Observer,Rules) :-
     forall(member(Mode-Text-Tail,[expr-"Int"-"",statement-"()"-"let saved = "]),
