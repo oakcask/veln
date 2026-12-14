@@ -7,9 +7,10 @@
 :- use_module('direct-calls.pl').
 :- use_module('function-values.pl').
 :- use_module('handler-certificates.pl').
+:- use_module('operator-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v29.pl').
+:- use_module('typing-facts-v30.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -302,9 +303,12 @@ check_operator_programs(Rules) :-
         ( findall(T,derive(Rules,operator(Op,Types,Hint,T),_),Results),
           ( Results = [Result] -> Failed = false ; Results == [], Failed = true ),
           format(string(Source),'fn sample() -> ~s~n\t~s~nend~n',[TextType,Operands]),
-          ( observe(Source,Failed,Facts),
-            ( Failed == true -> true
-            ; memberchk(root(F,expr,N),Facts), memberchk(node(F,N,Op,_,_,Result,_),Facts) ) -> true
+          ( observe(Source,Failed,Facts), memberchk(root(F,expr,N),Facts),
+            Call = node(F,N,Op,_,_,Actual,_), memberchk(Call,Facts),
+            ( Failed == true -> Status = refused ; Status = synthesized, Actual == Result ),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_operator(Rules,I,generated,Call,Failed,Status) ),
+                trie_destroy(I)) -> true
           ; throw(error(generated_operator_mismatch(Op,Types,Hint,Source),_)) ) )).
 
 operator_probe(binary('Add'),[int,int],float,"42 + 1","Float").
