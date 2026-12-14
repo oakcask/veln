@@ -450,7 +450,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 33 reader](typing-facts-v33.pl) reads `typing_facts(33).` followed
+The [version 34 reader](typing-facts-v34.pl) reads `typing_facts(34).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -513,6 +513,13 @@ its expected or synthesized type. `Owner` uses the nominal owner vocabulary;
 can lack inferred type arguments. The fact records neither those arguments
 nor admission or a standalone type for the callee syntax. An unresolved or
 ambiguous constructor has no selection fact.
+
+`runtime_constructor(Node,PayloadTypes)` records the closed payload list of
+an exact selected compiler-provided nominal constructor without source or
+type binders. It accompanies `selected_constructor` on that same occurrence.
+Its types come from the selected descriptor, not from the expression's
+annotation or result. The list is not a variant universe and provides no
+variance information for other uses.
 
 `projected_constructor(Node,Committed)` distinguishes a context supplied by
 aggregate construction from a context that fixes the constructor result type
@@ -1108,6 +1115,12 @@ fixes the base type and all payload types. `synth_source_constructor` and
 expectation. For example, `let x = Packet::Frame(1)` has type
 `Packet::Frame` when `Frame` declares an `Int` payload; `Frame(false)` fails
 that payload check. A recovered singleton does not make the payload valid.
+
+These same rules also check a monomorphic source-less nominal constructor
+from its occurrence's `runtime_constructor` declaration. A source declaration
+with the same displayed name supplies no evidence for that occurrence.
+This comparison includes selected nullary names; it does not check the
+constructor's runtime representation or load missing declarations.
 
 The certificate does not infer from partial context, repeated or nested
 parameters, or an unavailable declaration. It neither checks constructor
