@@ -1639,6 +1639,13 @@ fact without a diagnostic remains a gap. This accounts only for that source
 observation in its loaded context: additional project inputs can change the
 resolver outcome. These rows remain unsupported and in the denominator.
 
+A propagation expression with no synthesized type is reported under the same
+selection boundary when its direct operand is a call with no synthesized type
+and that call meets the preceding diagnostic and selection conditions. The
+call must belong to the same observed body. Neither an unrelated error nor a
+failure in a selected call's argument proves the boundary. The propagation
+row remains `missing`; the report does not infer a recovery type.
+
 ## Operator results
 
 Given the operand types and whether the operator has a Float result

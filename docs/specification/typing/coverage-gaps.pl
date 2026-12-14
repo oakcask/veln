@@ -6,6 +6,12 @@
 % or prove that an external declaration can never be supplied.
 gap(no_declaration,_,_,_,facts, binding_declaration) :- !.
 gap(no_binding_type,_,_,_,facts, binding_type) :- !.
+% Propagation needs the direct operand's result family. Name resolution
+% supplies no such family when this exact invocation has no target.
+gap(missing,I,node(F,_,try,[Operand],_,none,_),body(F,_,_,_),outside,Reason) :-
+    trie_lookup(I,node(Operand),value(F,call,_,none)),
+    trie_lookup(I,untyped_call_callee(Operand),Callee),
+    blocked_call(I,F,Operand,Callee,Reason), !.
 gap(missing,_,Node,Body,Class,Detail) :- !,
     node_scope(Node,Body,Class,Detail,synthesized_type).
 gap(unsupported,I,Node,Body,Class,Detail) :-

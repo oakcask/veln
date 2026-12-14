@@ -40,6 +40,7 @@ index(Index,Path,Fact) :-
         ; Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child), trie_update(Index,applied_by(Child),Id)
         ; Fact = node(_,_,call,[C|Args],_,_,Labels) ->
             trie_update(Index,consumer(C),Id),
+            ( A == none -> store(Index,Path,untyped_call_callee(Id),C) ; true ),
             ( trie_lookup(Index,pipeline_rhs(Id),true) ->
                 store(Index,Path,pipeline_call(Id),site(C,Args,Labels)) ; true ),
             ( Args = [Arg] -> store(Index,Path,unary(Id),invocation(C,Arg,Labels)) ; true )

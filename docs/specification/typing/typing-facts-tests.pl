@@ -1455,6 +1455,23 @@ test(blocked_selection_at_the_resolver_subject) :-
                        "| unsupported | name | outside | unresolved_selection | 3 |",
                        "refused call: 1"]),assertion(sub_string(Summary,_,_,_,Row))).
 
+test(missing_propagation_requires_exact_blocked_operand) :-
+    module_facts("type Left\n Same(Int)\nend\ntype Right\n Same(Int)\nend\nfn ready() -> Result<Int, String>\n Ok(1)\nend\nfn check() -> Result<Int, String>\n let a = absent<Int>()?\n let b = Same(1)?\n let c = ready(absent)?\n Ok(2)\nend\nfn live() -> Result<Int, String>\n Ok(ready()?)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
+    memberchk(node(_,Call,call,[Apply],none,none,[]),Facts),
+    memberchk(node(_,Apply,apply(['Int']),[_],none,none,[]),Facts),
+    selectchk(blocked_selection(Apply,call_target,unresolved),Facts,Without),
+    certificate(Facts,Summary),
+    forall(member(Row,["| missing | try | outside | unresolved_selection | 1 |",
+                       "| missing | try | outside | ambiguous_selection | 1 |",
+                       "synthesized try: 2"]),assertion(sub_string(Summary,_,_,_,Row))),
+    certificate(Without,Missing),
+    assertion(sub_string(Missing,_,_,_,"| missing | try | facts | synthesized_type | 1 |")),
+    assertion(\+ sub_string(Missing,_,_,_,"| missing | try | outside | unresolved_selection |")),
+    memberchk(signature(Ready,ready,[],_,[],false),Facts),
+    certificate([decision(Call,ready,some(Ready),true,false,[])|Facts],Selected),
+    assertion(sub_string(Selected,_,_,_,"| missing | try | facts | synthesized_type | 1 |")),
+    assertion(\+ sub_string(Selected,_,_,_,"| missing | try | outside | unresolved_selection |")).
+
 runtime_constructor_facts(Facts) :-
     module_facts("fn direct(detail: RuntimeDiagnosticDetail) -> RuntimeDiagnostic\n RuntimeDiagnostic(\"sample\", \"message\", detail)\nend\nfn rejected(detail: RuntimeDiagnosticDetail) -> RuntimeDiagnostic\n RuntimeDiagnostic(false, \"message\", detail)\nend\nfn no_context(detail: RuntimeDiagnosticDetail) -> ()\n let result = RuntimeDiagnostic(\"sample\", \"message\", detail)\n ()\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
 
