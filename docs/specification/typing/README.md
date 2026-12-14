@@ -1068,7 +1068,11 @@ source descriptors or incomplete generic arguments remain unmodeled.
 
 ### Inferred payload constructors
 
-`inferred_option_some` takes the `Some` operand as its sole type argument.
+`inferred_option_some` takes the `Some` operand contribution as its sole type
+argument. For a singleton whose source declaration has only that variant,
+`source_union` and `union_complete` make the contribution its base type; the
+operand expression itself still has its singleton type. A singleton that
+selects only part of a declaration contributes its refinement unchanged.
 `inferred_source_direct_payloads` uses a local source variant whose parameters
 are each used once as a whole payload. It puts the inferred arguments in
 **declaration** order, not payload order. For an observation with no expected
