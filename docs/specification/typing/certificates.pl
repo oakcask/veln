@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v31.pl').
+:- use_module('typing-facts-v32.pl').
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
@@ -77,6 +77,8 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ( trie_lookup(Index,target(Id),Role) ->
             check_target(Rules,Index,Path,Role,Fact), Status = target
         ; trie_lookup(Index,checked_pipeline_rhs(Id),true) -> Status = target
+        ; Kind = name(_), trie_lookup(Index,module_value_reference(Id),Identity) ->
+            check_module_value(Rules,Index,Path,Fact,Identity,Status)
         ; Kind = name(_), trie_lookup(Index,reference(Id),Key),
           reference_mode(Index,Fact,Sig,Pending,Mode) ->
             check_reference(Rules,Index,Path,Key,Mode,Fact,Synthesis),
@@ -133,6 +135,18 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
             increment(gap(Status,Form,Class,Detail),WithNode,Updated)
         ; Updated = WithNode )
     ; S = Sig, R = none, Updated = C ).
+
+% A published value with no active refinement reads at its declaration type.
+% The occurrence neither selects the type from its hint nor evaluates the initializer.
+check_module_value(Rules,I,Path,node(_,N,_,Cs,_,A,Effects),Key,Status) :-
+    ( trie_lookup(I,published_module_value(Key),Wire) ->
+        ( observed_type(Wire,T), modeled_feature(published_value(T)) ->
+            ( A == none -> Status = missing
+            ; Cs == [], derive(Rules,synth(published_value(Key,T),reference(Key),T,row([],[])),_),
+              observed_type(A,T), Effects == [] -> Status = synthesized
+            ; mismatch(Path,N,module_value_read(Key,T,A,Effects)) )
+        ; Status = unsupported )
+    ; mismatch(Path,N,missing_published_value(Key)) ).
 
 % A standalone declared root cannot be retyped by a rejected invocation.
 reference_mode(_,node(F,_,_,_,_,_,_),body(F,_,false,_),_,completed).
@@ -196,7 +210,7 @@ mark_direct(I,F,C,H,Origin) :-
     trie_insert(I,target(N),role(F,Role)).
 
 check_target(Rules,I,Path,role(F,Role),node(Owner,N,K,Cs,E,A,Effects)) :-
-    ( Owner == F, \+ trie_lookup(I,reference(N),_), \+ trie_lookup(I,value_instance(N),_),
+    ( Owner == F, \+ trie_lookup(I,reference(N),_), \+ trie_lookup(I,module_value_reference(N),_), \+ trie_lookup(I,value_instance(N),_),
       ( Role == application -> K = apply([_|_]), Cs = [_], Target = application
       ; K = name(Names), Cs == [], Target = name(Names) ),
       derive(Rules,target(Role,Target,E,A,Effects),_) -> true

@@ -21,6 +21,8 @@ node_scope(node(F,_,_,_,_,_,_),Body,facts,Detail,Default) :-
 unsupported(_,node(_,_,hole,_,_,_,_),_,rules,hole_context) :- !.
 unsupported(I,node(_,Id,name(_),_,_,_,_),Body,Class,Detail) :- !,
     ( target_call(I,Id,Call,Callee) -> call_gap(I,Call,Callee,Body,Class,Detail)
+    ; trie_lookup(I,module_value_reference(Id),_) ->
+        Class = rules, Detail = module_value_type_domain
     ; trie_lookup(I,selected_constructor(Id),_) ->
         Class = rules, Detail = nullary_constructor_domain
     ; trie_lookup(I,reference(Id),_) ->

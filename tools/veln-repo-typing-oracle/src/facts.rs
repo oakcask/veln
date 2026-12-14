@@ -10,8 +10,8 @@ use terms::*;
 use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
 use veln_repo_toolchain_case::CaseManifest;
 use veln_sema::typing_oracle::observations::{
-    Body, Declaration, DeclaredNominalRow, Evidence, ObservedType, OwnedSource, Payload,
-    SchemaShape, SourceObservation, observe_prelude_scheme, observe_project_sources,
+    Body, Declaration, DeclaredNominalRow, Evidence, ModuleValueRead, ObservedType, OwnedSource,
+    Payload, SchemaShape, SourceObservation, observe_prelude_scheme, observe_project_sources,
     observe_source,
 };
 
@@ -109,6 +109,16 @@ fn declaration_key(declaration: Declaration) -> Option<u64> {
     }
 }
 
+fn module_value_key(value: &ModuleValueRead) -> String {
+    let (package, module, name) = &value.identity;
+    format!(
+        "ref(owner({},{}),{})",
+        atom(package.as_deref().unwrap_or_default()),
+        atom(module.as_deref().unwrap_or_default()),
+        atom(name),
+    )
+}
+
 fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<()> {
     let mut stack = vec![(root, false)];
     while let Some((e, piped)) = stack.pop() {
@@ -202,6 +212,13 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
             .and_then(|d| declaration_key(*d))
         {
             writeln!(out, "fact(reference({id},{key})).")?;
+        }
+        if let Some(value) = b.module_value_reads.get(&key) {
+            writeln!(
+                out,
+                "fact(module_value_reference({id},{})).",
+                module_value_key(value)
+            )?;
         }
         if let Some((arguments, callable)) = b.value_instances.get(&key) {
             writeln!(
@@ -452,6 +469,30 @@ fn write_observations(
                 ty(&scheme.callable)
             )?;
         }
+    }
+    let mut module_values = BTreeMap::new();
+    for value in bodies
+        .iter()
+        .map(|(_, body)| body)
+        .chain(observed.clauses.values().map(|clause| &clause.body))
+        .flat_map(|body| body.module_value_reads.values())
+    {
+        let key = &value.identity;
+        if let Some(previous) = module_values.insert(key, value)
+            && ty(&previous.annotation) != ty(&value.annotation)
+        {
+            return Err(io::Error::other(
+                "Selected module value has inconsistent published annotations",
+            ));
+        }
+    }
+    for value in module_values.into_values() {
+        writeln!(
+            out,
+            "fact(published_module_value({},{})).",
+            module_value_key(value),
+            ty(&value.annotation)
+        )?;
     }
     for external in observed.external {
         let f = &m.functions[external.index];
@@ -797,12 +838,12 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(31).")?;
+        writeln!(out, "typing_facts(32).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return write_observations(&mut out, &module, None, observe_source(&module))
             .and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(31).")?;
+    writeln!(out, "typing_facts(32).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -818,7 +859,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(31).")?;
+    writeln!(out, "typing_facts(32).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, root, &[], &paths, "", None)?;
     out.flush()
