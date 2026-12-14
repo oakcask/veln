@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v39.pl').
+:- use_module('typing-facts-v40.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -58,7 +58,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(38).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(39).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -97,7 +97,8 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(projected_constructor(1,unknown)).",
         "fact(runtime_constructor(-1,[int])).", "fact(runtime_constructor(1,[parameter(0)])).",
         "fact(runtime_constructor(1,[none])).",
-        "fact(selected_constructor_alias(1,[])).",
+        "fact(selected_constructor_alias(1,[])).", "fact(resolved_type_arguments(-1,[int])).",
+        "fact(resolved_type_arguments(1,[none])).",
         "fact(blocked_selection(-1,value,unresolved)).",
         "fact(blocked_selection(1,pattern,unresolved)).",
         "fact(blocked_selection(1,call_target,failed)).",
@@ -112,7 +113,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v39,_),_))]) :-
+        throws(error(domain_error(typing_facts_v40,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -155,7 +156,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(39).'),
+    with_output_to(string(Wire),(writeln('typing_facts(40).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -335,12 +336,12 @@ test(module_round_trip) :-
             node(F,X,local(P,x),[],T,T,[]),
             signature(G,use_id,[],int,[],false), root(G,let(binding(L,n),some('Int')),C),
             node(G,C,call,[A,I],int,int,[]), decision(C,id,some(F),true,true,[evidence(I,accepted)]),
-            node(G,A,apply(['Int']),[D],none,none,[]), instance(A,[int],[],int),
+            node(G,A,apply(['Int']),[D],none,none,[]), resolved_type_arguments(A,[int]), instance(A,[int],[],int),
             node(G,D,name([id]),[],none,none,[]), node(G,I,int,[],int,int,[]),
             root(G,expr,N), node(G,N,local(L,n),[],int,int,[]),
             signature(H,invalid,[],string,[],true), root(H,expr,R),
             node(H,R,call,[B,J],string,int,[]), decision(R,id,some(F),true,false,[evidence(J,accepted)]),
-            node(H,B,apply(['Int']),[E],none,none,[]), node(H,E,name([id]),[],none,none,[]),
+            node(H,B,apply(['Int']),[E],none,none,[]), resolved_type_arguments(B,[int]), node(H,E,name([id]),[],none,none,[]),
             node(H,J,string,[],int,string,[])]),
     T = rigid(_,'T').
 
@@ -889,7 +890,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(39).'),
+    with_output_to(string(Text), (writeln('typing_facts(40).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -2689,6 +2690,30 @@ test(corrupt_invocation_row, [throws(error(invalid_certificate(test,_,direct_eff
 scheme_alias_facts(Facts) :-
     module_facts("fn relay<T, effect E>(value: T) -> T\n value\nend\npub fn forwarded = relay\nfn sample() -> String\n let again = forwarded\n again<Int>(7)\n forwarded<String>(\"ok\")\nend\nfn bad() -> Int\n false\nend\n",Facts).
 
+resolved_arguments_facts(Facts) :-
+    module_facts("type Chosen\n Ready\nend\nfn relay<T>(value: T) -> T\n value\nend\nfn sample(value: {tag: Chosen}) -> {tag: Chosen}\n relay<{tag: Chosen}>(value)\nend\nfn unresolved() -> Int\n relay<{tag: Absent}>(false)\n false\nend\n", Facts).
+
+test(resolved_written_arguments_are_independent) :-
+    resolved_arguments_facts(Facts),
+    memberchk(signature(F,sample,_,_,[],false),Facts),
+    memberchk(node(F,_,call,[C,_],_,T,[]),Facts),
+    memberchk(resolved_type_arguments(C,[T]),Facts),
+    assertion(T = record([tag-adt(resolved(_),'Chosen',[])])),
+    memberchk(instance(C,[T],[],T),Facts),
+    memberchk(signature(G,unresolved,_,_,[],true),Facts),
+    memberchk(node(G,_,call,[Bad,_],_,_,_),Facts),
+    assertion(\+ memberchk(resolved_type_arguments(Bad,_),Facts)),
+    assertion(\+ memberchk(instance(Bad,_,_,_),Facts)),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"1 admitted, 0 refused")),
+    assertion(sub_string(Summary,_,_,_,"target apply: 1")).
+
+test(corrupt_resolved_written_arguments,
+        [throws(error(invalid_certificate(test,_,type_argument(record([tag-bool]),record([tag-_]))),_))]) :-
+    resolved_arguments_facts(Facts),
+    selectchk(resolved_type_arguments(C,[record([tag-_])]),Facts,
+              resolved_type_arguments(C,[record([tag-bool])]),Changed),
+    certificate(Changed,_).
+
 test(explicit_applications_preserve_original_scheme) :-
     scheme_alias_facts(Facts),
     assertion((member(scheme_alias_binding(_,K,D),Facts),
@@ -2804,7 +2829,8 @@ test(wrong_nested_argument, [forall(member(Text,['Dict<Int,Result<String,List<In
 test(outside_written_fragment, [forall(member(Text,['Vec<Int>x','List<Int,Bool>',
         'Dict<String>','Option<Other>','selected::Vec<Int>']))]) :-
     immutable_instance(Facts),
-    selectchk(node(F,N,apply(_),C,E,A,L),Facts,node(F,N,apply([Text]),C,E,A,L),Changed),
+    selectchk(node(F,N,apply(_),C,E,A,L),Facts,node(F,N,apply([Text]),C,E,A,L),WithSpelling),
+    selectchk(resolved_type_arguments(N,_),WithSpelling,Changed),
     certificate(Changed,Summary), assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
 
 test(ordered_instances_from_source) :-
