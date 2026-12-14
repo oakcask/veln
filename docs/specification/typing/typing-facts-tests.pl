@@ -2627,6 +2627,20 @@ test(corrupt_effect_solution, [forall(member(Wrong,[[],[net],[stdio,net]])),
     selectchk(instance(C,Ts,[bind(B,[stdio])],R),Facts,instance(C,Ts,[bind(B,Wrong)],R),Changed),
     certificate(Changed,_).
 
+unconstrained_row_facts(Facts) :-
+    module_facts("fn relay<T, effect E>(value: T) -> T effects [stdio, ...E]\n stdio::println(\"relay\")\n value\nend\nfn sample() -> Int effects [stdio]\n relay<Int>(7)\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(unconstrained_row_preserves_fixed_effects) :-
+    unconstrained_row_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"2 admitted, 0 refused")),
+    assertion(sub_string(Summary,_,_,_,"target apply: 1")).
+
+test(corrupt_unconstrained_row, [throws(error(invalid_certificate(test,_,
+        row_argument('$explicit_call_row',[],'$explicit_call_row',[fs])),_))]) :-
+    unconstrained_row_facts(Facts),
+    selectchk(instance(C,Ts,[bind(B,[])],R),Facts,instance(C,Ts,[bind(B,[fs])],R),Changed),
+    certificate(Changed,_).
+
 test(corrupt_invocation_row, [throws(error(invalid_certificate(test,_,direct_effects([stdio],[])),_))]) :-
     callback_instance("stdio, "," effects [stdio]",Facts),
     selectchk(node(F,N,call,C,string,string,[stdio]),Facts,node(F,N,call,C,string,string,[]),Changed),
