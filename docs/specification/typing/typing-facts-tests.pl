@@ -1117,6 +1117,18 @@ test(project_sources_with_the_same_package_relative_path) :-
     findall(Node,member(node(_,Node,_,_,_,_,_),Facts),Nodes),
     sort(Nodes,Distinct), assertion(same_length(Nodes,Distinct)).
 
+test(manifest_project_preserves_imported_generic_decisions) :-
+    project_sources('examples/specification/check/generic-cross-package-explicit-calls-json',
+                    ['main.veln'],[Facts]),
+    memberchk(external_signature(D,'api.veln',first,[param(_,_,false,T),param(_,_,false,T)],T,[]),Facts),
+    assertion(T = rigid(_,'T')),
+    assertion(memberchk(declaration_owner(D,'example/dep','example/dep::api'),Facts)),
+    assertion(\+ memberchk(signature(_,first,_,_,_,_),Facts)),
+    assertion(memberchk(decision(_,first,some(D),true,false,
+                                 [evidence(_,accepted),evidence(_,rejected)]),Facts)),
+    assertion(memberchk(decision(_,first,some(D),true,true,
+                                 [evidence(_,accepted),evidence(_,accepted)]),Facts)).
+
 test(joint_public_project_preserves_selected_rows) :-
     project_sources('examples/specification/run/generic-joint-public-stable-shared-rows',
                     ['main.veln','consume_210.veln'],[Main,Consume]),

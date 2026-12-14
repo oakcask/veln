@@ -595,10 +595,46 @@ const CORPUS_PROJECTS: &[&str] = &[
     "examples/specification/run/generic-joint-public-stable-shared-rows/",
 ];
 
+// Each listed case selects its own package root. Dependencies resolve
+// declarations from their manifests, but tracked vendor sources remain
+// separate standalone inputs; they are not root package source batches.
+const CORPUS_MANIFEST_PROJECTS: &[&str] = &[
+    "examples/specification/check/generic-cross-package-explicit-calls-human/",
+    "examples/specification/check/generic-cross-package-explicit-calls-json/",
+    "examples/specification/check/generic-cross-package-source-identity-effect-declared/",
+    "examples/specification/check/generic-cross-package-source-identity-effect-missing/",
+    "examples/specification/check/generic-cross-package-source-identity-types/",
+    "examples/specification/check/generic-explicit-joint-calls/",
+    "examples/specification/check/generic-joint-local-explicit-aliases/",
+    "examples/specification/check/generic-joint-public-alias-package-publication/",
+    "examples/specification/check/generic-joint-public-explicit-aliases/",
+    "examples/specification/check/generic-joint-public-omitted-effects-human/",
+    "examples/specification/check/generic-joint-public-omitted-effects-json/",
+    "examples/specification/check/generic-public-alias-package-publication/",
+    "examples/specification/check/generic-public-scheme-aliases/",
+    "examples/specification/check/module-value-exact-import-owner-collision-human/",
+    "examples/specification/check/module-value-exact-import-owner-collision-json/",
+    "examples/specification/check/numeric-syntax-source-identity-owners-forward-json/",
+    "examples/specification/check/numeric-syntax-source-identity-owners-reverse-json/",
+    "examples/specification/run/generic-cross-package-explicit-calls/",
+    "examples/specification/run/generic-cross-package-inferred-calls/",
+    "examples/specification/run/generic-explicit-joint-calls/",
+    "examples/specification/run/generic-joint-local-explicit-aliases/",
+    "examples/specification/run/generic-joint-public-explicit-aliases/",
+    "examples/specification/run/generic-pending-local-completion/",
+    "examples/specification/run/generic-public-scheme-aliases/",
+];
+
 fn corpus_project(path: &str) -> Option<(&'static str, &str)> {
     CORPUS_PROJECTS
         .iter()
         .find_map(|&prefix| path.strip_prefix(prefix).map(|relative| (prefix, relative)))
+        .or_else(|| {
+            CORPUS_MANIFEST_PROJECTS.iter().find_map(|&prefix| {
+                let relative = path.strip_prefix(prefix)?;
+                (!relative.starts_with("vendor/")).then_some((prefix, relative))
+            })
+        })
 }
 
 fn corpus(out: &mut impl Write) -> io::Result<()> {
@@ -619,17 +655,25 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
     }
     let files = String::from_utf8(files.stdout).map_err(io::Error::other)?;
     let mut projects: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for path in files.split('\0').filter(|path| path.ends_with(".veln")) {
-        if let Some((prefix, relative)) = corpus_project(path) {
+    let mut case_paths = BTreeMap::new();
+    for path in files.split('\0') {
+        if let Some(prefix) = path.strip_suffix("case.toml").filter(|p| p.ends_with('/')) {
+            case_paths.insert(prefix, path);
+        } else if path.ends_with(".veln")
+            && let Some((prefix, relative)) = corpus_project(path)
+        {
             projects.entry(prefix).or_default().push(relative);
         }
     }
     let mut count = 0;
     let mut cases = 0;
+    let mut emitted_case = None;
     for path in files.split('\0') {
         if path.ends_with("/case.toml") {
             cases += 1;
-            writeln!(out, "fact(case({})).", atom(path))?;
+            if emitted_case != Some(path) {
+                write_case(out, path)?;
+            }
         }
         if !path.ends_with(".veln") {
             continue;
@@ -638,7 +682,15 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
             // Each subtree is contiguous in Git's path order. Its source
             // batches keep that order but share one resolved project.
             if let Some(paths) = projects.remove(prefix) {
-                write_project_sources(out, prefix.trim_end_matches('/'), &paths, prefix)?;
+                // The root case marker can sort between two root sources.
+                // Emit it during the shared pass, not after the last batch.
+                let case = case_paths.get(prefix).copied().filter(|_| {
+                    CORPUS_MANIFEST_PROJECTS.contains(&prefix)
+                        && paths.first().is_some_and(|p| *p < "case.toml")
+                        && paths.last().is_some_and(|p| *p > "case.toml")
+                });
+                write_project_sources(out, prefix.trim_end_matches('/'), &paths, prefix, case)?;
+                emitted_case = case;
                 count += paths.len();
             }
             continue;
@@ -657,6 +709,10 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
     }
     writeln!(out, "fact(end_corpus({cases},{count})).")
 }
+fn write_case(out: &mut impl Write, path: &str) -> io::Result<()> {
+    writeln!(out, "fact(case({})).", atom(path))
+}
+
 pub fn run(mode: &str) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
     if mode == "--generated" {
@@ -696,7 +752,7 @@ pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
     writeln!(out, "typing_facts(28).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
-    write_project_sources(&mut out, root, &paths, "")?;
+    write_project_sources(&mut out, root, &paths, "", None)?;
     out.flush()
 }
 
@@ -705,6 +761,7 @@ fn write_project_sources(
     root: &str,
     files: &[&str],
     path_prefix: &str,
+    mut interleaved_case: Option<&str>,
 ) -> io::Result<()> {
     let project = veln_project::Project::discover(root, &[])?;
     let sources: BTreeMap<_, _> = project
@@ -731,6 +788,12 @@ fn write_project_sources(
         &module,
         selected.into_iter().map(|path| (path, owner)),
         |source @ (path, _), observed| {
+            if let Some(case) = interleaved_case
+                && path.as_str() > "case.toml"
+            {
+                write_case(out, case)?;
+                interleaved_case = None;
+            }
             let parsed = veln_syntax::parse(sources[path]);
             writeln!(
                 out,
