@@ -53,6 +53,12 @@ outcome(Rules, Goal, Outcome) :-
         ( modeled_feature(source_masks(B,Tags,Ms)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
     ; ground(Goal), Goal = factory_result(D,Fn,T), integer(D), type_term(Fn), type_term(T) ->
         ( modeled_feature(declared(Fn)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
+    ; ground(Goal), Goal = handler_arguments(Ps,As), maplist(type_term,Ps),
+      maplist(handler_argument,As), modeled_feature(direct(Ps,unit,As)) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = handle_result(Steps,body(Body,Labels),T,Remaining),
+      maplist(type_term,[Body,T]), is_list(Labels), is_list(Steps),
+      effect_mask(Labels,Labels), effect_mask(Labels,Remaining),
+      maplist(handler_step(Labels),Steps) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = callsite_type(T), type_term(T) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = runtime_signature([stdio,Name],Ps,T,Labels),
       memberchk(Name,[print,println,eprint,eprintln]), maplist(type_term,Ps), type_term(T), is_list(Labels) ->
@@ -145,6 +151,14 @@ join_column(source_join(B,Tags,Ms,T),Ms) :-
     type_term(T), modeled_feature(source_masks(B,Tags,Ms)).
 join_column(contributions(Ts,A,T),[A|Ts]) :-
     type_term(T), maplist(type_term,[A|Ts]), modeled_feature(elements([A|Ts])).
+
+handler_argument(arg(T,S)) :- type_term(T), memberchk(S,[accepted,rejected]).
+effect_mask(Width,Bits) :- same_length(Width,Bits), maplist(effect_bit,Bits).
+effect_bit(yes).
+effect_bit(no).
+handler_step(Width,entry(Removed,Arguments,Declared)) :-
+    maplist(effect_mask(Width),[Removed,Arguments,Declared]),
+    include(==(yes),Removed,[yes]).
 
 partial_member(blocked).
 partial_member(E) :- valid_evidence(E).

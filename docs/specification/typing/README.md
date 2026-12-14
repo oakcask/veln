@@ -1120,7 +1120,28 @@ nominal effect even when an isolated argument list is refused. The checker
 compares that row to the retained effect only outside enclosing handler and
 invocation contexts, where the effect cannot be removed by an outer decision.
 It leaves incomplete operation signatures and unsupported comparisons open.
-Handler typing, resume and runtime dispatch are not proved by this check.
+Runtime dispatch is not proved by this check.
+
+## Ordered handler applications
+
+`handler_context_arguments` compares each selected entry's fixed context
+parameter types with its construction arguments, including wrong arity and
+incompatible types. `handle_preserves_result` preserves the independently
+derived body type. `handler_row_entry` removes the selected nominal effect
+from the inner row before adding this entry's argument and declaration
+rows. `handler_row_body` starts the fold at the body. Entry order is the
+written outermost-first order; the finite mask columns are local to each
+comparison and use the already resolved effect identities.
+
+The certificate derives closed rows for supported subtrees of literals,
+resolved fixed named calls, admitted operations, and nested handle
+expressions with complete entries. It compares the resulting type and the
+union of their final per-node effects at the outermost checked handler.
+When a construction argument is refused, only admission is checked; the
+failed expression's recovered type and row are not specified here. An
+unsupported subtree or an enclosing handle or invocation that could change
+the retained effects is not checked as a standalone handler. This does not
+model handler execution or clause dispatch.
 
 ## Hole context and recovery
 
