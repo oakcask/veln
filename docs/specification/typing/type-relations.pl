@@ -640,6 +640,11 @@ rule(synth_perform, synth(operation(E,Name,Ps,T),perform(Name,As),T,row([ref(nom
 rule(perform_result, perform_result(operation(E,_,_,T),T,row([ref(nominal,E)],[])), []).
 
 % An arm can affect a binding only through the same stable root.
+% A constructor arm on a directly selected stable root contributes only
+% its own tag, within the domain already present at that binding.
+rule(arm_base_constructor, arm_constructor(adt(O,N,Args),_,adt(O,N,Args)), []).
+rule(arm_singleton_constructor, arm_constructor(singleton(B,V),V,B), []).
+rule(arm_set_constructor, arm_constructor(finite_set(B,Vs),V,B), [variant_member(V,Vs)]).
 rule(arm_unchanged_empty, arm_unchanged([]), []).
 rule(arm_unchanged_distinct, arm_unchanged([distinct|Roots]), [arm_unchanged(Roots)]).
 

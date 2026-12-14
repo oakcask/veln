@@ -608,9 +608,16 @@ binding's original type when no enclosing arm can refine its root. An
 ordinary transparent local alias retains its source binding's key. A match on
 a computed expression does not refine a local root; a field path is treated
 conservatively as potentially affecting its entire root. Unknown roots and
-reads sharing a narrowed root are not certified by this comparison. The
-checker stores at most eight distinct known roots per nested scope, then
-leaves that scope unmodeled.
+reads sharing a narrowed root are not certified by that comparison. For a
+completed body and a direct read of the matched stable local, a constructor
+arm with only binding or wildcard payloads narrows the read to that single
+tag. `arm_base_constructor`, `arm_singleton_constructor` and
+`arm_set_constructor` require the tag to fit the binding's declared variant
+domain. The checker also requires a resolved constructor and matching payload
+arity; it does not derive the tag from the read. It leaves residual arms,
+same-root nested arms, aliases and field-path refinement open. The checker
+stores at most eight distinct known roots per nested scope, then leaves that
+scope unmodeled.
 
 For composite reads, `check_synth` also checks assignment at typed roots.
 For example, a read of `{a: Int, b: String}` can supply `{a: Int}` but the

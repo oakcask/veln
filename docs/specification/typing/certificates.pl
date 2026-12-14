@@ -183,7 +183,8 @@ classify(Rules,model(Synthesis,Checks),Index,Path,Id,node(F,Id,K,Children,Expect
         ; ( Children \== [] ; Effects \== [] ) -> mismatch(Path,Id,invalid_leaf(K,Children,Effects))
         ; Actual == none -> Status = missing
         ; Form = local(Wire), \+ modeled_feature(literal(Wire)) ->
-            composite_read(Rules,Index,Path,Id,K,Wire,Actual,Read),
+            Sig = body(F,_,Failed,_),
+            composite_read(Rules,Index,Path,Id,K,Wire,Actual,Failed,Read),
             ( Read = synthesized(Env), K = local(Key,_), Root = root(F,Kind,Id),
               Sig = body(F,Return,Failed,_), obligation(Index,Id,Kind,Return,Expected),
               observed_type(Expected,Target), type_term(Target) ->
@@ -199,13 +200,15 @@ classify(Rules,model(Synthesis,Checks),Index,Path,Id,node(F,Id,K,Children,Expect
         ; Status = synthesized )
     ; Status = unsupported ).
 
-composite_read(Rules,Index,Path,Id,K,Wire,Actual,Status) :-
+composite_read(Rules,Index,Path,Id,K,Wire,Actual,Failed,Status) :-
     K = local(Key,_),
     ( Wire = rest(Element) -> Input = Element, Env = variadic(Key,T)
     ; Input = Wire, Env = bound(Key,T) ),
-    ( Input = derived(T) -> Shape = T ; Shape = Input ),
-    ( refinable(Shape), \+ arm_keeps_binding(Rules,Index,Id,Key) -> Status = unsupported
-    ; ( Input = derived(T) ; observed_type(Input,T) ), type_term(T) ->
+    ( Input = derived(Base) -> Shape = Base ; Shape = Input ),
+    ( ( Input = derived(Base) ; observed_type(Input,Base) ), type_term(Base),
+      ( refinable(Shape), \+ arm_keeps_binding(Rules,Index,Id,Key) ->
+          Failed == false, Env = bound(Key,T), arm_constructor_type(Rules,Index,Id,Key,Base,T)
+      ; T = Base ) ->
         ( observed_type(Actual,Type), type_term(Type),
           outcome(Rules,synth(Env,local(Key),Type,row([],[])),accepted) -> Status = synthesized(Env)
         ; mismatch(Path,Id,synthesis(K,Actual)) )
