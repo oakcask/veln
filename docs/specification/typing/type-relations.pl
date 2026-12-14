@@ -617,6 +617,9 @@ rule(scheme_result_and_then, generic_helper(result_and_then,[A,B,E],
 
 % Types: ordinary operator results on completed operands. Numeric promotion
 % is local to the operator, not a change to assignability.
+% The resolved pipeline shares invocation typing with a named call.
+rule(pipeline_insert_first, pipeline_arguments(Left,Written,[Left|Written]), []).
+
 rule(op_not, operator(prefix('Not'),[bool],_,bool), []).
 rule(op_complement, operator(prefix('BitwiseNot'),[int],_,int), []).
 rule(op_negate, operator(prefix('Negate'),[A],Hint,T), [numeric_mode([A],Hint,T)]).

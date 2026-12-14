@@ -106,16 +106,28 @@ fn declaration_key(declaration: Declaration) -> Option<u64> {
 }
 
 fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<()> {
-    let mut stack = vec![root];
-    while let Some(e) = stack.pop() {
+    let mut stack = vec![(root, false)];
+    while let Some((e, piped)) = stack.pop() {
         let key = e.node_id;
         let id = key.as_u32();
         let start = stack.len();
-        e.for_each_child(&mut |child| stack.push(child));
+        let injected = match &e.kind {
+            ExprKind::Binary {
+                op: veln_ast::BinaryOp::PipeGreater,
+                right,
+                ..
+            } if matches!(&right.kind,
+                ExprKind::Call { callee, .. } if matches!(callee.kind, ExprKind::NamePath { .. })) =>
+            {
+                Some(right.node_id)
+            }
+            _ => None,
+        };
+        e.for_each_child(&mut |child| stack.push((child, injected == Some(child.node_id))));
         let children = list(
             stack[start..]
                 .iter()
-                .map(|c| c.node_id.as_u32().to_string()),
+                .map(|(c, _)| c.node_id.as_u32().to_string()),
         );
         stack[start..].reverse();
         let data = b.expressions.get(&key);
@@ -179,9 +191,14 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                     }
                 )
             }));
+            let decision = if piped {
+                "pipeline_decision"
+            } else {
+                "decision"
+            };
             writeln!(
                 out,
-                "fact(decision({id},{},{},{},{},{args})).",
+                "fact({decision}({id},{},{},{},{},{args})).",
                 atom(&d.target),
                 match d.declaration {
                     Some(Declaration::Prelude) => "prelude".into(),
@@ -452,11 +469,11 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(14).")?;
+        writeln!(out, "typing_facts(15).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return observations(&mut out, &module, None).and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(14).")?;
+    writeln!(out, "typing_facts(15).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -483,7 +500,7 @@ pub fn project(root: &str, file: &str) -> io::Result<()> {
     let parsed = veln_syntax::parse(source);
     let (module, _) = veln_analysis::load_surface_module(&project);
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(14).")?;
+    writeln!(out, "typing_facts(15).")?;
     writeln!(
         out,
         "fact(source({},{})).",

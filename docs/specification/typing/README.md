@@ -433,7 +433,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 14 reader](typing-facts-v14.pl) reads `typing_facts(14).` followed
+The [version 15 reader](typing-facts-v15.pl) reads `typing_facts(15).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -527,9 +527,15 @@ compiler identity, including rigid binders. Written path segments and explicit
 argument syntax describe the form, not evidence of successful resolution.
 `decision(Id,Target,Declaration,Arity,Admitted,Evidence)` records the target
 symbol, origin, arity and admission flags and per-argument evidence. An
-origin of `some(DeclarationId)` identifies a function in the current source.
+origin of `some(DeclarationId)` identifies a function in the current source
+or a selected external signature.
 `prelude` identifies a selected source-less generic scheme; `none` supplies
 neither identity, including calls through local parameters.
+`pipeline_decision` has the same fields but its ID is the right-hand call
+of a pipeline and its argument evidence includes the injected first operand.
+The right-hand node retains the invocation's own effects, while the binary
+node carries the expression's expected and synthesized types. The right-hand
+call does not have a standalone result.
 `prelude_scheme(Symbol,Binders,EffectBinder,Callable)` supplies the declaration
 input once per selected source-less generic prelude symbol in a source. It
 preserves declaration order, fixed and variadic parameters, result and
@@ -1001,10 +1007,19 @@ families require their stated operand types, while equality produces Bool
 without a same-type requirement.
 
 This comparison checks the result on completed operands; it does not compare
-pipeline call admission, literal value restrictions or constant evaluation.
+literal value restrictions or constant evaluation.
 A rejected operand judgement remains unmodeled in the corpus when there is no
 independent observation of a compiler refusal. The generated controls check
 refusal of standalone operators in otherwise valid functions.
+
+### Pipeline invocations
+
+`pipeline_insert_first` prepends the left operand to the written arguments of
+an already resolved named call. The [direct call certificate](#direct-calls)
+then checks the effective argument list, result, admission and invocation row.
+The right-hand node counts only as a target role after this comparison; it is
+not checked as a second call. Missing decisions, unsupported invocation types
+and targets that are not named calls do not get a pipeline certificate.
 
 ## Direct calls
 

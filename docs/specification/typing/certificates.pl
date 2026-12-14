@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v14.pl').
+:- use_module('typing-facts-v15.pl').
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
@@ -62,12 +62,16 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         mark_arms(Index,Fact),
         ( trie_lookup(Index,target(Id),Role) ->
             check_target(Rules,Index,Path,Role,Fact), Status = target
+        ; trie_lookup(Index,checked_pipeline_rhs(Id),true) -> Status = target
         ; Kind = name(_), Sig = body(_,_,false,_), trie_lookup(Index,reference(Id),Key) ->
             check_reference(Rules,Index,Path,Key,Fact,Status)
         ; constructor_node(Index,Fact,Base,V,Args), Sig = body(_,_,Failed,_) ->
             check_constructor(Rules,Index,Path,Fact,ctor(Base,V,Args),Failed,Status)
         ; Fact = node(_,_,call,[Callee|_],_,_,_), trie_lookup(Index,helper(Callee),H) ->
             check_helper(Rules,Index,Path,H,Fact,Status)
+        ; Kind = binary('PipeGreater') ->
+            check_pipeline(Rules,Index,Path,Sig,Fact,Pipeline,Status),
+            mark_pipeline(Index,Fact,Pipeline,Status)
         ; Kind == call -> check_call(Rules,Index,Path,Sig,Fact,Status)
         ; Kind = field(_), Sig = body(_,_,Failed,_) -> check_selection(Rules,Index,Path,Fact,Failed,Status)
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)
@@ -96,15 +100,24 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
 % callee's value observations. Do not resolve an arbitrary name by spelling.
 mark_target(I,F,Id,C,Status) :-
     ( memberchk(Status,[admitted,refused]), trie_lookup(I,decision(Id),decision(H,Origin,_,_,_)) ->
-        ( trie_lookup(I,local_target(C),K) ->
-            trie_insert(I,target(C),role(F,local(K,H)))
-        ; mark_direct(I,F,C,H,Origin) )
+        mark_invocation_target(I,F,C,H,Origin)
     ; Status == contextual, trie_lookup(I,helper(C),H) ->
         trie_insert(I,target(C),role(F,helper(H)))
     ; Status == contextual, trie_lookup(I,node(Id),value(_,call,adt(_,Base,_),_)),
       trie_lookup(I,node(C),value(_,name(Path),_,_)), last(Path,V) ->
         trie_insert(I,target(C),role(F,variant(Base,V)))
     ; true ).
+
+mark_pipeline(I,node(F,_,_,_,_,_,_),rhs(Right,C,decision(H,Origin,_,_,_)),Status) :-
+    memberchk(Status,[admitted,refused]), !,
+    trie_insert(I,checked_pipeline_rhs(Right),true),
+    mark_invocation_target(I,F,C,H,Origin).
+mark_pipeline(_,_,_,_).
+
+mark_invocation_target(I,F,C,H,Origin) :-
+    ( trie_lookup(I,local_target(C),K) ->
+        trie_insert(I,target(C),role(F,local(K,H)))
+    ; mark_direct(I,F,C,H,Origin) ).
 
 mark_direct(I,F,C,H,Origin) :-
     ( trie_lookup(I,applied(C),Child) ->
@@ -237,7 +250,7 @@ report(totals(Cases,Sources,Nodes),Counts) :-
            [Cases,Sources,Checked,Nodes,Percent]),
     format('Of these, ~d value or invocation checks and ~d resolved target roles (no standalone type).~n~n',[Typed,Targets]),
     format('Synthesis only: ~d; compatible roots: ~d; incompatible roots in failed bodies: ~d.~n~n',[S,A,R]),
-    format('Direct and local calls: ~d admitted, ~d refused.~n~n',[Y,N]),
+    format('Direct and local invocations (including pipelines): ~d admitted, ~d refused.~n~n',[Y,N]),
     format('Unmodeled: ~d unsupported, ~d without a synthesized type, ~d without a declaration, ~d without a binding type.~n~n',[U,M,D,B]),
     total(Pairs,private,Slots),
     format('Private signature slots: ~d total (separate from expression counts).~n~n',[Slots]),
