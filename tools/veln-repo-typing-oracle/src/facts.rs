@@ -890,7 +890,9 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/run/observability-span-runtime-failure-human/",
     "examples/specification/run/observability-span-runtime-failure-json/",
     "examples/specification/run/standard-library-network-system-handler/",
+    "examples/specification/test/multiple-handler-child-cancellation-restoration/",
     "examples/specification/test/multiple-handler-cleanup-failure-precedence/",
+    "examples/specification/test/multiple-handler-context-failure-restoration/",
 ];
 
 // A single-file command still loads declarations from its imported package.
@@ -976,6 +978,9 @@ const HTTP2_SERVICE_FIXTURE_CASES: &[&str] = &[
 
 fn effect_fixture_project(path: &str) -> Option<&str> {
     let prefix = path.strip_suffix("fixture_effects.veln")?;
+    if prefix == "examples/specification/test/injected-effect-worker-isolation/" {
+        return Some(prefix);
+    }
     let case = prefix
         .strip_prefix("examples/specification/run/")?
         .strip_suffix('/')?;
@@ -1346,6 +1351,61 @@ mod tests {
             line.starts_with("fact(handler_clause(")
                 && line.contains("'std::host_effects::Network','request',")
         }));
+    }
+
+    #[test]
+    fn handler_tests_retain_the_selected_fixture_declaration() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let files = ["fixture_effects.veln", "main_test.veln"];
+        for (prefix, uses_support, handler) in [
+            (
+                "examples/specification/test/multiple-handler-child-cancellation-restoration/",
+                false,
+                "'fixture_effects::inner_inherited','fixture_effects::InnerInherited'",
+            ),
+            (
+                "examples/specification/test/multiple-handler-context-failure-restoration/",
+                false,
+                "'fixture_effects::selected','fixture_effects::Selected'",
+            ),
+            (
+                "examples/specification/test/injected-effect-worker-isolation/",
+                true,
+                "'fake_effects::network','std::host_effects::Network'",
+            ),
+        ] {
+            let fixture_path = format!("{prefix}fixture_effects.veln");
+            let fixtures = effect_fixture_project(&fixture_path).into_iter().collect();
+            assert_eq!(
+                corpus_project(&fixture_path, &fixtures),
+                Some((prefix, files[0])),
+                "{prefix}"
+            );
+            assert_eq!(fixtures.contains(prefix), uses_support, "{prefix}");
+            let root = repository.join(prefix);
+            let project = explicit_corpus_project(
+                &repository,
+                root.join("case.toml").to_str().unwrap(),
+                root.to_str().unwrap(),
+                &files,
+                uses_support,
+            )
+            .unwrap_or_else(|err| panic!("{prefix}: {err}"));
+            let mut batch = Vec::new();
+            write_project_sources(&mut batch, &project, &files, prefix, None).unwrap();
+            let text = String::from_utf8(batch).unwrap();
+            let batches: Vec<_> = text.split_terminator("fact(end_source).\n").collect();
+            assert_eq!(batches.len(), files.len(), "{prefix}");
+            for (batch, file) in batches.iter().zip(files) {
+                assert!(batch.starts_with(&format!("fact(source('{prefix}{file}',0)).\n")));
+            }
+            assert!(
+                batches[1].lines().any(|line| {
+                    line.starts_with("fact(handler_entry(") && line.contains(handler)
+                }),
+                "{prefix}: missing selection of {handler}"
+            );
+        }
     }
 
     #[test]

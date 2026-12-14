@@ -437,15 +437,17 @@ For selected explicit-file cases the command's input list, not directory
 contents, determines source discovery. The case must run from its own root
 and select exactly its tracked Veln batches plus any selected shared fixture
 sources. For the socket-stream adapter family, HTTP/2 adapter core write
-boundary case and five HTTP/2 service cases, the oracle uses the harness's
+boundary case, five HTTP/2 service cases, and the injected-effect worker
+isolation test, the oracle uses the harness's
 [shared Veln fixture inputs](../../reference/toolchain-test-harness.md#scoped-effect-fixtures)
 under their prepared names. It loads only support named by the command and
-emits no separate batches for it. The multiple-handler cleanup precedence case
-uses the two tracked files named by its `test` command, so the handler clauses
-and their uses share the same resolved declarations. Multi-file observability
+emits no separate batches for it. The multiple-handler cleanup precedence,
+child cancellation restoration, and context failure restoration tests use the
+two tracked files named by each `test` command, so the handler clauses and
+their uses share the same resolved declarations. Multi-file observability
 run cases likewise use their selected local modules, including nested paths.
-The oracle does not run these cases. If the batch differs from the command’s inputs, review the
-grouping before comparing coverage.
+The oracle does not run these cases. If the batch differs from the command’s
+inputs, review the grouping before comparing coverage.
 For a specification run case with a non-recovered `std::http2` import in
 `main.veln`, the oracle uses the case project when its command runs at that
 case root and selects exactly `main.veln`. Standard-package imports then
