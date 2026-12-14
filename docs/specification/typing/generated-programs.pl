@@ -234,10 +234,11 @@ check_hole_programs(Rules) :-
     forall(member(Type-Text-Value,[int-"Int"-"1",bool-"Bool"-"false"]),
         ( once(derive(Rules,hole_context(required(Type),Tail),_)),
           once(derive(Rules,hole_context(discarded,Discarded),_)),
-          format(string(Source),'fn erased() -> ~s~n\t_~n\t~s~nend~n~nfn tail() -> ~s~n\t_~nend~n',[Text,Value,Text]),
+          format(string(Source),'fn erased() -> ~s~n\t_~n\t~s~nend~n\nfn tail() -> ~s~n\t_~nend~n\nfn take(x: ~s) -> ~s~n\tx~nend~n\nfn caller() -> ~s~n\ttake(_)~nend~n\nfn record_tail() -> { value : ~s }~n\t{ value: _ }~nend~n',
+                 [Text,Value,Text,Text,Text,Text,Text]),
           ( observe(Source,false,Facts),
             findall(Context-Actual,member(node(_,_,hole,_,Context,Actual,[]),Facts),
-                    [Discarded-Discarded,Tail-Tail]) -> true
+                    [Discarded-Discarded,Tail-Tail,Tail-Tail,Tail-Tail]) -> true
           ; throw(error(generated_hole_context_mismatch(Type,Source),_)) ) )).
 
 check_pipeline_programs(Rules) :-
