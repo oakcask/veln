@@ -232,23 +232,34 @@ pub struct Body {
     pub signature_effects: Vec<String>,
     pub failed: bool,
     declarations: Arc<Declarations>,
-    observed_file: Option<SourcePath>,
+    observed_source: Option<(SourcePath, Option<String>)>,
     pub(crate) current_call: Option<NodeId>,
 }
 
-/// AST IDs are file-local. Exact spans disambiguate origins; an ambiguous
-/// origin is not a declaration input even if the numeric IDs match.
+/// AST IDs are file-local and package-relative paths can collide. Check
+/// the package and exact declaration span before emitting the selected slot.
 #[derive(Default)]
-struct Declarations(HashMap<(SourcePath, NodeId), Vec<(veln_source::SourceSpan, usize)>>);
+struct Declarations(HashMap<(SourcePath, NodeId), Vec<DeclarationSite>>);
+
+struct DeclarationSite {
+    span: veln_source::SourceSpan,
+    package: Option<String>,
+    index: usize,
+}
 
 impl Declarations {
-    fn selected(&self, id: NodeId, span: &veln_source::SourceSpan) -> Option<usize> {
+    fn selected(
+        &self,
+        id: NodeId,
+        span: &veln_source::SourceSpan,
+        package: Option<&str>,
+    ) -> Option<usize> {
         let mut matches = self
             .0
             .get(&(span.file.clone(), id))?
             .iter()
-            .filter(|(candidate, _)| candidate == span);
-        let picked = matches.next()?.1;
+            .filter(|site| &site.span == span && site.package.as_deref() == package);
+        let picked = matches.next()?.index;
         matches.next().is_none().then_some(picked)
     }
 }
@@ -286,13 +297,14 @@ impl Body {
         &self,
         id: NodeId,
         span: &veln_source::SourceSpan,
+        package: Option<&str>,
     ) -> Option<Declaration> {
-        let index = self.declarations.selected(id, span)?;
+        let index = self.declarations.selected(id, span, package)?;
         Some(
             if self
-                .observed_file
+                .observed_source
                 .as_ref()
-                .is_none_or(|file| file == &span.file)
+                .is_none_or(|(file, owner)| file == &span.file && owner.as_deref() == package)
             {
                 Declaration::Source(id)
             } else {
@@ -306,7 +318,9 @@ impl Body {
             return Some(Declaration::Runtime);
         }
         let span = origin.declaration_span.as_ref()?;
-        if let Some(declaration) = self.source_declaration(origin.node_id, span) {
+        if let Some(declaration) =
+            self.source_declaration(origin.node_id, span, origin.declaration_package.as_deref())
+        {
             return Some(declaration);
         }
         let scheme =
@@ -314,8 +328,14 @@ impl Body {
         (scheme.node_id == origin.node_id && &scheme.span == span).then_some(Declaration::Prelude)
     }
 
-    pub(crate) fn reference(&mut self, expr: NodeId, id: NodeId, span: &veln_source::SourceSpan) {
-        if let Some(declaration) = self.source_declaration(id, span) {
+    pub(crate) fn reference(
+        &mut self,
+        expr: NodeId,
+        id: NodeId,
+        span: &veln_source::SourceSpan,
+        package: Option<&str>,
+    ) {
+        if let Some(declaration) = self.source_declaration(id, span, package) {
             self.function_references.insert(expr, declaration);
         }
     }
@@ -540,7 +560,7 @@ pub struct SourceObservation {
 
 /// Collect declarations and bodies from one resolved environment.
 pub fn observe_module(module: &SurfaceModule) -> (Vec<SourceAdt>, Vec<Body>) {
-    let observed = observe_source(module, None);
+    let observed = observe_source(module);
     (
         observed.types,
         observed.bodies.into_iter().map(|(_, body)| body).collect(),
@@ -549,23 +569,25 @@ pub fn observe_module(module: &SurfaceModule) -> (Vec<SourceAdt>, Vec<Body>) {
 
 /// Check only bodies from `file` when supplied. Declaration resolution still
 /// uses the complete loaded project, never a per-file reconstruction.
-pub fn observe_source(module: &SurfaceModule, file: Option<&SourcePath>) -> SourceObservation {
+pub fn observe_source(module: &SurfaceModule) -> SourceObservation {
     crate::name_recovery::with_import_classification(module, || {
-        let mut prepared = PreparedObservation::new(module);
-        prepared.source(file)
+        PreparedObservation::new(module).source(None)
     })
 }
+
+/// A source path relative to its actual package, not to the consumer.
+pub type OwnedSource<'a> = (&'a SourcePath, Option<&'a str>);
 
 /// Stream separate source batches without rebuilding the project's type environment.
 pub fn observe_project_sources<'a, E>(
     module: &SurfaceModule,
-    files: impl IntoIterator<Item = &'a SourcePath>,
-    mut emit: impl FnMut(&'a SourcePath, SourceObservation) -> Result<(), E>,
+    sources: impl IntoIterator<Item = OwnedSource<'a>>,
+    mut emit: impl FnMut(OwnedSource<'a>, SourceObservation) -> Result<(), E>,
 ) -> Result<(), E> {
     crate::name_recovery::with_import_classification(module, || {
         let mut prepared = PreparedObservation::new(module);
-        for file in files {
-            emit(file, prepared.source(Some(file)))?;
+        for source in sources {
+            emit(source, prepared.source(Some(source)))?;
         }
         Ok(())
     })
@@ -577,9 +599,9 @@ struct PreparedObservation<'a> {
     declarations: Arc<Declarations>,
     types: Vec<SourceAdt>,
     interner: crate::analysis::VariantDiagnosticInterner,
-    functions_by_file: HashMap<&'a SourcePath, Vec<usize>>,
-    handlers_by_file: HashMap<&'a SourcePath, Vec<usize>>,
-    values_by_file: HashMap<&'a SourcePath, Vec<usize>>,
+    functions_by_file: HashMap<OwnedSource<'a>, Vec<usize>>,
+    handlers_by_file: HashMap<OwnedSource<'a>, Vec<usize>>,
+    values_by_file: HashMap<OwnedSource<'a>, Vec<usize>>,
 }
 
 impl<'a> PreparedObservation<'a> {
@@ -592,23 +614,27 @@ impl<'a> PreparedObservation<'a> {
                 .0
                 .entry((function.span.file.clone(), function.node_id))
                 .or_default()
-                .push((function.span.clone(), index));
+                .push(DeclarationSite {
+                    span: function.span.clone(),
+                    package: function.package_name.clone(),
+                    index,
+                });
             functions_by_file
-                .entry(&function.span.file)
+                .entry((&function.span.file, function.package_name.as_deref()))
                 .or_default()
                 .push(index);
         }
         let mut handlers_by_file: HashMap<_, Vec<_>> = HashMap::new();
         for (index, handler) in module.handlers.iter().enumerate() {
             handlers_by_file
-                .entry(&handler.span.file)
+                .entry((&handler.span.file, handler.package_name.as_deref()))
                 .or_default()
                 .push(index);
         }
         let mut values_by_file: HashMap<_, Vec<_>> = HashMap::new();
         for (index, value) in module.module_values.iter().enumerate() {
             values_by_file
-                .entry(&value.span.file)
+                .entry((&value.span.file, value.package_name.as_deref()))
                 .or_default()
                 .push(index);
         }
@@ -629,11 +655,11 @@ impl<'a> PreparedObservation<'a> {
         }
     }
 
-    fn source(&mut self, file: Option<&SourcePath>) -> SourceObservation {
+    fn source(&mut self, file: Option<OwnedSource<'_>>) -> SourceObservation {
         let indexes = match file {
             Some(file) => self
                 .functions_by_file
-                .get(file)
+                .get(&file)
                 .map(Vec::as_slice)
                 .unwrap_or_default(),
             None => &[],
@@ -659,7 +685,8 @@ impl<'a> PreparedObservation<'a> {
             for clause in &handler.operation_clauses {
                 let input = Body {
                     declarations: Arc::clone(&self.declarations),
-                    observed_file: file.cloned(),
+                    observed_source: file
+                        .map(|(path, owner)| (path.clone(), owner.map(str::to_owned))),
                     ..Body::default()
                 };
                 if let Some(observed) =
@@ -670,7 +697,7 @@ impl<'a> PreparedObservation<'a> {
             }
         };
         if let Some(file) = file {
-            if let Some(indexes) = self.handlers_by_file.get(file) {
+            if let Some(indexes) = self.handlers_by_file.get(&file) {
                 indexes.iter().copied().for_each(observe_handler);
             }
         } else {
@@ -691,7 +718,7 @@ impl<'a> PreparedObservation<'a> {
             }
         };
         if let Some(file) = file {
-            if let Some(indexes) = self.values_by_file.get(file) {
+            if let Some(indexes) = self.values_by_file.get(&file) {
                 indexes.iter().copied().for_each(observe_initializer);
             }
         } else {
@@ -736,7 +763,7 @@ impl<'a> PreparedObservation<'a> {
         declarations: &Arc<Declarations>,
         interner: &mut crate::analysis::VariantDiagnosticInterner,
         index: usize,
-        file: Option<&SourcePath>,
+        file: Option<OwnedSource<'_>>,
     ) -> (usize, Body) {
         let function = &module.functions[index];
         let mut body = crate::analysis::observe_body(
@@ -745,7 +772,7 @@ impl<'a> PreparedObservation<'a> {
             interner,
             Body {
                 declarations: Arc::clone(declarations),
-                observed_file: file.cloned(),
+                observed_source: file.map(|(path, owner)| (path.clone(), owner.map(str::to_owned))),
                 ..Body::default()
             },
         );
@@ -807,6 +834,42 @@ fn parameters(
 mod tests {
     use super::*;
     use veln_ast::{BodyLineKind, ExprKind};
+
+    #[test]
+    fn declaration_selection_distinguishes_the_same_span_in_different_packages() {
+        let source = veln_source::SourceFile::new("main.veln", "fn sample() -> Int\n  1\nend\n");
+        let parsed = veln_syntax::parse(&source);
+        let mut module = veln_ast::lower_surface_ast(&parsed.tree);
+        let mut dependency = module.functions[0].clone();
+        dependency.package_name = Some("demo/dependency".into());
+        module.functions.push(dependency);
+        let observed = PreparedObservation::new(&module);
+        let root = &module.functions[0];
+        let dependency = &module.functions[1];
+        assert_eq!(root.span, dependency.span);
+        assert_eq!(root.node_id, dependency.node_id);
+        let body = Body {
+            declarations: observed.declarations,
+            observed_source: Some((source.path().clone(), None)),
+            ..Body::default()
+        };
+        assert!(
+            matches!(body.source_declaration(root.node_id, &root.span, None),
+            Some(Declaration::Source(id)) if id == root.node_id)
+        );
+        assert!(matches!(
+            body.source_declaration(
+                dependency.node_id,
+                &dependency.span,
+                Some("demo/dependency")
+            ),
+            Some(Declaration::External(1))
+        ));
+        assert!(
+            body.source_declaration(dependency.node_id, &dependency.span, Some("demo/other"))
+                .is_none()
+        );
+    }
 
     #[test]
     fn source_declarations_keep_the_full_local_payload_order() {

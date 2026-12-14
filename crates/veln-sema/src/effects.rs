@@ -84,6 +84,8 @@ fn call_origin(symbol: &StandardSymbolDescriptor, callee: &Expr) -> Option<CallO
     Some(CallOrigin {
         #[cfg(feature = "typing-oracle")]
         runtime_declaration: true,
+        #[cfg(feature = "typing-oracle")]
+        declaration_package: None,
         node_id: callee.node_id,
         span: callee.span.clone(),
         declaration_span: None,
@@ -184,6 +186,8 @@ pub(crate) fn prelude_effect_origin(segments: &[String], callee: &Expr) -> Optio
     Some(CallOrigin {
         #[cfg(feature = "typing-oracle")]
         runtime_declaration: false,
+        #[cfg(feature = "typing-oracle")]
+        declaration_package: None,
         node_id: callee.node_id,
         span: callee.span.clone(),
         declaration_span: None,

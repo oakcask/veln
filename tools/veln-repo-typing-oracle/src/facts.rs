@@ -8,8 +8,8 @@ use std::{
 use terms::*;
 use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
 use veln_sema::typing_oracle::observations::{
-    Body, Declaration, Evidence, ObservedType, Payload, SchemaShape, SourceObservation,
-    observe_prelude_scheme, observe_project_sources, observe_source,
+    Body, Declaration, Evidence, ObservedType, OwnedSource, Payload, SchemaShape,
+    SourceObservation, observe_prelude_scheme, observe_project_sources, observe_source,
 };
 
 fn form(expr: &Expr, body: &Body) -> String {
@@ -347,7 +347,7 @@ fn module(out: &mut impl Write, path: &str, text: &str) -> io::Result<()> {
         parsed.diagnostics.len()
     )?;
     let m = veln_ast::lower_surface_ast(&parsed.tree);
-    observations(out, &m, None)
+    write_observations(out, &m, None, observe_source(&m))
 }
 
 fn params(f: &veln_ast::Function, parameters: &[Option<ObservedType>]) -> String {
@@ -386,18 +386,10 @@ fn declaration_owner(out: &mut impl Write, id: u64, f: &veln_ast::Function) -> i
     Ok(())
 }
 
-fn observations(
-    out: &mut impl Write,
-    m: &veln_ast::SurfaceModule,
-    file: Option<&veln_source::SourcePath>,
-) -> io::Result<()> {
-    write_observations(out, m, file, observe_source(m, file))
-}
-
 fn write_observations(
     out: &mut impl Write,
     m: &veln_ast::SurfaceModule,
-    file: Option<&veln_source::SourcePath>,
+    file: Option<OwnedSource<'_>>,
     observed: SourceObservation,
 ) -> io::Result<()> {
     let declarations = observed.types;
@@ -506,7 +498,7 @@ fn write_observations(
     }
     let absent = Body::default();
     for value in &m.module_values {
-        if file.is_none_or(|path| &value.span.file == path) {
+        if file.is_none_or(|source| source == (&value.span.file, value.package_name.as_deref())) {
             let id = value.node_id.as_u32();
             if let Some(found) = observed.initializers.get(&value.node_id) {
                 writeln!(
@@ -526,30 +518,33 @@ fn write_observations(
             }
         }
     }
-    for clause in m.handlers.iter().flat_map(|h| &h.operation_clauses) {
-        if file.is_none_or(|path| &clause.body.span.file == path) {
-            let id = clause.node_id.as_u32();
-            if let Some(found) = observed.clauses.get(&clause.node_id) {
-                let params = list(found.parameters().map(|(key, name, ty)| {
-                    format!("param({},{},false,{})", atom(key), atom(name), opt(ty))
-                }));
-                writeln!(
-                    out,
-                    "fact(handler_clause({id},{},{},{params},{},{})).",
-                    atom(&found.effect),
-                    atom(&found.operation),
-                    ty(&found.result),
-                    found.body.failed
-                )?;
-                writeln!(
-                    out,
-                    "fact(root({id},expr,{})).",
-                    clause.body.node_id.as_u32()
-                )?;
-                tree(out, id, &clause.body, &found.body)?;
-            } else {
-                tree(out, id, &clause.body, &absent)?;
-            }
+    for clause in m
+        .handlers
+        .iter()
+        .filter(|h| file.is_none_or(|source| source == (&h.span.file, h.package_name.as_deref())))
+        .flat_map(|h| &h.operation_clauses)
+    {
+        let id = clause.node_id.as_u32();
+        if let Some(found) = observed.clauses.get(&clause.node_id) {
+            let params = list(found.parameters().map(|(key, name, ty)| {
+                format!("param({},{},false,{})", atom(key), atom(name), opt(ty))
+            }));
+            writeln!(
+                out,
+                "fact(handler_clause({id},{},{},{params},{},{})).",
+                atom(&found.effect),
+                atom(&found.operation),
+                ty(&found.result),
+                found.body.failed
+            )?;
+            writeln!(
+                out,
+                "fact(root({id},expr,{})).",
+                clause.body.node_id.as_u32()
+            )?;
+            tree(out, id, &clause.body, &found.body)?;
+        } else {
+            tree(out, id, &clause.body, &absent)?;
         }
     }
     writeln!(out, "fact(end_source).")
@@ -680,7 +675,8 @@ pub fn run(mode: &str) -> io::Result<()> {
         writeln!(out, "rejected({rejected}).")?;
         writeln!(out, "typing_facts(28).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
-        return observations(&mut out, &module, None).and_then(|()| out.flush());
+        return write_observations(&mut out, &module, None, observe_source(&module))
+            .and_then(|()| out.flush());
     }
     writeln!(out, "typing_facts(28).")?;
     match mode {
@@ -729,15 +725,20 @@ fn write_project_sources(
                 })
         })
         .collect::<io::Result<Vec<_>>>()?;
+    let owner = veln_analysis::project_source_package(&project);
     let (module, _) = veln_analysis::load_surface_module(&project);
-    observe_project_sources(&module, selected, |path, observed| {
-        let parsed = veln_syntax::parse(sources[path]);
-        writeln!(
-            out,
-            "fact(source({},{})).",
-            atom(&format!("{path_prefix}{}", path.as_str())),
-            parsed.diagnostics.len()
-        )?;
-        write_observations(out, &module, Some(path), observed)
-    })
+    observe_project_sources(
+        &module,
+        selected.into_iter().map(|path| (path, owner)),
+        |source @ (path, _), observed| {
+            let parsed = veln_syntax::parse(sources[path]);
+            writeln!(
+                out,
+                "fact(source({},{})).",
+                atom(&format!("{path_prefix}{}", path.as_str())),
+                parsed.diagnostics.len()
+            )?;
+            write_observations(out, &module, Some(source), observed)
+        },
+    )
 }
