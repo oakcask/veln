@@ -482,6 +482,16 @@ impl<'a> FunctionChecker<'a> {
             })
         {
             let expected_payload_count = constructor.variant.payload_fields.len();
+            #[cfg(feature = "typing-oracle")]
+            if let Some((id, selected)) = &mut self.observed_pattern
+                && *id == pattern.node_id
+                && args.len() == expected_payload_count
+            {
+                *selected = crate::typing_oracle::observations::SelectedPattern::resolved(
+                    constructor,
+                    &self.environment.adts,
+                );
+            }
             if direct_refined_match_validation && args.len() != expected_payload_count {
                 self.report_constructor_pattern_arity(pattern, constructor, args.len());
             }

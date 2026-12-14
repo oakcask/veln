@@ -1,4 +1,4 @@
-:- module(source_payloads, [index_variants/4, variant_payloads/5]).
+:- module(source_payloads, [index_variants/4, variant_payloads/5, selected_payloads/6]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -24,8 +24,12 @@ parameter(Id,Names,parameter(I),rigid(Id,N)) :- nth0(I,Names,N).
 variant_payloads(Rules,Index,Type,Names,Ts) :-
     base(Type,B,V), B = adt(owner(resolved,Id),Id,_),
     ( Names = [V] ; Names = [Id,V] ),
-    trie_lookup(Index,payloads(Id,V),D), modeled_feature(source_payloads(B,D)),
-    once(derive(Rules,source_payloads(Type,V,D,Ts),_)).
+    selected_payloads(Rules,Index,Type,Id,V,Ts).
+
+selected_payloads(Rules,I,T,Id,V,Ts) :-
+    base(T,B,V), B = adt(owner(resolved,Id),Id,_),
+    trie_lookup(I,payloads(Id,V),D), modeled_feature(source_payloads(B,D)),
+    once(derive(Rules,source_payloads(T,V,D,Ts),_)).
 
 base(adt(O,N,Args),adt(O,N,Args),_).
 base(singleton(B,V),B,V).

@@ -12,6 +12,9 @@ pub(crate) struct FunctionCallTypes {
     pub(crate) completed_locals: HashMap<NodeId, GroundType>,
     pub(crate) state: HashMap<NodeId, GroundType>,
     pub(crate) pattern_bindings: HashMap<NodeId, GroundType>,
+    #[cfg(feature = "typing-oracle")]
+    pub(crate) selected_patterns:
+        HashMap<NodeId, crate::typing_oracle::observations::SelectedPattern>,
     pub(crate) completed_expressions: HashMap<NodeId, GroundType>,
     pub(crate) equality_operands: HashMap<NodeId, GroundType>,
     pub(crate) row_calls: HashMap<NodeId, RowCallInstance>,
@@ -21,6 +24,10 @@ pub(crate) struct FunctionCallTypes {
 
 impl FunctionCallTypes {
     pub(crate) fn is_empty(&self) -> bool {
+        #[cfg(feature = "typing-oracle")]
+        if !self.selected_patterns.is_empty() {
+            return false;
+        }
         self.completed_locals.is_empty()
             && self.state.is_empty()
             && self.pattern_bindings.is_empty()
