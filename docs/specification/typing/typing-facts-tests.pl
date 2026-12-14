@@ -1116,6 +1116,23 @@ test(local_constructor_accepts_bad_payload, [throws(error(invalid_certificate(te
     selectchk(signature(F,bad,Ps,T,R,true),Facts,signature(F,bad,Ps,T,R,false),Changed),
     certificate(Changed,_).
 
+fixed_constructor_facts(Facts) :-
+    module_facts("type Box<T>\n  Boxed(T)\nend\ntype Narrow\n  Small(Box<{ x: Int }>)\nend\ntype Wide\n  Big(Box<{ x: Int, y: Bool }>)\nend\nfn accepted(x: Box<{ x: Int, y: Bool }>) -> Narrow\n  Small(x)\nend\nfn rejected(x: Box<{ x: Int }>) -> Wide\n  Big(x)\nend\nfn ok() -> Int\n  1\nend\nfn wrong() -> Int\n  false\nend\n",Facts).
+
+test(fixed_constructor_source_variance) :-
+    fixed_constructor_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_payload call: 1")),
+    selectchk(source_adt('Box',_,_),Facts,Incomplete), certificate(Incomplete,Without),
+    assertion(\+ sub_string(Without,_,_,_,"contextual call:")),
+    assertion(\+ sub_string(Without,_,_,_,"incompatible_payload call:")).
+
+test(fixed_constructor_source_variance_corruption,
+     [throws(error(invalid_certificate(test,_,payloads('Big',_,_)),_))]) :-
+    fixed_constructor_facts(Facts),
+    selectchk(signature(F,rejected,Ps,T,R,true),Facts,signature(F,rejected,Ps,T,R,false),Changed),
+    certificate(Changed,_).
+
 test(partial_sibling_hint) :-
     module_facts("type Pair<T>\n  Paired(T,T)\nend\nfn sample(first: Option<Pair<Result<Int, String>>::Paired>) -> ()\n  let partial = Ok(1)\n  let values = [first, Some(Paired(partial, partial))]\n  let checked: Result<Int, String> = partial\n  ()\nend\nfn ok() -> Int\n  1\nend\nfn wrong() -> Int\n  false\nend\n",Facts),
     memberchk(node(_,_,call,[_,_,Last],adt(resolved('Pair'),_,_),singleton(_, 'Paired'),_),Facts),
