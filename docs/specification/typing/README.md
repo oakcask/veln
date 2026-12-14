@@ -1126,7 +1126,9 @@ For `helper(CalleeId,Name)` selections, `synth_fixed_helper` projects the
 `fixed_helper` rules. With exact argument types, the [helper checker](fixed-helpers.pl)
 compares every child context in order, the entire return type and the empty
 invocation row. Effects of evaluating arguments do not belong to this row.
-Byte types keep their resolved identity. A missing result is not a pass;
+[`helper_string_split_once` and `helper_string_parse_int`](../prelude-helpers.md#helper-signatures)
+check the selected text helpers' `Option` record payload and `Result` arguments,
+respectively. Byte types keep their resolved identity. A missing result is not a pass;
 other arities, nonexact contributions and unknown selections are unsupported.
 This checks the chosen signature, not shadowing or prelude implementation.
 For example, the [length alias fixtures](typing-fixtures/expressions/accepted/helpers.pl)

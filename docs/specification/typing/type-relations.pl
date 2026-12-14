@@ -451,6 +451,12 @@ rule(synth_fixed_helper, synth(prelude,helper(H,Ps),T,row([],[])), [fixed_helper
 rule(helper_int_to_string, fixed_helper(int_to_string,
      [int],
      string), []).
+rule(helper_string_split_once, fixed_helper(string_split_once,
+     [string,string],
+     adt(builtin,'Option',[record([left-string,right-string])])), []).
+rule(helper_string_parse_int, fixed_helper(string_parse_int,
+     [string],
+     adt(builtin,'Result',[int,string])), []).
 rule(helper_byte, fixed_helper(byte,
      [int],
      adt(builtin,'Result',[adt(owner(resolved,'Byte'),'Byte',[]),string])), []).
