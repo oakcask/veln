@@ -1,4 +1,4 @@
-:- module(schema_certificates, [check_schema/6]).
+:- module(schema_certificates, [check_schema/6, schema_comparable/3]).
 :- use_module('typing-model.pl').
 :- use_module('observed-types.pl').
 :- use_module('type-terms.pl').
@@ -10,7 +10,7 @@ check_schema(Rules,I,Path,node(F,N,Kind,Children,_,Actual,_),Failed,Status) :-
         ( Op == Kind, same_length(Children,Params) -> true
         ; invalid(Path,N,schema_operands(Kind,Children,Op,Params)) ),
         ( maplist(operand(I,F,Failed),Children,Hints,Args),
-          maplist(comparable(I),Args,Params) ->
+          maplist(schema_comparable(I),Args,Params) ->
             compare(Rules,I,Path,N,Shape,Params,Hints,Args,Result,Actual,Admitted,Status)
         ; Status = unsupported )
     ; Status = unsupported ).
@@ -35,12 +35,12 @@ operand(I,F,Failed,N,Hint,T) :-
     trie_lookup(I,node(N),value(F,K,Hint,Wire)), observed_type(Wire,T), type_term(T),
     ( Failed == false ; K = local(_,_) ; modeled_feature(literal(K)) ).
 
-comparable(I,A,B) :- scoped_comparable(I,A,B), !.
+schema_comparable(I,A,B) :- scoped_comparable(I,A,B), !.
 % A clash of primitive and composite forms is a refusal, not a need for
 % source variance. Also distinguish such a clash below a required field.
-comparable(_,A,B) :- disjoint_forms(A,B).
-comparable(I,record(Fs),record(Rs)) :-
-    forall((member(K-T,Rs),memberchk(K-A,Fs)),comparable(I,A,T)).
+schema_comparable(_,A,B) :- disjoint_forms(A,B).
+schema_comparable(I,record(Fs),record(Rs)) :-
+    forall((member(K-T,Rs),memberchk(K-A,Fs)),schema_comparable(I,A,T)).
 
 disjoint_forms(A,B) :- modeled_feature(literal(A)), composite(B).
 disjoint_forms(A,B) :- composite(A), modeled_feature(literal(B)).

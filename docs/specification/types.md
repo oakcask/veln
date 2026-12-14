@@ -4120,6 +4120,12 @@ while the supplied record is checked. The exception follows a generated encode
 helper through an immutable local binding initialized from that helper. It does
 not follow an ordinary function value merely because its visible function type
 is the same.
+The [`schema_decode_binary_helper`, `schema_decode_neutral_helper` and
+`target_schema_decoder` rules](typing/README.md#selected-generated-decoders)
+check selected one-shot generated decoder calls from the decoded record.
+Both return `Result<Record, String>` with an empty invocation row. The
+binary helper takes `ByteView`; the format-neutral helper takes the decoded
+record as its argument.
 Format-neutral generated decode helpers retain refinements in their parameter
 and successful result types but remain ordinary structural record boundaries.
 A base ADT, an excluded constructor, or a base-typed decode result supplied at

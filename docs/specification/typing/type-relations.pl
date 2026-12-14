@@ -201,6 +201,7 @@ rule(target_imported, target(imported(H),name([_|Tail]),none,none,[]), [target_l
 rule(target_leaf_last, target_leaf([H],H), []).
 rule(target_leaf_next, target_leaf([_|Tail],H), [target_leaf(Tail,H)]).
 rule(target_runtime, target(runtime(Path),name(Path),none,none,[]), []).
+rule(target_schema_decoder, target(schema_decoder(Path),name(Path),none,none,[]), []).
 rule(target_application, target(application,application,none,none,[]), []).
 rule(target_helper, target(helper(H),name([H]),none,none,[]), []).
 rule(target_prelude, target(helper(H),name([prelude,H]),none,none,[]), []).
@@ -375,6 +376,10 @@ rule(instance_next, instantiate_all(B,X,[A|As],[T|Ts]),
 rule(schema_binary_decode, schema_signature(binary_decode(Record),decode,
      [adt(owner(resolved,'ByteView'),'ByteView',[]),adt(owner(resolved,'ByteOffset'),'ByteOffset',[])],
      adt(owner(resolved,'DecodeStep'),'DecodeStep',[Record])), []).
+rule(schema_decode_binary_helper, schema_signature(decoder(binary,Record),decode_helper,
+     [adt(owner(resolved,'ByteView'),'ByteView',[])],adt(builtin,'Result',[Record,string])), []).
+rule(schema_decode_neutral_helper, schema_signature(decoder(neutral,Record),decode_helper,
+     [Record],adt(builtin,'Result',[Record,string])), []).
 rule(schema_binary_encode, schema_signature(binary_encode(Record),encode,[Record],
      adt(builtin,'Result',[adt(owner(resolved,'ByteChunk'),'ByteChunk',[]),
                           adt(owner(resolved,'EncodeError'),'EncodeError',[])])), []).

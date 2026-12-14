@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v34.pl').
+:- use_module('typing-facts-v35.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -58,7 +58,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(33).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(34).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -102,12 +102,14 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(blocked_selection(1,call_target,failed)).",
         "fact(refused_operator_operand(-1)).", "fact(refused_pipeline_target(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
         "fact(handler_entry(1,0,h,'',[],[],[],true)).", "fact(handler_entry(1,0,h,e,[none],[],[],true)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
-        "fact(schema_operation(1,part,binary_decode(int),true)).",
+        "fact(schema_operation(1,part,binary_decode(int),true)).", "fact(schema_decoder(1,'',binary,record([]))).",
+        "fact(schema_decoder(1,wire,decode,record([]))).", "fact(schema_decoder(1,wire,neutral,int)).",
+
         "fact(schema_operation(1,part,refined_validate(int,record([])),false)).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v34,_),_))]) :-
+        throws(error(domain_error(typing_facts_v35,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -150,7 +152,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(34).'),
+    with_output_to(string(Wire),(writeln('typing_facts(35).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -867,7 +869,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(34).'),
+    with_output_to(string(Text), (writeln('typing_facts(35).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1951,6 +1953,29 @@ test(schema_signature_comparison) :-
     forall(member(S,["admitted decode: 1", "admitted encode: 2", "admitted validate: 1",
                      "refused decode: 1", "refused encode: 1", "refused validate: 1", "unsupported decode: 1"]),
         assertion(sub_string(Summary,_,_,_,S))).
+
+schema_decoder_facts(Facts) :-
+    module_facts("schema Wire\n\tformat binary\n\ttag: UInt8\nend\n\nschema Plain\n\ttag: Int\nend\n\nfn binary_ok(view: ByteView) -> Result<{ tag: Int }, String>\n\tbyte_decode_wire(view)\nend\n\nfn binary_bad(input: Int) -> Result<{ tag: Int }, String>\n\tbyte_decode_wire(input)\nend\n\nfn neutral_ok(input: { tag: Int }) -> Result<{ tag: Int }, String>\n\tbyte_decode_plain(input)\nend\n\nfn neutral_bad(input: { tag: Bool }) -> Result<{ tag: Int }, String>\n\tbyte_decode_plain(input)\nend\n\nfn byte_decode_source(input: Int) -> Int\n\tinput\nend\n\nfn source() -> Int\n\tbyte_decode_source(7)\nend\n\nfn wrong() -> Int\n\tfalse\nend\n",Facts).
+
+test(selected_schema_decoder_calls) :-
+    schema_decoder_facts(Facts), certificate(Facts,Summary),
+    findall(Identity-Format,member(schema_decoder(_,Identity,Format,record([tag-int])),Facts),Shapes),
+    assertion(Shapes == ['Wire'-binary,'Wire'-binary,'Plain'-neutral,'Plain'-neutral]),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 3")),
+    assertion(sub_string(Summary,_,_,_,"refused call: 2")),
+    assertion(sub_string(Summary,_,_,_,"target name: 5")),
+    assertion(\+ sub_string(Summary,_,_,_,"unsupported call:")).
+
+test(corrupt_selected_schema_decoder,
+     [forall(member(Change,[shape,refusal,result])),throws(error(invalid_certificate(test,_,_),_))]) :-
+    schema_decoder_facts(Facts), memberchk(schema_decoder(N,'Wire',binary,record([tag-int])),Facts),
+    ( Change == shape -> Old = schema_decoder(N,'Wire',binary,record([tag-int])),
+      New = schema_decoder(N,'Wire',binary,record([tag-bool]))
+    ; Change == refusal -> memberchk(decision(N,H,none,true,true,A),Facts),
+      Old = decision(N,H,none,true,true,A), New = decision(N,H,none,true,false,A)
+    ; memberchk(node(F,N,call,Children,E,Actual,[]),Facts),
+      Old = node(F,N,call,Children,E,Actual,[]), New = node(F,N,call,Children,E,int,[]) ),
+    selectchk(Old,Facts,New,Changed), certificate(Changed,_).
 
 test(corrupt_schema_admission, [throws(error(invalid_certificate(test,_,schema_admission(false,true)),_))]) :-
     schema_operation_facts(Facts),
