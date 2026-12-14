@@ -1746,6 +1746,8 @@ and [`human`](../../examples/specification/check/generic-joint-public-private-ef
 examples retain the callback mismatch and incomplete inference without a
 caller mismatch derived from the rejected result.
 The [private evidence rules `flow_constraint`, `flow_member` and `flow_select`](typing/README.md#private-scalar-evidence) check selected scalar constraints.
+[`private_explicit_scalar`](typing/README.md#committed-explicit-scalar-producers)
+checks evidence from written scalar generic applications.
 The [`uncommitted_result` and `rejected_only` rules](typing/README.md#uncommitted-scalar-producers) check the scalar identity case.
 A recovery result from an unresolved explicit type argument cannot determine
 an omitted private parameter, even when the unresolved binder is unused in the
