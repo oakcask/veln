@@ -72,6 +72,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_qualified_pattern_programs(Observer,Rules),
     check_field_arm_programs(Observer,Rules),
     check_temporary_field_programs(Observer,Rules),
+    check_disjoint_field_programs(Observer,Rules),
     check_committed_match_programs(Observer,Rules),
     check_perform_programs(Observer,Rules),
     check_handler_programs(Observer,Rules),
@@ -780,6 +781,18 @@ check_temporary_field_programs(Observer,Rules) :-
           ( observe(Observer,Source,Failed,Facts), memberchk(arm(_,N,variant(['Ready'],[])),Facts),
             memberchk(node(_,N,field(state),_,_,Wire,[]),Facts), observed_type(Wire,Result) -> true
           ; throw(error(generated_temporary_field_mismatch(Text,Type,Source),_)) ) )).
+
+check_disjoint_field_programs(Observer,Rules) :-
+    Base = adt(owner(resolved,'State'),'State',[]),
+    forall((member(Field,[left,right]),
+            member(Type-Written,[Base-"State",singleton(Base,'Ready')-"State::Ready"])),
+        ( ( once(derive(Rules,disjoint_field_paths([entry,left],[entry,Field]),_)) -> Result = Base
+          ; once(derive(Rules,arm_constructor(Base,'Ready',Base),_)), Result = singleton(Base,'Ready') ),
+          ( ( Result == Type ; Type == Base ) -> Failed = false ; Failed = true ),
+          format(string(Source),'type State~n\tReady~n\tClosed~nend~n~nfn pick(holder: { entry : { left : State, right : State } }) -> ~s~n\tlet alias = holder~n\tmatch holder.entry.left~n\t\tReady => alias.entry.~w~n\t\tClosed => Ready~n\tend~nend~n',[Written,Field]),
+          ( observe(Observer,Source,Failed,Facts), memberchk(arm(_,N,variant(['Ready'],[])),Facts),
+            memberchk(node(_,N,field(Field),_,_,Wire,[]),Facts), observed_type(Wire,Result) -> true
+          ; throw(error(generated_disjoint_field_mismatch(Field,Type,Source),_)) ) )).
 
 check_hole_programs(Observer,Rules) :-
     forall(member(Type-Text-Value,[int-"Int"-"1",bool-"Bool"-"false"]),

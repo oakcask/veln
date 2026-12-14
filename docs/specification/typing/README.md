@@ -1448,7 +1448,12 @@ in a call, pipeline or record expression, `arm_temporary_field` preserves the
 selected field's type even if another evaluation of that expression is the
 scrutinee. A name without a known binding is not treated as a temporary.
 For paths with a known local declaration root, the same `arm_unchanged_*` rules apply when
-none of the enclosing arms match that root. In a completed body,
+none of the enclosing arms match that root. In a successful body,
+`arm_field_diverges` and `arm_field_descends` also preserve a field when all
+matched paths sharing that root diverge from the read at a label. Matching
+`r.entry.left` does not narrow `r.entry.right`; sharing a root, or having
+only an equal path or prefix, does not prove that two places are disjoint.
+Any unknown enclosing place blocks this comparison. In a completed body,
 `arm_*_constructor` narrows a read of the same ordered field path when the
 arm has one resolved constructor with irrefutable payloads of the correct
 arity and no enclosing arm matches its root. Root aliases share the path.
