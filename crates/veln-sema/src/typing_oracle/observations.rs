@@ -210,6 +210,48 @@ impl SchemaOperation {
     }
 }
 
+/// The resolved record exposed by the selected one-shot decoder declaration.
+/// This comes from the declaration, not from context or the call result.
+#[derive(Clone, Debug)]
+pub struct SchemaDecoder {
+    pub identity: String,
+    pub binary: bool,
+    pub record: ObservedType,
+}
+
+impl SchemaDecoder {
+    pub(crate) fn selected(
+        signature: &crate::types::signatures::FunctionSignature,
+    ) -> Option<Self> {
+        use crate::types::signatures::{
+            SCHEMA_DECODE_TARGET_PREFIX, SCHEMA_NEUTRAL_DECODE_TARGET_PREFIX,
+        };
+        let signature = signature.declaration();
+        let target = &signature.target_name;
+        let (identity, binary) =
+            if let Some(identity) = target.strip_prefix(SCHEMA_DECODE_TARGET_PREFIX) {
+                (identity, true)
+            } else {
+                (
+                    target.strip_prefix(SCHEMA_NEUTRAL_DECODE_TARGET_PREFIX)?,
+                    false,
+                )
+            };
+        let Type::Named { name, args, .. } = &signature.return_type else {
+            return None;
+        };
+        let record = args.first()?;
+        if name != "Result" || !matches!(record, Type::Record(_)) {
+            return None;
+        }
+        Some(Self {
+            identity: identity.into(),
+            binary,
+            record: ObservedType::ground(record)?,
+        })
+    }
+}
+
 /// A resolved declaration from the finished publication environment, not
 /// the inferred type or the written path of a reference expression.
 pub struct ModuleValueRead {
@@ -243,6 +285,7 @@ pub struct Body {
     pub blocked_selections: HashMap<u32, BTreeSet<(&'static str, &'static str)>>,
     pub selected_handlers: HashMap<(NodeId, usize), SelectedHandler>,
     pub schema_operations: HashMap<NodeId, SchemaOperation>,
+    pub schema_decoders: HashMap<NodeId, SchemaDecoder>,
     pub instances: HashMap<NodeId, Instance>,
     pub effects: HashMap<NodeId, Vec<String>>,
     pub parameters: Vec<Option<ObservedType>>,
@@ -384,6 +427,11 @@ impl Body {
         arguments: impl Iterator<Item = (&'a Expr, &'a Type, bool)>,
     ) {
         let Some(id) = self.current_call else { return };
+        if let Some(decoder) = &origin.schema_decoder {
+            self.schema_decoders.insert(id, decoder.clone());
+        } else {
+            self.schema_decoders.remove(&id);
+        }
         let arguments = arguments
             .map(|(arg, actual, valid)| {
                 let status = if !crate::semantic_model::type_is_ground(actual) {

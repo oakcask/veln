@@ -6,6 +6,7 @@
 :- use_module('source-variance.pl').
 :- use_module('handler-certificates.pl').
 :- use_module('fixed-helpers.pl', [check_selected_query/9]).
+:- use_module('schema-certificates.pl',[schema_comparable/3]).
 
 % A local callable can shadow a same-named function. Use the selected
 % declaration identity, never a lookup by spelling.
@@ -54,6 +55,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,runtime_constructor(Id),Payloads)
     ; Fact = projected_constructor(Id,Committed) ->
         store(Index,Path,projected_constructor(Id),Committed)
+    ; Fact = schema_decoder(Id,Identity,Format,Record) ->
+        store(Index,Path,schema_decoder(Id),decoder(Identity,Format,Record))
     ; Fact = schema_operation(Id,Identity,Shape,Admitted) ->
         store(Index,Path,schema_operation(Id),resolved(Identity,Shape,Admitted))
     ; Fact = handler_entry(Id,Pos,Name,Effect,Ps,Retained,Args,Admitted) ->
@@ -162,7 +165,7 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
     ; DecisionFact = decision(Symbol,Origin,Arity,Admitted,Evidence),
       decision_name(Index,Origin,Symbol,Name),
       Children = [Callee|Ids],
-      invocation_signature(Rules,Index,Path,Body,F,Callee,Name,Origin,Ids,Evidence,Key,Raw,Open),
+      invocation_signature(Rules,Index,Path,Body,F,Id,Callee,Name,Origin,Ids,Evidence,Key,Raw,Open),
       close_signature(Rules,Index,Path,Id,F,Key,Callee,Ids,Raw,Open,Source,Declared),
       sort(Declared,Labels),
       invocation_row(Index,Path,site(F,Id,Body),Origin,Labels,Row,RowKind),
@@ -174,7 +177,7 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
         ; invalid(Path,Id,arguments(Name,Ids,Ps,Evidence)) ),
         ( Actual == none -> Status = missing
         ; \+ complete(Actual,Result) -> invalid(Path,Id,result(Result,Actual))
-        ; maplist(argument,Args,As), modeled_feature(scoped_direct(Index,Ps,Result,As)),
+        ; maplist(argument,Args,As), invocation_inputs(Index,Key,Ps,Result,As),
           supported(Mode,Ps,Result,As,Context) ->
           Goal = synth(direct(Key,Ps,Result,Row),call(Key,As),Result,Row),
           ( once(derive_scoped(Rules,Index,Goal,_)) -> Decision = accepted ; Decision = rejected ),
@@ -189,6 +192,10 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
         ; Status = unsupported )
     ; Status = unsupported ).
 
+invocation_inputs(I,schema(_,_),[P],R,[arg(A,_)]) :- !,
+    type_term(P), type_term(R), schema_comparable(I,A,P).
+invocation_inputs(I,_,Ps,R,Args) :- modeled_feature(scoped_direct(I,Ps,R,Args)).
+
 index_fixed_arguments(I,F,N,fixed,Ids,Ps) :- trie_lookup(I,standalone_call(N),true), !,
     index_fixed_arguments(I,F,Ids,Ps).
 index_fixed_arguments(_,_,_,_,_,_).
@@ -200,15 +207,26 @@ index_fixed_arguments(I,F,[Id|Ids],[P|Ps]) :- !,
     index_fixed_arguments(I,F,Ids,Rest).
 index_fixed_arguments(_,_,[],_).
 
+% A generated declaration supplies its record independently of the call's
+% observed result. The pure signature wraps that shape for the selected format.
+invocation_signature(Rules,I,_,_,F,N,C,Name,none,_,_,schema(Identity,Names),runtime(Ps,R),[]) :-
+    trie_lookup(I,schema_decoder(N),decoder(Identity,Format,Wire)), !,
+    trie_lookup(I,node(C),value(F,name(Names),_,_)),
+    atomic_list_concat(Names,'::',Name),
+    \+ trie_lookup(I,local_target(C),_),
+    observed_type(Wire,Record), type_term(Record),
+    once(derive(Rules,schema_signature(decoder(Format,Record),decode_helper,Ps,R),_)),
+    \+ ( Format == binary, trie_lookup(I,source_adt('ByteView'),_) ).
+
 % The selected send uses the ordinary fixed-call comparison once the
 % independently typed sender fixes its item. Do not use a recovered endpoint
 % or a source declaration that shares a runtime type's opaque identity.
-invocation_signature(Rules,I,_,_,F,_, 'channel::send',runtime,[Sender,Value],
+invocation_signature(Rules,I,_,_,F,_,_, 'channel::send',runtime,[Sender,Value],
         [evidence(Sender,accepted),evidence(Value,accepted)],runtime([channel,send]),runtime(Ps,T),Labels) :-
     trie_lookup(I,node(Sender),value(F,_,_,Wire)), ground_type(Wire,Endpoint),
     \+ trie_lookup(I,source_adt('Sender'),_), \+ trie_lookup(I,source_adt('SendError'),_),
     once(derive(Rules,send_signature(Endpoint,Ps,T,Labels),_)).
-invocation_signature(Rules,I,Path,Body,F,Callee,Name,Origin,_,_,Key,Raw,Open) :-
+invocation_signature(Rules,I,Path,Body,F,_,Callee,Name,Origin,_,_,Key,Raw,Open) :-
     callable(Rules,I,Path,Body,F,Callee,Name,Origin,Key,Raw,Open).
 
 % Receiver identity is independent of the observed invocation result. A
@@ -398,6 +416,8 @@ call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,T) :-
     once(derive(Rules,instantiate_all(Bs,Args,Types,[T|Ps]),_)),
     ( complete(Reported,T) -> true ; invalid(Path,Id,instance_result(T,Reported)) ).
 
+declared_target(_,I,F,C,schema(_,Names),_) :- !,
+    trie_lookup(I,node(C),value(F,name(Names),_,_)).
 declared_target(_,I,F,C,runtime(_),_) :- !,
     trie_lookup(I,node(C),value(F,name([_|_]),_,_)).
 declared_target(Rules,I,F,C,D,Name) :-

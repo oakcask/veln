@@ -450,7 +450,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 34 reader](typing-facts-v34.pl) reads `typing_facts(34).` followed
+The [version 34 reader](typing-facts-v35.pl) reads `typing_facts(35).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -1156,6 +1156,19 @@ the successful validation type. An erased input is not also the refined
 result. Schema declaration eligibility, unresolved targets, validation
 predicate evaluation and operand effects are not checked here. Failed bodies
 are checked only with independently readable literal or local operands.
+
+### Selected generated decoders
+
+`schema_decoder(Id,Identity,Format,Record)` supplies the selected generated
+one-shot decoder's owner identity, format and decoded record. The compiler
+obtains the record from the selected declaration, not from the expression's
+hint or synthesized result. An ordinary same-prefixed function does not
+supply this fact. `schema_decode_binary_helper` expects one `ByteView`;
+`schema_decode_neutral_helper` expects the record itself. Both produce
+`Result<Record, String>` with no invocation effects. The ordinary call
+comparison checks the parameter, admission and effect observations;
+`target_schema_decoder` checks the resolved named target role. It does not
+check codec execution, schema eligibility or helper synthesis.
 
 ### Contextual local constructors
 
