@@ -9,8 +9,8 @@ gap(no_binding_type,_,_,_,facts, binding_type) :- !.
 gap(missing,_,Node,Body,Class,Detail) :- !,
     node_scope(Node,Body,Class,Detail,synthesized_type).
 gap(unsupported,I,Node,Body,Class,Detail) :-
-    ( Node = node(_,_,K,_,_,_,_), memberchk(K,[hole,missing]) ->
-        Class = rules, Detail = recovery_form
+    ( Node = node(_,_,missing,_,_,_,_) ->
+        Class = outside, Detail = recovery_result
     ; Node = node(F,_,_,_,_,_,_), Body \= body(F,_,_,_) ->
         Class = facts, Detail = body_observations
     ; unsupported(I,Node,Body,Class,Detail) ).
@@ -18,6 +18,7 @@ gap(unsupported,I,Node,Body,Class,Detail) :-
 node_scope(node(F,_,_,_,_,_,_),Body,facts,Detail,Default) :-
     ( Body = body(F,_,_,_) -> Detail = Default ; Detail = body_observations ).
 
+unsupported(_,node(_,_,hole,_,_,_,_),_,rules,hole_context) :- !.
 unsupported(I,node(_,Id,name(_),_,_,_,_),Body,Class,Detail) :- !,
     ( target_call(I,Id,Call,Callee) -> call_gap(I,Call,Callee,Body,Class,Detail)
     ; trie_lookup(I,reference(Id),_) ->
@@ -85,7 +86,7 @@ signature_gap(I,Callee,Key,Labels,Class,Detail) :-
 report_gaps([]) :- !.
 report_gaps(Pairs) :-
     format('~n### Unmodeled observations by reason~n~n'),
-    format('Use missing facts to plan observation changes and rule gaps to plan certificate extensions. Neither counts as checked.~n~n'),
+    format('Use missing facts to plan observation changes and rule gaps to plan certificate extensions. Scope exclusions remain in the denominator. No gap counts as checked.~n~n'),
     format('| Status | Kind | Gap | Reason | Count |~n| --- | --- | --- | --- | ---: |~n'),
     forall(member(gap(Status,Kind,Class,Detail)-N,Pairs),
            format('| ~w | ~w | ~w | ~w | ~d |~n',[Status,Kind,Class,Detail,N])).

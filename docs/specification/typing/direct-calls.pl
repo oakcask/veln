@@ -1,4 +1,4 @@
-:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, check_recovery/4]).
+:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, check_recovery/4, explicit/2]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').

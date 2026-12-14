@@ -87,6 +87,14 @@ the operator. The [operator result certificate](../specification/typing/README.m
 does not check literal-specific restrictions or confirm refusal of an operator
 solely because its enclosing body failed.
 
+## Recovery and holes
+
+Extend the [hole context certificate](../specification/typing/README.md#hole-context-and-recovery)
+from declared function-body roots to child positions, richer written types and
+validated contexts in failed bodies. Classify ordinary expressions without a
+synthesized type by evidence of checking or recovery. A failed function by
+itself does not establish recovery.
+
 ## Remaining private evidence
 
 Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
