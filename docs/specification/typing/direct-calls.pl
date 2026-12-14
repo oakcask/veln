@@ -56,6 +56,7 @@ index(Index,Path,Fact) :-
         store(Index,Path,pipeline_decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
     ; Fact = arm(Id,Arm,P) -> store(Index,Path,arm(Id,Arm),P)
     ; Fact = match_binding(F,Key,T) -> store(Index,Path,match_binding(F,Key),T)
+    ; Fact = completed_local(F,Key,T) -> store(Index,Path,completed_local(F,Key),T)
     ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true)
     ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P))
     ; Fact = helper(Id,Name) -> store(Index,Path,helper(Id),Name)

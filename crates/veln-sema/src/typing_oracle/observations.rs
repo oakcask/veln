@@ -211,6 +211,8 @@ pub struct Body {
     pub local_targets: HashMap<NodeId, String>,
     /// Ground match-binding declarations retained for Core after admission.
     pub match_bindings: HashMap<NodeId, ObservedType>,
+    /// Ground type of an omitted local completed by a later use and retained for Core.
+    pub completed_locals: HashMap<NodeId, ObservedType>,
     pub prelude_helpers: HashMap<NodeId, String>,
     pub function_references: HashMap<NodeId, Declaration>,
     pub value_instances: HashMap<NodeId, (Vec<ObservedType>, ObservedType)>,
@@ -329,6 +331,12 @@ impl Body {
     }
 
     pub(crate) fn finish(&mut self, checked: &FunctionCallTypes) {
+        self.completed_locals.extend(
+            checked
+                .completed_locals
+                .iter()
+                .map(|(&id, ty)| (id, ObservedType(ty.clone()))),
+        );
         self.match_bindings.extend(
             checked
                 .pattern_bindings

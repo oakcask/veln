@@ -440,7 +440,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 23 reader](typing-facts-v23.pl) reads `typing_facts(23).` followed
+The [version 24 reader](typing-facts-v24.pl) reads `typing_facts(24).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -488,6 +488,12 @@ binding in `arm` and its resolved reads. This entry is emitted even when an
 unrelated obligation makes the enclosing body fail. A rejected invocation
 does not retain its tentative binding declarations. The fact does not
 record a read, derive the scrutinee type, or identify its constructor.
+
+A `completed_local(Owner,Key,Type)` records the ground type retained for
+Core after an omitted local completes. It supplies neither an earlier
+provisional substitution nor evidence that a particular use was admitted.
+`Key` is the same binding key used by the `let` root or nested `decompose`
+fact.
 
 A `handler_entry(Node,Position,Target,Effect,Parameters,Retained,Arguments,Admitted)`
 records the selected declaration for a handle entry. `Position` is its
@@ -680,7 +686,14 @@ built-in effect sets independently of order. An unresolved union or a
 function row outside the closed built-in domain cannot establish the binding.
 An unannotated empty record can still become a dictionary. An unannotated
 function initializer need not have its final effects. Neither supplies a
-fixed type for this check. Within a `match` arm, ADT and variadic bindings
+fixed type for this check. A completed local declaration can instead supply
+`synth_local` at a standalone typed root. The checker still derives the
+read from that binding and tests assignment in the usual direction. For
+example, after `let xs = []` and `let fixed: Vec<Int> = xs`, a later
+`let other: Vec<String> = xs` continues to read `Vec<Int>` and fails the
+assignment. An earlier read in a rejected invocation may carry only a
+provisional type from that invocation; the final declaration does not
+certify it. Within a `match` arm, ADT and variadic bindings
 can have an arm-local refinement, including through aliases. The checker
 skips those reads rather than assuming no refinement. It still checks
 an outermost scrutinee and reads after the match.
