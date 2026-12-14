@@ -1453,6 +1453,17 @@ contribute separately. The [certificate tests](typing-facts-tests.pl)
 change both the tail and published signature to the same incorrect type;
 this still fails the independent comparison.
 
+### Private conditional results
+
+For an omitted result whose tail is `if` with two single-expression branches,
+Boolean conditions and branch values can be supplied by literals or by reads
+of written parameters. `synth_conditional` handles the ordinary result and
+`source_conditions` joins same-base source refinements with `source_union`.
+The comparison does not use expectations written back onto either branch or
+the observed conditional to obtain a branch type. A diagnostically failed
+body supplies no positive result proof from this fragment. Annotated locals,
+extra branch lines, and match patterns need separate witnesses.
+
 ### Private callback inputs
 
 For a direct monomorphic function reference, `callback_direct` can supply

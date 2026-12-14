@@ -362,6 +362,24 @@ test(collection_without_witness, [forall(member(case(Failed,Child,Extra),[
     private_comparison([signature(1,f,[],T,[],Failed),omitted(1,[],true),root(1,expr,2),
         node(1,2,vec,[3],T,T,[]),Child|Extra],Statuses), assertion(Statuses == [unsupported]).
 
+conditional_source(A,B,Facts) :-
+    format(string(Source),"type State\n  Ready\n  Closed\n  Failed\nend\nfn choose(flag: Bool, first: State::Ready, second: State::Closed)\n  if flag\n    ~s\n  else\n    ~s\n  end\nend\n",[A,B]),
+    module_facts(Source,Facts).
+
+test(private_conditional_results, [forall(member(A-B,["first"-"second","second"-"first"]))]) :-
+    conditional_source(A,B,Facts), private_comparison(Facts,Statuses), assertion(Statuses == [supported]).
+
+test(private_conditional_incompatible_branch) :-
+    conditional_source("first","false",Facts),
+    memberchk(signature(_,choose,_,_,_,true),Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [unsupported]).
+
+test(corrupt_private_conditional_result,
+     [throws(error(invalid_certificate(test,result(_),private_conditional(_,bool)),_))]) :-
+    conditional_source("first","second",Facts),
+    selectchk(signature(F,choose,Ps,_,[],false),Facts,signature(F,choose,Ps,bool,[],false),Changed),
+    private_comparison(Changed,_).
+
 selected_wrappers(Extra,Order,Facts) :-
     Base = "fn original<T, U, effect E>() -> Int effects [net]\n 42\nend\npub fn renamed = original\nfn sink(value) -> ()\n ()\nend\n",
     Wrappers = "fn selected()\n let {bad: v} = {bad: renamed}\n if true\n  v\n else\n  v\n end\nend\nfn missing()\n let v = {bad: renamed<Int, Missing>()}.bad\n begin\n  v\n end\nend\n",
