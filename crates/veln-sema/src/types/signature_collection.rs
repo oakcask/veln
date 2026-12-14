@@ -136,13 +136,31 @@ impl TypeCanonicalizer<'_> {
         if let Some(refinement) = self.canonicalize_named_variant(&name, &args) {
             return refinement;
         }
-        let descriptor = self.adts.descriptor_for_type_path_in_owner(
-            &name,
-            args.len(),
-            self.current_module,
-            self.current_package,
-            self.uses,
-        );
+        let descriptor = self
+            .adts
+            .descriptor_for_type_path_in_owner(
+                &name,
+                args.len(),
+                self.current_module,
+                self.current_package,
+                self.uses,
+            )
+            .or_else(|| {
+                if name.contains("::")
+                    || crate::type_syntax::compiler_known_type_annotation_arity(&name).is_some()
+                {
+                    return None;
+                }
+                // Annotation admission already accepts these imports as one
+                // terminal type. Do not leave an unqualified nominal token.
+                self.adts.consistent_imported_type_path_descriptor(
+                    &name,
+                    Some(args.len()),
+                    self.current_module,
+                    self.current_package,
+                    self.uses,
+                )
+            });
         let Some(descriptor) = descriptor else {
             return self.canonicalize_named_without_descriptor(name, args);
         };

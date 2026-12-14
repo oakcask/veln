@@ -331,6 +331,64 @@ fn assert_consistent_imported_alias_resolution(module: &SurfaceModule, diagnosti
 }
 
 #[test]
+fn annotation_keeps_the_terminal_identity_of_consistent_imports() {
+    for (reexport, consistent) in [("base::Item", true), ("other::Other", false)] {
+        let mut module = package_module(
+            "base.veln",
+            "pub type Item\n  One\nend\n",
+            "workspace",
+            "base",
+        );
+        extend_surface_module(
+            &mut module,
+            package_module(
+                "other.veln",
+                "pub type Other\n  Two\nend\n",
+                "workspace",
+                "other",
+            ),
+        );
+        extend_surface_module(
+            &mut module,
+            package_module(
+                "exported.veln",
+                &format!("use base\nuse other\npub type Item = {reexport}\n"),
+                "workspace",
+                "exported",
+            ),
+        );
+        extend_surface_module(
+            &mut module,
+            package_module(
+                "app.veln",
+                "use base\nuse exported\nfn pass(value: Item) -> base::Item\n  value\nend\n",
+                "workspace",
+                "app",
+            ),
+        );
+
+        let environment = TypeEnvironment::from_module(&module);
+        let pass = environment.function("pass").expect("pass signature");
+        let Type::Named {
+            identity: qualified,
+            ..
+        } = &pass.return_type
+        else {
+            panic!("expected nominal result, found {:?}", pass.return_type);
+        };
+        let Type::Named { identity: bare, .. } = &pass.params[0] else {
+            panic!("expected named parameter, found {:?}", pass.params[0]);
+        };
+        if consistent {
+            assert_eq!(bare, qualified);
+        } else {
+            // Distinct terminal identities must not select either candidate.
+            assert_eq!(bare, "Item");
+        }
+    }
+}
+
+#[test]
 fn unimported_binder_spelling_does_not_change_unbound_annotation_diagnostic() {
     fn diagnostics(include_unimported_owner: bool) -> Vec<Diagnostic> {
         let mut sources = vec![(

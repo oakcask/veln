@@ -2209,7 +2209,11 @@ constructor selected from one owner is not compatible with the namesake
 selected from another owner.
 
 Type annotations resolve imported identities in the package and module that
-own the annotated declaration. This applies to function and handler parameters
+own the annotated declaration. If a bare annotation has several eligible
+imports of the same name after ordinary lookup, it retains their common
+terminal identity only if all of them resolve to that identity. An import of
+the type itself and an import of its re-export can therefore agree. Distinct
+terminals never supply a selected type by import order. This applies to function and handler parameters
 and results, module values, local bindings, nested function types, ADT
 constructor payloads, and schema fields. If same-spelled modules in two
 packages bind one qualifier to different nominal declarations, each annotation
