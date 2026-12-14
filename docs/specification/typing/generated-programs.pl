@@ -58,6 +58,7 @@ generate(Depth,Seed) :-
     check_perform_programs(Rules),
     check_handler_programs(Rules),
     check_clause_programs(Rules),
+    check_clause_pattern_programs(Rules),
     check_initializer_programs(Rules,Literals),
     check_published_initializer_programs(Rules),
     check_handler_block_programs(Rules),
@@ -115,6 +116,19 @@ check_clause_programs(Rules) :-
             memberchk(handler_clause(F,'Sample',value,[param(K,x,false,Type)],int,Failed),Facts),
             memberchk(root(F,expr,N),Facts), memberchk(node(F,N,local(K,x),[],int,T,[]),Facts) -> true
           ; throw(error(generated_clause_result_mismatch(T,Source),_)) ) )).
+
+check_clause_pattern_programs(Rules) :-
+    forall(member(A-Text,[int-"Int",bool-"Bool"]),
+        ( P = adt(builtin,'Option',[A]),
+          once(derive(Rules,binding_type(P,[payload('Some',only)],T),_)),
+          once(derive(Rules,synth(bound(key,T),local(key),U,row([],[])),_)),
+          ( once(derive(Rules,assignable(U,int),_)) -> Failed = false ; Failed = true ),
+          format(string(Source),'effect Sample~n\tvalue(input: Option<~s>) -> Int~nend~n~nhandler sample() for Sample~n\tvalue(input) => match input~n\t\tSome(item) => item~n\t\tNone => 0~n\tend~nend~n',[Text]),
+          ( observe(Source,Failed,Facts),
+            memberchk(handler_clause(F,'Sample',value,_,int,Failed),Facts),
+            memberchk(arm(_,N,variant(['Some'],[binding(K,item)])),Facts),
+            memberchk(match_binding(F,K,T),Facts), memberchk(node(F,N,local(K,item),[],int,U,[]),Facts) -> true
+          ; throw(error(generated_clause_pattern_mismatch(A,Source),_)) ) )).
 
 check_callsite_programs(Rules) :-
     once(derive(Rules,callsite_type(Location),_)),

@@ -497,6 +497,25 @@ fn nominal_row(out: &mut impl Write, id: u64, row: Option<&DeclaredNominalRow>) 
     Ok(())
 }
 
+fn binding_declarations(out: &mut impl Write, id: u32, b: &Body) -> io::Result<()> {
+    for (kind, declarations) in [
+        ("match_binding", &b.match_bindings),
+        ("completed_local", &b.completed_locals),
+    ] {
+        let mut bindings = declarations.iter().collect::<Vec<_>>();
+        bindings.sort_unstable_by_key(|(pattern, _)| pattern.as_u32());
+        for (pattern, value) in bindings {
+            writeln!(
+                out,
+                "fact({kind}({id},{},{})).",
+                atom(&pattern.display("pattern")),
+                ty(value)
+            )?;
+        }
+    }
+    Ok(())
+}
+
 fn write_observations(
     out: &mut impl Write,
     m: &veln_ast::SurfaceModule,
@@ -622,21 +641,7 @@ fn write_observations(
                 )?;
             }
         }
-        for (kind, declarations) in [
-            ("match_binding", &b.match_bindings),
-            ("completed_local", &b.completed_locals),
-        ] {
-            let mut bindings = declarations.iter().collect::<Vec<_>>();
-            bindings.sort_unstable_by_key(|(pattern, _)| pattern.as_u32());
-            for (pattern, value) in bindings {
-                writeln!(
-                    out,
-                    "fact({kind}({id},{},{})).",
-                    atom(&pattern.display("pattern")),
-                    ty(value)
-                )?;
-            }
-        }
+        binding_declarations(out, id, &b)?;
         lines(out, id, &f.body, &b)?;
     }
     let absent = Body::default();
@@ -680,6 +685,7 @@ fn write_observations(
                 ty(&found.result),
                 found.body.failed
             )?;
+            binding_declarations(out, id, &found.body)?;
             writeln!(
                 out,
                 "fact(root({id},expr,{})).",

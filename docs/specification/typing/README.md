@@ -681,8 +681,9 @@ call. The two records are independent: a builtin has no source declaration,
 and a monomorphic reference needs no instance.
 
 `handler_clause(Owner,Effect,Operation,Params,Result,Failed)` begins an observed
-operation clause, followed by one `root(Owner,expr,Id)` and its expression
-observations. The resolved operation supplies the nominal identity and
+operation clause. Its committed `match_binding` and `completed_local`
+declarations precede the single `root(Owner,expr,Id)` and its expression
+observations, with the same scope and rollback boundaries as in a function. The resolved operation supplies the nominal identity and
 result type before checking the clause body. `Failed` records the clause's
 body or retained-effect failure, not success of the whole handler declaration.
 An unresolved operation or a clause with invalid argument bindings retains
@@ -963,7 +964,8 @@ subtree, including subsequent expressions in the same function.
 
 ### Pattern bindings
 
-In completed function bodies, `binding_type(T,Path,U)` derives the type `U`
+In completed function and observed operation-clause bodies,
+`binding_type(T,Path,U)` derives the type `U`
 of a [binding](typing-fixtures/expressions/accepted/bindings.pl) from its
 scrutinee or initializer type `T`. An annotated let uses the observed
 expectation instead. `bind_whole` preserves the entire type. `bind_field`
