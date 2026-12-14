@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v21.pl').
+:- use_module('typing-facts-v22.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -46,7 +46,7 @@ committed_match_facts(Facts,Caller,Before,After) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(20).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(21).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -56,6 +56,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
         "fact(external_signature(1,'',f,[],int,[])).",
+        "fact(declaration_owner(1,std,'')).", "fact(declaration_owner(-1,std,'std::prelude')).",
         "fact(external_signature(1,other,f,[param(x,x,false,none)],int,[])).",
         "fact(prelude_scheme(a,[x,x],none,fn([],none,int,effects([])))).",
         "fact(prelude_scheme(a,[x],some(1),fn([],none,int,effects([])))).",
@@ -78,7 +79,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v21,_),_))]) :-
+        throws(error(domain_error(typing_facts_v22,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -91,7 +92,7 @@ handler_entry_facts(Facts) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(21).'),
+    with_output_to(string(Wire),(writeln('typing_facts(22).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -741,7 +742,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(21).'),
+    with_output_to(string(Text), (writeln('typing_facts(22).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1498,6 +1499,31 @@ test(corrupt_helper, [forall(member(case(Context,T,Row),[
 test(queries_from_source) :-
     module_facts("fn count(xs: Vec<Int>) -> Int\n  vec_len(xs)\nend\nfn contains(d: Dict<String, Int>) -> Bool\n  dict_contains(d, \"hello\")\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> String\n  1\nend\n",Facts),
     certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"contextual call: 2")).
+
+selected_query_certificate(Args,Arity,Admitted,Context,T,Row,Facts) :-
+    V = adt(builtin,'Vec',[string]),
+    Facts = [signature(1,f,[param(p,p,false,V)],int,[],false),
+        node(1,2,call,[3|Args],none,T,Row),decision(2,vec_len,some(6),Arity,Admitted,[evidence(4,accepted)]),
+        node(1,3,name([vec_len]),[],none,none,[]),node(1,4,local(p,p),[],Context,V,[]),
+        node(1,5,int,[],none,int,[]),declaration_owner(6,std,'std::prelude'),
+        signature(6,vec_len,[param(x,x,false,adt(builtin,'Vec',[adt(resolved('A'),'A',[])]))],int,[],false),
+        signature(7,sample,[],int,[],false),root(7,expr,8),node(7,8,int,[],int,int,[]),
+        signature(9,rejected,[],int,[],true),root(9,expr,10),node(9,10,bool,[],int,bool,[])].
+
+test(selected_unary_query, [forall(member(case(Args,A,Text),[
+        case([4],true,"admitted call: 1"),case([4,5],false,"refused call: 1")]))]) :-
+    selected_query_certificate(Args,A,A,none,int,[],Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,Text)), assertion(sub_string(Summary,_,_,_,"target name: 1")).
+
+test(corrupt_selected_unary_query, [forall(member(case(A,Ok,E,T,Row),[
+        case(false,true,none,int,[]),case(true,false,none,int,[]),case(true,true,int,int,[]),
+        case(true,true,none,bool,[]),case(true,true,none,int,[stdio])])),
+        throws(error(invalid_certificate(test,2,selected_query(vec_len,_,_,_,_,_)),_))]) :-
+    selected_query_certificate([4],A,Ok,E,T,Row,Facts), certificate(Facts,_).
+
+test(query_namesake_is_a_fixed_call) :-
+    module_facts("fn vec_len(x: Bool) -> String\n \"local\"\nend\nfn f() -> String\n vec_len(true)\nend\nfn ok() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"admitted call: 1")).
 
 test(corrupt_query, [forall(member(case(E,T),[case(int,int),case(none,bool)])),
         throws(error(invalid_certificate(test,2,helper(vec_len,_,_,_,_,_)),_))]) :-

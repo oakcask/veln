@@ -492,6 +492,8 @@ rule(query_list_empty, query(list_is_empty,[adt(builtin,'List',[_])],[none],bool
 rule(query_contains, query(dict_contains,[adt(builtin,'Dict',[K,V]),K],
      [adt(builtin,'Dict',[K,V]),K],bool), []).
 rule(synth_query, synth(prelude,query(H,Ps),T,row([],[])), [query(H,Ps,_,T)]).
+rule(selected_query_admit, unary_query_call(H,T,[_],true,R), [query(H,[T],[none],R)]).
+rule(selected_query_refuse_excess, unary_query_call(H,T,[_,_|_],false,R), [query(H,[T],[none],R)]).
 
 % Follow the path from an initializer or scrutinee to one binding. Payload
 % positions include the complete argument spine so wrong arities cannot bind.
