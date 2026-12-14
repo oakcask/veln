@@ -26,6 +26,9 @@ module_body(Out,Facts) :-
     ( Fact == end_source -> Facts = []
     ; Facts = [Fact|Rest], module_body(Out,Rest) ).
 
+schema_operation_facts(Facts) :-
+    module_facts("schema Wire\n  format binary\n  tag: UInt8\nend\nschema Plain\n  value: Int\nend\ntype State\n  Ready\n  Closed\nend\nschema Refined\n  state: State::Ready\nend\nfn decode_it(view: ByteView, base: ByteOffset) -> DecodeStep<{tag: Int}>\n  decode Wire from view at base\nend\nfn encode_it(value: {tag: Int}) -> Result<ByteChunk, EncodeError>\n  encode Wire from value\nend\nfn neutral(value: {value: Int}) -> Result<{value: Int}, String>\n  encode Plain from value\nend\nfn validate_it(value: {state: State}, base: ByteOffset) -> Result<{state: State::Ready}, DecodeError>\n  validate Refined from value at base\nend\nfn wrong(view: ByteView) -> DecodeStep<{tag: Int}>\n  decode Wire from view at 0\nend\nfn unknown(view: ByteView, base: ByteOffset) -> DecodeStep<{tag: Int}>\n  decode Absent from view at base\nend\nfn bad_encode(value: {tag: Bool}) -> Result<ByteChunk, EncodeError>\n  encode Wire from value\nend\nfn bad_validate(value: {state: Int}, base: ByteOffset) -> Result<{state: State::Ready}, DecodeError>\n  validate Refined from value at base\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
@@ -85,9 +88,6 @@ test(selected_import_declarations) :-
     memberchk(decision(_,apply,some(Apply),true,true,_),Facts),
     memberchk(reference(_,Fixed),Facts),
     assertion(\+ ( member(node(Owner,_,_,_,_,_,_),Facts), memberchk(Owner-_,External) )).
-
-schema_operation_facts(Facts) :-
-    module_facts("schema Wire\n  format binary\n  tag: UInt8\nend\nschema Plain\n  value: Int\nend\ntype State\n  Ready\n  Closed\nend\nschema Refined\n  state: State::Ready\nend\nfn decode_it(view: ByteView, base: ByteOffset) -> DecodeStep<{tag: Int}>\n  decode Wire from view at base\nend\nfn encode_it(value: {tag: Int}) -> Result<ByteChunk, EncodeError>\n  encode Wire from value\nend\nfn neutral(value: {value: Int}) -> Result<{value: Int}, String>\n  encode Plain from value\nend\nfn validate_it(value: {state: State}, base: ByteOffset) -> Result<{state: State::Ready}, DecodeError>\n  validate Refined from value at base\nend\nfn wrong(view: ByteView) -> DecodeStep<{tag: Int}>\n  decode Wire from view at 0\nend\nfn unknown(view: ByteView, base: ByteOffset) -> DecodeStep<{tag: Int}>\n  decode Absent from view at base\nend\nfn bad_encode(value: {tag: Bool}) -> Result<ByteChunk, EncodeError>\n  encode Wire from value\nend\nfn bad_validate(value: {state: Int}, base: ByteOffset) -> Result<{state: State::Ready}, DecodeError>\n  validate Refined from value at base\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
 
 test(resolved_schema_operation_shapes) :-
     schema_operation_facts(Facts),
@@ -1107,6 +1107,22 @@ test(corrupt_match, [forall(member(case(Hint,Actual,Result),[
 
 source_constructors(Facts) :-
     module_facts("type Box<A>\n  Pack(x: A)\nend\ntype Chain<A, B>\n  More(x: B, y: Option<{n: A}>, tail: Chain<A, B>)\n  Empty\nend\nfn item() -> Chain<Int, String>\n  More(\"ok\", Some({n: 0}), Chain::Empty)\nend\nfn none() -> Chain<Int, String>\n  Empty\nend\nfn bad() -> Chain<Int, String>\n  Chain::More(0, None, Empty)\nend\nfn wrapped() -> Box<Int>\n  Pack(1)\nend\nfn ok() -> Int\n  1\nend\nfn wrong() -> Int\n  false\nend\n",Facts).
+
+test(schema_signature_comparison) :-
+    schema_operation_facts(Facts), certificate(Facts,Summary),
+    forall(member(S,["admitted decode: 1", "admitted encode: 2", "admitted validate: 1",
+                     "refused decode: 1", "refused encode: 1", "refused validate: 1", "unsupported decode: 1"]),
+        assertion(sub_string(Summary,_,_,_,S))).
+
+test(corrupt_schema_admission, [throws(error(invalid_certificate(test,_,schema_admission(false,true)),_))]) :-
+    schema_operation_facts(Facts),
+    selectchk(schema_operation(N,'Wire',B,false),Facts,schema_operation(N,'Wire',B,true),Corrupt),
+    certificate(Corrupt,_).
+
+test(corrupt_schema_result, [throws(error(invalid_certificate(test,_,schema_types(_,_,_,_)),_))]) :-
+    schema_operation_facts(Facts),
+    selectchk(node(F,N,validate,C,E,A,[]),Facts,node(F,N,validate,C,E,int,[]),Corrupt),
+    assertion(A \== int), certificate(Corrupt,_).
 
 test(local_constructors) :-
     source_constructors(Facts), certificate(Facts,Summary),
