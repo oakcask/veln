@@ -14,7 +14,7 @@ pattern_bindings(Rules,Index,node(F,Id,K,Children,E,A,_),Bindings) :-
     ; Here = [] ),
     ( trie_lookup(Index,decompose(Id),let(Annotated,Pattern)),
       initializer(Annotated,E,A,Value), observed_type(Value,Type), type_term(Type) ->
-        findall(B,binding(Rules,Index,Type,Pattern,B),There), append(Here,There,Bindings)
+        findall(B,binding(Rules,Index,unselected,Type,Pattern,B),There), append(Here,There,Bindings)
     ; Bindings = Here ).
 
 % A qualified pattern selects an owner in the source resolver. Its type
@@ -22,11 +22,8 @@ pattern_bindings(Rules,Index,node(F,Id,K,Children,E,A,_),Bindings) :-
 % or the type retained for the subsequent binding read.
 arm_binding(Rules,I,F,M,Arm,T,B) :-
     trie_lookup(I,arm(M,Arm),P),
-    ( P = binding(Key,_), residual_binding_type(Rules,I,F,Arm,Key,U) -> binding(Rules,I,U,P,B)
-    ; trie_lookup(I,selected_pattern(M,Arm),selected(Owner,V)) ->
-        P = variant(_,Args), selected_payloads(Rules,I,T,Owner,V,Ts),
-        same_length(Args,Ts), payload_member(Args,Ts,Sub,U), binding(Rules,I,U,Sub,B)
-    ; binding(Rules,I,T,P,B) ).
+    ( P = binding(Key,_), residual_binding_type(Rules,I,F,Arm,Key,U) -> true ; U = T ),
+    binding(Rules,I,arm_path(M,Arm,[]),U,P,B).
 
 % A retained declaration supplies a read environment, not proof of pattern
 % admission or of the projection from the scrutinee. Use the resolved key and
@@ -53,27 +50,40 @@ binding_key(variant(_,Args),Key,Name) :- member(P,Args), binding_key(P,Key,Name)
 initializer(true,E,_,E).
 initializer(false,_,A,A) :- A \== record([]), A \= fn(_,_,_,_).
 
-binding(Rules,_,T,binding(Key,Name),binding(Key,Name,U)) :-
+binding(Rules,_,_,T,binding(Key,Name),binding(Key,Name,U)) :-
     step(Rules,T,[],U).
-binding(Rules,Index,T,fields(Fs),B) :-
-    member(K-P,Fs), step(Rules,T,[field(K)],U), binding(Rules,Index,U,P,B).
-binding(Rules,Index,T,variant(Names,Args),B) :-
-    ( variant_payloads(Rules,Index,T,Names,Ts) ->
-        same_length(Args,Ts), payload_member(Args,Ts,P,U)
+binding(Rules,I,Scope,T,fields(Fs),B) :-
+    member(K-P,Fs), step(Rules,T,[field(K)],U),
+    descend(Scope,field(K),Child), binding(Rules,I,Child,U,P,B).
+binding(Rules,I,Scope,T,variant(Names,Args),B) :-
+    ( selected_at(I,Scope,Owner,V) ->
+        Names = [_,_|_], selected_payloads(Rules,I,T,Owner,V,Ts), payload_member(Args,Ts,N,P,U)
+    ; variant_payloads(Rules,I,T,Names,Ts) ->
+        payload_member(Args,Ts,N,P,U)
     ; ( Names = [V] ; Names = [Base,V], qualifier(Base,V) ),
-      position(Args,I,P), step(Rules,T,[payload(V,I)],U) ),
-    binding(Rules,Index,U,P,B).
+      position(Args,N,Slot,P), step(Rules,T,[payload(V,Slot)],U) ),
+    descend(Scope,payload(N),Child), binding(Rules,I,Child,U,P,B).
+
+selected_at(I,arm_path(M,Arm,Reversed),Owner,V) :-
+    trie_lookup(I,selected_pattern(M,Arm,Reversed),selected(Owner,V)).
+
+descend(unselected,_,unselected).
+descend(arm_path(M,Arm,Reversed),Step,arm_path(M,Arm,[Step|Reversed])).
 
 step(Rules,T,Steps,U) :-
     modeled_feature(binding_path(T,Steps)), once(derive(Rules,binding_type(T,Steps,U),_)).
 
-payload_member([P|_],[U|_],P,U).
-payload_member([_|Ps],[_|Us],P,U) :- payload_member(Ps,Us,P,U).
+payload_member(Args,Ts,N,P,U) :-
+    same_length(Args,Ts), payload_member(Args,Ts,0,N,P,U).
+
+payload_member([P|_],[U|_],N,N,P,U).
+payload_member([_|Ps],[_|Us],I,N,P,U) :-
+    J is I + 1, payload_member(Ps,Us,J,N,P,U).
 
 qualifier('Option','Some').
 qualifier('Result','Ok').
 qualifier('Result','Err').
 qualifier('List','Cons').
-position([P],only,P).
-position([P,_],head,P).
-position([_,P],tail,P).
+position([P],0,only,P).
+position([P,_],0,head,P).
+position([_,P],1,tail,P).

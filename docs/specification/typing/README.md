@@ -462,7 +462,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 41 reader](typing-facts-v41.pl) reads `typing_facts(41).` followed
+The [version 42 reader](typing-facts-v42.pl) reads `typing_facts(42).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -1007,14 +1007,22 @@ in `Chain<Int, String>` binds the first payload as `String` and `n` under
 the selected tag to belong to the refinement. Only an exact payload count
 allows the checker to descend into the supplied subpatterns.
 
-For a qualified constructor at the top of an arm, `selected_pattern(Match,Arm,Owner,Variant)`
-records the admitted selection with its source owner. The fact follows the
-same rollback boundary as completed pattern bindings. In a successful body,
-`bind_source` additionally compares imported payload projections using this
-selection when the observed scrutinee and loaded descriptor share that owner.
-It does not resolve the written qualifier or assume that a same-spelled
-constructor belongs to the scrutinee. Nested qualified selections, absent
-source templates, and failed-body projections are not checked this way.
+`selected_pattern(Match,Arm,Path,Owner,Variant)` records the selected source
+owner and tag for a qualified payload constructor. `Path` runs from the arm
+pattern to that constructor: `[]` selects the root, `field(Label)` enters a
+record field, and `payload(Index)` enters a zero-based constructor payload.
+A malformed or quarantined enclosing constructor does not publish nested
+selections. A rejected enclosing invocation rolls back both selections and
+completed pattern bindings.
+
+In a successful body, the checker starts from the complete scrutinee type.
+It applies `bind_field`, `bind_payload`, or the source payload rules at each
+step; the path locates a selection but supplies no type. At a selected
+constructor, `bind_source` and its refined-domain counterparts require the
+observed nominal owner, a loaded payload template, an admissible tag, and
+exact arity. An incompatible selection does not fall back to a same-spelled
+constructor. Written qualifiers are not independently resolved. Missing
+source templates and projections in failed bodies are not checked this way.
 
 The certificate compares later reads by declaration key, even if an inner
 binding shadows an outer one. It counts reads, not patterns. If projection

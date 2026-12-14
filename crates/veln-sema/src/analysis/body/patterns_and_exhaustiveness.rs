@@ -462,40 +462,53 @@ impl<'a> FunctionChecker<'a> {
             }
             return self.unknown_pattern_bindings(args, direct_refined_match_validation);
         };
-        if let Some(constructor) = self
-            .environment
-            .adts
-            .constructor_for_descriptor(
-                name,
-                descriptor,
-                self.function.module_name.as_deref(),
-                &self.resolution_uses,
-            )
-            .or_else(|| {
-                self.environment
-                    .quarantined_explicit_import_constructor_for_descriptor_in_owner(
-                        name,
-                        descriptor,
-                        self.function.module_name.as_deref(),
-                        self.function.package_name.as_deref(),
-                    )
-            })
-        {
+        let resolved = self.environment.adts.constructor_for_descriptor(
+            name,
+            descriptor,
+            self.function.module_name.as_deref(),
+            &self.resolution_uses,
+        );
+        if let Some(constructor) = resolved.or_else(|| {
+            self.environment
+                .quarantined_explicit_import_constructor_for_descriptor_in_owner(
+                    name,
+                    descriptor,
+                    self.function.module_name.as_deref(),
+                    self.function.package_name.as_deref(),
+                )
+        }) {
             let expected_payload_count = constructor.variant.payload_fields.len();
+            // Recovery may still project known payloads. Do not publish selections
+            // within that subtree as resolved match inputs.
             #[cfg(feature = "typing-oracle")]
-            if let Some((id, selected)) = &mut self.observed_pattern
-                && *id == pattern.node_id
-                && args.len() == expected_payload_count
+            let suspended = if self.observed_patterns.is_some()
+                && (args.len() != expected_payload_count
+                    || resolved.is_none()
+                    || self
+                        .environment
+                        .adts
+                        .descriptor_is_quarantined(constructor.descriptor))
             {
-                *selected = crate::typing_oracle::observations::SelectedPattern::resolved(
-                    constructor,
-                    &self.environment.adts,
-                );
+                self.observed_patterns.take()
+            } else {
+                None
+            };
+            #[cfg(feature = "typing-oracle")]
+            if let Some(observed) = &mut self.observed_patterns
+                && name.len() > 1
+                && !args.is_empty()
+                && let Some(selected) =
+                    crate::typing_oracle::observations::SelectedPattern::resolved(
+                        constructor,
+                        &self.environment.adts,
+                    )
+            {
+                observed.push((pattern.node_id, selected));
             }
             if direct_refined_match_validation && args.len() != expected_payload_count {
                 self.report_constructor_pattern_arity(pattern, constructor, args.len());
             }
-            return args
+            let bindings = args
                 .iter()
                 .enumerate()
                 .flat_map(|(index, pattern)| {
@@ -510,6 +523,11 @@ impl<'a> FunctionChecker<'a> {
                     )
                 })
                 .collect();
+            #[cfg(feature = "typing-oracle")]
+            if suspended.is_some() {
+                self.observed_patterns = suspended;
+            }
+            return bindings;
         }
         if direct_refined_match_validation {
             self.report_unresolved_refined_constructor(pattern, name, scrutinee_type);

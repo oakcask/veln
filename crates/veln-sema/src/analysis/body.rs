@@ -196,10 +196,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     #[cfg(feature = "typing-oracle")]
     observations: Option<Box<crate::typing_oracle::observations::Body>>,
     #[cfg(feature = "typing-oracle")]
-    observed_pattern: Option<(
-        NodeId,
-        Option<crate::typing_oracle::observations::SelectedPattern>,
-    )>,
+    observed_patterns: Option<Vec<(NodeId, crate::typing_oracle::observations::SelectedPattern)>>,
     pub(super) checked_call_types: crate::semantic_model::FunctionCallTypes,
     suppressed_diagnostic_indices: BTreeSet<usize>,
     defer_blocks: Vec<SourceSpan>,
@@ -696,7 +693,7 @@ impl<'a> FunctionChecker<'a> {
             #[cfg(feature = "typing-oracle")]
             observations: None,
             #[cfg(feature = "typing-oracle")]
-            observed_pattern: None,
+            observed_patterns: None,
             checked_call_types: Default::default(),
             suppressed_diagnostic_indices: BTreeSet::new(),
             defer_blocks: Vec::new(),
