@@ -190,7 +190,9 @@ clause dispatch are not inputs to these comparisons.
 Extend the [hole context certificate](../specification/typing/README.md#hole-context-and-recovery)
 to branch and constructor children, generic and indirect call arguments,
 richer written types and validated contexts in failed bodies. Classify ordinary expressions without a
-synthesized type by evidence of checking or recovery. A failed function by
+synthesized type by evidence of checking or recovery. For empty vector
+initializers, extend the [first written context certificate](../specification/typing/README.md#vector-elements)
+to independent contexts in calls and composed expressions. A failed function by
 itself does not establish recovery. [Diagnosed unresolved and ambiguous uses](../specification/typing/README.md#hole-context-and-recovery)
 are reported separately from absent declaration facts, including propagation
 blocked at its direct call operand. Other propagation failures without a

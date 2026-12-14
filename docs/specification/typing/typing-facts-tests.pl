@@ -2028,6 +2028,34 @@ test(vector_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized vec: 1")),
     assertion(sub_string(Summary,_,_,_,"incompatible_collection vec: 2")).
 
+delayed_vector_facts(Facts) :-
+    module_facts("fn sample() -> ()\n let values = []\n let fixed: Vec<Int> = values\n ()\nend\nfn tail() -> Vec<String>\n let values = []\n values\nend\nfn prior() -> ()\n let values = []\n vec_len(values)\n let fixed: Vec<String> = values\n ()\nend\nfn incomplete() -> ()\n let values = []\n ()\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(delayed_empty_vector_at_first_written_root) :-
+    delayed_vector_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"delayed_context vec: 2")),
+    assertion(sub_string(Summary,_,_,_,"missing vec: 2")).
+
+test(corrupt_delayed_empty_vector,
+    [forall(member(Mutation,[completion,absent,initializer,read_hint])),
+     throws(error(invalid_certificate(test,_,delayed_vector_context(_,_,adt(builtin,'Vec',[int]))),_))]) :-
+    delayed_vector_facts(Facts),
+    memberchk(signature(F,sample,[],unit,[],false),Facts),
+    memberchk(root(F,let(binding(Key,values),none),Init),Facts),
+    T = adt(builtin,'Vec',[int]), Other = adt(builtin,'Vec',[bool]),
+    corrupt_vector_context(Mutation,F,Key,Init,T,Other,Facts,Changed),
+    certificate(Changed,_).
+
+corrupt_vector_context(completion,F,Key,_,T,Other,Facts,Changed) :-
+    selectchk(completed_local(F,Key,T),Facts,completed_local(F,Key,Other),Changed).
+corrupt_vector_context(absent,F,Key,_,T,_,Facts,Changed) :-
+    selectchk(completed_local(F,Key,T),Facts,Changed).
+corrupt_vector_context(initializer,F,_,Init,_,Other,Facts,Changed) :-
+    selectchk(node(F,Init,vec,[],none,none,[]),Facts,node(F,Init,vec,[],none,Other,[]),Changed).
+corrupt_vector_context(read_hint,F,Key,_,T,Other,Facts,Changed) :-
+    selectchk(node(F,Read,local(Key,values),[],T,T,[]),Facts,
+              node(F,Read,local(Key,values),[],Other,T,[]),Changed).
+
 test(corrupt_vector, [forall(member(case(E,A,Element,Child),[
     case(int,int,none,int), case(int,bool,int,int), case(int,int,int,bool)])),
     throws(error(invalid_certificate(test,2,_),_))]) :-

@@ -390,6 +390,8 @@ rule(synth_vector, synth([],vec([A|Ts]),adt(builtin,'Vec',[T]),row([],[])),
      [contributions(Ts,A,T)]).
 rule(check_vector, check([],vec(Ts),adt(builtin,'Vec',[T]),row([],[])),
      [accepts_each(Ts,T)]).
+rule(check_delayed_empty_vector, delayed_vector_context(T),
+     [check([],vec([]),T,row([],[]))]).
 rule(elements_empty, same_elements([],_), []).
 rule(elements_next, same_elements([T|Ts],T), [same_elements(Ts,T)]).
 
