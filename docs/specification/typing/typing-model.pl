@@ -43,7 +43,8 @@ prove(Rules, Scope, Goal, proof(Id, Children)) :-
     maplist(prove(Rules,Scope), FreshPremises, Children).
 
 outcome(Rules, Goal, Outcome) :-
-    ( ground(Goal), Goal = operator(Op,Ts,Hint,T), type_term(T) ->
+    ( ground(Goal), Goal = delayed_vector_context(T), type_term(T) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = operator(Op,Ts,Hint,T), type_term(T) ->
         ( modeled_feature(operator(Op,Ts,Hint)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
     ; ground(Goal), Goal = literal_operator_operand(Op,N) ->
         ( modeled_feature(literal_operator(Op)), integer(N) -> decide(Rules,Goal,Outcome)

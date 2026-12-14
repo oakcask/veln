@@ -883,6 +883,17 @@ with every child. Without context, earlier contributions can supply later
 expectations, so the check uses child results rather than requiring every
 child expectation to be absent.
 
+`check_delayed_empty_vector` checks an empty, unannotated local initializer
+against a later `Vec` context. In a successful function the first read of the
+binding must be either the entire initializer of a standalone annotated
+local or the final expression with a complete declared return type. The
+certificate uses that written type, then compares the completed declaration
+and the read's expected and actual types. It checks the initializer's type if
+one was retained; a synthesis observation is not required on the earlier
+empty literal. These checks count as `delayed_context`, not synthesis. An
+earlier read in an unsupported position, a deferred use, or a failed body
+leaves this certificate unavailable.
+
 For example, `[0, false]` cannot synthesize `Vec<Int>`. Scalar conflicts
 count as `incompatible_collection` only in failed bodies. Identical composite
 contributions are checked for records, rigid types and nominal applications

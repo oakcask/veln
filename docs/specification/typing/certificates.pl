@@ -7,6 +7,7 @@
 :- use_module('function-values.pl').
 :- use_module('record-certificates.pl').
 :- use_module('collection-certificates.pl').
+:- use_module('delayed-vector-certificates.pl').
 :- use_module('constructor-certificates.pl').
 :- use_module('conditional-certificates.pl').
 :- use_module('propagation-certificates.pl').
@@ -43,6 +44,7 @@ check_source(Rules,Model,source(Path,Facts),Counts,Counts) :-
     setup_call_cleanup(trie_new(Index),
         ( index_calls(Index,Path,Facts),
           index_hole_roots(Index,Facts),
+          index_delayed_vectors(Index,Facts),
           check_recovery(Rules,Index,Path,Facts),
           private_slots(Rules,Index,Path,Facts,Slots),
           maplist(count_slot(Counts),Slots),
@@ -106,6 +108,7 @@ step(Path, Rules, Index, Model, Counts, Fact, state(Sig,Pending), state(S,R)) :-
             mark_pipeline(Index,Fact,Pipeline,Status)
         ; Kind == call -> check_call(Rules,Index,Path,Sig,Fact,Status)
         ; Kind = field(_), Sig = body(_,_,Failed,_) -> check_selection(Rules,Index,Path,Fact,Failed,Status)
+        ; Kind == vec, check_delayed_vector(Rules,Index,Path,Fact,Sig,Pending,Status) -> true
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)
         ; ( Kind = binary(_) ; Kind = prefix(_) ), Sig = body(F,_,Failed,_), Fact = node(F,_,_,_,_,_,_) ->
             check_operator(Rules,Index,Path,Fact,Failed,Status)
@@ -387,10 +390,10 @@ total_kind(Pairs,Status,Kind,N) :- findall(V,member((Status-Kind)-V,Pairs),Vs), 
 report(totals(Cases,Sources,Nodes),Counts) :-
     findall(Key-Count,trie_gen(Counts,Key,Count),Entries), keysort(Entries,Pairs),
     maplist(total(Pairs),[synthesized,compatible,incompatible,missing,unsupported,
-                          no_declaration,no_binding_type,admitted,refused,absent_field,contextual,invalid_record,incompatible_collection,incompatible_conditional,incompatible_propagation,forbidden_propagation,incompatible_payload],
-            [S,A,R,M,U,D,B,Y,N,H,I,J,K,L,P,Q,W]),
+                          no_declaration,no_binding_type,admitted,refused,absent_field,contextual,invalid_record,incompatible_collection,incompatible_conditional,incompatible_propagation,forbidden_propagation,incompatible_payload,delayed_context],
+            [S,A,R,M,U,D,B,Y,N,H,I,J,K,L,P,Q,W,Z]),
     total(Pairs,target,Targets),
-    Typed is S+A+R+Y+N+H+I+J+K+L+P+Q+W, Checked is Typed+Targets, Percent is 100*Checked/Nodes,
+    Typed is S+A+R+Y+N+H+I+J+K+L+P+Q+W+Z, Checked is Typed+Targets, Percent is 100*Checked/Nodes,
     format('### Local typing certificates~n~n~d cases, ~d sources; ~d/~d expressions checked (~2f%).~n~n',
            [Cases,Sources,Checked,Nodes,Percent]),
     format('Of these, ~d value, context or invocation checks and ~d resolved target roles (no standalone type).~n~n',[Typed,Targets]),

@@ -2005,6 +2005,10 @@ The expected type must be concrete; expected types that still contain
 after one concrete type is fixed, a later incompatible use reports
 `type.mismatch`. The [`synth_local` certificate](typing/README.md#local-expression-certificates)
 checks typed roots against the completed declaration independently of the read.
+When a first read obtains a complete vector type from a standalone local
+annotation or a declared return, the
+[`check_delayed_empty_vector` certificate](typing/README.md#vector-elements)
+checks the earlier empty initializer against that context.
 For a bare argument to an admitted standalone fixed call, the certificate can
 also use a parameter type independently derived from the selected declaration
 when it equals the completed binding type. If no same-function use fixes every

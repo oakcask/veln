@@ -12,6 +12,7 @@
 :- use_module('perform-certificates.pl', [mark_effect_children/2]).
 :- use_module('operator-certificates.pl').
 :- use_module('propagation-certificates.pl',[check_try/7]).
+:- use_module('delayed-vector-certificates.pl').
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
@@ -67,6 +68,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_selected_query_programs(Rules),
     check_callsite_programs(Observer,Rules),
     check_completed_argument_programs(Observer,Rules),
+    check_delayed_vector_programs(Observer,Rules),
     check_arm_read_programs(Observer,Rules),
     check_residual_arm_programs(Observer,Rules),
     check_pattern_binder_programs(Observer,Rules),
@@ -164,6 +166,24 @@ check_callsite_programs(Observer,Rules) :-
             memberchk(signature(F,sample,[],T,[],Failed),Facts),
             memberchk(node(F,_,local(_,callsite),[],_,Wire,[]),Facts), observed_type(Wire,Location) -> true
           ; throw(error(generated_callsite_mismatch(T,Source),_)) ) )).
+
+check_delayed_vector_programs(Observer,Rules) :-
+    forall((scalar(K,Name,_), member(Mode,[annotation,tail])),
+        ( T = adt(builtin,'Vec',[K]), once(derive(Rules,delayed_vector_context(T),_)),
+          delayed_vector_source(Mode,Name,Source),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],R,[],false),Facts),
+            Root = root(F,let(binding(_,values),none),N), memberchk(Root,Facts),
+            Node = node(F,N,vec,[],none,none,[]), memberchk(Node,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), index_delayed_vectors(I,Facts),
+                  check_delayed_vector(Rules,I,generated,Node,body(F,R,false,none),Root,delayed_context) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_delayed_vector_mismatch(Mode,K,Source),_)) ) )).
+
+delayed_vector_source(annotation,Name,Source) :-
+    format(string(Source),'fn sample() -> ()~n\tlet values = []~n\tlet fixed: Vec<~s> = values~n\t()~nend~n',[Name]).
+delayed_vector_source(tail,Name,Source) :-
+    format(string(Source),'fn sample() -> Vec<~s>~n\tlet values = []~n\tvalues~nend~n',[Name]).
 
 check_completed_argument_programs(Observer,Rules) :-
     forall(member(T-Text,[int-"Int",string-"String"]),
