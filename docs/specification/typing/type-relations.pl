@@ -217,6 +217,22 @@ rule(runtime_stdio_println, runtime_signature([stdio,println],[string],unit,[std
 rule(runtime_stdio_eprint, runtime_signature([stdio,eprint],[string],unit,[stdio]), []).
 rule(runtime_stdio_eprintln, runtime_signature([stdio,eprintln],[string],unit,[stdio]), []).
 
+% Source-less clock and cancellation signatures (effects.md: Network And
+% Time Boundary Calls). Use the published identities of the opaque types.
+rule(runtime_time_monotonic, runtime_signature([time,monotonic_ms],[],int,[time]), []).
+rule(runtime_time_wall, runtime_signature([time,wall_time],[],record([nanosecond-int,unix_seconds-int]),[time]), []).
+rule(runtime_time_timeout, runtime_signature([time,timeout_ms],[int],unit,[time]), []).
+rule(runtime_time_deadline_after, runtime_signature([time,deadline_after_ms],[int],adt(owner(resolved,'Deadline'),'Deadline',[]),[time]), []).
+rule(runtime_time_deadline_at, runtime_signature([time,deadline_at_ms],[int],adt(owner(resolved,'Deadline'),'Deadline',[]),[time]), []).
+rule(runtime_time_wait, runtime_signature([time,wait_until],[adt(owner(resolved,'Deadline'),'Deadline',[])],unit,[time]), []).
+rule(runtime_time_owner, runtime_signature([time,cancel_owner],[],adt(owner(resolved,'CancelOwner'),'CancelOwner',[]),[time]), []).
+rule(runtime_time_token, runtime_signature([time,cancel_token_from],[adt(owner(resolved,'CancelOwner'),'CancelOwner',[])],adt(owner(resolved,'CancelToken'),'CancelToken',[]),[time]), []).
+rule(runtime_time_cancel, runtime_signature([time,cancel],[adt(owner(resolved,'CancelOwner'),'CancelOwner',[])],unit,[time]), []).
+rule(runtime_time_cancelled, runtime_signature([time,is_cancelled],[adt(owner(resolved,'CancelToken'),'CancelToken',[])],bool,[time]), []).
+rule(runtime_time_wait_cancellable, runtime_signature([time,wait_until_cancellable],
+     [adt(owner(resolved,'Deadline'),'Deadline',[]),adt(owner(resolved,'CancelToken'),'CancelToken',[])],
+     adt(owner(resolved,'CancellableWaitOutcome'),'CancellableWaitOutcome',[]),[time]), []).
+
 % Fixed parameters supply argument context even when the call is rejected.
 % A ground argument can have accepted provenance yet fail assignment.
 rule(synth_direct, synth(direct(F,Ps,T),call(F,Args),T,row([],[])),

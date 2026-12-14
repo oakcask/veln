@@ -78,8 +78,9 @@ collection query checks to missing or incompatible operands and dictionary
 queries. Extend fixed nominal invocation rows to labels without a local
 selected effect witness, and cover open rows when facts identify their owners
 and binders. Keep calls without an identified declaration distinct from
-checked direct calls. Extend the [fixed runtime invocation comparison](../specification/typing/README.md#fixed-stdio-invocations)
-with other documented signatures. Do not assume dependent concurrency
+checked direct calls. Extend the [fixed stdio](../specification/typing/README.md#fixed-stdio-invocations)
+and [time](../specification/typing/README.md#fixed-time-invocations) invocation
+comparisons with other documented signatures. Do not assume dependent concurrency
 signatures from the qualified target name alone.
 
 Extend [inferred payload constructors](../specification/typing/README.md#inferred-payload-constructors)

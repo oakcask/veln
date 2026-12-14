@@ -49,6 +49,10 @@ modeled_feature(immutable(N,1)) :- memberchk(N,['Option','List','Vec']).
 modeled_feature(immutable(N,2)) :- memberchk(N,['Result','Dict']).
 modeled_feature(pure_state_function).
 modeled_feature(effect_rows).
+modeled_feature(fixed_runtime([stdio,Name])) :- memberchk(Name,[print,println,eprint,eprintln]).
+modeled_feature(fixed_runtime([time,Name])) :-
+    memberchk(Name,[monotonic_ms,wall_time,timeout_ms,deadline_after_ms,deadline_at_ms,wait_until,
+                    cancel_owner,cancel_token_from,cancel,is_cancelled,wait_until_cancellable]).
 modeled_feature(target(application)).
 modeled_feature(target(local(K,H))) :- atom(K), atom(H).
 modeled_feature(target(helper(H))) :- atom(H).
