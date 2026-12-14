@@ -1,16 +1,22 @@
 :- module(arm_read_certificates,[index_parameter_roots/3,mark_arm_reads/2,remember_root/3,arm_keeps_binding/4, arm_constructor_type/6, arm_field_type/7]).
 :- use_module('typing-model.pl').
 :- use_module('source-payloads.pl').
+:- use_module('observed-types.pl').
+:- use_module('type-terms.pl').
+:- use_module(library(ordsets)).
 
 index_parameter_roots(I,Owner,Params) :-
-    forall(member(param(Key,_,_,_),Params),trie_insert(I,binding_root(Owner,Key),key(Key))).
+    forall(member(param(Key,_,Rest,Wire),Params),
+        ( trie_insert(I,binding_root(Owner,Key),key(Key)),
+          ( Rest == false -> trie_insert(I,parameter_wire(Owner,Key),Wire) ; true ) )).
 
 % Preorder visits each match before its arms and each let before later reads.
 % An inner match extends only the contexts of its own arms, not its scrutinee.
 mark_arm_reads(I,node(F,N,match,[Subject|Arms],_,_,_)) :- !,
     ( trie_lookup(I,arm(N),Outer) -> inherit_arm(I,N,Outer,Subject) ; Outer = [] ),
     subject_root(I,F,Subject,Root), add_root(Outer,Root,Inner),
-    maplist(mark_match_arm(I,N,F,Subject,Outer,Root,Inner),Arms).
+    maplist(mark_match_arm(I,N,F,Subject,Outer,Root,Inner),Arms),
+    mark_residual(I,N,F,Subject,Outer,Root,Arms).
 mark_arm_reads(I,node(_,N,_,Children,_,_,_)) :-
     ( trie_lookup(I,arm(N),Scope) -> maplist(inherit_arm(I,N,Scope),Children) ; true ).
 
@@ -42,7 +48,8 @@ index_pattern_roots(_,_,_,_).
 inherit_arm(I,N,Scope,Child) :-
     trie_insert(I,arm(Child),Scope),
     ( trie_lookup(I,arm_variant(N),Tag) -> trie_insert(I,arm_variant(Child),Tag) ; true ),
-    ( trie_lookup(I,arm_field(N),Field) -> trie_insert(I,arm_field(Child),Field) ; true ).
+    ( trie_lookup(I,arm_field(N),Field) -> trie_insert(I,arm_field(Child),Field) ; true ),
+    ( trie_lookup(I,arm_residual(N),Residual) -> trie_insert(I,arm_residual(Child),Residual) ; true ).
 
 irrefutable(wildcard).
 irrefutable(binding(_,_)).
@@ -51,8 +58,63 @@ irrefutable(binding(_,_)).
 % Neither a recovered arm nor an observation of the narrowed read supplies
 % the tag or the payload arity. Nested arms build their own candidates.
 arm_constructor_type(Rules,I,N,Key,T,U) :-
-    trie_lookup(I,arm_variant(N),constructor(Key,Path,Args)),
-    constructor_type(Rules,I,Path,Args,T,U).
+    ( trie_lookup(I,arm_variant(N),constructor(Key,Path,Args)) ->
+        constructor_type(Rules,I,Path,Args,T,U)
+    ; residual_type(Rules,I,N,place(Key,[]),T,U) ).
+
+% Only a direct parameter gives this comparison the full feasible input
+% without inspecting compiler refinement state. A transparent local may
+% have a wider declared type than its actual stable domain.
+mark_residual(I,M,F,S,Outer,key(Key),Arms) :-
+    ( is_list(Outer), \+ memberchk(Key,Outer),
+      trie_lookup(I,parameter_wire(F,Key),Wire),
+      direct_parameter_path(I,F,S,8,Key,Fields),
+      Arms = [_,_|_], length(Arms,N), N =< 16,
+      append(Prefix,[Last],Arms), trie_lookup(I,arm(M,Last),P), irrefutable(P),
+      maplist(preceding_constructor(I,M),Prefix,Prior) ->
+        trie_insert(I,arm_residual(Last),residual(place(Key,Fields),Wire,Prior))
+    ; true ).
+mark_residual(_,_,_,_,_,Root,_) :- Root \= key(_).
+
+% Unlike field_path/4 this must not walk through inferred root aliases.
+direct_parameter_path(I,F,N,Depth,Key,Fields) :-
+    trie_lookup(I,node(N),value(F,K,_,_)),
+    ( K = local(Key,_) -> Fields = []
+    ; K = field(Label), Depth > 0, trie_lookup(I,field_base(N),P),
+      Remaining is Depth-1, direct_parameter_path(I,F,P,Remaining,Key,Prefix),
+      append(Prefix,[Label],Fields) ).
+
+preceding_constructor(I,M,N,constructor(Path,Args)) :-
+    trie_lookup(I,arm(M,N),variant(Path,Args)), maplist(irrefutable,Args).
+
+residual_type(Rules,I,N,Place,T,U) :-
+    trie_lookup(I,arm_residual(N),residual(Place,Wire,Prior)),
+    Place = place(_,Fields), observed_type(Wire,Root), type_term(Root),
+    parameter_projection(Rules,Fields,Root,T),
+    base_domain(Rules,I,T,Base,Tags,Feasible),
+    maplist(covered_tag(Rules,I,T,Base),Prior,Covered),
+    sort(Covered,Unique), same_length(Covered,Unique), ord_subset(Unique,Feasible),
+    % Preserve the declaration universe order for canonical finite unions.
+    maplist(tag_bit(Feasible),Tags,Available), maplist(tag_bit(Unique),Tags,Removed),
+    once(derive(Rules,arm_residual(Base,Tags,Available,Removed,U),_)).
+
+parameter_projection(_,[],T,T).
+parameter_projection(Rules,[K|Ks],T,U) :-
+    once(derive(Rules,synth(T,field(K),S,row([],[])),_)), parameter_projection(Rules,Ks,S,U).
+
+base_domain(Rules,I,T,B,Tags,Domain) :-
+    ( T = adt(_,_,_) -> B = T, Domain = Tags
+    ; T = singleton(B,V) -> Domain = [V]
+    ; T = finite_set(B,Domain) ),
+    ( B = adt(builtin,_,_) -> once(derive(Rules,binary_tags(B,X,Y),_)), sort([X,Y],Tags)
+    ; B = adt(owner(resolved,Id),Id,Args), trie_lookup(I,source_adt(Id),universe(Arity,Tags)),
+      length(Args,Arity), length(Tags,N), N =< 32 ),
+    ord_subset(Domain,Tags).
+
+covered_tag(Rules,I,T,B,constructor(Path,Args),Tag) :-
+    constructor_type(Rules,I,Path,Args,T,singleton(B,Tag)).
+
+tag_bit(Tags,Tag,Bit) :- ( ord_memberchk(Tag,Tags) -> Bit = yes ; Bit = no ).
 
 constructor_type(Rules,I,Path,Args,T,U) :-
     last(Path,V), once(derive(Rules,arm_constructor(T,V,B),_)),
@@ -105,8 +167,10 @@ field_path(I,F,N,Depth,Root,After,Fields) :-
 arm_field_type(Rules,I,F,N,Failed,Declared,Type) :-
     field_path(I,F,N,Place), Place = place(Root,_),
     ( arm_keeps_root(Rules,I,N,key(Root)) -> Type = Declared
-    ; Failed == false, trie_lookup(I,arm_field(N),constructor(Place,Path,Args)),
-      constructor_type(Rules,I,Path,Args,Declared,Type) ).
+    ; Failed == false,
+      ( trie_lookup(I,arm_field(N),constructor(Place,Path,Args)) ->
+          constructor_type(Rules,I,Path,Args,Declared,Type)
+      ; residual_type(Rules,I,N,Place,Declared,Type) ) ).
 
 arm_keeps_binding(Rules,I,N,Key) :-
     ( trie_lookup(I,node(N),value(F,_,_,_)) -> known_root(I,F,Key,Root) ; Root = unknown ),
