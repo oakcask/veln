@@ -983,6 +983,21 @@ test(corrupt_hole_context, [forall(member(Type,[none,int,bool])),
     append(Prefix,[node(F,N,hole,Children,string,string,[])|Suffix],Changed),
     certificate(Changed,_).
 
+child_hole_inputs(Facts) :-
+    module_facts("fn take(x: Bool, y: Int) -> Bool\n  x\nend\nfn argument() -> Bool\n  take(true, _)\nend\nfn field() -> {flag: Bool, value: Int}\n  {value: _, flag: _}\nend\nfn discarded() -> Int\n  {value: _}\n  0\nend\nfn bad() -> Bool\n  1\nend\n",Facts).
+
+test(child_hole_context_from_source) :-
+    child_hole_inputs(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual hole: 3")),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | hole | rules | hole_context | 1 |" )).
+
+test(corrupt_child_hole_context, [forall(member(Site,[argument,field])),
+    throws(error(invalid_certificate(test,_,hole_type(int,int,int,[fs])),_))]) :-
+    child_hole_inputs(Facts), memberchk(signature(F,Site,_,_,_,_),Facts),
+    append(Prefix,[node(F,N,hole,[],int,int,[])|Suffix],Facts), !,
+    append(Prefix,[node(F,N,hole,[],int,int,[fs])|Suffix],Changed),
+    certificate(Changed,_).
+
 test(recovery_placeholder_not_checked) :-
     certificate([signature(1,f,[],int,[],false),root(1,expr,2),node(1,2,int,[],int,int,[]),
                  signature(3,bad,[],bool,[],true),root(3,expr,4),node(3,4,int,[],bool,int,[]),
