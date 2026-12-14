@@ -1291,7 +1291,10 @@ part applies to that call's contribution. The invocation-attributed
 [residual row (`residual_empty`, `residual_covered`, `residual_needed`)](typing/README.md#fixed-calls-inside-a-resolved-handler-body)
 does not include effects contributed by handler construction or declarations.
 The executable comparison checks construction arguments and the closed
-retained row for resolved subtrees. For a supported `if`/`else` subtree,
+retained row for resolved subtrees. An immutable parameter read contributes
+no effects; the [`synth_local` comparison](typing/README.md#ordered-handler-applications)
+uses its written declaration outside match arms and deferred computations.
+For a supported `if`/`else` subtree,
 [`handler_conditional`](typing/README.md#ordered-handler-applications)
 combines the static requirements of the condition and both branches before
 discharging the handled effect. The application rules

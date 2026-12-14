@@ -6,9 +6,9 @@
 :- use_module(library(ordsets)).
 
 index_parameter_roots(I,Owner,Params) :-
-    forall(member(param(Key,_,Rest,Wire),Params),
+    forall(member(param(Key,Name,Rest,Wire),Params),
         ( trie_insert(I,binding_root(Owner,Key),key(Key)),
-          ( Rest == false -> trie_insert(I,parameter_wire(Owner,Key),Wire) ; true ) )).
+          ( Rest == false -> trie_insert(I,parameter_wire(Owner,Key),written(Name,Wire)) ; true ) )).
 
 % Preorder visits each match before its arms and each let before later reads.
 % An inner match extends only the contexts of its own arms, not its scrutinee.
@@ -67,7 +67,7 @@ arm_constructor_type(Rules,I,N,Key,T,U) :-
 % have a wider declared type than its actual stable domain.
 mark_residual(I,M,F,S,Outer,key(Key),Arms) :-
     ( is_list(Outer), \+ memberchk(Key,Outer),
-      trie_lookup(I,parameter_wire(F,Key),Wire),
+      trie_lookup(I,parameter_wire(F,Key),written(_,Wire)),
       direct_parameter_path(I,F,S,8,Key,Fields),
       Arms = [_,_|_], length(Arms,N), N =< 16,
       append(Prefix,[Last],Arms), trie_lookup(I,arm(M,Last),P), irrefutable(P),
