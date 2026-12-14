@@ -108,7 +108,9 @@ Extend the [nominal operation certificate](../specification/typing/README.md#eff
 when the surrounding effect judgment can supply an independent context.
 Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
 to selected declarations outside standalone sources and to richer
-construction expressions and handled bodies with independently derived rows.
+construction expressions, and from bounded sequential handled blocks to
+conditional bodies and scope-dependent binding reads with independently
+derived rows.
 Handler execution and clause dispatch are not inputs to either comparison.
 
 ## Recovery and holes

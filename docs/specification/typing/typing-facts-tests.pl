@@ -770,6 +770,21 @@ test(corrupt_handler_argument_decision,
               handler_entry(N,0,H,E,Ps,D,Args,true),Changed),
     certificate(Changed,_).
 
+handled_block_facts(Facts) :-
+    module_facts("effect Ask\n\tvalue() -> Int\nend\n\neffect Pending\n\tflush() -> ()\nend\n\nhandler answer(x: Int) for Ask\n\tvalue() => x\nend\n\nfn cleanup() -> Int effects [Pending]\n\thandle\n\t\tdefer perform Pending::flush()\n\t\tperform Ask::value()\n\twith\n\t\tanswer(42)\n\tend\nend\n\nfn declaration() -> ()\n\thandle\n\t\tlet saved = perform Ask::value()\n\twith\n\t\tanswer(42)\n\tend\nend\n\nfn wrong() -> Int\n\thandle\n\t\t0\n\twith\n\t\tanswer(false)\n\tend\nend\n\nfn good_root() -> Int\n\t1\nend\n\nfn bad_root() -> Int\n\tfalse\nend\n",Facts).
+
+test(handled_block_results_and_cleanup_effects) :-
+    handled_block_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted handle: 2")),
+    assertion(sub_string(Summary,_,_,_,"refused handle: 1")).
+
+test(corrupt_handled_cleanup_row,
+     [throws(error(invalid_certificate(test,_,handler_result(int,['Pending'],[])),_))]) :-
+    handled_block_facts(Facts), memberchk(signature(F,cleanup,_,_,_,_),Facts),
+    selectchk(node(F,N,perform(Effect,flush),[],E,unit,['Pending']),Facts,
+              node(F,N,perform(Effect,flush),[],E,unit,[]),Changed),
+    certificate(Changed,_).
+
 nominal_call_facts(Facts) :-
     module_facts("effect Request\n value(x: Int) -> Int\nend\nfn read_it(x: Int) -> Int effects [Request]\n perform Request::value(x)\nend\nfn admitted_call() -> Int effects [Request]\n read_it(4)\nend\nfn refused_call() -> Int\n read_it(false)\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
 

@@ -1343,7 +1343,10 @@ computation contribute to the
 enclosing function, test, or handler operation clause. `defer Expr` infers the
 same effects as a deferred block containing that expression; those effects
 occur at cleanup, not registration. A cleanup-region boundary does not
-discharge or hide an effect. Each selected conditional body is such a boundary:
+discharge or hide an effect. The executable comparison for a supported handled
+block uses [`handler_block_union`, `handler_block_result`, `handler_block_statement`,
+and `handler_block_empty`](typing/README.md#ordered-handler-applications).
+Each selected conditional body is such a boundary:
 its deferred operations run after evaluating its result and before subsequent
 outer work. Non-selected branches register nothing, although all branch bodies
 participate in static effect inference. An inner handled expression restores
