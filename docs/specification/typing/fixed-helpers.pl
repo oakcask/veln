@@ -5,7 +5,8 @@
 
 check_helper(Rules,Index,Path,H,node(F,Id,call,[_|Args],_,Actual,Effects),Status) :-
     ( maplist(child(Index,F),Args,Ps,Contexts),
-      once(signature(Rules,H,Ps,Expected,T)) ->
+      once(signature(Rules,H,Ps,Expected,T)),
+      \+ ( sub_term(adt(owner(resolved,Nominal),_,_),[T|Ps]), trie_lookup(Index,source_adt(Nominal),_) ) ->
         ( Actual == none -> Status = missing
         ; maplist(context,Contexts,Expected), observed_type(Actual,T), Effects == [] -> Status = contextual
         ; throw(error(invalid_certificate(Path,Id,helper(H,Ps,Contexts,T,Actual,Effects)),

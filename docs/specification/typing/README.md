@@ -1128,7 +1128,11 @@ compares every child context in order, the entire return type and the empty
 invocation row. Effects of evaluating arguments do not belong to this row.
 [`helper_string_split_once` and `helper_string_parse_int`](../prelude-helpers.md#helper-signatures)
 check the selected text helpers' `Option` record payload and `Result` arguments,
-respectively. Byte types keep their resolved identity. A missing result is not a pass;
+respectively. [`helper_byte_integer_read` and `helper_byte_integer_write`](../prelude-helpers.md#helper-signatures)
+cover the documented endian and width names. The read result has `Int`, the write
+result has `ByteChunk`, and both have `String` as their error type. When a
+source declaration uses the same observed nominal token as a fixed helper
+signature, the checker does not equate the two by name. A missing result is not a pass;
 other arities, nonexact contributions and unknown selections are unsupported.
 This checks the chosen signature, not shadowing or prelude implementation.
 For example, the [length alias fixtures](typing-fixtures/expressions/accepted/helpers.pl)

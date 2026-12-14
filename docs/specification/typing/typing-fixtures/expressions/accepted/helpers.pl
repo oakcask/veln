@@ -7,3 +7,7 @@ synth(prelude,helper(byte_view_len,[adt(owner(resolved,'ByteView'),'ByteView',[]
 synth(prelude,helper(string_split_once,[string,string]),
       adt(builtin,'Option',[record([left-string,right-string])]),row([],[])).
 synth(prelude,helper(string_parse_int,[string]),adt(builtin,'Result',[int,string]),row([],[])).
+synth(prelude,helper(byte_read_u8_be,[adt(owner(resolved,'ByteView'),'ByteView',[])]),
+      adt(builtin,'Result',[int,string]),row([],[])).
+synth(prelude,helper(byte_write_u16_le,[int]),
+      adt(builtin,'Result',[adt(owner(resolved,'ByteChunk'),'ByteChunk',[]),string]),row([],[])).
