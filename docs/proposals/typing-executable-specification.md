@@ -80,8 +80,10 @@ selected effect witness, and cover open rows when facts identify their owners
 and binders. Keep calls without an identified declaration distinct from
 checked direct calls. Extend the [fixed stdio](../specification/typing/README.md#fixed-stdio-invocations)
 and [time](../specification/typing/README.md#fixed-time-invocations) invocation
-comparisons with other documented signatures. Do not assume dependent concurrency
-signatures from the qualified target name alone.
+comparisons with other documented signatures. Extend the
+[channel receive comparison](../specification/typing/README.md#channel-receive-invocations)
+to other dependent concurrency signatures only when an independent item
+witness is available.
 
 Extend [inferred payload constructors](../specification/typing/README.md#inferred-payload-constructors)
 to incomplete, nested and multiply constrained instances when independent
