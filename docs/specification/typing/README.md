@@ -799,8 +799,11 @@ each branch value are not established by this judgement.
 For [result propagation](../types.md#result-propagation), `synth_try`
 projects the exact success type even from an `Err` singleton. `try_error`
 also checks error assignment. The [certificate](propagation-certificates.pl)
-requires a complete enclosing `Result` and uses the [direct argument
-comparison](#direct-calls) from the operand error to the enclosing error.
+compares the success type even when no complete enclosing `Result` is
+available; that check alone does not establish error compatibility. With a
+complete enclosing `Result`, it uses the [direct argument comparison](#direct-calls)
+from the operand error to the enclosing error. A recovered contextual type
+that differs from the independent payload is not counted as synthesis.
 For example, `{a: Int, b: Bool}` can propagate to `{a: Int}`, but the
 [reverse fails even for `Ok`](typing-fixtures/expressions/rejected/propagation.pl).
 A complete local source declaration also supplies the variance of nominal
