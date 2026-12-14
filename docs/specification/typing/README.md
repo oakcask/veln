@@ -426,9 +426,11 @@ package once and observes its tracked sources in that shared environment.
 It also groups allowlisted cross-module explicit-call, arity and joint public
 inference examples that run `check .` or `run main .` on an implicit project.
 Each case keeps its own project: even human and JSON variants of the same case
-do not share declarations. Other tracked case sources, including cases with a
-manifest-selected workspace, still use standalone observations.
-Each tracked source still contributes one source batch; an imported
+do not share declarations. Allowlisted package examples that select their
+own `veln.toml` root also use project observations for root-package files.
+Their dependencies supply resolved declarations, but tracked `vendor/`
+sources and other unselected case sources still use standalone observations.
+Each tracked source contributes one source batch; an imported
 declaration supplies a signature, not extra bodies or expression nodes.
 The `--project-facts` fixtures are separate from the corpus.
 
