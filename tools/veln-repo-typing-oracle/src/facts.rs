@@ -1046,6 +1046,69 @@ fn corpus_project<'a>(path: &'a str, fixtures: &BTreeSet<&'a str>) -> Option<(&'
         })
 }
 
+// Saved references requests use the package at the case root. Nested and
+// dependency packages are not source inputs of that root.
+const SCHEMA_REFERENCE_WORKSPACES: &[&str] = &[
+    "examples/specification/lsp/references-dependency-schema-alias/",
+    "examples/specification/mcp/references-dependency-schema-alias/",
+    "examples/specification/mcp/references-dependency-schema-operation-boundaries/",
+];
+
+fn workspace_batches<'a>(
+    repository: &Path,
+    tracked: &BTreeSet<&'a str>,
+) -> io::Result<BTreeMap<&'a str, Vec<u8>>> {
+    let mut batches = BTreeMap::new();
+    for &prefix in SCHEMA_REFERENCE_WORKSPACES {
+        let root = repository.join(prefix);
+        let project = Project::discover(&root, &[])?;
+        if project.manifest.is_none() || project.files.is_empty() {
+            return Err(io::Error::other(format!(
+                "{prefix}: expected a nonempty workspace package"
+            )));
+        }
+        let mut paths = BTreeMap::new();
+        for file in &project.files {
+            let name = file.path().as_str();
+            let full_path = format!("{prefix}{name}");
+            let path = tracked.get(full_path.as_str()).ok_or_else(|| {
+                io::Error::other(format!(
+                    "{full_path}: workspace source is not tracked in the corpus"
+                ))
+            })?;
+            // The package loader leaves these sources out of semantic analysis.
+            // Retain their standalone recovery observations in the corpus.
+            if veln_syntax::parse(file)
+                .diagnostics
+                .iter()
+                .all(|d| d.allows_semantic_analysis())
+            {
+                paths.insert(name, *path);
+            }
+        }
+        let files: Vec<_> = paths.keys().copied().collect();
+        visit_project_sources(
+            &project,
+            &files,
+            |module, source, diagnostic_count, observed| {
+                let path = paths[source.0.as_str()];
+                let mut batch = Vec::new();
+                write_observed_source(
+                    &mut batch,
+                    path,
+                    module,
+                    source,
+                    diagnostic_count,
+                    observed,
+                )?;
+                batches.insert(path, batch);
+                Ok(())
+            },
+        )?;
+    }
+    Ok(batches)
+}
+
 // Each command has an independent declaration environment. Observe eligible
 // inputs on at most four workers; the writer still emits batches in Git order.
 fn single_file_batches<'a>(
@@ -1148,7 +1211,14 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
             projects.entry(prefix).or_default().push(relative);
         }
     }
-    let mut single_file = single_file_batches(files.split('\0'), &case_paths, &fixtures)?;
+    let mut observed = single_file_batches(files.split('\0'), &case_paths, &fixtures)?;
+    // Nested roots and case markers may sort between sources in a workspace.
+    // Keep those positions while observing the root package just once.
+    let tracked = files
+        .split('\0')
+        .filter(|path| path.ends_with(".veln"))
+        .collect();
+    observed.extend(workspace_batches(Path::new("."), &tracked)?);
     let mut count = 0;
     let mut cases = 0;
     let mut emitted_case = None;
@@ -1196,7 +1266,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
             continue;
         }
         count += 1;
-        if let Some(batch) = single_file.remove(path) {
+        if let Some(batch) = observed.remove(path) {
             out.write_all(&batch)?;
             continue;
         }
@@ -1284,6 +1354,51 @@ fn write_project_sources(
     path_prefix: &str,
     mut interleaved_case: Option<&str>,
 ) -> io::Result<()> {
+    visit_project_sources(
+        project,
+        files,
+        |module, source, diagnostic_count, observed| {
+            let relative = source.0.as_str();
+            if let Some(case) = interleaved_case
+                && relative > "case.toml"
+            {
+                write_case(out, case)?;
+                interleaved_case = None;
+            }
+            write_observed_source(
+                out,
+                &format!("{path_prefix}{relative}"),
+                module,
+                source,
+                diagnostic_count,
+                observed,
+            )
+        },
+    )
+}
+
+fn write_observed_source(
+    out: &mut impl Write,
+    path: &str,
+    module: &veln_ast::SurfaceModule,
+    source: OwnedSource<'_>,
+    diagnostic_count: usize,
+    observed: SourceObservation,
+) -> io::Result<()> {
+    writeln!(out, "fact(source({},{})).", atom(path), diagnostic_count)?;
+    write_observations(out, module, Some(source), observed)
+}
+
+fn visit_project_sources(
+    project: &Project,
+    files: &[&str],
+    mut visit: impl FnMut(
+        &veln_ast::SurfaceModule,
+        OwnedSource<'_>,
+        usize,
+        SourceObservation,
+    ) -> io::Result<()>,
+) -> io::Result<()> {
     let sources: BTreeMap<_, _> = project
         .files
         .iter()
@@ -1308,20 +1423,8 @@ fn write_project_sources(
         &module,
         selected.into_iter().map(|path| (path, owner)),
         |source @ (path, _), observed| {
-            if let Some(case) = interleaved_case
-                && path.as_str() > "case.toml"
-            {
-                write_case(out, case)?;
-                interleaved_case = None;
-            }
-            let parsed = veln_syntax::parse(sources[path]);
-            writeln!(
-                out,
-                "fact(source({},{})).",
-                atom(&format!("{path_prefix}{}", path.as_str())),
-                parsed.diagnostics.len()
-            )?;
-            write_observations(out, &module, Some(source), observed)
+            let diagnostic_count = veln_syntax::parse(sources[path]).diagnostics.len();
+            visit(&module, source, diagnostic_count, observed)
         },
     )
 }
@@ -1532,6 +1635,64 @@ mod tests {
                         && line.ends_with(&suffix)),
                 "{prefix}: missing {reason} observation"
             );
+        }
+    }
+
+    #[test]
+    fn schema_reference_workspaces_observe_only_checked_root_sources() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let alias = ["main.veln", "other.veln", "same.veln"];
+        let boundaries = [
+            "ambiguous-order-a.veln",
+            "ambiguous-order-b.veln",
+            "conflicting-order-a.veln",
+            "conflicting-order-b.veln",
+            "duplicate-import.veln",
+            "exact-order-a.veln",
+            "exact-order-b.veln",
+            "main.veln",
+            "recovered-import.veln",
+            "recovery.veln",
+        ];
+        let expected: Vec<_> = [alias.as_slice(), alias.as_slice(), boundaries.as_slice()]
+            .into_iter()
+            .zip(SCHEMA_REFERENCE_WORKSPACES)
+            .flat_map(|(files, prefix)| files.iter().map(move |file| format!("{prefix}{file}")))
+            .collect();
+        let nested = format!("{}nested/main.veln", SCHEMA_REFERENCE_WORKSPACES[0]);
+        let dependency = format!("{}vendor/dep/lib/wire.veln", SCHEMA_REFERENCE_WORKSPACES[0]);
+        let discarded_by_loader = format!("{}syntax-recovery.veln", SCHEMA_REFERENCE_WORKSPACES[2]);
+        let tracked = expected
+            .iter()
+            .chain([&nested, &dependency, &discarded_by_loader])
+            .map(String::as_str)
+            .collect();
+        let batches = workspace_batches(&repository, &tracked).unwrap();
+        assert_eq!(batches.keys().copied().collect::<Vec<_>>(), expected);
+        for (pos, prefix) in SCHEMA_REFERENCE_WORKSPACES.iter().enumerate() {
+            let main =
+                std::str::from_utf8(&batches[format!("{prefix}main.veln").as_str()]).unwrap();
+            assert!(
+                main.lines()
+                    .any(|line| line.starts_with("fact(schema_selection_failure(")
+                        && line.ends_with(",private)).")),
+                "{prefix}: missing private target"
+            );
+            if pos < 2 {
+                assert!(
+                    main.lines()
+                        .any(|line| line.starts_with("fact(schema_operation(")
+                            && line.contains("'other/dep::other::lib::Packet',neutral_encode(")),
+                    "{prefix}: dependency selection missing"
+                );
+            } else {
+                assert!(
+                    main.lines()
+                        .any(|line| line.starts_with("fact(schema_selection_failure(")
+                            && line.ends_with(",selected_without_helper)).")),
+                    "{prefix}: helper eligibility missing"
+                );
+            }
         }
     }
 

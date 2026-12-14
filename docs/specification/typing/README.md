@@ -456,6 +456,14 @@ from a missing target rather than inferring either from the absent signature.
 For the private schema access check, the explicit input is the companion only.
 Project discovery adds its matching `math.veln` target before analysis; no
 other neighboring source participates.
+The dependency schema alias reference cases and the MCP schema operation
+boundary case observe root-package sources with the declarations from their
+manifest dependencies. Nested and vendor packages are not source inputs of
+that root and keep separate corpus batches. Each batch stays at its tracked
+path in Git order, even when a nested root or case marker sorts between the
+workspace sources. If a parse diagnostic prevents semantic analysis of a
+whole source in the project loader, that source retains its standalone
+recovery observations instead of losing its expression nodes.
 The oracle does not run these cases. If the batch differs from the command’s
 inputs, review the grouping before comparing coverage.
 For a specification run case with a non-recovered `std::http2` import in
