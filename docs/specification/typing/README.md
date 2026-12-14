@@ -441,7 +441,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 27 reader](typing-facts-v27.pl) reads `typing_facts(27).` followed
+The [version 28 reader](typing-facts-v28.pl) reads `typing_facts(28).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -621,7 +621,7 @@ and entire callable type of a committed generic value, not the result of a
 call. The two records are independent: a builtin has no source declaration,
 and a monomorphic reference needs no instance.
 
-`handler_clause(Owner,Effect,Operation,Result,Failed)` begins an observed
+`handler_clause(Owner,Effect,Operation,Params,Result,Failed)` begins an observed
 operation clause, followed by one `root(Owner,expr,Id)` and its expression
 observations. The resolved operation supplies the nominal identity and
 result type before checking the clause body. `Failed` records the clause's
@@ -629,10 +629,13 @@ body or retained-effect failure, not success of the whole handler declaration.
 An unresolved operation or a clause with invalid argument bindings retains
 only the tree. Clause owners are not callable or private signature slots.
 
-At a clause root the ordinary expression rules, including `check_synth`,
-compare against the operation's declared result. These checks do not compare
-handler parameter reads without declaration keys, exhaustiveness of the
-handler declaration or evaluations of handler clauses.
+`Params` records admitted handler context and operation arguments in that
+order as `param(Key,Name,false,TypeOrNone)`. The selected scope key, not the
+name, identifies a local use even when names coincide. `synth_local` compares
+those reads against their selected declarations; `check_synth` compares the
+root against the operation's declared result. Unknown parameter types do not
+certify reads. These checks do not compare exhaustiveness of the handler
+declaration or evaluate clauses.
 
 `module_initializer(Owner,Result,Failed)` supplies the resolved written type
 of a self-contained initializer over scalar/unit literals, numeric negation
