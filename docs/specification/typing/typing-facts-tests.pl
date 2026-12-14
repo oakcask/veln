@@ -1649,6 +1649,31 @@ test(corrupt_nullary_admission,
               signature(F,rejected,[],T,[],false),Corrupt),
     certificate(Corrupt,_).
 
+refined_constructor_context_facts(Facts) :-
+    module_facts("type Box<T>\n Boxed(T)\n Empty\nend\nfn good() -> Box<Int>::Boxed\n Boxed(1)\nend\nfn bad() -> Box<Int>::Boxed\n Boxed(false)\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
+
+test(refined_constructor_context) :-
+    refined_constructor_context_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_payload call: 1")),
+    assertion(sub_string(Summary,_,_,_,"target name: 1")).
+
+test(corrupt_refined_constructor_result,
+    [throws(error(invalid_certificate(test,_,constructor(_,_,_)),_))]) :-
+    refined_constructor_context_facts(Facts),
+    Base = adt(resolved('Box'),'Box',[int]), Context = singleton(Base,'Boxed'),
+    selectchk(node(F,N,call,C,Context,Context,[]),Facts,node(F,N,call,C,Context,Base,[]),Changed),
+    certificate(Changed,_).
+
+test(imported_constructor_alias_target,
+    [throws(error(invalid_certificate(test,_,target(selected_variant('Boxed'),_,_,_,_)),_))]) :-
+    project_sources('examples/specification/check/generic-cross-module-explicit-calls',['main.veln'],[Facts]),
+    memberchk(selected_constructor(N,resolved('library::api::Boxed'),'Boxed','Boxed'),Facts),
+    memberchk(node(F,N,call,[Target|_],_,_,_),Facts),
+    selectchk(node(F,Target,name(['channel','Boxed']),[],none,none,[]),Facts,
+              node(F,Target,name(['channel','Boxed']),[],none,int,[]),Changed),
+    certificate(Changed,_).
+
 test(constructors_from_source) :-
     module_facts("fn result() -> Result<Int, String>\n  Ok(1)\nend\nfn list() -> List<Int>\n  Cons(1, Nil)\nend\nfn empty() -> Option<Int>\n  None\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
     certificate(Facts,Summary),
@@ -1680,6 +1705,7 @@ test(corrupt_constructor, [forall(member(case(Hint,Error,Variant),[
     throws(error(invalid_certificate(test,2,constructor(_,_,_)),_))]) :-
     B = adt(builtin,'Result',[int,string]), T = adt(builtin,'Result',[int,Error]),
     certificate([signature(1,f,[],B,[],false),node(1,2,call,[3,4],B,singleton(T,Variant),[]),
+        selected_constructor(2,builtin,'Result','Ok'),
         node(1,3,name(['Ok']),[],none,none,[]),node(1,4,int,[],Hint,int,[])],_).
 
 source_variance_value(Facts) :-

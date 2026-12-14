@@ -973,9 +973,10 @@ runtime nominal identity remain unmodeled.
 
 For a complete builtin `Option`, `Result` or `List` expectation,
 `synth_constructor` derives the payload positions and retained singleton.
-The [constructor checker](constructor-certificates.pl) requires a matching
-unqualified or type-qualified name, builtin result ownership and no ordinary
-call decision. `check_constructor_payloads` checks assignment from each
+The [constructor checker](constructor-certificates.pl) requires an observed
+selection of that builtin declaration and no ordinary call decision. A
+complete singleton or finite-variant expectation also supplies the base
+arguments; the selected constructor supplies the resulting tag. `check_constructor_payloads` checks assignment from each
 observed child to its instantiated position. A nested `Some` can supply an
 `Option` payload, and a [wider record](typing-fixtures/expressions/accepted/constructor-payloads.pl)
 can supply a narrower one. The [reverse assignments](typing-fixtures/expressions/rejected/constructor-payloads.pl)
@@ -1062,9 +1063,11 @@ Even a nullary variant must retain all expected arguments.
 children require a pure construction and consistent hints. Incompatible
 payloads require a failed body, even when the outer tag was retained.
 
-The checker uses the expected owner and a bare or type-qualified variant,
-not the observed result, to select a declaration. Ordinary call decisions
-and function references do not identify constructors. Missing declarations,
+The selected declaration supplies the owner and tag, independently of the
+expected or observed result. This permits a qualified path through a module
+alias. The complete base or refined expectation supplies type arguments
+only when its owner matches that declaration. Ordinary call decisions and
+function references do not identify constructors. Missing declarations,
 wrong arity and unknown variance remain unsupported. For a nongeneric outer
 type, the declaration fixes each payload type. The checker uses the
 [declaration-derived variance](#source-variance) of any generic types

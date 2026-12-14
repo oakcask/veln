@@ -3,22 +3,16 @@
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
 
-% The context must identify the declaration independently of the observed
-% singleton. Never classify an ordinary invocation or reference by spelling.
-constructor_node(Index,node(F,Id,K,Children,E,A,_),Base,V,Args) :-
-    E = adt(_,_,_),
-    K == call, Children = [C|Args], \+ trie_lookup(Index,decision(Id),_),
-    trie_lookup(Index,node(C),value(F,name(Path),_,_)),
-    observed_type(E,Base), type_term(Base),
-    constructor_path(Index,Base,Path,A,V).
+% Declaration selection is not inferred from the written qualifier or the
+% observed singleton. A complete matching context supplies its arguments.
+constructor_node(I,node(F,N,call,[C|Args],E,_,_),Base,V,Args) :-
+    \+ trie_lookup(I,decision(N),_), trie_lookup(I,node(C),value(F,name(_),_,_)),
+    trie_lookup(I,selected_constructor(N),Selected),
+    observed_type(E,Expected), variant_base(Expected,Base), type_term(Base),
+    selected_base(Selected,Base,V).
 
-constructor_path(_,B,Path,A,V) :-
-    B = adt(builtin,N,_), modeled_feature(constructor(B)),
-    ( A = singleton(adt(builtin,_,_),_) ; A = adt(builtin,_,_) ),
-    ( Path = [V] ; Path = [N,V] ), memberchk(V,['Some','None','Nil','Cons','Ok','Err']).
-constructor_path(I,B,Path,_,V) :-
-    B = adt(owner(resolved,Id),Id,_), ( Path = [V] ; Path = [Id,V] ),
-    trie_lookup(I,payloads(Id,V),_).
+selected_base(selected(builtin,Name,V),adt(builtin,Name,_),V).
+selected_base(selected(resolved(Id),_,V),adt(owner(resolved,Id),Id,_),V).
 
 environment(_,B,_,base(B)) :- B = adt(builtin,_,_).
 environment(Index,B,V,source(B,D)) :-

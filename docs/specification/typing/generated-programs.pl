@@ -47,6 +47,7 @@ generate(Depth,Seed) :-
     check_projection_programs(Rules),
     check_fixed_constructor_programs(Rules),
     check_nullary_programs(Rules),
+    check_refined_constructor_programs(Rules),
     check_inferred_constructor_programs(Rules),
     check_projected_constructor_programs(Rules),
     check_schema_programs(Rules),
@@ -430,6 +431,22 @@ check_nullary_programs(Rules) :-
             memberchk(selected_constructor(N,resolved(Owner),Name,'Ready'),Facts),
             memberchk(node(_,N,name(_),[],_,Wire,[]),Facts), observed_type(Wire,Type) -> true
           ; throw(error(generated_nullary_mismatch(Owner,Source),_)) ) )).
+
+check_refined_constructor_programs(Rules) :-
+    Base = adt(owner(resolved,'Box'),'Box',[int]),
+    Descriptor = descriptor('Box','Boxed',rigid('Box',self),[rigid('Box','T')],[rigid('Box','T')]),
+    Env = source(Base,Descriptor),
+    once(derive(Rules,synth(Env,construct('Boxed',[int]),Result,row([],[])),_)),
+    forall(member(Value-Text,[int-"1",bool-"false"]),
+        ( ( once(derive(Rules,check(Env,construct('Boxed',[Value]),Base,row([],[])),_)) -> Failed = false
+          ; Failed = true ),
+          format(string(Source),'type Box<T>~n\tBoxed(T)~n\tEmpty~nend~n~nfn sample() -> Box<Int>::Boxed~n\tBoxed(~s)~nend~n',[Text]),
+          ( observe(Source,Failed,Facts),
+            memberchk(selected_constructor(N,resolved('Box'),'Box','Boxed'),Facts),
+            memberchk(node(_,N,call,[_,V],Expected,Actual,[]),Facts),
+            observed_type(Expected,Result), observed_type(Actual,Result),
+            memberchk(node(_,V,_,[],int,Value,[]),Facts) -> true
+          ; throw(error(generated_refined_constructor_mismatch(Value,Source),_)) ) )).
 
 % Vary the operand in an unannotated initializer. The result is derived
 % before consulting the compiler and is not used to identify the declaration.

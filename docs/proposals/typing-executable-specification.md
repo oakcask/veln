@@ -91,8 +91,9 @@ construction before comparing those calls.
 
 Extend [inferred payload constructors](../specification/typing/README.md#inferred-payload-constructors)
 to incomplete, nested and multiply constrained instances when independent
-payload witnesses are available. Do not take type arguments from the observed
-result.
+payload witnesses are available. Complete matching base and refined contexts
+already work from the resolved constructor, including module aliases. Do not
+take type arguments from the observed result.
 
 For [selected nullary constructors](../specification/typing/README.md#selected-nullary-constructors),
 report unresolved names separately from missing source descriptors and
