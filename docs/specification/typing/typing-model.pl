@@ -59,6 +59,10 @@ outcome(Rules, Goal, Outcome) :-
       maplist(type_term,[Body,T]), is_list(Labels), is_list(Steps),
       effect_mask(Labels,Labels), effect_mask(Labels,Remaining),
       maplist(handler_step(Labels),Steps) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = handler_block(Zero,Lines,T,Remaining),
+      is_list(Zero), maplist(==(no),Zero), length(Zero,Width), Width =< 16,
+      is_list(Lines), length(Lines,Count), Count =< 32,
+      type_term(T), effect_mask(Zero,Remaining), maplist(block_line(Zero),Lines) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = callsite_type(T), type_term(T) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = runtime_signature(Path,Ps,T,Labels),
       modeled_feature(fixed_runtime(Path)), maplist(type_term,Ps), type_term(T), is_list(Labels) ->
@@ -168,6 +172,9 @@ effect_bit(no).
 handler_step(Width,entry(Removed,Arguments,Declared)) :-
     maplist(effect_mask(Width),[Removed,Arguments,Declared]),
     include(==(yes),Removed,[yes]).
+
+block_line(Width,line(Kind,T,Bits)) :-
+    memberchk(Kind,[expr,statement]), type_term(T), effect_mask(Width,Bits).
 
 partial_member(blocked).
 partial_member(E) :- valid_evidence(E).

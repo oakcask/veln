@@ -738,6 +738,14 @@ rule(operator_not_equal, operator_family('NotEqual',equality), []).
 
 % Effects: fold from the body outward in written outermost-first order.
 % Removed is the one-bit mask for the entry's selected nominal effect.
+% Every line contributes effects, including cleanup. Only a final expression
+% contributes a result; a final declaration or cleanup leaves Unit.
+rule(handler_block_empty, handler_block(Zero,[],unit,Zero), []).
+rule(handler_block_result, handler_block(_,[line(expr,T,Labels)],T,Labels), []).
+rule(handler_block_statement, handler_block(_,[line(statement,_,Labels)],unit,Labels), []).
+rule(handler_block_union, handler_block(Zero,[line(_,_,Here),Next|Lines],T,All),
+     [handler_block(Zero,[Next|Lines],T,Later),mask_union(Here,Later,All)]).
+
 rule(handler_context_arguments, handler_arguments(Ps,As), [fixed_arguments(Ps,As)]).
 rule(handle_preserves_result, handle_result(Entries,body(T,Body),T,Remaining),
      [handler_row(Entries,Body,Remaining)]).

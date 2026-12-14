@@ -33,6 +33,7 @@ generate(Depth,Seed) :-
     check_committed_match_programs(Rules),
     check_perform_programs(Rules),
     check_handler_programs(Rules),
+    check_handler_block_programs(Rules),
     check_private_explicit_programs(Rules),
     check_import_target_paths(Rules),
     check_variance_programs(Rules),
@@ -226,6 +227,18 @@ check_handler_programs(Rules) :-
                     ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,Status) ),
                     trie_destroy(I)) -> true
               ; throw(error(generated_handler_mismatch(Ts,Written,Source),_)) ) ))).
+
+check_handler_block_programs(Rules) :-
+    forall(member(Mode-Text-Tail,[expr-"Int"-"",statement-"()"-"let saved = "]),
+        ( once(derive(Rules,handler_block([no,no],[line(statement,unit,[no,yes]),line(Mode,int,[yes,no])],T,Body),_)),
+          once(derive(Rules,handle_result([entry([yes,no],[no,no],[no,no])],body(T,Body),T,[no,yes]),_)),
+          format(string(Source),'effect Ask~n\tvalue() -> Int~nend~n~neffect Pending~n\tflush() -> ()~nend~n~nhandler answer() for Ask~n\tvalue() => 42~nend~n~nfn sample() -> ~s effects [Pending]~n\thandle~n\t\tdefer perform Pending::flush()~n\t\t~sperform Ask::value()~n\twith~n\t\tanswer()~n\tend~nend~n',[Text,Tail]),
+          ( observe(Source,false,Facts), memberchk(signature(F,sample,[],T,['Pending'],false),Facts),
+            Node = node(F,_,handle(1),_,_,T,_), memberchk(Node,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,admitted) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_handler_block_mismatch(Mode,Source),_)) ) )).
 
 handler_source_entry(Arg,supply,Text) :- format(atom(Text),'supply(~s)',[Arg]).
 handler_source_entry(_,request,'request()').
