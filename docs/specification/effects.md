@@ -1291,6 +1291,11 @@ body-removal part applies to that invocation's contribution. The operation
 certificate starts from the declared row (`synth_perform`, `perform_result`). The invocation-attributed
 [residual row (`residual_empty`, `residual_covered`, `residual_needed`)](typing/README.md#fixed-calls-inside-a-resolved-handler-body)
 does not include effects contributed by handler construction or declarations.
+For an operation directly used as a construction argument, the
+[`perform_result` comparison](typing/README.md#effect-operation-calls) reduces
+its contribution only by enclosing handled-body scopes and the strictly
+earlier entries of the same list. Neither the entry taking that
+argument nor a later entry removes the operation's effect.
 The executable comparison checks construction arguments and the closed
 retained row for resolved subtrees. An immutable parameter read contributes
 no effects; the [`synth_local` comparison](typing/README.md#ordered-handler-applications)

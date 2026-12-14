@@ -2,6 +2,7 @@
 :- use_module('typing-model.pl').
 :- use_module('observed-types.pl').
 :- use_module('type-terms.pl').
+:- use_module(library(ordsets),[ord_add_element/3]).
 
 % Index only candidate subtrees, using the wire's preorder. All expressions
 % are still counted separately by the ordinary certificate traversal.
@@ -21,8 +22,10 @@ mark_handler_body_scope(I,node(_,N,K,Children,_,_,_)) :-
     ; K = handle(Count), Children = [Body|_],
       ( trie_lookup(I,handler_body_scope(N),Outer) -> true
       ; \+ trie_lookup(I,conditional_effect(N),true), Outer = [] ) ->
-        ( Count > 0, Count =< 32, handler_masks(I,N,0,Count,Declared) ->
-            append(Outer,Declared,Labels), sort(Labels,Removed),
+        ( Count > 0, Count =< 32,
+          handler_scope_entries(I,N,0,Count,Entries,Arguments,[]),
+          Children = [Body|Arguments] ->
+            mark_entry_scopes(I,Entries,Outer,Removed),
             trie_insert(I,handler_body_scope(Body),Removed)
         ; true )
     ; transparent_body_edge(K), trie_lookup(I,handler_body_scope(N),Scope) ->
@@ -33,10 +36,21 @@ transparent_body_edge(begin).
 transparent_body_edge(branch).
 transparent_body_edge(if).
 
-handler_masks(_,_,N,N,[]) :- !.
-handler_masks(I,Handle,N,Count,[Label|Labels]) :-
-    trie_lookup(I,handler_entry(Handle,N),entry(_,Label,_,_,_,true)), label(Label),
-    Next is N+1, handler_masks(I,Handle,Next,Count,Labels).
+handler_scope_entries(_,_,N,N,[],Args,Args) :- !.
+handler_scope_entries(I,Handle,N,Count,[Label-Ids|Entries],Args,End) :-
+    trie_lookup(I,handler_entry(Handle,N),entry(_,Label,_,_,Ids,true)), label(Label),
+    append(Ids,Rest,Args),
+    Next is N+1, handler_scope_entries(I,Handle,Next,Count,Entries,Rest,End).
+
+% In entry i's arguments only strictly outer entries have been installed.
+% An enclosing invocation or a more complex construction expression is not
+% traversed here. The scope for ordinary calls is still the handled body only.
+mark_entry_scopes(_,[],Scope,Scope).
+mark_entry_scopes(I,[Label-Ids|Entries],Outer,Removed) :-
+    forall((member(Id,Ids), trie_lookup(I,node(Id),value(_,perform(_,_),_,_))),
+        trie_insert(I,handler_argument_scope(Id),Outer)),
+    ord_add_element(Outer,Label,Next),
+    mark_entry_scopes(I,Entries,Next,Removed).
 
 residual_call_effects(Rules,Labels,Removed,Residual) :-
     bits(Labels,Labels,All), bits(Labels,Removed,Mask),

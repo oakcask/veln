@@ -1699,8 +1699,8 @@ test(handled_operation_rows_and_scope) :-
     memberchk(signature(H,construction,[],int,_,false),Facts),
     assertion(memberchk(node(H,_,perform(['Ask'],read),[_],int,int,['Ask']),Facts)),
     certificate(Facts,Summary),
-    assertion(sub_string(Summary,_,_,_,"admitted perform: 3")),
-    assertion(sub_string(Summary,_,_,_,"unsupported perform: 2")).
+    assertion(sub_string(Summary,_,_,_,"admitted perform: 4")),
+    assertion(sub_string(Summary,_,_,_,"unsupported perform: 1")).
 
 test(corrupt_handled_operation_row,
     [forall(member(Effect-Retained-Altered,['Ask'-[]-['Ask'],'Other'-['Other']-[]])),
@@ -1709,6 +1709,42 @@ test(corrupt_handled_operation_row,
     selectchk(node(F,N,perform([Effect],read),Args,E,int,Retained),Facts,
               node(F,N,perform([Effect],read),Args,E,int,Altered),Changed),
     certificate(Changed,_).
+
+construction_operation_facts(Facts) :-
+    module_facts("effect Ask\n read() -> Int\nend\neffect Other\n read() -> Int\nend\nhandler answer(seed: Int) for Ask\n read() => seed\nend\nhandler other(seed: Int) for Other\n read() => seed\nend\nfn keep(value: Int) -> Int\n value\nend\nfn flat() -> Int effects [Ask]\n handle\n  let held: Int = 0\n  held\n with\n  answer(perform Ask::read()),\n  other(perform Ask::read())\n end\nend\nfn reversed() -> Int effects [Ask]\n handle\n  let held: Int = 0\n  held\n with\n  other(perform Ask::read()),\n  answer(0)\n end\nend\nfn nested() -> Int\n handle handle begin\n  let held: Int = 0\n  held\n end with other(perform Ask::read()) with answer(0)\nend\npub fn failed() -> Int\n handle 0 with\n  other(perform Ask::read()),\n  answer(0)\n end\nend\nfn transaction() -> Int effects [Ask]\n handle 0 with other(keep(perform Ask::read()))\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
+
+test(construction_operations_only_remove_preceding_labels) :-
+    construction_operation_facts(Facts),
+    memberchk(signature(F,flat,[],int,['Ask'],false),Facts),
+    memberchk(node(F,H,handle(2),[_,Own,Inner],_,int,_),Facts),
+    assertion(memberchk(handler_entry(H,0,answer,'Ask',[int],[],[Own],true),Facts)),
+    assertion(memberchk(handler_entry(H,1,other,'Other',[int],[],[Inner],true),Facts)),
+    assertion(memberchk(node(F,Own,perform(['Ask'],read),[],int,int,['Ask']),Facts)),
+    assertion(memberchk(node(F,Inner,perform(['Ask'],read),[],int,int,[]),Facts)),
+    memberchk(signature(R,reversed,[],int,['Ask'],false),Facts),
+    assertion(memberchk(node(R,_,perform(['Ask'],read),[],int,int,['Ask']),Facts)),
+    memberchk(signature(N,nested,[],int,[],false),Facts),
+    assertion(memberchk(node(N,_,perform(['Ask'],read),[],int,int,[]),Facts)),
+    assertion(memberchk(signature(_,failed,[],int,['Ask'],true),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted perform: 4")),
+    assertion(sub_string(Summary,_,_,_,"unsupported perform: 2")).
+
+test(corrupt_construction_operation_row,
+    [forall(member(Body-Retained-Altered,[flat-[]-['Ask'],flat-['Ask']-[],reversed-['Ask']-[],nested-[]-['Ask']])),
+     throws(error(invalid_certificate(test,_,operation_effects(Retained,Altered)),_))]) :-
+    construction_operation_facts(Facts), memberchk(signature(F,Body,[],int,_,false),Facts),
+    selectchk(node(F,N,perform(['Ask'],read),[],E,int,Retained),Facts,
+              node(F,N,perform(['Ask'],read),[],E,int,Altered),Changed),
+    certificate(Changed,_).
+
+test(construction_operation_needs_all_selected_entries) :-
+    construction_operation_facts(Facts), memberchk(signature(F,flat,[],int,_,false),Facts),
+    memberchk(node(F,H,handle(2),_,_,int,_),Facts),
+    selectchk(handler_entry(H,0,answer,'Ask',[int],[],[_],true),Facts,Changed),
+    certificate(Changed,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted perform: 2")),
+    assertion(sub_string(Summary,_,_,_,"unsupported perform: 4")).
 
 arm_root_inputs(Facts) :-
     module_facts("type State\n  Ready\n  Closed\nend\nfn pick(subject: State, other: State) -> State\n  let alias = subject\n  match alias\n    Ready => other\n    Closed => subject\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Bool\n  1\nend\n",Facts).
