@@ -2992,6 +2992,8 @@ propagation error-compatibility rule for `F`, including declared parameter
 variance ([`assign_resolved_source`](typing/README.md#source-variance)).
 An incompatible error type
 reports the ordinary `type.mismatch` diagnostic at the operand.
+A primitive literal such as `1` or `false` is not a `Result` and cannot be
+propagated ([`try_literal_requires_result`](typing/README.md#postfix-projection)).
 
 The [success selection rules `flow_ok`, `flow_err` and `flow_try`](typing/README.md#result-evidence)
 preserve the same selected evidence as binding the success payload in a

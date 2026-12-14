@@ -194,7 +194,8 @@ synthesized type by evidence of checking or recovery. A failed function by
 itself does not establish recovery. [Diagnosed unresolved and ambiguous uses](../specification/typing/README.md#hole-context-and-recovery)
 are reported separately from absent declaration facts, including propagation
 blocked at its direct call operand. Other propagation failures without a
-synthesized type still need independent evidence. Extend the
+synthesized type still need independent evidence outside the
+[direct unhinted literal refusal](../specification/typing/README.md#postfix-projection). Extend the
 [module initializer fragment](../specification/typing/README.md#observing-a-checked-function-body)
 to selected constructors. Published value references already use the finalized
 publication environment. When a dependency is unavailable, report the lack of

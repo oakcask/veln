@@ -6,3 +6,4 @@ synth(propagate(adt(owner(p,m),state,[])),try(adt(builtin,'Result',[int,adt(owne
 propagation_scope(ordinary,forbidden).
 propagation_scope(deferred,permitted).
 synth([],try(bool),bool,row([],[])).
+propagation_operand(literal(int),accepted).

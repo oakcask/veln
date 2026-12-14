@@ -987,6 +987,13 @@ the enclosing error as its second. Even under that expectation, the
 [certificate fixture](typing-facts-tests.pl) distinguishes the actual success
 refinement from a broader expected type. No effect belongs to projection itself.
 
+`try_literal_requires_result` refuses a direct primitive literal (`Int`,
+`Float`, `Bool`, `String`, or `()`) without a propagation expectation. The
+literal's core kind supplies the refusal evidence. The certificate compares
+the literal's retained type, requires a failed body, and checks that the
+unhinted projection has no synthesized type. A literal with no observed type
+or with a projection expectation is not included in this refusal certificate.
+
 A failed body may retain an expected type different from the payload for
 recovery. Such projections do not count as payload checks. Scope is checked
 first: `try_deferred` forbids propagation at each `deferred` root and all

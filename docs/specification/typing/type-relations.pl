@@ -453,6 +453,8 @@ rule(schema_checked_operands, schema_admission(Shape,Args,Result),
 % Projection survives even when the error cannot be propagated.
 rule(try_deferred, propagation_scope(deferred,forbidden), []).
 rule(try_ordinary, propagation_scope(ordinary,permitted), []).
+rule(try_literal_requires_result, propagation_operand(literal(K),refused),
+     [synth([],literal(K),K,row([],[]))]).
 rule(synth_try, synth([],try(R),T,row([],[])), [result_parts(R,T,_)]).
 rule(try_error, synth(propagate(F),try(R),T,row([],[])),
      [result_parts(R,T,E),assignable(E,F)]).
