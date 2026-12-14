@@ -131,7 +131,7 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
     ; DecisionFact = decision(Symbol,Origin,Arity,Admitted,Evidence),
       decision_name(Index,Origin,Symbol,Name),
       Children = [Callee|Ids],
-      callable(Rules,Index,Path,Body,F,Callee,Name,Origin,Key,Raw,Open),
+      invocation_signature(Rules,Index,Path,Body,F,Callee,Name,Origin,Ids,Evidence,Key,Raw,Open),
       close_signature(Rules,Index,Path,Id,F,Key,Callee,Ids,Raw,Open,Source,Declared),
       sort(Declared,Labels),
       invocation_row(Index,Id,Origin,Labels,Row,RowKind),
@@ -155,6 +155,17 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
           ; invalid(Path,Id,direct_effects(Expected,Observed)) )
         ; Status = unsupported )
     ; Status = unsupported ).
+
+% The selected send uses the ordinary fixed-call comparison once the
+% independently typed sender fixes its item. Do not use a recovered endpoint
+% or a source declaration that shares a runtime type's opaque identity.
+invocation_signature(Rules,I,_,_,F,_, 'channel::send',runtime,[Sender,Value],
+        [evidence(Sender,accepted),evidence(Value,accepted)],runtime([channel,send]),runtime(Ps,T),Labels) :-
+    trie_lookup(I,node(Sender),value(F,_,_,Wire)), ground_type(Wire,Endpoint),
+    \+ trie_lookup(I,source_adt('Sender'),_), \+ trie_lookup(I,source_adt('SendError'),_),
+    once(derive(Rules,send_signature(Endpoint,Ps,T,Labels),_)).
+invocation_signature(Rules,I,Path,Body,F,Callee,Name,Origin,_,_,Key,Raw,Open) :-
+    callable(Rules,I,Path,Body,F,Callee,Name,Origin,Key,Raw,Open).
 
 % Receiver identity is independent of the observed invocation result. A
 % complete parameter hint and independently typed operand are both needed

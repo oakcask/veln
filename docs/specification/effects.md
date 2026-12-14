@@ -1857,7 +1857,9 @@ surface and Core signatures and generic-call completion. The independent
 check the result and invocation decision when the operand type is available.
 
 `channel::clone` returns another sender endpoint for the same channel and
-preserves the sender item type. `channel::send` waits while a positive-capacity
+preserves the sender item type. The [`send_signature` rule](typing/README.md#channel-send-invocations)
+uses that item type to check the value passed to `channel::send`.
+`channel::send` waits while a positive-capacity
 channel is full, returns `Ok(())` when the value is queued or transferred
 through a zero-capacity rendezvous, and returns `Err(SendError)` when the
 sender cannot accept the value. `channel::recv` waits for a queued value, a
