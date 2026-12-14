@@ -413,8 +413,9 @@ separate rules.
 
 The [call-row rules `call_row` and `result_row`](typing/README.md#effect-rows) check a bounded
 instance with a fixed ordinary argument, lower bounds and an upper bound.
-The [callback rules `callback_last` and `callback_more`](typing/README.md#closed-callback-rows)
-check per-callback lower bounds in closed instances.
+The [callback rules `callback_empty`, `callback_last` and `callback_more`](typing/README.md#closed-callback-rows)
+check the empty solution when the declaration supplies no bound and per-callback
+lower bounds in closed instances.
 
 A source-loaded fixed-arity declaration may bind ordinary types and one effect
 row in the same signature. Supply the complete ordinary type list and omit the

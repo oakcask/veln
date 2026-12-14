@@ -302,7 +302,7 @@ close_signature(Rules,I,Path,Id,F,Key,C,Ids,source(Ps,R),Declared,source(Closed,
     atom_concat('...',Binder,Tail),
     maplist(lower_bound(I,F,Tail),Ps,Ids,Bounds),
     exclude(==(none),Bounds,Inputs),
-    Inputs = [_|_], modeled_feature(callback_bounds(Inputs)),
+    callback_scope(Inputs,Tail,Ps,R), modeled_feature(callback_bounds(Inputs)),
     once(derive(Rules,callback_solution(Inputs,Bits),_)),
     builtin_labels(Universe),
     findall(L,(nth1(N,Bits,yes),nth1(N,Universe,L)),Solved),
@@ -312,6 +312,13 @@ close_signature(Rules,I,Path,Id,F,Key,C,Ids,source(Ps,R),Declared,source(Closed,
     maplist(close_callback(Tail,Least),Ps,Closed),
     close_labels(Tail,Least,Declared,Labels).
 close_signature(_,_,_,_,_,_,_,_,Source,Declared,Source,Declared).
+
+% With no callback witness, emptiness follows only when the declaration
+% cannot constrain the row through any parameter. A missing observation for
+% a declared callback is not an empty constraint set. Result substitutions
+% beneath a function type are not included in this comparison.
+callback_scope([_|_],_,_,_).
+callback_scope([],Tail,Ps,R) :- \+ sub_term(Tail,[R|Ps]).
 
 lower_bound(I,F,Tail,fn(_,_,_,effects(Row)),N,bound(A,P)) :-
     selectchk(Tail,Row,Fixed), !,

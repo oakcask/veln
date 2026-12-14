@@ -1392,9 +1392,13 @@ use `builtin_labels` order in [type terms](type-terms.pl).
 
 An explicit ordinary application records the solution under the synthetic
 `$explicit_call_row` key. A row-only application uses the declaration binder.
-A callback need not have a separately recorded expectation. This comparison
-requires at least one such callback and closed builtin rows. Nested bounds,
-open callback inputs and unresolved labels are outside it.
+A callback need not have a separately recorded expectation. When the binder
+occurs in neither the parameters nor the result, `callback_empty` derives the
+empty solution from the declaration alone. Fixed invocation labels still apply,
+whether or not the invocation row mentions the binder. A missing observation
+of a parameter that could constrain the row does not justify this rule.
+The comparison still requires closed builtin rows; nested bounds, open
+callback inputs, unresolved labels and result-only substitutions are outside it.
 
 ### Fixed calls inside a resolved handler body
 

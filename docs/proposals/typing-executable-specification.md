@@ -79,7 +79,9 @@ establish the scrutinee's type after recovery.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
 to inferred callback results after recovery and retain the proper row in handler
-construction arguments and enclosing call transactions. The comparison now
+construction arguments and enclosing call transactions. Extend [closed callback row comparison](../specification/typing/README.md#closed-callback-rows)
+beyond positive callback parameters and declaration-independent empty bounds
+to result-only substitutions and independently resolved nested bounds. The comparison now
 includes [fixed nominal calls under selected handlers](../specification/typing/README.md#fixed-calls-inside-a-resolved-handler-body)
 through the handled body, blocks and conditional branches. The corpus already supplies
 project declarations for tracked standard-library sources, cross-module
