@@ -1,0 +1,15 @@
+type Parcel<A, B>
+	Pack(B)
+	Empty
+end
+
+type Namesake
+	Pack(Bool)
+end
+
+fn sample(input: Option<{ item : Parcel<Int, String> }>, fallback: String) -> String
+	match input
+		Some({ item: Parcel:: }) => payload
+		_ => fallback
+	end
+end
