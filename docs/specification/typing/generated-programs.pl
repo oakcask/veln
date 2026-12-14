@@ -27,6 +27,7 @@ generate(Depth,Seed) :-
     check_stdio_programs(Rules),
     check_time_programs(Rules),
     check_channel_receive_programs(Rules),
+    check_channel_send_programs(Rules),
     check_channel_bounded_programs(Rules),
     check_nominal_invocation_programs(Rules),
     check_selected_query_programs(Rules),
@@ -114,6 +115,21 @@ check_channel_receive_programs(Rules) :-
             memberchk(node(_,N,call,_,_,Wire,Row),Facts), observed_type(Wire,T),
             memberchk(node(_,A,local(_,input),[],Hint,_,[]),Facts), observed_type(Hint,P) -> true
           ; throw(error(generated_channel_receive_mismatch(Item,Source),_)) ) )).
+
+check_channel_send_programs(Rules) :-
+    Sender = adt(owner(resolved,'Sender'),'Sender',[int]),
+    once(derive(Rules,send_signature(Sender,Ps,T,[concurrency]),_)),
+    forall(member(Value-Text,[int-"1",bool-"false"]),
+        ( Effects = row([ref(builtin,concurrency)],[]),
+          Goal = synth(direct(send,Ps,T,Effects),call(send,[arg(Sender,accepted),arg(Value,accepted)]),T,Effects),
+          ( once(derive(Rules,Goal,_)) -> Rejected = false, Ok = true, Row = [concurrency]
+          ; Rejected = true, Ok = false, Row = [] ),
+          format(string(Source),'fn send(tx: Sender<Int>) -> Result<(), SendError> effects [concurrency]~n\tchannel::send(tx, ~s)~nend~n',[Text]),
+          ( observe(Source,Rejected,Facts),
+            memberchk(decision(N,'channel::send',runtime,true,Ok,[evidence(_,accepted),evidence(V,accepted)]),Facts),
+            memberchk(node(_,N,call,_,_,Wire,Row),Facts), observed_type(Wire,T),
+            memberchk(node(_,V,_,[],int,Value,[]),Facts) -> true
+          ; throw(error(generated_channel_send_mismatch(Value,Source),_)) ) )).
 
 check_channel_bounded_programs(Rules) :-
     forall(member(Cap-Text,[int-"1",bool-"false"]),

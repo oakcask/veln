@@ -887,6 +887,26 @@ test(corrupt_channel_bounded_result,
               node(F,N,call,Cs,Hint,none,[concurrency]),Changed),
     certificate(Changed,_).
 
+channel_send_inputs(Facts) :-
+    module_facts("fn send(tx: Sender<Int>) -> Result<(), SendError> effects [concurrency]\n  channel::send(tx, 1)\nend\nfn mismatch(tx: Sender<Int>) -> Result<(), SendError> effects [concurrency]\n  channel::send(tx, false)\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(channel_send_from_source) :-
+    channel_send_inputs(Facts), certificate(Facts,Summary),
+    forall(member(Expected,["admitted call: 1","refused call: 1","target name: 2"]),
+           assertion(sub_string(Summary,_,_,_,Expected))).
+
+test(corrupt_channel_send_effect,
+     [throws(error(invalid_certificate(test,_,direct_effects([],[concurrency])),_))]) :-
+    channel_send_inputs(Facts), memberchk(signature(F,mismatch,_,_,_,true),Facts),
+    selectchk(node(F,N,call,Cs,E,T,[]),Facts,node(F,N,call,Cs,E,T,[concurrency]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_channel_send_parameter,
+     [throws(error(invalid_certificate(test,_,arguments('channel::send',_,_,_)),_))]) :-
+    channel_send_inputs(Facts),
+    selectchk(node(F,N,bool,[],int,bool,[]),Facts,node(F,N,bool,[],bool,bool,[]),Changed),
+    certificate(Changed,_).
+
 channel_receive_inputs(Facts) :-
     module_facts("fn receive(input: Receiver<Int>) -> Option<Int> effects [concurrency]\n  channel::recv(input)\nend\nfn mismatched(input: Receiver<String>) -> Option<Int> effects [concurrency]\n  channel::recv(input)\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
 

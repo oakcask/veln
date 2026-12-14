@@ -955,6 +955,17 @@ It does not use the result to obtain the item. Unresolved source type
 arguments, conflicting complete inputs and recovery-only capacities remain
 unmodeled. Other channel operations are not covered here.
 
+### Channel send invocations
+
+`send_signature` derives the value parameter from the resolved `Sender<T>`
+operand and fixes `Result<(), SendError>` and the `concurrency` row. For
+complete two-operand calls the fixed invocation rule checks assignment of the
+value to `T`, argument contexts, the retained result and the effect row of
+an admitted invocation. A refused value retains no invocation effect. The
+comparison does not infer an item from the result or check runtime delivery.
+Unresolved or recovery-only endpoints and source declarations that share the
+runtime nominal identity remain unmodeled.
+
 ### Contextual builtin constructors
 
 For a complete builtin `Option`, `Result` or `List` expectation,
