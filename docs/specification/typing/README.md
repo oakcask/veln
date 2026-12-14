@@ -428,8 +428,9 @@ inference examples that run `check .` or `run main .` on an implicit project.
 Each case keeps its own project: even human and JSON variants of the same case
 do not share declarations. Allowlisted package examples that select their
 own `veln.toml` root also use project observations for root-package files.
-This includes the [order desk backend](../../../examples/order_desk/README.md),
-whose entry points run from its backend package root.
+This includes the [order desk backend](../../../examples/order_desk/README.md)
+and the [distributed KVS package](../../../examples/distributed_kvs/README.md),
+whose entry points run from their respective package roots.
 Their dependencies supply resolved declarations, but tracked `vendor/`
 sources and other unselected case sources still use standalone observations.
 Each tracked source contributes one source batch; an imported
