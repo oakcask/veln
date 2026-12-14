@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v31.pl').
+:- use_module('typing-facts-v32.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -58,7 +58,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(30).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(31).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -69,6 +69,8 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(handler_clause(1,'',operation,[],int,false)).",
         "fact(handler_clause(1,effect,operation,[],none,false)).",
         "fact(handler_clause(1,effect,operation,[param(k,x,true,int)],int,false)).",
+        "fact(module_value_reference(1,ref(owner(p,m),''))).",
+        "fact(published_module_value(ref(owner(p,m),x),none)).", "fact(module_value_reference(-1,ref(owner(p,m),x))).",
         "fact(module_initializer(1,none,false)).", "fact(module_initializer(1,int,none)).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
         "fact(external_signature(1,'',f,[],int,[])).",
@@ -100,7 +102,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v31,_),_))]) :-
+        throws(error(domain_error(typing_facts_v32,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -142,7 +144,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(31).'),
+    with_output_to(string(Wire),(writeln('typing_facts(32).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -859,7 +861,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(31).'),
+    with_output_to(string(Text), (writeln('typing_facts(32).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1405,6 +1407,29 @@ test(recovery_placeholder_not_checked) :-
                  node(3,5,missing,[],int,none,[])],Summary),
     assertion(sub_string(Summary,_,_,_,"2/3 expressions checked")),
     assertion(sub_string(Summary,_,_,_,"| unsupported | missing | outside | recovery_result | 1 |" )).
+
+published_value_inputs(Facts) :-
+    module_facts("let count: Int = 7\nlet state: {flag: Bool} = {flag: true}\nlet absent: String = false\nfn good() -> Int\n  count\nend\nfn reads_record() -> {flag: Bool}\n  state\nend\nfn withheld() -> String\n  absent\nend\nfn incompatible() -> Bool\n  1\nend\n",Facts).
+
+test(published_module_value_references) :-
+    published_value_inputs(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized name: 2")),
+    once((member(node(_,A,name([absent]),[],_,none,[]),Facts),
+          \+ memberchk(module_value_reference(A,_),Facts))),
+    assertion(\+ member(published_module_value(ref(_,absent),_),Facts)).
+
+test(corrupt_published_module_value_read, [forall(member(Change,[result,alias,owner,effects])),
+    throws(error(invalid_certificate(test,_,_),_))]) :-
+    published_value_inputs(Facts),
+    once((member(OLD,Facts), OLD = node(F,N,name([count]),[],C,int,[]),
+          memberchk(module_value_reference(N,Key),Facts))),
+    ( Change == result -> Old = OLD, New = node(F,N,name([count]),[],C,bool,[])
+    ; Change == effects -> Old = OLD, New = node(F,N,name([count]),[],C,int,[time])
+    ; Old = module_value_reference(N,Key),
+      ( Change == alias -> memberchk(published_module_value(Other,record(_)),Facts)
+      ; Other = ref(owner(other,other),count) ),
+      New = module_value_reference(N,Other) ),
+    selectchk(Old,Facts,New,Mutated), certificate(Mutated,_).
 
 pipeline_inputs(Facts) :-
     module_facts("fn choose(x: Int, y: Bool) -> Int\n  x\nend\nfn good() -> Int\n  1 |> choose(false)\nend\nfn bad() -> Int\n  false |> choose(true)\nend\nfn wrong_root() -> Bool\n  1\nend\n",Facts).

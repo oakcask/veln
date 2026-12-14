@@ -10,7 +10,7 @@
 :- use_module('operator-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v31.pl').
+:- use_module('typing-facts-v32.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -26,6 +26,7 @@ generate(Depth,Seed) :-
     check_operator_programs(Rules),
     check_pipeline_programs(Rules),
     check_pipeline_refusals(Rules),
+    check_published_module_values(Rules),
     check_hole_programs(Rules),
     check_string_concat_programs(Rules),
     check_text_helper_programs(Rules),
@@ -499,6 +500,19 @@ check_pipeline_refusals(Rules) :-
             ( Refused == true -> Actual == none, memberchk(refused_pipeline_target(Right),Facts)
             ; \+ memberchk(refused_pipeline_target(Right),Facts) ) -> true
           ; throw(error(generated_pipeline_target_mismatch(Target,Left,Source),_)) ) )).
+
+check_published_module_values(Rules) :-
+    Key = ref(owner('',''),fixed),
+    forall(member(T-Text-Value,[int-"Int"-"7",bool-"Bool"-"true",string-"String"-"\"x\""]),
+        ( once(derive(Rules,synth(published_value(Key,T),reference(Key),Result,row([],[])),_)),
+          format(string(Source),'let fixed: ~s = ~s~n~nfn read() -> ~s~n\tfixed~nend~n',[Text,Value,Text]),
+          ( observe(Source,false,Facts), memberchk(published_module_value(Key,T),Facts),
+            memberchk(module_value_reference(N,Key),Facts), memberchk(node(_,N,name([fixed]),[],_,Result,[]),Facts) -> true
+          ; throw(error(generated_module_value_mismatch(T,Source),_)) ) )),
+    Withheld = "let fixed: Int = true\n\nfn read() -> Int\n\tfixed\nend\n",
+    ( observe(Withheld,true,Facts), \+ memberchk(published_module_value(Key,_),Facts),
+      \+ memberchk(module_value_reference(_,Key),Facts) -> true
+    ; throw(error(generated_unavailable_module_value(Withheld),_)) ).
 
 pure_argument(T,arg(T,accepted)).
 
