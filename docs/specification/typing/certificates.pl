@@ -175,14 +175,17 @@ extend(Path,Root,node(_,_,_,_,Expected,Actual,_),Sig,Next) :-
         declare(Path,Key,Name,Value,Before,After), Next = body(F,T,Failed,After)
     ; Next = Sig ).
 
-resolve(_,_,_,K,_,literal(K)) :- modeled_feature(literal(K)).
-resolve(Path,Id,F,local(Key,Name),body(F,_,_,Bindings),local(T)) :-
-    ( get_assoc(Key,Bindings,binding(Declared,T)) ->
+% The hidden source-location local is resolved by its owner key, not its spelling.
+resolve(_,_,_,_,K,_,literal(K)) :- modeled_feature(literal(K)).
+resolve(Rules,Path,Id,F,local(Key,Name),body(F,_,_,Bindings),local(T)) :-
+    ( ( get_assoc(Key,Bindings,binding(Declared,T))
+      ; atomic_list_concat([callsite,F],'-',Key), Declared = callsite,
+        once(derive(Rules,callsite_type(Type),_)), T = derived(Type) ) ->
         ( Name == Declared -> true ; mismatch(Path,Id,wrong_name(Key,Name,Declared)) )
     ; T = absent ).
 
 classify(Rules,model(Synthesis,Checks),Index,Path,Id,node(F,Id,K,Children,Expected,Actual,Effects),Sig,Root,Status) :-
-    ( resolve(Path,Id,F,K,Sig,Form) ->
+    ( resolve(Rules,Path,Id,F,K,Sig,Form) ->
         ( Form == local(absent) -> Status = no_declaration
         ; Form == local(none) -> Status = no_binding_type
         ; ( Children \== [] ; Effects \== [] ) -> mismatch(Path,Id,invalid_leaf(K,Children,Effects))
