@@ -1,0 +1,19 @@
+use first as one
+use second as two
+
+fn both() -> Int effects [one::Log, two::Log, stdio]
+	let x = one::show(1)
+	two::show(x)
+end
+
+fn refuses() -> Int
+	one::show(false)
+end
+
+fn compatible_root() -> Int
+	1
+end
+
+fn incompatible_root() -> Int
+	false
+end

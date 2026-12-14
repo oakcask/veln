@@ -18,6 +18,8 @@ index(Index,Path,Fact) :-
     ; Fact = external_signature(Id,_,Name,Params,T,Effects) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
         store(Index,Path,external_declaration(Id),true)
+    ; Fact = declared_nominal_row(Id,Builtins,Nominals) ->
+        store(Index,Path,declared_nominal_row(Id),row(Builtins,Nominals))
     ; Fact = declaration_owner(Id,Package,Module) ->
         store(Index,Path,declaration_owner(Id),owner(Package,Module))
     ; Fact = source_adt(Id,Params,Variants) ->
@@ -134,7 +136,7 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
       invocation_signature(Rules,Index,Path,Body,F,Callee,Name,Origin,Ids,Evidence,Key,Raw,Open),
       close_signature(Rules,Index,Path,Id,F,Key,Callee,Ids,Raw,Open,Source,Declared),
       sort(Declared,Labels),
-      invocation_row(Index,Id,Origin,Labels,Row,RowKind),
+      invocation_row(Index,Path,Id,Origin,Labels,Row,RowKind),
       call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,Result),
       ( RowKind == builtin ; Mode == fixed ) ->
         ( matches_arity(Ps,Ids) -> Count = true ; Count = false ),
@@ -263,12 +265,18 @@ close_callback(_,_,T,T).
 close_labels(Tail,S,Row,Closed) :-
     ( selectchk(Tail,Row,Fixed) -> append(Fixed,S,All), sort(All,Closed) ; Closed = Row ).
 
-% A nominal label needs a resolved witness in the source. Its per-node
-% invocation row is observable only where an outer effect boundary cannot
+% A nominal label needs a resolved declaration, operation or handler witness.
+% Its invocation row is observable only where an outer effect boundary cannot
 % have changed it. Generic and callback rows have separate closure rules.
-invocation_row(I,N,Origin,Labels,row(Refs,[]),Kind) :-
+invocation_row(I,Path,N,Origin,Labels,row(Refs,[]),Kind) :-
     builtin_labels(Builtins),
-    ( maplist(builtin_label(Builtins),Labels) -> Kind = builtin, maplist(effect_ref,Labels,Refs)
+    ( Origin = some(D), trie_lookup(I,declared_nominal_row(D),row(Builtin,Nominal)) ->
+        append(Builtin,Nominal,All), sort(All,Resolved),
+        ( Labels == Resolved -> true ; invalid(Path,D,declared_effects(Resolved,Labels)) ),
+        \+ trie_lookup(I,conditional_effect(N),true),
+        maplist(effect_ref,Builtin,Fixed), maplist(nominal_ref,Nominal,Selected),
+        append(Fixed,Selected,Combined), sort(Combined,Refs), Kind = nominal
+    ; maplist(builtin_label(Builtins),Labels) -> Kind = builtin, maplist(effect_ref,Labels,Refs)
     ; Origin = some(_), \+ trie_lookup(I,conditional_effect(N),true),
       maplist(resolved_effect(I,Builtins),Labels,Raw), sort(Raw,Refs), Kind = nominal ).
 
@@ -278,6 +286,7 @@ resolved_effect(I,Builtins,L,Ref) :-
     ; trie_lookup(I,nominal_effect(L),true), Ref = ref(nominal,L) ).
 
 effect_ref(Name,ref(builtin,Name)).
+nominal_ref(Identity,ref(nominal,Identity)).
 
 % Resolve through the same lexical binding map as a value read. The key
 % and the declaration slot are independent observations of the target.

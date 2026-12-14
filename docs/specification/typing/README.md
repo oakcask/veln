@@ -443,7 +443,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 28 reader](typing-facts-v28.pl) reads `typing_facts(28).` followed
+The [version 29 reader](typing-facts-v29.pl) reads `typing_facts(29).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -464,6 +464,15 @@ Absence of a declaration does not imply an empty set of variants.
 and module when both are known. `Id` is the local or external declaration
 key already used by the signature. A written call path does not establish
 this identity.
+
+`declared_nominal_row(Id,Builtin,Nominal)` records a closed written effect
+list with at least one nominal label. `Id` identifies a local signature or
+a selected external signature. Each nominal label resolves in that
+function's package and module, not in the caller's imports. Each list
+contains distinct labels of its indicated kind. The observer omits the
+fact for an unbound or open row, an unresolved nominal path, or a finalized
+signature that adds or removes labels relative to the resolved written list.
+Absence is not evidence of purity.
 
 A `decision` or `pipeline_decision` has declaration origin `runtime` if the
 compiler selected a qualified source-less standard symbol. Its target is the
@@ -1508,11 +1517,14 @@ the signature's labels, even if the caller discards the result. A refused
 invocation must contribute none. Label order and repetitions do not matter.
 The checker compares argument nodes separately: refusing an outer call does
 not erase an accepted inner call's effects or transfer them to the outer node.
-A fixed named source call can use a closed nominal row if each nominal label
-has an exact resolved operation or handler selection in that source and no
-enclosing invocation or handler could have changed the observed effects.
-Such labels use `ref(nominal,Identity)`, distinct from builtins. The comparison
-never promotes an arbitrary unresolved row label by its spelling. A row
+A fixed named source call can use a closed nominal row if no enclosing
+invocation or handler could have changed the observed effects. Prefer the
+selected declaration's resolved `declared_nominal_row` and verify that its
+labels match the signature before comparing the invocation. If there is no
+such fact, each nominal label still needs an exact resolved operation or
+handler selection in the source. Such labels use `ref(nominal,Identity)`,
+distinct from builtins. The comparison never promotes an arbitrary unresolved
+row label by its spelling. A row
 with an [unresolved label or open tail](typing-fixtures/expressions/unmodeled/invocation-effects.pl)
 still leaves the invocation unmodeled; it does not exclude its children.
 
