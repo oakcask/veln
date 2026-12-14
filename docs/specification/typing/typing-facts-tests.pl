@@ -1099,6 +1099,21 @@ test(selection_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized field: 1")),
     assertion(sub_string(Summary,_,_,_,"absent_field field: 1")).
 
+field_arm_inputs(Facts) :-
+    module_facts("type State\n  Ready\n  Closed\nend\nfn pick(holder: {session: {state: State}}, other: {state: State}) -> State\n  let alias = holder\n  match holder.session.state\n    Ready => alias.session.state\n    Closed => other.state\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(field_selection_in_constructor_arms) :-
+    field_arm_inputs(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized field: 5")),
+    assertion(\+ sub_string(Summary,_,_,_,"unsupported field:")).
+
+test(corrupt_field_refinement,
+     [throws(error(invalid_certificate(test,_,field(state,_,adt(resolved('State'),'State',[]),[])),_))]) :-
+    field_arm_inputs(Facts), memberchk(arm(_,Id,variant(['Ready'],[])),Facts),
+    selectchk(node(F,Id,field(state),Children,Hint,singleton(Base,'Ready'),[]),Facts,
+              node(F,Id,field(state),Children,Hint,Base,[]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_selection, [forall(member(case(Name,Children,T,Effects),[
     case(x,[3],string,[]), case(y,[3],none,[]), case(x,[3],int,[fs]),
     case(x,[4],int,[]), case(y,[3],int,[])])),

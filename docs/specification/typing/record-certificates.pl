@@ -2,12 +2,16 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
+:- use_module('arm-read-certificates.pl', [arm_field_type/7]).
 
 check_selection(Rules,Index,Path,node(F,Id,field(Name),Children,_,Actual,Effects),Failed,Status) :-
     ( Children = [Base], trie_lookup(Index,node(Base),value(F,_,_,Wire)) ->
-        ( Wire = record(_), observed_type(Wire,T), type_term(T) ->
-            ( trie_lookup(Index,arm(Id),_), T = record(Fs), memberchk(Name-Declared,Fs),
-              refinable(Declared) -> Status0 = unsupported
+        ( Wire = record(Ws), observed_type(Wire,T), type_term(T) ->
+            ( trie_lookup(Index,arm(Id),_), memberchk(Name-Field,Ws), refinable(Field) ->
+                ( once(derive(Rules,synth(T,field(Name),Declared,row([],[])),_)),
+                  arm_field_type(Rules,Index,F,Id,Failed,Declared,Result) ->
+                    selection(Rules,record([Name-Result]),Name,Actual,Failed,Status0)
+                ; Status0 = unsupported )
             ; selection(Rules,T,Name,Actual,Failed,Status0) ),
             ( Effects == [], Status0 \== invalid -> Status = Status0
             ; invalid(Path,Id,field(Name,T,Actual,Effects)) )
