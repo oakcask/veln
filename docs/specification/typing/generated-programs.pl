@@ -26,6 +26,7 @@ generate(Depth,Seed) :-
     check_hole_programs(Rules),
     check_string_concat_programs(Rules),
     check_text_helper_programs(Rules),
+    check_byte_integer_programs(Rules),
     check_stdio_programs(Rules),
     check_time_programs(Rules),
     check_channel_receive_programs(Rules),
@@ -109,6 +110,25 @@ check_text_helper_programs(Rules) :-
             memberchk(node(_,_,call,[C|_],_,Wire,[]),Facts),
             ( Failed == false -> observed_type(Wire,R) ; true ) -> true
           ; throw(error(generated_text_helper_mismatch(H,T,Source),_)) ) )).
+
+check_byte_integer_programs(Rules) :-
+    View = adt(owner(resolved,'ByteView'),'ByteView',[]),
+    forall((member(Direction,[read,write]),
+            once(derive(Rules,byte_integer_helpers(Direction,Names),_)),
+            member(H,Names), generated_byte_argument(Direction,View,T,Arg,Param,Return)),
+        ( ( once(derive(Rules,synth(prelude,helper(H,[T]),R,row([],[])),_)) -> Failed = false
+          ; Failed = true ),
+          format(string(Source),'fn sample~s -> ~s~n\t~w(~s)~nend~n',[Param,Return,H,Arg]),
+          ( observe(Source,Failed,Facts),
+            memberchk(helper(C,H),Facts),
+            memberchk(node(_,_,call,[C|_],_,Wire,[]),Facts),
+            ( Failed == false -> observed_type(Wire,R) ; true ) -> true
+          ; throw(error(generated_byte_integer_mismatch(H,T,Source),_)) ) )).
+
+generated_byte_argument(read,View,View,"view","(view: ByteView)","Result<Int, String>").
+generated_byte_argument(read,_,int,"7","()","Result<Int, String>").
+generated_byte_argument(write,_,int,"7","()","Result<ByteChunk, String>").
+generated_byte_argument(write,_,bool,"false","()","Result<ByteChunk, String>").
 
 check_stdio_programs(Rules) :-
     forall(member(T-Text,[string-"\"hello\"",int-"7"]),

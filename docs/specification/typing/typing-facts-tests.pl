@@ -1834,6 +1834,26 @@ test(corrupt_text_helper_result, [forall(member(H-New,[
               node(F,N,call,[C|Args],Context,New,[]),Changed),
     Old \== New, certificate(Changed,_).
 
+byte_integer_facts(Prefix,Facts) :-
+    format(string(Source),'~sfn read(v: ByteView) -> Result<Int, String>~n  byte_read_u8_be(v)~nend~nfn write(n: Int) -> Result<ByteChunk, String>~n  byte_write_u16_le(n)~nend~nfn ok() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n',[Prefix]),
+    module_facts(Source,Facts).
+
+test(byte_integer_helpers_from_source) :-
+    byte_integer_facts("",Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 2")).
+
+test(ambiguous_byte_helper_type, [forall(member(Name,['ByteView','ByteChunk']))]) :-
+    format(string(Prefix),'type ~w~n  Other~nend~n',[Name]),
+    byte_integer_facts(Prefix,Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 1")),
+    assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
+
+test(corrupt_byte_integer_signature, [throws(error(invalid_certificate(test,_,helper(byte_write_u16_le,_,_,_,_,_)),_))]) :-
+    byte_integer_facts("",Facts), memberchk(helper(C,byte_write_u16_le),Facts),
+    selectchk(node(F,N,call,[C,A],H,_,[]),Facts,
+              node(F,N,call,[C,A],H,adt(builtin,'Result',[adt(resolved(other),'ByteChunk',[]),string]),[]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_helper, [forall(member(case(Context,T,Row),[
         case(string,string,[]),case(int,int,[]),case(int,string,[fs])])),
         throws(error(invalid_certificate(test,2,helper(int_to_string,_,_,_,_,_)),_))]) :-
