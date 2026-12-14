@@ -1994,6 +1994,22 @@ test(corrupt_query, [forall(member(case(E,T),[case(int,int),case(none,bool)])),
         node(1,3,name([vec_len]),[],none,none,[]),helper(3,vec_len),
         node(1,4,vec,[],E,adt(builtin,'Vec',[string]),[])],_).
 
+failed_reference_facts(Facts) :-
+    module_facts("fn pick() -> Int\n  1\nend\nfn unrelated() -> fn() -> Int\n  let wrong: Int = false\n  pick\nend\nfn rejected() -> fn() -> Bool\n  pick\nend\nfn local() -> Int\n  let copy = pick\n  false\nend\n",Facts).
+
+test(fixed_reference_roots_in_failed_bodies) :-
+    failed_reference_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- compatible name: 1")),
+    assertion(sub_string(Summary,_,_,_,"- incompatible name: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized name: 1")).
+
+test(corrupt_fixed_reference_in_failed_body,
+     [throws(error(invalid_certificate(test,_,reference(_,_,_)),_))]) :-
+    failed_reference_facts(Facts), memberchk(signature(F,rejected,[],Target,[],true),Facts),
+    selectchk(node(F,N,name([pick]),[],Target,fn([],none,int,effects([])),[]),Facts,
+              node(F,N,name([pick]),[],Target,fn([],none,bool,effects([])),[]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_reference, [forall(member(case(Key,Effects,Type),[
         case(4,[],int),case(3,[net],int),case(3,[],string)])),
         throws(error(invalid_certificate(test,2,reference(_,_,_)),_))]) :-
