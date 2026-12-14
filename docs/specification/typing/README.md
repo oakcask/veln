@@ -435,8 +435,12 @@ Their dependencies supply resolved declarations, but tracked `vendor/`
 sources and other unselected case sources still use standalone observations.
 For selected explicit-file cases the command's input list, not directory
 contents, determines source discovery. The case must run from its own root
-and select exactly the tracked Veln batches in that case. A mismatch requires
-revisiting the grouping before comparing coverage.
+and select exactly its tracked Veln batches plus any selected shared fixture
+sources. For the socket-stream adapter family and HTTP/2 adapter core write
+boundary case, the oracle uses the harness's [shared Veln fixture inputs](../../reference/toolchain-test-harness.md#scoped-effect-fixtures)
+under their prepared names. It loads only support named by the command and
+emits no separate batches for it. The oracle does not run the case. A mismatch
+requires revisiting the grouping before comparing coverage.
 Each tracked source contributes one source batch; an imported
 declaration supplies a signature, not extra bodies or expression nodes.
 The `--project-facts` fixtures are separate from the corpus.
