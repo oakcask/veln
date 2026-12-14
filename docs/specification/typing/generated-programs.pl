@@ -32,6 +32,7 @@ generate(Depth,Seed) :-
     check_selected_query_programs(Rules),
     check_callsite_programs(Rules),
     check_arm_read_programs(Rules),
+    check_pattern_binder_programs(Rules),
     check_field_arm_programs(Rules),
     check_committed_match_programs(Rules),
     check_perform_programs(Rules),
@@ -297,6 +298,18 @@ check_arm_read_programs(Rules) :-
               once(derive(Rules,arm_constructor(Nominal,'Ready',Nominal),_)),
               Actual == singleton(Base,'Ready') ) -> true
           ; throw(error(generated_arm_read_mismatch(Name,Source),_)) ) )).
+
+check_pattern_binder_programs(Rules) :-
+    forall(member(Item-Text-Fallback,[int-"Int"-"0",bool-"Bool"-"false"]),
+        ( Inner = adt(builtin,'Option',[Item]), Outer = adt(builtin,'Option',[Inner]),
+          once(derive(Rules,binding_type(Outer,[payload('Some',only)],Inner),_)),
+          once(derive(Rules,arm_unchanged([distinct]),_)),
+          once(derive(Rules,arm_constructor(Inner,'Some',Inner),_)),
+          format(string(Source),'fn sample(input: Option<Option<~s>>) -> ~s~n\tmatch input~n\t\tSome(payload) => begin~n\t\t\tlet kept = payload~n\t\t\tmatch payload~n\t\t\t\tSome(item) => begin~n\t\t\t\t\tlet narrower = payload~n\t\t\t\t\titem~n\t\t\t\tend~n\t\t\t\tNone => ~s~n\t\t\tend~n\t\tend~n\t\tNone => ~s~n\tend~nend~n',[Text,Text,Fallback,Fallback]),
+          ( observe(Source,false,Facts),
+            findall(Type,(member(node(_,_,local(_,payload),[],_,Wire,[]),Facts),observed_type(Wire,Type)),
+                    [Inner,Inner,singleton(Inner,'Some')]) -> true
+          ; throw(error(generated_pattern_binder_mismatch(Item,Source),_)) ) )).
 
 check_field_arm_programs(Rules) :-
     forall(member(case(Record,Tag,Fallback,Relation),

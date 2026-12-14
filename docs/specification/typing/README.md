@@ -691,10 +691,14 @@ example, after `let xs = []` and `let fixed: Vec<Int> = xs`, a later
 `let other: Vec<String> = xs` continues to read `Vec<Int>` and fails the
 assignment. An earlier read in a rejected invocation may carry only a
 provisional type from that invocation; the final declaration does not
-certify it. Within a `match` arm, ADT and variadic bindings
-can have an arm-local refinement, including through aliases. The checker
-skips those reads rather than assuming no refinement. It still checks
-an outermost scrutinee and reads after the match.
+certify it. Within a `match` arm, ADT and variadic bindings can have an
+arm-local refinement, including through aliases. A payload or record
+subpattern binding has its own root; a complete binding catch-all shares
+the scrutinee's root. Once a binding type is available, `arm_unchanged_distinct`
+checks reads whose root differs from all active refinements. A nested match
+can refine its own payload binding; it does not refine another root with
+the same declared type. Unsupported residual and alias refinements remain
+separate from proved unchanged reads.
 
 For the resolved hidden call-site binding, `callsite_location` supplies the
 structural `SourceLocation` type from [Call-site Declarations](../call-site-declarations.md#declaration-behavior).
