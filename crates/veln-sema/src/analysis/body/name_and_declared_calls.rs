@@ -127,6 +127,8 @@ impl<'a> FunctionChecker<'a> {
         let origin = CallOrigin {
             #[cfg(feature = "typing-oracle")]
             runtime_declaration: false,
+            #[cfg(feature = "typing-oracle")]
+            declaration_package: None,
             node_id: callee.node_id,
             span: callee.span.clone(),
             declaration_span: None,

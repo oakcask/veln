@@ -253,6 +253,8 @@ pub(crate) fn call_origin(function: &FunctionSignature) -> CallOrigin {
     CallOrigin {
         #[cfg(feature = "typing-oracle")]
         runtime_declaration: false,
+        #[cfg(feature = "typing-oracle")]
+        declaration_package: declaration.package_name.clone(),
         node_id: declaration.node_id,
         span: declaration.span.clone(),
         declaration_span: Some(declaration.span.clone()),

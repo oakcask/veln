@@ -89,7 +89,12 @@ impl FunctionChecker<'_> {
             )
         {
             let declaration = function.declaration();
-            body.reference(expr.node_id, declaration.node_id, &declaration.span);
+            body.reference(
+                expr.node_id,
+                declaration.node_id,
+                &declaration.span,
+                declaration.package_name.as_deref(),
+            );
         }
         let joint_scheme = !function.type_parameters.is_empty()
             && generic::in_local_scheme_scope(function, self.environment)

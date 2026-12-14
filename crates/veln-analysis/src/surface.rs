@@ -149,6 +149,12 @@ impl<'a> CapturedDependencyIndex<'a> {
     }
 }
 
+/// Package identity assigned to the root project's own sources by this loader.
+/// Ordinary root sources are unqualified; loaded dependencies have owners.
+pub fn project_source_package(project: &Project) -> Option<&'static str> {
+    is_toolchain_standard_project(project).then_some(veln_stdlib::PACKAGE_NAME)
+}
+
 pub fn load_surface_module(project: &Project) -> (SurfaceModule, Vec<Diagnostic>) {
     let (modules, diagnostics) = load_surface_modules_with_combined(project, true, None);
     (modules.combined, diagnostics)

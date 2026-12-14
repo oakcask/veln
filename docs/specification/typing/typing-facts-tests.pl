@@ -1106,6 +1106,17 @@ test(imported_calls_and_function_values) :-
     assertion(sub_string(Summary,_,_,_,"target apply: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized name: 2")).
 
+test(project_sources_with_the_same_package_relative_path) :-
+    project_sources('examples/specification/check/generic-cross-package-source-identity-effect-declared',
+                    ['main.veln'],[Facts]),
+    findall(Name,member(signature(_,Name,_,_,_,_),Facts),Names),
+    assertion(Names == [wrapper,main]),
+    memberchk(external_signature(D,'main.veln',emit,_,_,[stdio]),Facts),
+    assertion(memberchk(declaration_owner(D,'review/dep','review/dep::main'),Facts)),
+    assertion(memberchk(decision(_,emit,some(D),true,true,_),Facts)),
+    findall(Node,member(node(_,Node,_,_,_,_,_),Facts),Nodes),
+    sort(Nodes,Distinct), assertion(same_length(Nodes,Distinct)).
+
 test(joint_public_project_preserves_selected_rows) :-
     project_sources('examples/specification/run/generic-joint-public-stable-shared-rows',
                     ['main.veln','consume_210.veln'],[Main,Consume]),
