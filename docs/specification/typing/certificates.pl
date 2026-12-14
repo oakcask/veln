@@ -73,6 +73,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
         R = none, mark_scope(Index,Fact),
         mark_arm_reads(Index,Fact),
+        mark_handler_body_scope(Index,Fact),
         mark_effect_children(Index,Fact),
         ( trie_lookup(Index,target(Id),Role) ->
             check_target(Rules,Index,Path,Role,Fact), Status = target

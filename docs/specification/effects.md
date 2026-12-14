@@ -1286,6 +1286,10 @@ effects, let `D_i` be its handler declaration effects, and let `R_(n+1)` be
 the body effects. The remaining effects are `R_1`, where
 `R_i = A_i union (R_(i+1) minus {E_i}) union D_i`. Thus an entry does not
 discharge its own arguments or effects retained by an earlier outer handler.
+For an already admitted call within the handled body, only the body-removal
+part applies to that call's contribution. The invocation-attributed
+[residual row (`residual_empty`, `residual_covered`, `residual_needed`)](typing/README.md#fixed-calls-inside-a-resolved-handler-body)
+does not include effects contributed by handler construction or declarations.
 The executable comparison checks construction arguments and the closed
 retained row for resolved subtrees. For a supported `if`/`else` subtree,
 [`handler_conditional`](typing/README.md#ordered-handler-applications)

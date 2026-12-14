@@ -1274,6 +1274,27 @@ test(blocked_selection_at_the_resolver_subject) :-
 runtime_constructor_facts(Facts) :-
     module_facts("fn direct(detail: RuntimeDiagnosticDetail) -> RuntimeDiagnostic\n RuntimeDiagnostic(\"sample\", \"message\", detail)\nend\nfn rejected(detail: RuntimeDiagnosticDetail) -> RuntimeDiagnostic\n RuntimeDiagnostic(false, \"message\", detail)\nend\nfn no_context(detail: RuntimeDiagnosticDetail) -> ()\n let result = RuntimeDiagnostic(\"sample\", \"message\", detail)\n ()\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
 
+handled_nominal_call_facts(Facts,Use) :-
+    module_facts("effect Ask\n read() -> Int\nend\neffect Other\n read() -> Int\nend\nhandler supplied(value: Int) for Ask\n read() => value\nend\nfn read() -> Int effects [Ask, Other]\n perform Ask::read()\nend\nfn inside() -> Int effects [Other]\n handle begin\n  let retained: Int = read()\n  retained\n end with supplied(1)\nend\nfn construction() -> Int effects [Ask, Other]\n handle 0 with supplied(read())\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
+    memberchk(signature(F,inside,[],int,['Other'],false),Facts),
+    memberchk(node(F,Use,call,_,int,int,['Other']),Facts).
+
+test(handled_invocation_residual_is_at_the_call) :-
+    handled_nominal_call_facts(Facts,_),
+    memberchk(signature(G,construction,[],int,['Ask','Other'],false),Facts),
+    assertion(memberchk(node(G,_,call,_,int,int,['Ask','Other']),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 1")),
+    assertion(sub_string(Summary,_,_,_,"unsupported call: 1")),
+    assertion(sub_string(Summary,_,_,_,"target name: 1")).
+
+test(corrupt_retained_call_effect,
+     [forall(member(Effects,[[],['Ask','Other']])),
+      throws(error(invalid_certificate(test,_,direct_effects(['Other'],Effects)),_))]) :-
+    handled_nominal_call_facts(Facts,N),
+    selectchk(node(F,N,call,Cs,H,A,['Other']),Facts,node(F,N,call,Cs,H,A,Effects),Changed),
+    certificate(Changed,_).
+
 test(runtime_constructor_payloads_at_selected_use) :-
     runtime_constructor_facts(Facts),
     Payloads = [string,string,adt(resolved('RuntimeDiagnosticDetail'),'RuntimeDiagnosticDetail',[])],

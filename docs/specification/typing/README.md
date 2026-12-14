@@ -1361,6 +1361,20 @@ A callback need not have a separately recorded expectation. This comparison
 requires at least one such callback and closed builtin rows. Nested bounds,
 open callback inputs and unresolved labels are outside it.
 
+### Fixed calls inside a resolved handler body
+
+For a fixed declaration with a closed nominal row, the invocation judgement
+uses that full row before lexical discharge. At an occurrence in a resolved,
+admitted handler body, the comparison uses `residual` (`residual_empty`,
+`residual_covered`, and `residual_needed`) to remove only the selected
+handled labels. It traverses nested bodies, blocks and conditional branches,
+not deferred statements, construction arguments or call/operation argument
+transactions. It requires a successfully checked enclosing body for the
+masked comparison. Handler-declaration effects and construction effects do
+not appear on the invocation node; they belong to the enclosing application
+and its argument nodes. An unavailable handler selection does not establish
+an empty mask.
+
 ## Effect operation calls
 
 `synth_perform` checks an already resolved operation's arity and argument

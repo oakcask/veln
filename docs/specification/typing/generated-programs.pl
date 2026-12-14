@@ -7,6 +7,7 @@
 :- use_module('direct-calls.pl').
 :- use_module('function-values.pl').
 :- use_module('handler-certificates.pl').
+:- use_module('perform-certificates.pl', [mark_effect_children/2]).
 :- use_module('operator-certificates.pl').
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
@@ -38,6 +39,7 @@ generate(Depth,Seed) :-
     check_channel_send_programs(Rules),
     check_channel_bounded_programs(Rules),
     check_nominal_invocation_programs(Rules),
+    check_handled_invocation_programs(Rules),
     check_selected_query_programs(Rules),
     check_callsite_programs(Rules),
     check_arm_read_programs(Rules),
@@ -281,6 +283,25 @@ check_nominal_invocation_programs(Rules) :-
                 ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,int,Rejected,_),Call,Status) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_nominal_invocation_mismatch(T,Source),_)) ) )).
+
+check_handled_invocation_programs(Rules) :-
+    forall(member(Mask-Handler,[[yes,no]-ask,[no,yes]-other]),
+        ( once(derive(Rules,residual([yes,yes],Mask,Residual),_)),
+          ( Residual == [no,yes] -> Kept = 'Other' ; Residual == [yes,no], Kept = 'Ask' ),
+          format(string(Source),'effect Ask~n\tvalue() -> Int~nend~n~neffect Other~n\tvalue() -> Int~nend~n~nhandler ask() for Ask~n\tvalue() => 1~nend~n~nhandler other() for Other~n\tvalue() => 2~nend~n~nfn provide() -> Int effects [Ask, Other]~n\t7~nend~n~nfn sample() -> Int effects [~w]~n\thandle~n\t\tlet retained: Int = provide()~n\t\tretained~n\twith~n\t\t~w()~n\tend~nend~n',[Kept,Handler]),
+          ( observe(Source,false,Facts), memberchk(signature(F,sample,[],int,[Kept],false),Facts),
+            memberchk(decision(N,provide,some(D),true,true,[]),Facts),
+            memberchk(declared_nominal_row(D,[],['Ask','Other']),Facts),
+            Call = node(F,N,call,_,_,int,[Kept]), memberchk(Call,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), forall(member(Node,Facts),extend_effect_scope(I,Node)),
+                  check_call(Rules,I,generated,body(F,int,false,_),Call,admitted) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_handled_invocation_mismatch(Mask,Source),_)) ) )).
+
+extend_effect_scope(I,Node) :-
+    ( Node = node(_,_,_,_,_,_,_) -> mark_handler_body_scope(I,Node), mark_effect_children(I,Node)
+    ; true ).
 
 % Qualifiers are resolved before typing. Vary the prefix length but keep
 % the declaration leaf fixed, then mutate the leaf or add a value type.
