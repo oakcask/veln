@@ -881,6 +881,7 @@ const CORPUS_MANIFEST_PROJECTS: &[&str] = &[
 // These cases select specific tracked files. Read their case commands so
 // an extra source next to the entry cannot participate in name selection.
 const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
+    "examples/specification/run/direct-conditional-bodies/",
     "examples/specification/run/hpack-fixture-codec-boundary/",
     "examples/specification/run/observability-buffered-json-lines-host-boundary/",
     "examples/specification/run/observability-event-callsite/",
@@ -889,7 +890,9 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/run/observability-log-severities/",
     "examples/specification/run/observability-span-runtime-failure-human/",
     "examples/specification/run/observability-span-runtime-failure-json/",
+    "examples/specification/run/paired-defer-timing/",
     "examples/specification/run/standard-library-network-system-handler/",
+    "examples/specification/run/unit-conditionals/",
     "examples/specification/test/multiple-handler-child-cancellation-restoration/",
     "examples/specification/test/multiple-handler-cleanup-failure-precedence/",
     "examples/specification/test/multiple-handler-context-failure-restoration/",
@@ -1405,6 +1408,54 @@ mod tests {
                 }),
                 "{prefix}: missing selection of {handler}"
             );
+        }
+    }
+
+    #[test]
+    fn trace_run_cases_observe_selected_operation_signatures() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let files = ["fixture_trace.veln", "main.veln"];
+        for case in [
+            "direct-conditional-bodies",
+            "paired-defer-timing",
+            "unit-conditionals",
+        ] {
+            let prefix = format!("examples/specification/run/{case}/");
+            for file in files {
+                let path = format!("{prefix}{file}");
+                assert_eq!(
+                    corpus_project(&path, &BTreeSet::new()),
+                    Some((prefix.as_str(), file))
+                );
+            }
+            let root = repository.join(&prefix);
+            let project = explicit_corpus_project(
+                &repository,
+                root.join("case.toml").to_str().unwrap(),
+                root.to_str().unwrap(),
+                &files,
+                false,
+            )
+            .unwrap_or_else(|err| panic!("{prefix}: {err}"));
+            let mut batch = Vec::new();
+            write_project_sources(&mut batch, &project, &files, &prefix, None).unwrap();
+            let text = String::from_utf8(batch).unwrap();
+            let batches: Vec<_> = text.split_terminator("fact(end_source).\n").collect();
+            assert_eq!(batches.len(), files.len(), "{prefix}");
+            for (batch, file) in batches.iter().zip(files) {
+                assert!(batch.starts_with(&format!("fact(source('{prefix}{file}',0)).\n")));
+            }
+            assert!(
+                batches[1].lines().any(|line| {
+                    line.starts_with("fact(performed(")
+                        && line.ends_with(",'fixture_trace::Trace','record',[string],unit,true)).")
+                }),
+                "{prefix}: missing the selected Trace::record(String) -> () signature"
+            );
+        }
+        for case in ["direct-conditional-bodies", "unit-conditionals"] {
+            let formatter_path = format!("examples/specification/fmt/{case}/main.veln");
+            assert_eq!(corpus_project(&formatter_path, &BTreeSet::new()), None);
         }
     }
 

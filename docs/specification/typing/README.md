@@ -446,6 +446,9 @@ child cancellation restoration, and context failure restoration tests use the
 two tracked files named by each `test` command, so the handler clauses and
 their uses share the same resolved declarations. Multi-file observability
 run cases likewise use their selected local modules, including nested paths.
+The direct and unit conditional and paired-defer run cases load the tracked
+Trace fixture named in their `run` commands, preserving the selected operation
+signatures in `main.veln`. Formatter counterparts do not inherit those inputs.
 The oracle does not run these cases. If the batch differs from the command’s
 inputs, review the grouping before comparing coverage.
 For a specification run case with a non-recovered `std::http2` import in
