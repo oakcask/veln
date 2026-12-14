@@ -1753,6 +1753,27 @@ the observed conditional to obtain a branch type. A diagnostically failed
 body supplies no positive result proof from this fragment. Annotated locals,
 extra branch lines, and match patterns need separate witnesses.
 
+### Private vector contributed bounds
+
+For a checked private function with an omitted result and a vector tail of
+two to eight independently typed record or function parameter reads, a
+contributed type that accepts every element is least: any other upper bound
+must accept that contribution too. `contribution_first` and
+`contribution_later` witness membership; `contributed_upper` checks both
+membership and compatibility. Use the result only when there is one distinct
+candidate after normalizing declaration identities. For callbacks, inputs
+compare in the reverse direction; the proof does not manufacture a new
+function type or a type for incomparable contributions.
+
+Use the written parameters, not an expectation or a retained type on the
+vector or its elements. Compare both the final signature and the tail type.
+This fragment does not check open rows, generic source arguments requiring
+exact-argument admission, failed bodies, or new structural joins when no
+contribution is itself the bound. The [accepted](typing-fixtures/expressions/accepted/contributed-bounds.pl)
+and [rejected](typing-fixtures/expressions/rejected/contributed-bounds.pl)
+fixtures distinguish a compatible contributed type from a noncontributed
+candidate or one that does not accept all elements.
+
 ### Private constructor results
 
 For a successfully checked body with an omitted result, a selected constructor

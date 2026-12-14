@@ -62,6 +62,7 @@ generate(Depth,Seed) :-
     check_private_explicit_programs(Rules),
     check_private_conditional_programs(Rules),
     check_private_constructor_programs(Rules),
+    check_private_contributed_vector_programs(Rules),
     check_import_target_paths(Rules),
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
@@ -432,6 +433,23 @@ operator_probe(binary('Remainder'),[int,float],ordinary,"42 % 1.0","Int").
 operator_probe(binary('And'),[bool,bool],ordinary,"true and false","Bool").
 operator_probe(prefix('BitwiseNot'),[float],ordinary,"~1.0","Int").
 operator_probe(prefix('Negate'),[int],float,"-42","Float").
+
+check_private_contributed_vector_programs(Rules) :-
+    A = fn([record([id-int])],none,int,row([],[])),
+    B = fn([record([id-int,label-string])],none,int,row([],[])),
+    C = fn([record([label-string])],none,int,row([],[])),
+    forall((member(First-Second-Text,[A-B-"id : Int, label : String",A-C-"label : String"]),
+            member(Order,[left,right])),
+        ( ( Order == left -> Types = [First,Second], Pair = "a, b"
+          ; Types = [Second,First], Pair = "b, a" ),
+          ( once(derive(Rules,contributed_bound(Types,T),_)) ->
+              Failed = false, Result = adt(builtin,'Vec',[T]), Expected = [supported]
+          ; Failed = true, Expected = [unsupported] ),
+          format(string(Source),'fn values(a: fn({ id : Int }) -> Int, b: fn({ ~s }) -> Int)~n\t[~s]~nend~n',[Text,Pair]),
+          ( observe(Source,Failed,Facts), private_statuses(Rules,Facts,Expected),
+            ( Failed == false -> memberchk(signature(_,values,_,Wire,[],false),Facts), observed_type(Wire,Result)
+            ; true ) -> true
+          ; throw(error(generated_private_contributed_vector_mismatch(Order,Source),_)) ) )).
 
 check_private_explicit_programs(Rules) :-
     B = rigid(ref(owner(resolved,scheme),t),t),

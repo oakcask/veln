@@ -3560,6 +3560,9 @@ presentation, and contribution order does not change that presentation. A
 rejected or diagnostically failed contribution does not change the retained
 contributions or presentation state.
 
+The [rules `contributed_upper`, `contribution_first` and `contribution_later`](typing/README.md#private-vector-contributed-bounds)
+check a contributed upper bound on independently typed vector elements.
+
 The [pure function rule `join_function`](typing/README.md#pure-functions)
 checks input meets and result joins with empty effect rows.
 

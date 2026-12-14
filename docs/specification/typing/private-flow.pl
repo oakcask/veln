@@ -113,6 +113,19 @@ collection_result(G,I,Rules,F,T) :-
     ( source_inference(I,Expr,Goal,T) -> derive(Rules,Goal,_)
     ; ordinary_columns(Expr), derive(Rules,synth([],Expr,T,row([],[])),_) ).
 
+% With a known contributed upper bound, no new structural type is needed.
+% The independently written leaves do not read their occurrence hints or
+% synthesized types. This does not infer a candidate for incomparable shapes.
+contributed_vector(G,I,Rules,F,N,adt(builtin,'Vec',[T])) :-
+    trie_lookup(G,checked_body(F),true), trie_lookup(G,tail(F),expr(N)),
+    trie_lookup(G,collection(N),members(vec,Ids)),
+    length(Ids,Count), Count >= 2, Count =< 8,
+    maplist(independent_leaf(G,I,F),Ids,Ts),
+    modeled_feature(contributed_inputs(Ts)),
+    sort(Ts,Candidates), Candidates = [_,_|_],
+    forall((member(A,Candidates),member(B,Candidates)),scoped_comparable(I,A,B)),
+    findall(C,(member(C,Candidates),once(derive_scoped(Rules,I,contributed_bound(Ts,C),_))),[T]).
+
 collection_expression(vec,Ts,vec(Ts)).
 collection_expression(dict,Ts,dict(Ks,Vs)) :- columns(Ts,Ks,Vs).
 ordinary_columns(vec(Ts)) :- modeled_feature(elements(Ts)).
@@ -199,6 +212,11 @@ compare_slot(G,I,Rules,Path,slot(result(F),Observed),supported) :-
     collection_result(G,I,Rules,F,T), !,
     ( observed_type(Observed,T) -> true
     ; invalid(Path,result(F),private_collection(T,Observed)) ).
+compare_slot(G,I,Rules,Path,slot(result(F),Observed),supported) :-
+    contributed_vector(G,I,Rules,F,N,T), !,
+    trie_lookup(I,node(N),value(F,vec,_,Tail)),
+    ( observed_type(Observed,T), observed_type(Tail,T) -> true
+    ; invalid(Path,result(F),private_contributed_vector(T,Observed,Tail)) ).
 compare_slot(G,I,Rules,Path,slot(result(F),Observed),supported) :-
     private_constructor_result(G,I,Rules,F,T), !,
     ( observed_type(Observed,T) -> true
