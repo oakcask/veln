@@ -72,7 +72,10 @@ payload and record subpattern bindings when every active root is known.
 Extend root checks to unequal source arguments when variance is available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
-to inferred callback results after recovery. The corpus already supplies
+to inferred callback results after recovery and retain the proper row in handler
+construction arguments and enclosing call transactions. The comparison now
+includes [fixed nominal calls under selected handlers](../specification/typing/README.md#fixed-calls-inside-a-resolved-handler-body)
+through the handled body, blocks and conditional branches. The corpus already supplies
 project declarations for tracked standard-library sources, cross-module
 explicit-call examples, selected implicit joint public inference examples,
 selected cases with a manifest at the invoked package root, and the order

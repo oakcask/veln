@@ -164,7 +164,7 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
       invocation_signature(Rules,Index,Path,Body,F,Callee,Name,Origin,Ids,Evidence,Key,Raw,Open),
       close_signature(Rules,Index,Path,Id,F,Key,Callee,Ids,Raw,Open,Source,Declared),
       sort(Declared,Labels),
-      invocation_row(Index,Path,Id,Origin,Labels,Row,RowKind),
+      invocation_row(Index,Path,site(F,Id,Body),Origin,Labels,Row,RowKind),
       call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,Result),
       ( RowKind == builtin ; Mode == fixed ) ->
         ( matches_arity(Ps,Ids) -> Count = true ; Count = false ),
@@ -177,7 +177,8 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
           supported(Mode,Ps,Result,As,Context) ->
           Goal = synth(direct(Key,Ps,Result,Row),call(Key,As),Result,Row),
           ( once(derive_scoped(Rules,Index,Goal,_)) -> Decision = accepted ; Decision = rejected ),
-          ( Decision == accepted, Admitted == true -> Status = admitted, Expected = Labels
+          ( Decision == accepted, Admitted == true -> Status = admitted,
+              expected_call_effects(Rules,RowKind,Labels,Expected)
           ; Decision == rejected, Admitted == false -> Status = refused, Expected = []
           ; invalid(Path,Id,admission(Goal,Decision,Admitted)) ),
           sort(Effects,Observed),
@@ -296,17 +297,26 @@ close_labels(Tail,S,Row,Closed) :-
 % A nominal label needs a resolved declaration, operation or handler witness.
 % Its invocation row is observable only where an outer effect boundary cannot
 % have changed it. Generic and callback rows have separate closure rules.
-invocation_row(I,Path,N,Origin,Labels,row(Refs,[]),Kind) :-
+invocation_row(I,Path,Site,Origin,Labels,row(Refs,[]),Kind) :-
     builtin_labels(Builtins),
     ( Origin = some(D), trie_lookup(I,declared_nominal_row(D),row(Builtin,Nominal)) ->
         append(Builtin,Nominal,All), sort(All,Resolved),
         ( Labels == Resolved -> true ; invalid(Path,D,declared_effects(Resolved,Labels)) ),
-        \+ trie_lookup(I,conditional_effect(N),true),
+        nominal_call_scope(I,Site,Removed),
         maplist(effect_ref,Builtin,Fixed), maplist(nominal_ref,Nominal,Selected),
-        append(Fixed,Selected,Combined), sort(Combined,Refs), Kind = nominal
+        append(Fixed,Selected,Combined), sort(Combined,Refs), Kind = nominal(Removed)
     ; maplist(builtin_label(Builtins),Labels) -> Kind = builtin, maplist(effect_ref,Labels,Refs)
-    ; Origin = some(_), \+ trie_lookup(I,conditional_effect(N),true),
-      maplist(resolved_effect(I,Builtins),Labels,Raw), sort(Raw,Refs), Kind = nominal ).
+    ; Origin = some(_), nominal_call_scope(I,Site,Removed),
+      maplist(resolved_effect(I,Builtins),Labels,Raw), sort(Raw,Refs), Kind = nominal(Removed) ).
+
+nominal_call_scope(I,site(F,N,Body),Removed) :-
+    ( trie_lookup(I,conditional_effect(N),true) ->
+        Body = body(F,_,false,_), trie_lookup(I,handler_body_scope(N),Removed)
+    ; Removed = [] ).
+
+expected_call_effects(Rules,nominal([Label|Labels]),Declared,Residual) :- !,
+    residual_call_effects(Rules,Declared,[Label|Labels],Residual).
+expected_call_effects(_,_,Declared,Declared).
 
 builtin_label(Builtins,L) :- memberchk(L,Builtins).
 resolved_effect(I,Builtins,L,Ref) :-
