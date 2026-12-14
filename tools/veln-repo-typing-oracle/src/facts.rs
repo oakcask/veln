@@ -617,6 +617,7 @@ const CORPUS_PROJECTS: &[&str] = &[
 // declarations from their manifests, but tracked vendor sources remain
 // separate standalone inputs; they are not root package source batches.
 const CORPUS_MANIFEST_PROJECTS: &[&str] = &[
+    "examples/distributed_kvs/veln/",
     "examples/order_desk/backend/",
     "examples/specification/check/generic-cross-package-explicit-calls-human/",
     "examples/specification/check/generic-cross-package-explicit-calls-json/",

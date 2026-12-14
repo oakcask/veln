@@ -76,7 +76,7 @@ to inferred callback results after recovery. The corpus already supplies
 project declarations for tracked standard-library sources, cross-module
 explicit-call examples, selected implicit joint public inference examples,
 selected cases with a manifest at the invoked package root, and the order
-desk application backend.
+desk backend and distributed KVS application packages.
 Extend shared observations to other independently identified toolchain and example
 projects without increasing the counted sources or expressions. In the nominal
 private-result example the shared projection loses four independently checked
