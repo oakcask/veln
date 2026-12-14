@@ -130,6 +130,8 @@ impl<'a> FunctionChecker<'a> {
             origin_message: "Schema decode input must be a ByteView.",
         };
         let input_actual = self.infer_expr(input, Some(&input_expected));
+        #[cfg(feature = "typing-oracle")]
+        let input_diagnostics = self.diagnostics.len();
         self.check_assignable(
             input,
             &input_expected.ty,
@@ -138,6 +140,8 @@ impl<'a> FunctionChecker<'a> {
             "schema_decode_input",
         );
 
+        #[cfg(feature = "typing-oracle")]
+        let input_admitted = self.diagnostics.len() == input_diagnostics;
         let base_expected = ExpectedType {
             ty: Type::named("ByteOffset", Vec::new()),
             source: ExpectedTypeSource::DeclaredParameter,
@@ -147,6 +151,8 @@ impl<'a> FunctionChecker<'a> {
             origin_message: "Schema decode base offset must be a ByteOffset.",
         };
         let base_actual = self.infer_expr(base, Some(&base_expected));
+        #[cfg(feature = "typing-oracle")]
+        let base_diagnostics = self.diagnostics.len();
         self.check_assignable(
             base,
             &base_expected.ty,
@@ -163,6 +169,13 @@ impl<'a> FunctionChecker<'a> {
             self.push_schema_decode_expression_diagnostic(expr, schema);
             return Type::Unknown;
         };
+        #[cfg(feature = "typing-oracle")]
+        observe_schema_operation(
+            self.observations.as_deref_mut(),
+            expr,
+            signature,
+            input_admitted && self.diagnostics.len() == base_diagnostics,
+        );
         signature.return_type.clone()
     }
 
@@ -212,12 +225,21 @@ impl<'a> FunctionChecker<'a> {
             origin_message: "Schema encode value must match the schema-local visible record.",
         };
         let value_actual = self.infer_expr(value, Some(&value_expected));
+        #[cfg(feature = "typing-oracle")]
+        let value_diagnostics = self.diagnostics.len();
         self.check_schema_encode_assignable(
             value,
             &value_expected.ty,
             &value_actual,
             &value_expected,
             "schema_encode_value",
+        );
+        #[cfg(feature = "typing-oracle")]
+        observe_schema_operation(
+            self.observations.as_deref_mut(),
+            expr,
+            &signature,
+            self.diagnostics.len() == value_diagnostics,
         );
         signature.return_type
     }
@@ -276,6 +298,8 @@ impl<'a> FunctionChecker<'a> {
                 origin_message: "Schema validation value must match the erased schema record.",
             });
         let value_actual = self.infer_expr(value, value_expected.as_ref());
+        #[cfg(feature = "typing-oracle")]
+        let value_diagnostics = self.diagnostics.len();
         if let Some(expected) = &value_expected {
             self.check_assignable(
                 value,
@@ -285,6 +309,8 @@ impl<'a> FunctionChecker<'a> {
                 "schema_validation_value",
             );
         }
+        #[cfg(feature = "typing-oracle")]
+        let value_admitted = self.diagnostics.len() == value_diagnostics;
         let offset_expected = ExpectedType {
             ty: Type::named("ByteOffset", Vec::new()),
             source: ExpectedTypeSource::DeclaredParameter,
@@ -294,6 +320,8 @@ impl<'a> FunctionChecker<'a> {
             origin_message: "Schema validation offset must be a ByteOffset.",
         };
         let offset_actual = self.infer_expr(base, Some(&offset_expected));
+        #[cfg(feature = "typing-oracle")]
+        let offset_diagnostics = self.diagnostics.len();
         self.check_assignable(
             base,
             &offset_expected.ty,
@@ -314,6 +342,13 @@ impl<'a> FunctionChecker<'a> {
             );
             return Type::Unknown;
         };
+        #[cfg(feature = "typing-oracle")]
+        observe_schema_operation(
+            self.observations.as_deref_mut(),
+            expr,
+            &signature,
+            value_admitted && self.diagnostics.len() == offset_diagnostics,
+        );
         signature.return_type
     }
 
@@ -365,5 +400,20 @@ impl<'a> FunctionChecker<'a> {
                 .push(companion_schema_target_related(target_module));
         }
         self.diagnostics.push(diagnostic);
+    }
+}
+
+#[cfg(feature = "typing-oracle")]
+fn observe_schema_operation(
+    body: Option<&mut crate::typing_oracle::observations::Body>,
+    expr: &Expr,
+    signature: &crate::types::signatures::FunctionSignature,
+    admitted: bool,
+) {
+    if let Some(body) = body
+        && let Some(operation) =
+            crate::typing_oracle::observations::SchemaOperation::resolved(signature, admitted)
+    {
+        body.schema_operations.insert(expr.node_id, operation);
     }
 }
