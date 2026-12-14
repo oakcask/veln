@@ -6,7 +6,7 @@
 :- use_module('collection-certificates.pl',[columns/3]).
 :- use_module('observed-types.pl').
 :- use_module('function-values.pl',[callable_parameters/3]).
-:- use_module('constructor-certificates.pl',[constructor_node/5,inferred_declaration/4]).
+:- use_module('constructor-certificates.pl',[constructor_node/5,inferred_declaration/4,payload_contribution/4]).
 :- use_module('direct-calls.pl',[explicit/2]).
 
 % Each vertex has a finite set of scalar witnesses at bounded field paths.
@@ -154,14 +154,6 @@ private_constructor(G,I,Rules,F,N,Depth,T) :-
           once(derive(Rules,repeated_constructor(source(Id,V,[B],Ps),Column,T),_))
       ; inferred_declaration(I,Selected,Declaration,_),
         once(derive(Rules,inferred_constructor(Declaration,Contributions,T),_)) ) ).
-
-% A singleton expression stays a singleton. As a generic contribution, its
-% refinement exhausts a one-variant declaration and the join uses the base.
-payload_contribution(I,Rules,Type,T) :-
-    ( Type = singleton(Base,V), Base = adt(owner(resolved,Id),Id,Args),
-      trie_lookup(I,source_adt(Id),universe(Arity,[V])), length(Args,Arity) ->
-        once(derive(Rules,source_join(Base,[V],[[yes]],T),_))
-    ; T = Type ).
 
 repeated_column(I,Ts,Column) :-
     ( source_inference(I,arms(Ts),Column,_) -> true
