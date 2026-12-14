@@ -71,6 +71,7 @@ index(Index,Path,Fact) :-
     ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P))
     ; Fact = helper(Id,Name) -> store(Index,Path,helper(Id),Name)
     ; Fact = local_target(Id,K) -> store(Index,Path,local_target(Id),K)
+    ; Fact = module_initializer(F,_,_) -> store(Index,Path,module_initializer(F),true)
     ; Fact = published_module_value(Key,T) -> store(Index,Path,published_module_value(Key),T)
     ; Fact = module_value_reference(Id,Key) -> store(Index,Path,module_value_reference(Id),Key)
     ; Fact = reference(Id,Key) -> store(Index,Path,reference(Id),Key)

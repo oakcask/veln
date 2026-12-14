@@ -80,7 +80,8 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
             check_target(Rules,Index,Path,Role,Fact), Status = target
         ; trie_lookup(Index,checked_pipeline_rhs(Id),true) -> Status = target
         ; Kind = name(_), trie_lookup(Index,module_value_reference(Id),Identity) ->
-            check_module_value(Rules,Index,Path,Fact,Identity,Status)
+            check_module_value(Rules,Index,Path,Fact,Identity,Synthesis),
+            module_value_root(Rules,Index,Path,Fact,Sig,Pending,Synthesis,Status)
         ; Kind = name(_), trie_lookup(Index,reference(Id),Key),
           reference_mode(Index,Fact,Sig,Pending,Mode) ->
             check_reference(Rules,Index,Path,Key,Mode,Fact,Synthesis),
@@ -149,6 +150,19 @@ check_module_value(Rules,I,Path,node(_,N,_,Cs,_,A,Effects),Key,Status) :-
             ; mismatch(Path,N,module_value_read(Key,T,A,Effects)) )
         ; Status = unsupported )
     ; mismatch(Path,N,missing_published_value(Key)) ).
+
+% A whole initializer's written annotation is independent of its selected
+% dependency. This comparison does not infer publication of the initializer.
+module_value_root(Rules,I,Path,node(F,N,Kind,[],E,A,[]),body(F,Return,Failed,_),root(F,expr,N),synthesized,Status) :-
+    trie_lookup(I,module_initializer(F),true), !,
+    ( observed_type(Return,T), observed_type(E,T) -> true
+    ; mismatch(Path,N,module_initializer_context(Return,E)) ),
+    observed_type(A,U),
+    ( scoped_comparable(I,U,T) ->
+        ( once(derive_scoped(Rules,I,assignable(U,T),_)) -> Result = accepted ; Result = rejected ),
+        root_status(Result,Failed,Path,N,Kind,T,Status)
+    ; Status = synthesized ).
+module_value_root(_,_,_,_,_,_,Status,Status).
 
 % A standalone declared root cannot be retyped by a rejected invocation.
 reference_mode(_,node(F,_,_,_,_,_,_),body(F,_,false,_),_,completed).
