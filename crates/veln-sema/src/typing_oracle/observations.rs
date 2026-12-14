@@ -214,7 +214,7 @@ impl SchemaOperation {
     }
 }
 
-/// Record shape from the selected one-shot schema declaration, not from
+/// Record shape from the selected generated schema declaration, not from
 /// the argument's synthesized type, context, or the call result.
 #[derive(Clone, Debug)]
 pub struct SchemaCallable {
@@ -227,6 +227,7 @@ pub struct SchemaCallable {
 #[derive(Clone, Copy, Debug)]
 pub enum SchemaDirection {
     Decode,
+    DecodeStep,
     Encode,
 }
 
@@ -235,13 +236,15 @@ impl SchemaCallable {
         signature: &crate::types::signatures::FunctionSignature,
     ) -> Option<Self> {
         use crate::types::signatures::{
-            SCHEMA_DECODE_TARGET_PREFIX, SCHEMA_ENCODE_TARGET_PREFIX,
-            SCHEMA_NEUTRAL_DECODE_TARGET_PREFIX, SCHEMA_NEUTRAL_ENCODE_TARGET_PREFIX,
+            SCHEMA_DECODE_STEP_TARGET_PREFIX, SCHEMA_DECODE_TARGET_PREFIX,
+            SCHEMA_ENCODE_TARGET_PREFIX, SCHEMA_NEUTRAL_DECODE_TARGET_PREFIX,
+            SCHEMA_NEUTRAL_ENCODE_TARGET_PREFIX,
         };
-        use SchemaDirection::{Decode, Encode};
+        use SchemaDirection::{Decode, DecodeStep, Encode};
         let signature = signature.declaration();
         let (identity, direction, binary) = [
             (SCHEMA_DECODE_TARGET_PREFIX, Decode, true),
+            (SCHEMA_DECODE_STEP_TARGET_PREFIX, DecodeStep, true),
             (SCHEMA_NEUTRAL_DECODE_TARGET_PREFIX, Decode, false),
             (SCHEMA_ENCODE_TARGET_PREFIX, Encode, true),
             (SCHEMA_NEUTRAL_ENCODE_TARGET_PREFIX, Encode, false),
@@ -255,10 +258,16 @@ impl SchemaCallable {
             ))
         })?;
         let record = match direction {
-            Decode => match &signature.return_type {
-                Type::Named { name, args, .. } if name == "Result" => args.first()?,
-                _ => return None,
-            },
+            Decode | DecodeStep => {
+                let wrapper = match direction {
+                    DecodeStep => "DecodeStep",
+                    _ => "Result",
+                };
+                match &signature.return_type {
+                    Type::Named { name, args, .. } if name == wrapper => args.first()?,
+                    _ => return None,
+                }
+            }
             Encode => signature.params.first()?,
         };
         if !matches!(record, Type::Record(_)) {

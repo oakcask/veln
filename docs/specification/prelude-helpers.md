@@ -659,8 +659,9 @@ byte sequence.
 The same
 eligible schema declarations also retain compatibility
 `byte_decode_step_<schema>` helpers that accept `ByteView` plus `ByteOffset`
-and return `DecodeStep<T>` with
-`Decoded(value, consumed)` for a complete buffered value or
+and return `DecodeStep<T>` (typing rule
+[`schema_binary_decode`](typing/README.md#selected-schema-step-decoder-calls))
+with `Decoded(value, consumed)` for a complete buffered value or
 `NeedMore(NeedBytes(count))` for an open view that is too short to decide. The
 exact-width, supported reserved-bit, length-bounded `ByteView`, closed
 dispatch, extension dispatch, and eligible nested dispatch payload encode

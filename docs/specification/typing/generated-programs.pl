@@ -16,7 +16,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v44.pl').
+:- use_module('typing-facts-v45.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -107,6 +107,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_projected_constructor_programs(Observer,Rules),
     check_schema_programs(Observer,Rules),
     check_schema_decoder_programs(Observer,Rules),
+    check_schema_step_programs(Observer,Rules),
     check_schema_encoder_programs(Observer,Rules),
     check_value_variance_programs(Observer,Rules),
     check_fixed_reference_programs(Observer,Rules),
@@ -1156,6 +1157,22 @@ decoder_operand(binary,adt(owner(resolved,'ByteView'),'ByteView',[]),"ByteView")
 decoder_operand(binary,int,"Int").
 decoder_operand(neutral,record([tag-int]),"{ tag : Int }").
 decoder_operand(neutral,record([tag-bool]),"{ tag : Bool }").
+
+check_schema_step_programs(Observer,Rules) :-
+    Record = record([tag-int]), Shape = binary_decode(Record),
+    once(derive(Rules,schema_signature(Shape,decode,[P,Q],R),_)),
+    forall((member(A-First,[P-"ByteView",int-"Int",Q-"ByteOffset"]),
+            member(B-Second,[Q-"ByteOffset",int-"Int",P-"ByteView"])),
+        ( ( once(derive(Rules,schema_admission(Shape,[A,B],R),_)) -> Failed = false
+          ; Failed = true ), schema_decision(Failed,Admitted),
+          format(string(Source),'schema Wire~n\tformat binary~n~n\ttag: uint8~nend~n~nfn sample(view: ~s, offset: ~s) -> DecodeStep<{ tag : Int }>~n\tbyte_decode_step_wire(view, offset)~nend~n',[First,Second]),
+          ( observe(Observer,Source,Failed,Facts), memberchk(schema_callable(N,'Wire',step,binary,Record),Facts),
+            memberchk(node(F,N,call,[_,View,Offset],_,Wire,[]),Facts), observed_type(Wire,R),
+            memberchk(decision(N,byte_decode_step_wire,none,true,Admitted,_),Facts),
+            memberchk(node(F,View,local(_,view),[],E,T,[]),Facts),
+            memberchk(node(F,Offset,local(_,offset),[],E2,T2,[]),Facts),
+            maplist(observed_type,[E,T,E2,T2],[P,A,Q,B]) -> true
+          ; throw(error(generated_schema_step_mismatch(A,B,Source),_)) ) )).
 
 check_schema_encoder_programs(Observer,Rules) :-
     forall((encoder_declaration(Format,Clause,Field,Record,Kind,Return),

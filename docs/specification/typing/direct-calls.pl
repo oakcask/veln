@@ -245,9 +245,11 @@ independent_closed_argument(Rules,I,F,A,T) :-
       complete(Declared,T), modeled_feature(literal(T)) ),
     complete(Wire,T).
 
-invocation_inputs(I,schema(_,_),[P],R,[arg(A,_)]) :- !,
-    type_term(P), type_term(R), schema_comparable(I,A,P).
+invocation_inputs(I,schema(_,_),Ps,R,Args) :- !,
+    type_term(R), maplist(schema_argument(I),Args,Ps).
 invocation_inputs(I,_,Ps,R,Args) :- modeled_feature(scoped_direct(I,Ps,R,Args)).
+
+schema_argument(I,arg(A,_),P) :- type_term(P), schema_comparable(I,A,P).
 
 index_fixed_arguments(I,F,N,fixed,Ids,Ps) :- trie_lookup(I,standalone_call(N),true), !,
     index_fixed_arguments(I,F,Ids,Ps).
@@ -311,6 +313,7 @@ selection_signature(pair,Rules,Kind,Seed,Ps,T,Labels) :-
     derive(Rules,select_pair_signature(Kind,Seed,Ps,T,Labels),_).
 
 schema_callable_kind(decode,binary,Record,decoder(binary,Record),['ByteView']).
+schema_callable_kind(step,binary,Record,binary_decode(Record),['ByteView','ByteOffset','DecodeStep']).
 schema_callable_kind(decode,neutral,Record,decoder(neutral,Record),[]).
 schema_callable_kind(encode,binary,Record,binary_encode(Record),['ByteChunk','EncodeError']).
 schema_callable_kind(encode,neutral,Record,neutral_encode(Record),[]).
