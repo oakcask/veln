@@ -641,9 +641,9 @@ handler_source_entry(Arg,supply,Text) :- format(atom(Text),'supply(~s)',[Arg]).
 handler_source_entry(_,request,'request()').
 
 check_arm_read_programs(Rules) :-
-    forall(member(Name-Relation,['other'-distinct,'subject'-same]),
+    forall((member(Matched,[subject,alias]), member(Name-Relation,[other-distinct,subject-same,alias-same])),
         ( ( once(derive(Rules,arm_unchanged([Relation]),_)) -> Kept = true ; Kept = false ),
-          format(string(Source),'type State~n\tReady~n\tClosed~nend~n~nfn pick(subject: State, other: State) -> State~n\tmatch subject~n\t\tReady => ~w~n\t\tClosed => other~n\tend~nend~n',[Name]),
+          format(string(Source),'type State~n\tReady~n\tClosed~nend~n~nfn pick(subject: State, other: State) -> State~n\tlet alias = subject~n\tmatch ~w~n\t\tReady => ~w~n\t\tClosed => other~n\tend~nend~n',[Matched,Name]),
           ( observe(Source,false,Facts), memberchk(node(_,M,match,_,_,_,_),Facts),
             memberchk(arm(M,Arm,variant(['Ready'],[])),Facts),
             memberchk(node(_,Arm,local(_,Name),[],_,Actual,[]),Facts),
@@ -652,7 +652,7 @@ check_arm_read_programs(Rules) :-
             ; Nominal = adt(owner(resolved,'State'),'State',[]),
               once(derive(Rules,arm_constructor(Nominal,'Ready',Nominal),_)),
               Actual == singleton(Base,'Ready') ) -> true
-          ; throw(error(generated_arm_read_mismatch(Name,Source),_)) ) )).
+          ; throw(error(generated_arm_read_mismatch(Matched,Name,Source),_)) ) )).
 
 check_residual_arm_programs(Rules) :-
     forall(permutation(['Amber','Red'],[X,Y]),

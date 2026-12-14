@@ -24,7 +24,7 @@ mark_match_arm(I,Match,F,Subject,Outer,Root,Scope,Arm) :-
     trie_insert(I,arm(Arm),Scope),
     ( trie_lookup(I,arm(Match,Arm),Pattern) -> index_pattern_roots(I,F,Root,Pattern) ; true ),
     ( Root = key(Key), is_list(Outer), \+ memberchk(Key,Outer),
-      trie_lookup(I,node(Subject),value(F,local(Key,_),_,_)),
+      trie_lookup(I,node(Subject),value(F,local(_,_),_,_)),
       trie_lookup(I,arm(Match,Arm),variant(Path,Args)), maplist(irrefutable,Args) ->
         trie_insert(I,arm_variant(Arm),constructor(Key,Path,Args))
     ; true ),
@@ -54,11 +54,12 @@ inherit_arm(I,N,Scope,Child) :-
 irrefutable(wildcard).
 irrefutable(binding(_,_)).
 
-% Only a direct root's explicitly selected constructor is certified here.
-% Neither a recovered arm nor an observation of the narrowed read supplies
-% the tag or the payload arity. Nested arms build their own candidates.
+% A stable local and its transparent aliases share a constructor refinement.
+% A field path has its own place and must not narrow the whole root.
+% Neither the read observation nor a recovered arm supplies the tag or arity.
 arm_constructor_type(Rules,I,N,Key,T,U) :-
-    ( trie_lookup(I,arm_variant(N),constructor(Key,Path,Args)) ->
+    ( trie_lookup(I,arm_variant(N),constructor(Root,Path,Args)),
+      trie_lookup(I,node(N),value(F,local(Key,_),_,_)), known_root(I,F,Key,key(Root)) ->
         constructor_type(Rules,I,Path,Args,T,U)
     ; residual_type(Rules,I,N,place(Key,[]),T,U) ).
 
