@@ -1590,6 +1590,21 @@ test(propagation_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized try: 1")),
     assertion(sub_string(Summary,_,_,_,"incompatible_propagation try: 1")).
 
+contextual_propagation_facts(Facts,F,N,Cs,Base,Success) :-
+    module_facts("type State\n Ready\n Closed\nend\nfn input() -> Result<State::Ready, String>\n Ok(Ready)\nend\nfn sample() -> Result<State, String>\n Ok(input()?)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
+    Base = adt(resolved('State'),'State',[]), Success = singleton(Base,'Ready'),
+    memberchk(node(F,N,try,Cs,Base,Success,[]),Facts).
+
+test(contextual_propagation_preserves_payload) :-
+    contextual_propagation_facts(Facts,_,_,_,_,_), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized try: 1")).
+
+test(corrupt_contextual_propagation,
+    [throws(error(invalid_certificate(test,_,payload(_,_)),_))]) :-
+    contextual_propagation_facts(Facts,F,N,Cs,Base,Success),
+    selectchk(node(F,N,try,Cs,Base,Success,[]),Facts,node(F,N,try,Cs,Base,Base,[]),Changed),
+    certificate(Changed,_).
+
 deferred_program(Cleanup,Facts) :-
     atomics_to_string(["fn f(x: Result<(), String>) -> Result<(), String>\n  defer ",Cleanup,
         "\n  x?\n  Ok(())\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n"],Source),

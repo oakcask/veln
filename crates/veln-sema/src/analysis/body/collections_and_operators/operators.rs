@@ -9,6 +9,8 @@ impl<'a> FunctionChecker<'a> {
     ) -> Type {
         let (mut inner_expected, mut value_type, error_type) =
             self.try_inner_expected(expr, expected);
+        let diagnostic_count = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
         let actual = self.infer_expr(inner, Some(&inner_expected));
         if expected.is_none()
             && let Some((actual_value, _)) = adt::propagation_result_parts(&actual)
@@ -23,8 +25,14 @@ impl<'a> FunctionChecker<'a> {
             "return_value",
         );
         if let Some((actual_value, _)) = adt::propagation_result_parts(&actual) {
-            // An incomplete parameter is not a fixed result. Preserve the
-            // independent value facts needed by the enclosing call solver.
+            if self.diagnostics.len() == diagnostic_count
+                && self.rejected_call_applications == rejected_before
+                && crate::semantic_model::type_is_ground(actual_value)
+            {
+                // The expectation checks the operand; it does not replace its
+                // admitted success type (for example, a nominal refinement).
+                return actual_value.clone();
+            }
             adt::merge_type_holes(&mut value_type, actual_value);
         }
         value_type
@@ -468,5 +476,52 @@ fn binary_operator_types(op: BinaryOp, numeric_type: Type) -> (Type, Type) {
         }
         BinaryOp::Remainder => (Type::int(), Type::int()),
         BinaryOp::PipeGreater => unreachable!("pipeline handled before binary operators"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use veln_ast::{BodyLineKind, lower_surface_ast};
+    use veln_source::SourceFile;
+    use veln_syntax::parse;
+
+    #[test]
+    fn contextual_propagation_keeps_the_admitted_success_payload() {
+        let source = SourceFile::new(
+            "main.veln",
+            "type State\n\tReady\n\tClosed\nend\n\n\
+             fn input() -> Result<State::Ready, String>\n\tOk(Ready)\nend\n\n\
+             fn sample() -> Result<State, String>\n\tlet chosen: State = input()?\n\tOk(chosen)\nend\n",
+        );
+        let parsed = parse(&source);
+        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+        let module = lower_surface_ast(&parsed.tree);
+        let environment = TypeEnvironment::from_module(&module);
+        let sample = module
+            .functions
+            .iter()
+            .find(|function| function.name.as_deref() == Some("sample"))
+            .expect("sample function");
+        let BodyLineKind::Let { expr, .. } = &sample.body[0].kind else {
+            panic!("sample should contain the propagation expression");
+        };
+        let mut interner = VariantDiagnosticInterner::default();
+        let mut checker =
+            FunctionChecker::for_source_declaration(sample, &environment, &mut interner);
+        let base = checker.canonicalize_annotation(parse_type_annotation("State").unwrap());
+        let success =
+            checker.canonicalize_annotation(parse_type_annotation("State::Ready").unwrap());
+        let expected = ExpectedType {
+            ty: base,
+            source: ExpectedTypeSource::LocalAnnotation,
+            origin_node_id: expr.node_id,
+            origin_span: None,
+            declaration_span: None,
+            origin_message: "Consumer accepts the base.",
+        };
+        let result = checker.infer_expr(expr, Some(&expected));
+        assert!(checker.diagnostics.is_empty(), "{:#?}", checker.diagnostics);
+        assert_eq!(result, success);
     }
 }
