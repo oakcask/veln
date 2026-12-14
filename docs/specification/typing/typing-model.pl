@@ -80,6 +80,8 @@ outcome(Rules, Goal, Outcome) :-
       maplist(type_term,[A,P,T]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = recv_admission(P,A,E),
       maplist(type_term,[P,A]), E == [concurrency] -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = task_join_signature(Handle,Ps,T,[concurrency]),
+      maplist(type_term,[Handle,T|Ps]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = bounded_signature(Item,Ps,T,[concurrency]),
       type_term(Item), maplist(type_term,Ps), type_term(T) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = inferred_constructor(Declaration,Ts,T),

@@ -269,6 +269,11 @@ invocation_signature(Rules,I,_,_,F,_,_, 'channel::send',runtime,[Sender,Value],
     trie_lookup(I,node(Sender),value(F,_,_,Wire)), ground_type(Wire,Endpoint),
     \+ trie_lookup(I,source_adt('Sender'),_), \+ trie_lookup(I,source_adt('SendError'),_),
     once(derive(Rules,send_signature(Endpoint,Ps,T,Labels),_)).
+invocation_signature(Rules,I,_,_,F,_,_, 'task::join',runtime,[Handle|_],
+        [evidence(Handle,accepted)],runtime([task,join]),runtime(Ps,T),Labels) :-
+    trie_lookup(I,node(Handle),value(F,_,_,Wire)), ground_type(Wire,Task),
+    \+ trie_lookup(I,source_adt('Task'),_), \+ trie_lookup(I,source_adt('JoinError'),_),
+    once(derive(Rules,task_join_signature(Task,Ps,T,Labels),_)).
 invocation_signature(Rules,I,Path,Body,F,_,Callee,Name,Origin,_,_,Key,Raw,Open) :-
     callable(Rules,I,Path,Body,F,Callee,Name,Origin,Key,Raw,Open).
 

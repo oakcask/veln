@@ -119,7 +119,9 @@ source declarations when the current opaque resolved token is shared. Extend the
 [channel construction and receive comparisons](../specification/typing/README.md#channel-construction-and-receive-invocations)
 and [send comparisons](../specification/typing/README.md#channel-send-invocations)
 to other dependent concurrency signatures only when an independent item
-witness is available. Explicit channel construction already compares one
+witness is available. [Task join](../specification/typing/README.md#task-join-invocations)
+already derives the item from a complete task operand. Spawn, cancellation and
+error queries require separate signature inputs. Explicit channel construction compares one
 validated closed caller annotation. Conflicting complete item contexts,
 open annotations and recovery-only capacities still need separate inputs.
 
