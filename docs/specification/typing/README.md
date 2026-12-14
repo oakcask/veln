@@ -439,8 +439,11 @@ and select exactly its tracked Veln batches plus any selected shared fixture
 sources. For the socket-stream adapter family and HTTP/2 adapter core write
 boundary case, the oracle uses the harness's [shared Veln fixture inputs](../../reference/toolchain-test-harness.md#scoped-effect-fixtures)
 under their prepared names. It loads only support named by the command and
-emits no separate batches for it. The oracle does not run the case. A mismatch
-requires revisiting the grouping before comparing coverage.
+emits no separate batches for it. The multiple-handler cleanup precedence case
+uses the two tracked files named by its `test` command, so the handler clauses
+and their uses share the same resolved declarations. The oracle does not run
+these cases. If the batch differs from the command’s inputs, review the
+grouping before comparing coverage.
 For a specification run case with a non-recovered `std::http2` import in
 `main.veln`, the oracle uses the case project when its command runs at that
 case root and selects exactly `main.veln`. Standard-package imports then

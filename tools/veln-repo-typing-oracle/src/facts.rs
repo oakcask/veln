@@ -878,11 +878,12 @@ const CORPUS_MANIFEST_PROJECTS: &[&str] = &[
     "examples/specification/run/generic-public-scheme-aliases/",
 ];
 
-// These cases select specific production files. Read their case commands so
+// These cases select specific tracked files. Read their case commands so
 // an extra source next to the entry cannot participate in name selection.
 const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/run/hpack-fixture-codec-boundary/",
     "examples/specification/run/standard-library-network-system-handler/",
+    "examples/specification/test/multiple-handler-cleanup-failure-precedence/",
 ];
 
 // A single-file command still loads declarations from its imported package.
@@ -1291,6 +1292,42 @@ mod tests {
         let err = generated("fn sample() -> Int\n\t7\nend\n".as_bytes(), &mut out).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::UnexpectedEof);
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn cleanup_precedence_case_shares_selected_declarations() {
+        let prefix = "examples/specification/test/multiple-handler-cleanup-failure-precedence/";
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(prefix);
+        let case = root.join("case.toml");
+        let files = ["fixture_effects.veln", "main_test.veln"];
+        for file in files {
+            let path = format!("{prefix}{file}");
+            assert_eq!(
+                corpus_project(&path, &BTreeSet::new()),
+                Some((prefix, file))
+            );
+        }
+        let project = explicit_corpus_project(
+            case.to_str().unwrap(),
+            root.to_str().unwrap(),
+            &files,
+            false,
+        )
+        .unwrap();
+        let mut batch = Vec::new();
+        write_project_sources(&mut batch, &project, &files, prefix, None).unwrap();
+        let text = String::from_utf8(batch).unwrap();
+        let batches: Vec<_> = text.split_terminator("fact(end_source).\n").collect();
+        assert_eq!(batches.len(), files.len());
+        for (batch, path) in batches.iter().zip(files) {
+            assert!(batch.starts_with(&format!("fact(source('{prefix}{path}',0)).\n")));
+        }
+        assert!(batches[0].lines().any(|line| {
+            line.starts_with("fact(handler_clause(")
+                && line.contains("'std::host_effects::Network','request',")
+        }));
     }
 
     #[test]
