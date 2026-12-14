@@ -59,6 +59,10 @@ pub struct Instance {
 
 #[derive(Debug)]
 pub struct SelectedConstructor {
+    /// A construction context that guides the payload without fixing its type argument.
+    pub projected: bool,
+    /// The result was retained for Core, rather than only recorded during recovery.
+    pub committed: bool,
     pub identity: String,
     pub type_name: String,
     pub variant: String,
@@ -334,6 +338,9 @@ impl Body {
                 .map(|(&id, ty)| (id, ObservedType(ty.clone()))),
         );
         for (id, ty) in &checked.completed_expressions {
+            if let Some(constructor) = self.constructors.get_mut(id) {
+                constructor.committed = true;
+            }
             self.expressions
                 .entry(*id)
                 .or_insert(Expression {

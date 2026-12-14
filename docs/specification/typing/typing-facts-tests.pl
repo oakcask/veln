@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v22.pl').
+:- use_module('typing-facts-v23.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -46,7 +46,7 @@ committed_match_facts(Facts,Caller,Before,After) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(21).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(22).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -72,6 +72,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(selected_constructor(1,resolved(''),'Option','Some')).",
         "fact(selected_constructor(1,builtin,'Option','')).",
         "fact(selected_constructor(-1,builtin,'Option','Some')).",
+        "fact(projected_constructor(1,unknown)).",
         "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
         "fact(handler_entry(1,0,h,'',[],[],[],true)).", "fact(handler_entry(1,0,h,e,[none],[],[],true)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
         "fact(schema_operation(1,part,binary_decode(int),true)).",
@@ -79,7 +80,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v22,_),_))]) :-
+        throws(error(domain_error(typing_facts_v23,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -92,7 +93,7 @@ handler_entry_facts(Facts) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(22).'),
+    with_output_to(string(Wire),(writeln('typing_facts(23).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -742,7 +743,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(22).'),
+    with_output_to(string(Text), (writeln('typing_facts(23).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1366,10 +1367,30 @@ test(partial_sibling_hint) :-
     module_facts("type Pair<T>\n  Paired(T,T)\nend\nfn sample(first: Option<Pair<Result<Int, String>>::Paired>) -> ()\n  let partial = Ok(1)\n  let values = [first, Some(Paired(partial, partial))]\n  let checked: Result<Int, String> = partial\n  ()\nend\nfn ok() -> Int\n  1\nend\nfn wrong() -> Int\n  false\nend\n",Facts),
     memberchk(node(_,_,call,[_,_,Last],adt(resolved('Pair'),_,_),singleton(_, 'Paired'),_),Facts),
     memberchk(node(_,Last,_,_,none,singleton(_, 'Ok'),_),Facts),
-    certificate(Facts,Summary), assertion(\+ sub_string(Summary,_,_,_,"contextual call:")).
+    % The projected Some is checked; the partial generic payloads are not.
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"contextual call: 1")),
+    assertion(sub_string(Summary,_,_,_,"unsupported call: 2")).
 
 inferred_constructor_facts(Facts) :-
     module_facts("type Pair<A, B>\n  Build(B, A)\nend\nfn sample() -> ()\n  let one = Some(1)\n  let two = Pair::Build(\"text\", 1)\n  ()\nend\nfn bad_root() -> Int\n  false\nend\nfn incompatible() -> Option<Int>\n  Some(\"not an Int\")\nend\n",Facts).
+
+projected_constructor_facts(Facts,Kind,N) :-
+    module_facts("type State\n Ready(Int)\n Closed\nend\ntype Middle\n Wrap(Option<State>)\nend\nfn narrow() -> Middle\n let x = Wrap(Some(Ready(1)))\n x\nend\nfn fixed() -> Middle\n Wrap(Some(Ready(2)))\nend\nfn bad() -> Middle\n let x = Wrap(Some(Ready(false)))\n x\nend\nfn ok() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts),
+    memberchk(signature(F,Kind,_,_,_,_),Facts),
+    once((member(node(F,N,call,_,adt(builtin,'Option',[_]),_,_),Facts),
+        memberchk(selected_constructor(N,builtin,'Option','Some'),Facts))).
+
+test(projected_constructor_context, [forall(member(K-C,[narrow-true,fixed-none,bad-false]))]) :-
+    projected_constructor_facts(Facts,K,N),
+    findall(B,member(projected_constructor(N,B),Facts),Modes),
+    ( C == none -> assertion(Modes == []) ; assertion(Modes == [C]) ),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"target name:")).
+
+test(corrupt_projected_some,
+    [throws(error(invalid_certificate(test,_,projected_some(_,_,_,_)),_))]) :-
+    projected_constructor_facts(Facts,narrow,N),
+    selectchk(node(F,N,call,Cs,B,A,[]),Facts,node(F,N,call,Cs,B,singleton(B,'Some'),[]),Changed),
+    A \== singleton(B,'Some'), certificate(Changed,_).
 
 test(inferred_constructors) :-
     inferred_constructor_facts(Facts), certificate(Facts,Summary),
