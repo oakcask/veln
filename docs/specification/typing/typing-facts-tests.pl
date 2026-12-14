@@ -1685,6 +1685,31 @@ test(corrupt_perform, [forall(member(Corruption,[result,effect,admission])),
     append(Prefix,[Old|Suffix],Facts), !,
     append(Prefix,[New|Suffix],Changed), certificate(Changed,_).
 
+handled_operation_facts(Facts,F) :-
+    module_facts("effect Ask\n read(x: Int) -> Int\nend\neffect Other\n read(x: Int) -> Int\nend\nhandler answer(seed: Int) for Ask effects [Other]\n read(x) => perform Other::read(seed)\nend\nfn inside() -> Int effects [Other]\n handle begin\n  let first: Int = perform Ask::read(7)\n  perform Other::read(first)\n end with answer(3)\nend\nfn wrong() -> Int effects [Other]\n handle perform Ask::read(false) with answer(3)\nend\nfn construction() -> Int effects [Ask, Other]\n handle 0 with answer(perform Ask::read(5))\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts),
+    memberchk(signature(F,inside,[],int,['Other'],false),Facts).
+
+test(handled_operation_rows_and_scope) :-
+    handled_operation_facts(Facts,F),
+    assertion(memberchk(node(F,_,perform(['Ask'],read),[_],int,int,[]),Facts)),
+    assertion(memberchk(node(F,_,perform(['Other'],read),[_],int,int,['Other']),Facts)),
+    memberchk(signature(G,wrong,[],int,_,true),Facts),
+    assertion((memberchk(node(G,N,perform(['Ask'],read),[_],_,_,_),Facts),
+               memberchk(performed(N,'Ask',read,[int],int,false),Facts))),
+    memberchk(signature(H,construction,[],int,_,false),Facts),
+    assertion(memberchk(node(H,_,perform(['Ask'],read),[_],int,int,['Ask']),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted perform: 3")),
+    assertion(sub_string(Summary,_,_,_,"unsupported perform: 2")).
+
+test(corrupt_handled_operation_row,
+    [forall(member(Effect-Retained-Altered,['Ask'-[]-['Ask'],'Other'-['Other']-[]])),
+     throws(error(invalid_certificate(test,_,operation_effects(Retained,Altered)),_))]) :-
+    handled_operation_facts(Facts,F),
+    selectchk(node(F,N,perform([Effect],read),Args,E,int,Retained),Facts,
+              node(F,N,perform([Effect],read),Args,E,int,Altered),Changed),
+    certificate(Changed,_).
+
 arm_root_inputs(Facts) :-
     module_facts("type State\n  Ready\n  Closed\nend\nfn pick(subject: State, other: State) -> State\n  let alias = subject\n  match alias\n    Ready => other\n    Closed => subject\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Bool\n  1\nend\n",Facts).
 

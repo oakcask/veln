@@ -1,5 +1,6 @@
 :- module(perform_certificates,[check_perform/6,mark_effect_children/2]).
 :- use_module('typing-model.pl').
+:- use_module('handler-certificates.pl',[residual_call_effects/4]).
 :- use_module('observed-types.pl').
 :- use_module('type-terms.pl').
 
@@ -16,7 +17,7 @@ effect_boundary(perform(_,_)).
 effect_boundary(binary('PipeGreater')).
 
 check_perform(Rules,I,Path,node(F,N,perform(_,Name),Ids,_,Actual,Effects),Failed,Status) :-
-    ( \+ trie_lookup(I,conditional_effect(N),true),
+    ( operation_scope(I,N,Failed,Removed),
       trie_lookup(I,performed(N),operation(Effect,Selected,Params,Return,Admitted)),
       maplist(observed_type,Params,Ps), observed_type(Return,T),
       maplist(operand(I,F,Failed),Ids,Args), modeled_feature(scoped_direct(I,Ps,T,Args)) ->
@@ -27,10 +28,25 @@ check_perform(Rules,I,Path,node(F,N,perform(_,Name),Ids,_,Actual,Effects),Failed
             Admit = true, Status = admitted
         ; Admit = false, Status = refused ),
         ( Admit == Admitted -> true ; invalid(Path,N,operation_admission(Admit,Admitted)) ),
+        Row = row([ref(nominal,Effect)],[]),
+        retained_operation_effects(Rules,Effect,Removed,Retained),
         sort(Effects,Labels),
-        ( observed_type(Actual,T), Row == row([ref(nominal,Effect)],[]), Labels == [Effect] -> true
-        ; invalid(Path,N,operation_result(T,Actual,Row,Labels)) )
+        ( observed_type(Actual,T) -> true ; invalid(Path,N,operation_result(T,Actual)) ),
+        ( Labels == Retained -> true ; invalid(Path,N,operation_effects(Retained,Labels)) )
     ; Status = unsupported ).
+
+% The shared scope includes only resolved handled bodies, not construction
+% arguments or descendants of an invocation transaction.
+operation_scope(I,N,Failed,Removed) :-
+    ( trie_lookup(I,conditional_effect(N),true) ->
+        Failed == false,
+        \+ trie_lookup(I,deferred(N),true),
+        trie_lookup(I,handler_body_scope(N),Removed)
+    ; Removed = [] ).
+
+retained_operation_effects(_,Effect,[],[Effect]) :- !.
+retained_operation_effects(Rules,Effect,Removed,Retained) :-
+    residual_call_effects(Rules,[Effect],Removed,Retained).
 
 operand(I,F,Failed,N,arg(T,accepted)) :-
     trie_lookup(I,node(N),value(F,K,_,Wire)), observed_type(Wire,T),

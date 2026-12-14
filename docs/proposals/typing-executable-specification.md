@@ -175,8 +175,9 @@ required record shapes, not the written helper name or call result.
 ## Nominal effect operations
 
 Extend the [nominal operation certificate](../specification/typing/README.md#effect-operation-calls)
-when the surrounding effect judgment can supply an independent context.
-Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
+beyond the resolved handled body, where the surrounding effect judgment can
+supply an independent context for construction arguments and enclosing
+invocation transactions. Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
 to selected declarations outside standalone sources and to richer
 construction expressions. Beyond bounded sequential blocks and explicit
 two-way conditionals and written parameter reads outside refinement scopes,

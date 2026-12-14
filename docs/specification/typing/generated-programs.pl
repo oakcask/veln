@@ -9,7 +9,7 @@
 :- use_module('function-values.pl').
 :- use_module('handler-certificates.pl').
 :- use_module('arm-read-certificates.pl', [index_parameter_roots/3]).
-:- use_module('perform-certificates.pl', [mark_effect_children/2]).
+:- use_module('perform-certificates.pl', [check_perform/6,mark_effect_children/2]).
 :- use_module('operator-certificates.pl').
 :- use_module('propagation-certificates.pl',[check_try/7]).
 :- use_module('delayed-vector-certificates.pl').
@@ -723,7 +723,11 @@ check_handler_conditional_programs(Observer,Rules) :-
           ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],T,['Gate','Log'],false),Facts),
             Node = node(F,_,handle(1),_,_,T,_), memberchk(Node,Facts),
             setup_call_cleanup(trie_new(I),
-                ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,false,admitted) ),
+                ( index_calls(I,generated,Facts),
+                  forall(member(Expr,Facts),extend_effect_scope(I,Expr)),
+                  check_handle(Rules,I,generated,Node,false,admitted),
+                  forall((member(Use,Facts),Use = node(F,_,perform(_,_),_,_,_,_)),
+                      check_perform(Rules,I,generated,Use,false,admitted)) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_handler_conditional_mismatch(A,B,Source),_)) ) )).
 
