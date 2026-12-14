@@ -98,6 +98,10 @@ impl FunctionChecker<'_> {
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor<'_>,
     ) -> Type {
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = self.observations.as_mut() {
+            body.constructor(expr.node_id, constructor, false);
+        }
         let diagnostics_before = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
         let matching_expected = expected
