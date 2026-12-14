@@ -126,7 +126,8 @@ itself does not establish recovery.
 Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
 to check independent argument provenance beyond closed identity calls. Account for
 explicit argument resolution beyond [committed explicit scalars](../specification/typing/README.md#committed-explicit-scalar-producers) and the [uncommitted scalar check](../specification/typing/README.md#uncommitted-scalar-producers), selected generic values beyond closed unit sinks, caller expectations beyond closed tail chains and fixed scalar callback inputs,
-composite slots beyond direct callable result chains and independently witnessed collection tails, constructor and contextual collection members beyond single blocked aggregates, nested deferred binding scopes and propagation
+composite slots beyond direct callable result chains, independently witnessed
+collection tails, and [single-expression `if` branches](../specification/typing/README.md#private-conditional-results), constructor and contextual collection members beyond single blocked aggregates, nested deferred binding scopes and propagation
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.

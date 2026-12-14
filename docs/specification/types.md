@@ -2600,6 +2600,9 @@ that type is a concrete base ADT, it supplies context to later arms, including
 an otherwise ambiguous generic constructor. The result remains the base ADT.
 
 [Rules `synth_conditional` and `check_conditional`](typing/README.md#conditional-results) check homogeneous branches and assignment to a complete nominal context.
+For an omitted private result, the
+[`source_conditions` and `source_union` comparison](typing/README.md#private-conditional-results)
+checks the inferred union from independently readable branch values.
 `if` and `else if` conditions are checked with expected type `Bool`. A
 non-`Bool` condition reports `type.mismatch` at the condition expression.
 Without a final `else`, every written branch is checked with expected type

@@ -128,6 +128,29 @@ independent_member(G,I,Rules,F,N,T) :-
       \+ trie_lookup(I,inferred_result(D),_), \+ trie_lookup(I,binders(D),_),
       trie_lookup(I,signature(D),signature(Name,[],Wire,_)) ).
 
+% A checked, omitted result at a one-expression tail can get independent
+% branch witnesses from literals or written parameters. Do not use the
+% expectation written back onto the if or either constituent branch.
+conditional_result(G,I,Rules,F,T) :-
+    trie_lookup(G,checked_body(F),true), trie_lookup(G,tail(F),expr(N)),
+    trie_lookup(I,node(N),value(F,if,_,_)), trie_lookup(G,conditional(N),[Guard,Then,Else]),
+    independent_leaf(G,I,F,Guard,bool),
+    branch_leaf(G,I,F,Then,A), branch_leaf(G,I,F,Else,B),
+    Expr = conditional([bool],[A],B),
+    ( source_inference(I,Expr,Goal,T) -> once(derive(Rules,Goal,_))
+    ; modeled_feature(conditional([bool],[A,B])), once(derive(Rules,synth([],Expr,T,row([],[])),_)) ).
+
+branch_leaf(G,I,F,Branch,T) :-
+    trie_lookup(G,single_line(Branch),N),
+    \+ trie_lookup(I,defer_line(N),true), \+ trie_lookup(I,decompose(N),_),
+    independent_leaf(G,I,F,N,T).
+
+independent_leaf(G,I,F,N,T) :-
+    trie_lookup(I,node(N),value(F,Kind,_,_)),
+    ( modeled_feature(literal(Kind)) -> T = Kind
+    ; Kind = local(K,_), trie_lookup(G,written(F,K),Type), observed_type(Type,T),
+      type_term(T), \+ sub_term(rigid(_,_),T) ).
+
 compare_slot(G,_,_,Path,slot(V,Observed),supported) :-
     trie_lookup(G,aggregate(V),Expected), !,
     ( observed_type(Observed,Expected) -> true
@@ -136,6 +159,18 @@ compare_slot(G,I,Rules,Path,slot(result(F),Observed),supported) :-
     collection_result(G,I,Rules,F,T), !,
     ( observed_type(Observed,T) -> true
     ; invalid(Path,result(F),private_collection(T,Observed)) ).
+compare_slot(G,I,Rules,Path,slot(result(F),Observed),supported) :-
+    conditional_result(G,I,Rules,F,T), !,
+    ( observed_type(Observed,T) -> true
+    ; invalid(Path,result(F),private_conditional(T,Observed)) ).
+% A failed if may retain one arm's recovery type. A scalar seed from the
+% other arm is not by itself evidence for the entire omitted result.
+compare_slot(G,I,_,_,slot(result(F),_),unsupported) :-
+    \+ trie_lookup(G,checked_body(F),true),
+    \+ trie_lookup(G,seed(result(F)),evidence([],_,accepted)),
+    \+ trie_lookup(G,refused(result(F)),true),
+    trie_lookup(G,tail(F),expr(N)),
+    trie_lookup(I,node(N),value(F,if,_,_)), !.
 compare_slot(G,I,Rules,Path,slot(V,Observed),Status) :-
     V = result(F), factory(G,I,F,Fn), !,
     trie_lookup(G,tail(F),expr(N)), trie_lookup(I,reference(N),D),
@@ -191,6 +226,10 @@ connect(G,I,Fact) :-
         maplist(pack(G,N),Keys,Args)
     ; Fact = node(_,N,Kind,Ids,_,_,[]), memberchk(Kind,[vec,dict]) ->
         trie_insert(G,collection(N),members(Kind,Ids))
+    ; Fact = node(_,N,if,[C,Then,Else],_,_,_) ->
+        trie_insert(G,conditional(N),[C,Then,Else]), branches(G,N,[C,Then,Else])
+    ; Fact = node(_,N,branch,[Expr],_,_,_) ->
+        trie_insert(G,single_line(N),Expr), node(G,I,N,branch,[Expr],none)
     ; Fact = node(_,N,try,[Operand],_,_,_) -> edge(G,Operand,try,N)
     ; Fact = node(_,N,Form,Cs,_,Actual,_) -> node(G,I,N,Form,Cs,Actual)
     ; true ).

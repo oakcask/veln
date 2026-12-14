@@ -35,6 +35,7 @@ generate(Depth,Seed) :-
     check_handler_programs(Rules),
     check_handler_block_programs(Rules),
     check_private_explicit_programs(Rules),
+    check_private_conditional_programs(Rules),
     check_import_target_paths(Rules),
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
@@ -195,6 +196,16 @@ check_private_explicit_programs(Rules) :-
           ( observe(Source,Rejected,Facts),
             ( Rejected == true ; memberchk(signature(_,relay,[param(_,_,false,Result)],Result,[],false),Facts) ) -> true
           ; throw(error(generated_private_explicit_mismatch(T,Source),_)) ) )).
+
+check_private_conditional_programs(Rules) :-
+    State = adt(owner(resolved,'State'),'State',[]),
+    forall(member(A-B-Inputs,["first"-"second"-[[no,no,yes],[yes,no,no]],
+                              "second"-"first"-[[yes,no,no],[no,no,yes]]]),
+        ( once(derive(Rules,joined_conditional([bool],source_join(State,['Closed','Failed','Ready'],Inputs,T)),_)),
+          format(string(Source),'type State~n\tReady~n\tClosed~n\tFailed~nend~n~nfn choose(flag: Bool, first: State::Ready, second: State::Closed)~n\tif flag~n\t\t~s~n\telse~n\t\t~s~n\tend~nend~n',[A,B]),
+          ( observe(Source,false,Facts), memberchk(signature(_,choose,_,Wire,[],false),Facts),
+            observed_type(Wire,T), private_statuses(Rules,Facts,[supported]) -> true
+          ; throw(error(generated_private_conditional_mismatch(Inputs,Source),_)) ) )).
 
 check_perform_programs(Rules) :-
     forall(member(Ts-Text,[[int]-"1",[bool]-"true",[]-""]),
