@@ -3444,8 +3444,10 @@ alias-qualified patterns preserve those payload binding types.
 A resolved constructor expression has its singleton variant type. The
 [`synth_source_constructor` and `check_source_constructor` certificates](typing/README.md#inferred-payload-constructors)
 use a nongeneric declaration even when there is no result expectation. The expected
-base ADT can supply generic arguments to the constructor, and the singleton can
-widen directly to that base without a runtime conversion. An unannotated local
+base ADT can supply generic arguments to the constructor, and its refinements
+supply those same base arguments. The expected variant does not replace the
+selected constructor or waive assignment to the expectation. The singleton
+can widen directly to its base without a runtime conversion. An unannotated local
 binding retains the singleton, including while a later expected type fills an
 unknown generic argument. The later constraint does not replace the
 constructor's variant identity. Core lowering erases the refinement to the
