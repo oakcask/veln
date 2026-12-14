@@ -45,6 +45,7 @@ generate(Depth,Seed) :-
     check_clause_programs(Rules),
     check_initializer_programs(Rules,Literals),
     check_handler_block_programs(Rules),
+    check_handler_conditional_programs(Rules),
     check_private_explicit_programs(Rules),
     check_private_conditional_programs(Rules),
     check_import_target_paths(Rules),
@@ -370,6 +371,22 @@ check_handler_block_programs(Rules) :-
                 ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,admitted) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_handler_block_mismatch(Mode,Source),_)) ) )).
+
+check_handler_conditional_programs(Rules) :-
+    forall(member(A-B,[ask-log,log-ask]),
+        ( branch_operation(A,P,AE), branch_operation(B,Q,BE),
+          once(derive(Rules,handler_conditional(body(bool,[no,yes,no]),body(int,AE),body(int,BE),T,Body),_)),
+          once(derive(Rules,handle_result([entry([yes,no,no],[no,no,no],[no,no,no])],body(T,Body),T,[no,yes,yes]),_)),
+          format(string(Source),'effect Ask~n\tvalue() -> Int~nend~n~neffect Gate~n\tcheck() -> Bool~nend~n~neffect Log~n\tcount() -> Int~nend~n~nhandler ask() for Ask~n\tvalue() => 42~nend~n~nfn sample() -> Int effects [Gate, Log]~n\thandle~n\t\tif perform Gate::check()~n\t\t\tperform ~s~n\t\telse~n\t\t\tperform ~s~n\t\tend~n\twith~n\t\task()~n\tend~nend~n',[P,Q]),
+          ( observe(Source,false,Facts), memberchk(signature(F,sample,[],T,['Gate','Log'],false),Facts),
+            Node = node(F,_,handle(1),_,_,T,_), memberchk(Node,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,admitted) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_handler_conditional_mismatch(A,B,Source),_)) ) )).
+
+branch_operation(ask,"Ask::value()",[yes,no,no]).
+branch_operation(log,"Log::count()",[no,no,yes]).
 
 handler_source_entry(Arg,supply,Text) :- format(atom(Text),'supply(~s)',[Arg]).
 handler_source_entry(_,request,'request()').

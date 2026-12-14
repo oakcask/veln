@@ -912,6 +912,25 @@ test(corrupt_handled_cleanup_row,
               node(F,N,perform(Effect,flush),[],E,unit,[]),Changed),
     certificate(Changed,_).
 
+handler_conditional_facts(Facts) :-
+    module_facts("effect Gate\n check() -> Bool\nend\neffect Ask\n value() -> Int\nend\neffect Log\n count() -> Int\nend\nhandler ask(seed: Int) for Ask\n value() => seed\nend\nfn both() -> Int effects [Gate, Log]\n handle\n  if perform Gate::check()\n   perform Ask::value()\n  else\n   perform Log::count()\n  end\n with\n  ask(42)\n end\nend\nfn reject() -> Int effects [Gate, Ask, Log]\n handle\n  if perform Gate::check()\n   perform Ask::value()\n  else\n   perform Log::count()\n  end\n with\n  ask(false)\n end\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
+
+test(handled_conditional_rows) :-
+    handler_conditional_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted handle: 1")),
+    assertion(sub_string(Summary,_,_,_,"refused handle: 1")).
+
+test(corrupt_conditional_branch_row,
+     [throws(error(invalid_certificate(test,_,handler_result(int,['Gate','Log'],['Gate'])),_))]) :-
+    handler_conditional_facts(Facts), memberchk(signature(F,both,_,_,_,_),Facts),
+    selectchk(node(F,N,perform(Effect,count),[],E,int,['Log']),Facts,
+              node(F,N,perform(Effect,count),[],E,int,[]),Changed),
+    certificate(Changed,_).
+
+test(conditional_row_rejects_nonboolean_guard) :-
+    rules(Rules),
+    assertion(\+ derive(Rules,handler_conditional(body(int,[yes]),body(int,[no]),body(int,[no]),_,_),_)).
+
 nominal_call_facts(Facts) :-
     module_facts("effect Request\n value(x: Int) -> Int\nend\nfn read_it(x: Int) -> Int effects [Request]\n perform Request::value(x)\nend\nfn admitted_call() -> Int effects [Request]\n read_it(4)\nend\nfn refused_call() -> Int\n read_it(false)\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
 
