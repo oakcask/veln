@@ -334,16 +334,24 @@ check_channel_send_programs(Rules) :-
           ; throw(error(generated_channel_send_mismatch(Value,Source),_)) ) )).
 
 check_channel_bounded_programs(Rules) :-
-    forall(member(Cap-Text,[int-"1",bool-"false"]),
-        ( once(derive(Rules,bounded_signature(int,Ps,T,[concurrency]),_)),
+    forall((member(Item-Written,[int-"Int",record([item-int])-"{item:Int}"]),
+            member(Cap-Text,[int-"1",bool-"false"])),
+        ( once(derive(Rules,bounded_signature(Item,Ps,T,[concurrency]),_)),
           Row = row([ref(builtin,concurrency)],[]),
           ( once(derive(Rules,synth(direct(bounded,Ps,T,Row),call(bounded,[arg(Cap,accepted)]),T,Row),_)) ->
             Rejected = false, Ok = true, Effects = [concurrency]
           ; Rejected = true, Ok = false, Effects = [] ),
-          format(string(Source),'fn make() -> () effects [concurrency]~n\tlet pair = channel::bounded<Int>(~s)~n\t()~nend~n',[Text]),
+          format(string(Source),'fn make() -> () effects [concurrency]~n\tlet pair = channel::bounded<~s>(~s)~n\t()~nend~n',[Written,Text]),
           ( observe(Source,Rejected,Facts),
             memberchk(decision(N,'channel::bounded',runtime,true,Ok,_),Facts),
-            memberchk(node(_,N,call,_,none,Wire,Effects),Facts), observed_type(Wire,T) -> true
+            memberchk(node(F,N,call,[C,_],none,Wire,Effects),Facts), observed_type(Wire,T),
+            memberchk(resolved_type_arguments(C,[Resolved]),Facts), observed_type(Resolved,Item),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts),
+                  Call = node(F,N,call,[C,_],none,Wire,Effects), memberchk(Call,Facts),
+                  ( Ok == true -> Status = admitted ; Status = refused ),
+                  check_call(Rules,I,generated,body(F,unit,Rejected,_),Call,Status) ),
+                trie_destroy(I)) -> true
           ; throw(error(generated_channel_bounded_mismatch(Cap,Source),_)) ) )).
 
 % Query inputs vary independently of the scalar result. The standard

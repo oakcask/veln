@@ -297,8 +297,8 @@ check_receive(Rules,I,Path,F,N,Cs,Hint,Actual,Effects,Decision,Status) :-
         ; invalid(Path,N,receive_admission(Ok,Admitted,Row,Effects,Evidence)) )
     ; Status = unsupported ).
 
-% The item is chosen before inspecting the result, from the compact
-% written builtin fragment or a complete pair expectation. Two complete
+% The item is chosen before inspecting the result, from a closed
+% written annotation or a complete pair expectation. Two complete
 % conflicting witnesses are outside this comparison.
 check_bounded(Rules,I,Path,F,N,Cs,Hint,Actual,Effects,Decision,Status) :-
     ( Cs = [C,A], bounded_item(Rules,I,F,C,Hint,Item),
@@ -321,7 +321,7 @@ bounded_item(Rules,I,F,C,Hint,Item) :-
     ( bounded_context(Rules,Hint,T) -> Context = some(T) ; Context = none ),
     ( trie_lookup(I,node(C),value(F,apply([Written]),_,_)), trie_lookup(I,applied(C),N),
       trie_lookup(I,node(N),value(F,name([channel,bounded]),_,_)) ->
-        explicit(Written,Item), ( Context == none ; Context == some(Item) )
+        written_type_arguments(I,C,[Written],[Item]), ( Context == none ; Context == some(Item) )
     ; trie_lookup(I,node(C),value(F,name([channel,bounded]),_,_)), Context = some(Item) ).
 
 bounded_context(Rules,Hint,Item) :-
