@@ -42,9 +42,11 @@ index(Index,Path,Fact) :-
     ; Fact = schema_operation(Id,Identity,Shape,Admitted) ->
         store(Index,Path,schema_operation(Id),resolved(Identity,Shape,Admitted))
     ; Fact = handler_entry(Id,Pos,Name,Effect,Ps,Retained,Args,Admitted) ->
-        store(Index,Path,handler_entry(Id,Pos),entry(Name,Effect,Ps,Retained,Args,Admitted))
+        store(Index,Path,handler_entry(Id,Pos),entry(Name,Effect,Ps,Retained,Args,Admitted)),
+        trie_update(Index,nominal_effect(Effect),true)
     ; Fact = performed(Id,Effect,Name,Ps,Return,Admitted) ->
-        store(Index,Path,performed(Id),operation(Effect,Name,Ps,Return,Admitted))
+        store(Index,Path,performed(Id),operation(Effect,Name,Ps,Return,Admitted)),
+        trie_update(Index,nominal_effect(Effect),true)
     ; Fact = pipeline_decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,pipeline_decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
     ; Fact = arm(Id,Arm,P) -> store(Index,Path,arm(Id,Arm),P)
@@ -114,9 +116,10 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
       Children = [Callee|Ids],
       callable(Rules,Index,Path,Body,F,Callee,Name,Origin,Key,Raw,Open),
       close_signature(Rules,Index,Path,Id,F,Key,Callee,Ids,Raw,Open,Source,Declared),
-      sort(Declared,Labels), maplist(effect_ref,Labels,Refs), Row = row(Refs,[]),
-      modeled_feature(invocation_row(Row)),
-      call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,Result) ->
+      sort(Declared,Labels),
+      invocation_row(Index,Id,Origin,Labels,Row,RowKind),
+      call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,Result),
+      ( RowKind == builtin ; Mode == fixed ) ->
         ( matches_arity(Ps,Ids) -> Count = true ; Count = false ),
         ( Count == Arity -> true ; invalid(Path,Id,arity(Count,Arity)) ),
         ( arguments(Index,F,Ids,Ps,Evidence,Mode,Args) -> true
@@ -181,6 +184,20 @@ close_callback(_,_,T,T).
 
 close_labels(Tail,S,Row,Closed) :-
     ( selectchk(Tail,Row,Fixed) -> append(Fixed,S,All), sort(All,Closed) ; Closed = Row ).
+
+% A nominal label needs a resolved witness in the source. Its per-node
+% invocation row is observable only where an outer effect boundary cannot
+% have changed it. Generic and callback rows have separate closure rules.
+invocation_row(I,N,Origin,Labels,row(Refs,[]),Kind) :-
+    builtin_labels(Builtins),
+    ( maplist(builtin_label(Builtins),Labels) -> Kind = builtin, maplist(effect_ref,Labels,Refs)
+    ; Origin = some(_), \+ trie_lookup(I,conditional_effect(N),true),
+      maplist(resolved_effect(I,Builtins),Labels,Raw), sort(Raw,Refs), Kind = nominal ).
+
+builtin_label(Builtins,L) :- memberchk(L,Builtins).
+resolved_effect(I,Builtins,L,Ref) :-
+    ( builtin_label(Builtins,L) -> effect_ref(L,Ref)
+    ; trie_lookup(I,nominal_effect(L),true), Ref = ref(nominal,L) ).
 
 effect_ref(Name,ref(builtin,Name)).
 

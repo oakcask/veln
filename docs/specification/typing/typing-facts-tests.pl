@@ -752,6 +752,20 @@ test(corrupt_handler_argument_decision,
               handler_entry(N,0,H,E,Ps,D,Args,true),Changed),
     certificate(Changed,_).
 
+nominal_call_facts(Facts) :-
+    module_facts("effect Request\n value(x: Int) -> Int\nend\nfn read_it(x: Int) -> Int effects [Request]\n perform Request::value(x)\nend\nfn admitted_call() -> Int effects [Request]\n read_it(4)\nend\nfn refused_call() -> Int\n read_it(false)\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
+
+test(resolved_nominal_invocation_rows) :-
+    nominal_call_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 1")),
+    assertion(sub_string(Summary,_,_,_,"refused call: 1")).
+
+test(corrupt_nominal_invocation_row,
+     [throws(error(invalid_certificate(test,_,direct_effects(['Request'],['Other'])),_))]) :-
+    nominal_call_facts(Facts),
+    selectchk(node(F,N,call,Cs,E,T,['Request']),Facts,node(F,N,call,Cs,E,T,['Other']),Changed),
+    certificate(Changed,_).
+
 callsite_facts(Facts) :-
     module_facts("fn line() -> Int callsite\n  callsite.start_line\nend\nfn wrong() -> {other: Int} callsite\n  callsite\nend\nfn ordinary(callsite: Int) -> Int\n  callsite\nend\n",Facts).
 
