@@ -83,6 +83,7 @@ checked direct calls. Extend the [fixed stdio](../specification/typing/README.md
 and [time](../specification/typing/README.md#fixed-time-invocations) invocation
 comparisons with other documented signatures. Extend the
 [channel construction and receive comparisons](../specification/typing/README.md#channel-construction-and-receive-invocations)
+and [send comparisons](../specification/typing/README.md#channel-send-invocations)
 to other dependent concurrency signatures only when an independent item
 witness is available. Resolve source type arguments for explicit channel
 construction before comparing those calls.

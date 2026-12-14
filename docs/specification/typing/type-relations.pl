@@ -243,6 +243,13 @@ rule(recv_types, recv_types(T,adt(owner(resolved,'Receiver'),'Receiver',[T]),adt
 rule(recv_admission, recv_admission(Receiver,Receiver,[concurrency]),
      [recv_types(_,Receiver,_)]).
 
+% Concurrency Calls: a known sender supplies the value parameter, not the result.
+rule(send_signature,
+     send_signature(adt(owner(resolved,'Sender'),'Sender',[T]),
+          [adt(owner(resolved,'Sender'),'Sender',[T]),T],
+          adt(builtin,'Result',[unit,adt(owner(resolved,'SendError'),'SendError',[])]),
+          [concurrency]), []).
+
 % Concurrency Calls: a written or contextual item instantiates both endpoints.
 rule(bounded_signature, bounded_signature(T,[int],
      record([rx-adt(owner(resolved,'Receiver'),'Receiver',[T]),
