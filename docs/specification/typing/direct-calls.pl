@@ -27,7 +27,9 @@ index(Index,Path,Fact) :-
         findall(V,member(variant(V,_),Variants),Names), sort(Names,Tags),
         length(Params,Arity), store(Index,Path,source_adt(Id),universe(Arity,Tags)),
         index_variants(Index,Id,Params,Variants)
-    ; Fact = omitted(Id,_,true) -> store(Index,Path,inferred_result(Id),true)
+    ; Fact = omitted(Id,Keys,Result) ->
+        ( Result == true -> store(Index,Path,inferred_result(Id),true) ; true ),
+        forall(member(Key,Keys),store(Index,Path,omitted_parameter(Id,Key),true))
     ; Fact = binders(Id,Ns,E) -> store(Index,Path,binders(Id),binders(Ns,E))
     ; Fact = node(F,Id,K,_,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
         index_handler_node(Index,Fact),
@@ -156,7 +158,8 @@ pipeline_target_form(I,F,Right,Shape) :-
     ; Shape = expression ).
 
 check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
-    ( DecisionFact = decision(_,some(D),_,_,_),
+    ( check_uncommitted_argument(Rules,Index,Path,Body,node(F,Id,call,Children,Context,Actual,Effects),DecisionFact) -> Status = refused
+    ; DecisionFact = decision(_,some(D),_,_,_),
       trie_lookup(Index,declaration_owner(D),owner(std,'std::prelude')),
       trie_lookup(Index,signature(D),signature(H,_,_,[])),
       memberchk(H,[vec_len,vec_is_empty,list_is_empty]),
@@ -195,6 +198,38 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
           ; invalid(Path,Id,direct_effects(Expected,Observed)) )
         ; Status = unsupported )
     ; Status = unsupported ).
+
+% One incompatible closed argument refutes an explicit application even
+% when another parameter depends on an unsolved row. The recovered result
+% is not a committed type instance, and is not compared by this rule.
+check_uncommitted_argument(Rules,I,Path,body(F,_,_,_),node(F,N,call,[C|Ids],_,_,Effects),
+        decision(Symbol,some(D),Arity,Admitted,_)) :-
+    \+ trie_lookup(I,instance(C),_),
+    trie_lookup(I,node(C),value(F,apply(Texts),_,_)), trie_lookup(I,applied(C),Leaf),
+    maplist(explicit,Texts,Ts),
+    trie_lookup(I,binders(D),binders(Names,_)), Names = [_|_], same_length(Names,Ts),
+    decision_name(I,some(D),Symbol,H),
+    trie_lookup(I,signature(D),signature(H,Parameters,R,_)),
+    same_length(Parameters,Ids), maplist(fixed_template,Parameters,Params),
+    declaration_binders(Names,[R|Params],Keys), maplist(observed_type,Keys,Bs),
+    once((nth0(J,Ids,A), nth0(J,Params,Raw), complete(Raw,Template),
+          modeled_feature(ordered(Bs,Ts,[Template])),
+          once(derive(Rules,instantiate(Bs,Ts,Template,P),_)),
+          independent_closed_argument(Rules,I,F,A,U),
+          scoped_comparable(I,U,P), \+ once(derive_scoped(Rules,I,assignable(U,P),_)))),
+    explicit_target(Rules,I,Path,F,Leaf,D,H),
+    ( Arity == true, Admitted == false, Effects == [] -> true
+    ; invalid(Path,N,explicit_refusal(A,P,U,Arity,Admitted,Effects)) ).
+
+fixed_template(param(_,_,false,T),T).
+
+independent_closed_argument(Rules,I,F,A,T) :-
+    trie_lookup(I,node(A),value(F,K,_,Wire)),
+    ( modeled_feature(literal(K)) -> once(derive(Rules,synth([],literal(K),T,row([],[])),_))
+    ; K = local(Key,Name), \+ trie_lookup(I,omitted_parameter(F,Key),true),
+      trie_lookup(I,signature(F),signature(_,Params,_,_)), memberchk(param(Key,Name,false,Declared),Params),
+      complete(Declared,T), modeled_feature(literal(T)) ),
+    complete(Wire,T).
 
 invocation_inputs(I,schema(_,_),[P],R,[arg(A,_)]) :- !,
     type_term(P), type_term(R), schema_comparable(I,A,P).
