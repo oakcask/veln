@@ -6,3 +6,4 @@ synth(propagate(record([])),try(adt(builtin,'Result',[int,record([x-int])])),int
 synth(propagate(adt(owner(p,m),state,[])),try(adt(builtin,'Result',[int,singleton(adt(owner(p,m),state,[]),ready)])),int,row([],[])).
 propagation_scope(ordinary,permitted).
 propagation_scope(deferred,forbidden).
+synth([],try(singleton(adt(builtin,'Result',[unit,int]),'Err')),unit,row([],[])).

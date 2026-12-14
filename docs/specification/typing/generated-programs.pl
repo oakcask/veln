@@ -34,6 +34,7 @@ generate(Depth,Seed) :-
     check_import_target_paths(Rules),
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
+    check_projection_programs(Rules),
     check_fixed_constructor_programs(Rules),
     check_inferred_constructor_programs(Rules),
     check_schema_programs(Rules),
@@ -226,6 +227,15 @@ check_propagation_programs(Rules) :-
               [AS,BS]),
           ( observe(Source,Failed,_) -> true
           ; throw(error(generated_propagation_mismatch(AS,BS,Source),_)) ) )).
+
+check_projection_programs(Rules) :-
+    forall(member(Raw-TypeText,[adt(builtin,'Result',[int,string])-"Result<Int, String>",int-"Int"]),
+        ( ( once(derive(Rules,synth([],try(Raw),T,row([],[])),_)) -> Failed = false
+          ; Failed = true ),
+          format(string(Source),'fn sample(value: ~s) -> Int~n\tlet payload = value?~n\tpayload~nend~n',[TypeText]),
+          ( observe(Source,Failed,Facts),
+            ( Failed == true ; memberchk(node(_,_,try,_,none,T,[]),Facts) ) -> true
+          ; throw(error(generated_projection_mismatch(Raw,Source),_)) ) )).
 
 check_fixed_constructor_programs(Rules) :-
     forall(variance_direction(A,AS,B,BS),

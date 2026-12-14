@@ -766,6 +766,19 @@ test(corrupt_nominal_invocation_row,
     selectchk(node(F,N,call,Cs,E,T,['Request']),Facts,node(F,N,call,Cs,E,T,['Other']),Changed),
     certificate(Changed,_).
 
+projection_without_result_facts(Facts) :-
+    module_facts("fn projected(value: Result<Int, String>) -> Int\n let copy = value?\n copy\nend\nfn contextual(value: Result<Int, String>) -> Int\n value?\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(projection_without_enclosing_result) :-
+    projection_without_result_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized try: 2")).
+
+test(corrupt_uncontextual_projection,
+     [throws(error(invalid_certificate(test,_,payload(int,bool)),_))]) :-
+    projection_without_result_facts(Facts),
+    selectchk(node(F,N,try,Cs,none,int,[]),Facts,node(F,N,try,Cs,none,bool,[]),Changed),
+    certificate(Changed,_).
+
 callsite_facts(Facts) :-
     module_facts("fn line() -> Int callsite\n  callsite.start_line\nend\nfn wrong() -> {other: Int} callsite\n  callsite\nend\nfn ordinary(callsite: Int) -> Int\n  callsite\nend\n",Facts).
 
