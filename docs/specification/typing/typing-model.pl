@@ -63,6 +63,9 @@ outcome(Rules, Goal, Outcome) :-
       is_list(Zero), maplist(==(no),Zero), length(Zero,Width), Width =< 16,
       is_list(Lines), length(Lines,Count), Count =< 32,
       type_term(T), effect_mask(Zero,Remaining), maplist(block_line(Zero),Lines) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = handler_conditional(body(C,CE),body(A,AE),body(B,BE),T,All),
+      modeled_feature(conditional([C],[A,B])), type_term(T),
+      is_list(CE), length(CE,W), W =< 16, maplist(effect_mask(CE),[CE,AE,BE,All]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = callsite_type(T), type_term(T) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = runtime_signature(Path,Ps,T,Labels),
       modeled_feature(fixed_runtime(Path)), maplist(type_term,Ps), type_term(T), is_list(Labels) ->

@@ -802,6 +802,10 @@ rule(handler_block_statement, handler_block(_,[line(statement,_,Labels)],unit,La
 rule(handler_block_union, handler_block(Zero,[line(_,_,Here),Next|Lines],T,All),
      [handler_block(Zero,[Next|Lines],T,Later),mask_union(Here,Later,All)]).
 
+rule(handler_conditional, handler_conditional(body(C,CE),body(A,AE),body(B,BE),T,All),
+     [synth([],conditional([C],[A],B),T,row([],[])),
+      mask_union(AE,BE,Branches),mask_union(CE,Branches,All)]).
+
 rule(handler_context_arguments, handler_arguments(Ps,As), [fixed_arguments(Ps,As)]).
 rule(handle_preserves_result, handle_result(Entries,body(T,Body),T,Remaining),
      [handler_row(Entries,Body,Remaining)]).
