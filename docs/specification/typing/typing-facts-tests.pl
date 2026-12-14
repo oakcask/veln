@@ -1929,6 +1929,21 @@ test(disjoint_field_path_rejects_refinement_from_sibling,
               node(F,N,field(right),Ids,E,singleton(Base,'Ready'),[]),Edited),
     certificate(Edited,_).
 
+nested_field_residual_inputs(Facts) :-
+    module_facts("type State\n  Ready\n  Closed\n  Failed\nend\nfn pick(r: { entry : { state : State } }) -> State\n  let holder = r\n  match r.entry.state\n    Ready => Ready\n    remaining => begin\n      let alias = remaining\n      match alias\n        Closed => holder.entry.state\n        Failed => r.entry.state\n      end\n    end\n  end\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+
+test(nested_field_refinement_from_residual_alias) :-
+    nested_field_residual_inputs(Facts), certificate(Facts,Summary),
+    assertion(\+ sub_string(Summary,_,_,_,"unsupported field:")),
+    assertion(sub_string(Summary,_,_,_,"synthesized field: 6")).
+
+test(nested_field_rejects_tag_from_outer_arm,
+     [throws(error(invalid_certificate(test,_,field(state,_,singleton(_,'Ready'),[])),_))]) :-
+    nested_field_residual_inputs(Facts), memberchk(arm(_,N,variant(['Closed'],[])),Facts),
+    selectchk(node(F,N,field(state),Ids,E,singleton(Base,'Closed'),[]),Facts,
+              node(F,N,field(state),Ids,E,singleton(Base,'Ready'),[]),Edited),
+    certificate(Edited,_).
+
 test(corrupt_selection, [forall(member(case(Name,Children,T,Effects),[
     case(x,[3],string,[]), case(y,[3],none,[]), case(x,[3],int,[fs]),
     case(x,[4],int,[]), case(y,[3],int,[])])),

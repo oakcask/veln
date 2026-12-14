@@ -1457,9 +1457,15 @@ Any unknown enclosing place blocks this comparison. In a completed body,
 `arm_*_constructor` narrows a read of the same ordered field path when the
 arm has one resolved constructor with irrefutable payloads of the correct
 arity and no enclosing arm matches its root. Root aliases share the path.
-The checker follows up to eight field steps. The final residual of a direct
-written parameter path is covered by `arm_residual_variants`; nested
-same-root matches and module roots remain unmodeled.
+The checker follows up to eight field steps. An inner constructor match can
+start from the unrefined field type if its path is disjoint from every earlier
+place of the same root. Within a final catch-all of a direct written parameter
+path, the `arm_residual_variants` result can instead seed an inner constructor
+match of that exact path, its catch-all binding, or a transparent local alias
+of that binding. The comparison reconstructs the outer feasible domain from
+the written parameter and the preceding constructors, not from the inner
+scrutinee or read. It does not yet compose arbitrary chains of same-path
+matches or follow module roots.
 
 ## Recovered parameter context
 

@@ -17,12 +17,12 @@ mark_arm_reads(I,node(F,N,match,[Subject|Arms],_,_,_)) :- !,
     ; Outer = [], OuterPlaces = [] ),
     subject_root(I,F,Subject,Root), add_root(Outer,Root,Inner),
     add_place(I,F,Subject,Root,OuterPlaces,Places),
-    maplist(mark_match_arm(I,N,F,Subject,Outer,Root,scope(Inner,Places)),Arms),
+    maplist(mark_match_arm(I,N,F,Subject,scope(Outer,OuterPlaces),Root,scope(Inner,Places)),Arms),
     mark_residual(I,N,F,Subject,Outer,Root,Arms).
 mark_arm_reads(I,node(_,N,_,Children,_,_,_)) :-
     ( trie_lookup(I,arm(N),Scope) -> maplist(inherit_arm(I,N,Scope),Children) ; true ).
 
-mark_match_arm(I,Match,F,Subject,Outer,Root,Scope,Arm) :-
+mark_match_arm(I,Match,F,Subject,scope(Outer,Places),Root,Scope,Arm) :-
     trie_insert(I,arm(Arm),Scope),
     ( trie_lookup(I,arm(Match,Arm),Pattern) -> index_pattern_roots(I,F,Root,Pattern) ; true ),
     ( Root = key(Key), is_list(Outer), \+ memberchk(Key,Outer),
@@ -30,11 +30,18 @@ mark_match_arm(I,Match,F,Subject,Outer,Root,Scope,Arm) :-
       trie_lookup(I,arm(Match,Arm),variant(Path,Args)), maplist(irrefutable,Args) ->
         trie_insert(I,arm_variant(Arm),constructor(Key,Path,Args))
     ; true ),
-    ( Root = key(RootKey), is_list(Outer), \+ memberchk(RootKey,Outer),
-      field_path(I,F,Subject,place(RootKey,Fields)),
-      trie_lookup(I,arm(Match,Arm),variant(FieldPath,Payload)), maplist(irrefutable,Payload) ->
-        trie_insert(I,arm_field(Arm),constructor(place(RootKey,Fields),FieldPath,Payload))
+    ( Root = key(RootKey), is_list(Outer),
+      subject_field_place(I,F,Subject,Place), Place = place(RootKey,_),
+      trie_lookup(I,arm(Match,Arm),variant(FieldPath,Payload)), maplist(irrefutable,Payload),
+      field_constructor_scope(RootKey,Outer,Places,Prior) ->
+        trie_insert(I,arm_field(Arm),constructor(Place,FieldPath,Payload,Prior,Match))
     ; true ).
+
+% A constructor still needs the unrefined domain of its own path. Keep
+% earlier same-root places as premises rather than using the observed type
+% of the nested scrutinee to guess whether that domain was narrowed.
+field_constructor_scope(Key,Outer,Places,Prior) :-
+    ( memberchk(Key,Outer) -> is_list(Places), Prior = Places ; Prior = [] ).
 
 % Only a binding of the complete scrutinee inherits its stable root.
 % Payload and record subpatterns introduce distinct immutable declarations.
@@ -84,8 +91,9 @@ mark_residual(I,M,F,S,Outer,key(Key),Arms) :-
       append(Prefix,[Last],Arms), trie_lookup(I,arm(M,Last),P), irrefutable(P),
       maplist(preceding_constructor(I,M),Prefix,Prior) ->
         trie_insert(I,arm_residual(Last),residual(Last,place(Key,Fields),Wire,Prior)),
-        ( Fields == [], P = binding(Binder,_) ->
-            trie_insert(I,residual_binder(F,Binder),Last)
+        ( P = binding(Binder,_) ->
+            ( Fields == [] -> trie_insert(I,residual_binder(F,Binder),Last)
+            ; trie_insert(I,field_alias(F,Binder),place(Key,Fields)) )
         ; true )
     ; true ).
 mark_residual(_,_,_,_,_,Root,_) :- Root \= key(_).
@@ -174,7 +182,9 @@ subject_root(I,F,N,Root) :-
 remember_root(I,Root,node(F,N,Kind,_,_,_,_)) :-
     ( ( Root = root(F,let(binding(Key,_),_),N)
       ; trie_lookup(I,decompose(N),let(_,binding(Key,_))) ) ->
-        ( Kind = local(Other,_) -> known_root(I,F,Other,Origin)
+        ( Kind = local(Other,_) ->
+            known_root(I,F,Other,Origin),
+            ( trie_lookup(I,field_alias(F,Other),Place) -> trie_update(I,field_alias(F,Key),Place) ; true )
         ; Kind = name(_) -> Origin = unknown
         ; Origin = key(Key) ),
         trie_update(I,binding_root(F,Key),Origin)
@@ -182,6 +192,12 @@ remember_root(I,Root,node(F,N,Kind,_,_,_,_)) :-
 
 known_root(I,F,Key,Root) :-
     ( trie_lookup(I,binding_root(F,Key),Known) -> Root = Known ; Root = unknown ).
+
+% A catch-all of a direct field path and its plain local aliases denote
+% that field's whole value. It is not an alias of any sibling field.
+subject_field_place(I,F,N,Place) :-
+    ( trie_lookup(I,node(N),value(F,local(Key,_),_,_)) -> trie_lookup(I,field_alias(F,Key),Place)
+    ; field_path(I,F,N,Place) ).
 
 % Only follow bounded structural field paths with a known declaration root.
 field_path(I,F,N,place(Root,Fields)) :-
@@ -201,12 +217,21 @@ arm_field_type(Rules,I,F,N,Failed,Declared,Type) :-
     ( arm_keeps_root(Rules,I,N,key(Root)) -> Type = Declared
     ; Failed == false,
       ( arm_keeps_place(Rules,I,N,Place) -> Type = Declared
-      ; trie_lookup(I,arm_field(N),constructor(Place,Path,Args)) ->
-          constructor_type(Rules,I,Path,Args,Declared,Type)
+      ; trie_lookup(I,arm_field(N),constructor(Place,Path,Args,Prior,Match)),
+        constructor_seed(Rules,I,Match,Place,Prior,Declared,Seed) ->
+          constructor_type(Rules,I,Path,Args,Seed,Type)
       ; residual_type(Rules,I,N,Place,Declared,Type) ) ).
 
-arm_keeps_place(Rules,I,N,place(Root,Fields)) :-
+constructor_seed(Rules,I,Match,Place,Prior,Declared,Seed) :-
+    ( disjoint_from(Rules,Place,Prior) -> Seed = Declared
+    ; selectchk(Place,Prior,Rest), disjoint_from(Rules,Place,Rest),
+      residual_type(Rules,I,Match,Place,Declared,Seed) ).
+
+arm_keeps_place(Rules,I,N,Place) :-
     trie_lookup(I,arm(N),scope(_,Places)), is_list(Places),
+    disjoint_from(Rules,Place,Places).
+
+disjoint_from(Rules,place(Root,Fields),Places) :-
     forall(member(place(Root,Other),Places),
            once(derive(Rules,disjoint_field_paths(Fields,Other),_))).
 
