@@ -72,6 +72,11 @@ completion. Unchanged reads include fresh
 payload and record subpattern bindings when every active root is known.
 Extend root checks to unequal source arguments when variance is available.
 
+Extend [selected qualified pattern projections](../specification/typing/README.md#pattern-bindings)
+to nested selected declarations, missing source templates and independently
+admitted selections in failed bodies. A recorded selection alone does not
+establish the scrutinee's type after recovery.
+
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
 to inferred callback results after recovery and retain the proper row in handler
 construction arguments and enclosing call transactions. The comparison now
@@ -121,7 +126,7 @@ arguments for selected generic compiler-provided constructors.
 
 Other remaining families include generic applications with written arguments outside the closed immutable fragment or no committed instance beyond [recovered primitive contexts](../specification/typing/README.md#recovered-parameter-context),
 residual, nested same-root, and module-root refined field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
-function value selections with unavailable declaration types or provisional effects, nested monomorphic references in failed bodies when context can be separated from a rejected enclosing invocation, generic source constructors with partial or inferred arguments and payloads requiring source variance, propagation with an incomplete operand or independent recovery evidence still missing, inferred branch joins beyond same-base builtin and local source variant unions and unequal nominal argument contexts, and independent projection for imported source constructor pattern bindings.
+function value selections with unavailable declaration types or provisional effects, nested monomorphic references in failed bodies when context can be separated from a rejected enclosing invocation, generic source constructors with partial or inferred arguments and payloads requiring source variance, propagation with an incomplete operand or independent recovery evidence still missing, inferred branch joins beyond same-base builtin and local source variant unions and unequal nominal argument contexts, and remaining imported source pattern projections.
 Keep unobserved and unsupported cases visible, including handlers, schema operations without resolved eligible shapes or with
 operands outside the comparison domain, recovery and unresolved external definitions.
 

@@ -68,6 +68,7 @@ index(Index,Path,Fact) :-
     ; Fact = pipeline_decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,pipeline_decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
     ; Fact = arm(Id,Arm,P) -> store(Index,Path,arm(Id,Arm),P)
+    ; Fact = selected_pattern(Id,Arm,Owner,Tag) -> store(Index,Path,selected_pattern(Id,Arm),selected(Owner,Tag))
     ; Fact = match_binding(F,Key,T) -> store(Index,Path,match_binding(F,Key),T)
     ; Fact = completed_local(F,Key,T) -> store(Index,Path,completed_local(F,Key),T)
     ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true)

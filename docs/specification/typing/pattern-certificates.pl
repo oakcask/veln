@@ -9,12 +9,22 @@
 pattern_bindings(Rules,Index,node(F,Id,K,Children,E,A,_),Bindings) :-
     ( K == match, Children = [Input|Arms],
       trie_lookup(Index,node(Input),value(F,_,_,Wire)), observed_type(Wire,T), type_term(T) ->
-        findall(B,(member(Arm,Arms),trie_lookup(Index,arm(Id,Arm),P),binding(Rules,Index,T,P,B)),Here)
+        findall(B,(member(Arm,Arms),arm_binding(Rules,Index,Id,Arm,T,B)),Here)
     ; Here = [] ),
     ( trie_lookup(Index,decompose(Id),let(Annotated,Pattern)),
       initializer(Annotated,E,A,Value), observed_type(Value,Type), type_term(Type) ->
         findall(B,binding(Rules,Index,Type,Pattern,B),There), append(Here,There,Bindings)
     ; Bindings = Here ).
+
+% A qualified pattern selects an owner in the source resolver. Its type
+% comes from the scrutinee and selected payload templates, not the name path
+% or the type retained for the subsequent binding read.
+arm_binding(Rules,I,M,Arm,T,B) :-
+    trie_lookup(I,arm(M,Arm),P),
+    ( trie_lookup(I,selected_pattern(M,Arm),selected(Owner,V)) ->
+        P = variant(_,Args), selected_payloads(Rules,I,T,Owner,V,Ts),
+        same_length(Args,Ts), payload_member(Args,Ts,Sub,U), binding(Rules,I,U,Sub,B)
+    ; binding(Rules,I,T,P,B) ).
 
 % A retained declaration supplies a read environment, not proof of pattern
 % admission or of the projection from the scrutinee. Use the resolved key and

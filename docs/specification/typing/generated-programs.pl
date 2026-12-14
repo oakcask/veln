@@ -12,7 +12,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v36.pl').
+:- use_module('typing-facts-v37.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -46,6 +46,7 @@ generate(Depth,Seed) :-
     check_arm_read_programs(Rules),
     check_residual_arm_programs(Rules),
     check_pattern_binder_programs(Rules),
+    check_qualified_pattern_programs(Rules),
     check_field_arm_programs(Rules),
     check_committed_match_programs(Rules),
     check_perform_programs(Rules),
@@ -695,6 +696,19 @@ check_inferred_constructor_programs(Rules) :-
             memberchk(node(F,N,call,[_,P],none,Wire,[]),Facts), observed_type(Wire,Result),
             memberchk(node(F,P,call,_,none,Operand,[]),Facts), observed_type(Operand,singleton(Base,'Here')) -> true
           ; throw(error(generated_constructor_contribution_mismatch(Complete,Source),_)) ) )).
+
+check_qualified_pattern_programs(Rules) :-
+    forall(member(A-B-Written-Payload,[int-string-"Int, String"-"String",string-int-"String, Int"-"Int"]),
+        ( Owner = 'Parcel', Base = adt(owner(resolved,Owner),Owner,[A,B]),
+          K1 = rigid(ref(owner(resolved,Owner),'A'),'A'), K2 = rigid(ref(owner(resolved,Owner),'B'),'B'),
+          Self = rigid(ref(owner(resolved,Owner),'$self'),'$self'),
+          once(derive(Rules,source_payloads(Base,'Pack',descriptor(Owner,'Pack',Self,[K1,K2],[K2]),[T]),_)),
+          format(string(Source),'type Parcel<A, B>~n\tPack(B)~n\tEmpty~nend~n~nfn sample(input: Parcel<~s>, fallback: ~s) -> ~s~n\tmatch input~n\t\tParcel::Pack(payload) => payload~n\t\t_ => fallback~n\tend~nend~n',[Written,Payload,Payload]),
+          ( observe(Source,false,Facts), memberchk(selected_pattern(M,Arm,Owner,'Pack'),Facts),
+            memberchk(arm(M,Arm,variant(['Parcel','Pack'],[binding(Key,payload)])),Facts),
+            memberchk(node(F,Arm,local(Key,payload),[],_,Wire,[]),Facts), observed_type(Wire,T),
+            memberchk(match_binding(F,Key,Binding),Facts), observed_type(Binding,T) -> true
+          ; throw(error(generated_qualified_pattern_mismatch(Written,Source),_)) ) )).
 
 check_schema_decoder_programs(Rules) :-
     forall((member(Format-Clause-Field,[binary-"\tformat binary\n\n"-"uint8",neutral-"\n"-"Int"]),
