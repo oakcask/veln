@@ -450,7 +450,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 30 reader](typing-facts-v30.pl) reads `typing_facts(30).` followed
+The [version 31 reader](typing-facts-v31.pl) reads `typing_facts(31).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -481,6 +481,8 @@ fact for an unbound or open row, an unresolved nominal path, or a finalized
 signature that adds or removes labels relative to the resolved written list.
 Absence is not evidence of purity.
 
+`refused_pipeline_target(Node)` identifies a right-hand subject of a final
+`type.pipeline_target` diagnostic. It does not encode the observed form.
 `refused_operator_operand(Node)` identifies an operand with a final type
 mismatch attributable to an operator. It carries no diagnostic text, span,
 expected type, or whole-body outcome. Errors in an operand's own computation
@@ -1410,8 +1412,14 @@ refusal of standalone operators, and check the corresponding facts.
 an already resolved named call. The [direct call certificate](#direct-calls)
 then checks the effective argument list, result, admission and invocation row.
 The right-hand node counts only as a target role after this comparison; it is
-not checked as a second call. Missing decisions, unsupported invocation types
-and targets that are not named calls do not get a pipeline certificate.
+not checked as a second call. A final refusal at the right-hand subject is
+checked against its core form by `pipeline_refuse_expression` (not a call)
+or `pipeline_refuse_indirect_call` (a call without a name-path callee). This
+checks that the pipeline has no synthesized type or invocation row; it does
+not turn the right-hand expression into a target role. An arity or argument
+type error in a named call does not attest to refusal of its form. Missing
+decisions, parse recovery placeholders, and unsupported invocation types do
+not get a pipeline certificate.
 
 ## Direct calls
 

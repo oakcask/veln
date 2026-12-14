@@ -757,6 +757,8 @@ rule(hole_discarded, hole_context(discarded,none), []).
 
 % The resolved pipeline shares invocation typing with a named call.
 rule(pipeline_insert_first, pipeline_arguments(Left,Written,[Left|Written]), []).
+rule(pipeline_refuse_expression, pipeline_target_refusal(expression), []).
+rule(pipeline_refuse_indirect_call, pipeline_target_refusal(call(other)), []).
 
 rule(op_not, operator(prefix('Not'),[bool],_,bool), []).
 rule(op_complement, operator(prefix('BitwiseNot'),[int],_,int), []).
