@@ -73,10 +73,12 @@ Extend root checks to unequal source arguments when variance is available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
 to inferred callback results after recovery. The corpus already supplies
-project declarations for tracked standard-library sources and cross-module
-explicit-call examples. Extend shared observations to other independently
-identified toolchain and example projects
-without increasing the counted sources or expressions. Extend selected
+project declarations for tracked standard-library sources, cross-module
+explicit-call examples, and selected implicit joint public inference examples.
+Extend shared observations to other independently identified toolchain and example
+projects without increasing the counted sources or expressions. In the nominal
+private-result example the shared projection loses four independently checked
+scalar result slots; explain or restore those witnesses before switching it. Extend selected
 collection query checks to missing or incompatible operands and dictionary
 queries. Extend fixed nominal invocation rows to labels without a local
 selected effect witness, and cover open rows when facts identify their owners

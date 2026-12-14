@@ -1008,6 +1008,14 @@ test(imported_calls_and_function_values) :-
     assertion(sub_string(Summary,_,_,_,"target apply: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized name: 2")).
 
+test(joint_public_project_preserves_selected_rows) :-
+    project_sources('examples/specification/run/generic-joint-public-stable-shared-rows',
+                    ['main.veln','consume_210.veln'],[Main,Consume]),
+    memberchk(external_signature(D,'consume_210.veln',caller,[],int,[net]),Main),
+    assertion(memberchk(decision(_, 'consume_210::caller',some(D),true,true,[]),Main)),
+    assertion(\+ memberchk(signature(_,caller,_,_,_,_),Main)),
+    assertion(memberchk(signature(_,caller,[],int,[net],false),Consume)).
+
 test(corrupt_import_target,
      [throws(error(invalid_certificate(test,_,target(imported(fixed),_,_,int,_)),_))]) :-
     project_facts(Facts),
