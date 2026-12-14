@@ -155,8 +155,9 @@ synthesized type by evidence of checking or recovery. A failed function by
 itself does not establish recovery. [Diagnosed unresolved and ambiguous uses](../specification/typing/README.md#hole-context-and-recovery)
 are reported separately from absent declaration facts. Extend the
 [module initializer fragment](../specification/typing/README.md#observing-a-checked-function-body)
-to selected constructor or value references when the observed declaration
-comes from the finalized publication environment.
+to selected constructors. Published value references already use the finalized
+publication environment. When a dependency is unavailable, report the lack of
+an independent initializer type without treating recovery as a passing check.
 
 ## Remaining private evidence
 

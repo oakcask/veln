@@ -487,6 +487,12 @@ fn write_observations(
         .iter()
         .map(|(_, body)| body)
         .chain(observed.clauses.values().map(|clause| &clause.body))
+        .chain(
+            observed
+                .initializers
+                .values()
+                .map(|initializer| &initializer.body),
+        )
         .flat_map(|body| body.module_value_reads.values())
     {
         let key = &value.identity;

@@ -543,8 +543,8 @@ fn append_module_value_diagnostics(
     diagnostics.extend(public_named_type_diagnostics(value, environment));
 }
 
-// Observe only self-contained initializers. Resolution of a value reference
-// requires the finalized module publication graph, not this declaration environment.
+// Observe the scalar/record fragment and reads whose selected declaration is
+// available in the finalized module publication environment.
 #[cfg(feature = "typing-oracle")]
 pub(crate) fn observe_initializer(
     value: &veln_ast::ModuleValueDecl,
@@ -556,14 +556,25 @@ pub(crate) fn observe_initializer(
     use crate::typing_oracle::observations::{Initializer, ObservedType};
     use veln_ast::{Expr, ExprKind};
 
-    fn self_contained(expr: &Expr) -> bool {
+    fn supported(expr: &Expr, value: &veln_ast::ModuleValueDecl, env: &TypeEnvironment) -> bool {
+        use crate::types::signatures::ModuleValueLookup;
         match &expr.kind {
             ExprKind::StringLiteral(_)
             | ExprKind::IntLiteral(_)
             | ExprKind::FloatLiteral { .. }
             | ExprKind::BoolLiteral(_)
             | ExprKind::Unit => true,
-            ExprKind::Record(fields) => fields.iter().all(|field| self_contained(&field.expr)),
+            ExprKind::Record(fields) => fields
+                .iter()
+                .all(|field| supported(&field.expr, value, env)),
+            ExprKind::NamePath { segments, .. } => matches!(
+                env.module_value_path_in_owner(
+                    segments,
+                    value.module_name.as_deref(),
+                    value.package_name.as_deref(),
+                ),
+                ModuleValueLookup::Available(_)
+            ),
             ExprKind::Prefix {
                 op: veln_ast::PrefixOp::Negate,
                 expr,
@@ -577,7 +588,7 @@ pub(crate) fn observe_initializer(
         }
     }
 
-    if !self_contained(&value.initializer) {
+    if !supported(&value.initializer, value, environment) {
         return None;
     }
     let parsed = parse_type_annotation(&value.annotation).ok()?;

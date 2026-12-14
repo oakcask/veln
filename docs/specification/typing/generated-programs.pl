@@ -52,6 +52,7 @@ generate(Depth,Seed) :-
     check_handler_programs(Rules),
     check_clause_programs(Rules),
     check_initializer_programs(Rules,Literals),
+    check_published_initializer_programs(Rules),
     check_handler_block_programs(Rules),
     check_handler_conditional_programs(Rules),
     check_private_explicit_programs(Rules),
@@ -80,6 +81,19 @@ check_initializer_programs(Rules,Literals) :-
           ( observe(Source,Failed,Facts), memberchk(module_initializer(F,int,Failed),Facts),
             memberchk(root(F,expr,N),Facts), memberchk(node(F,N,K,[],int,T,[]),Facts) -> true
           ; throw(error(generated_initializer_mismatch(T,Source),_)) ) )).
+
+check_published_initializer_programs(Rules) :-
+    forall((member(A-AType-Literal,[int-"Int"-"7",bool-"Bool"-"true"]),
+            member(E-EType,[int-"Int",bool-"Bool"])),
+        ( Key = ref(owner('',''),fixed), Env = published_value(Key,A), Expr = reference(Key),
+          once(derive(Rules,synth(Env,Expr,T,row([],[])),_)),
+          ( once(derive(Rules,check(Env,Expr,E,row([],[])),_)) -> Failed = false ; Failed = true ),
+          format(string(Source),'let fixed: ~s = ~s~n~nlet sample: ~s = fixed~n',[AType,Literal,EType]),
+          ( observe(Source,Failed,Facts), memberchk(published_module_value(Key,A),Facts),
+            memberchk(module_value_reference(N,Key),Facts),
+            memberchk(node(F,N,name([fixed]),[],E,T,[]),Facts),
+            memberchk(module_initializer(F,E,Failed),Facts), memberchk(root(F,expr,N),Facts) -> true
+          ; throw(error(generated_published_initializer_mismatch(A,E,Source),_)) ) )).
 
 check_clause_programs(Rules) :-
     forall(member(Type-Syntax,[int-"Int",bool-"Bool"]),

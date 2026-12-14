@@ -123,7 +123,8 @@ test(module_initializer_obligations) :-
         ( member(module_initializer(F,R,Failed),Facts), memberchk(root(F,expr,N),Facts),
           memberchk(node(F,N,K,_,R,A,[]),Facts) ), Observations),
     assertion(Observations == [int-false-int-int,int-false-prefix('Negate')-int,int-true-bool-bool,
-                               record([item-int])-false-record([item])-record([item-int])]),
+                               record([item-int])-false-record([item])-record([item-int]),
+                               int-false-name([good])-int]),
     assertion(\+ member(signature(_,_,_,_,_,_),Facts)),
     assertion(\+ member(omitted(_,_,_),Facts)).
 
@@ -876,6 +877,33 @@ test(check_module_initializer_result_obligation) :-
     assertion(sub_string(Summary,_,_,_,"incompatible bool: 1")),
     assertion(sub_string(Summary,_,_,_,"contextual record: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized prefix: 1")).
+
+published_initializer_facts(Facts) :-
+    module_facts("let fixed: Int = 7\nlet accepted: Int = fixed\nlet refused: Bool = fixed\nlet via_record: {value: Int} = {value: fixed}\nlet unavailable: Bool = refused\nlet loop_one: Int = loop_two\nlet loop_two: Int = loop_one\n",Facts).
+
+test(check_published_initializer_reads) :-
+    published_initializer_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"compatible name: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible name: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized name: 1")),
+    assertion(sub_string(Summary,_,_,_,"contextual record: 1")),
+    findall(Name,(member(node(F,N,name([Name]),[],none,none,[]),Facts),
+                  \+ memberchk(module_initializer(F,_,_),Facts),
+                  \+ memberchk(module_value_reference(N,_),Facts)),Unobserved),
+    assertion(Unobserved == [refused,loop_two,loop_one]).
+
+test(corrupt_published_initializer_context,
+     [throws(error(invalid_certificate(test,_,module_initializer_context(bool,int)),_))]) :-
+    published_initializer_facts(Facts), memberchk(module_initializer(F,bool,true),Facts),
+    memberchk(root(F,expr,N),Facts), selectchk(node(F,N,name([fixed]),[],bool,int,[]),Facts,
+              node(F,N,name([fixed]),[],int,int,[]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_published_initializer_admission,
+     [throws(error(invalid_certificate(test,_,root(name([fixed]),bool,rejected,failed(false))),_))]) :-
+    published_initializer_facts(Facts),
+    selectchk(module_initializer(F,bool,true),Facts,module_initializer(F,bool,false),Changed),
+    certificate(Changed,_).
 
 test(corrupt_module_initializer_body_status,
         [throws(error(invalid_certificate(test,_,root(bool,int,rejected,failed(false))),_))]) :-
