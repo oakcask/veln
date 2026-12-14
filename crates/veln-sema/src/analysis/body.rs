@@ -78,7 +78,7 @@ fn json_string_field_is(value: &JsonValue, field: &str, expected: &str) -> bool 
 }
 
 #[cfg(feature = "typing-oracle")]
-fn observed_diagnostic_expression(diagnostic: &Diagnostic) -> Option<u32> {
+fn observed_diagnostic_node(diagnostic: &Diagnostic, prefix: &str) -> Option<u32> {
     diagnostic
         .details
         .as_object()?
@@ -86,7 +86,7 @@ fn observed_diagnostic_expression(diagnostic: &Diagnostic) -> Option<u32> {
         .find(|(field, _)| field == "node_id")?
         .1
         .as_text()?
-        .strip_prefix("expr-")?
+        .strip_prefix(prefix)?
         .parse()
         .ok()
 }
@@ -223,13 +223,19 @@ impl FunctionChecker<'_> {
         // Keep the final refusal at its subject rather than inferring one
         // from an enclosing error or from a numeric value restriction.
         for diagnostic in &self.diagnostics {
+            if let Some((id, namespace, reason)) = observed_blocked_selection(diagnostic) {
+                body.blocked_selections
+                    .entry(id)
+                    .or_default()
+                    .insert((namespace, reason));
+            }
             let (constraint, subjects) = match diagnostic.id.as_str() {
                 "type.mismatch" => ("operator_operand", &mut body.refused_operator_operands),
                 "type.pipeline_target" => ("pipeline_target", &mut body.refused_pipeline_targets),
                 _ => continue,
             };
             if json_string_field_is(&diagnostic.details, "constraint", constraint)
-                && let Some(id) = observed_diagnostic_expression(diagnostic)
+                && let Some(id) = observed_diagnostic_node(diagnostic, "expr-")
             {
                 subjects.insert(id);
             }
@@ -240,6 +246,32 @@ impl FunctionChecker<'_> {
             .any(|d| d.severity == Severity::Error);
         *body
     }
+}
+
+#[cfg(feature = "typing-oracle")]
+fn observed_blocked_selection(
+    diagnostic: &Diagnostic,
+) -> Option<(u32, &'static str, &'static str)> {
+    let reason = match diagnostic.id.as_str() {
+        "name.unresolved" => "unresolved",
+        "name.ambiguous" => "ambiguous",
+        _ => return None,
+    };
+    let details = &diagnostic.details;
+    if diagnostic.severity != Severity::Error
+        || !json_string_field_is(details, "phase", "name")
+        || !json_string_field_is(details, "resolution_status", reason)
+    {
+        return None;
+    }
+    let namespace = ["value", "call_target"]
+        .into_iter()
+        .find(|namespace| json_string_field_is(details, "namespace", namespace))?;
+    Some((
+        observed_diagnostic_node(diagnostic, "name-")?,
+        namespace,
+        reason,
+    ))
 }
 
 struct TransparentAliasGroup {

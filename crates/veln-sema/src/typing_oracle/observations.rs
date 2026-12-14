@@ -236,6 +236,8 @@ pub struct Body {
     pub performed: HashMap<NodeId, Performed>,
     pub refused_operator_operands: BTreeSet<u32>,
     pub refused_pipeline_targets: BTreeSet<u32>,
+    /// Final resolver diagnostics restricted to expression names: namespace and failure.
+    pub blocked_selections: HashMap<u32, BTreeSet<(&'static str, &'static str)>>,
     pub selected_handlers: HashMap<(NodeId, usize), SelectedHandler>,
     pub schema_operations: HashMap<NodeId, SchemaOperation>,
     pub instances: HashMap<NodeId, Instance>,
