@@ -2,7 +2,7 @@ mod terms;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    io::{self, Write},
+    io::{self, BufRead, Write},
     path::{Path, PathBuf},
     process::Command,
     thread,
@@ -1059,11 +1059,19 @@ fn write_case(out: &mut impl Write, path: &str) -> io::Result<()> {
     writeln!(out, "fact(case({})).", atom(path))
 }
 
-pub fn run(mode: &str) -> io::Result<()> {
-    let mut out = io::BufWriter::new(io::stdout().lock());
-    if mode == "--generated" {
-        let text = io::read_to_string(io::stdin())?;
-        let source = veln_source::SourceFile::new("stdin.veln", &text);
+// Generated sources are NUL-delimited UTF-8, one independent module per frame.
+// The normal fact header and end_source marker bound each reply.
+fn generated(mut input: impl BufRead, out: &mut impl Write) -> io::Result<()> {
+    let mut frame = Vec::new();
+    while input.read_until(0, &mut frame)? != 0 {
+        if frame.pop() != Some(0) {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "Terminate each generated source frame before closing the input",
+            ));
+        }
+        let text = std::str::from_utf8(&frame).map_err(io::Error::other)?;
+        let source = veln_source::SourceFile::new("stdin.veln", text);
         let parsed = veln_syntax::parse(&source);
         if !parsed.diagnostics.is_empty() || veln_syntax::format_tree(&parsed.tree) != text {
             return Err(io::Error::other(
@@ -1077,8 +1085,17 @@ pub fn run(mode: &str) -> io::Result<()> {
         writeln!(out, "rejected({rejected}).")?;
         writeln!(out, "typing_facts(41).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
-        return write_observations(&mut out, &module, None, observe_source(&module))
-            .and_then(|()| out.flush());
+        write_observations(out, &module, None, observe_source(&module))?;
+        out.flush()?;
+        frame.clear();
+    }
+    Ok(())
+}
+
+pub fn run(mode: &str) -> io::Result<()> {
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    if mode == "--generated-batch" {
+        return generated(io::stdin().lock(), &mut out);
     }
     writeln!(out, "typing_facts(41).")?;
     match mode {
@@ -1154,6 +1171,34 @@ fn write_project_sources(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_batch_matches_isolated_module_observations() {
+        let good = "fn sample() -> String\n\t\"été\"\nend\n";
+        let bad = "fn sample() -> Int\n\t\"été\"\nend\n";
+        let mut expected = Vec::new();
+        let mut requests = Vec::new();
+        for (source, rejected) in [(good, false), (bad, true), (good, false)] {
+            let frame = format!("{source}\0");
+            let mut isolated = Vec::new();
+            generated(frame.as_bytes(), &mut isolated).unwrap();
+            assert!(isolated.starts_with(format!("rejected({rejected}).\n").as_bytes()));
+            assert!(isolated.ends_with(b"fact(end_source).\n"));
+            expected.extend(isolated);
+            requests.extend(frame.bytes());
+        }
+        let mut batch = Vec::new();
+        generated(requests.as_slice(), &mut batch).unwrap();
+        assert_eq!(batch, expected);
+    }
+
+    #[test]
+    fn generated_batch_rejects_unterminated_source() {
+        let mut out = Vec::new();
+        let err = generated("fn sample() -> Int\n\t7\nend\n".as_bytes(), &mut out).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::UnexpectedEof);
+        assert!(out.is_empty());
+    }
 
     #[test]
     fn single_main_observation_requires_exact_case_inputs() {

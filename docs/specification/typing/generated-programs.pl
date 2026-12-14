@@ -20,137 +20,150 @@
 % The algorithm chooses a finite grammar and clause order. Types, including
 % the intermediate record and identity instances, come from the rule data.
 generate(Depth,Seed) :-
-    between(0,4,Depth), integer(Seed), set_random(seed(Seed)),
+    between(0,4,Depth), integer(Seed),
+    setup_call_cleanup(
+        process_create('target/debug/veln-repo-typing-oracle',['--generated-batch'],
+                       [stdin(pipe(In)),stdout(pipe(Out)),process(Pid)]),
+        once(( set_stream(In,encoding(utf8)), set_stream(Out,encoding(utf8)),
+               generate_programs(observer(In,Out),Depth,Seed) )),
+        close_observer(In,Out,Pid)).
+
+close_observer(In,Out,Pid) :-
+    close(In), close(Out), process_wait(Pid,Exit),
+    ( Exit == exit(0) -> true ; throw(error(generated_observer_exit(Exit),_)) ).
+
+generate_programs(Observer,Depth,Seed) :-
+    set_random(seed(Seed)),
     set_prolog_flag(occurs_check,true),
     read_rules('docs/specification/typing/type-relations.pl',Source),
     index_rules(Source,Rules), include(literal_rule,Source,Leaves),
     random_permutation(Leaves,Shuffled),
     findall(T-E,(derive(Shuffled,synth([],E,T,row([],[])),_),scalar(T,_,_)),Literals),
     length(Literals,3),
-    check_operator_programs(Rules),
-    check_pipeline_programs(Rules),
-    check_pipeline_refusals(Rules),
-    check_published_module_values(Rules),
-    check_hole_programs(Rules),
-    check_string_concat_programs(Rules),
-    check_text_helper_programs(Rules),
-    check_byte_integer_programs(Rules),
-    check_stdio_programs(Rules),
-    check_time_programs(Rules),
-    check_channel_receive_programs(Rules),
-    check_channel_send_programs(Rules),
-    check_channel_bounded_programs(Rules),
-    check_task_join_programs(Rules),
-    check_nominal_invocation_programs(Rules),
-    check_unconstrained_row_programs(Rules),
-    check_explicit_refusal_programs(Rules),
-    check_selected_scheme_alias_programs(Rules),
-    check_resolved_type_argument_programs(Rules),
-    check_handled_invocation_programs(Rules),
+    check_operator_programs(Observer,Rules),
+    check_pipeline_programs(Observer,Rules),
+    check_pipeline_refusals(Observer,Rules),
+    check_published_module_values(Observer,Rules),
+    check_hole_programs(Observer,Rules),
+    check_string_concat_programs(Observer,Rules),
+    check_text_helper_programs(Observer,Rules),
+    check_byte_integer_programs(Observer,Rules),
+    check_stdio_programs(Observer,Rules),
+    check_time_programs(Observer,Rules),
+    check_channel_receive_programs(Observer,Rules),
+    check_channel_send_programs(Observer,Rules),
+    check_channel_bounded_programs(Observer,Rules),
+    check_task_join_programs(Observer,Rules),
+    check_nominal_invocation_programs(Observer,Rules),
+    check_unconstrained_row_programs(Observer,Rules),
+    check_explicit_refusal_programs(Observer,Rules),
+    check_selected_scheme_alias_programs(Observer,Rules),
+    check_resolved_type_argument_programs(Observer,Rules),
+    check_handled_invocation_programs(Observer,Rules),
     check_selected_query_programs(Rules),
-    check_callsite_programs(Rules),
-    check_completed_argument_programs(Rules),
-    check_arm_read_programs(Rules),
-    check_residual_arm_programs(Rules),
-    check_pattern_binder_programs(Rules),
-    check_qualified_pattern_programs(Rules),
-    check_field_arm_programs(Rules),
-    check_committed_match_programs(Rules),
-    check_perform_programs(Rules),
-    check_handler_programs(Rules),
-    check_clause_programs(Rules),
-    check_clause_pattern_programs(Rules),
-    check_initializer_programs(Rules,Literals),
-    check_published_initializer_programs(Rules),
-    check_handler_block_programs(Rules),
-    check_handler_conditional_programs(Rules),
-    check_handler_parameter_programs(Rules),
-    check_private_explicit_programs(Rules),
-    check_private_conditional_programs(Rules),
-    check_private_constructor_programs(Rules),
-    check_private_contributed_vector_programs(Rules),
+    check_callsite_programs(Observer,Rules),
+    check_completed_argument_programs(Observer,Rules),
+    check_arm_read_programs(Observer,Rules),
+    check_residual_arm_programs(Observer,Rules),
+    check_pattern_binder_programs(Observer,Rules),
+    check_qualified_pattern_programs(Observer,Rules),
+    check_field_arm_programs(Observer,Rules),
+    check_committed_match_programs(Observer,Rules),
+    check_perform_programs(Observer,Rules),
+    check_handler_programs(Observer,Rules),
+    check_clause_programs(Observer,Rules),
+    check_clause_pattern_programs(Observer,Rules),
+    check_initializer_programs(Observer,Rules,Literals),
+    check_published_initializer_programs(Observer,Rules),
+    check_handler_block_programs(Observer,Rules),
+    check_handler_conditional_programs(Observer,Rules),
+    check_handler_parameter_programs(Observer,Rules),
+    check_private_explicit_programs(Observer,Rules),
+    check_private_conditional_programs(Observer,Rules),
+    check_private_constructor_programs(Observer,Rules),
+    check_private_contributed_vector_programs(Observer,Rules),
     check_import_target_paths(Rules),
-    check_variance_programs(Rules),
-    check_propagation_programs(Rules),
-    check_projection_programs(Rules),
-    check_fixed_constructor_programs(Rules),
-    check_runtime_constructor_programs(Rules),
+    check_variance_programs(Observer,Rules),
+    check_propagation_programs(Observer,Rules),
+    check_projection_programs(Observer,Rules),
+    check_fixed_constructor_programs(Observer,Rules),
+    check_runtime_constructor_programs(Observer,Rules),
     check_constructor_alias_programs(Rules),
     check_exposed_constructor_programs(Rules),
-    check_nullary_programs(Rules),
-    check_refined_constructor_programs(Rules),
-    check_inferred_constructor_programs(Rules),
-    check_projected_constructor_programs(Rules),
-    check_schema_programs(Rules),
-    check_schema_decoder_programs(Rules),
-    check_schema_encoder_programs(Rules),
-    check_value_variance_programs(Rules),
-    check_fixed_reference_programs(Rules),
-    forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
+    check_nullary_programs(Observer,Rules),
+    check_refined_constructor_programs(Observer,Rules),
+    check_inferred_constructor_programs(Observer,Rules),
+    check_projected_constructor_programs(Observer,Rules),
+    check_schema_programs(Observer,Rules),
+    check_schema_decoder_programs(Observer,Rules),
+    check_schema_encoder_programs(Observer,Rules),
+    check_value_variance_programs(Observer,Rules),
+    check_fixed_reference_programs(Observer,Rules),
+    forall(between(0,Depth,N),level(Observer,Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
 
-check_initializer_programs(Rules,Literals) :-
+check_initializer_programs(Observer,Rules,Literals) :-
     forall((member(T-literal(K),Literals),scalar(T,_,Text)),
         ( ( once(derive(Rules,check([],literal(K),int,row([],[])),_)) -> Failed = false ; Failed = true ),
           format(string(Source),'let sample: Int = ~s~n',[Text]),
-          ( observe(Source,Failed,Facts), memberchk(module_initializer(F,int,Failed),Facts),
+          ( observe(Observer,Source,Failed,Facts), memberchk(module_initializer(F,int,Failed),Facts),
             memberchk(root(F,expr,N),Facts), memberchk(node(F,N,K,[],int,T,[]),Facts) -> true
           ; throw(error(generated_initializer_mismatch(T,Source),_)) ) )).
 
-check_published_initializer_programs(Rules) :-
+check_published_initializer_programs(Observer,Rules) :-
     forall((member(A-AType-Literal,[int-"Int"-"7",bool-"Bool"-"true"]),
             member(E-EType,[int-"Int",bool-"Bool"])),
         ( Key = ref(owner('',''),fixed), Env = published_value(Key,A), Expr = reference(Key),
           once(derive(Rules,synth(Env,Expr,T,row([],[])),_)),
           ( once(derive(Rules,check(Env,Expr,E,row([],[])),_)) -> Failed = false ; Failed = true ),
           format(string(Source),'let fixed: ~s = ~s~n~nlet sample: ~s = fixed~n',[AType,Literal,EType]),
-          ( observe(Source,Failed,Facts), memberchk(published_module_value(Key,A),Facts),
+          ( observe(Observer,Source,Failed,Facts), memberchk(published_module_value(Key,A),Facts),
             memberchk(module_value_reference(N,Key),Facts),
             memberchk(node(F,N,name([fixed]),[],E,T,[]),Facts),
             memberchk(module_initializer(F,E,Failed),Facts), memberchk(root(F,expr,N),Facts) -> true
           ; throw(error(generated_published_initializer_mismatch(A,E,Source),_)) ) )).
 
-check_clause_programs(Rules) :-
+check_clause_programs(Observer,Rules) :-
     forall(member(Type-Syntax,[int-"Int",bool-"Bool"]),
         ( once(derive(Rules,synth(bound(key,Type),local(key),T,row([],[])),_)),
           ( once(derive(Rules,assignable(T,int),_)) -> Failed = false ; Failed = true ),
           format(string(Source),'effect Sample~n\tvalue() -> Int~nend~n~nhandler sample(x: ~s) for Sample~n\tvalue() => x~nend~n',[Syntax]),
-          ( observe(Source,Failed,Facts),
+          ( observe(Observer,Source,Failed,Facts),
             memberchk(handler_clause(F,'Sample',value,[param(K,x,false,Type)],int,Failed),Facts),
             memberchk(root(F,expr,N),Facts), memberchk(node(F,N,local(K,x),[],int,T,[]),Facts) -> true
           ; throw(error(generated_clause_result_mismatch(T,Source),_)) ) )).
 
-check_clause_pattern_programs(Rules) :-
+check_clause_pattern_programs(Observer,Rules) :-
     forall(member(A-Text,[int-"Int",bool-"Bool"]),
         ( P = adt(builtin,'Option',[A]),
           once(derive(Rules,binding_type(P,[payload('Some',only)],T),_)),
           once(derive(Rules,synth(bound(key,T),local(key),U,row([],[])),_)),
           ( once(derive(Rules,assignable(U,int),_)) -> Failed = false ; Failed = true ),
           format(string(Source),'effect Sample~n\tvalue(input: Option<~s>) -> Int~nend~n~nhandler sample() for Sample~n\tvalue(input) => match input~n\t\tSome(item) => item~n\t\tNone => 0~n\tend~nend~n',[Text]),
-          ( observe(Source,Failed,Facts),
+          ( observe(Observer,Source,Failed,Facts),
             memberchk(handler_clause(F,'Sample',value,_,int,Failed),Facts),
             memberchk(arm(_,N,variant(['Some'],[binding(K,item)])),Facts),
             memberchk(match_binding(F,K,T),Facts), memberchk(node(F,N,local(K,item),[],int,U,[]),Facts) -> true
           ; throw(error(generated_clause_pattern_mismatch(A,Source),_)) ) )).
 
-check_callsite_programs(Rules) :-
+check_callsite_programs(Observer,Rules) :-
     once(derive(Rules,callsite_type(Location),_)),
     forall(member(T-Text,[int-"Int",string-"String"]),
         ( once(derive(Rules,synth(Location,field(start_line),U,row([],[])),_)),
           ( T == U -> Failed = false ; Failed = true ),
           format(string(Source),'fn sample() -> ~s callsite~n\tcallsite.start_line~nend~n',[Text]),
-          ( observe(Source,Failed,Facts),
+          ( observe(Observer,Source,Failed,Facts),
             memberchk(signature(F,sample,[],T,[],Failed),Facts),
             memberchk(node(F,_,local(_,callsite),[],_,Wire,[]),Facts), observed_type(Wire,Location) -> true
           ; throw(error(generated_callsite_mismatch(T,Source),_)) ) )).
 
-check_completed_argument_programs(Rules) :-
+check_completed_argument_programs(Observer,Rules) :-
     forall(member(T-Text,[int-"Int",string-"String"]),
         ( B = adt(builtin,'Option',[T]), Row = row([],[]),
           once(derive(Rules,synth(bound(key,B),local(key),Read,Row),_)),
           once(derive(Rules,synth(direct(accept,[B],unit,Row),call(accept,[arg(Read,accepted)]),unit,Row),_)),
           format(string(Source),'fn fresh<T>() -> Option<T>~n\tNone~nend~n~nfn accept(value: Option<~s>) -> ()~n\t()~nend~n~nfn sample() -> ()~n\tlet value = fresh()~n\taccept(value)~nend~n',[Text]),
-          ( observe(Source,false,Facts), memberchk(signature(F,sample,[],unit,[],false),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],unit,[],false),Facts),
             memberchk(completed_local(F,K,B),Facts),
             memberchk(node(F,N,local(K,value),[],B,Read,[]),Facts),
             memberchk(decision(Call,accept,_,true,true,[evidence(N,accepted)]),Facts),
@@ -158,18 +171,18 @@ check_completed_argument_programs(Rules) :-
           ; throw(error(generated_completed_argument_mismatch(T,Source),_)) ) )).
 
 % Vary the written payload type, keeping an unrelated result error.
-check_committed_match_programs(Rules) :-
+check_committed_match_programs(Observer,Rules) :-
     forall(member(T-Text-Zero,[int-"Int"-"0",bool-"Bool"-"false"]),
         ( once(derive(Rules,binding_type(adt(builtin,'Option',[T]),[payload('Some',only)],U),_)),
           once(derive(Rules,synth(bound(payload,U),local(payload),Read,row([],[])),_)),
           format(string(Source),'fn sample(x: Option<~s>) -> Int~n\tlet y = match x~n\t\tSome(payload) => payload~n\t\tNone => ~s~n\tend~n\t"wrong result"~nend~n',[Text,Zero]),
-          ( observe(Source,true,Facts), memberchk(signature(F,sample,_,int,[],true),Facts),
+          ( observe(Observer,Source,true,Facts), memberchk(signature(F,sample,_,int,[],true),Facts),
             memberchk(arm(_,N,variant(['Some'],[binding(Key,payload)])),Facts),
             memberchk(match_binding(F,Key,Type),Facts), observed_type(Type,U),
             memberchk(node(F,N,local(Key,payload),[],_,Actual,[]),Facts), observed_type(Actual,Read) -> true
           ; throw(error(generated_committed_match_mismatch(T,Source),_)) ) )).
 
-check_string_concat_programs(Rules) :-
+check_string_concat_programs(Observer,Rules) :-
     forall(member(T-Text,[string-"\"tail\"",int-"7"]),
         ( once(derive(Rules,runtime_signature([string,concat],Ps,R,[]),_)),
           Row = row([],[]),
@@ -178,12 +191,12 @@ check_string_concat_programs(Rules) :-
               Rejected = false, Admitted = true
           ; Rejected = true, Admitted = false ),
           format(string(Source),'fn sample() -> String~n\tstring::concat("prefix", ~s)~nend~n',[Text]),
-          ( observe(Source,Rejected,Facts),
+          ( observe(Observer,Source,Rejected,Facts),
             memberchk(decision(N,'string::concat',runtime,true,Admitted,[_,_]),Facts),
             memberchk(node(_,N,call,_,_,Wire,[]),Facts), observed_type(Wire,R) -> true
           ; throw(error(generated_string_concat_mismatch(T,Source),_)) ) )).
 
-check_text_helper_programs(Rules) :-
+check_text_helper_programs(Observer,Rules) :-
     forall((member(H-Return-Leading-Types,[
                 string_split_once-"Option<{ left : String, right : String }>"-"\"head\", "-[string],
                 string_parse_int-"Result<Int, String>"-""-[]]),
@@ -192,13 +205,13 @@ check_text_helper_programs(Rules) :-
           ( once(derive(Rules,synth(prelude,helper(H,Args),R,row([],[])),_)) -> Failed = false
           ; Failed = true ),
           format(string(Source),'fn sample() -> ~s~n\t~w(~s~s)~nend~n',[Return,H,Leading,Text]),
-          ( observe(Source,Failed,Facts),
+          ( observe(Observer,Source,Failed,Facts),
             memberchk(helper(C,H),Facts),
             memberchk(node(_,_,call,[C|_],_,Wire,[]),Facts),
             ( Failed == false -> observed_type(Wire,R) ; true ) -> true
           ; throw(error(generated_text_helper_mismatch(H,T,Source),_)) ) )).
 
-check_byte_integer_programs(Rules) :-
+check_byte_integer_programs(Observer,Rules) :-
     View = adt(owner(resolved,'ByteView'),'ByteView',[]),
     forall((member(Direction,[read,write]),
             once(derive(Rules,byte_integer_helpers(Direction,Names),_)),
@@ -206,7 +219,7 @@ check_byte_integer_programs(Rules) :-
         ( ( once(derive(Rules,synth(prelude,helper(H,[T]),R,row([],[])),_)) -> Failed = false
           ; Failed = true ),
           format(string(Source),'fn sample~s -> ~s~n\t~w(~s)~nend~n',[Param,Return,H,Arg]),
-          ( observe(Source,Failed,Facts),
+          ( observe(Observer,Source,Failed,Facts),
             memberchk(helper(C,H),Facts),
             memberchk(node(_,_,call,[C|_],_,Wire,[]),Facts),
             ( Failed == false -> observed_type(Wire,R) ; true ) -> true
@@ -217,7 +230,7 @@ generated_byte_argument(read,_,int,"7","()","Result<Int, String>").
 generated_byte_argument(write,_,int,"7","()","Result<ByteChunk, String>").
 generated_byte_argument(write,_,bool,"false","()","Result<ByteChunk, String>").
 
-check_unconstrained_row_programs(Rules) :-
+check_unconstrained_row_programs(Observer,Rules) :-
     B = rigid(ref(builtin,relay),t),
     once(derive(Rules,callback_solution([],Mask),_)),
     type_terms:builtin_labels(Labels),
@@ -229,36 +242,36 @@ check_unconstrained_row_programs(Rules) :-
               Rejected = false, Admitted = true, Result = T, Effects = [stdio]
           ; Rejected = true, Admitted = false, Result = none, Effects = [] ),
           format(string(Source),'fn relay<T, effect E>(value: T) -> T effects [stdio~s]~n\tstdio::println("relay")~n\tvalue~nend~n~nfn sample() -> Int effects [stdio]~n\trelay<Int>(~s)~nend~n',[Tail,Text]),
-          ( observe(Source,Rejected,Facts), memberchk(decision(N,relay,some(_),true,Admitted,[_]),Facts),
+          ( observe(Observer,Source,Rejected,Facts), memberchk(decision(N,relay,some(_),true,Admitted,[_]),Facts),
             memberchk(node(_,N,call,[C,_],_,Result,Effects),Facts),
             ( Admitted == true -> memberchk(instance(C,[int],[bind('$explicit_call_row',Solution)],T),Facts)
             ; \+ memberchk(instance(C,_,_,_),Facts) ) -> true
           ; throw(error(generated_unconstrained_row_mismatch(Arg,Tail,Source),_)) ) )).
 
-check_explicit_refusal_programs(Rules) :-
+check_explicit_refusal_programs(Observer,Rules) :-
     B = rigid(ref(builtin,relay),t),
     forall(member(Arg-A-Text,[int-"Int"-"x",bool-"Bool"-"x",bool-"Bool"-"false"]),
         ( once(derive(Rules,instantiate_all([B],[int],[B],[P]),_)),
           ( once(derive(Rules,assignable(Arg,P),_)) -> Failed = false, Admitted = true, Row = [stdio]
           ; Failed = true, Admitted = false, Row = [] ),
           format(string(Source),'fn relay<T, effect E>(f: fn(T) -> T effects [...E], value: T) -> T effects [...E]~n\tf(value)~nend~n~nfn traced(value: Int) -> Int effects [stdio]~n\tstdio::println("value")~n\tvalue~nend~n~nfn sample(x: ~s) -> Int effects [stdio]~n\trelay<Int>(traced, ~s)~nend~n',[A,Text]),
-          ( observe(Source,Failed,Facts), memberchk(decision(N,relay,some(_),true,Admitted,_),Facts),
+          ( observe(Observer,Source,Failed,Facts), memberchk(decision(N,relay,some(_),true,Admitted,_),Facts),
             memberchk(node(_,N,call,[C,_,_],_,_,Row),Facts),
             ( Admitted == true -> memberchk(instance(C,[int],[bind('$explicit_call_row',[stdio])],int),Facts)
             ; \+ memberchk(instance(C,_,_,_),Facts) ) -> true
           ; throw(error(generated_explicit_refusal_mismatch(Arg,Source),_)) ) )).
 
-check_selected_scheme_alias_programs(Rules) :-
+check_selected_scheme_alias_programs(Observer,Rules) :-
     B = rigid(ref(builtin,relay),t),
     forall(member([First,Second],[[int,string],[string,int]]),
         ( alias_program_argument(Rules,B,First,A,X), alias_program_argument(Rules,B,Second,Z,Y),
           format(string(Source),'fn relay<T, effect E>(value: T) -> T~n\tvalue~nend~n~npub fn forwarded = relay~n~nfn sample() -> ~s~n\tlet again = forwarded~n\tagain<~s>(~s)~n\tforwarded<~s>(~s)~nend~n',[Z,A,X,Z,Y]),
-          ( observe(Source,false,Facts), memberchk(scheme_alias_binding(F,K,D),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(scheme_alias_binding(F,K,D),Facts),
             generated_alias_selection(Rules,Facts,F,D,local(K),local(K,again),[again],First),
             generated_alias_selection(Rules,Facts,F,D,public_alias(forwarded),public_alias(forwarded),[forwarded],Second) -> true
           ; throw(error(generated_scheme_alias_mismatch(First,Second,Source),_)) ) )).
 
-check_resolved_type_argument_programs(Rules) :-
+check_resolved_type_argument_programs(Observer,Rules) :-
     B = rigid(ref(builtin,relay),t),
     Cases = [written("{x:Int}","{ x : Int }",record([x-int]),"{ x : Bool }",record([x-bool])),
              written("fn()->Int effects[stdio]","fn() -> Int effects [stdio]",
@@ -271,7 +284,7 @@ check_resolved_type_argument_programs(Rules) :-
               Failed = false, Admitted = true
           ; Failed = true, Admitted = false ),
           format(string(Source),'fn relay<T>(value: T) -> T~n\tvalue~nend~n~nfn sample(value: ~s) -> ~s~n\trelay<~s>(value)~nend~n',[A,Text,Written]),
-          ( observe(Source,Failed,Facts), memberchk(decision(N,relay,some(_),true,Admitted,_),Facts),
+          ( observe(Observer,Source,Failed,Facts), memberchk(decision(N,relay,some(_),true,Admitted,_),Facts),
             memberchk(node(F,N,call,[C,_],_,Observed,[]),Facts),
             memberchk(resolved_type_arguments(C,[Resolved]),Facts), observed_type(Resolved,T),
             ( Admitted == true ->
@@ -297,7 +310,7 @@ generated_alias_selection(Rules,Facts,F,D,Source,Role,Names,T) :-
     memberchk(node(F,N,call,[C,V],_,T,[]),Facts),
     memberchk(decision(N,relay,some(D),true,true,[evidence(V,accepted)]),Facts).
 
-check_stdio_programs(Rules) :-
+check_stdio_programs(Observer,Rules) :-
     forall(member(T-Text,[string-"\"hello\"",int-"7"]),
         ( once(derive(Rules,runtime_signature([stdio,println],Ps,R,[stdio]),_)),
           Row = row([ref(builtin,stdio)],[]),
@@ -305,12 +318,12 @@ check_stdio_programs(Rules) :-
               Rejected = false, Admitted = true, Effects = [stdio]
           ; Rejected = true, Admitted = false, Effects = [] ),
           format(string(Source),'fn sample() -> () effects [stdio]~n\tstdio::println(~s)~nend~n',[Text]),
-          ( observe(Source,Rejected,Facts),
+          ( observe(Observer,Source,Rejected,Facts),
             memberchk(decision(N,'stdio::println',runtime,true,Admitted,[_]),Facts),
             memberchk(node(_,N,call,_,_,Wire,Effects),Facts), observed_type(Wire,R) -> true
           ; throw(error(generated_stdio_mismatch(T,Source),_)) ) )).
 
-check_time_programs(Rules) :-
+check_time_programs(Observer,Rules) :-
     forall(member(T-Text,[int-"7",bool-"false"]),
         ( once(derive(Rules,runtime_signature([time,deadline_after_ms],Ps,R,[time]),_)),
           Row = row([ref(builtin,time)],[]),
@@ -318,25 +331,25 @@ check_time_programs(Rules) :-
               Rejected = false, Admitted = true, Effects = [time]
           ; Rejected = true, Admitted = false, Effects = [] ),
           format(string(Source),'fn sample() -> Deadline effects [time]~n\ttime::deadline_after_ms(~s)~nend~n',[Text]),
-          ( observe(Source,Rejected,Facts),
+          ( observe(Observer,Source,Rejected,Facts),
             memberchk(decision(N,'time::deadline_after_ms',runtime,true,Admitted,[_]),Facts),
             memberchk(node(_,N,call,_,_,Wire,Effects),Facts), observed_type(Wire,R) -> true
           ; throw(error(generated_time_mismatch(T,Source),_)) ) )).
 
-check_channel_receive_programs(Rules) :-
+check_channel_receive_programs(Observer,Rules) :-
     forall(member(Item-Text,[int-"Int",string-"String"]),
         ( Receiver = adt(owner(resolved,'Receiver'),'Receiver',[Item]),
           once(derive(Rules,recv_signature(expected(int),Receiver,P,T),_)),
           ( once(derive(Rules,recv_admission(P,Receiver,Row),_)) -> Rejected = false, Ok = true
           ; Rejected = true, Ok = false, Row = [] ),
           format(string(Source),'fn receive(input: Receiver<~s>) -> Option<Int> effects [concurrency]~n\tchannel::recv(input)~nend~n',[Text]),
-          ( observe(Source,Rejected,Facts),
+          ( observe(Observer,Source,Rejected,Facts),
             memberchk(decision(N,'channel::recv',runtime,true,Ok,[evidence(A,accepted)]),Facts),
             memberchk(node(_,N,call,_,_,Wire,Row),Facts), observed_type(Wire,T),
             memberchk(node(_,A,local(_,input),[],Hint,_,[]),Facts), observed_type(Hint,P) -> true
           ; throw(error(generated_channel_receive_mismatch(Item,Source),_)) ) )).
 
-check_channel_send_programs(Rules) :-
+check_channel_send_programs(Observer,Rules) :-
     Sender = adt(owner(resolved,'Sender'),'Sender',[int]),
     once(derive(Rules,send_signature(Sender,Ps,T,[concurrency]),_)),
     forall(member(Value-Text,[int-"1",bool-"false"]),
@@ -345,13 +358,13 @@ check_channel_send_programs(Rules) :-
           ( once(derive(Rules,Goal,_)) -> Rejected = false, Ok = true, Row = [concurrency]
           ; Rejected = true, Ok = false, Row = [] ),
           format(string(Source),'fn send(tx: Sender<Int>) -> Result<(), SendError> effects [concurrency]~n\tchannel::send(tx, ~s)~nend~n',[Text]),
-          ( observe(Source,Rejected,Facts),
+          ( observe(Observer,Source,Rejected,Facts),
             memberchk(decision(N,'channel::send',runtime,true,Ok,[evidence(_,accepted),evidence(V,accepted)]),Facts),
             memberchk(node(_,N,call,_,_,Wire,Row),Facts), observed_type(Wire,T),
             memberchk(node(_,V,_,[],int,Value,[]),Facts) -> true
           ; throw(error(generated_channel_send_mismatch(Value,Source),_)) ) )).
 
-check_channel_bounded_programs(Rules) :-
+check_channel_bounded_programs(Observer,Rules) :-
     forall((member(Item-Written,[int-"Int",record([item-int])-"{item:Int}"]),
             member(Cap-Text,[int-"1",bool-"false"])),
         ( once(derive(Rules,bounded_signature(Item,Ps,T,[concurrency]),_)),
@@ -360,7 +373,7 @@ check_channel_bounded_programs(Rules) :-
             Rejected = false, Ok = true, Effects = [concurrency]
           ; Rejected = true, Ok = false, Effects = [] ),
           format(string(Source),'fn make() -> () effects [concurrency]~n\tlet pair = channel::bounded<~s>(~s)~n\t()~nend~n',[Written,Text]),
-          ( observe(Source,Rejected,Facts),
+          ( observe(Observer,Source,Rejected,Facts),
             memberchk(decision(N,'channel::bounded',runtime,true,Ok,_),Facts),
             memberchk(node(F,N,call,[C,_],none,Wire,Effects),Facts), observed_type(Wire,T),
             memberchk(resolved_type_arguments(C,[Resolved]),Facts), observed_type(Resolved,Item),
@@ -372,7 +385,7 @@ check_channel_bounded_programs(Rules) :-
                 trie_destroy(I)) -> true
           ; throw(error(generated_channel_bounded_mismatch(Cap,Source),_)) ) )).
 
-check_task_join_programs(Rules) :-
+check_task_join_programs(Observer,Rules) :-
     forall((member(Item-Type,[int-"Int",string-"String"]), member(Extra,[false,true])),
         ( Task = adt(owner(resolved,'Task'),'Task',[Item]),
           once(derive(Rules,task_join_signature(Task,Ps,T,[concurrency]),_)),
@@ -384,7 +397,7 @@ check_task_join_programs(Rules) :-
           format(string(Source),'fn wait(work: Task<~s>) -> Result<~s, JoinError> effects [concurrency]~n\ttask::join(work~s)~nend~n',[Type,Type,Tail]),
           % The source observation ends before Core's arity diagnostic.
           % Here the call decision, not the body diagnostic flag, is compared.
-          ( observe(Source,false,Facts), memberchk(decision(N,'task::join',runtime,Ok,Ok,_),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(decision(N,'task::join',runtime,Ok,Ok,_),Facts),
             Call = node(F,N,call,_,_,Wire,Effects), memberchk(Call,Facts), observed_type(Wire,T),
             setup_call_cleanup(trie_new(I),
                 ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,T,_,_),Call,Status) ),
@@ -393,14 +406,14 @@ check_task_join_programs(Rules) :-
 
 % Query inputs vary independently of the scalar result. The standard
 % prelude body also exercises an actual source-selected (not fallback) call.
-check_projected_constructor_programs(Rules) :-
+check_projected_constructor_programs(Observer,Rules) :-
     forall(member(Value,[1,2]),
         ( State = adt(owner(resolved,'State'),'State',[]),
           Input = singleton(State,'Ready'), Hint = adt(builtin,'Option',[State]),
           once(derive(Rules,projected_some(Hint,Input,Result),_)),
           outcome(Rules,projected_some(Hint,Input,singleton(Hint,'Some')),rejected),
           format(string(Source),'type State~n\tReady(Int)~n\tClosed~nend~n~ntype Middle~n\tWrap(Option<State>)~nend~n~nfn sample() -> Middle~n\tlet x = Wrap(Some(Ready(~d)))~n\tx~nend~n',[Value]),
-          ( observe(Source,false,Facts),
+          ( observe(Observer,Source,false,Facts),
             memberchk(selected_constructor(N,builtin,'Option','Some'),Facts),
             memberchk(projected_constructor(N,true),Facts),
             memberchk(node(_,N,call,_,Expected,Actual,[]),Facts),
@@ -430,14 +443,14 @@ check_selected_query_programs(Rules) :-
               node(F,N,call,Children,Expected,Actual,Effects),admitted) ),
         trie_destroy(I)).
 
-check_nominal_invocation_programs(Rules) :-
+check_nominal_invocation_programs(Observer,Rules) :-
     forall(member(T-Text,[int-"7",bool-"false"]),
         ( Row = row([ref(nominal,'Request')],[]),
           Goal = synth(direct(provide,[int],int,Row),call(provide,[arg(T,accepted)]),int,Row),
           ( once(derive(Rules,Goal,_)) -> Rejected = false, Admitted = true, Labels = ['Request']
           ; Rejected = true, Admitted = false, Labels = [] ),
           format(string(Source),'effect Request~n\tvalue(x: Int) -> Int~nend~n~nfn provide(x: Int) -> Int effects [Request]~n\tx~nend~n~nfn sample() -> Int effects [Request]~n\tprovide(~s)~nend~n',[Text]),
-          ( observe(Source,Rejected,Facts), memberchk(signature(F,sample,[],int,_,Rejected),Facts),
+          ( observe(Observer,Source,Rejected,Facts), memberchk(signature(F,sample,[],int,_,Rejected),Facts),
             memberchk(decision(N,provide,some(D),true,Admitted,[_]),Facts),
             memberchk(declared_nominal_row(D,[],['Request']),Facts),
             Call = node(F,N,call,_,_,int,Labels), memberchk(Call,Facts),
@@ -447,12 +460,12 @@ check_nominal_invocation_programs(Rules) :-
                 trie_destroy(I)) -> true
           ; throw(error(generated_nominal_invocation_mismatch(T,Source),_)) ) )).
 
-check_handled_invocation_programs(Rules) :-
+check_handled_invocation_programs(Observer,Rules) :-
     forall(member(Mask-Handler,[[yes,no]-ask,[no,yes]-other]),
         ( once(derive(Rules,residual([yes,yes],Mask,Residual),_)),
           ( Residual == [no,yes] -> Kept = 'Other' ; Residual == [yes,no], Kept = 'Ask' ),
           format(string(Source),'effect Ask~n\tvalue() -> Int~nend~n~neffect Other~n\tvalue() -> Int~nend~n~nhandler ask() for Ask~n\tvalue() => 1~nend~n~nhandler other() for Other~n\tvalue() => 2~nend~n~nfn provide() -> Int effects [Ask, Other]~n\t7~nend~n~nfn sample() -> Int effects [~w]~n\thandle~n\t\tlet retained: Int = provide()~n\t\tretained~n\twith~n\t\t~w()~n\tend~nend~n',[Kept,Handler]),
-          ( observe(Source,false,Facts), memberchk(signature(F,sample,[],int,[Kept],false),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],int,[Kept],false),Facts),
             memberchk(decision(N,provide,some(D),true,true,[]),Facts),
             memberchk(declared_nominal_row(D,[],['Ask','Other']),Facts),
             Call = node(F,N,call,_,_,int,[Kept]), memberchk(Call,Facts),
@@ -478,7 +491,7 @@ check_import_target_paths(Rules) :-
 
 % Exhaust the scalar arithmetic/ordering matrix in the relation, then
 % compare a bounded set of distinguishing programs with the compiler.
-check_operator_programs(Rules) :-
+check_operator_programs(Observer,Rules) :-
     forall((member(A,[int,float,bool,string]), member(B,[int,float,bool,string]),
             member(Hint,[ordinary,float])),
         ( findall(T,derive(Rules,operator(binary('Add'),[A,B],Hint,T),_),Arithmetic),
@@ -491,7 +504,7 @@ check_operator_programs(Rules) :-
         ( findall(T,derive(Rules,operator(Op,Types,Hint,T),_),Results),
           ( Results = [Result] -> Failed = false ; Results == [], Failed = true ),
           format(string(Source),'fn sample() -> ~s~n\t~s~nend~n',[TextType,Operands]),
-          ( observe(Source,Failed,Facts), memberchk(root(F,expr,N),Facts),
+          ( observe(Observer,Source,Failed,Facts), memberchk(root(F,expr,N),Facts),
             Call = node(F,N,Op,_,_,Actual,_), memberchk(Call,Facts),
             ( Failed == true -> Status = refused ; Status = synthesized, Actual == Result ),
             setup_call_cleanup(trie_new(I),
@@ -508,7 +521,7 @@ operator_probe(binary('And'),[bool,bool],ordinary,"true and false","Bool").
 operator_probe(prefix('BitwiseNot'),[float],ordinary,"~1.0","Int").
 operator_probe(prefix('Negate'),[int],float,"-42","Float").
 
-check_private_contributed_vector_programs(Rules) :-
+check_private_contributed_vector_programs(Observer,Rules) :-
     A = fn([record([id-int])],none,int,row([],[])),
     B = fn([record([id-int,label-string])],none,int,row([],[])),
     C = fn([record([label-string])],none,int,row([],[])),
@@ -520,32 +533,32 @@ check_private_contributed_vector_programs(Rules) :-
               Failed = false, Result = adt(builtin,'Vec',[T]), Expected = [supported]
           ; Failed = true, Expected = [unsupported] ),
           format(string(Source),'fn values(a: fn({ id : Int }) -> Int, b: fn({ ~s }) -> Int)~n\t[~s]~nend~n',[Text,Pair]),
-          ( observe(Source,Failed,Facts), private_statuses(Rules,Facts,Expected),
+          ( observe(Observer,Source,Failed,Facts), private_statuses(Rules,Facts,Expected),
             ( Failed == false -> memberchk(signature(_,values,_,Wire,[],false),Facts), observed_type(Wire,Result)
             ; true ) -> true
           ; throw(error(generated_private_contributed_vector_mismatch(Order,Source),_)) ) )).
 
-check_private_explicit_programs(Rules) :-
+check_private_explicit_programs(Observer,Rules) :-
     B = rigid(ref(owner(resolved,scheme),t),t),
     forall(member(T-Text,[int-"42",bool-"false"]),
         ( ( once(derive(Rules,explicit_scalar([B],[int],[B,B],[arg(T,accepted)],Result),_)) -> Rejected = false
           ; Rejected = true ),
           format(string(Source),'fn select<T>(value: T) -> T~n\tvalue~nend~n~nfn relay(value)~n\tvalue~nend~n~nfn run() -> ()~n\trelay(select<Int>(~s))~n\t()~nend~n',[Text]),
-          ( observe(Source,Rejected,Facts),
+          ( observe(Observer,Source,Rejected,Facts),
             ( Rejected == true ; memberchk(signature(_,relay,[param(_,_,false,Result)],Result,[],false),Facts) ) -> true
           ; throw(error(generated_private_explicit_mismatch(T,Source),_)) ) )).
 
-check_private_conditional_programs(Rules) :-
+check_private_conditional_programs(Observer,Rules) :-
     State = adt(owner(resolved,'State'),'State',[]),
     forall(member(A-B-Inputs,["first"-"second"-[[no,no,yes],[yes,no,no]],
                               "second"-"first"-[[yes,no,no],[no,no,yes]]]),
         ( once(derive(Rules,joined_conditional([bool],source_join(State,['Closed','Failed','Ready'],Inputs,T)),_)),
           format(string(Source),'type State~n\tReady~n\tClosed~n\tFailed~nend~n~nfn choose(flag: Bool, first: State::Ready, second: State::Closed)~n\tif flag~n\t\t~s~n\telse~n\t\t~s~n\tend~nend~n',[A,B]),
-          ( observe(Source,false,Facts), memberchk(signature(_,choose,_,Wire,[],false),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(_,choose,_,Wire,[],false),Facts),
             observed_type(Wire,T), private_statuses(Rules,Facts,[supported]) -> true
           ; throw(error(generated_private_conditional_mismatch(Inputs,Source),_)) ) )).
 
-check_private_constructor_programs(Rules) :-
+check_private_constructor_programs(Observer,Rules) :-
     State = adt(owner(resolved,'State'),'State',[]),
     B = rigid(ref(owner(resolved,scheme),t),t), Decl = source('Pair','Paired',[B],[B,B]),
     Tags = ['Closed','Failed','Ready'], Joined = finite_set(State,['Closed','Ready']),
@@ -556,11 +569,11 @@ check_private_constructor_programs(Rules) :-
         ( ( once(derive(Rules,repeated_constructor(Decl,Column,T),_)) -> Failed = false, Status = supported
           ; Failed = true, Status = unsupported ),
           format(string(Source),'type State~n\tReady~n\tClosed~n\tFailed~nend~n~ntype Pair<T>~n\tPaired(T, T)~nend~n~nfn make(first: State::Ready, second: State::Closed)~n\tPaired(~s)~nend~n',[Args]),
-          ( observe(Source,Failed,Facts), private_statuses(Rules,Facts,[Status]),
+          ( observe(Observer,Source,Failed,Facts), private_statuses(Rules,Facts,[Status]),
             ( Failed == true ; memberchk(signature(_,make,_,Wire,[],false),Facts), observed_type(Wire,T) ) -> true
           ; throw(error(generated_private_constructor_mismatch(Args,Source),_)) ) )).
 
-check_perform_programs(Rules) :-
+check_perform_programs(Observer,Rules) :-
     forall(member(Ts-Text,[[int]-"1",[bool]-"true",[]-""]),
         ( maplist(pure_argument,Ts,Args), Env = operation('Supply',sample,[int],int),
           once(derive(Rules,perform_result(Env,Result,Row),_)),
@@ -568,11 +581,11 @@ check_perform_programs(Rules) :-
               Rejected = false, Admitted = true
           ; Rejected = true, Admitted = false ),
           format(string(Source),'effect Supply~n\tsample(x: Int) -> Int~nend~n~nfn probe() -> Int~n\tperform Supply::sample(~s)~nend~n',[Text]),
-          ( observe(Source,Rejected,Facts), memberchk(performed(N,'Supply',sample,[int],int,Admitted),Facts),
+          ( observe(Observer,Source,Rejected,Facts), memberchk(performed(N,'Supply',sample,[int],int,Admitted),Facts),
             memberchk(node(_,N,perform(_,sample),_,_,Result,['Supply']),Facts) -> true
           ; throw(error(generated_perform_mismatch(Ts,Source),_)) ) )).
 
-check_handler_programs(Rules) :-
+check_handler_programs(Observer,Rules) :-
     ForSupply = entry([yes,no],[no,no],[no,no]),
     ForRequest = entry([no,yes],[no,no],[yes,no]),
     forall(member(Ts-Arg,[[int]-"42",[bool]-"false",[]-""]),
@@ -585,44 +598,44 @@ check_handler_programs(Rules) :-
               ; Failed = true, Status = refused ),
               maplist(handler_source_entry(Arg),Written,Applications), atomic_list_concat(Applications,',\n\t\t',List),
               format(string(Source),'effect Supply~n\tvalue() -> Int~nend~n~neffect Request~n\tvalue() -> Int~nend~n~nhandler supply(x: Int) for Supply~n\tvalue() => x~nend~n~nhandler request() for Request effects [Supply]~n\tvalue() => perform Supply::value()~nend~n~nfn sample() -> Int~s~n\thandle perform Request::value() with~n\t\t~w~n\tend~nend~n',[Effect,List]),
-              ( observe(Source,Failed,Facts), memberchk(signature(F,sample,[],T,Expected,Failed),Facts),
+              ( observe(Observer,Source,Failed,Facts), memberchk(signature(F,sample,[],T,Expected,Failed),Facts),
                 Node = node(F,_,handle(2),_,_,T,_), memberchk(Node,Facts),
                 setup_call_cleanup(trie_new(I),
                     ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,Failed,Status) ),
                     trie_destroy(I)) -> true
               ; throw(error(generated_handler_mismatch(Ts,Written,Source),_)) ) ))).
 
-check_handler_block_programs(Rules) :-
+check_handler_block_programs(Observer,Rules) :-
     forall(member(Mode-Text-Tail,[expr-"Int"-"",statement-"()"-"let saved = "]),
         ( once(derive(Rules,handler_block([no,no],[line(statement,unit,[no,yes]),line(Mode,int,[yes,no])],T,Body),_)),
           once(derive(Rules,handle_result([entry([yes,no],[no,no],[no,no])],body(T,Body),T,[no,yes]),_)),
           format(string(Source),'effect Ask~n\tvalue() -> Int~nend~n~neffect Pending~n\tflush() -> ()~nend~n~nhandler answer() for Ask~n\tvalue() => 42~nend~n~nfn sample() -> ~s effects [Pending]~n\thandle~n\t\tdefer perform Pending::flush()~n\t\t~sperform Ask::value()~n\twith~n\t\tanswer()~n\tend~nend~n',[Text,Tail]),
-          ( observe(Source,false,Facts), memberchk(signature(F,sample,[],T,['Pending'],false),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],T,['Pending'],false),Facts),
             Node = node(F,_,handle(1),_,_,T,_), memberchk(Node,Facts),
             setup_call_cleanup(trie_new(I),
                 ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,false,admitted) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_handler_block_mismatch(Mode,Source),_)) ) )).
 
-check_handler_conditional_programs(Rules) :-
+check_handler_conditional_programs(Observer,Rules) :-
     forall(member(A-B,[ask-log,log-ask]),
         ( branch_operation(A,P,AE), branch_operation(B,Q,BE),
           once(derive(Rules,handler_conditional(body(bool,[no,yes,no]),body(int,AE),body(int,BE),T,Body),_)),
           once(derive(Rules,handle_result([entry([yes,no,no],[no,no,no],[no,no,no])],body(T,Body),T,[no,yes,yes]),_)),
           format(string(Source),'effect Ask~n\tvalue() -> Int~nend~n~neffect Gate~n\tcheck() -> Bool~nend~n~neffect Log~n\tcount() -> Int~nend~n~nhandler ask() for Ask~n\tvalue() => 42~nend~n~nfn sample() -> Int effects [Gate, Log]~n\thandle~n\t\tif perform Gate::check()~n\t\t\tperform ~s~n\t\telse~n\t\t\tperform ~s~n\t\tend~n\twith~n\t\task()~n\tend~nend~n',[P,Q]),
-          ( observe(Source,false,Facts), memberchk(signature(F,sample,[],T,['Gate','Log'],false),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],T,['Gate','Log'],false),Facts),
             Node = node(F,_,handle(1),_,_,T,_), memberchk(Node,Facts),
             setup_call_cleanup(trie_new(I),
                 ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,false,admitted) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_handler_conditional_mismatch(A,B,Source),_)) ) )).
 
-check_handler_parameter_programs(Rules) :-
+check_handler_parameter_programs(Observer,Rules) :-
     forall(member(T-Written-Value,[int-"Int"-"42",bool-"Bool"-"false"]),
         ( once(derive(Rules,synth(bound(seed,T),local(seed),U,row([],[])),_)),
           once(derive(Rules,handle_result([entry([yes],[no],[no])],body(U,[yes]),U,[no]),_)),
           format(string(Source),'effect Supply~n\tvalue(x: ~s) -> ~s~nend~n~nhandler supply(seed: ~s) for Supply~n\tvalue(x) => seed~nend~n~nfn sample(seed: ~s) -> ~s~n\thandle perform Supply::value(seed) with~n\t\tsupply(seed)~n\tend~nend~n~nfn refused() -> ~s~n\thandle ~s with~n\t\tsupply("wrong")~n\tend~nend~n',[Written,Written,Written,Written,Written,Written,Value]),
-          ( observe(Source,true,Facts),
+          ( observe(Observer,Source,true,Facts),
             memberchk(signature(F,sample,Params,U,[],false),Facts),
             memberchk(signature(G,refused,[],U,[],true),Facts),
             Node = node(F,_,handle(1),_,_,U,_), memberchk(Node,Facts),
@@ -640,11 +653,11 @@ branch_operation(log,"Log::count()",[no,no,yes]).
 handler_source_entry(Arg,supply,Text) :- format(atom(Text),'supply(~s)',[Arg]).
 handler_source_entry(_,request,'request()').
 
-check_arm_read_programs(Rules) :-
+check_arm_read_programs(Observer,Rules) :-
     forall((member(Matched,[subject,alias]), member(Name-Relation,[other-distinct,subject-same,alias-same])),
         ( ( once(derive(Rules,arm_unchanged([Relation]),_)) -> Kept = true ; Kept = false ),
           format(string(Source),'type State~n\tReady~n\tClosed~nend~n~nfn pick(subject: State, other: State) -> State~n\tlet alias = subject~n\tmatch ~w~n\t\tReady => ~w~n\t\tClosed => other~n\tend~nend~n',[Matched,Name]),
-          ( observe(Source,false,Facts), memberchk(node(_,M,match,_,_,_,_),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(node(_,M,match,_,_,_,_),Facts),
             memberchk(arm(M,Arm,variant(['Ready'],[])),Facts),
             memberchk(node(_,Arm,local(_,Name),[],_,Actual,[]),Facts),
             Base = adt(resolved('State'),'State',[]),
@@ -654,28 +667,28 @@ check_arm_read_programs(Rules) :-
               Actual == singleton(Base,'Ready') ) -> true
           ; throw(error(generated_arm_read_mismatch(Matched,Name,Source),_)) ) )).
 
-check_residual_arm_programs(Rules) :-
+check_residual_arm_programs(Observer,Rules) :-
     forall((permutation(['Amber','Red'],[X,Y]), member(Matched-Read,[input-alias,alias-input])),
         ( Base = adt(owner(resolved,'Signal'),'Signal',[]),
           once(derive(Rules,arm_residual(Base,['Amber','Green','Red'],[yes,yes,yes],[yes,no,yes],Type),_)),
           format(string(Source),'type Signal~n\tAmber~n\tGreen~n\tRed~nend~n~nfn pick(input: Signal) -> Signal~n\tlet alias = input~n\tmatch ~w~n\t\t~w => Green~n\t\t~w => Green~n\t\t_ => ~w~n\tend~nend~n',[Matched,X,Y,Read]),
-          ( observe(Source,false,Facts), memberchk(arm(_,N,wildcard),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(arm(_,N,wildcard),Facts),
             memberchk(node(_,N,local(_,Read),[],_,Wire,[]),Facts), observed_type(Wire,Type) -> true
           ; throw(error(generated_residual_arm_mismatch(X,Y,Matched,Read,Source),_)) ) )).
 
-check_pattern_binder_programs(Rules) :-
+check_pattern_binder_programs(Observer,Rules) :-
     forall(member(Item-Text-Fallback,[int-"Int"-"0",bool-"Bool"-"false"]),
         ( Inner = adt(builtin,'Option',[Item]), Outer = adt(builtin,'Option',[Inner]),
           once(derive(Rules,binding_type(Outer,[payload('Some',only)],Inner),_)),
           once(derive(Rules,arm_unchanged([distinct]),_)),
           once(derive(Rules,arm_constructor(Inner,'Some',Inner),_)),
           format(string(Source),'fn sample(input: Option<Option<~s>>) -> ~s~n\tmatch input~n\t\tSome(payload) => begin~n\t\t\tlet kept = payload~n\t\t\tmatch payload~n\t\t\t\tSome(item) => begin~n\t\t\t\t\tlet narrower = payload~n\t\t\t\t\titem~n\t\t\t\tend~n\t\t\t\tNone => ~s~n\t\t\tend~n\t\tend~n\t\tNone => ~s~n\tend~nend~n',[Text,Text,Fallback,Fallback]),
-          ( observe(Source,false,Facts),
+          ( observe(Observer,Source,false,Facts),
             findall(Type,(member(node(_,_,local(_,payload),[],_,Wire,[]),Facts),observed_type(Wire,Type)),
                     [Inner,Inner,singleton(Inner,'Some')]) -> true
           ; throw(error(generated_pattern_binder_mismatch(Item,Source),_)) ) )).
 
-check_field_arm_programs(Rules) :-
+check_field_arm_programs(Observer,Rules) :-
     forall(member(case(Record,Tag,Fallback,Relation),
                   [case(holder,'Ready','Closed',same),case(other,'Closed','Ready',distinct)]),
         ( Base = adt(owner(resolved,'State'),'State',[]),
@@ -683,22 +696,22 @@ check_field_arm_programs(Rules) :-
           ( once(derive(Rules,arm_unchanged([Relation]),_)) -> Type = Base
           ; once(derive(Rules,arm_constructor(Base,Tag,Base),_)), Type = singleton(Base,Tag) ),
           format(string(Source),'type State~n\tReady~n\tClosed~nend~n~nfn pick(holder: { state : State }, other: { state : State }) -> State~n\tmatch holder.state~n\t\t~w => ~w.state~n\t\t~w => other.state~n\tend~nend~n',[Tag,Record,Fallback]),
-          ( observe(Source,false,Facts), memberchk(arm(_,N,variant([Tag],[])),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(arm(_,N,variant([Tag],[])),Facts),
             memberchk(node(_,N,field(state),_,_,Wire,[]),Facts), observed_type(Wire,Type) -> true
           ; throw(error(generated_field_arm_mismatch(Record,Source),_)) ) )).
 
-check_hole_programs(Rules) :-
+check_hole_programs(Observer,Rules) :-
     forall(member(Type-Text-Value,[int-"Int"-"1",bool-"Bool"-"false"]),
         ( once(derive(Rules,hole_context(required(Type),Tail),_)),
           once(derive(Rules,hole_context(discarded,Discarded),_)),
           format(string(Source),'fn erased() -> ~s~n\t_~n\t~s~nend~n\nfn tail() -> ~s~n\t_~nend~n\nfn take(x: ~s) -> ~s~n\tx~nend~n\nfn caller() -> ~s~n\ttake(_)~nend~n\nfn record_tail() -> { value : ~s }~n\t{ value: _ }~nend~n',
                  [Text,Value,Text,Text,Text,Text,Text]),
-          ( observe(Source,false,Facts),
+          ( observe(Observer,Source,false,Facts),
             findall(Context-Actual,member(node(_,_,hole,_,Context,Actual,[]),Facts),
                     [Discarded-Discarded,Tail-Tail,Tail-Tail,Tail-Tail]) -> true
           ; throw(error(generated_hole_context_mismatch(Type,Source),_)) ) )).
 
-check_pipeline_programs(Rules) :-
+check_pipeline_programs(Observer,Rules) :-
     forall(member(T-Text,[int-"1",bool-"false"]),
         ( once(derive(Rules,pipeline_arguments(T,[bool],Args),_)),
           maplist(pure_argument,Args,Inputs),
@@ -706,38 +719,38 @@ check_pipeline_programs(Rules) :-
           ( once(derive(Rules,Goal,_)) -> Failed = false, Admitted = true
           ; Failed = true, Admitted = false ),
           format(string(Source),'fn pick(x: Int, flag: Bool) -> Int~n\tx~nend~n~nfn sample() -> Int~n\t~s |> pick(true)~nend~n',[Text]),
-          ( observe(Source,Failed,Facts), memberchk(node(_,_,binary('PipeGreater'),[L,R],_,int,[]),Facts),
+          ( observe(Observer,Source,Failed,Facts), memberchk(node(_,_,binary('PipeGreater'),[L,R],_,int,[]),Facts),
             memberchk(pipeline_decision(R,pick,some(_),true,Admitted,[evidence(L,_),evidence(_,_)]),Facts) -> true
           ; throw(error(generated_pipeline_mismatch(T,Source),_)) ) )).
 
-check_pipeline_refusals(Rules) :-
+check_pipeline_refusals(Observer,Rules) :-
     forall((member(Target-Text,[expression-"2",call(other)-"make(0, callback)(2)",call(name)-"make(0, callback)"]),
             member(Left,["1","false"])),
         ( ( once(derive(Rules,pipeline_target_refusal(Target),_)) -> Refused = true ; Refused = false ),
           format(string(Source),'fn make(value: Int, callback: fn(Int) -> Int) -> fn(Int) -> Int~n\tcallback~nend~n~nfn sample(callback: fn(Int) -> Int) -> fn(Int) -> Int~n\t~s |> ~s~nend~n',[Left,Text]),
-          ( observe(Source,true,Facts),
+          ( observe(Observer,Source,true,Facts),
             memberchk(node(_,_,binary('PipeGreater'),[_,Right],_,Actual,[]),Facts),
             ( Refused == true -> Actual == none, memberchk(refused_pipeline_target(Right),Facts)
             ; \+ memberchk(refused_pipeline_target(Right),Facts) ) -> true
           ; throw(error(generated_pipeline_target_mismatch(Target,Left,Source),_)) ) )).
 
-check_published_module_values(Rules) :-
+check_published_module_values(Observer,Rules) :-
     Key = ref(owner('',''),fixed),
     forall(member(T-Text-Value,[int-"Int"-"7",bool-"Bool"-"true",string-"String"-"\"x\""]),
         ( once(derive(Rules,synth(published_value(Key,T),reference(Key),Result,row([],[])),_)),
           format(string(Source),'let fixed: ~s = ~s~n~nfn read() -> ~s~n\tfixed~nend~n',[Text,Value,Text]),
-          ( observe(Source,false,Facts), memberchk(published_module_value(Key,T),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(published_module_value(Key,T),Facts),
             memberchk(module_value_reference(N,Key),Facts), memberchk(node(_,N,name([fixed]),[],_,Result,[]),Facts) -> true
           ; throw(error(generated_module_value_mismatch(T,Source),_)) ) )),
     Withheld = "let fixed: Int = true\n\nfn read() -> Int\n\tfixed\nend\n",
-    ( observe(Withheld,true,Facts), \+ memberchk(published_module_value(Key,_),Facts),
+    ( observe(Observer,Withheld,true,Facts), \+ memberchk(published_module_value(Key,_),Facts),
       \+ memberchk(module_value_reference(_,Key),Facts) -> true
     ; throw(error(generated_unavailable_module_value(Withheld),_)) ).
 
 pure_argument(T,arg(T,accepted)).
 
 % Generate both directions of a widening at a direct nominal call.
-check_variance_programs(Rules) :-
+check_variance_programs(Observer,Rules) :-
     forall((variance_probe(Field,Template), variance_direction(A,AS,B,BS)),
         ( Decls = [source_adt(box,['T'],[variant(box,Template)])],
           Actual = adt(owner(resolved,box),box,[A]), Expected = adt(owner(resolved,box),box,[B]),
@@ -747,10 +760,10 @@ check_variance_programs(Rules) :-
                 ; Failed = true ) ), trie_destroy(Scope)),
           format(string(Source),'type Box<T>~n\tBoxed(~s)~nend~n~nfn accept(x: Box<~s>) -> ()~n\t()~nend~n~nfn sample(x: Box<~s>) -> ()~n\taccept(x)~nend~n',
               [Field,BS,AS]),
-          ( observe(Source,Failed,_) -> true
+          ( observe(Observer,Source,Failed,_) -> true
           ; throw(error(generated_variance_mismatch(Field,AS,BS,Source),_)) ) )).
 
-check_propagation_programs(Rules) :-
+check_propagation_programs(Observer,Rules) :-
     forall(variance_direction(A,AS,B,BS),
         ( Decls = [source_adt(err,['T'],[variant(failed,[parameter(0)])])],
           Error = adt(owner(resolved,err),err,[A]), Target = adt(owner(resolved,err),err,[B]),
@@ -761,21 +774,21 @@ check_propagation_programs(Rules) :-
                 ; Failed = true ) ), trie_destroy(Scope)),
           format(string(Source),'type Failure<T>~n\tFailed(T)~nend~n~nfn sample(x: Result<Int, Failure<~s>>) -> Result<Int, Failure<~s>>~n\tOk(x?)~nend~n',
               [AS,BS]),
-          ( observe(Source,Failed,_) -> true
+          ( observe(Observer,Source,Failed,_) -> true
           ; throw(error(generated_propagation_mismatch(AS,BS,Source),_)) ) )).
 
-check_projection_programs(Rules) :-
+check_projection_programs(Observer,Rules) :-
     forall(member(Raw-TypeText,[adt(builtin,'Result',[int,string])-"Result<Int, String>",int-"Int"]),
         ( ( once(derive(Rules,synth([],try(Raw),T,row([],[])),_)) -> Failed = false
           ; Failed = true ),
           format(string(Source),'fn sample(value: ~s) -> Int~n\tlet payload = value?~n\tpayload~nend~n',[TypeText]),
-          ( observe(Source,Failed,Facts),
+          ( observe(Observer,Source,Failed,Facts),
             ( Failed == true ; memberchk(node(_,_,try,_,none,T,[]),Facts) ) -> true
           ; throw(error(generated_projection_mismatch(Raw,Source),_)) ) )).
 
 % The selected source-less declaration supplies the fixed payloads. A
 % changed operand must be refused even if the checker retains the singleton.
-check_runtime_constructor_programs(Rules) :-
+check_runtime_constructor_programs(Observer,Rules) :-
     Id = 'RuntimeDiagnostic', V = Id,
     Base = adt(owner(resolved,Id),Id,[]),
     Detail = adt(owner(resolved,'RuntimeDiagnosticDetail'),'RuntimeDiagnosticDetail',[]),
@@ -787,7 +800,7 @@ check_runtime_constructor_programs(Rules) :-
               Failed = false, Status = contextual
           ; Failed = true, Status = incompatible_payload ),
           format(string(Source),'fn sample(detail: RuntimeDiagnosticDetail) -> RuntimeDiagnostic~n\tRuntimeDiagnostic(~w, "message", detail)~nend~n',[Text]),
-          ( observe(Source,Failed,Facts), memberchk(runtime_constructor(N,[string,string,_]),Facts),
+          ( observe(Observer,Source,Failed,Facts), memberchk(runtime_constructor(N,[string,string,_]),Facts),
             memberchk(selected_constructor(N,resolved(Id),Id,V),Facts),
             Node = node(_,N,call,_,_,Wire,[]), memberchk(Node,Facts), observed_type(Wire,Result),
             setup_call_cleanup(trie_new(I),
@@ -850,7 +863,7 @@ generated_project_facts(Source,Facts) :-
               (close(Out),process_wait(Pid,exit(0)))) ),
         delete_directory_and_contents(Root)).
 
-check_fixed_constructor_programs(Rules) :-
+check_fixed_constructor_programs(Observer,Rules) :-
     forall(variance_direction(A,AS,B,BS),
         ( BoxA = adt(owner(resolved,box),box,[A]),
           Payload = adt(owner(resolved,box),box,[B]),
@@ -864,10 +877,10 @@ check_fixed_constructor_programs(Rules) :-
                 ; Failed = true ) ), trie_destroy(Scope)),
           format(string(Source),'type Box<T>~n\tBoxed(T)~nend~n~ntype Wrapper~n\tWrapped(Box<~s>)~nend~n~nfn sample(x: Box<~s>) -> Wrapper~n\tWrapped(x)~nend~n',
               [BS,AS]),
-          ( observe(Source,Failed,_) -> true
+          ( observe(Observer,Source,Failed,_) -> true
           ; throw(error(generated_constructor_variance_mismatch(AS,BS,Source),_)) ) )).
 
-check_nullary_programs(Rules) :-
+check_nullary_programs(Observer,Rules) :-
     forall(member(Name-Owner,['State'-'State','Other'-'Other']),
         ( Base = adt(owner(resolved,Owner),Owner,[]),
           Target = adt(owner(resolved,'State'),'State',[]),
@@ -875,12 +888,12 @@ check_nullary_programs(Rules) :-
           once(derive(Rules,synth(source(Base,Descriptor),construct('Ready',[]),Type,row([],[])),_)),
           ( once(derive(Rules,assignable(Type,Target),_)) -> Failed = false ; Failed = true ),
           format(string(Source),'type State~n\tReady~nend~n~ntype Other~n\tReady~nend~n~nfn sample() -> State~n\t~w::Ready~nend~n',[Name]),
-          ( observe(Source,Failed,Facts),
+          ( observe(Observer,Source,Failed,Facts),
             memberchk(selected_constructor(N,resolved(Owner),Name,'Ready'),Facts),
             memberchk(node(_,N,name(_),[],_,Wire,[]),Facts), observed_type(Wire,Type) -> true
           ; throw(error(generated_nullary_mismatch(Owner,Source),_)) ) )).
 
-check_refined_constructor_programs(Rules) :-
+check_refined_constructor_programs(Observer,Rules) :-
     Base = adt(owner(resolved,'Box'),'Box',[int]),
     Descriptor = descriptor('Box','Boxed',rigid('Box',self),[rigid('Box','T')],[rigid('Box','T')]),
     Env = source(Base,Descriptor),
@@ -889,7 +902,7 @@ check_refined_constructor_programs(Rules) :-
         ( ( once(derive(Rules,check(Env,construct('Boxed',[Value]),Base,row([],[])),_)) -> Failed = false
           ; Failed = true ),
           format(string(Source),'type Box<T>~n\tBoxed(T)~n\tEmpty~nend~n~nfn sample() -> Box<Int>::Boxed~n\tBoxed(~s)~nend~n',[Text]),
-          ( observe(Source,Failed,Facts),
+          ( observe(Observer,Source,Failed,Facts),
             memberchk(selected_constructor(N,resolved('Box'),'Box','Boxed'),Facts),
             memberchk(node(_,N,call,[_,V],Expected,Actual,[]),Facts),
             observed_type(Expected,Result), observed_type(Actual,Result),
@@ -898,11 +911,11 @@ check_refined_constructor_programs(Rules) :-
 
 % Vary the operand in an unannotated initializer. The result is derived
 % before consulting the compiler and is not used to identify the declaration.
-check_inferred_constructor_programs(Rules) :-
+check_inferred_constructor_programs(Observer,Rules) :-
     forall(member(T-Text,[int-"42",bool-"false",string-"\"text\""]),
         ( once(derive(Rules,inferred_constructor(builtin('Some'),[T],Result),_)),
           format(string(Source),'fn sample() -> ()~n\tlet some = Some(~s)~n\t()~nend~n',[Text]),
-          ( observe(Source,false,Facts),
+          ( observe(Observer,Source,false,Facts),
             memberchk(selected_constructor(N,builtin,'Option','Some'),Facts),
             memberchk(node(_,N,call,_,none,Wire,[]),Facts), observed_type(Wire,Result) -> true
           ; throw(error(generated_inferred_constructor_mismatch(T,Source),_)) ) )),
@@ -911,26 +924,26 @@ check_inferred_constructor_programs(Rules) :-
           once(derive(Rules,source_join(Base,Tags,[Mask],Contribution),_)),
           once(derive(Rules,inferred_constructor(builtin('Some'),[Contribution],Result),_)),
           format(string(Source),'type Shape~n\tHere(Int)~n~send~n~nfn sample() -> ()~n\tlet some = Some(Here(5))~n\t()~nend~n',[Syntax]),
-          ( observe(Source,false,Facts),
+          ( observe(Observer,Source,false,Facts),
             memberchk(selected_constructor(N,builtin,'Option','Some'),Facts),
             memberchk(node(F,N,call,[_,P],none,Wire,[]),Facts), observed_type(Wire,Result),
             memberchk(node(F,P,call,_,none,Operand,[]),Facts), observed_type(Operand,singleton(Base,'Here')) -> true
           ; throw(error(generated_constructor_contribution_mismatch(Complete,Source),_)) ) )).
 
-check_qualified_pattern_programs(Rules) :-
+check_qualified_pattern_programs(Observer,Rules) :-
     forall(member(A-B-Written-Payload,[int-string-"Int, String"-"String",string-int-"String, Int"-"Int"]),
         ( Owner = 'Parcel', Base = adt(owner(resolved,Owner),Owner,[A,B]),
           K1 = rigid(ref(owner(resolved,Owner),'A'),'A'), K2 = rigid(ref(owner(resolved,Owner),'B'),'B'),
           Self = rigid(ref(owner(resolved,Owner),'$self'),'$self'),
           once(derive(Rules,source_payloads(Base,'Pack',descriptor(Owner,'Pack',Self,[K1,K2],[K2]),[T]),_)),
           format(string(Source),'type Parcel<A, B>~n\tPack(B)~n\tEmpty~nend~n~nfn sample(input: Parcel<~s>, fallback: ~s) -> ~s~n\tmatch input~n\t\tParcel::Pack(payload) => payload~n\t\t_ => fallback~n\tend~nend~n',[Written,Payload,Payload]),
-          ( observe(Source,false,Facts), memberchk(selected_pattern(M,Arm,Owner,'Pack'),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(selected_pattern(M,Arm,Owner,'Pack'),Facts),
             memberchk(arm(M,Arm,variant(['Parcel','Pack'],[binding(Key,payload)])),Facts),
             memberchk(node(F,Arm,local(Key,payload),[],_,Wire,[]),Facts), observed_type(Wire,T),
             memberchk(match_binding(F,Key,Binding),Facts), observed_type(Binding,T) -> true
           ; throw(error(generated_qualified_pattern_mismatch(Written,Source),_)) ) )).
 
-check_schema_decoder_programs(Rules) :-
+check_schema_decoder_programs(Observer,Rules) :-
     forall((member(Format-Clause-Field,[binary-"\tformat binary\n\n"-"uint8",neutral-"\n"-"Int"]),
             decoder_operand(Format,A,Input)),
         ( Record = record([tag-int]),
@@ -941,7 +954,7 @@ check_schema_decoder_programs(Rules) :-
           ; Admitted = false, Failed = true ),
           format(string(Source),'schema Wire~n~s\ttag: ~s~nend~n~nfn sample(input: ~s) -> Result<{ tag : Int }, String>~n\tbyte_decode_wire(input)~nend~n',
                  [Clause,Field,Input]),
-          ( observe(Source,Failed,Facts), memberchk(schema_callable(N,'Wire',decode,Format,Record),Facts),
+          ( observe(Observer,Source,Failed,Facts), memberchk(schema_callable(N,'Wire',decode,Format,Record),Facts),
             memberchk(decision(N,byte_decode_wire,none,true,Admitted,[evidence(Arg,accepted)]),Facts),
             memberchk(node(F,N,call,_,_,Wire,[]),Facts), observed_type(Wire,R),
             memberchk(node(F,Arg,local(_,input),[],Expected,Actual,[]),Facts),
@@ -953,7 +966,7 @@ decoder_operand(binary,int,"Int").
 decoder_operand(neutral,record([tag-int]),"{ tag : Int }").
 decoder_operand(neutral,record([tag-bool]),"{ tag : Bool }").
 
-check_schema_encoder_programs(Rules) :-
+check_schema_encoder_programs(Observer,Rules) :-
     forall((encoder_declaration(Format,Clause,Field,Record,Kind,Return),
             member(A-Input,[record([tag-int])-"{ tag : Int }",record([tag-bool])-"{ tag : Bool }"])),
         ( Record = record([tag-int]),
@@ -964,7 +977,7 @@ check_schema_encoder_programs(Rules) :-
           ; Admitted = false, Failed = true ),
           format(string(Source),'schema Wire~n~s\ttag: ~s~nend~n~nfn sample(input: ~s) -> ~s~n\tbyte_encode_wire(input)~nend~n',
                  [Clause,Field,Input,Return]),
-          ( observe(Source,Failed,Facts), memberchk(schema_callable(N,'Wire',encode,Format,Record),Facts),
+          ( observe(Observer,Source,Failed,Facts), memberchk(schema_callable(N,'Wire',encode,Format,Record),Facts),
             memberchk(decision(N,byte_encode_wire,none,true,Admitted,[evidence(Arg,accepted)]),Facts),
             memberchk(node(F,N,call,_,_,Wire,[]),Facts), observed_type(Wire,R),
             memberchk(node(F,Arg,local(_,input),[],Expected,Actual,[]),Facts),
@@ -976,14 +989,14 @@ encoder_declaration(neutral,"\n","Int",Record,neutral_encode(Record),"Result<{ t
 
 % The fixed schema declaration supplies the record. Vary the type of the
 % operand independently of the written result and compare both decisions.
-check_schema_programs(Rules) :-
+check_schema_programs(Observer,Rules) :-
     forall(schema_probe(Type,Text),
         ( Record = record([tag-int]), Shape = binary_encode(Record),
           once(derive(Rules,schema_signature(Shape,encode,[Record],Result),_)),
           ( once(derive(Rules,schema_admission(Shape,[record([tag-Type])],Result),_)) -> Failed = false
           ; Failed = true ),
           format(string(Source),'schema Wire~n\tformat binary~n~n\ttag: uint8~nend~n~nfn sample(value: { tag : ~s }) -> Result<ByteChunk, EncodeError>~n\tencode Wire from value~nend~n',[Text]),
-          ( observe(Source,Failed,Facts),
+          ( observe(Observer,Source,Failed,Facts),
             memberchk(schema_operation(N,'Wire',Shape,Accepted),Facts),
             schema_decision(Failed,Accepted), memberchk(node(_,N,encode,_,_,Wire,_),Facts),
             observed_type(Wire,Result) -> true
@@ -994,13 +1007,13 @@ schema_probe(bool,"Bool").
 schema_decision(true,false).
 schema_decision(false,true).
 
-check_fixed_reference_programs(Rules) :-
+check_fixed_reference_programs(Observer,Rules) :-
     Callable = fn([],none,int,row([],[])),
     once(derive(Rules,synth(declared(pick,Callable),reference(pick),Callable,row([],[])),_)),
     forall(member(Expected-Syntax,[Callable-"fn() -> Int",fn([],none,bool,row([],[]))-"fn() -> Bool"]),
         ( ( once(derive(Rules,assignable(Callable,Expected),_)) -> Failed = false ; Failed = true ),
           format(string(Source),'fn pick() -> Int~n\t1~nend~n~nfn example() -> ~s~n\tpick~nend~n',[Syntax]),
-          ( observe(Source,Failed,Facts), member(root(F,expr,N),Facts),
+          ( observe(Observer,Source,Failed,Facts), member(root(F,expr,N),Facts),
             Node = node(F,N,name([pick]),[],Wire,_,[]), memberchk(Node,Facts),
             observed_type(Wire,Expected), memberchk(reference(N,D),Facts),
             setup_call_cleanup(trie_new(I),
@@ -1008,7 +1021,7 @@ check_fixed_reference_programs(Rules) :-
               trie_destroy(I)) -> true
           ; throw(error(generated_fixed_reference_mismatch(Failed,Source),_)) ) )).
 
-check_value_variance_programs(Rules) :-
+check_value_variance_programs(Observer,Rules) :-
     forall(variance_direction(A,AS,B,BS),
         ( BoxA = adt(owner(resolved,box),box,[A]), BoxB = adt(owner(resolved,box),box,[B]),
           Type = fn([int,BoxA],none,BoxA,row([],[])), Expected = fn([int,BoxA],none,BoxB,row([],[])),
@@ -1022,7 +1035,7 @@ check_value_variance_programs(Rules) :-
               trie_destroy(Scope)),
           format(string(Source),'type Box<T>~n\tBoxed(T)~nend~n~nfn keep<T>(tag: T, value: Box<~s>) -> Box<~s>~n\tvalue~nend~n~nfn sample() -> ()~n\tlet f: fn(Int, Box<~s>) -> Box<~s> = keep~n\t()~nend~n',
               [AS,AS,AS,BS]),
-          ( observe(Source,Failed,_) -> true
+          ( observe(Observer,Source,Failed,_) -> true
           ; throw(error(generated_function_value_variance_mismatch(AS,BS,Source),_)) ) )).
 
 variance_probe("T",[parameter(0)]).
@@ -1035,28 +1048,28 @@ scalar(int,"Int","42").
 scalar(string,"String","\"ok\"").
 scalar(bool,"Bool","true").
 
-level(Rules,Seed,N,Literals) :-
+level(Observer,Rules,Seed,N,Literals) :-
     length(Steps,N),
     forall(maplist(choice([field,explicit,inferred]),Steps),
         ( random_member(T-E,Literals),
-          run_case(Rules,Seed,scalar(T,E),Steps) )),
+          run_case(Observer,Rules,Seed,scalar(T,E),Steps) )),
     forall(maplist(choice([alias,select,destructure]),Steps),
-        run_case(Rules,Seed,private,Steps)),
-    ( N > 0 -> length(Chain,N), maplist(=(wrapper),Chain), run_case(Rules,Seed,wrappers,Chain) ; true ),
+        run_case(Observer,Rules,Seed,private,Steps)),
+    ( N > 0 -> length(Chain,N), maplist(=(wrapper),Chain), run_case(Observer,Rules,Seed,wrappers,Chain) ; true ),
     ( between(1,2,N) ->
         forall(maplist(choice([block,conditional,arm]),Steps),
-            run_case(Rules,Seed,private,Steps)),
+            run_case(Observer,Rules,Seed,private,Steps)),
         Patterns = [some,ok,err,head,nested],
         append(Patterns,[success,alias,select,destructure,block,conditional,arm],Choices),
         forall((maplist(choice(Choices),Steps),once((member(K,Steps),memberchk(K,[success|Patterns])))),
-            run_case(Rules,Seed,private,Steps))
+            run_case(Observer,Rules,Seed,private,Steps))
     ; true ).
 
 choice(Options,Step) :- random_permutation(Options,Order), member(Step,Order).
 
-run_case(Rules,Seed,Family,Steps) :-
-    ( failure(Rules,Family,Steps,Kind,_) ->
-        once((subsequence(Steps,Small),failure(Rules,Family,Small,Kind,Source))),
+run_case(Observer,Rules,Seed,Family,Steps) :-
+    ( failure(Observer,Rules,Family,Steps,Kind,_) ->
+        once((subsequence(Steps,Small),failure(Observer,Rules,Family,Small,Kind,Source))),
         format(user_error,'Generated ~w mismatch (seed ~d, ~p). Compare this reduced source with types.md and the model before correcting the compiler or rule:~n~s~n',[Kind,Seed,Small,Source]),
         throw(error(generated_mismatch(Seed,Family,Small,Kind),_))
     ; true ).
@@ -1068,7 +1081,7 @@ keep(_,[]).
 keep([X|Xs],[X|Ys]) :- keep(Xs,Ys).
 keep([_|Xs],Ys) :- Ys = [_|_], keep(Xs,Ys).
 
-failure(Rules,scalar(T,E),Steps,Kind,Source) :-
+failure(Observer,Rules,scalar(T,E),Steps,Kind,Source) :-
     ( Kind = acceptance, Leaf = E, Expected = false
     ; Kind = mutation, once((scalar(Other,_,_),Other \== T)), Leaf = literal(Other), Expected = true ),
     scalar(T,Type,_), Leaf = literal(L), scalar(L,_,Value),
@@ -1076,32 +1089,32 @@ failure(Rules,scalar(T,E),Steps,Kind,Source) :-
     format(string(Source),'fn ident<T>(x: T) -> T~n\tx~nend~n~nfn sample() -> ()~n\tlet result = ~s~n\tlet checked: ~s = result~n\t()~nend~n',[Expression,Type]),
     ( once(typed(Rules,Steps,Leaf,T)) -> Model = false ; Model = true ),
     ( Model \== Expected -> true
-    ; \+ (observe(Source,Model,Facts), ( Model == true -> true ; sample(Facts,T) )) ).
-failure(Rules,private,Steps,Kind,Source) :-
+    ; \+ (observe(Observer,Source,Model,Facts), ( Model == true -> true ; sample(Facts,T) )) ).
+failure(Observer,Rules,private,Steps,Kind,Source) :-
     foldl(carry,Steps,state(0,"","renamed<Int, Missing>(42)",[]),state(_,Lines,Arg,Path)),
     private_source(Steps,Lines,Arg,normal,normal,Original),
     E = evidence([],int,rejected),
     ( \+ foldl(transport(Rules),Path,E,E) -> Kind = transport, Source = Original
     ; derive(Rules,constraint(E,_),_) -> Kind = constraint, Source = Original
     ; private_source(Steps,Lines,Arg,normal,alone,Only),
-      \+ excluded(Rules,Only) -> Kind = rejected_only, Source = Only
-    ; observe(Original,true,Base), relay(Base,normal,Decisions) ->
+      \+ excluded(Observer,Rules,Only) -> Kind = rejected_only, Source = Only
+    ; observe(Observer,Original,true,Base), relay(Base,normal,Decisions) ->
         Kind = permutation,
         member(Decl-Calls,[normal-reversed,reversed-normal,reversed-reversed]),
         private_source(Steps,Lines,Arg,Decl,Calls,Changed),
-        \+ (observe(Changed,true,Other),relay(Other,Calls,Decisions)),
+        \+ (observe(Observer,Changed,true,Other),relay(Other,Calls,Decisions)),
         format(string(Source),'~s~nPermuted:~n~s',[Original,Changed])
     ; Kind = evidence, Source = Original ).
-failure(Rules,wrappers,Steps,Kind,Source) :-
+failure(Observer,Rules,wrappers,Steps,Kind,Source) :-
     Steps = [_|_], length(Steps,N),
     member(Calls-Status,[alone-excluded,normal-supported]),
     wrapper_source(N,normal,Calls,Original),
-    ( wrapper_observation(Rules,Original,N,Calls,Status,Expected) ->
+    ( wrapper_observation(Observer,Rules,Original,N,Calls,Status,Expected) ->
         Kind = wrapper_order(Calls),
         ( Decl = reversed, Order = Calls
         ; Calls == normal, member(Decl,[normal,reversed]), Order = reversed ),
         wrapper_source(N,Decl,Order,Changed),
-        \+ wrapper_observation(Rules,Changed,N,Order,Status,Expected),
+        \+ wrapper_observation(Observer,Rules,Changed,N,Order,Status,Expected),
         format(string(Source),'~s~nPermuted:~n~s',[Original,Changed])
     ; Kind = wrapper_slots(Calls), Source = Original ).
 
@@ -1119,14 +1132,14 @@ wrapper_definition(I,Def) :-
     ; Prev is I-1, format(string(Body),'wrap~d()',[Prev]) ),
     format(string(Def),'fn wrap~d()~n\t~s~nend~n~n',[I,Body]).
 
-wrapper_observation(Rules,Source,N,Order,Status,Decisions) :-
-    observe(Source,true,Facts), Count is N+2, length(Slots,Count),
+wrapper_observation(Observer,Rules,Source,N,Order,Status,Decisions) :-
+    observe(Observer,Source,true,Facts), Count is N+2, length(Slots,Count),
     catch(private_statuses(Rules,Facts,Slots),error(invalid_certificate(_,_,_),_),fail),
     maplist(=(Status),Slots),
     relay_calls(Facts,Order,Decisions).
 
-excluded(Rules,Only) :-
-    observe(Only,true,Facts),
+excluded(Observer,Rules,Only) :-
+    observe(Observer,Only,true,Facts),
     memberchk(signature(_,relay,[param(_,value,false,none)],none,[],_),Facts),
     private_statuses(Rules,Facts,[excluded,excluded]).
 
@@ -1226,18 +1239,13 @@ relay_calls(Facts,Order,decisions(Bad,Clean,Producer)) :-
     memberchk(decision(_,renamed,some(P),ArityP,OkP,[evidence(_,StatusP)]),Facts),
     Producer = call(ArityP,OkP,StatusP).
 
-observe(Source,Rejected,Facts) :-
+observe(observer(In,Out),Source,Rejected,Facts) :-
     once(parse_source_text(Source)),
-    process_create('target/debug/veln-repo-typing-oracle',['--generated'],
-                   [stdin(pipe(In)),stdout(pipe(Out)),process(Pid)]),
-    setup_call_cleanup(true,
-        ( setup_call_cleanup(true,write(In,Source),close(In)),
-          read_term(Out,Status,[]),
-          ( Status == end_of_file -> fail ; true ),
-          read_header(Out), read_fact(Out,source('stdin.veln',0)),
-          read_body(Out,Facts), read_term(Out,end_of_file,[]) ),
-        ( close(Out), process_wait(Pid,Exit) )),
-    Exit == exit(0), Status == rejected(Rejected).
+    format(In,'~s~c',[Source,0]), flush_output(In),
+    read_term(Out,Status,[]),
+    ( Status == end_of_file -> throw(error(generated_observer_closed,_)) ; true ),
+    read_header(Out), read_fact(Out,source('stdin.veln',0)),
+    read_body(Out,Facts), Status == rejected(Rejected).
 
 read_body(Stream,Facts) :-
     read_fact(Stream,Fact),
