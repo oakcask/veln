@@ -119,8 +119,9 @@ source declarations when the current opaque resolved token is shared. Extend the
 [channel construction and receive comparisons](../specification/typing/README.md#channel-construction-and-receive-invocations)
 and [send comparisons](../specification/typing/README.md#channel-send-invocations)
 to other dependent concurrency signatures only when an independent item
-witness is available. Resolve source type arguments for explicit channel
-construction before comparing those calls.
+witness is available. Explicit channel construction already compares one
+validated closed caller annotation. Conflicting complete item contexts,
+open annotations and recovery-only capacities still need separate inputs.
 
 Extend [inferred payload constructors](../specification/typing/README.md#inferred-payload-constructors)
 to incomplete, nested and multiply constrained instances when independent
