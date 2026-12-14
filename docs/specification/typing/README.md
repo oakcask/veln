@@ -453,6 +453,9 @@ The explicit-file schema diagnostic cases for decode, encode, validation and
 companion privacy likewise load the support declarations named by `check`.
 An observed selection failure can then distinguish an inaccessible target
 from a missing target rather than inferring either from the absent signature.
+For the private schema access check, the explicit input is the companion only.
+Project discovery adds its matching `math.veln` target before analysis; no
+other neighboring source participates.
 The oracle does not run these cases. If the batch differs from the command’s
 inputs, review the grouping before comparing coverage.
 For a specification run case with a non-recovered `std::http2` import in

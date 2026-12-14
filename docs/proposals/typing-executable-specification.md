@@ -172,7 +172,7 @@ Use the [retained selection observation](../specification/typing/README.md#versi
 to report schema-operation gaps separately for blocked resolution and selected
 declarations without an eligible helper. Keep incomplete observation contexts
 open when the case's declaration inputs can still be supplied, including
-implicit companions and workspace packages with nested roots.
+workspace packages with nested roots.
 
 Extend the [selected one-shot helper comparison](../specification/typing/README.md#selected-one-shot-schema-helpers)
 to step decoders and refinement validators. Use the selected declaration's
