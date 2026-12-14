@@ -78,6 +78,8 @@ pub struct SelectedConstructor {
     pub runtime_payloads: Option<Vec<ObservedType>>,
     /// The source declaration behind a selected prelude alias.
     pub alias_terminal: Option<String>,
+    /// Closed declared input types at the selected nominal exposure.
+    pub exposed_payloads: Option<Vec<ObservedType>>,
 }
 
 /// Declaration inputs for one selected entry of a handle expression.
@@ -409,6 +411,10 @@ impl Body {
         registry: &AdtRegistry,
         projected: bool,
     ) {
+        let alias_terminal = selected_constructor_alias_terminal(constructor, registry);
+        let exposed_payloads = alias_terminal
+            .as_ref()
+            .and_then(|_| closed_constructor_payloads(constructor));
         self.constructors.insert(
             id,
             SelectedConstructor {
@@ -418,7 +424,8 @@ impl Body {
                 type_name: constructor.descriptor.type_name.clone(),
                 variant: constructor.variant.name.clone(),
                 runtime_payloads: runtime_constructor_payloads(constructor, registry),
-                alias_terminal: selected_constructor_alias_terminal(constructor, registry),
+                alias_terminal,
+                exposed_payloads,
             },
         );
     }
@@ -659,6 +666,10 @@ fn runtime_constructor_payloads(
     {
         return None;
     }
+    closed_constructor_payloads(constructor)
+}
+
+fn closed_constructor_payloads(constructor: AdtConstructor<'_>) -> Option<Vec<ObservedType>> {
     constructor
         .variant
         .payload_fields

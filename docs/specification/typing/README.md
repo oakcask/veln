@@ -454,7 +454,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 40 reader](typing-facts-v40.pl) reads `typing_facts(40).` followed
+The [version 41 reader](typing-facts-v41.pl) reads `typing_facts(41).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -537,6 +537,10 @@ variance information for other uses.
 terminal of a selected nongeneric standard prelude alias whose identity
 changes on exposure. It accompanies `selected_constructor`; it never replaces
 the selected result identity. It supplies neither payload types nor variance.
+`exposed_constructor_payloads(Node,Types)` records the closed payload
+declaration at that selected exposure, with its already resolved nominal
+identities. It does not read the operand contexts or provide a variant
+universe.
 
 `projected_constructor(Node,Committed)` distinguishes a context supplied by
 aggregate construction from a context that fixes the constructor result type
@@ -1171,11 +1175,11 @@ This comparison includes selected nullary names; it does not check the
 constructor's runtime representation or load missing declarations.
 
 A selected prelude constructor alias can have a different identity from its
-registered terminal source declaration. For a nongeneric variant with scalar
-payloads, the certificate uses the terminal declaration's payloads and
-retains the selected alias identity for the result and target. A namesake
-variant cannot provide the declaration. Missing terminal declarations and
-nominal payloads that themselves need exposure projection remain unsupported.
+registered terminal source declaration. The certificate checks the named
+variant at that terminal and uses the selected exposure for closed nominal
+payload types. Scalar payloads can be read directly at the terminal. The
+result and target keep the selected alias identity. Missing terminals or
+non-closed payloads are outside this comparison.
 
 
 The certificate does not infer from partial context, repeated or nested

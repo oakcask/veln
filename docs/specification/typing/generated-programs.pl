@@ -14,7 +14,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v40.pl').
+:- use_module('typing-facts-v41.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -76,6 +76,7 @@ generate(Depth,Seed) :-
     check_fixed_constructor_programs(Rules),
     check_runtime_constructor_programs(Rules),
     check_constructor_alias_programs(Rules),
+    check_exposed_constructor_programs(Rules),
     check_nullary_programs(Rules),
     check_refined_constructor_programs(Rules),
     check_inferred_constructor_programs(Rules),
@@ -814,6 +815,27 @@ check_constructor_alias_programs(Rules) :-
                   check_constructor(Rules,I,generated,Node,ctor(Base,Id,Operands),Failed,Status) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_constructor_alias_mismatch(Id,T,Source),_)) ) )).
+
+check_exposed_constructor_programs(Rules) :-
+    Id = 'ByteChunk', Base = adt(owner(resolved,Id),Id,[]),
+    Self = rigid(ref(owner(resolved,Id),'$self'),'$self'),
+    Bytes = adt(builtin,'Vec',[adt(owner(resolved,'Byte'),'Byte',[])]),
+    Env = source(Base,descriptor(Id,Id,Self,[],[Bytes])),
+    forall(member(Name,['Byte','ByteCount']),
+        ( Arg = adt(builtin,'Vec',[adt(owner(resolved,Name),Name,[])]),
+          ( once(derive(Rules,check(Env,construct(Id,[Arg]),Base,row([],[])),_)) ->
+                Failed = false, Status = contextual
+          ; Failed = true, Status = incompatible_payload ),
+          format(string(Source),'fn sample(values: Vec<~a>) -> ByteChunk~n\tByteChunk(values)~nend~n',[Name]),
+          ( once(parse_source_text(Source)), generated_project_facts(Source,Facts),
+            memberchk(signature(F,sample,_,_,[],Failed),Facts), memberchk(root(F,expr,N),Facts),
+            Node = node(F,N,call,_,_,_,[]), memberchk(Node,Facts),
+            memberchk(exposed_constructor_payloads(N,[Wire]),Facts), observed_type(Wire,Bytes),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), constructor_node(I,Node,Base,Id,Args),
+                  check_constructor(Rules,I,generated,Node,ctor(Base,Id,Args),Failed,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_exposed_constructor_mismatch(Name,Source),_)) ) )).
 
 generated_project_facts(Source,Facts) :-
     tmp_file(typing_alias,Root),
