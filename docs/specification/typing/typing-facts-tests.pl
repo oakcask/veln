@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v33.pl').
+:- use_module('typing-facts-v34.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -58,7 +58,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(32).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(33).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -95,6 +95,8 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(selected_constructor(1,builtin,'Option','')).",
         "fact(selected_constructor(-1,builtin,'Option','Some')).",
         "fact(projected_constructor(1,unknown)).",
+        "fact(runtime_constructor(-1,[int])).", "fact(runtime_constructor(1,[parameter(0)])).",
+        "fact(runtime_constructor(1,[none])).",
         "fact(blocked_selection(-1,value,unresolved)).",
         "fact(blocked_selection(1,pattern,unresolved)).",
         "fact(blocked_selection(1,call_target,failed)).",
@@ -105,7 +107,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v33,_),_))]) :-
+        throws(error(domain_error(typing_facts_v34,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -147,7 +149,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(33).'),
+    with_output_to(string(Wire),(writeln('typing_facts(34).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -864,7 +866,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(33).'),
+    with_output_to(string(Text), (writeln('typing_facts(34).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1268,6 +1270,38 @@ test(blocked_selection_at_the_resolver_subject) :-
                        "| unsupported | name | outside | ambiguous_selection | 2 |",
                        "| unsupported | name | outside | unresolved_selection | 3 |",
                        "refused call: 1"]),assertion(sub_string(Summary,_,_,_,Row))).
+
+runtime_constructor_facts(Facts) :-
+    module_facts("fn direct(detail: RuntimeDiagnosticDetail) -> RuntimeDiagnostic\n RuntimeDiagnostic(\"sample\", \"message\", detail)\nend\nfn rejected(detail: RuntimeDiagnosticDetail) -> RuntimeDiagnostic\n RuntimeDiagnostic(false, \"message\", detail)\nend\nfn no_context(detail: RuntimeDiagnosticDetail) -> ()\n let result = RuntimeDiagnostic(\"sample\", \"message\", detail)\n ()\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(runtime_constructor_payloads_at_selected_use) :-
+    runtime_constructor_facts(Facts),
+    Payloads = [string,string,adt(resolved('RuntimeDiagnosticDetail'),'RuntimeDiagnosticDetail',[])],
+    findall(Name-E-P,
+        ( member(signature(F,Name,_,_,_,_),Facts),
+          member(node(F,N,call,_,E,_,_),Facts),
+          memberchk(runtime_constructor(N,P),Facts),
+          memberchk(selected_constructor(N,resolved('RuntimeDiagnostic'),'RuntimeDiagnostic','RuntimeDiagnostic'),Facts) ),
+        Selections),
+    Base = adt(resolved('RuntimeDiagnostic'),'RuntimeDiagnostic',[]),
+    assertion(Selections == [direct-Base-Payloads,rejected-Base-Payloads,no_context-none-Payloads]),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 2")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_payload call: 1")),
+    assertion(sub_string(Summary,_,_,_,"target name: 2")).
+
+test(runtime_payloads_never_come_from_the_local_namesake) :-
+    module_facts("type RuntimeDiagnostic\n Local(Int)\nend\nfn sample() -> RuntimeDiagnostic\n Local(1)\nend\n",Facts),
+    assertion(memberchk(source_adt('RuntimeDiagnostic',[],[variant('Local',[int])]),Facts)),
+    memberchk(selected_constructor(N,resolved('RuntimeDiagnostic'),'RuntimeDiagnostic','Local'),Facts),
+    assertion(\+ memberchk(runtime_constructor(N,_),Facts)).
+
+test(corrupt_runtime_payload,
+     [throws(error(invalid_certificate(test,_,payloads('RuntimeDiagnostic',[string,int,_],_)),_))]) :-
+    runtime_constructor_facts(Facts),
+    selectchk(runtime_constructor(N,[string,string,D]),Facts,
+              runtime_constructor(N,[string,int,D]),Changed),
+    certificate(Changed,_).
 
 test(selection_boundary_does_not_transfer_to_other_uses) :-
     certificate([signature(1,f,[],int,[],true),

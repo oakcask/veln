@@ -8,9 +8,10 @@
 :- use_module('function-values.pl').
 :- use_module('handler-certificates.pl').
 :- use_module('operator-certificates.pl').
+:- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v33.pl').
+:- use_module('typing-facts-v34.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -58,6 +59,7 @@ generate(Depth,Seed) :-
     check_propagation_programs(Rules),
     check_projection_programs(Rules),
     check_fixed_constructor_programs(Rules),
+    check_runtime_constructor_programs(Rules),
     check_nullary_programs(Rules),
     check_refined_constructor_programs(Rules),
     check_inferred_constructor_programs(Rules),
@@ -552,6 +554,29 @@ check_projection_programs(Rules) :-
           ( observe(Source,Failed,Facts),
             ( Failed == true ; memberchk(node(_,_,try,_,none,T,[]),Facts) ) -> true
           ; throw(error(generated_projection_mismatch(Raw,Source),_)) ) )).
+
+% The selected source-less declaration supplies the fixed payloads. A
+% changed operand must be refused even if the checker retains the singleton.
+check_runtime_constructor_programs(Rules) :-
+    Id = 'RuntimeDiagnostic', V = Id,
+    Base = adt(owner(resolved,Id),Id,[]),
+    Detail = adt(owner(resolved,'RuntimeDiagnosticDetail'),'RuntimeDiagnosticDetail',[]),
+    Self = rigid(ref(owner(resolved,Id),'$self'),'$self'),
+    Env = source(Base,descriptor(Id,V,Self,[],[string,string,Detail])),
+    once(derive(Rules,synth(Env,construct(V,[string,string,Detail]),Result,row([],[])),_)),
+    forall(member(T-Text,[string-'"sample"',bool-false]),
+        ( ( once(derive(Rules,check(Env,construct(V,[T,string,Detail]),Base,row([],[])),_)) ->
+              Failed = false, Status = contextual
+          ; Failed = true, Status = incompatible_payload ),
+          format(string(Source),'fn sample(detail: RuntimeDiagnosticDetail) -> RuntimeDiagnostic~n\tRuntimeDiagnostic(~w, "message", detail)~nend~n',[Text]),
+          ( observe(Source,Failed,Facts), memberchk(runtime_constructor(N,[string,string,_]),Facts),
+            memberchk(selected_constructor(N,resolved(Id),Id,V),Facts),
+            Node = node(_,N,call,_,_,Wire,[]), memberchk(Node,Facts), observed_type(Wire,Result),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), constructor_node(I,Node,Base,V,Operands),
+                  check_constructor(Rules,I,generated,Node,ctor(Base,V,Operands),Failed,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_runtime_constructor_mismatch(T,Source),_)) ) )).
 
 check_fixed_constructor_programs(Rules) :-
     forall(variance_direction(A,AS,B,BS),

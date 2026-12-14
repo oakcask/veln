@@ -14,13 +14,26 @@ constructor_node(I,node(F,N,call,[C|Args],E,_,_),Base,V,Args) :-
 selected_base(selected(builtin,Name,V),adt(builtin,Name,_),V).
 selected_base(selected(resolved(Id),_,V),adt(owner(resolved,Id),Id,_),V).
 
-environment(_,B,_,base(B)) :- B = adt(builtin,_,_).
-environment(Index,B,V,source(B,D)) :-
+% A source-less declaration supplies only the selected payload, not a
+% source variant universe or variance for other observations.
+runtime_descriptor(I,N,Base,V,D) :-
+    trie_lookup(I,runtime_constructor(N),Wire),
+    trie_lookup(I,selected_constructor(N),selected(resolved(Id),_,V)),
+    Base = adt(owner(resolved,Id),Id,[]),
+    maplist(observed_type,Wire,Payloads),
+    Self = rigid(ref(owner(resolved,Id),'$self'),'$self'),
+    D = descriptor(Id,V,Self,[],Payloads).
+
+environment(I,N,B,V,source(B,D)) :-
+    runtime_descriptor(I,N,B,V,D), !,
+    modeled_feature(source_payloads(B,D)).
+environment(_,_,B,_,base(B)) :- B = adt(builtin,_,_).
+environment(Index,_,B,V,source(B,D)) :-
     B = adt(owner(resolved,Id),Id,_), trie_lookup(Index,payloads(Id,V),D),
     modeled_feature(source_payloads(B,D)).
 
 check_constructor(Rules,Index,Path,node(F,Id,_,_,_,A,Effects),ctor(Base,V,Args),Failed,Status) :-
-    ( environment(Index,Base,V,Env), derive(Rules,synth(Env,construct(V,Ts),T,row([],[])),_),
+    ( environment(Index,Id,Base,V,Env), derive(Rules,synth(Env,construct(V,Ts),T,row([],[])),_),
       same_length(Ts,Args), maplist(argument(Index,F),Args,Hints,Actuals),
       fixed_context(Env,Hints) ->
         ( memberchk(none,Actuals) -> Status = unsupported
@@ -36,7 +49,8 @@ check_constructor(Rules,Index,Path,node(F,Id,_,_,_,A,Effects),ctor(Base,V,Args),
 % matching context may fix type parameters but never selects the owner here.
 check_selected_nullary(Rules,I,Path,node(_,N,name(_),[],E,A,Effects),Failed,Status) :-
     ( trie_lookup(I,selected_constructor(N),Selection),
-      nullary_environment(I,Selection,E,Env,V),
+      ( runtime_descriptor(I,N,B,V,D) -> Env = source(B,D)
+      ; nullary_environment(I,Selection,E,Env,V) ),
       once(derive(Rules,synth(Env,construct(V,[]),Result,row([],[])),_)) ->
         ( observed_type(A,Result), Effects == [] ->
             ( E == none -> Status = synthesized ; Status = contextual )
@@ -70,6 +84,11 @@ check_projected_some(Rules,I,Path,node(F,N,call,[C|Args],E,A,Effects),Committed,
 % A nongeneric source declaration fixes its base and payload types without
 % a result expectation. The resolved descriptor, not the call path or its
 % synthesized singleton, identifies the constructor.
+check_inferred_constructor(Rules,I,Path,Node,Failed,selected_variant(V),Status) :-
+    Node = node(F,N,call,[C|Args],none,_,_),
+    trie_lookup(I,node(C),value(F,name(_),_,_)),
+    runtime_descriptor(I,N,Base,V,_), !,
+    check_constructor(Rules,I,Path,Node,ctor(Base,V,Args),Failed,Status).
 check_inferred_constructor(Rules,I,Path,Node,Failed,selected_variant(V),Status) :-
     Node = node(F,N,call,[C|Args],none,_,_),
     trie_lookup(I,selected_constructor(N),selected(resolved(Id),_,V)),

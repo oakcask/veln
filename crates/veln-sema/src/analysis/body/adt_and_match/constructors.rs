@@ -18,6 +18,7 @@ impl<'a> FunctionChecker<'a> {
             body.constructor(
                 expr.node_id,
                 constructor,
+                &self.environment.adts,
                 expected.is_some_and(|expected| {
                     matches!(expected.source, ExpectedTypeSource::AdmittedAggregate)
                 }),

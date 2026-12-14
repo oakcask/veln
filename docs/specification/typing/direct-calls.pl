@@ -50,6 +50,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,blocked_selection(Id,Namespace,Reason),true)
     ; Fact = selected_constructor(Id,Owner,Type,Variant) ->
         store(Index,Path,selected_constructor(Id),selected(Owner,Type,Variant))
+    ; Fact = runtime_constructor(Id,Payloads) ->
+        store(Index,Path,runtime_constructor(Id),Payloads)
     ; Fact = projected_constructor(Id,Committed) ->
         store(Index,Path,projected_constructor(Id),Committed)
     ; Fact = schema_operation(Id,Identity,Shape,Admitted) ->

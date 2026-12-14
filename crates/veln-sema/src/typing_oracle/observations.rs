@@ -1,5 +1,8 @@
 //! Observations belong to one final body check. They are never lowering inputs.
-use crate::adt::descriptors::AdtConstructor;
+use crate::adt::{
+    descriptors::{AdtConstructor, AdtPayloadType, AdtVariantKind},
+    registry::AdtRegistry,
+};
 use crate::semantic_model::{CallOrigin, FunctionCallTypes, GroundType, Type};
 use crate::types::{
     TypeEnvironment,
@@ -71,6 +74,8 @@ pub struct SelectedConstructor {
     pub identity: String,
     pub type_name: String,
     pub variant: String,
+    /// The selected source-less monomorphic payload declaration, if closed.
+    pub runtime_payloads: Option<Vec<ObservedType>>,
 }
 
 /// Declaration inputs for one selected entry of a handle expression.
@@ -300,6 +305,7 @@ impl Body {
         &mut self,
         id: NodeId,
         constructor: AdtConstructor<'_>,
+        registry: &AdtRegistry,
         projected: bool,
     ) {
         self.constructors.insert(
@@ -310,6 +316,7 @@ impl Body {
                 identity: constructor.descriptor.identity(),
                 type_name: constructor.descriptor.type_name.clone(),
                 variant: constructor.variant.name.clone(),
+                runtime_payloads: runtime_constructor_payloads(constructor, registry),
             },
         );
     }
@@ -500,8 +507,33 @@ pub enum Payload {
     Concrete(ObservedType),
 }
 
+fn runtime_constructor_payloads(
+    constructor: AdtConstructor<'_>,
+    registry: &AdtRegistry,
+) -> Option<Vec<ObservedType>> {
+    let descriptor = constructor.descriptor;
+    if constructor.variant.kind != AdtVariantKind::Source
+        || descriptor.package_name.is_some()
+        || descriptor.module_name.is_some()
+        || descriptor.nominal_identity.is_some()
+        || !descriptor.type_parameters.is_empty()
+        || registry.declaration_span(descriptor).is_some()
+        || registry.descriptor_is_quarantined(descriptor)
+    {
+        return None;
+    }
+    constructor
+        .variant
+        .payload_fields
+        .iter()
+        .map(|field| match &field.ty {
+            AdtPayloadType::Concrete(ty) => ObservedType::ground(ty),
+            AdtPayloadType::TypeParameter(_) | AdtPayloadType::SelfType => None,
+        })
+        .collect()
+}
+
 fn source_adt(environment: &TypeEnvironment, decl: &veln_ast::TypeDecl) -> Option<SourceAdt> {
-    use crate::adt::descriptors::{AdtPayloadType, AdtVariantKind};
     let registry = &environment.adts;
     let adt = registry.unique_descriptor_for_type_path(
         decl.name.as_deref()?,
