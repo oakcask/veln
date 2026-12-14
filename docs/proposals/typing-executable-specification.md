@@ -131,9 +131,11 @@ Check remaining pipeline invocations outside the direct call domain. Retain the 
 when extending to operands whose type is missing. Literal-specific restrictions
 should use independent literal values and must not follow from a failed body.
 
-For generated schema calls, extend the [one-shot decoder comparison](../specification/typing/README.md#selected-generated-decoders)
-to step decoders, generated encoders and refinement validators. Use the
-selected declaration's direction-specific record, not its written name.
+### Remaining generated schema calls
+
+Extend the [selected one-shot helper comparison](../specification/typing/README.md#selected-one-shot-schema-helpers)
+to step decoders and refinement validators. Use the selected declaration's
+required record shapes, not the written helper name or call result.
 
 ## Nominal effect operations
 

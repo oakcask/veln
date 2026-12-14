@@ -4120,12 +4120,17 @@ while the supplied record is checked. The exception follows a generated encode
 helper through an immutable local binding initialized from that helper. It does
 not follow an ordinary function value merely because its visible function type
 is the same.
-The [`schema_decode_binary_helper`, `schema_decode_neutral_helper` and
-`target_schema_decoder` rules](typing/README.md#selected-generated-decoders)
-check selected one-shot generated decoder calls from the decoded record.
-Both return `Result<Record, String>` with an empty invocation row. The
-binary helper takes `ByteView`; the format-neutral helper takes the decoded
-record as its argument.
+The [one-shot helper rules `schema_binary_encode`, `schema_neutral_encode`,
+`schema_decode_binary_helper`, `schema_decode_neutral_helper`, and
+`target_schema_callable`](typing/README.md#selected-one-shot-schema-helpers)
+check selected generated calls with the record of the selected declaration
+and an empty invocation row. For encode, `schema_binary_encode` and
+`schema_neutral_encode` require the generated input record and return
+`Result<ByteChunk, EncodeError>` and `Result<Record, String>`, respectively.
+For decode, `schema_decode_binary_helper` takes `ByteView` and
+`schema_decode_neutral_helper` takes the decoded record. Both return
+`Result<Record, String>`. `target_schema_callable` checks the target role for
+both directions.
 Format-neutral generated decode helpers retain refinements in their parameter
 and successful result types but remain ordinary structural record boundaries.
 A base ADT, an excluded constructor, or a base-typed decode result supplied at
