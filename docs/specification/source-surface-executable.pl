@@ -1474,8 +1474,10 @@ pattern_fields_tail --> tok(comma), pattern_field, !, pattern_fields_tail.
 pattern_fields_tail --> [].
 pattern_field --> ident, tok(colon), pattern.
 
+% Consume a qualified path before trying its bare uppercase prefix. The
+% enclosing payload or field list commits after a complete subpattern.
+constructor_name --> ident, tok(double_colon), ident, !, constructor_tail.
 constructor_name --> upper_name.
-constructor_name --> ident, tok(double_colon), ident, constructor_tail.
 constructor_tail --> tok(double_colon), ident, !, constructor_tail.
 constructor_tail --> [].
 
