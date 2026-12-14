@@ -2005,7 +2005,9 @@ additional initializing-call and unresolved-binder provenance.
 A known numeric result does not by itself complete unknown parts of its
 inputs. For example, after `let values = []`, arithmetic using
 `vec_len(values)` can have type `Int` while the vector's element type remains
-unknown. A later `let fixed: Vec<String> = values` completes that element as
+unknown. The [`selected_query_admit` and `selected_query_refuse_excess` rules](typing/README.md#invocation)
+check the corresponding call to a resolved standard declaration when its
+collection operand is known. A later `let fixed: Vec<String> = values` completes that element as
 `String`; an independent function can instead complete it as `Int`. This also
 applies when the arithmetic is inside `defer`, includes an annotated module
 value as another operand, or reads different transparent aliases of the same

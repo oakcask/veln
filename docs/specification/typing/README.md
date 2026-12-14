@@ -437,7 +437,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 21 reader](typing-facts-v21.pl) reads `typing_facts(21).` followed
+The [version 22 reader](typing-facts-v22.pl) reads `typing_facts(22).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -453,6 +453,11 @@ nested type. For example, in `Pair<A, B>`, `Vec<B>` uses `parameter(1)`.
 The reader rejects duplicate parameter or variant names, an empty variant
 list, out-of-range positions and parameter placeholders in node types.
 Absence of a declaration does not imply an empty set of variants.
+
+`declaration_owner(Id,Package,Module)` records a loaded function's package
+and module when both are known. `Id` is the local or external declaration
+key already used by the signature. A written call path does not establish
+this identity.
 
 A `decision` or `pipeline_decision` has declaration origin `runtime` if the
 compiler selected a qualified source-less standard symbol. Its target is the
@@ -1218,6 +1223,16 @@ reports their checked count separately from value and invocation checks. In
 particular, a missing type on an arbitrary name is not a target certificate.
 
 ### Invocation
+
+For a selected `std::prelude` declaration of `vec_len`, `vec_is_empty` or
+`list_is_empty`, the [query certificate](fixed-helpers.pl) uses the known
+collection operand, not the declaration's surface `A` token. It checks that
+neither the collection nor excess arguments receive a type context, that the
+result is the documented scalar with an empty invocation row, and that the
+retained decision admits exactly one argument or refuses excess arguments.
+The [query rules](typing-fixtures/expressions/accepted/queries.pl) do not
+complete an unknown element type. Missing or incompatible collection
+operands remain outside this comparison.
 
 The [direct-call checker](direct-calls.pl) uses the declaration ID in a
 retained decision to find the signature in the observed source or among its

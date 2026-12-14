@@ -70,7 +70,7 @@ reads from reads that depend on the active refinement. Extend root checks to une
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
 to inferred callback results after recovery. Measure imported calls separately from standalone sources using project
-declaration inputs. Use the shared project snapshot to compare tracked standard-library sources without changing the corpus source or expression count. Resolve remaining contextual constructor instance and standard-library contextual query differences before using that snapshot in the baseline comparison. Extend fixed nominal invocation rows to labels without a local selected effect witness, and cover open rows when facts identify their owners and binders. Keep calls without an identified declaration distinct from
+declaration inputs. Use the shared project snapshot to compare tracked standard-library sources without changing the corpus source or expression count. Resolve the remaining contextual constructor instance difference before using that snapshot in the baseline comparison. Extend selected collection query checks to missing or incompatible operands and dictionary queries. Extend fixed nominal invocation rows to labels without a local selected effect witness, and cover open rows when facts identify their owners and binders. Keep calls without an identified declaration distinct from
 checked direct calls. Extend the [fixed runtime invocation comparison](../specification/typing/README.md#fixed-stdio-invocations)
 with other documented signatures. Do not assume dependent concurrency
 signatures from the qualified target name alone.
