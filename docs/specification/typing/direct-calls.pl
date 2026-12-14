@@ -5,6 +5,7 @@
 :- use_module('source-payloads.pl').
 :- use_module('source-variance.pl').
 :- use_module('handler-certificates.pl').
+:- use_module('fixed-helpers.pl', [check_selected_query/9]).
 
 % A local callable can shadow a same-named function. Use the selected
 % declaration identity, never a lookup by spelling.
@@ -17,6 +18,8 @@ index(Index,Path,Fact) :-
     ; Fact = external_signature(Id,_,Name,Params,T,Effects) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
         store(Index,Path,external_declaration(Id),true)
+    ; Fact = declaration_owner(Id,Package,Module) ->
+        store(Index,Path,declaration_owner(Id),owner(Package,Module))
     ; Fact = source_adt(Id,Params,Variants) ->
         findall(V,member(variant(V,_),Variants),Names), sort(Names,Tags),
         length(Params,Arity), store(Index,Path,source_adt(Id),universe(Arity,Tags)),
@@ -112,7 +115,13 @@ check_pipeline(Rules,I,Path,Body,node(F,N,binary('PipeGreater'),Children,Context
     ; Status = unsupported, Role = none ).
 
 check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
-    ( DecisionFact = decision(Symbol,Origin,Arity,Admitted,Evidence),
+    ( DecisionFact = decision(_,some(D),_,_,_),
+      trie_lookup(Index,declaration_owner(D),owner(std,'std::prelude')),
+      trie_lookup(Index,signature(D),signature(H,_,_,[])),
+      memberchk(H,[vec_len,vec_is_empty,list_is_empty]),
+      Children = [C|Args], declared_target(Rules,Index,F,C,D,H) ->
+        check_selected_query(Rules,Index,Path,F,Id,H,Args,invocation(Actual,Effects,DecisionFact),Status)
+    ; DecisionFact = decision(Symbol,Origin,Arity,Admitted,Evidence),
       decision_name(Index,Origin,Symbol,Name),
       Children = [Callee|Ids],
       callable(Rules,Index,Path,Body,F,Callee,Name,Origin,Key,Raw,Open),

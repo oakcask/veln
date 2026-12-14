@@ -367,6 +367,18 @@ fn binders(out: &mut impl Write, id: u64, f: &veln_ast::Function) -> io::Result<
     Ok(())
 }
 
+fn declaration_owner(out: &mut impl Write, id: u64, f: &veln_ast::Function) -> io::Result<()> {
+    if let (Some(package), Some(module)) = (&f.package_name, &f.module_name) {
+        writeln!(
+            out,
+            "fact(declaration_owner({id},{},{})).",
+            atom(package),
+            atom(module)
+        )?;
+    }
+    Ok(())
+}
+
 fn observations(
     out: &mut impl Write,
     m: &veln_ast::SurfaceModule,
@@ -431,6 +443,7 @@ fn write_observations(
             ty(&external.result),
             atoms(&external.effects),
         )?;
+        declaration_owner(out, id, f)?;
         binders(out, id, f)?;
     }
     for (index, b) in bodies {
@@ -445,6 +458,7 @@ fn write_observations(
             atoms(&b.signature_effects),
             b.failed
         )?;
+        declaration_owner(out, id.into(), f)?;
         binders(out, id.into(), f)?;
         if matches!(f.kind, veln_ast::FunctionKind::Function)
             && matches!(f.visibility, veln_ast::Visibility::Private)
@@ -547,11 +561,11 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(21).")?;
+        writeln!(out, "typing_facts(22).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return observations(&mut out, &module, None).and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(21).")?;
+    writeln!(out, "typing_facts(22).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -587,7 +601,7 @@ pub fn project(root: &str, files: &[String]) -> io::Result<()> {
         .collect::<io::Result<Vec<_>>>()?;
     let (module, _) = veln_analysis::load_surface_module(&project);
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(21).")?;
+    writeln!(out, "typing_facts(22).")?;
     observe_project_sources(&module, selected, |path, observed| {
         let parsed = veln_syntax::parse(sources[path]);
         writeln!(

@@ -8,7 +8,7 @@
 :- use_module('handler-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v21.pl').
+:- use_module('typing-facts-v22.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -26,6 +26,7 @@ generate(Depth,Seed) :-
     check_hole_programs(Rules),
     check_stdio_programs(Rules),
     check_nominal_invocation_programs(Rules),
+    check_selected_query_programs(Rules),
     check_callsite_programs(Rules),
     check_arm_read_programs(Rules),
     check_committed_match_programs(Rules),
@@ -78,6 +79,31 @@ check_stdio_programs(Rules) :-
             memberchk(decision(N,'stdio::println',runtime,true,Admitted,[_]),Facts),
             memberchk(node(_,N,call,_,_,Wire,Effects),Facts), observed_type(Wire,R) -> true
           ; throw(error(generated_stdio_mismatch(T,Source),_)) ) )).
+
+% Query inputs vary independently of the scalar result. The standard
+% prelude body also exercises an actual source-selected (not fallback) call.
+check_selected_query_programs(Rules) :-
+    forall(member(T,[int,string]),
+        ( V = adt(builtin,'Vec',[T]),
+          outcome(Rules,unary_query_call(vec_len,V,[1],true,int),accepted),
+          outcome(Rules,unary_query_call(vec_len,V,[1,2],false,int),accepted),
+          outcome(Rules,unary_query_call(vec_len,V,[1,2],true,int),rejected) )),
+    process_create('target/debug/veln-repo-typing-oracle',
+        ['--project-facts','crates/veln-stdlib/veln','prelude.veln'],
+        [stdout(pipe(Out)),process(Pid)]),
+    setup_call_cleanup(true,
+        ( read_header(Out), read_fact(Out,source(Path,0)), read_body(Out,Facts) ),
+        (close(Out),process_wait(Pid,exit(0)))),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,Path,Facts),
+          memberchk(signature(F,vec_is_empty,_,bool,[],false),Facts),
+          memberchk(signature(D,vec_len,_,int,[],false),Facts),
+          memberchk(declaration_owner(D,std,'std::prelude'),Facts),
+          once((member(node(F,N,call,Children,Expected,Actual,Effects),Facts),
+                memberchk(decision(N,vec_len,some(D),true,true,_),Facts))),
+          check_call(Rules,I,Path,body(F,bool,false,_),
+              node(F,N,call,Children,Expected,Actual,Effects),admitted) ),
+        trie_destroy(I)).
 
 check_nominal_invocation_programs(Rules) :-
     forall(member(T-Text,[int-"7",bool-"false"]),

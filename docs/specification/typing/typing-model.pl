@@ -125,6 +125,11 @@ outcome(Rules, Goal, Outcome) :-
       atom(H), is_list(Ps), maplist(type_term,Ps), type_term(T), row_shape(Row) ->
         ( modeled_feature(collection_queries), once(derive(Rules,query(H,_,_,_),_)) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
+    ; ground(Goal), Goal = unary_query_call(H,Input,Args,Arity,T),
+      atom(H), is_list(Args), memberchk(Arity,[true,false]), type_term(Input), type_term(T) ->
+        ( modeled_feature(collection_queries), once(derive(Rules,query(H,[_],[none],_),_)) ->
+            decide(Rules,Goal,Outcome)
+        ; Outcome = unmodeled )
     ; ground(Goal), Goal = instantiate(Bs,Xs,T,R), is_list(Bs), is_list(Xs),
       type_term(T), type_term(R) ->
         ( modeled_feature(ordered(Bs,Xs,[T])) -> decide(Rules,Goal,Outcome)
