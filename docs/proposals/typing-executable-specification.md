@@ -80,9 +80,10 @@ collection query checks to missing or incompatible operands and dictionary
 queries. Extend fixed nominal invocation rows to labels without a local
 selected effect witness, and cover open rows when facts identify their owners
 and binders. Keep calls without an identified declaration distinct from
-checked direct calls. Extend the [fixed stdio](../specification/typing/README.md#fixed-stdio-invocations)
-and [time](../specification/typing/README.md#fixed-time-invocations) invocation
-comparisons with other documented signatures. Extend the
+checked direct calls. Extend the [fixed stdio](../specification/typing/README.md#fixed-stdio-invocations),
+[time](../specification/typing/README.md#fixed-time-invocations), and
+[string concatenation](../specification/typing/README.md#fixed-string-concatenation)
+invocation comparisons with other documented signatures. Extend the
 [channel construction and receive comparisons](../specification/typing/README.md#channel-construction-and-receive-invocations)
 and [send comparisons](../specification/typing/README.md#channel-send-invocations)
 to other dependent concurrency signatures only when an independent item

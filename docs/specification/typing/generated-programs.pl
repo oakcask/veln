@@ -24,6 +24,7 @@ generate(Depth,Seed) :-
     check_operator_programs(Rules),
     check_pipeline_programs(Rules),
     check_hole_programs(Rules),
+    check_string_concat_programs(Rules),
     check_stdio_programs(Rules),
     check_time_programs(Rules),
     check_channel_receive_programs(Rules),
@@ -77,6 +78,20 @@ check_committed_match_programs(Rules) :-
             memberchk(match_binding(F,Key,Type),Facts), observed_type(Type,U),
             memberchk(node(F,N,local(Key,payload),[],_,Actual,[]),Facts), observed_type(Actual,Read) -> true
           ; throw(error(generated_committed_match_mismatch(T,Source),_)) ) )).
+
+check_string_concat_programs(Rules) :-
+    forall(member(T-Text,[string-"\"tail\"",int-"7"]),
+        ( once(derive(Rules,runtime_signature([string,concat],Ps,R,[]),_)),
+          Row = row([],[]),
+          Args = [arg(string,accepted),arg(T,accepted)],
+          ( once(derive(Rules,synth(direct(concat,Ps,R,Row),call(concat,Args),R,Row),_)) ->
+              Rejected = false, Admitted = true
+          ; Rejected = true, Admitted = false ),
+          format(string(Source),'fn sample() -> String~n\tstring::concat("prefix", ~s)~nend~n',[Text]),
+          ( observe(Source,Rejected,Facts),
+            memberchk(decision(N,'string::concat',runtime,true,Admitted,[_,_]),Facts),
+            memberchk(node(_,N,call,_,_,Wire,[]),Facts), observed_type(Wire,R) -> true
+          ; throw(error(generated_string_concat_mismatch(T,Source),_)) ) )).
 
 check_stdio_programs(Rules) :-
     forall(member(T-Text,[string-"\"hello\"",int-"7"]),

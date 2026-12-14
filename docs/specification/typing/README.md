@@ -906,6 +906,15 @@ the scrutinee when forming the result and reports unsupported joins and
 missing results separately. An incompatible modeled arm requires a failed
 body. The rules do not establish pattern coverage, binding or refinement.
 
+### Fixed string concatenation
+
+[`runtime_string_concat`](../prelude-helpers.md#prelude-helpers) checks the
+selected compiler-known `string::concat` target as a pure call with two
+`String` parameters and a `String` result. The direct invocation certificate
+checks positional contexts, arity, immediate admission, retained result and
+empty row. It does not check the returned text or apply the signature to
+source declarations of the same name.
+
 ### Fixed stdio invocations
 
 The `runtime_stdio_print`, `runtime_stdio_println`, `runtime_stdio_eprint`

@@ -211,6 +211,9 @@ rule(target_selected_variant, target(selected_variant(V),name([C|Cs]),none,none,
      [target_leaf([C|Cs],V)]).
 
 
+% Pure qualified compiler helper (prelude-helpers.md: Prelude Helpers).
+rule(runtime_string_concat, runtime_signature([string,concat],[string,string],string,[]), []).
+
 % Independently specified source-less signatures (effects.md: Stdio Calls).
 rule(runtime_stdio_print, runtime_signature([stdio,print],[string],unit,[stdio]), []).
 rule(runtime_stdio_println, runtime_signature([stdio,println],[string],unit,[stdio]), []).
