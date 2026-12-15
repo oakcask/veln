@@ -488,14 +488,14 @@ rule(check_source_constructor, check(source(B,D),construct(V,As),B,row([],[])),
      [source_payloads(B,V,D,Ts),inputs(Ts,As)]).
 rule(cons_head_context,
      synth(list_tail(adt(builtin,'List',[E])),construct('Cons',[H,T]),
-           singleton(adt(builtin,'List',[H]),'Cons'),row([],[])),
+           singleton(adt(builtin,'List',[E]),'Cons'),row([],[])),
      [assignable(H,E),assignable(T,adt(builtin,'List',[H]))]).
 % Without a context, an entire payload position can determine a parameter.
 % Each source position is a distinct declaration binder in this fragment.
 rule(inferred_option_some,
      inferred_constructor(builtin('Some'),[T],singleton(adt(builtin,'Option',[T]),'Some')), []).
 rule(projected_option_some, projected_some(adt(builtin,'Option',[E]),T,R),
-     [assignable(T,E),inferred_constructor(builtin('Some'),[T],R)]).
+     [contextual_constructor(adt(builtin,'Option',[E]),'Some',[T],R)]).
 rule(inferred_source_direct_payloads,
      inferred_constructor(source(Id,V,Bs,Ps),Ts,singleton(adt(owner(resolved,Id),Id,Args),V)),
      [constructor_slots(Bs,Args),instantiate_all(Bs,Args,Ps,Ts)]).

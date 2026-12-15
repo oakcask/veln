@@ -31,13 +31,29 @@ impl<'a> FunctionChecker<'a> {
         fill_unknown_constructor_type_args(&mut inferred_type_args, expected, constructor);
         let expected_type_args = expected
             .and_then(|expected| unification::adt_args(&expected.ty, constructor.descriptor));
-        let type_args = if self.diagnostics.len() != diagnostic_count {
-            expected_type_args.unwrap_or(&inferred_type_args)
-        } else {
-            &inferred_type_args
-        };
-        let inferred_base = adt::constructed_type_from_args(constructor, type_args);
-        if inferred_base.contains_unknown() && expected.is_none() && !has_aggregate_context {
+        let type_args = expected_type_args
+            .filter(|context_args| {
+                self.diagnostics.len() != diagnostic_count
+                    || (has_aggregate_context
+                        && *context_args != inferred_type_args
+                        && context_args.len() == inferred_type_args.len()
+                        && context_args.iter().zip(&inferred_type_args).all(
+                            |(context, inferred)| {
+                                !context.contains_unknown()
+                                    && is_assignable_nested_with_registry(
+                                        context,
+                                        inferred,
+                                        &self.environment.adts,
+                                    )
+                            },
+                        ))
+            })
+            .unwrap_or(&inferred_type_args);
+        if expected.is_none()
+            && !has_aggregate_context
+            && inferred_type_args.iter().any(Type::contains_unknown)
+        {
+            let inferred_base = adt::constructed_type_from_args(constructor, &inferred_type_args);
             self.push_ambiguous_constructor_type(
                 expr.node_id,
                 expr.span.clone(),
