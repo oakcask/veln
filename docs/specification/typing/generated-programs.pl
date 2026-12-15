@@ -56,6 +56,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_time_programs(Observer,Rules),
     check_channel_receive_programs(Observer,Rules),
     check_channel_send_programs(Observer,Rules),
+    check_channel_sender_programs(Observer,Rules),
     check_channel_select_many_programs(Observer,Rules),
     check_channel_select_pair_programs(Observer,Rules),
     check_channel_bounded_programs(Observer,Rules),
@@ -532,6 +533,26 @@ check_channel_send_programs(Observer,Rules) :-
             memberchk(node(_,N,call,_,_,Wire,Row),Facts), observed_type(Wire,T),
             memberchk(node(_,V,_,[],int,Value,[]),Facts) -> true
           ; throw(error(generated_channel_send_mismatch(Value,Source),_)) ) )).
+
+check_channel_sender_programs(Observer,Rules) :-
+    forall((member(Item-Type,[int-"Int",string-"String"]), member(Kind,[close,clone]), member(Extra,[false,true])),
+        ( Sender = adt(owner(resolved,'Sender'),'Sender',[Item]),
+          once(derive(Rules,sender_signature(Kind,Sender,Ps,T,[concurrency]),_)),
+          Row = row([ref(builtin,concurrency)],[]), A = arg(Sender,accepted),
+          ( Extra == true -> Args = [A,arg(int,extra)], Tail = ", 0" ; Args = [A], Tail = "" ),
+          ( once(derive(Rules,synth(direct(Kind,Ps,T,Row),call(Kind,Args),T,Row),_)) ->
+              Ok = true, Status = admitted, Effects = [concurrency]
+          ; Ok = false, Status = refused, Effects = [] ),
+          ( Kind == close -> Return = "()" ; format(string(Return),'Sender<~s>',[Type]) ),
+          atomic_list_concat([channel,Kind],'::',Symbol),
+          format(string(Source),'fn use_endpoint(tx: Sender<~s>) -> ~s effects [concurrency]~n\t~a(tx~s)~nend~n',[Type,Return,Symbol,Tail]),
+          % The arity flag precedes Core's diagnostic for the extra operand.
+          ( observe(Observer,Source,false,Facts), memberchk(decision(N,Symbol,runtime,Ok,Ok,_),Facts),
+            Call = node(F,N,call,_,_,Wire,Effects), memberchk(Call,Facts), observed_type(Wire,T),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,T,_,_),Call,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_channel_sender_mismatch(Kind,Item,Extra,Source),_)) ) )).
 
 check_channel_select_many_programs(Observer,Rules) :-
     forall((member(Item-Type,[int-"Int",string-"String"]),

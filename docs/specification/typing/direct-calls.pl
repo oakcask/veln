@@ -321,6 +321,15 @@ invocation_signature(Rules,I,_,_,F,_,_, 'channel::send',runtime,[Sender,Value],
     trie_lookup(I,node(Sender),value(F,_,_,Wire)), ground_type(Wire,Endpoint),
     \+ trie_lookup(I,source_adt('Sender'),_), \+ trie_lookup(I,source_adt('SendError'),_),
     once(derive(Rules,send_signature(Endpoint,Ps,T,Labels),_)).
+% Unary sender calls infer the parameter from the already checked operand.
+% In this mode an absent hint is valid and cannot complete a pending local.
+invocation_signature(Rules,I,_,_,F,_,C,Symbol,runtime,[Sender|_],
+        [evidence(Sender,accepted)],runtime([channel,Kind]),sender_operand(Ps,T),Labels) :-
+    trie_lookup(I,node(C),value(F,name([channel,Kind]),_,_)),
+    memberchk(Kind,[clone,close]), atomic_list_concat([channel,Kind],'::',Symbol),
+    trie_lookup(I,node(Sender),value(F,_,_,Wire)), ground_type(Wire,Endpoint),
+    \+ trie_lookup(I,source_adt('Sender'),_),
+    once(derive(Rules,sender_signature(Kind,Endpoint,Ps,T,Labels),_)).
 % Select from independently known receiver operands before checking the result
 % context. The conflict path uses the context only to check refusal.
 invocation_signature(Rules,I,_,_,F,N,C,Symbol,runtime,[First|_],Evidence,
@@ -633,6 +642,8 @@ signature(_,prelude,Name,prelude(Name),prelude,[]).
 call_types(Rules,Index,_,_,F,selected(Key,Name),Callee,runtime(Ps,T),fixed,Ps,T) :-
     \+ trie_lookup(Index,instance(Callee),_),
     declared_target(Rules,Index,F,Callee,Key,Name).
+call_types(_,Index,_,_,_,_,Callee,sender_operand(Ps,T),sender_operand,Ps,T) :-
+    \+ trie_lookup(Index,instance(Callee),_).
 call_types(_,Index,_,_,_,_,Callee,receiver_selection(Ps,T),receiver_selection,Ps,T) :-
     \+ trie_lookup(Index,instance(Callee),_).
 call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,source(Templates,Return),row_only,Ps,T) :-
@@ -742,6 +753,7 @@ binary_name('Result') --> "Result".
 
 supported(row_only,_,_,_,_).
 supported(receiver_selection,_,_,_,_).
+supported(sender_operand,_,_,_,_).
 supported(fixed,_,_,_,_).
 supported(explicit_row,_,_,_,_).
 supported(explicit,_,_,_,_).
@@ -781,7 +793,9 @@ arguments(_,_,[],_,[],_,[]).
 arguments(Index,F,[Id|Ids],[P|Ps],[evidence(Id,S)|Evidence],Mode,[arg(A,S)|Args]) :-
     ( P = rest(T) -> Types = [P] ; T = P, Types = Ps ),
     trie_lookup(Index,node(Id),value(F,_,E,A)),
-    ( E == none -> ( Mode = inferred(_,_) ; Mode == row_only ; Mode == receiver_selection ; Mode == explicit_row, T = fn(_,_,_,_) ) ; complete(E,T) ),
+    ( E == none -> ( Mode = inferred(_,_) ; Mode == row_only ; Mode == receiver_selection
+                   ; Mode == sender_operand ; Mode == explicit_row, T = fn(_,_,_,_) )
+    ; complete(E,T) ),
     arguments(Index,F,Ids,Types,Evidence,Mode,Args).
 arguments(Index,F,[Id|Ids],[],[],Mode,[arg(A,extra)|Args]) :-
     trie_lookup(Index,node(Id),value(F,_,none,A)),

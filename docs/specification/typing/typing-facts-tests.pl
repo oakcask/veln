@@ -1344,6 +1344,29 @@ test(corrupt_task_join_result,
               node(F,N,call,Cs,E,adt(builtin,'Result',[bool,Error]),[concurrency]),Changed),
     certificate(Changed,_).
 
+channel_sender_inputs(Facts) :-
+    module_facts("fn close_ok(sender: Sender<Int>) -> () effects [concurrency]\n channel::close(sender)\nend\nfn close_extra(sender: Sender<Int>) -> () effects [concurrency]\n channel::close(sender, 0)\nend\nfn clone_conflicting_result(sender: Sender<Int>) -> Sender<String> effects [concurrency]\n channel::clone(sender)\nend\nfn clone_extra(sender: Sender<String>) -> Sender<String> effects [concurrency]\n channel::clone(sender, 0)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(channel_sender_operations_use_the_operand_item) :-
+    channel_sender_inputs(Facts), certificate(Facts,Summary),
+    forall(member(Expected,["admitted call: 2","refused call: 2","target name: 4"]),
+           assertion(sub_string(Summary,_,_,_,Expected))).
+
+test(corrupt_channel_clone_result,
+     [throws(error(invalid_certificate(test,_,result(
+         adt(owner(resolved,'Sender'),'Sender',[int]),adt(resolved('Sender'),'Sender',[string]))),_))]) :-
+    channel_sender_inputs(Facts), memberchk(signature(F,clone_conflicting_result,_,StringSender,_,true),Facts),
+    selectchk(node(F,N,call,Cs,StringSender,_,[concurrency]),Facts,
+              node(F,N,call,Cs,StringSender,StringSender,[concurrency]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_channel_close_extra_argument_effect,
+     [throws(error(invalid_certificate(test,_,direct_effects([],[concurrency])),_))]) :-
+    channel_sender_inputs(Facts), memberchk(signature(F,close_extra,_,unit,_,_),Facts),
+    selectchk(node(F,N,call,Cs,E,unit,[]),Facts,
+              node(F,N,call,Cs,E,unit,[concurrency]),Changed),
+    certificate(Changed,_).
+
 channel_send_inputs(Facts) :-
     module_facts("fn send(tx: Sender<Int>) -> Result<(), SendError> effects [concurrency]\n  channel::send(tx, 1)\nend\nfn mismatch(tx: Sender<Int>) -> Result<(), SendError> effects [concurrency]\n  channel::send(tx, false)\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
 

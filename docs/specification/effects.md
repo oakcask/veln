@@ -1894,7 +1894,9 @@ check receive signatures, and `channel_result_assignment` checks their
 results against any expectation.
 
 `channel::clone` returns another sender endpoint for the same channel and
-preserves the sender item type. The [`send_signature` rule](typing/README.md#channel-send-invocations)
+preserves the sender item type. The
+[`sender_clone_signature` and `sender_close_signature` rules](typing/README.md#channel-sender-endpoint-invocations)
+use the complete sender operand for both signatures. The [`send_signature` rule](typing/README.md#channel-send-invocations)
 uses that item type to check the value passed to `channel::send`.
 `channel::send` waits while a positive-capacity
 channel is full, returns `Ok(())` when the value is queued or transferred
