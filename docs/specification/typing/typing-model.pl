@@ -191,6 +191,9 @@ outcome(Rules, Goal, Outcome) :-
       maplist(type_term,[B,A,T]) ->
         ( modeled_feature(payloads([A],[E])) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
+    ; ground(Goal), Goal = provider_update_types(Cell,C,Callback,Ps,T,Labels),
+      is_list(Ps), maplist(type_term,[Cell,C,Callback,T|Ps]), is_list(Labels) ->
+        decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = provider_state_types(Context,Seed,P,T,Labels),
       ( Context = none ; Context = some(Item), type_term(Item) ),
       ( Seed = value(A) ; Seed = variant(A) ), maplist(type_term,[A,P,T]), is_list(Labels) ->

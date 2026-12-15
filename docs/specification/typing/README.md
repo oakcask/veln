@@ -1888,8 +1888,19 @@ For example, `Bool` does not initialize `State<Int>`, even if the rejected
 call retains that `State<Int>` result for recovery. An admitted allocation
 contributes `concurrency`; the refused allocation contributes no invocation
 row. Other packages do not receive this specialization. Missing ground
-initializers, other arities, and `update` still lack certificates here.
-Filesystem operation behavior still requires host execution.
+initializers and other arities still lack certificates here.
+
+For a selected standard `update` call, `provider_update_callback_result`
+uses the independently checked cell, context value and callback. It derives
+`T` from `State<T>` and `R` from the callback's returned `result` field, not
+from the observed type of the entire invocation. `provider_update_callback`
+requires a pure `fn(T, C) -> {state: T, result: R}`; assignability checks the
+replacement and effect row. For example, an `Int` cell refuses a callback
+returning `{state: Bool, result: String}` or a callback requiring `stdio`.
+A refused update contributes no invocation effects. This comparison does not
+cover callbacks without an independently typed `result` field, incomplete
+operands or other arities. Filesystem operation behavior still requires host
+execution.
 
 ### Resolved targets
 

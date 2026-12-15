@@ -64,6 +64,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_explicit_refusal_programs(Observer,Rules),
     check_selected_fixed_alias_programs(Observer,Rules),
     check_provider_state_programs(Rules),
+    check_provider_update_programs(Rules),
     check_selected_scheme_alias_programs(Observer,Rules),
     check_resolved_type_argument_programs(Observer,Rules),
     check_handled_invocation_programs(Observer,Rules),
@@ -338,6 +339,26 @@ check_provider_state_programs(Rules) :-
                 ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,Return,Failed,_),Call,Status) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_provider_state_mismatch(Initial,Mode,Source),_)) ) )).
+
+check_provider_update_programs(Rules) :-
+    once(derive(Rules,provider_state_type(int,Cell),_)),
+    forall(member(case(Replacement,Ty,Value,Effect,Print,Refs),
+        [case(int,"Int","next","","",[]),
+         case(bool,"Bool","false","","",[]),
+         case(int,"Int","next"," effects [stdio]","\tstdio::println(\"update\")\n",[ref(builtin,stdio)])]),
+        ( Actual = fn([int,int],none,record([result-string,state-Replacement]),row(Refs,[])),
+          once(derive(Rules,provider_update_types(Cell,int,Actual,[Cell,int,Required],Result,Labels),_)),
+          ( once(derive(Rules,assignable(Actual,Required),_)) -> Failed = false, Status = admitted
+          ; Failed = true, Status = refused ),
+          format(string(Source),'use io_provider from "std"~nfn action(x: Int, next: Int) -> {state: ~s, result: String}~s~n~s\t{state: ~s, result: "outcome"}~nend~nfn sample(cell: io_provider::State<Int>) -> String effects [concurrency]~n\tio_provider::update(cell, 1, action)~nend~n',
+              [Ty,Effect,Print,Value]),
+          ( generated_project_facts(Source,Facts), memberchk(signature(F,sample,_,Return,_,Failed),Facts),
+            member(Call,Facts), Call = node(F,_,call,_,_,Wire,ObservedLabels), observed_type(Wire,Result),
+            ( Status == admitted -> ObservedLabels == Labels ; ObservedLabels == [] ),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,Return,Failed,_),Call,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_provider_update_mismatch(Replacement,Refs,Source),_)) ) )).
 
 check_selected_fixed_alias_programs(Observer,Rules) :-
     Row = row([],[]),

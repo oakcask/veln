@@ -2315,6 +2315,8 @@ and a complete initializer type, separately from the result observation.
 `update` infers `T` from the cell and `C` from the context value. It infers `R`
 from the callback's returned record when available, or from the expected result
 otherwise. It then checks a pure `fn(T, C) -> {state: T, result: R}` callback.
+The [`provider_update_callback_result` and `provider_update_callback` rules](typing/README.md#standard-provider-state-allocations)
+check the complete-operand case where the callback supplies `R`.
 These rules use the checked types of the argument expressions. Record-field
 expressions and branch-selected state values or callbacks therefore supply
 their concrete types. When a `state` initializer is a list, `if`, or `match`,

@@ -1,0 +1,34 @@
+use io_provider from "std"
+
+fn replace(value: Int, replacement: Int) -> {state: Int, result: String}
+	{state: replacement, result: "updated"}
+end
+
+fn wrong_state(value: Int, replacement: Int) -> {state: Bool, result: String}
+	{state: false, result: "unchanged"}
+end
+
+fn effectful(value: Int, replacement: Int) -> {state: Int, result: String} effects [stdio]
+	stdio::println("updating")
+	{state: replacement, result: "updated"}
+end
+
+fn good(cell: io_provider::State<Int>) -> String effects [concurrency]
+	io_provider::update(cell, 5, replace)
+end
+
+fn wrong(cell: io_provider::State<Int>) -> String effects [concurrency]
+	io_provider::update(cell, 5, wrong_state)
+end
+
+fn impure(cell: io_provider::State<Int>) -> String effects [concurrency]
+	io_provider::update(cell, 5, effectful)
+end
+
+fn incompatible_root() -> Int
+	false
+end
+
+fn compatible_root() -> Int
+	1
+end

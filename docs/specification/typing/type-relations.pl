@@ -929,6 +929,14 @@ rule(provider_state_variant,
 rule(provider_state_nominal,
      provider_state_type(Item,adt(owner(resolved,'std::io_provider::State'),'std::io_provider::State',[Item])), []).
 
+% A closed cell supplies T and the callback's returned record supplies R.
+% The callback is checked against a pure replacement/result function type.
+rule(provider_update_callback_result,
+     provider_update_types(Cell,C,fn(_,_,record(Fields),_),[Cell,C,Required],R,[concurrency]),
+     [provider_state_type(T,Cell),select_field(Fields,result,R),provider_update_callback(T,C,R,Required)]).
+rule(provider_update_callback,
+     provider_update_callback(T,C,R,fn([T,C],none,record([result-R,state-T]),row([],[]))), []).
+
 % Effects: fold from the body outward in written outermost-first order.
 % Removed is the one-bit mask for the entry's selected nominal effect.
 % Every line contributes effects, including cleanup. Only a final expression
