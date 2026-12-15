@@ -309,8 +309,11 @@ classify(Rules,model(Synthesis,Checks),Index,Path,Id,node(F,Id,K,Children,Expect
             remember_completion(Index,F,Id,K,Wire,Expected,Read),
             ( Read = synthesized(Env), K = local(Key,_), Root = root(F,Kind,Id),
               Sig = body(F,Return,Failed,_), obligation(Index,Id,Kind,Return,Expected),
-              observed_type(Expected,Target), type_term(Target) ->
-                outcome(Rules,check(Env,local(Key),Target,row([],[])),Result),
+              observed_type(Expected,Target), type_term(Target),
+              observed_type(Actual,Source), scoped_comparable(Index,Source,Target) ->
+                ( once(derive_scoped(Rules,Index,check(Env,local(Key),Target,row([],[])),_)) ->
+                    Result = accepted
+                ; Result = rejected ),
                 root_status(Result,Failed,Path,Id,K,Target,Status)
             ; Read == unsupported -> Status = unsupported
             ; Status = synthesized )

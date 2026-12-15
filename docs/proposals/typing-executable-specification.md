@@ -75,7 +75,6 @@ and the [delayed vector contexts](../specification/typing/README.md#vector-eleme
 Nested completing uses need evidence that the enclosing transaction retained
 completion. Unchanged reads include fresh
 payload and record subpattern bindings when every active root is known.
-Extend root checks to unequal source arguments when variance is available.
 
 Extend [selected qualified pattern projections](../specification/typing/README.md#pattern-bindings)
 to cases with missing source templates and to independently admitted

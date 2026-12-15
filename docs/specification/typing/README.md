@@ -892,7 +892,13 @@ type is present it must match the rule, even in a failed function body.
 A root must immediately precede its node. Check compatibility for an
 annotated single-name `let` with a modeled expectation, or a non-deferred
 expression root whose observed expectation matches the return type.
-Other roots can be discarded expressions or occur in deferred bodies.
+For composite local reads, `check_synth` uses the same type as `synth_local`
+or `synth_variadic`. When the source declaration supplies variance,
+`assign_resolved_source` compares unequal arguments in that assignment.
+For example, a covariant `Box<{a: Int, b: Bool}>` read fits a
+`Box<{a: Int}>` root, but not the reverse. Without the declaration evidence,
+only synthesis is checked. Other roots can be discarded expressions or
+occur in deferred bodies.
 An incompatible root requires a failed body. A compatible root does not
 require a successful body: an unrelated expression may have failed. The
 body flag alone cannot establish the location or cause of a rejection.

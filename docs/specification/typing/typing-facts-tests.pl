@@ -3392,6 +3392,26 @@ test(accepted_narrow_read,[throws(error(invalid_certificate(test,_,root(local(_,
     selectchk(signature(F,wrong,Ps,T,R,true),Facts,signature(F,wrong,Ps,T,R,false),Changed),
     certificate(Changed,_).
 
+variance_local_roots(Facts) :-
+    module_facts("type Box<T>\n Boxed(T)\nend\nfn widen(x: Box<{a: Int, b: Bool}>) -> Box<{a: Int}>\n let fixed: Box<{a: Int}> = x\n x\nend\nfn narrow(x: Box<{a: Int}>) -> Box<{a: Int, b: Bool}>\n let fixed: Box<{a: Int, b: Bool}> = x\n x\nend\nfn ok() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(variance_of_local_roots) :-
+    variance_local_roots(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- compatible local: 2")),
+    assertion(sub_string(Summary,_,_,_,"- incompatible local: 2")).
+
+test(variance_of_local_roots_without_declaration) :-
+    variance_local_roots(Facts), selectchk(source_adt(_,['T'],_),Facts,Changed),
+    certificate(Changed,Summary),
+    assertion(sub_string(Summary,_,_,_,"- synthesized local: 4")),
+    assertion(\+ sub_string(Summary,_,_,_,"- compatible local:")).
+
+test(corrupt_variance_of_local_root,
+    [throws(error(invalid_certificate(test,_,root(local(_,x),_,rejected,failed(false))),_))]) :-
+    variance_local_roots(Facts),
+    selectchk(signature(F,narrow,Ps,T,Row,true),Facts,signature(F,narrow,Ps,T,Row,false),Changed),
+    certificate(Changed,_).
+
 test(composite_synthesis_only) :-
     A = record([a-int]), B = record([a-int,b-string]),
     X = adt(resolved(m),box,[int]), Y = adt(resolved(m),box,[string]),
