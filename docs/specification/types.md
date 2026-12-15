@@ -2005,8 +2005,10 @@ operand type under the [operator rules](#operators-and-diagnostics).
 The expected type must be concrete; expected types that still contain
 `unknown` are not enough to fix the binding. The binding remains monomorphic:
 after one concrete type is fixed, a later incompatible use reports
-`type.mismatch`. The [`synth_local` certificate](typing/README.md#local-expression-certificates)
-checks typed roots against the completed declaration independently of the read.
+`type.mismatch`. The [`synth_local` and `check_synth` certificate](typing/README.md#local-expression-certificates)
+checks the read type separately from assignment to the typed root. Assignment
+uses [`assign_resolved_source`](typing/README.md#source-variance) when the
+source arguments differ.
 When a first read obtains a complete vector type from a standalone local
 annotation, a declared return, or the written parameter of a checked root
 call, the [`check_delayed_empty_vector` certificate](typing/README.md#vector-elements)

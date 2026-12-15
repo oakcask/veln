@@ -956,7 +956,7 @@ check_published_module_values(Observer,Rules) :-
 
 pure_argument(T,arg(T,accepted)).
 
-% Generate both directions of a widening at a direct nominal call.
+% Generate both directions of a widening at a direct call or a local read.
 check_variance_programs(Observer,Rules) :-
     forall((variance_probe(Field,Template), variance_direction(A,AS,B,BS)),
         ( Decls = [source_adt(box,['T'],[variant(box,Template)])],
@@ -965,10 +965,13 @@ check_variance_programs(Observer,Rules) :-
               ( index_source_classes(Scope,Decls),
                 ( once(derive_scoped(Rules,Scope,assignable(Actual,Expected),_)) -> Failed = false
                 ; Failed = true ) ), trie_destroy(Scope)),
-          format(string(Source),'type Box<T>~n\tBoxed(~s)~nend~n~nfn accept(x: Box<~s>) -> ()~n\t()~nend~n~nfn sample(x: Box<~s>) -> ()~n\taccept(x)~nend~n',
+          format(string(Call),'type Box<T>~n\tBoxed(~s)~nend~n~nfn accept(x: Box<~s>) -> ()~n\t()~nend~n~nfn sample(x: Box<~s>) -> ()~n\taccept(x)~nend~n',
               [Field,BS,AS]),
-          ( observe(Observer,Source,Failed,_) -> true
-          ; throw(error(generated_variance_mismatch(Field,AS,BS,Source),_)) ) )).
+          format(string(Root),'type Box<T>~n\tBoxed(~s)~nend~n~nfn sample(x: Box<~s>) -> Box<~s>~n\tx~nend~n',
+              [Field,AS,BS]),
+          forall(member(Source,[Call,Root]),
+              ( observe(Observer,Source,Failed,_) -> true
+              ; throw(error(generated_variance_mismatch(Field,AS,BS,Source),_)) )) )).
 
 check_propagation_programs(Observer,Rules) :-
     forall(variance_direction(A,AS,B,BS),
