@@ -20,7 +20,8 @@ also states it.
 
 - [Explicit Int and Float Conversions](explicit-numeric-conversions.md): add
   pure integer-to-binary64 rounding and checked float-to-integer truncation
-  to the existing numeric modules, without implicit conversion.
+  through destination-owned `float::from_int` and `int::from_float`, without
+  implicit conversion.
 - [Named ADT Variant Fields](named-variant-fields.md): distinguish named and
   positional variants, add named construction and patterns, preserve evaluation
   order through formatting and tooling, and complete stdlib adoption plus its
