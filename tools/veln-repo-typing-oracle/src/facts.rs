@@ -1016,6 +1016,16 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/check/channel-first-stream-routing-four-route-effects/",
     "examples/specification/check/channel-first-stream-routing-three-route-effects/",
     "examples/specification/check/companion-private-schema-boundaries/",
+    "examples/specification/check/filesystem-io-append-file-missing-syncer/",
+    "examples/specification/check/filesystem-io-atomic-state-nominal-boundary/",
+    "examples/specification/check/filesystem-io-capability-boundaries/",
+    "examples/specification/check/filesystem-io-filesystem-boundaries/",
+    "examples/specification/check/filesystem-io-missing-capabilities/",
+    "examples/specification/check/filesystem-io-opaque-identities/",
+    "examples/specification/check/filesystem-io-private-adapters/",
+    "examples/specification/check/filesystem-io-static-api/",
+    "examples/specification/check/filesystem-io-update-file-missing-writer-at/",
+    "examples/specification/check/filesystem-io-write-file-missing-truncater/",
     "examples/specification/check/implicit-prelude-qualified-imports/",
     "examples/specification/check/local-source-imports/",
     "examples/specification/check/module-imports/",
@@ -1040,6 +1050,9 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/check/socket-stream-adapter-write-chunks-ordering-effects/",
     "examples/specification/check/transport-wall-clock-type-resolution/",
     "examples/specification/run/direct-conditional-bodies/",
+    "examples/specification/run/filesystem-host-positional-write/",
+    "examples/specification/run/filesystem-host-read-file/",
+    "examples/specification/run/filesystem-host-truncate/",
     "examples/specification/run/hpack-fixture-codec-boundary/",
     "examples/specification/run/hpack-fixture-codec-human/",
     "examples/specification/run/hpack-fixture-codec-json/",
@@ -2186,6 +2199,78 @@ mod tests {
             assert!(
                 text.lines().any(|line| line == row),
                 "{path}: missing selected nominal row"
+            );
+        }
+    }
+
+    #[test]
+    fn filesystem_cases_preserve_selected_std_declarations() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for (case, files, target, admitted) in [
+            (
+                "check/filesystem-io-static-api",
+                &["main.veln"][..],
+                "io::write",
+                true,
+            ),
+            (
+                "check/filesystem-io-capability-boundaries",
+                &["main.veln"][..],
+                "io::write",
+                false,
+            ),
+            (
+                "run/filesystem-host-positional-write",
+                &["lexical_guards_test.veln", "main.veln"][..],
+                "io::write_at",
+                true,
+            ),
+        ] {
+            let prefix = format!("examples/specification/{case}/");
+            let root = repository.join(&prefix);
+            let project = explicit_corpus_project(
+                &repository,
+                root.join("case.toml").to_str().unwrap(),
+                root.to_str().unwrap(),
+                files,
+                false,
+            )
+            .unwrap();
+            for file in files {
+                assert_eq!(
+                    corpus_project(&format!("{prefix}{file}"), &BTreeSet::new()),
+                    Some((prefix.as_str(), *file))
+                );
+            }
+            let mut batch = Vec::new();
+            write_project_sources(&mut batch, &project, files, &prefix, None).unwrap();
+            let text = String::from_utf8(batch).unwrap();
+            let batches: Vec<_> = text.split_terminator("fact(end_source).\n").collect();
+            assert_eq!(batches.len(), files.len(), "{case}");
+            for (batch, file) in batches.iter().zip(files) {
+                assert!(batch.starts_with(&format!("fact(source('{prefix}{file}',")));
+            }
+            let main = batches.last().unwrap();
+            let symbol = format!(",'{target}',some(");
+            let decl = main
+                .lines()
+                .filter_map(|line| line.strip_prefix("fact(decision("))
+                .find_map(|line| {
+                    let (_, selected) = line.split_once(&symbol)?;
+                    let (decl, _) = selected.split_once(&format!("),true,{admitted},"))?;
+                    Some(decl)
+                })
+                .unwrap_or_else(|| {
+                    panic!("{case}: missing {target} decision, admitted={admitted}")
+                });
+            let name = target.strip_prefix("io::").unwrap();
+            assert!(
+                main.lines().any(|line| {
+                    line.starts_with(&format!(
+                        "fact(external_signature({decl},'io.veln','{name}',"
+                    ))
+                }),
+                "{case}: missing selected {target} signature"
             );
         }
     }

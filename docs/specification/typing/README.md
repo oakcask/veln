@@ -473,6 +473,11 @@ preserves the selected `net::read` declaration and its resolved nominal row
 effect checks also observe only their explicitly selected `main.veln`. Both
 plain and deadline-aware network calls retain the declaration's nominal row
 at the selected identity.
+The explicit single-file filesystem I/O checks load the `std` imports of
+`main.veln` for both admitted and refused capability calls. The positional
+write, read and truncate host runs load only `main.veln` and the selected
+`lexical_guards_test.veln`. The imported signatures supply declaration types
+without adding standard-package bodies to those case batches.
 The wall-clock type resolution check also selects only `main.veln`. The
 loaded prelude makes both the bare and qualified wall-time types available
 in the selected `ClockRelay::round_trip` signature, with no extra source batch.
