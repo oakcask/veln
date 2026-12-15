@@ -1161,14 +1161,6 @@ fn companion_schema_project(
     Ok(project)
 }
 
-const HTTP2_SERVICE_FIXTURE_CASES: &[&str] = &[
-    "http2-service-callback-failure",
-    "http2-service-join-failure-json",
-    "http2-service-protocol-failure-json",
-    "http2-service-transport-failure-json",
-    "http2-service-two-connections",
-];
-
 fn effect_fixture_project(path: &str) -> Option<&str> {
     let prefix = path.strip_suffix("fixture_effects.veln")?;
     if prefix == "examples/specification/test/injected-effect-worker-isolation/" {
@@ -1177,12 +1169,9 @@ fn effect_fixture_project(path: &str) -> Option<&str> {
     let case = prefix
         .strip_prefix("examples/specification/run/")?
         .strip_suffix('/')?;
-    (case == "http2-adapter-core-write-boundary"
-        || HTTP2_SERVICE_FIXTURE_CASES.contains(&case)
-        || (!case.contains('/')
-            && (case.starts_with("socket-stream-adapter-")
-                || case.starts_with("transport-socket-"))))
-    .then_some(prefix)
+    // The harness prepares support for a fixture at the case root. The
+    // manifest still has to select exactly the tracked and shared inputs.
+    (!case.is_empty() && !case.contains('/')).then_some(prefix)
 }
 
 fn corpus_project<'a>(path: &'a str, fixtures: &BTreeSet<&'a str>) -> Option<(&'a str, &'a str)> {
@@ -2336,41 +2325,62 @@ mod tests {
     }
 
     #[test]
-    fn transport_socket_run_observes_only_selected_tracked_batches() {
+    fn effect_runs_observe_only_selected_tracked_batches() {
         let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let prefix = "examples/specification/run/transport-socket-write-until-cancellable-production-outcomes/";
-        let files = ["fixture_effects.veln", "main.veln"];
-        let fixture = format!("{prefix}{}", files[0]);
-        let fixtures: BTreeSet<_> = effect_fixture_project(&fixture).into_iter().collect();
-        assert!(fixtures.contains(prefix));
-        let root = repository.join(prefix);
-        let project = explicit_corpus_project(
-            &repository,
-            root.join("case.toml").to_str().unwrap(),
-            root.to_str().unwrap(),
-            &files,
-            true,
-        )
-        .unwrap();
-        assert!(project.files.iter().map(|f| f.path().as_str()).eq([
-            "fake_effects.veln",
-            "fixture_effects.veln",
-            "main.veln"
-        ]));
-        let mut batch = Vec::new();
-        write_project_sources(&mut batch, &project, &files, prefix, None).unwrap();
-        let text = String::from_utf8(batch).unwrap();
         assert_eq!(
-            text.lines()
-                .filter(|line| line.starts_with("fact(source("))
-                .collect::<Vec<_>>(),
-            files.map(|file| format!("fact(source('{prefix}{file}',0))."))
+            effect_fixture_project("examples/specification/run/case/nested/fixture_effects.veln"),
+            None
         );
-        assert!(text.lines().any(|line| {
-            line.starts_with("fact(handler_entry(")
-                && line.contains("'fake_effects::network','std::host_effects::Network'")
-        }));
+        for case in [
+            "transport-socket-write-until-cancellable-production-outcomes",
+            "http2-connection-application-one-request",
+            "transport-deadline-at-boundary",
+        ] {
+            let prefix = format!("examples/specification/run/{case}/");
+            let files = ["fixture_effects.veln", "main.veln"];
+            let fixture = format!("{prefix}{}", files[0]);
+            let fixtures: BTreeSet<_> = effect_fixture_project(&fixture).into_iter().collect();
+            assert_eq!(
+                corpus_project(&fixture, &fixtures),
+                Some((prefix.as_str(), files[0]))
+            );
+            let root = repository.join(&prefix);
+            let project = explicit_corpus_project(
+                &repository,
+                root.join("case.toml").to_str().unwrap(),
+                root.to_str().unwrap(),
+                &files,
+                true,
+            )
+            .unwrap();
+            assert!(project.files.iter().map(|f| f.path().as_str()).eq([
+                "fake_effects.veln",
+                "fixture_effects.veln",
+                "main.veln"
+            ]));
+            let mut batch = Vec::new();
+            write_project_sources(&mut batch, &project, &files, &prefix, None).unwrap();
+            let text = String::from_utf8(batch).unwrap();
+            assert_eq!(
+                text.lines()
+                    .filter(|line| line.starts_with("fact(source("))
+                    .collect::<Vec<_>>(),
+                files.map(|file| format!("fact(source('{prefix}{file}',0))."))
+            );
+            assert!(text.lines().any(|line| {
+                line.starts_with("fact(handler_entry(")
+                    && line.contains("'fake_effects::network','std::host_effects::Network'")
+            }));
+        }
     }
+
+    const HTTP2_SERVICE_FIXTURE_CASES: &[&str] = &[
+        "http2-service-callback-failure",
+        "http2-service-join-failure-json",
+        "http2-service-protocol-failure-json",
+        "http2-service-transport-failure-json",
+        "http2-service-two-connections",
+    ];
 
     #[test]
     fn http2_service_cases_load_support_without_counting_support_bodies() {
