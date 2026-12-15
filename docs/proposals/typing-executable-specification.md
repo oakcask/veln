@@ -112,8 +112,8 @@ desk backend and distributed KVS application packages. Selected explicit-file
 cases, including [network fixture cases](../specification/typing/README.md#versioned-typing-facts),
 also supply shared context using the input lists in their own case manifests.
 This includes the multiple-handler cleanup precedence and restoration tests,
-the injected-effect worker isolation test, HTTP/2 service fixture cases,
-multi-file observability run cases, and single-file specification run cases
+the injected-effect worker isolation test, transport socket and HTTP/2
+service fixture cases, multi-file observability run cases, and single-file specification run cases
 that import `std::http2`.
 Extend shared observations beyond the covered cases, which now include
 explicit import-alias checks, channel stream and socket adapter effect checks,
