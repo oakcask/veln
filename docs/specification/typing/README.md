@@ -1849,9 +1849,13 @@ does not use this case in match arms or deferred computations. A bounded
 subtrees: `handler_block_union` combines the effects of each direct or deferred
 line, `handler_block_result` preserves a final expression's type, and
 `handler_block_statement` or `handler_block_empty` selects `()` for a final
-statement or an empty block. The block comparison models simple unannotated
-binding initializers, but does not infer their types for later reads; it is bounded to 32 expression roots
-and 16 distinct labels per block. `handler_conditional` joins an explicit
+statement or an empty block. In a successfully checked body outside a match
+arm or deferred computation, `synth_local` can read a simple unannotated
+block binding using the type independently derived for its initializer.
+The binding is visible by key only to subsequent lines in that block and
+their subexpressions, not to sibling blocks or outer scopes. Its read adds
+no effects; effects of evaluating the initializer remain on its own line.
+The block is bounded to 32 expression roots and 16 distinct labels. `handler_conditional` joins an explicit
 `if`/`else` with one Boolean condition and combines the effects of the
 condition and both branches; it applies when those subtrees and their join
 are independently modeled, with no expected type or one equal to both

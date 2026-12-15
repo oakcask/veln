@@ -3,6 +3,7 @@
 :- use_module('observed-types.pl').
 :- use_module('type-terms.pl').
 :- use_module('constructor-certificates.pl',[selected_fixed_nullary/4]).
+:- use_module(library(assoc),[empty_assoc/1,get_assoc/3,put_assoc/4]).
 :- use_module(library(ordsets),[ord_add_element/3]).
 
 % Index only candidate subtrees, using the wire's preorder. All expressions
@@ -68,10 +69,10 @@ tree_form(branch).
 
 check_handle(Rules,I,Path,node(F,N,handle(_),_,_,_,_),Failed,Status) :-
     ( Failed == false, \+ trie_lookup(I,arm(N),_), \+ trie_lookup(I,deferred(N),true) ->
-        Reads = written
+        Reads = ordinary
     ; Reads = none ),
-    ( enclosing_handler_scope(I,N,Failed,Removed),
-      tree(Rules,I,scope(F,Reads),N,64,T,Retained,Checks,Nodes) ->
+    ( enclosing_handler_scope(I,N,Failed,Removed), empty_assoc(Locals),
+      tree(Rules,I,scope(F,Reads,Locals),N,64,T,Retained,Checks,Nodes) ->
         handler_retained(Rules,Retained,Removed,Expected),
         maplist(compare_admission(Path),Checks),
         ( member(decision(_,_,false,_),Checks) -> Status = refused
@@ -100,10 +101,10 @@ enclosing_handler_scope(I,N,Failed,Removed) :-
 % observations to compare. Neither observed result types nor observed
 % effects supply a premise of a derivation.
 tree(Rules,I,Scope,N,Depth,T,Effects,Checks,[N-T|Nodes]) :-
-    Scope = scope(F,_),
+    Scope = scope(F,_,_),
     Depth > 0, Next is Depth - 1,
     trie_lookup(I,handler_node(N),seen(F,K,Children,_,_)),
-    ( trie_lookup(I,defer_line(N),true) -> Here = scope(F,none) ; Here = Scope ),
+    ( trie_lookup(I,defer_line(N),true) -> Here = scope(F,none,unused) ; Here = Scope ),
     tree_form(K,Rules,I,Here,N,Next,Children,T,Effects,Checks,Nodes).
 
 tree_form(K,Rules,_,_,_,_,[],T,[],[],[]) :-
@@ -111,13 +112,14 @@ tree_form(K,Rules,_,_,_,_,[],T,[],[],[]) :-
     once(derive(Rules,synth([],literal(K),T,row([],[])),_)).
 tree_form(name(_),Rules,I,_,N,_,[],T,[],[],[]) :-
     selected_fixed_nullary(Rules,I,N,T).
-% A written non-variadic parameter supplies a value type without using
-% the occurrence's expected or inferred type. The traversal never enters
-% a match, and its starting point must not inherit a refinement scope.
-tree_form(local(Key,Name),Rules,I,scope(F,written),_,_,[],T,[],[],[]) :-
-    \+ trie_lookup(I,omitted_parameter(F,Key),true),
-    trie_lookup(I,parameter_wire(F,Key),written(Name,Wire)),
-    observed_type(Wire,T), modeled_feature(local(T)),
+% A proven earlier block initializer or a written non-variadic parameter
+% supplies the type independently of the read's hint and result. The
+% traversal never enters a match or carries these bindings into cleanup.
+tree_form(local(Key,Name),Rules,I,scope(F,ordinary,Locals),_,_,[],T,[],[],[]) :-
+    ( get_assoc(Key,Locals,binding(Name,T)) -> true
+    ; \+ trie_lookup(I,omitted_parameter(F,Key),true),
+      trie_lookup(I,parameter_wire(F,Key),written(Name,Wire)), observed_type(Wire,T) ),
+    modeled_feature(local(T)),
     once(derive(Rules,synth(bound(Key,T),local(Key),T,row([],[])),_)).
 tree_form(perform(_,Name),Rules,I,Scope,N,Depth,Ids,T,Effects,Checks,Nodes) :-
     trie_lookup(I,performed(N),operation(Effect,Name,Raw,Result,Observed)),
@@ -128,7 +130,7 @@ tree_form(perform(_,Name),Rules,I,Scope,N,Depth,Ids,T,Effects,Checks,Nodes) :-
     sort([Effect|ArgEffects],Effects),
     Checks = [decision(N,operation,true,Observed)|Prior].
 tree_form(call,Rules,I,Scope,N,Depth,[C|Ids],T,Effects,Checks,Nodes) :-
-    Scope = scope(F,_),
+    Scope = scope(F,_,_),
     trie_lookup(I,decision(N),decision(_,some(D),_,Observed,_)),
     \+ trie_lookup(I,binders(D),_),
     trie_lookup(I,node(C),value(F,name([_|_]),_,_)),
@@ -150,7 +152,7 @@ tree_form(Kind,Rules,I,F,_,Depth,Ids,T,Effects,Checks,Nodes) :-
 % Explicit two-way branches. Both arms and the condition contribute to the
 % static row, irrespective of which arm is chosen at runtime.
 tree_form(if,Rules,I,Scope,N,Depth,[Cond,Then,Else],T,Effects,Checks,Nodes) :-
-    Scope = scope(F,_),
+    Scope = scope(F,_,_),
     trie_lookup(I,node(Then),value(F,branch,_,_)),
     trie_lookup(I,node(Else),value(F,branch,_,_)),
     tree(Rules,I,Scope,Cond,Depth,C,CE,CC,CN),
@@ -206,11 +208,19 @@ inputs(Rules,I,F,Depth,[N|Ids],[arg(T,accepted)|As],Effects,Checks,Nodes) :-
 block_lines(_,_,_,_,[],[],[],[],[]).
 block_lines(Rules,I,F,Depth,[N|Ids],[line(Mode,T,Here)|Lines],Effects,Checks,Nodes) :-
     tree(Rules,I,F,N,Depth,T,Here,Local,Own),
-    ( trie_lookup(I,defer_line(N),true) -> Mode = statement
-    ; trie_lookup(I,decompose(N),Declaration) -> Declaration = let(false,binding(_,_)), Mode = statement
-    ; Mode = expr ),
-    block_lines(Rules,I,F,Depth,Ids,Lines,There,Other,Rest),
+    ( trie_lookup(I,defer_line(N),true) -> Mode = statement, Next = F
+    ; trie_lookup(I,decompose(N),Declaration) ->
+        Declaration = let(false,binding(Key,Name)), Mode = statement,
+        remember_block_binding(F,Key,Name,T,Next)
+    ; Mode = expr, Next = F ),
+    block_lines(Rules,I,Next,Depth,Ids,Lines,There,Other,Rest),
     append(Here,There,Effects), append(Local,Other,Checks), append(Own,Rest,Nodes).
+
+% Advance only this block's lexical scope. Sibling branches start with the
+% same incoming scope, and deferred roots never seed or read these bindings.
+remember_block_binding(scope(F,ordinary,Locals),Key,Name,T,scope(F,ordinary,Next)) :- !,
+    put_assoc(Key,Locals,binding(Name,T),Next).
+remember_block_binding(Scope,_,_,_,Scope).
 
 block_bits(U,line(Mode,T,Labels),line(Mode,T,Bits)) :- bits(U,Labels,Bits).
 
