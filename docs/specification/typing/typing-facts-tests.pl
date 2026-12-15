@@ -2610,6 +2610,33 @@ test(delayed_empty_vector_at_first_written_root) :-
     assertion(sub_string(Summary,_,_,_,"delayed_context vec: 2")),
     assertion(sub_string(Summary,_,_,_,"missing vec: 2")).
 
+delayed_vector_peer_facts(Facts) :-
+    module_facts("fn vector_tail()\n let values = []\n [[1, 2], values]\nend\nfn dictionary_local() -> ()\n let values = []\n let table = {1: [\"first\"], 2: values}\n ()\nend\nfn reverse()\n let values = []\n [values, [1]]\nend\nfn prior() -> ()\n let values = []\n vec_len(values)\n let group = [[1], values]\n ()\nend\nfn conflict()\n let values = []\n {1: [1], \"two\": values}\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(delayed_vector_from_an_independent_earlier_collection_contribution) :-
+    delayed_vector_peer_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"delayed_context vec: 2")),
+    assertion(sub_string(Summary,_,_,_,"missing vec: 3")),
+    memberchk(signature(_,conflict,_,_,[],true),Facts).
+
+test(corrupt_delayed_vector_peer_or_collection,
+    [forall(member(Mutation,[peer,root])),
+     throws(error(invalid_certificate(test,_,delayed_vector_collection(adt(builtin,'Vec',[adt(builtin,'Vec',[int])]))),_))]) :-
+    delayed_vector_peer_facts(Facts),
+    memberchk(signature(F,vector_tail,_,_,[],false),Facts),
+    memberchk(root(F,expr,Root),Facts), memberchk(node(F,Root,vec,[Peer,_],_,_,[]),Facts),
+    ( Mutation == peer -> N = Peer ; N = Root ),
+    selectchk(node(F,N,vec,Ids,Hint,_,[]),Facts,node(F,N,vec,Ids,Hint,adt(builtin,'Vec',[bool]),[]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_delayed_vector_from_collection_peer,
+    [throws(error(invalid_certificate(test,_,delayed_vector_context(_,_,adt(builtin,'Vec',[string]))),_))]) :-
+    delayed_vector_peer_facts(Facts),
+    memberchk(signature(F,dictionary_local,_,unit,[],false),Facts),
+    selectchk(completed_local(F,Key,adt(builtin,'Vec',[string])),Facts,
+              completed_local(F,Key,adt(builtin,'Vec',[int])),Changed),
+    certificate(Changed,_).
+
 test(missing_vector_context_reports_refused_first_reads_and_completion_separately) :-
     module_facts("fn keep<T>(xs: Vec<T>) -> Vec<T>\n xs\nend\nfn consume(n: Int) -> ()\n ()\nend\nfn refused() -> ()\n let xs = []\n consume(begin\n  let bad = 1 % 0\n  keep<Int>(xs)\n  0\n end)\n keep<String>(xs)\n ()\nend\nfn adjacent() -> ()\n let xs = []\n consume(false)\n let kept: Vec<Int> = xs\n ()\nend\nfn absent() -> ()\n let xs = []\n ()\nend\nfn anchor() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
     certificate(Facts,Summary),

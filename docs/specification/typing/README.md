@@ -1008,6 +1008,17 @@ which then passes through the same conditional result edges. A discarded
 conditional, a condition or scrutinee, and an argument to an unverified
 invocation are not sources of this completion witness.
 
+In a standalone unannotated initializer or a final expression with an
+omitted function result, `[[1], items]` and `{1: [1], 2: items}` can complete
+an earlier `let items = []`. The certificate requires the read to be the
+second vector element or second dictionary value and the first read of that
+binding. It derives the type from the preceding nonempty vector of scalar
+literals and recomputes the collection result, using scalar literal keys for
+a dictionary. It then compares the result, contributions and completion
+with the observations. Neither the inferred function result nor the later
+read type supplies type input. An earlier read, reversed element order,
+other peer forms or a failed body do not provide this witness.
+
 A [format-neutral schema encode](../source-surface.md#schema-operations) can
 instead fix an entire record. The [record completion certificate](schema-record-completion.pl)
 compares an unannotated record of empty vectors (including nested records)

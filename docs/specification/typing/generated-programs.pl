@@ -187,11 +187,11 @@ check_callsite_programs(Observer,Rules) :-
           ; throw(error(generated_callsite_mismatch(T,Source),_)) ) )).
 
 check_delayed_vector_programs(Observer,Rules) :-
-    forall((scalar(K,Name,_),
-            member(Mode,[annotation,tail,fixed_call,explicit_call,ordinary_alias_call,call_tail,call_branch,
+    forall((scalar(K,Name,Literal),
+            member(Mode,[vector_peer,dictionary_peer,annotation,tail,fixed_call,explicit_call,ordinary_alias_call,call_tail,call_branch,
                          branch_tail,branch_annotation,match_tail,match_annotation,nested_match])),
         ( T = adt(builtin,'Vec',[K]), once(derive(Rules,delayed_vector_context(T),_)),
-          delayed_vector_source(Mode,Name,Source),
+          delayed_vector_source(Mode,Name,Literal,Source),
           ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,_,R,[],false),Facts),
             Root = root(F,let(binding(Key,values),none),N), memberchk(Root,Facts),
             Node = node(F,N,vec,[],none,none,[]), memberchk(Node,Facts),
@@ -230,6 +230,12 @@ check_schema_record_completion_programs(Observer,Rules) :-
                           body(F,unit,Failed,none),Root,_) ) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_schema_record_completion_mismatch(K,Mode,Source),_)) ) )).
+
+delayed_vector_source(vector_peer,_,Literal,Source) :- !,
+    format(string(Source),'fn sample()~n\tlet values = []~n\t[[~s], values]~nend~n',[Literal]).
+delayed_vector_source(dictionary_peer,_,Literal,Source) :- !,
+    format(string(Source),'fn sample() -> ()~n\tlet values = []~n\tlet dictionary = { 1: [~s], 2: values }~n\t()~nend~n',[Literal]).
+delayed_vector_source(Mode,Name,_,Source) :- delayed_vector_source(Mode,Name,Source).
 
 delayed_vector_source(annotation,Name,Source) :-
     format(string(Source),'fn sample() -> ()~n\tlet values = []~n\tlet fixed: Vec<~s> = values~n\t()~nend~n',[Name]).

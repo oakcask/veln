@@ -3792,7 +3792,10 @@ omitted local reference receives this admitted context only when its type still
 has an `unknown` part. The context fills those parts without replacing its
 known arguments. Thus `let xs = []` followed by `[[1], xs]` fixes `xs` as
 `Vec<Int>` and infers `Vec<Vec<Int>>`; the same rule applies in dictionary
-members, control-flow results, and repeated constructor payloads. An omitted
+members, control-flow results, and repeated constructor payloads. The
+[`check_delayed_empty_vector` certificate](typing/README.md#vector-elements)
+compares the two-contribution cases with independently typed scalar vectors.
+An omitted
 `{}` local receives admitted context only when that context is a complete
 `Dict<K, V>`; otherwise the initializer remains an empty record. If
 the original check instead reports an ambiguity or a mismatch, later facts do

@@ -82,7 +82,9 @@ Extend completed monotypes at uses beyond standalone typed roots and direct
 arguments to admitted standalone fixed calls. Extend completion witnesses beyond compared standalone fixed calls
 and the [delayed vector contexts](../specification/typing/README.md#vector-elements).
 Nested completing uses need evidence that the enclosing transaction retained
-completion. Unchanged reads include fresh
+completion. Extend the verified two-contribution vector and dictionary case
+to other peers, additional elements and nesting; do not infer the completing
+type from the inferred function result. Unchanged reads include fresh
 payload and record subpattern bindings when every active root is known.
 
 Extend [selected qualified pattern projections](../specification/typing/README.md#pattern-bindings)
