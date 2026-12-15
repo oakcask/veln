@@ -151,9 +151,7 @@ check need not infer which headings are normative.
 | Page | Section without a rule link | Reason |
 | --- | --- | --- |
 | types | Representative usage | The example combines multiple judgments, not a separate rule. |
-| types | Local generic function scheme aliases | The checker observes committed values, not alias generalization. |
 | types | Ordinary-only selection and pending results | No pending inference state is exported. |
-| types | Public generic function scheme aliases | Public alias publication needs cross-module facts. |
 | types | Nested inference work | Work accounting is not a typing judgment. |
 | types | Executable integer evaluation | The model retains literal types, not evaluated integers. |
 | types | Closed scalar expression folding | Constant folding needs values and operation semantics. |
@@ -2017,8 +2015,19 @@ separate value nor a signature source.
 For a local alias, `target_local` checks the name of the selected unannotated
 binding in the owning body. Its retained original declaration must agree
 with the selected call origin. The application substitutes the original signature;
-the alias adds no type or effect arguments of its own. The current local alias
-comparison requires a retained line binding; it does not resolve nested names.
+the alias adds no type or effect arguments of its own. This applies to an
+ordinary-only scheme whether its arguments are written or inferred. With
+omitted arguments, a reported instance is checked by the existing inferred
+call comparison; it is not evidence that the callee selected that alias.
+For a fixed-arity ordinary scheme alias with an omitted type list,
+`fixed_call_missing_argument`, `fixed_call_extra_argument` and
+`fixed_call_argument_prefix` can also refuse too few or too many value
+arguments before there is an instance. The selected declaration and the
+number of argument nodes suffice. The refused call must have no synthesized
+result, invocation effects or committed instance. The local alias comparison
+requires a retained line binding; it does not resolve nested names. Refusals
+of omitted joint calls and other uncommitted instances are not covered by this
+arity check.
 
 In a successfully checked body, an unannotated single-name binding can
 retain a scheme without selecting a monomorphic value. When the binding

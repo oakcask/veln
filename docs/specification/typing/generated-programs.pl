@@ -69,6 +69,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_provider_state_programs(Rules),
     check_provider_update_programs(Rules),
     check_selected_scheme_alias_programs(Observer,Rules),
+    check_omitted_scheme_alias_programs(Observer,Rules),
     check_resolved_type_argument_programs(Observer,Rules),
     check_handled_invocation_programs(Observer,Rules),
     check_selected_query_programs(Rules),
@@ -430,6 +431,22 @@ check_selected_scheme_alias_programs(Observer,Rules) :-
             generated_alias_selection(Rules,Facts,F,D,local(K),local(K,again),[again],First),
             generated_alias_selection(Rules,Facts,F,D,public_alias(forwarded),public_alias(forwarded),[forwarded],Second) -> true
           ; throw(error(generated_scheme_alias_mismatch(First,Second,Source),_)) ) )).
+
+check_omitted_scheme_alias_programs(Observer,Rules) :-
+    B = rigid(ref(builtin,relay),t), Row = row([],[]),
+    forall(( member(T,[int,string]), alias_program_argument(Rules,B,T,Annotation,Literal),
+             member(Name,[again,forwarded]), member(Slots,[[],[T],[T,T]]) ),
+        ( ( once(derive(Rules,fixed_arity_refusal([T],Slots),_)) -> Failed = true, Status = refused
+          ; once(derive(Rules,synth(direct(relay,[T],T,Row),call(relay,[arg(T,accepted)]),T,Row),_)),
+            Failed = false, Status = admitted ),
+          same_length(Slots,Texts), maplist(=(Literal),Texts), atomics_to_string(Texts,', ',Args),
+          format(string(Source),'fn relay<T>(value: T) -> T~n\tvalue~nend~n~npub fn forwarded = relay~n~nfn sample() -> ~s~n\tlet again = forwarded~n\t~w(~s)~nend~n',[Annotation,Name,Args]),
+          ( observe(Observer,Source,Failed,Facts), memberchk(signature(F,sample,_,T,[],Failed),Facts),
+            Call = node(F,_,call,[_|_],_,_,[]), memberchk(Call,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,T,Failed,_),Call,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_omitted_scheme_alias_mismatch(Name,Slots,Source),_)) ) )).
 
 check_resolved_type_argument_programs(Observer,Rules) :-
     B = rigid(ref(builtin,relay),t),

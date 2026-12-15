@@ -962,6 +962,12 @@ binders or make same-spelled parameters from different declarations identical.
 Recursive-group calls and monotype selections must preserve the caller's
 unchanged rigid instance.
 
+The executable [`target_local` comparison](typing/README.md#resolved-targets)
+checks selected alias invocations against the retained original declaration.
+For an ordinary-only alias with omitted type arguments, the
+[`fixed_call_argument_prefix`, `fixed_call_missing_argument` and `fixed_call_extra_argument` checks](typing/README.md#resolved-targets)
+compare a value-arity refusal even when no instance is committed.
+
 A declaration with ordinary binders and one effect-row binder also retains
 both binder lists through a transparent local alias. With `apply` from the
 [explicit joint-call example](#explicit-types-with-an-inferred-effect-row):
@@ -1085,6 +1091,8 @@ A public alias chain retains the terminal declaration's ordered binders and
 nominal identities, including the identity of its optional row binder. It does
 not create a new generic declaration. For ordinary-only schemes, each explicit
 or inferred call independently uses the [ordinary call rules](#inferred-generic-direct-calls).
+The [`target_public_alias` comparison](typing/README.md#resolved-targets)
+checks the selected published spelling separately from the terminal signature.
 For ordinary-only schemes, a complete expected function monotype selects only
 that reference; it does not fix subsequent uses of the alias. A transparent local alias can retain the
 public alias's scheme under the [local rules](#local-generic-function-scheme-aliases).

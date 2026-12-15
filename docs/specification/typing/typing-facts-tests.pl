@@ -3818,8 +3818,11 @@ test(explicit_applications_preserve_original_scheme) :-
     certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"2 admitted, 0 refused")),
     assertion(sub_string(Summary,_,_,_,"target apply: 2")).
 
+omitted_scheme_alias_facts(Facts) :-
+    module_facts("fn relay<T>(value: T) -> T\n value\nend\npub fn forwarded = relay\nfn sample() -> String\n let again = forwarded\n relay(7)\n again(7)\n forwarded(\"ok\")\nend\nfn rejected() -> Int\n let again = forwarded\n again()\n forwarded(5, 6)\nend\nfn shadow() -> Int\n let forwarded: fn(Int) -> Int = relay\n forwarded(7)\nend\nfn wrong_root() -> Int\n false\nend\n", Facts).
+
 test(omitted_applications_record_selection_before_instantiation) :-
-    module_facts("fn relay<T>(value: T) -> T\n value\nend\npub fn forwarded = relay\nfn sample() -> String\n let again = forwarded\n relay(7)\n again(7)\n forwarded(\"ok\")\nend\nfn rejected() -> Int\n let again = forwarded\n again()\nend\nfn shadow() -> Int\n let forwarded: fn(Int) -> Int = relay\n forwarded(7)\nend\n", Facts),
+    omitted_scheme_alias_facts(Facts),
     memberchk(signature(D,relay,_,_,[],false),Facts),
     memberchk(signature(F,sample,_,string,[],false),Facts),
     memberchk(signature(G,rejected,_,int,[],true),Facts),
@@ -3831,13 +3834,35 @@ test(omitted_applications_record_selection_before_instantiation) :-
     memberchk(node(F,_,call,[Public,_],_,string,[]),Facts),
     memberchk(node(F,Public,name([forwarded]),[],_,_,_),Facts),
     memberchk(node(G,Rejected,name([again]),[],_,_,_),Facts),
+    memberchk(node(G,_,call,[Extra,_,_],_,none,[]),Facts),
+    memberchk(node(G,Extra,name([forwarded]),[],_,_,_),Facts),
     memberchk(node(H,_,call,[Shadow,_],_,int,[]),Facts),
     memberchk(local_target(Shadow,_),Facts),
     findall(C-Decl-Source,member(selected_scheme_alias(C,Decl,Source),Facts),Selections),
-    assertion(Selections == [Local-D-local(K),Public-D-public_alias(forwarded),Rejected-D-local(L)]),
+    assertion(Selections == [Local-D-local(K),Public-D-public_alias(forwarded),
+                             Rejected-D-local(L),Extra-D-public_alias(forwarded)]),
     memberchk(instance(Local,[int],[],int),Facts),
     memberchk(instance(Public,[string],[],string),Facts),
-    assertion(\+ memberchk(instance(Rejected,_,_,_),Facts)).
+    assertion(\+ (member(C,[Rejected,Extra]), memberchk(instance(C,_,_,_),Facts))).
+
+test(omitted_scheme_alias_comparison) :-
+    omitted_scheme_alias_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"4 admitted, 2 refused")),
+    assertion(\+ sub_string(Summary,_,_,_,"- unsupported call:")).
+
+test(corrupt_omitted_scheme_alias_origin,
+     [throws(error(invalid_certificate(test,_,scheme_alias_origin(99999,_)),_))]) :-
+    omitted_scheme_alias_facts(Facts),
+    selectchk(selected_scheme_alias(C,_,local(K)),Facts,
+        selected_scheme_alias(C,99999,local(K)),Changed),
+    certificate(Changed,_).
+
+test(corrupt_omitted_alias_arity,
+     [throws(error(invalid_certificate(test,_,omitted_alias_value_arity(false,true,none,[],false)),_))]) :-
+    omitted_scheme_alias_facts(Facts),
+    selectchk(decision(N,relay,D,false,false,[]),Facts,
+        decision(N,relay,D,false,true,[]),Changed),
+    certificate(Changed,_).
 
 test(corrupt_scheme_alias_origin, [throws(error(invalid_certificate(test,_,scheme_alias_origin(99999,_)),_))]) :-
     scheme_alias_facts(Facts),

@@ -126,10 +126,9 @@ collection query checks to missing or incompatible operands and dictionary
 queries. Extend [fixed nominal invocation rows](../specification/typing/README.md#direct-calls)
 to inferred effects and separately justified additions to written rows. Cover
 open rows when facts identify their owners and binders. Keep calls without an identified declaration distinct from
-checked direct calls. Use the [selected scheme alias observations](../specification/typing/README.md#resolved-targets)
-to compare omitted applications independently of their instances. Extend
-scheme alias comparisons to nested lexical bindings and uncommitted
-applications as their independent inputs become available. For transparent scheme
+checked direct calls. Extend [selected scheme alias comparisons](../specification/typing/README.md#resolved-targets)
+to nested lexical bindings and refusals beyond ordinary value arity,
+including omitted joint calls, when independent inputs are available. For transparent scheme
 initializers, extend the selected source alias comparison to nested scopes
 when the facts establish the lexical binding order there. In failed bodies,
 keep declaration-spelled initializers without a separate source selection
