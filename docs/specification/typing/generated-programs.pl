@@ -13,6 +13,7 @@
 :- use_module('operator-certificates.pl').
 :- use_module('propagation-certificates.pl',[check_try/7]).
 :- use_module('delayed-vector-certificates.pl').
+:- use_module('schema-record-completion.pl').
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
@@ -72,6 +73,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_callsite_programs(Observer,Rules),
     check_completed_argument_programs(Observer,Rules),
     check_delayed_vector_programs(Observer,Rules),
+    check_schema_record_completion_programs(Observer,Rules),
     check_arm_read_programs(Observer,Rules),
     check_residual_arm_programs(Observer,Rules),
     check_pattern_binder_programs(Observer,Rules),
@@ -190,6 +192,34 @@ check_delayed_vector_programs(Observer,Rules) :-
                   trie_lookup(I,vector_completion(Read),T) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_delayed_vector_mismatch(Mode,K,Source),_)) ) )).
+
+check_schema_record_completion_programs(Observer,Rules) :-
+    forall((scalar(K,Name,_), member(Mode,[vector,scalar])),
+        ( T = adt(builtin,'Vec',[K]),
+          ( Mode == vector -> format(string(Syntax),'Vec<~s>',[Name]), Field = T
+          ; Syntax = Name, Field = K ),
+          Record = record([meta-record([items-Field])]),
+          once(derive(Rules,schema_signature(neutral_encode(Record),encode,[Record],_),_)),
+          ( once(derive(Rules,delayed_vector_context(Field),_)) -> Failed = false ; Failed = true ),
+          format(string(Source),'schema Wire~n~n\tmeta: { items : ~s }~nend~n~nfn sample() -> ()~n\tlet packet = { meta: { items: [] } }~n\tlet wrapped = encode Wire from packet~n\t()~nend~n',[Syntax]),
+          ( observe(Observer,Source,Failed,Facts),
+            memberchk(signature(F,sample,[],unit,[],Failed),Facts),
+            memberchk(schema_operation(E,'Wire',neutral_encode(Wire),Admitted),Facts),
+            observed_type(Wire,Record), schema_decision(Failed,Admitted),
+            memberchk(root(F,let(binding(_,wrapped),none),E),Facts),
+            memberchk(node(F,E,encode,[Read],_,_,_),Facts),
+            Root = root(F,let(binding(_,packet),none),N), memberchk(Root,Facts),
+            Node = node(F,N,record([meta]),_,_,_,_), memberchk(Node,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), index_schema_record_completion(I,Facts),
+                  ( Failed == false ->
+                      check_schema_record_completion(Rules,I,generated,Node,
+                          body(F,unit,Failed,none),Root,delayed_context),
+                      trie_lookup(I,schema_record_completion(Read),Record)
+                  ; \+ check_schema_record_completion(Rules,I,generated,Node,
+                          body(F,unit,Failed,none),Root,_) ) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_schema_record_completion_mismatch(K,Mode,Source),_)) ) )).
 
 delayed_vector_source(annotation,Name,Source) :-
     format(string(Source),'fn sample() -> ()~n\tlet values = []~n\tlet fixed: Vec<~s> = values~n\t()~nend~n',[Name]).

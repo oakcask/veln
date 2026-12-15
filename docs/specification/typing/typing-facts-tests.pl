@@ -2310,6 +2310,42 @@ corrupt_vector_context(read_hint,F,Key,_,T,Other,Facts,Changed) :-
     selectchk(node(F,Read,local(Key,values),[],T,T,[]),Facts,
               node(F,Read,local(Key,values),[],Other,T,[]),Changed).
 
+schema_record_completion_facts(Facts) :-
+    module_facts("schema Packet\n tags: Vec<Int>\n meta: { flags : Vec<Bool> }\nend\nschema Wrong\n tags: Vec<Int>\n meta: { flags : Int }\nend\nfn accepted() -> ()\n let packet = {tags: [], meta: {flags: []}}\n let wrapped = encode Packet from packet\n ()\nend\nfn bad_field() -> ()\n let packet = {tags: [], meta: {flags: []}}\n let wrapped = encode Wrong from packet\n ()\nend\nfn prior_read() -> ()\n let packet = {tags: [], meta: {flags: []}}\n let fixed: { tags : Vec<Int>, meta : { flags : Vec<Bool> } } = packet\n let wrapped = encode Packet from packet\n ()\nend\nfn independent_refusal() -> Int\n false\nend\n",Facts).
+
+test(schema_encode_completes_first_read_of_record) :-
+    schema_record_completion_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"delayed_context record: 2")),
+    assertion(sub_string(Summary,_,_,_,"delayed_context vec: 2")),
+    assertion(sub_string(Summary,_,_,_,"missing vec: 4")),
+    memberchk(signature(F,bad_field,[],unit,[],true),Facts),
+    memberchk(root(F,let(binding(Key,packet),none),_),Facts),
+    memberchk(root(F,let(binding(_,wrapped),none),Encode),Facts),
+    memberchk(schema_operation(Encode,'Wrong',neutral_encode(_),false),Facts),
+    assertion(\+ memberchk(completed_local(F,Key,_),Facts)).
+
+test(corrupt_schema_record_completion,
+    [forall(member(Mutation,[completion,read,field,admission])),
+     throws(error(invalid_certificate(test,_,_),_))]) :-
+    schema_record_completion_facts(Facts),
+    memberchk(signature(F,accepted,[],unit,[],false),Facts),
+    memberchk(root(F,let(binding(Key,packet),none),Init),Facts),
+    memberchk(root(F,let(binding(_,wrapped),none),Encode),Facts),
+    corrupt_schema_record(Mutation,F,Key,Init,Encode,Facts,Changed), certificate(Changed,_).
+
+corrupt_schema_record(completion,F,Key,_,_,Facts,Changed) :-
+    selectchk(completed_local(F,Key,_),Facts,Changed).
+corrupt_schema_record(read,F,Key,_,_,Facts,Changed) :-
+    selectchk(node(F,Read,local(Key,packet),[],Hint,Actual,[]),Facts,
+              node(F,Read,local(Key,packet),[],none,Actual,[]),Changed), Hint \== none.
+corrupt_schema_record(field,F,_,Init,_,Facts,Changed) :-
+    memberchk(node(F,Init,record([tags,meta]),[Vec,_],none,none,[]),Facts),
+    selectchk(node(F,Vec,vec,[],none,none,[]),Facts,
+              node(F,Vec,vec,[],none,adt(builtin,'Vec',[bool]),[]),Changed).
+corrupt_schema_record(admission,_,_,_,Encode,Facts,Changed) :-
+    selectchk(schema_operation(Encode,'Packet',Shape,true),Facts,
+              schema_operation(Encode,'Packet',Shape,false),Changed).
+
 delayed_vector_call_facts(Facts) :-
     module_facts("fn fixed(values: Vec<Int>, tag: Bool) -> Vec<Int>\n values\nend\nfn keeping<T>(values: Vec<T>, tag: Bool) -> Vec<T>\n values\nend\nfn fixed_use() -> ()\n let values = []\n fixed(values, true)\n ()\nend\nfn explicit_use() -> ()\n let values = []\n let kept = keeping<String>(values, false)\n ()\nend\nfn refused_use() -> ()\n let values = []\n keeping<Int>(values, 1)\n let completed: Vec<String> = values\n ()\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
 
