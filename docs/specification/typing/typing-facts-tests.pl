@@ -4417,7 +4417,7 @@ test(literal_argument_block_refuses_call_not_its_evaluation) :-
 
 test(corrupt_literal_argument_block,
      [forall(member(Corruption,[admission,evidence,row,instance,arity])),
-      throws(error(invalid_certificate(test,_,literal_argument_block(_,_,_,_,_,_,_)),_))]) :-
+      throws(error(invalid_certificate(test,_,argument_block_refusal(_,_,_,_,_,_,_)),_))]) :-
     literal_argument_block_facts(Facts),
     memberchk(signature(F,sample,_,int,_,_),Facts),
     memberchk(root(F,expr,N),Facts),
@@ -4437,6 +4437,84 @@ test(corrupt_literal_argument_block,
                   decision(N,consumer,D,false,false,[evidence(A,rejected)]),Changed)
     ; Changed = [instance(C,[int],[],int)|Facts] ),
     certificate(Changed,_).
+
+selection_argument_block_facts(Facts) :-
+    module_facts("type Left
+  Same(Int)
+end
+
+type Right
+  Same(Int)
+end
+
+fn consume<T, effect E>(value: T) -> T effects [net]
+  value
+end
+
+fn unresolved_call() -> Int effects [net]
+  consume<Int>(begin
+    let _ = absent<Int>(2)
+    1
+  end)
+end
+
+fn ambiguous_call() -> Int effects [net]
+  consume<Int>(begin
+    Same(2)
+    1
+  end)
+end
+
+fn unresolved_value() -> Int effects [net]
+  consume<Int>(begin
+    let value = absent
+    1
+  end)
+end
+
+fn selected_call() -> Int effects [net]
+  consume<Int>(begin
+    Left::Same(2)
+    1
+  end)
+end
+
+fn wrong_result() -> Int
+  false
+end
+",Facts).
+
+test(selection_argument_block_refuses_outer_call_not_lookup_itself) :-
+    selection_argument_block_facts(Facts), certificate(Facts,Summary),
+    forall(member(Row,["refused call: 3","admitted call: 1","contextual call: 1",
+                       "| unsupported | call | outside | unresolved_selection | 1 |",
+                       "| unsupported | call | outside | ambiguous_selection | 1 |"]),
+        assertion(sub_string(Summary,_,_,_,Row))).
+
+test(corrupt_selection_argument_block_admission,
+     [throws(error(invalid_certificate(test,_,argument_block_refusal(_,true,true,true,[],false,_)),_))]) :-
+    selection_argument_block_facts(Facts),
+    memberchk(signature(F,ambiguous_call,_,int,_,true),Facts), memberchk(root(F,expr,N),Facts),
+    selectchk(decision(N,consume,D,true,false,E),Facts,decision(N,consume,D,true,true,E),Corrupt),
+    certificate(Corrupt,_).
+
+test(selection_argument_block_requires_exact_unselected_nondeferred_line,
+     [forall(member(Mutation,[no_event,wrong_namespace,unrelated,selected,deferred]))]) :-
+    selection_argument_block_facts(Facts),
+    memberchk(signature(F,unresolved_call,_,int,_,true),Facts),
+    memberchk(node(F,Leaf,name([absent]),[],_,_,_),Facts),
+    memberchk(node(F,A,apply(['Int']),[Leaf],_,_,_),Facts),
+    memberchk(node(F,Inner,call,[A,Arg],_,_,_),Facts),
+    Event = blocked_selection(A,call_target,unresolved),
+    selectchk(Event,Facts,Without),
+    ( Mutation == no_event -> Changed = Without
+    ; Mutation == wrong_namespace -> Changed = [blocked_selection(A,value,unresolved)|Without]
+    ; Mutation == unrelated -> Changed = [blocked_selection(Arg,call_target,unresolved)|Without]
+    ; Mutation == deferred -> Changed = [deferred(Inner)|Facts]
+    ; memberchk(signature(D,consume,_,_,_,false),Facts),
+      Changed = [reference(Leaf,D)|Facts] ),
+    certificate(Changed,Summary),
+    assertion(sub_string(Summary,_,_,_,"refused call: 2")).
 
 explicit_value_arity_facts(Facts) :-
     module_facts("fn relay<T, effect E>(f: fn(T) -> T effects [...E], value: T) -> T effects [...E]\n  f(value)\nend\n\nfn traced(value: Int) -> Int effects [stdio]\n  stdio::println(\"value\")\n  value\nend\n\nfn good() -> Int effects [stdio]\n  relay<Int>(traced, 1)\nend\n\nfn short() -> Int effects [stdio]\n  relay<Int>(traced)\nend\n\nfn extra() -> Int effects [stdio]\n  relay<Int>(traced, 1, traced(2))\nend\nfn wrong_result() -> Int\n false\nend\n",Facts).

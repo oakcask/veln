@@ -251,8 +251,9 @@ evaluation effects remain independent of structural validity, including distinct
 effects from fields with the same name. These failures retain legitimate
 argument-evaluation effects, but not the enclosing callee's invocation effects
 or tentative local completion. The
-[`refuse_argument_statement` and `refuse_argument_prefix` checks](typing/README.md#literal-refusal-in-an-argument-block)
-compare the absence of invocation effects for the literal-operator case.
+[`refuse_argument_statement` and `refuse_argument_prefix` checks](typing/README.md#refusal-in-an-argument-block)
+compare the absence of invocation effects when a direct non-tail line has
+a literal-operator refusal or an exact unresolved or ambiguous lookup.
 Completing a block-local monotype before its scope ends or using a legal Unit
 deferred computation does not reject the argument; an otherwise valid call still
 contributes its invocation effects.

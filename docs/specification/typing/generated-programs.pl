@@ -47,6 +47,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_operator_programs(Observer,Rules),
     check_literal_operators(Observer,Rules),
     check_literal_argument_blocks(Observer,Rules),
+    check_selection_argument_blocks(Observer,Rules),
     check_pipeline_programs(Observer,Rules),
     check_pipeline_refusals(Observer,Rules),
     check_published_module_values(Observer,Rules),
@@ -210,8 +211,9 @@ check_rollback_vector_programs(Observer,Rules) :-
         ( T = adt(builtin,'Vec',[Element]), once(derive(Rules,delayed_vector_context(T),_)),
           ( Mode == annotation -> format(string(Complete),'let fixed: Vec<~s> = values',[New])
           ; format(string(Complete),'keep<~s>(values)',[New]) ),
-          format(string(Source), 'fn consume<T, effect E>(value: T) -> ()~n\t()~nend~n~nfn keep<T, effect E>(values: Vec<T>) -> Vec<T>~n\tvalues~nend~n~nfn sample() -> ()~n\tlet values = []~n\tconsume<Int>(begin~n\t\tlet bad = 1 % 0~n\t\tkeep<~s>(values)~n\t\t0~n\tend)~n\t~s~n\t()~nend~n',
-                 [Old,Complete]),
+          ( Mode == annotation -> Failure = "1 % 0" ; Failure = "absent<Int>(1)" ),
+          format(string(Source), 'fn consume<T, effect E>(value: T) -> ()~n\t()~nend~n~nfn keep<T, effect E>(values: Vec<T>) -> Vec<T>~n\tvalues~nend~n~nfn sample() -> ()~n\tlet values = []~n\tconsume<Int>(begin~n\t\tlet bad = ~s~n\t\tkeep<~s>(values)~n\t\t0~n\tend)~n\t~s~n\t()~nend~n',
+                 [Failure,Old,Complete]),
           ( observe(Observer,Source,true,Facts), memberchk(signature(F,sample,_,unit,[],true),Facts),
             Root = root(F,let(binding(Key,values),none),N), memberchk(Root,Facts),
             Node = node(F,N,vec,[],none,none,[]), memberchk(Node,Facts),
@@ -890,6 +892,27 @@ check_literal_argument_blocks(Observer,Rules) :-
                    check_call(Rules,I,generated,body(F,int,Rejected,_),Call,Status) ),
                  trie_destroy(I)) -> true
           ; throw(error(generated_argument_block_mismatch(Op,Token,Target),_)) ) )).
+
+check_selection_argument_blocks(Observer,Rules) :-
+    % Pair unresolved and ambiguous uses with a selected counterpart in the
+    % same namespace. The resolver choice is an input, not a model prediction.
+    forall(member(Line-Failed,["let _ = absent<Int>(2)"-true,"Same(2)"-true,
+                              "let value = absent"-true,"Left::Same(2)"-false,
+                              "let _ = known(2)"-false,"let value = 2"-false]),
+        ( ( Failed == true -> Admission = false, Status = refused,
+              once(derive(Rules,refused_argument_prefix([unexamined,refused,unexamined]),_))
+          ; Admission = true, Status = admitted ),
+          format(string(Source), 'type Left~n\tSame(Int)~nend~n~ntype Right~n\tSame(Int)~nend~n~nfn known(value: Int) -> Int~n\tvalue~nend~n~nfn consume<T, effect E>(value: T) -> T~n\tvalue~nend~n~nfn sample() -> Int~n\tconsume<Int>(begin~n\t\t0~n\t\t~s~n\t\t1~n\tend)~nend~n',[Line]),
+          ( observe(Observer,Source,Failed,Facts),
+            memberchk(signature(F,sample,_,int,_,Failed),Facts),
+            memberchk(root(F,expr,N),Facts),
+            memberchk(decision(N,consume,some(_),true,Admission,_),Facts),
+            Call = node(F,N,call,[_,_],_,_,_), memberchk(Call,Facts),
+            setup_call_cleanup(trie_new(I),
+                 ( index_calls(I,generated,Facts),
+                   check_call(Rules,I,generated,body(F,int,Failed,_),Call,Status) ),
+                 trie_destroy(I)) -> true
+          ; throw(error(generated_argument_block_selection_mismatch(Line),_)) ) )).
 
 check_private_contributed_vector_programs(Observer,Rules) :-
     A = fn([record([id-int])],none,int,row([],[])),
