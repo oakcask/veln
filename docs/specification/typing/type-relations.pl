@@ -324,6 +324,14 @@ rule(task_join_signature,
           adt(builtin,'Result',[T,adt(owner(resolved,'JoinError'),'JoinError',[])]),
           [concurrency]), []).
 
+% Cancellation accepts a complete handle independently of its item. The
+% failure classifier instead has a closed monomorphic signature.
+rule(task_cancel_signature,
+     task_cancel_signature(adt(owner(resolved,'Task'),'Task',[T]),
+          [adt(owner(resolved,'Task'),'Task',[T])],unit,[concurrency]), []).
+rule(runtime_task_join_error_is_cancelled, runtime_signature([task,join_error_is_cancelled],
+     [adt(owner(resolved,'JoinError'),'JoinError',[])],bool,[concurrency]), []).
+
 % Concurrency Calls: a written or contextual item instantiates both endpoints.
 rule(bounded_signature, bounded_signature(T,[int],
      record([rx-adt(owner(resolved,'Receiver'),'Receiver',[T]),

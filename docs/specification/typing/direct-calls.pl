@@ -415,7 +415,7 @@ invocation_signature(Rules,I,_,_,F,_,_, 'channel::send',runtime,[Sender,Value],
 % Unary sender calls infer the parameter from the already checked operand.
 % In this mode an absent hint is valid and cannot complete a pending local.
 invocation_signature(Rules,I,_,_,F,_,C,Symbol,runtime,[Sender|_],
-        [evidence(Sender,accepted)],runtime([channel,Kind]),sender_operand(Ps,T),Labels) :-
+        [evidence(Sender,accepted)],runtime([channel,Kind]),inferred_operand(Ps,T),Labels) :-
     trie_lookup(I,node(C),value(F,name([channel,Kind]),_,_)),
     memberchk(Kind,[clone,close]), atomic_list_concat([channel,Kind],'::',Symbol),
     trie_lookup(I,node(Sender),value(F,_,_,Wire)), ground_type(Wire,Endpoint),
@@ -443,6 +443,14 @@ invocation_signature(Rules,I,_,_,F,_,_, 'task::join',runtime,[Handle|_],
     trie_lookup(I,node(Handle),value(F,_,_,Wire)), ground_type(Wire,Task),
     \+ trie_lookup(I,source_adt('Task'),_), \+ trie_lookup(I,source_adt('JoinError'),_),
     once(derive(Rules,task_join_signature(Task,Ps,T,Labels),_)).
+% Like sender close, cancel does not context-type a pending operand. The
+% complete handle is a prerequisite, never recovered from the unit result.
+invocation_signature(Rules,I,_,_,F,_,C,'task::cancel',runtime,[Handle|_],
+        [evidence(Handle,accepted)],runtime([task,cancel]),inferred_operand(Ps,T),Labels) :-
+    trie_lookup(I,node(C),value(F,name([task,cancel]),_,_)),
+    trie_lookup(I,node(Handle),value(F,_,_,Wire)), ground_type(Wire,Task),
+    \+ trie_lookup(I,source_adt('Task'),_),
+    once(derive(Rules,task_cancel_signature(Task,Ps,T,Labels),_)).
 invocation_signature(Rules,I,Path,Body,F,_,Callee,Name,Origin,_,_,Key,Raw,Open) :-
     callable(Rules,I,Path,Body,F,Callee,Name,Origin,Key,Raw,Open).
 
@@ -735,7 +743,7 @@ signature(_,prelude,Name,prelude(Name),prelude,[]).
 call_types(Rules,Index,_,_,F,selected(Key,Name),Callee,runtime(Ps,T),fixed,Ps,T) :-
     \+ trie_lookup(Index,instance(Callee),_),
     declared_target(Rules,Index,F,Callee,Key,Name).
-call_types(_,Index,_,_,_,_,Callee,sender_operand(Ps,T),sender_operand,Ps,T) :-
+call_types(_,Index,_,_,_,_,Callee,inferred_operand(Ps,T),inferred_operand,Ps,T) :-
     \+ trie_lookup(Index,instance(Callee),_).
 call_types(_,Index,_,_,_,_,Callee,receiver_selection(Ps,T),receiver_selection,Ps,T) :-
     \+ trie_lookup(Index,instance(Callee),_).
@@ -848,7 +856,7 @@ binary_name('Result') --> "Result".
 
 supported(row_only,_,_,_,_).
 supported(receiver_selection,_,_,_,_).
-supported(sender_operand,_,_,_,_).
+supported(inferred_operand,_,_,_,_).
 supported(fixed,_,_,_,_).
 supported(explicit_row,_,_,_,_).
 supported(explicit,_,_,_,_).
@@ -889,7 +897,7 @@ arguments(Index,F,[Id|Ids],[P|Ps],[evidence(Id,S)|Evidence],Mode,[arg(A,S)|Args]
     ( P = rest(T) -> Types = [P] ; T = P, Types = Ps ),
     trie_lookup(Index,node(Id),value(F,_,E,A)),
     ( E == none -> ( Mode = inferred(_,_) ; Mode == row_only ; Mode == receiver_selection
-                   ; Mode == sender_operand ; Mode == explicit_row, T = fn(_,_,_,_) )
+                   ; Mode == inferred_operand ; Mode == explicit_row, T = fn(_,_,_,_) )
     ; complete(E,T) ),
     arguments(Index,F,Ids,Types,Evidence,Mode,Args).
 arguments(Index,F,[Id|Ids],[],[],Mode,[arg(A,extra)|Args]) :-

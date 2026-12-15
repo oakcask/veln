@@ -1360,6 +1360,20 @@ when an opaque runtime type identity conflicts with a source declaration,
 the comparison remains unsupported. The rule checks the invocation, not
 waiting, cancellation or any runtime outcome.
 
+### Task cancellation invocations
+
+`task_cancel_signature` accepts a selected `task::cancel` invocation's
+complete `Task<T>` operand and supplies `()` with the `concurrency` effect.
+The item comes from that operand, not from a result expectation or a
+parameter hint. The comparison does not use a pending task type or a source
+declaration that conflicts with the opaque runtime `Task` identity.
+
+`runtime_task_join_error_is_cancelled` fixes the operand to `JoinError`,
+the result to `Bool`, and the effect to `concurrency`. Its independently
+known operand type can also establish a type mismatch. The invocation check
+compares arity, result, and effects for both calls; refused invocations do
+not add an effect. Neither rule checks what happens to a task at runtime.
+
 ### Channel send invocations
 
 `send_signature` derives the value parameter from the resolved `Sender<T>`

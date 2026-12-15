@@ -1608,6 +1608,29 @@ test(corrupt_task_join_result,
               node(F,N,call,Cs,E,adt(builtin,'Result',[bool,Error]),[concurrency]),Changed),
     certificate(Changed,_).
 
+task_cancellation_inputs(Facts) :-
+    module_facts("fn cancel_ok(work: Task<Int>) -> () effects [concurrency]\n task::cancel(work)\nend\nfn cancel_extra(work: Task<String>) -> () effects [concurrency]\n task::cancel(work, 0)\nend\nfn classified(error: JoinError) -> Bool effects [concurrency]\n task::join_error_is_cancelled(error)\nend\nfn wrong_classifier(token: CancelToken) -> Bool effects [concurrency]\n task::join_error_is_cancelled(token)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n", Facts).
+
+test(task_cancellation_compares_handle_and_error_classifier) :-
+    task_cancellation_inputs(Facts), certificate(Facts,Summary),
+    forall(member(Check,["admitted call: 2","refused call: 2","target name: 4"]),
+        assertion(sub_string(Summary,_,_,_,Check))).
+
+test(corrupt_task_cancel_extra_argument_effect,
+     [throws(error(invalid_certificate(test,_,direct_effects([],[concurrency])),_))]) :-
+    task_cancellation_inputs(Facts), memberchk(signature(F,cancel_extra,_,unit,_,_),Facts),
+    selectchk(node(F,N,call,Cs,E,unit,[]),Facts,
+              node(F,N,call,Cs,E,unit,[concurrency]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_task_classifier_argument_hint,
+     [throws(error(invalid_certificate(test,_,arguments('task::join_error_is_cancelled',_,_,_)),_))]) :-
+    task_cancellation_inputs(Facts), memberchk(signature(F,wrong_classifier,_,bool,_,_),Facts),
+    Token = adt(resolved('CancelToken'),'CancelToken',[]),
+    selectchk(node(F,N,local(K,token),[],adt(resolved('JoinError'),'JoinError',[]),Token,[]),Facts,
+              node(F,N,local(K,token),[],Token,Token,[]),Changed),
+    certificate(Changed,_).
+
 channel_sender_inputs(Facts) :-
     module_facts("fn close_ok(sender: Sender<Int>) -> () effects [concurrency]\n channel::close(sender)\nend\nfn close_extra(sender: Sender<Int>) -> () effects [concurrency]\n channel::close(sender, 0)\nend\nfn clone_conflicting_result(sender: Sender<Int>) -> Sender<String> effects [concurrency]\n channel::clone(sender)\nend\nfn clone_extra(sender: Sender<String>) -> Sender<String> effects [concurrency]\n channel::clone(sender, 0)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
 
