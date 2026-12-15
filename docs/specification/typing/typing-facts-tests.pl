@@ -2189,6 +2189,36 @@ test(corrupt_delayed_vector_at_explicit_call,
               completed_local(F,Key,adt(builtin,'Vec',[int])),Changed),
     certificate(Changed,_).
 
+delayed_vector_branch_facts(Facts) :-
+    module_facts("fn tail(flag: Bool) -> Vec<Int>\n let values = []\n if flag\n  values\n else\n  [1]\n end\nend\nfn annotated(flag: Bool) -> ()\n let values = []\n let fixed: Vec<String> = if flag\n  [\"tag\"]\n else\n  values\n end\n let later = values\n ()\nend\nfn incompatible(flag: Bool) -> Vec<Int>\n let values = []\n if flag\n  values\n else\n  [false]\n end\nend\nfn discarded(flag: Bool) -> ()\n let values = []\n if flag\n  values\n else\n  [1]\n end\n let fixed: Vec<Int> = values\n ()\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(delayed_empty_vector_at_branch_tail) :-
+    delayed_vector_branch_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"delayed_context vec: 2")),
+    assertion(sub_string(Summary,_,_,_,"missing vec: 2")),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 7")),
+    assertion(sub_string(Summary,_,_,_,"unsupported local: 1")),
+    memberchk(signature(_,incompatible,_,_,[],true),Facts).
+
+test(corrupt_completed_vector_after_branch,
+    [forall(member(Occurrence,[first,later])),
+     throws(error(invalid_certificate(test,_,_),_))]) :-
+    delayed_vector_branch_facts(Facts),
+    memberchk(signature(F,annotated,_,unit,[],false),Facts),
+    memberchk(root(F,let(binding(Key,values),none),_),Facts),
+    ( Occurrence == later -> memberchk(root(F,let(binding(_,later),none),N),Facts) ; Hint = T ),
+    T = adt(builtin,'Vec',[string]), Wrong = adt(builtin,'Vec',[int]),
+    selectchk(node(F,N,local(Key,values),[],Hint,T,[]),Facts,
+              node(F,N,local(Key,values),[],Hint,Wrong,[]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_delayed_vector_conditional_context,
+    [throws(error(invalid_certificate(test,_,delayed_vector_branch_context(adt(builtin,'Vec',[int]))),_))]) :-
+    delayed_vector_branch_facts(Facts),
+    memberchk(signature(F,tail,_,T,[],false),Facts),
+    selectchk(node(F,N,if,Ids,T,T,[]),Facts,node(F,N,if,Ids,none,T,[]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_vector, [forall(member(case(E,A,Element,Child),[
     case(int,int,none,int), case(int,bool,int,int), case(int,int,int,bool)])),
     throws(error(invalid_certificate(test,2,_),_))]) :-
