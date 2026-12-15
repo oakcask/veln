@@ -1220,6 +1220,31 @@ test(corrupt_handler_residual_in_accepted_argument,
 handler_parameter_facts(Facts) :-
     module_facts("type State\n Ready\n Closed\nend\neffect Supply\n value(x: Int) -> Int\nend\nhandler supply(seed: Int) for Supply\n value(x) => seed\nend\nfn ordinary(seed: Int) -> Int\n handle perform Supply::value(seed) with supply(seed)\nend\nfn refined(state: State) -> State\n match state\n  Ready => handle state with supply(0)\n  Closed => state\n end\nend\nfn shadowed(seed: Int) -> Int\n let saved: Int = seed\n handle perform Supply::value(saved) with supply(seed)\nend\nfn failed(seed: Int) -> Int\n let bad: String = 0\n handle perform Supply::value(seed) with supply(seed)\nend\n",Facts).
 
+handler_nullary_facts(Facts) :-
+    module_facts("type Left\n Tag\nend\ntype Right\n Tag\nend\neffect Ask\n value() -> Int\nend\nhandler answer(mode: Left) for Ask\n value() => 7\nend\nfn good() -> Int\n handle perform Ask::value() with answer(Left::Tag)\nend\nfn wrong() -> Int\n handle perform Ask::value() with answer(Right::Tag)\nend\nfn body() -> Left\n handle Left::Tag with answer(Left::Tag)\nend\nfn anchor() -> Int\n 0\nend\nfn rejected() -> Int\n false\nend\n",Facts).
+
+test(handler_uses_selected_nullary_source_constructors) :-
+    handler_nullary_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted handle: 2")),
+    assertion(sub_string(Summary,_,_,_,"refused handle: 1")).
+
+test(corrupt_handler_nullary_context_admission,
+    [throws(error(invalid_certificate(test,_,handler_admission(entry(0),false,true)),_))]) :-
+    handler_nullary_facts(Facts),
+    memberchk(signature(F,wrong,[],int,[],true),Facts),
+    memberchk(node(F,H,handle(1),_,_,_,_),Facts),
+    selectchk(handler_entry(H,0,Target,Effect,Params,Retained,Args,false),Facts,
+              handler_entry(H,0,Target,Effect,Params,Retained,Args,true),Corrupt),
+    certificate(Corrupt,_).
+
+test(corrupt_handler_nullary_context_result,
+    [throws(error(invalid_certificate(test,_,handler_type(singleton(adt(owner(resolved,'Left'),'Left',[]),'Tag'),bool)),_))]) :-
+    handler_nullary_facts(Facts),
+    memberchk(signature(F,good,[],int,[],false),Facts),
+    K = name(['Left','Tag']),
+    selectchk(node(F,N,K,[],E,_,[]),Facts,node(F,N,K,[],E,bool,[]),Corrupt),
+    certificate(Corrupt,_).
+
 test(handled_parameter_reads_require_independent_declaration) :-
     handler_parameter_facts(Facts), certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"admitted handle: 1")),

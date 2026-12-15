@@ -1,4 +1,4 @@
-:- module(constructor_certificates, [constructor_node/5,inferred_declaration/4,payload_contribution/4,check_constructor/7,check_inferred_constructor/7,check_projected_some/6,check_selected_nullary/6,selected_payload_types/8]).
+:- module(constructor_certificates, [constructor_node/5,inferred_declaration/4,payload_contribution/4,check_constructor/7,check_inferred_constructor/7,check_projected_some/6,check_selected_nullary/6,selected_fixed_nullary/4,selected_payload_types/8]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -78,6 +78,13 @@ check_selected_nullary(Rules,I,Path,node(_,N,name(_),[],E,A,Effects),Failed,Stat
         ; A == none, Failed == true -> Status = missing
         ; invalid(Path,N,nullary_constructor(Selection,Result,A,Effects)) )
     ; Status = unsupported ).
+
+% For an enclosing proof, require the source declaration alone to fix the
+% constructor's type. The occurrence's hint and synthesized type are not inputs.
+selected_fixed_nullary(Rules,I,N,Result) :-
+    trie_lookup(I,selected_constructor(N),Selection),
+    nullary_environment(I,Selection,none,Env,V),
+    once(derive(Rules,synth(Env,construct(V,[]),Result,row([],[])),_)).
 
 nullary_environment(_,selected(builtin,Name,V),E,base(Base),V) :-
     observed_type(E,Expected), variant_base(Expected,Base),

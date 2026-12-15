@@ -2,6 +2,7 @@
 :- use_module('typing-model.pl').
 :- use_module('observed-types.pl').
 :- use_module('type-terms.pl').
+:- use_module('constructor-certificates.pl',[selected_fixed_nullary/4]).
 :- use_module(library(ordsets),[ord_add_element/3]).
 
 % Index only candidate subtrees, using the wire's preorder. All expressions
@@ -108,6 +109,8 @@ tree(Rules,I,Scope,N,Depth,T,Effects,Checks,[N-T|Nodes]) :-
 tree_form(K,Rules,_,_,_,_,[],T,[],[],[]) :-
     modeled_feature(literal(K)),
     once(derive(Rules,synth([],literal(K),T,row([],[])),_)).
+tree_form(name(_),Rules,I,_,N,_,[],T,[],[],[]) :-
+    selected_fixed_nullary(Rules,I,N,T).
 % A written non-variadic parameter supplies a value type without using
 % the occurrence's expected or inferred type. The traversal never enters
 % a match, and its starting point must not inherit a refinement scope.

@@ -97,6 +97,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_handler_block_programs(Observer,Rules),
     check_handler_conditional_programs(Observer,Rules),
     check_handler_parameter_programs(Observer,Rules),
+    check_handler_nullary_programs(Observer,Rules),
     check_private_explicit_programs(Observer,Rules),
     check_private_conditional_programs(Observer,Rules),
     check_private_branch_aggregate_programs(Observer,Rules),
@@ -1031,6 +1032,27 @@ check_handler_parameter_programs(Observer,Rules) :-
                   check_handle(Rules,I,generated,Refused,true,refused) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_handler_parameter_mismatch(T,Source),_)) ) )).
+
+check_handler_nullary_programs(Observer,Rules) :-
+    forall(permutation(['Open','Closed'],[First,Second]),
+        ( Base = adt(owner(resolved,'Mode'),'Mode',[]),
+          Self = rigid(ref(owner(resolved,'Mode'),'$self'),'$self'),
+          D = descriptor('Mode',First,Self,[],[]),
+          once(derive(Rules,synth(source(Base,D),construct(First,[]),T,row([],[])),_)),
+          once(derive(Rules,handler_arguments([Base],[arg(T,accepted)]),_)),
+          once(derive(Rules,handle_result([entry([yes],[no],[no])],body(int,[yes]),int,[no]),_)),
+          format(string(Source),'type Mode~n\t~w~n\t~w~nend~n~ntype Wrong~n\t~w~nend~n~neffect Supply~n\tvalue() -> Int~nend~n~nhandler supply(mode: Mode) for Supply~n\tvalue() => 42~nend~n~nfn sample() -> Int~n\thandle perform Supply::value() with supply(Mode::~w)~nend~n~nfn refused() -> Int~n\thandle 0 with supply(Wrong::~w)~nend~n',[First,Second,First,First,First]),
+          ( observe(Observer,Source,true,Facts),
+            memberchk(signature(F,sample,[],int,[],false),Facts),
+            memberchk(signature(G,refused,[],int,[],true),Facts),
+            Node = node(F,_,handle(1),_,_,int,_), memberchk(Node,Facts),
+            Refused = node(G,_,handle(1),_,_,_,_), memberchk(Refused,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts),
+                  check_handle(Rules,I,generated,Node,false,admitted),
+                  check_handle(Rules,I,generated,Refused,true,refused) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_handler_nullary_mismatch(First,Source),_)) ) )).
 
 branch_operation(ask,"Ask::value()",[yes,no,no]).
 branch_operation(log,"Log::count()",[no,no,yes]).
