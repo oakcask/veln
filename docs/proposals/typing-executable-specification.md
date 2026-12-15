@@ -126,7 +126,9 @@ private-result example the shared projection loses four independently checked
 scalar result slots; explain or restore those witnesses before switching it. Extend selected
 collection query checks to missing or incompatible operands and dictionary
 queries. Extend [fixed nominal invocation rows](../specification/typing/README.md#direct-calls)
-to inferred effects and separately justified additions to written rows. Cover
+from unmasked committed arguments to masked arguments with independently
+established scope. Cover inferred effects and separately justified additions
+to written rows. Cover
 open rows when facts identify their owners and binders. Keep calls without an identified declaration distinct from
 checked direct calls. Extend [selected scheme alias comparisons](../specification/typing/README.md#resolved-targets)
 to nested lexical bindings and refusals beyond ordinary value arity,

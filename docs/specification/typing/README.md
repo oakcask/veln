@@ -2353,8 +2353,15 @@ invocation must contribute none. Label order and repetitions do not matter.
 The checker compares argument nodes separately: refusing an outer call does
 not erase an accepted inner call's effects or transfer them to the outer node.
 A fixed named source call can use a closed nominal row if no enclosing
-invocation or handler could have changed the observed effects. Prefer the
-selected declaration's resolved `declared_nominal_row` and verify that its
+invocation or handler could have changed the observed effects. In a
+successfully checked body, this also includes calls within the committed
+arguments of selected ordinary invocations outside a handler. The outer
+invocation must have ordered evidence accepting every argument. Scope passes
+through ordinary blocks, conditional branches and match bodies of those
+arguments, but not through pipelines, deferred statements or refused calls.
+The expected row still comes from the inner declaration, not from either
+call's observed effects. Prefer the selected declaration's resolved
+`declared_nominal_row` and verify that its
 labels match the signature before comparing the invocation. If there is no
 such fact, each nominal label still needs an exact resolved operation or
 handler selection in the source. Such labels use `ref(nominal,Identity)`,

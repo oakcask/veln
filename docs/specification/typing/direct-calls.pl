@@ -691,7 +691,9 @@ invocation_row(I,Path,Site,Origin,Labels,row(Refs,[]),Kind) :-
 
 nominal_call_scope(I,site(F,N,Body),Removed) :-
     ( trie_lookup(I,conditional_effect(N),true) ->
-        Body = body(F,_,false,_), trie_lookup(I,handler_body_scope(N),Removed)
+        Body = body(F,_,false,_), \+ trie_lookup(I,deferred(N),true),
+        ( trie_lookup(I,handler_body_scope(N),Removed) -> true
+        ; trie_lookup(I,committed_argument_effect(N),true), Removed = [] )
     ; Removed = [] ).
 
 expected_call_effects(Rules,nominal([Label|Labels]),Declared,Residual) :- !,
