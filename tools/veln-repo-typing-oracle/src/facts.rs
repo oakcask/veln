@@ -420,6 +420,14 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                     list(payloads.iter().map(ty))
                 )?;
             }
+            if let Some(template) = &constructor.runtime_template {
+                writeln!(
+                    out,
+                    "fact(runtime_constructor_template({id},{},{})).",
+                    template.arity,
+                    payload_list(&template.payloads)
+                )?;
+            }
             if let Some(terminal) = &constructor.alias_terminal {
                 writeln!(
                     out,
@@ -709,6 +717,14 @@ fn binding_declarations(out: &mut impl Write, id: u32, b: &Body) -> io::Result<(
     Ok(())
 }
 
+fn payload_list(fields: &[Payload]) -> String {
+    list(fields.iter().map(|field| match field {
+        Payload::Parameter(index) => format!("parameter({index})"),
+        Payload::Recursive => "self_type".into(),
+        Payload::Concrete(t) => ty(t),
+    }))
+}
+
 fn write_observations(
     out: &mut impl Write,
     m: &veln_ast::SurfaceModule,
@@ -719,11 +735,7 @@ fn write_observations(
     let bodies = observed.bodies;
     for declaration in declarations {
         let variants = list(declaration.variants.iter().map(|(name, fields)| {
-            let payloads = list(fields.iter().map(|field| match field {
-                Payload::Parameter(index) => format!("parameter({index})"),
-                Payload::Recursive => "self_type".into(),
-                Payload::Concrete(t) => ty(t),
-            }));
+            let payloads = payload_list(fields);
             format!("variant({},{payloads})", atom(name))
         }));
         writeln!(
@@ -1441,7 +1453,7 @@ fn generated(mut input: impl BufRead, out: &mut impl Write) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(53).")?;
+        writeln!(out, "typing_facts(54).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         write_observations(out, &module, None, observe_source(&module))?;
         out.flush()?;
@@ -1455,7 +1467,7 @@ pub fn run(mode: &str) -> io::Result<()> {
     if mode == "--generated-batch" {
         return generated(io::stdin().lock(), &mut out);
     }
-    writeln!(out, "typing_facts(53).")?;
+    writeln!(out, "typing_facts(54).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -1471,7 +1483,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(53).")?;
+    writeln!(out, "typing_facts(54).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, &Project::discover(root, &[])?, &paths, "", None)?;
     out.flush()

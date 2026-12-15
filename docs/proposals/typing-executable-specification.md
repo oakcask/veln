@@ -172,7 +172,9 @@ report unresolved names separately from missing source descriptors and
 incomplete argument contexts. Compare imported descriptors when available.
 [Selected source-less nominal constructors with closed monomorphic payloads](../specification/typing/README.md#inferred-payload-constructors)
 now use their own declarations. Extend the comparison to independently fixed
-arguments for selected generic compiler-provided constructors. Extend the
+arguments for selected generic compiler-provided constructors, using the
+selected declaration’s ordered payload template and not the observed result
+instance. Extend the
 [selected prelude alias comparison](../specification/typing/README.md#inferred-payload-constructors)
 beyond closed nongeneric payload declarations at the selected exposure.
 

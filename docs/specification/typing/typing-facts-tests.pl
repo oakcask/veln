@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v53.pl').
+:- use_module('typing-facts-v54.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(52).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(53).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -108,6 +108,10 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(projected_constructor(1,unknown)).",
         "fact(runtime_constructor(-1,[int])).", "fact(runtime_constructor(1,[parameter(0)])).",
         "fact(runtime_constructor(1,[none])).",
+        "fact(runtime_constructor_template(-1,1,[parameter(0)])).",
+        "fact(runtime_constructor_template(1,0,[parameter(0)])).",
+        "fact(runtime_constructor_template(1,1,[parameter(1)])).",
+        "fact(runtime_constructor_template(1,1,[none])).",
         "fact(selected_constructor_alias(1,[])).", "fact(exposed_constructor_payloads(1,[none])).",
         "fact(exposed_constructor_payloads(-1,[int])).", "fact(resolved_type_arguments(-1,[int])).",
         "fact(resolved_type_arguments(1,[none])).",
@@ -144,7 +148,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v53,_),_))]) :-
+        throws(error(domain_error(typing_facts_v54,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -185,7 +189,7 @@ test(resolved_handler_clause_observations) :-
     assertion(\+ member(signature(_,_,_,_,_,_),Facts)).
 
 test(nested_annotation_is_corpus_source_data) :-
-    Wire = "typing_facts(53).
+    Wire = "typing_facts(54).
         fact(case(sample)).
         fact(source(test,0)).
         fact(decompose(2,true,wildcard)).
@@ -198,10 +202,41 @@ test(nested_annotation_is_corpus_source_data) :-
     assertion(Facts == [decompose(2,true,wildcard),written_local_annotation(2,'Vec<Int, String>'),
                        node(1,2,vec,[],none,none,[])]).
 
+test(runtime_constructor_templates_keep_declared_positions_and_origin) :-
+    module_facts("type Local<T>
+  Decoded(T)
+end
+
+fn decoded(value: Int, count: ByteCount) -> DecodeStep<Int>
+  DecodeStep::Decoded(value, count)
+end
+
+fn not_ready() -> DecodeStep<Int>
+  DecodeStep::NeedMore(NeedEnd)
+end
+
+fn local(value: Int) -> Local<Int>
+  Local::Decoded(value)
+end
+",Exported),
+    append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
+    with_output_to(string(Wire),(writeln('typing_facts(54).'),
+        forall(member(Value,Values),format('fact(~q).~n',[Value])))),
+    setup_call_cleanup(open_string(Wire,S),
+        fold_corpus(S,collect_source,none,Facts,totals(1,1,_)),close(S)),
+    memberchk(selected_constructor(Decoded,resolved('DecodeStep'),'DecodeStep','Decoded'),Facts),
+    memberchk(selected_constructor(NeedMore,resolved('DecodeStep'),'DecodeStep','NeedMore'),Facts),
+    findall(Node-Arity-Types,member(runtime_constructor_template(Node,Arity,Types),Facts),Templates),
+    assertion(Templates == [Decoded-1-[parameter(0),adt(resolved('ByteCount'),'ByteCount',[])],
+                            NeedMore-1-[adt(resolved('DecodeReadiness'),'DecodeReadiness',[])]]),
+    memberchk(selected_constructor(NeedEnd,resolved('DecodeReadiness'),'DecodeReadiness','NeedEnd'),Facts),
+    memberchk(runtime_constructor(NeedEnd,[]),Facts),
+    assertion(memberchk(selected_constructor(_,resolved('Local'),'Local','Decoded'),Facts)).
+
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(53).'),
+    with_output_to(string(Wire),(writeln('typing_facts(54).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_source,none,Facts,totals(1,1,_)),close(S)),
@@ -1114,7 +1149,7 @@ certificate_sources(Sources,Summary) :-
     maplist(certificate_source, Sources, Batches),
     append([[case(sample)]|Batches], Flattened),
     append(Flattened,[end_corpus(1,Count)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(53).'),
+    with_output_to(string(Text), (writeln('typing_facts(54).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
