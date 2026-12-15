@@ -53,12 +53,25 @@ vector_root(I,Node,_,none) :-
 vector_root(I,node(F,N,branch,Children,_,_,_),_,none) :-
     trie_lookup(I,vector_branch_root(F,N),Site), !,
     ( last(Children,Tail) -> index_vector_result(I,F,Tail,Site) ; true ).
+vector_root(I,Node,root(F,Kind,N),none) :-
+    Node = node(F,N,K,Children,_,_,_), memberchk(K,[vec,dict]), !,
+    ( inferred_collection_position(I,F,Kind),
+      collection_peer(K,Children,Peer,Read,_),
+      trie_lookup(I,node(Read),value(F,local(Key,_),_,_)),
+      trie_lookup(I,delayed_vector_key(F,Key),_),
+      \+ trie_lookup(I,defer_line(N),true) ->
+        trie_insert(I,vector_collection_result(F,Read),site(Kind,Node)),
+        trie_insert(I,vector_peer_candidate(F,Peer),true)
+    ; true ).
 vector_root(I,Call,root(F,Kind,N),none) :-
     Call = node(F,N,call,[_|Args],_,_,_), !,
     ( trie_lookup(I,defer_line(N),true) -> true
     ; trie_insert(I,vector_root_call(N),site(Kind,Call)),
       forall(nth1(Position,Args,Arg),
              index_vector_result(I,F,Arg,site(argument(Position),N,none))) ).
+vector_root(I,node(F,N,vec,Ids,_,_,Effects),none,none) :-
+    trie_lookup(I,vector_peer_candidate(F,N),true), !,
+    trie_insert(I,vector_peer_children(F,N),peer(Ids,Effects)).
 vector_root(I,node(F,N,local(Key,_),_,_,_,_),Root,none) :- !,
     ( trie_lookup(I,delayed_vector_key(F,Key),_),
       \+ trie_lookup(I,first_vector_read(F,Key),_) ->
@@ -116,6 +129,31 @@ vector_context(Rules,I,none,F,Read,R,T,Consumer) :-
         vector_call_context(Rules,I,F,Root,Position,R,T,Parent,Consumer)
     ; written_root(I,F,Kind,Root,R,T), Consumer = conditional(Parent,T) ).
 
+vector_context(Rules,I,none,F,Read,_,T,collection(Node,Peer,Keys,KeyTypes,Leaves,Result,T)) :-
+    trie_lookup(I,vector_collection_result(F,Read),site(Kind,Node)),
+    Node = node(F,N,K,Ids,_,_,_),
+    ( Kind == expr -> trie_lookup(I,vector_last_root(F),N) ; true ),
+    collection_peer(K,Ids,Peer,Read,Keys),
+    trie_lookup(I,vector_peer_children(F,Peer),peer(Leaves,_)), Leaves = [_|_],
+    maplist(literal_input(Rules,I,F),Leaves,Types),
+    once(derive(Rules,synth([],vec(Types),T,row([],[])),_)),
+    maplist(literal_input(Rules,I,F),Keys,KeyTypes),
+    collection_obligation(K,KeyTypes,T,Goal,Result),
+    once(derive(Rules,Goal,_)).
+
+inferred_collection_position(I,F,expr) :- trie_lookup(I,inferred_result(F),true).
+inferred_collection_position(_,_,let(binding(_,_),none)).
+
+collection_peer(vec,[Peer,Read],Peer,Read,[]).
+collection_peer(dict,[First,Peer,Second,Read],Peer,Read,[First,Second]).
+
+literal_input(Rules,I,F,N,T) :-
+    trie_lookup(I,node(N),value(F,K,_,_)), modeled_feature(literal(K)),
+    once(derive(Rules,synth([],literal(K),T,row([],[])),_)).
+
+collection_obligation(vec,[],T,synth([],vec([T,T]),Result,row([],[])),Result).
+collection_obligation(dict,Keys,T,synth([],dict(Keys,[T,T]),Result,row([],[])),Result).
+
 vector_call_context(Rules,I,F,N,Position,R,T,Parent,invocation(Call,Result,Parent,T)) :-
     trie_lookup(I,vector_root_call(N),site(Kind,Call)),
     Call = node(F,N,call,[C|Args],Hint,_,_),
@@ -162,10 +200,25 @@ vector_call_position(_,_,_,let(binding(_,_),none)).
 confirm_consumer(_,_,_,_,_,none).
 confirm_consumer(Rules,I,Path,_,_,conditional(Parent,T)) :- !,
     confirm_conditional_chain(Rules,I,Path,T,Parent).
+confirm_consumer(_,I,Path,F,_,collection(Node,Peer,Keys,KeyTypes,Leaves,Result,T)) :- !,
+    Node = node(F,N,_,_,Hint,A,Effects), T = adt(builtin,'Vec',[Element]),
+    ( collection_observation(Hint,A,Result), Effects == [],
+      trie_lookup(I,vector_peer_children(F,Peer),peer(Leaves,[])),
+      child_collection_observation(I,F,Peer,T),
+      maplist(child_collection_observation(I,F),Keys,KeyTypes),
+      forall(member(Leaf,Leaves), child_collection_observation(I,F,Leaf,Element)) -> true
+    ; throw(error(invalid_certificate(Path,N,delayed_vector_collection(Result)),
+        'Compare the inferred collection and its independent literal contributions')) ).
 confirm_consumer(Rules,I,Path,F,Return,invocation(Call,Result,Parent,T)) :-
     check_call(Rules,I,Path,body(F,Return,false,none),Call,Status), Status == admitted,
     confirm_call_result(Rules,I,Path,Call,Result),
     confirm_conditional_chain(Rules,I,Path,T,Parent).
+
+child_collection_observation(I,F,N,T) :-
+    trie_lookup(I,node(N),value(F,_,Hint,Actual)), collection_observation(Hint,Actual,T).
+
+collection_observation(Hint,Actual,T) :-
+    ( Hint == none ; observed_type(Hint,T) ), observed_type(Actual,T).
 
 confirm_call_result(_,_,_,_,discarded).
 confirm_call_result(Rules,I,Path,node(_,N,call,_,_,A,_),required(T)) :-
