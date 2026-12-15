@@ -506,7 +506,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 49 reader](typing-facts-v49.pl) reads `typing_facts(49).` followed
+The [version 50 reader](typing-facts-v50.pl) reads `typing_facts(50).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -1809,7 +1809,14 @@ comparison follows those arguments through `begin`, branch bodies, `if`,
 `match` and further admitted calls with the same evidence. It does not cross
 into the call target, a pipeline, a rejected invocation, a handler or a deferred
 computation. More complex construction expressions and incomplete operation
-signatures remain unsupported.
+signatures remain unsupported. `operation_selection_failure(Node,Reason)`
+records a final lookup error at that exact `perform` expression in the
+loaded checking context. Without `performed` at the same node, coverage
+reports `selection` with `unknown_effect_target`, `unknown_effect_operation`
+or `private_effect_target`; without either fact it reports `facts / operation_signature`.
+These reasons do not prove that the loaded project is complete and do not
+count as a refused operation judgment. An operation selected before an
+argument refusal still has `performed`, not a selection failure.
 Runtime dispatch is not proved by this check.
 
 ## Ordered handler applications

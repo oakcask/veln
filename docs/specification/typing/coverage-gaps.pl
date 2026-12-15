@@ -111,6 +111,8 @@ unsupported(I,node(_,N,perform(_,_),_,_,_,_),_,Class,Detail) :- !,
     ( trie_lookup(I,performed(N),_) ->
         ( trie_lookup(I,conditional_effect(N),true) -> Class = rules, Detail = enclosing_effect_context
         ; Class = rules, Detail = operation_argument_domain )
+    ; trie_lookup(I,operation_selection_failure(N),Reason) ->
+        Class = selection, operation_selection_gap(Reason,Detail)
     ; Class = facts, Detail = operation_signature ).
 unsupported(I,node(_,N,Kind,_,_,_,_),_,Class,Detail) :-
     memberchk(Kind,[decode,encode,validate]), !,
@@ -132,6 +134,10 @@ unsupported(I,node(_,_,Kind,Children,_,_,_),_,Class,Detail) :-
 
 % A failure in the loaded context does not establish that the case's
 % declaration inputs were complete. Keep these rows open, not outside.
+operation_selection_gap(unknown_effect,unknown_effect_target).
+operation_selection_gap(unknown_operation,unknown_effect_operation).
+operation_selection_gap(private_companion_target,private_effect_target).
+
 schema_selection_gap(unresolved,selection,unresolved_schema_target).
 schema_selection_gap(ambiguous,selection,ambiguous_schema_target).
 schema_selection_gap(wrong_kind,selection,wrong_schema_target_kind).

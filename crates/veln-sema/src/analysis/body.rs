@@ -248,6 +248,9 @@ impl FunctionChecker<'_> {
                     .or_default()
                     .insert((namespace, reason));
             }
+            if let Some((id, reason)) = observed_operation_selection_failure(diagnostic) {
+                body.operation_selection_failures.insert(id, reason);
+            }
             let literal_reason = match diagnostic.id.as_str() {
                 "type.invalid_shift_count" => Some("shift_out_of_range"),
                 "type.remainder_by_zero" => Some("zero_divisor"),
@@ -304,6 +307,23 @@ fn observed_blocked_selection(
         namespace,
         reason,
     ))
+}
+
+#[cfg(feature = "typing-oracle")]
+fn observed_operation_selection_failure(diagnostic: &Diagnostic) -> Option<(u32, &'static str)> {
+    let reason = match diagnostic.id.as_str() {
+        "effect.unknown" => "unknown_effect",
+        "effect.unknown_operation" => "unknown_operation",
+        "effect.private_companion_target" => "private_companion_target",
+        _ => return None,
+    };
+    if diagnostic.severity != Severity::Error
+        || !json_string_field_is(&diagnostic.details, "phase", "effect")
+        || !json_string_field_is(&diagnostic.details, "boundary", "perform_expression")
+    {
+        return None;
+    }
+    Some((observed_diagnostic_node(diagnostic, "expr-")?, reason))
 }
 
 struct TransparentAliasGroup {
