@@ -12,9 +12,10 @@ use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind, Pattern, PatternKind};
 use veln_project::Project;
 use veln_repo_toolchain_case::{CaseManifest, fixture_effect_sources};
 use veln_sema::typing_oracle::observations::{
-    Body, Declaration, DeclaredNominalRow, Evidence, ModuleValueRead, ObservedType, OwnedSource,
-    Payload, SchemaCallable, SchemaDirection, SchemaShape, SchemeAliasSource, SourceObservation,
-    observe_prelude_scheme, observe_project_sources, observe_source,
+    Body, Declaration, DeclaredNominalRow, Evidence, HandlerEntryObservation,
+    HandlerSelectionFailure, ModuleValueRead, ObservedType, OwnedSource, Payload, SchemaCallable,
+    SchemaDirection, SchemaShape, SchemeAliasSource, SourceObservation, observe_prelude_scheme,
+    observe_project_sources, observe_source,
 };
 
 fn form(expr: &Expr, body: &Body) -> String {
@@ -283,8 +284,27 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
             }
             ExprKind::Handle { entries, .. } => {
                 for (index, entry) in entries.iter().enumerate() {
-                    let Some(selected) = b.selected_handlers.get(&(key, index)) else {
+                    let Some(observation) = b.handler_entries.get(&(key, index)) else {
                         continue;
+                    };
+                    let selected = match observation {
+                        HandlerEntryObservation::Selected(selected) => selected,
+                        HandlerEntryObservation::Unselected(failure) => {
+                            let reason = match failure {
+                                HandlerSelectionFailure::Unresolved => "unresolved",
+                                HandlerSelectionFailure::PrivateCompanionTarget => {
+                                    "private_companion_target"
+                                }
+                                HandlerSelectionFailure::QuarantinedImportTarget => {
+                                    "quarantined_import"
+                                }
+                            };
+                            writeln!(
+                                out,
+                                "fact(handler_selection_failure({id},{index},{reason}))."
+                            )?;
+                            continue;
+                        }
                     };
                     writeln!(
                         out,
@@ -1396,7 +1416,7 @@ fn generated(mut input: impl BufRead, out: &mut impl Write) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(50).")?;
+        writeln!(out, "typing_facts(51).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         write_observations(out, &module, None, observe_source(&module))?;
         out.flush()?;
@@ -1410,7 +1430,7 @@ pub fn run(mode: &str) -> io::Result<()> {
     if mode == "--generated-batch" {
         return generated(io::stdin().lock(), &mut out);
     }
-    writeln!(out, "typing_facts(50).")?;
+    writeln!(out, "typing_facts(51).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -1426,7 +1446,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(50).")?;
+    writeln!(out, "typing_facts(51).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, &Project::discover(root, &[])?, &paths, "", None)?;
     out.flush()

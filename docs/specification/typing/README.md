@@ -513,7 +513,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 50 reader](typing-facts-v50.pl) reads `typing_facts(50).` followed
+The [version 51 reader](typing-facts-v51.pl) reads `typing_facts(51).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -648,9 +648,16 @@ written entry count, including unresolved entries. `Arguments` lists its
 construction expression IDs in order, including extra arguments in a wrong-arity application. `Effect`
 identifies the handled nominal effect, and `Retained` is the declaration's
 row, not the result of discharging the node. An entry without a resolved
-handler or complete parameter types emits no fact. `Admitted` is the local
+handler or complete parameter types emits no `handler_entry`. `Admitted` is the local
 construction-argument decision (including arity), not a body-wide outcome.
 The fact does not report execution or effects left after handling.
+`handler_selection_failure(Node,Position,Reason)` records the final lookup
+outcome for an unselected position: `unresolved`, `private_companion_target`,
+or `quarantined_import`. `unresolved` does not distinguish an absent path from
+one with no visible handler. `quarantined_import` retains the case where an
+invalid import suppresses a secondary handler diagnostic. A selected handler
+whose construction arguments were refused still emits `handler_entry` with
+`Admitted` false when its signature is representable.
 
 A `schema_operation(Node,Identity,Shape,Admitted)` records a selected
 schema helper by its resolved schema identity within the source's environment.
@@ -1862,6 +1869,14 @@ from the inner row before adding this entry's argument and declaration
 rows. `handler_row_body` starts the fold at the body. Entry order is the
 written outermost-first order; the finite mask columns are local to each
 comparison and use the already resolved effect identities.
+
+If a handle expression is unsupported and lacks a selected description for
+at least one position, its first recorded lookup failure for an unselected
+position reports `unresolved_handler_target`, `private_handler_companion_target`,
+or `quarantined_handler_import` under `selection`. Without such evidence the
+unavailable description remains `facts / handler_declaration`. This reports
+lookup in the observed context, not whether the project is complete or
+whether the expression should be rejected. No such row counts as checked.
 
 The certificate derives closed rows for supported subtrees of literals,
 resolved fixed named calls, admitted operations, and nested handle

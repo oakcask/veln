@@ -505,6 +505,30 @@ impl<'a> FunctionChecker<'a> {
             self.function.module_name.as_deref(),
             self.function.package_name.as_deref(),
         );
+        #[cfg(feature = "typing-oracle")]
+        use crate::typing_oracle::observations::{
+            HandlerEntryObservation, HandlerSelectionFailure, SelectedHandler,
+        };
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = self.observations.as_mut() {
+            let key = (expr.node_id, _position);
+            let failure = match &resolution {
+                HandlerPathResolution::Found(_) => None,
+                HandlerPathResolution::PrivateCompanionTargetMismatch { .. } => {
+                    Some(HandlerSelectionFailure::PrivateCompanionTarget)
+                }
+                HandlerPathResolution::QuarantinedImportTarget => {
+                    Some(HandlerSelectionFailure::QuarantinedImportTarget)
+                }
+                HandlerPathResolution::Missing => Some(HandlerSelectionFailure::Unresolved),
+            };
+            if let Some(failure) = failure {
+                body.handler_entries
+                    .insert(key, HandlerEntryObservation::Unselected(failure));
+            } else {
+                body.handler_entries.remove(&key);
+            }
+        }
         match resolution {
             HandlerPathResolution::Found(handler) => {
                 let handler = handler.clone();
@@ -536,13 +560,12 @@ impl<'a> FunctionChecker<'a> {
                 #[cfg(feature = "typing-oracle")]
                 if let Some(body) = self.observations.as_mut()
                     && let Some(selection) =
-                        crate::typing_oracle::observations::SelectedHandler::from_signature(
-                            &handler,
-                            _admission.is_some(),
-                        )
+                        SelectedHandler::from_signature(&handler, _admission.is_some())
                 {
-                    body.selected_handlers
-                        .insert((expr.node_id, _position), selection);
+                    body.handler_entries.insert(
+                        (expr.node_id, _position),
+                        HandlerEntryObservation::Selected(selection),
+                    );
                 }
                 Some((handler.effect, handler.effects, handler.qualified_name))
             }

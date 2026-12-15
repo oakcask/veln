@@ -78,6 +78,8 @@ index(Index,Path,Fact) :-
     ; Fact = handler_entry(Id,Pos,Name,Effect,Ps,Retained,Args,Admitted) ->
         store(Index,Path,handler_entry(Id,Pos),entry(Name,Effect,Ps,Retained,Args,Admitted)),
         trie_update(Index,nominal_effect(Effect),true)
+    ; Fact = handler_selection_failure(Id,Pos,Reason) ->
+        store(Index,Path,handler_selection_failure(Id,Pos),Reason)
     ; Fact = performed(Id,Effect,Name,Ps,Return,Admitted) ->
         store(Index,Path,performed(Id),operation(Effect,Name,Ps,Return,Admitted)),
         trie_update(Index,nominal_effect(Effect),true)

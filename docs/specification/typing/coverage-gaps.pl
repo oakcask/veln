@@ -110,6 +110,7 @@ unsupported(I,node(_,Id,local(Key,_),_,_,_,_),body(_,_,_,Bindings),rules,Detail)
     ; Detail = composite_binding ).
 unsupported(I,node(_,N,handle(Count),_,_,_,_),_,Class,Detail) :- !,
     ( handler_declarations(I,N,Count) -> Class = rules, Detail = handler_subtree_domain
+    ; handler_lookup_gap(I,N,Count,Detail) -> Class = selection
     ; Class = facts, Detail = handler_declaration ).
 unsupported(I,node(_,N,perform(_,_),_,_,_,_),_,Class,Detail) :- !,
     ( trie_lookup(I,performed(N),_) ->
@@ -150,6 +151,18 @@ schema_selection_gap(selected_without_helper,rules,schema_helper_eligibility).
 
 handler_declarations(I,N,Count) :- Count > 0, Last is Count-1,
     forall(between(0,Last,Pos), trie_lookup(I,handler_entry(N,Pos),_)).
+
+% Report one reason per handle, from the first observed unresolved entry.
+% A selected entry's argument refusal cannot establish a lookup failure.
+handler_lookup_gap(I,N,Count,Detail) :-
+    Count > 0, Last is Count-1, between(0,Last,Pos),
+    \+ trie_lookup(I,handler_entry(N,Pos),_),
+    trie_lookup(I,handler_selection_failure(N,Pos),Reason),
+    handler_selection_gap(Reason,Detail).
+
+handler_selection_gap(unresolved,unresolved_handler_target).
+handler_selection_gap(private_companion_target,private_handler_companion_target).
+handler_selection_gap(quarantined_import,quarantined_handler_import).
 
 target_call(I,Id,Call,Callee) :-
     ( trie_lookup(I,consumer(Id),Call) -> Callee = Id
@@ -194,7 +207,7 @@ signature_gap(I,Callee,Key,Labels,Class,Detail) :-
 report_gaps([]) :- !.
 report_gaps(Pairs) :-
     format('~n### Unmodeled observations by reason~n~n'),
-    format('Use missing facts to plan observation changes and rule gaps to plan certificate extensions. For schema selection gaps, verify the loaded declaration inputs before treating the observed failure as outside scope. Scope exclusions remain in the denominator. No gap counts as checked.~n~n'),
+    format('Use missing facts to plan observation changes and rule gaps to plan certificate extensions. For selection gaps, verify the loaded declaration inputs before treating the observed failure as outside scope. Scope exclusions remain in the denominator. No gap counts as checked.~n~n'),
     format('| Status | Kind | Gap | Reason | Count |~n| --- | --- | --- | --- | ---: |~n'),
     forall(member(gap(Status,Kind,Class,Detail)-N,Pairs),
            format('| ~w | ~w | ~w | ~w | ~d |~n',[Status,Kind,Class,Detail,N])).
