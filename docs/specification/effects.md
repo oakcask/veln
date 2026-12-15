@@ -1505,8 +1505,8 @@ and, for mutable tokens, `fs::Mutate` handlers without invoking them. It also
 exposes the `std` package's compiler-backed
 `io_provider::state` and `io_provider::update`; both contribute only
 `concurrency`, and `update` requires a pure callback. The
-[`provider_state_context` and `provider_state_inferred` certificate](typing/README.md#standard-provider-state-allocations)
-checks that a refused allocation contributes no invocation effect.
+[`provider_state_context`, `provider_state_inferred` and `provider_update_callback` certificates](typing/README.md#standard-provider-state-allocations)
+check that a refused allocation or update contributes no invocation effect.
 Same-spelled declarations
 owned by another package remain ordinary functions with their own declared
 signatures and effect rows. Generated cancellation checkpoints inside the

@@ -395,8 +395,38 @@ check_provider_state(Rules,I,Path,F,N,state,[C,A],Hint,Actual,Effects,Decision,S
           complete(Actual,Result), Effects == Invocation -> Status = Checked
         ; invalid(Path,N,provider_state(Initial,Expected,Result,Admit,Invocation,ObservedExpected,Actual,Decision,Effects)) )
     ; Status = unsupported ).
+check_provider_state(Rules,I,Path,F,N,update,[C,A,B,H],_,Actual,Effects,Decision,Status) :-
+    Decision = decision(_,some(D),Arity,Admitted,Evidence),
+    ( declared_target(Rules,I,F,C,D,update),
+      provider_operand(I,F,A,CellKind,CellExpected,Cell),
+      provider_operand(I,F,B,_,ContextExpected,Context),
+      provider_operand(I,F,H,_,CallbackExpected,Callback),
+      once(derive(Rules,provider_update_types(Cell,Context,Callback,[Cell,Context,Required],Result,Row),_)),
+      scoped_comparable(I,Callback,Required),
+      Evidence = [evidence(A,EA),evidence(B,EB),evidence(H,EH)],
+      maplist(provider_complete_evidence,[EA,EB,EH]),
+      ( once(derive_scoped(Rules,I,assignable(Callback,Required),_)) ->
+          Admit = true, Invocation = Row, Checked = admitted, [EA,EB,EH] == [accepted,accepted,accepted]
+      ; Admit = false, Invocation = [], Checked = refused ) ->
+        ( Arity == true, Admitted == Admit,
+          ContextExpected == none, CallbackExpected == none,
+          provider_update_cell_context(CellKind,Cell,CellExpected),
+          complete(Actual,Result), Effects == Invocation -> Status = Checked
+        ; invalid(Path,N,provider_update(Required,Result,Admit,Invocation,Actual,Decision,Effects)) )
+    ; Status = unsupported ).
 check_provider_state(_,_,_,_,_,Operation,Children,_,_,_,_,unsupported) :-
-    ( Operation == update ; Children \= [_,_] ).
+    provider_state_arity(Operation,Size), length(Children,N), N =\= Size.
+
+provider_state_arity(state,2).
+provider_state_arity(update,4).
+
+provider_operand(I,F,N,Kind,Expected,T) :-
+    trie_lookup(I,node(N),value(F,Kind,Expected,Wire)), ground_type(Wire,T).
+provider_complete_evidence(accepted).
+provider_complete_evidence(rejected).
+provider_update_cell_context(local(_,_),Cell,Wire) :- !, complete(Wire,Cell).
+provider_update_cell_context(name(_),Cell,Wire) :- !, complete(Wire,Cell).
+provider_update_cell_context(_,_,none).
 
 provider_state_hint(_,none,none) :- !.
 provider_state_hint(Rules,Wire,Context) :-

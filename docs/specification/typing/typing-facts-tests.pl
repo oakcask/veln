@@ -3642,6 +3642,22 @@ test(corrupt_provider_state_allocation,
               decision(N,'io_provider::state',D,true,true,E),Changed),
     certificate(Changed,_).
 
+provider_update_facts(Facts) :-
+    project_sources('docs/specification/typing/typing-fixtures/projects/provider-state',['update.veln'],[Facts]).
+
+test(provider_state_update_comparison) :-
+    provider_update_facts(Facts), certificate(Facts,Summary),
+    % Also counts the stdio invocation in the third callback.
+    assertion(sub_string(Summary,_,_,_,"2 admitted, 2 refused")),
+    assertion(sub_string(Summary,_,_,_,"- target name: 4")).
+
+test(corrupt_provider_state_update,
+     [throws(error(invalid_certificate(test,_,provider_update(_,_,false,[],_,_,_)),_))]) :-
+    provider_update_facts(Facts),
+    selectchk(decision(N,'io_provider::update',D,true,false,E),Facts,
+              decision(N,'io_provider::update',D,true,true,E),Changed),
+    certificate(Changed,_).
+
 fixed_alias_facts(Facts) :-
     module_facts("fn terminal(x: Int) -> Int\n x\nend\npub fn first = terminal\npub fn published = first\nfn good() -> Int\n published(42)\nend\nfn bad() -> Int\n published(false)\nend\nfn unrelated_error() -> Int\n false\nend\n",Facts).
 
