@@ -2254,6 +2254,33 @@ test(corrupt_delayed_vector_conditional_path,
     selectchk(node(F,N,Kind,Ids,T,T,[]),Facts,node(F,N,Kind,Ids,none,T,[]),Changed),
     certificate(Changed,_).
 
+delayed_vector_argument_facts(Facts) :-
+    module_facts("fn take(values: Vec<Int>) -> Int\n 1\nend\nfn tail(flag: Bool) -> Int\n let values = []\n take(if flag\n  values\n else\n  [1]\n end)\nend\nfn annotated() -> ()\n let values = []\n let n: Int = take(values)\n ()\nend\nfn wrong_result() -> String\n let values = []\n take(values)\nend\nfn rejected_argument() -> Int\n let values = []\n take([values])\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(delayed_vector_in_written_argument_context) :-
+    delayed_vector_argument_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"delayed_context vec: 2")),
+    assertion(sub_string(Summary,_,_,_,"missing vec: 2")),
+    memberchk(signature(_,wrong_result,_,string,[],true),Facts),
+    memberchk(signature(_,rejected_argument,_,int,[],true),Facts).
+
+test(corrupt_delayed_vector_call_result_context,
+    [throws(error(invalid_certificate(test,_,delayed_vector_call_result(int,string)),_))]) :-
+    delayed_vector_argument_facts(Facts),
+    selectchk(signature(F,tail,Ps,int,[],false),Facts,signature(F,tail,Ps,string,[],false),ChangedResult),
+    selectchk(node(F,N,call,Ids,int,int,[]),ChangedResult,
+              node(F,N,call,Ids,string,int,[]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_delayed_vector_conditional_argument,
+    [throws(error(invalid_certificate(test,_,branches(_,adt(builtin,'Vec',[int]),[])),_))]) :-
+    delayed_vector_argument_facts(Facts),
+    memberchk(signature(F,tail,_,int,[],false),Facts),
+    T = adt(builtin,'Vec',[int]),
+    memberchk(node(F,_,if,[_,Then,_],T,T,[]),Facts),
+    selectchk(node(F,Then,branch,Ids,T,T,[]),Facts,node(F,Then,branch,Ids,none,T,[]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_vector, [forall(member(case(E,A,Element,Child),[
     case(int,int,none,int), case(int,bool,int,int), case(int,int,int,bool)])),
     throws(error(invalid_certificate(test,2,_),_))]) :-

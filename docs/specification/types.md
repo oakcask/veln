@@ -2010,8 +2010,8 @@ annotation, a declared return, or the written parameter of a checked root
 call, the [`check_delayed_empty_vector` certificate](typing/README.md#vector-elements)
 checks the earlier empty initializer against that context. The same
 certificate checks a first read through two-way `if` branch tails and direct
-`match` arm results when the enclosing conditional receives a written local
-or return context.
+`match` arm results when the enclosing conditional receives a written local,
+return or checked call-argument context.
 For a bare argument to an admitted standalone fixed call, the certificate can
 also use a parameter type independently derived from the selected declaration
 when it equals the completed binding type. If no same-function use fixes every
