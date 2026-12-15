@@ -22,5 +22,7 @@ operator(binary('ShiftRightLogical'),[int,int],float,int).
 operator(binary('Remainder'),[int,int],float,int).
 operator(binary('Or'),[bool,bool],ordinary,bool).
 operator(binary('And'),[bool,bool],ordinary,bool).
-operator(binary('Equal'),[int,string],ordinary,bool).
-operator(binary('NotEqual'),[int,string],ordinary,bool).
+operator(binary('Equal'),[int,int],ordinary,bool).
+operator(binary('NotEqual'),[string,string],ordinary,bool).
+operator(binary('Equal'),[singleton(adt(owner(p,a),'State',[]),'Ready'),adt(owner(p,a),'State',[])],ordinary,bool).
+operator(binary('NotEqual'),[adt(owner(p,a),'State',[]),singleton(adt(owner(p,a),'State',[]),'Ready')],ordinary,bool).

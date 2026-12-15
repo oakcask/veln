@@ -260,7 +260,9 @@ impl FunctionChecker<'_> {
                 body.refused_literal_operands.push((reason, span.clone()));
             }
             let (constraint, subjects) = match diagnostic.id.as_str() {
-                "type.mismatch" => ("operator_operand", &mut body.refused_operator_operands),
+                "type.mismatch" | "type.equality_function_operand" => {
+                    ("operator_operand", &mut body.refused_operator_operands)
+                }
                 "type.pipeline_target" => ("pipeline_target", &mut body.refused_pipeline_targets),
                 _ => continue,
             };

@@ -25,3 +25,16 @@ pub fn main(count: Int, ratio: Float, enabled: Bool) -> Result<{ count : Int, ra
 		Result::Err("disabled")
 	end
 end
+
+type State
+	Ready
+	Closed
+end
+
+type Box<T>
+	Box(T)
+end
+
+fn compare_boxes(narrow: Box<State::Ready>, wide: Box<State>) -> Bool
+	narrow == wide
+end

@@ -101,7 +101,7 @@ of the same nominal ADT. For example, comparing an `Option<String>` value with
 `None`, in either order, completes that constructor as `Option<String>`; comparing
 `Some(1)` with `None` supplies `Int`, not a requirement that both variants be
 `Some`. Constructor lookup preserves the declaration owner, and this rule does
-not impose same-type context on arbitrary heterogeneous equality operands. The
+not use one operand as an expected type for arbitrary expressions. The
 checker retains the completed constructor context for Core lowering, and a
 rejected enclosing call does not publish it. Two unconstrained empty constructors
 do not supply one another a default payload type and produce no executable IR.
@@ -4448,8 +4448,16 @@ Implemented operator typing (see the
   remainder operand or result. In contract and `satisfy` predicates, a
   composite remainder operand is checked through its nested arithmetic leaves;
   a non-`Int` leaf reports `type.mismatch` at that leaf.
-- `==` and `!=` return `Bool` and do not currently require matching operand
-  types.
+- `==` and `!=` return `Bool` and require a common operand shape. Two nominal
+  types must have the same declaration identity; variants and their base type
+  compare using that base. Records must have matching field labels. Matching
+  fields and covariant type arguments may differ by the same refinement
+  widening; other type arguments must match exactly. For example, `State` and
+  `State::Ready` can be compared, but `Int` and `Float` or declarations of
+  `State` from different modules cannot. Incompatible operands report
+  `type.mismatch` on the right operand with the left operand in a related note.
+  A function value as either operand reports `type.equality_function_operand`
+  at that operand.
 - `|>` requires a named or qualified call expression on the right. The left
   expression is checked as the first argument of that call, and the pipeline
   result is the call result

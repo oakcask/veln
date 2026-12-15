@@ -23,6 +23,7 @@ mod dict_lookup_core_types;
 mod dict_update_core_types;
 mod direct_conditional_bodies;
 mod effect_rows;
+mod equality_operands;
 mod generic_explicit_direct_calls;
 mod generic_function_semantic_annotation_resolution;
 mod generic_function_semantic_annotation_scaling;

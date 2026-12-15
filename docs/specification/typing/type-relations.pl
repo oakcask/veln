@@ -841,7 +841,8 @@ rule(op_ordering, operator(binary(Op),[A,B],_,bool),
      [operator_family(Op,ordering),same_numeric_operands([A,B],_)]).
 rule(op_integer, operator(binary(Op),[int,int],_,int), [operator_family(Op,bitwise)]).
 rule(op_boolean, operator(binary(Op),[bool,bool],_,bool), [operator_family(Op,logical)]).
-rule(op_equality, operator(binary(Op),[_,_],_,bool), [operator_family(Op,equality)]).
+rule(op_equality, operator(binary(Op),[A,B],_,bool),
+     [operator_family(Op,equality),equality_operands(A,B)]).
 
 % Compatible equality values have a common shape. Compare nominal identities
 % before arguments; refinement tags constrain neither operand of equality.

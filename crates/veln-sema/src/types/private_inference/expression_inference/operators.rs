@@ -40,6 +40,30 @@ pub(crate) fn infer_private_binary_type(
         return infer_private_pipeline_outcome(left, right, expected, context).ty;
     }
 
+    if matches!(op, veln_ast::BinaryOp::Equal | veln_ast::BinaryOp::NotEqual) {
+        let (first, peer) = if private_nullary_equality_candidate(left, context) {
+            (right, left)
+        } else {
+            (left, right)
+        };
+        let left = context.infer_outcome(first, None);
+        let expected = private_nullary_equality_candidate(peer, context)
+            .then_some(&left.ty)
+            .filter(|ty| !ty.contains_unknown());
+        let right = context.infer_outcome(peer, expected);
+        if left.may_contribute
+            && right.may_contribute
+            && !crate::type_relations::equality_operands_compatible(
+                &left.ty,
+                &right.ty,
+                context.adts,
+            )
+        {
+            *context.failures += 1;
+        }
+        return Type::bool();
+    }
+
     context.accepted &= !(op == veln_ast::BinaryOp::Remainder
         && crate::operator_rules::is_literal_zero(right))
         && crate::operator_rules::invalid_literal_shift_count(op, right).is_none();
@@ -49,6 +73,29 @@ pub(crate) fn infer_private_binary_type(
     } else {
         infer_private_uncontextualized_binary(op, left, right, context)
     }
+}
+
+fn private_nullary_equality_candidate(
+    expr: &Expr,
+    context: &PrivateSignatureInferContext<'_, '_>,
+) -> bool {
+    let ExprKind::NamePath { segments, .. } = &expr.kind else {
+        return false;
+    };
+    if let [name] = segments.as_slice()
+        && context.bindings.visible_index(name).is_some()
+    {
+        return false;
+    }
+    super::function_values::private_nullary_constructor(
+        segments,
+        None,
+        context.current_module,
+        context.current_package,
+        context.uses,
+        context.adts,
+    )
+    .is_some_and(|ctor| !ctor.descriptor.type_parameters.is_empty())
 }
 
 fn private_binary_operand_context(
@@ -68,7 +115,6 @@ fn private_binary_operand_context(
         | veln_ast::BinaryOp::Greater
         | veln_ast::BinaryOp::GreaterEqual => context.numeric_operand_context(None, &[left, right]),
         veln_ast::BinaryOp::Or | veln_ast::BinaryOp::And => Some(Type::bool()),
-        veln_ast::BinaryOp::Equal | veln_ast::BinaryOp::NotEqual => Some(Type::Unknown),
         _ => Some(Type::int()),
     }
 }
