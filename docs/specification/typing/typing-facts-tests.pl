@@ -2511,6 +2511,24 @@ test(delayed_vector_in_written_argument_context) :-
     memberchk(signature(_,wrong_result,_,string,[],true),Facts),
     memberchk(signature(_,rejected_argument,_,int,[],true),Facts).
 
+delayed_vector_ordinary_alias_facts(Facts) :-
+    module_facts("fn accept<T>(items: Vec<Int>, flag: Bool, value: T) -> T\n value\nend\npub fn published = accept\nfn local_alias() -> ()\n let pick = accept\n let items = []\n let selected = pick(items, true, \"yes\")\n ()\nend\nfn public_alias() -> String\n let items = []\n published(items, false, \"yes\")\nend\nfn refused_argument() -> ()\n let pick = accept\n let items = []\n pick(items, 7, \"no\")\n let later: Vec<String> = items\n ()\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
+
+test(delayed_vector_from_fixed_ordinary_alias_parameter) :-
+    delayed_vector_ordinary_alias_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"delayed_context vec: 2")),
+    assertion(sub_string(Summary,_,_,_,"missing vec: 1")),
+    memberchk(signature(F,refused_argument,_,unit,[],true),Facts),
+    memberchk(completed_local(F,_,adt(builtin,'Vec',[string])),Facts).
+
+test(corrupt_delayed_vector_from_fixed_ordinary_alias_parameter,
+    [throws(error(invalid_certificate(test,_,delayed_vector_context(_,_,adt(builtin,'Vec',[int]))),_))]) :-
+    delayed_vector_ordinary_alias_facts(Facts),
+    memberchk(signature(F,local_alias,_,unit,[],false),Facts),
+    selectchk(completed_local(F,K,adt(builtin,'Vec',[int])),Facts,
+              completed_local(F,K,adt(builtin,'Vec',[string])),Changed),
+    certificate(Changed,_).
+
 test(corrupt_delayed_vector_call_result_context,
     [throws(error(invalid_certificate(test,_,delayed_vector_call_result(int,string)),_))]) :-
     delayed_vector_argument_facts(Facts),

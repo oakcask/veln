@@ -968,11 +968,17 @@ final expression with a complete declared return type, or a bare argument
 to a checked call at a standalone expression or local initializer. The call
 must have a selected source declaration and written fixed parameters. A
 written ordinary type application instantiates those parameters without using
-the observed inference instance. The invocation itself must have an admitted
+the observed inference instance. When ordinary type arguments are omitted,
+a written parameter with no rigid binder supplies the same context for the
+original declaration or its resolved alias. For example, in
+`pick(values, false)`, a selected `fn keep<T>(values: Vec<Int>, tag: T) -> T`
+fixes an earlier `let values = []` to `Vec<Int>`, independently of the
+`Bool` inferred for `T`. The invocation itself must have an admitted
 certificate. When its result is checked against a written local or function
-result type, the result must also be assignable to that type. Inferred
-instances and unresolved row binders do not establish this argument context. The certificate uses the
-written type, then compares the completed declaration
+result type, the result must also be assignable to that type. Parameters
+that depend on inferred type arguments and signatures with a row binder do
+not establish this argument context. The certificate uses the written type,
+then compares the completed declaration
 and the read's expected and actual types. It checks the initializer's type if
 one was retained; a synthesis observation is not required on the earlier
 empty literal. These checks count as `delayed_context`, not synthesis. An

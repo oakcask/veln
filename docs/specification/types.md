@@ -2031,8 +2031,9 @@ source arguments differ.
 When a first read obtains a complete vector type from a standalone local
 annotation, a declared return, or the written parameter of a checked root
 call, the [`check_delayed_empty_vector` certificate](typing/README.md#vector-elements)
-checks the earlier empty initializer against that context. The same
-certificate checks a first read through two-way `if` branch tails and direct
+checks the earlier empty initializer against that context. This includes a
+written parameter independent of the omitted binders of a selected ordinary
+scheme, including a transparent alias. The same certificate checks a first read through two-way `if` branch tails and direct
 `match` arm results when the enclosing conditional receives a written local,
 return or checked call-argument context.
 For a bare argument to an admitted standalone fixed call, the certificate can
