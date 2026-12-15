@@ -2204,6 +2204,12 @@ through nested initializer expressions when every enclosing field or payload
 type is concrete. This lets empty collection literals and nullary
 source-declared constructors inside nested record literals and constructor
 payloads use the same concrete context they would receive at the top level.
+For a record of empty vectors, a later
+[format-neutral `encode` operand](source-surface.md#schema-operations) can
+supply the complete record context to an unannotated local initializer. The
+[`check_record` and `check_delayed_empty_vector` comparison](typing/README.md#vector-elements)
+checks this first-use context against the selected schema, including nested
+record fields.
 
 A payload constructor for `Option`, `Result` or `List` retains the arguments
 of a complete matching expectation if its inferred type can be assigned to

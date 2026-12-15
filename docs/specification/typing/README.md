@@ -984,6 +984,19 @@ which then passes through the same conditional result edges. A discarded
 conditional, a condition or scrutinee, and an argument to an unverified
 invocation are not sources of this completion witness.
 
+A [format-neutral schema encode](../source-surface.md#schema-operations) can
+instead fix an entire record. The [record completion certificate](schema-record-completion.pl)
+compares an unannotated record of empty vectors (including nested records)
+when its first read is the bare operand of `encode` in a standalone
+unannotated local initializer. For each field it projects the required type
+from the selected schema and applies `check_record` or
+`check_delayed_empty_vector`. It then checks the encode's result and admission
+and compares the completed binding and the first read with the projected
+record. Empty fields and enclosing records count as `delayed_context`;
+none has to synthesize a type at its original initializer. Earlier reads,
+mixed initializers, failed bodies and other consumers do not establish this
+completion witness.
+
 For example, `[0, false]` cannot synthesize `Vec<Int>`. Scalar conflicts
 count as `incompatible_collection` only in failed bodies. Identical composite
 contributions are checked for records, rigid types and nominal applications

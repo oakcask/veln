@@ -217,8 +217,10 @@ synthesized type by evidence of checking or recovery. For empty vector
 initializers, extend the [first written context certificate](../specification/typing/README.md#vector-elements)
 to inferred or nested call contexts and conditionals whose type comes
 through a non-conditional expression such as a record field or constructor
-payload. A failed function by
-itself does not establish recovery. [Diagnosed unresolved and ambiguous uses](../specification/typing/README.md#hole-context-and-recovery)
+payload. For delayed records of empty vectors, the comparison covers the first
+read at an independently checked format-neutral encode bound to an unannotated
+local. Extend it to mixed initializers and other independently established
+consumers. A failed function by itself does not establish recovery. [Diagnosed unresolved and ambiguous uses](../specification/typing/README.md#hole-context-and-recovery)
 are reported separately from absent declaration facts, including propagation
 blocked at its direct call operand. Other propagation failures without a
 synthesized type still need independent evidence outside the

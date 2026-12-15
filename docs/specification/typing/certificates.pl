@@ -20,6 +20,7 @@
 :- use_module('perform-certificates.pl').
 :- use_module('handler-certificates.pl').
 :- use_module('schema-certificates.pl').
+:- use_module('schema-record-completion.pl').
 :- use_module('coverage-gaps.pl').
 :- use_module(library(assoc)).
 :- use_module(library(pairs)).
@@ -45,6 +46,7 @@ check_source(Rules,Model,source(Path,Facts),Counts,Counts) :-
         ( index_calls(Index,Path,Facts),
           index_hole_roots(Index,Facts),
           index_delayed_vectors(Index,Facts),
+          index_schema_record_completion(Index,Facts),
           check_recovery(Rules,Index,Path,Facts),
           private_slots(Rules,Index,Path,Facts,Slots),
           maplist(count_slot(Counts),Slots),
@@ -110,6 +112,8 @@ step(Path, Rules, Index, Model, Counts, Fact, state(Sig,Pending), state(S,R)) :-
             mark_pipeline(Index,Fact,Pipeline,Status)
         ; Kind == call -> check_call(Rules,Index,Path,Sig,Fact,Status)
         ; Kind = field(_), Sig = body(_,_,Failed,_) -> check_selection(Rules,Index,Path,Fact,Failed,Status)
+        ; ( Fact = node(_,_,vec,[],_,_,_) ; Kind = record([_|_]) ),
+          check_schema_record_completion(Rules,Index,Path,Fact,Sig,Pending,Status) -> true
         ; Kind == vec, check_delayed_vector(Rules,Index,Path,Fact,Sig,Pending,Status) -> true
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)
         ; ( Kind = binary(_) ; Kind = prefix(_) ), Sig = body(F,_,Failed,_), Fact = node(F,_,_,_,_,_,_) ->
@@ -352,7 +356,9 @@ fixed_completion(I,Id,Expected,Wire,T) :-
     observed_type(Expected,T), observed_type(Wire,T).
 
 completion_witness(I,Id,_,Wire,T) :-
-    trie_lookup(I,vector_completion(Id),T), observed_type(Wire,T), !.
+    ( trie_lookup(I,vector_completion(Id),T)
+    ; trie_lookup(I,schema_record_completion(Id),T) ),
+    observed_type(Wire,T), !.
 completion_witness(I,Id,Expected,Wire,T) :- fixed_completion(I,Id,Expected,Wire,T).
 
 % The completion context and the witness read have both been compared. The
