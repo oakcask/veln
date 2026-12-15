@@ -12,7 +12,9 @@ use crate::type_lowering::core_type;
 
 mod concurrency;
 
-pub(crate) use concurrency::{concurrency_signature, core_concurrency_signature};
+pub(crate) use concurrency::{
+    concurrency_signature, core_concurrency_signature, is_receive_or_selection, receive_evidence,
+};
 
 pub(crate) const KNOWN_EFFECT_LABELS: &[&str] = &[
     "stdio",

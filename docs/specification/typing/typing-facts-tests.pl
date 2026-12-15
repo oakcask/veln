@@ -1271,7 +1271,7 @@ channel_select_many_inputs(Facts) :-
 
 test(channel_select_many_compares_known_receivers_and_arguments) :-
     channel_select_many_inputs(Facts), certificate(Facts,Summary),
-    forall(member(Check,["admitted call: 3","refused call: 3","target name: 6","unsupported call: 1"]),
+    forall(member(Check,["admitted call: 3","refused call: 4","target name: 7"]),
         assertion(sub_string(Summary,_,_,_,Check))).
 
 test(corrupt_channel_select_many_result,
@@ -1296,7 +1296,7 @@ channel_select_pair_inputs(Facts) :-
 
 test(channel_select_pair_compares_both_receivers_and_controls) :-
     channel_select_pair_inputs(Facts), certificate(Facts,Summary),
-    forall(member(Check,["admitted call: 3","refused call: 3","target name: 6","unsupported call: 2"]),
+    forall(member(Check,["admitted call: 3","refused call: 5","target name: 8"]),
         assertion(sub_string(Summary,_,_,_,Check))).
 
 test(corrupt_channel_select_pair_result,
@@ -1357,6 +1357,13 @@ test(channel_receive_from_source) :-
     channel_receive_inputs(Facts), certificate(Facts,Summary),
     forall(member(Expected,["admitted call: 1","refused call: 1","target name: 2"]),
            assertion(sub_string(Summary,_,_,_,Expected))).
+
+test(receiver_result_widening_preserves_item) :-
+    module_facts("type State\n Ready\n Closed\nend\nfn recv(input: Receiver<State::Ready>) -> Option<State> effects [concurrency]\n channel::recv(input)\nend\nfn pair(a: Receiver<State::Ready>, b: Receiver<State::Ready>) -> Option<{index: Int, value: State}> effects [concurrency]\n channel::select(a, b)\nend\nfn many(xs: List<Receiver<State::Ready>>) -> Option<{index: Int, value: State}> effects [concurrency]\n channel::select_many_priority(xs)\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts),
+    forall(member(Name,[recv,pair,many]),
+        assertion(memberchk(signature(_,Name,_,_,[concurrency],false),Facts))),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 3")).
 
 test(corrupt_channel_receive_result,
      [throws(error(invalid_certificate(test,_,receive_signature(_,_,_,adt(builtin,'Option',[string]),true)),_))]) :-

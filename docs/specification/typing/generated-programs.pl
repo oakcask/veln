@@ -396,16 +396,26 @@ check_time_programs(Observer,Rules) :-
           ; throw(error(generated_time_mismatch(T,Source),_)) ) )).
 
 check_channel_receive_programs(Observer,Rules) :-
-    forall(member(Item-Text,[int-"Int",string-"String"]),
+    State = adt(owner(resolved,'State'),'State',[]),
+    forall(member(sample(Item,Text,ExpectedItem,ExpectedText,Declarations),
+            [sample(int,"Int",int,"Int",""), sample(string,"String",int,"Int",""),
+             sample(singleton(State,'Ready'),"State::Ready",State,"State","type State\n\tReady\n\tClosed\nend\n\n")]),
         ( Receiver = adt(owner(resolved,'Receiver'),'Receiver',[Item]),
-          once(derive(Rules,recv_signature(expected(int),Receiver,P,T),_)),
-          ( once(derive(Rules,recv_admission(P,Receiver,Row),_)) -> Rejected = false, Ok = true
-          ; Rejected = true, Ok = false, Row = [] ),
-          format(string(Source),'fn receive(input: Receiver<~s>) -> Option<Int> effects [concurrency]~n\tchannel::recv(input)~nend~n',[Text]),
+          Expected = adt(builtin,'Option',[ExpectedItem]),
+          once(derive(Rules,recv_signature(from_receiver,Receiver,Receiver,OperandResult),_)),
+          ( once(derive(Rules,channel_result_assignment(OperandResult,Expected),_)) ->
+              P = Receiver, T = OperandResult, Rejected = false
+          ; once(derive(Rules,recv_signature(expected(ExpectedItem),unknown_receiver,P,T),_)),
+            Rejected = true ),
+          ( once(derive(Rules,recv_admission(P,Receiver,Row),_)) -> Ok = true
+          ; Ok = false, Row = [] ),
+          format(string(Source),'~sfn receive(input: Receiver<~s>) -> Option<~s> effects [concurrency]~n\tchannel::recv(input)~nend~n',[Declarations,Text,ExpectedText]),
           ( observe(Observer,Source,Rejected,Facts),
             memberchk(decision(N,'channel::recv',runtime,true,Ok,[evidence(A,accepted)]),Facts),
-            memberchk(node(_,N,call,_,_,Wire,Row),Facts), observed_type(Wire,T),
-            memberchk(node(_,A,local(_,input),[],Hint,_,[]),Facts), observed_type(Hint,P) -> true
+            memberchk(node(_,N,call,_,Context,Wire,Row),Facts),
+            observed_type(Context,Expected), observed_type(Wire,T),
+            memberchk(node(_,A,local(_,input),[],Hint,Operand,[]),Facts),
+            observed_type(Hint,P), observed_type(Operand,Receiver) -> true
           ; throw(error(generated_channel_receive_mismatch(Item,Source),_)) ) )).
 
 check_channel_send_programs(Observer,Rules) :-

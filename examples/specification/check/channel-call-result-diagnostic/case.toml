@@ -1,0 +1,10 @@
+# CLI contract: conflicting result context is rendered at the receiver argument with a note at the let.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

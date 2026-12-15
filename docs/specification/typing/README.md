@@ -1185,17 +1185,18 @@ or runtime cancellation behavior.
 
 ### Channel construction and receive invocations
 
-For the selected compiler-known `channel::recv`, `recv_expected_item`
-selects the item from a complete expected `Option<T>`, and
-`recv_receiver_item` selects it from the operand's `Receiver<T>` otherwise.
+For the selected compiler-known `channel::recv`, `recv_receiver_item`
+selects the item from the operand's `Receiver<T>`. `recv_context_item`
+uses a complete expected `Option<T>` only when a receiver type is unavailable.
 `recv_types` relates the receiver and result by their resolved ownership and
-identical item type. `recv_admission` requires that receiver type and adds
-`concurrency`; a mismatched receiver retains the expected result type without
-an invocation effect. The certificate compares both types, admission, and
-the direct target role. It does not take the item from the result. A source
-declaration with the same opaque receiver identity, an unavailable receiver
-type, a type containing unresolved binders, or recovery-only evidence stays
-outside this comparison.
+identical item type. `channel_result_assignment` compares the candidate result
+with a result expectation using ordinary assignment. A conflicting item
+context selects the parameter for checking refusal, not admission.
+`recv_admission` requires that receiver type and adds `concurrency`. The
+certificate compares both types, admission and the target role. It does not
+take the item from the observed result. An unavailable receiver type, a
+runtime identity shared with a source declaration, unresolved binders, or
+recovery-only operand evidence remains outside the source comparison.
 
 `bounded_signature` uses the same item type in the `rx` and `tx` fields and
 requires an `Int` capacity. Independently selected inputs are a complete
@@ -1246,8 +1247,10 @@ observed result or the admission flag, to select the item. It compares arity,
 any emitted argument contexts, argument assignment, the retained result and
 the invocation effects. An incompatibility within the assignment domain or a
 wrong arity produces no invocation row. A missing list type, recovery-only argument evidence, a source declaration
-sharing an opaque runtime identity, a conflicting result expectation or an
-implicit pipeline argument stays outside this comparison. Runtime selection
+sharing an opaque runtime identity or an implicit pipeline argument stays
+outside this comparison. A comparable result expectation is checked by
+`channel_result_assignment`; a conflicting item context is checked as a
+refusal when it supplies a complete signature. Runtime selection
 priority, waiting and cancellation are not modeled.
 
 ### Channel receiver-pair selection invocations
@@ -1260,13 +1263,14 @@ selection. `select_timeout_signature` adds an `Int` timeout. The three
 contributes `time` and `concurrency`; the other signatures contribute only
 `concurrency`.
 
-The selected runtime invocation's complete left receiver supplies `T`.
+The selected runtime invocation's first complete receiver supplies `T`.
 The checker compares the right receiver and control arguments, the retained
 result and the invocation row without using the admission flag as evidence.
-It leaves different receiver items unmodeled when assignment would require
-an unavailable variance comparison. As with the list variants, the checker
-does not derive a signature from a conflicting result expectation, a source
-namesake, recovery-only evidence, or an implicit pipeline operand. It does
+Different item types fail assignment between the invariant runtime
+receiver types. As with the list variants, the checker
+does not derive an admitted signature from a conflicting result expectation.
+Source namesakes, recovery-only evidence, and implicit pipeline operands
+remain outside the comparison. It does
 not check priority, waiting or cancellation at runtime.
 
 ### Contextual builtin constructors

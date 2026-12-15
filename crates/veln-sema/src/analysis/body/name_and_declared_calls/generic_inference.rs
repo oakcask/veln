@@ -576,6 +576,16 @@ impl FunctionChecker<'_> {
         args: &[Expr],
         expected: Option<&ExpectedType>,
     ) {
+        self.annotate_contextual_call_diagnostics(start, &function.type_parameters, args, expected);
+    }
+
+    pub(super) fn annotate_contextual_call_diagnostics(
+        &mut self,
+        start: usize,
+        parameters: &[crate::types::signatures::FunctionTypeParameter],
+        args: &[Expr],
+        expected: Option<&ExpectedType>,
+    ) {
         for diagnostic in &mut self.diagnostics[start..] {
             if !matches!(
                 diagnostic.id.as_str(),
@@ -583,7 +593,7 @@ impl FunctionChecker<'_> {
             ) {
                 continue;
             }
-            for parameter in &function.type_parameters {
+            for parameter in parameters {
                 diagnostic.related.push(JsonValue::object([
                     ("kind", JsonValue::string("type_parameter_declaration")),
                     ("message", JsonValue::string(format!("Type parameter `{}` declared here; supply an annotation or explicit type arguments if needed.", parameter.name))),

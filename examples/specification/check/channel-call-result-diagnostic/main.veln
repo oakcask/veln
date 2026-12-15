@@ -1,0 +1,11 @@
+fn receive<T>(rx: Receiver<T>) -> Option<T> effects [concurrency]
+	channel::recv(rx)
+end
+fn bad_recv(rx: Receiver<Int>) -> () effects [concurrency]
+	let result: Option<String> = channel::recv(rx)
+	()
+end
+fn bad_generic(rx: Receiver<Int>) -> () effects [concurrency]
+	let result: Option<String> = receive(rx)
+	()
+end

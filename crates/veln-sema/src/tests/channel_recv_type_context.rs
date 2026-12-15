@@ -47,7 +47,7 @@ fn recv_uses_receiver_payload_before_incomplete_result_context() {
 }
 
 #[test]
-fn recv_retains_partial_context_without_a_receiver_and_concrete_context_wins() {
+fn recv_uses_result_context_only_without_known_receiver_item() {
     let segments = vec!["channel".into(), "recv".into()];
     let partial = Type::option(Type::list(Type::Unknown));
     assert_eq!(
@@ -68,7 +68,7 @@ fn recv_retains_partial_context_without_a_receiver_and_concrete_context_wins() {
         )
         .unwrap()
         .1,
-        expected
+        Type::option(Type::int())
     );
 }
 
@@ -102,4 +102,83 @@ fn recv_payload_completes_generic_call_under_partial_list_context() {
         args[0].ty,
         CoreType::option(CoreType::named("List", vec![CoreType::int()]))
     );
+}
+
+#[test]
+fn channel_receiver_context_conflicts_match_inferred_generic_calls() {
+    for (label, arguments, result, builtin) in [
+        ("recv", "rx", "Option<String>", "channel::recv"),
+        (
+            "pair",
+            "rx, rx",
+            "Option<{index: Int, value: String}>",
+            "channel::select",
+        ),
+    ] {
+        let (signature, body) = if label == "recv" {
+            ("rx: Receiver<T>", "channel::recv(rx)")
+        } else {
+            (
+                "rx: Receiver<T>, other: Receiver<T>",
+                "channel::select(rx, other)",
+            )
+        };
+        let generic_result = result.replace("String", "T");
+        let mut outputs = Vec::new();
+        for call in [builtin, "generic"] {
+            let input = format!(
+                "fn generic<T>({signature}) -> {generic_result} effects [concurrency]\n  {body}\nend\nfn sample(rx: Receiver<Int>) -> () effects [concurrency]\n  let item: {result} = {call}({arguments})\n  ()\nend\n"
+            );
+            let parsed = parse(&SourceFile::new("main.veln", input));
+            assert!(
+                parsed.diagnostics.is_empty(),
+                "{label}: {:#?}",
+                parsed.diagnostics
+            );
+            let output = lower_checked_surface_module(&lower_surface_ast(&parsed.tree));
+            let diagnostic = output.diagnostics.first().expect(label);
+            assert_eq!(
+                diagnostic.id, "type.mismatch",
+                "{label}: {:#?}",
+                output.diagnostics
+            );
+            let start =
+                "  let item: ".len() + result.len() + " = ".len() + call.len() + "(".len() + 1;
+            assert_diagnostic_span(diagnostic, 5, start, 5, start + 2);
+            let note = diagnostic
+                .related
+                .iter()
+                .find(|note| {
+                    note.as_object()
+                        .and_then(|fields| fields.iter().find(|(key, _)| key == "kind"))
+                        .and_then(|(_, value)| value.as_text())
+                        == Some("generic_result_context")
+                })
+                .expect(label);
+            fn field<'a>(
+                value: &'a veln_diagnostics::JsonValue,
+                name: &str,
+            ) -> &'a veln_diagnostics::JsonValue {
+                &value
+                    .as_object()
+                    .unwrap()
+                    .iter()
+                    .find(|(key, _)| key == name)
+                    .unwrap()
+                    .1
+            }
+            let span = field(note, "span");
+            let start = field(span, "start");
+            let end = field(span, "end");
+            assert_eq!(field(start, "line").to_json(), "5");
+            assert_eq!(field(start, "column").to_json(), "3");
+            assert_eq!(field(end, "line").to_json(), "6");
+            assert_eq!(field(end, "column").to_json(), "1");
+            outputs.push((
+                diagnostic.message.to_string(),
+                field(note, "message").to_json(),
+            ));
+        }
+        assert_eq!(outputs[0], outputs[1], "{label}");
+    }
 }
