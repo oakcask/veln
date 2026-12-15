@@ -100,6 +100,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_private_conditional_programs(Observer,Rules),
     check_private_branch_aggregate_programs(Observer,Rules),
     check_private_constructor_programs(Observer,Rules),
+    check_private_vector_payload_programs(Observer,Rules),
     check_private_contributed_vector_programs(Observer,Rules),
     check_private_nested_collection_programs(Observer,Rules),
     check_import_target_paths(Rules),
@@ -912,6 +913,17 @@ check_private_constructor_programs(Observer,Rules) :-
           ( observe(Observer,Source,Failed,Facts), private_statuses(Rules,Facts,[Status]),
             ( Failed == true ; memberchk(signature(_,make,_,Wire,[],false),Facts), observed_type(Wire,T) ) -> true
           ; throw(error(generated_private_constructor_mismatch(Args,Source),_)) ) )).
+
+check_private_vector_payload_programs(Observer,Rules) :-
+    B = rigid(ref(owner(resolved,scheme),t),t),
+    forall((member(T-Leaf,[int-"1",bool-"true"]), member(Order,[direct,vector])),
+        ( once(derive(Rules,vector_payload_constructor(source('Box','Packed',B),contributions([T],T,T),Expected),_)),
+          ( Order == direct -> Templates = "T, Vec<T>", format(string(Args),'~s, [~s]',[Leaf,Leaf])
+          ; Templates = "Vec<T>, T", format(string(Args),'[~s], ~s',[Leaf,Leaf]) ),
+          format(string(Source),'type Box<T>~n\tPacked(~s)~nend~n~nfn make()~n\tPacked(~s)~nend~n',[Templates,Args]),
+          ( observe(Observer,Source,false,Facts), private_statuses(Rules,Facts,[supported]),
+            memberchk(signature(_,make,_,Wire,[],false),Facts), observed_type(Wire,Expected) -> true
+          ; throw(error(generated_private_vector_payload_mismatch(Order,Source),_)) ) )).
 
 check_perform_programs(Observer,Rules) :-
     forall(member(Ts-Text,[[int]-"1",[bool]-"true",[]-""]),

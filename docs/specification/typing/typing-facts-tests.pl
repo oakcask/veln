@@ -596,6 +596,33 @@ test(private_constructor_without_witness, [forall(member(Before-Tail,
     private_constructor_source(Before,Tail,Facts),
     private_comparison(Facts,Statuses), assertion(Statuses == [unsupported]).
 
+private_vector_payload_source(Payloads,Arguments,Caller,Facts) :-
+    format(string(Source),"type State\n  Ready\n  Closed\n  Failed\nend\ntype Box<T>\n  Packed(~s)\nend\nfn make()\n  Packed(~s)\nend\n~s",[Payloads,Arguments,Caller]),
+    module_facts(Source,Facts).
+
+test(private_vector_payload_results, [forall(member(Templates-Arguments,[
+        "T, Vec<T>"-"Ready, [Closed]","Vec<T>, T"-"[Closed], Ready",
+        "T, Vec<T>"-"Ready, [Closed, Ready]"]))]) :-
+    private_vector_payload_source(Templates,Arguments,"",Facts),
+    memberchk(signature(_,make,_,_,[],false),Facts), private_comparison(Facts,[supported]).
+
+test(private_vector_payload_outside_proof, [forall(member(Templates-Args-Caller-Failed,[
+        "T, Vec<T>"-"1, [true]"-""-true,
+        "T, Vec<T>"-"Ready, []"-""-false,
+        "T"-"[1]"-"fn as_value() -> fn() -> Box<Vec<Int>>\n make\nend\n"-false]))]) :-
+    private_vector_payload_source(Templates,Args,Caller,Facts),
+    memberchk(signature(_,make,_,_,[],Failed),Facts), private_comparison(Facts,[unsupported]).
+
+test(corrupt_private_vector_payload_result,
+        [throws(error(invalid_certificate(test,result(_),private_constructor(_,_)),_))]) :-
+    private_vector_payload_source("T, Vec<T>","Ready, [Closed]","",Facts),
+    Base = adt(resolved('State'),'State',[]),
+    Wrong = singleton(adt(resolved('Box'),'Box',[singleton(Base,'Ready')]),'Packed'),
+    selectchk(signature(F,make,Ps,_,[],false),Facts,signature(F,make,Ps,Wrong,[],false),Edited),
+    memberchk(root(F,expr,N),Edited),
+    selectchk(node(F,N,call,C,_,_,[]),Edited,node(F,N,call,C,Wrong,Wrong,[]),Changed),
+    private_comparison(Changed,_).
+
 test(corrupt_private_constructor_result,
      [throws(error(invalid_certificate(test,result(_),private_constructor(_,bool)),_))]) :-
     private_constructor_source("","Paired(first, second)",Facts),
