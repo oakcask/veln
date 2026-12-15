@@ -1865,6 +1865,18 @@ enclosing failure without a specific operand refusal cannot establish that
 the operator was refused. Generated controls exercise both admission and
 refusal of standalone operators, and check the corresponding facts.
 
+The `op_arithmetic_context_refusal` and `op_ordering_context_refusal`
+checks also cover an omitted direct call with one written parameter and result
+sharing the same bare type binder. When its argument is an `Int` literal, a
+`Float` literal or its unary negation on either side fixes the binder to
+`Float` and rejects that argument. The certificate takes the declaration from
+the selected identity and derives the peer's type without using either
+operand's observed expectation or result. It compares the refused call and
+argument, absence of a committed instance and call effects, and the call's
+`Float` expectation. It counts a refusal at the operator without checking its
+recovered result type. Other incomplete operands still require independent
+witnesses.
+
 For a typed `Int` shift count or remainder divisor, the literal-only
 comparison also checks the independently observed integer token. The rules
 `op_shift_left_literal`, `op_shift_right_literal` and
@@ -1876,7 +1888,7 @@ does not receive a compile-time refusal certificate. An invalid literal
 needs its specific diagnostic at the right operand to count as refused;
 a recovered `Int` or an unrelated failure does not establish refusal.
 Missing token evidence does not certify literal admission. These rules do
-not model evaluation or operation on operands with incomplete types.
+not model evaluation or admit operators with incomplete operands.
 
 ### Pipeline invocations
 

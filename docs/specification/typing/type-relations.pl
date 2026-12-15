@@ -853,6 +853,11 @@ rule(op_boolean, operator(binary(Op),[bool,bool],_,bool), [operator_family(Op,lo
 rule(op_equality, operator(binary(Op),[A,B],_,bool),
      [operator_family(Op,equality),equality_operands(A,B)]).
 
+rule(op_arithmetic_context_refusal, numeric_operand_refusal(binary(Op),float,int,float),
+     [operator_family(Op,arithmetic)]).
+rule(op_ordering_context_refusal, numeric_operand_refusal(binary(Op),float,int,float),
+     [operator_family(Op,ordering)]).
+
 % Compatible equality values have a common shape. Compare nominal identities
 % before arguments; refinement tags constrain neither operand of equality.
 rule(equality_scalar, equality_operands(T,T), [equality_primitive(T)]).

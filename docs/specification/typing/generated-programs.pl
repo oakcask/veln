@@ -710,7 +710,25 @@ check_operator_programs(Observer,Rules) :-
             setup_call_cleanup(trie_new(I),
                 ( index_calls(I,generated,Facts), check_operator(Rules,I,generated,Call,Failed,Status) ),
                 trie_destroy(I)) -> true
-          ; throw(error(generated_operator_mismatch(Op,Types,Hint,Source),_)) ) )).
+          ; throw(error(generated_operator_mismatch(Op,Types,Hint,Source),_)) ) )),
+    check_numeric_operand_contexts(Observer,Rules).
+
+check_numeric_operand_contexts(Observer,Rules) :-
+    forall((member(Op-Infix-R,[binary('Add')-"+"-"Float",binary('Less')-"<"-"Bool"]),
+            member(Peer,["1.0","-1.0"]), member(Side,[left,right]),
+            member(T-Arg,[int-"1",float-"1.0"])),
+        ( ( derive(Rules,numeric_operand_refusal(Op,float,T,float),_) -> Failed = true, Status = refused
+          ; Failed = false, Status = synthesized ),
+          format(string(Call),'id(~s)',[Arg]),
+          ( Side == left -> A = Call, B = Peer ; A = Peer, B = Call ),
+          format(string(Source),'fn id<T>(x: T) -> T~n\tx~nend~n~nfn sample() -> ~s~n\t~s ~s ~s~nend~n',[R,A,Infix,B]),
+          ( observe(Observer,Source,Failed,Facts), memberchk(signature(F,sample,_,_,_,Failed),Facts),
+            memberchk(root(F,expr,N),Facts),
+            Node = node(F,N,Op,_,_,_,_), memberchk(Node,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_operator(Rules,I,generated,Node,Failed,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_numeric_operand_context_mismatch(Source,Status),_)) ) )).
 
 operator_probe(binary('Add'),[int,int],float,"42 + 1","Float").
 operator_probe(binary('Add'),[int,float],float,"42 + 1.0","Float").

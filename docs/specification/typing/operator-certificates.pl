@@ -3,10 +3,15 @@
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
 
-% The judgement is about completed operand types, not the compiler's
-% operand expectations, numeric shape discovery or constant evaluation.
+% Only explicit peer witnesses supply context to an omitted call. The
+% ordinary operator judgement still works from completed operand types.
 check_operator(Rules,I,Path,node(F,N,Op,Ids,Expected,Actual,_),Failed,Status) :-
-    ( maplist(operand(I,F),Ids,Operands), hint(Expected,Hint),
+    ( contextual_operand_refusal(Rules,I,F,Op,Ids,Call,Callee,Arg,Context,Decision) ->
+        ( Failed == true, Decision == decision(true,false,[evidence(Arg,rejected)],[]),
+          trie_lookup(I,node(Call),value(F,call,Context,none)),
+          \+ trie_lookup(I,instance(Callee),_) -> Status = refused
+        ; mismatch(Path,N,contextual_operand_refusal(Call,Arg,Context,Decision)) )
+    ; maplist(operand(I,F),Ids,Operands), hint(Expected,Hint),
       modeled_feature(operator(Op,Operands,Hint)) ->
         ( once(derive_scoped(Rules,I,operator(Op,Operands,Hint,Result),_)) ->
             ( refused_operand(I,Ids) -> mismatch(Path,N,operator_refusal(Op,Operands))
@@ -18,6 +23,35 @@ check_operator(Rules,I,Path,node(F,N,Op,Ids,Expected,Actual,_),Failed,Status) :-
             mismatch(Path,N,operator_admission(Op,Operands))
         ; Status = unsupported )
     ; Status = unsupported ).
+
+% The selection is an input. Its declaration must have one written bare
+% binder both as the parameter and the result, with no explicit instance
+% in the callee syntax. Neither the call's hint nor its result selects it.
+contextual_operand_refusal(Rules,I,F,Op,[L,R],Call,Callee,Arg,Context,Decision) :-
+    ( Call = L, Peer = R ; Call = R, Peer = L ),
+    trie_lookup(I,unary(Call),invocation(Callee,Arg,Effects)),
+    trie_lookup(I,node(Callee),value(F,name([_|_]),_,_)),
+    \+ trie_lookup(I,local_target(Call),_),
+    trie_lookup(I,decision(Call),decision(_,some(D),Arity,Admitted,Evidence)),
+    trie_lookup(I,binders(D),binders([Name],none)),
+    trie_lookup(I,signature(D),signature(_,[param(Key,_,false,Binder)],Binder,_)),
+    Binder = rigid(_,Name),
+    \+ trie_lookup(I,omitted_parameter(D,Key),true),
+    \+ trie_lookup(I,inferred_result(D),true),
+    trie_lookup(I,node(Arg),value(F,int,_,_)),
+    once(derive(Rules,synth([],literal(int),T,row([],[])),_)),
+    fixed_float_peer(Rules,I,F,Peer,PeerType),
+    once(derive(Rules,numeric_operand_refusal(Op,PeerType,T,Context),_)),
+    Decision = decision(Arity,Admitted,Evidence,Effects).
+
+fixed_float_peer(Rules,I,F,Id,T) :-
+    ( float_literal(Rules,I,F,Id,T)
+    ; trie_lookup(I,negated_operand(Id),Child), trie_lookup(I,node(Id),value(F,_,_,_)),
+      float_literal(Rules,I,F,Child,U), once(derive(Rules,operator(prefix('Negate'),[U],ordinary,T),_)) ).
+
+float_literal(Rules,I,F,Id,T) :-
+    trie_lookup(I,node(Id),value(F,float,_,_)),
+    once(derive(Rules,synth([],literal(float),T,row([],[])),_)).
 
 strict_operand_operator(_,prefix('Negate')).
 strict_operand_operator(Rules,binary(Op)) :-

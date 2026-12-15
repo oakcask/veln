@@ -1739,6 +1739,32 @@ test(equality_admission_from_source) :-
     assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")).
 
+numeric_operand_context_facts(Facts, Call, D, Arg) :-
+    module_facts("fn id<T>(x: T) -> T\n x\nend\nfn refused() -> Bool\n -1.0 < id(1)\nend\nfn accepted() -> Bool\n -1.0 < id(1.0)\nend\nfn explicit_int() -> Int\n id<Int>(1) + 2\nend\nfn bad_root() -> Int\n false\nend\n",Facts),
+    memberchk(signature(F,refused,_,bool,[],true),Facts),
+    memberchk(node(F,_,binary('Less'),[_,Call],_,_,_),Facts),
+    memberchk(decision(Call,id,some(D),true,false,[evidence(Arg,rejected)]),Facts).
+
+test(numeric_operand_context_from_source) :-
+    numeric_operand_context_facts(Facts,_,_,_), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized binary: 2")).
+
+test(corrupt_numeric_operand_context,
+     [forall(member(Kind,[admission,expectation,instance])),
+      throws(error(invalid_certificate(test,_,contextual_operand_refusal(_,_,float,_)),_))]) :-
+    numeric_operand_context_facts(Facts,Call,D,Arg),
+    corrupt_numeric_operand_context(Kind,Facts,Call,D,Arg,Changed),
+    certificate(Changed,_).
+
+corrupt_numeric_operand_context(admission,Facts,Call,D,Arg,Changed) :-
+    select(decision(Call,id,some(D),true,false,[evidence(Arg,rejected)]),Facts,
+           decision(Call,id,some(D),true,true,[evidence(Arg,accepted)]),Changed).
+corrupt_numeric_operand_context(expectation,Facts,Call,_,Arg,Changed) :-
+    select(node(F,Call,call,[C,Arg],float,none,[]),Facts,node(F,Call,call,[C,Arg],int,none,[]),Changed).
+corrupt_numeric_operand_context(instance,Facts,Call,_,Arg,[instance(C,[float],[],float)|Facts]) :-
+    memberchk(node(_,Call,call,[C,Arg],_,_,_),Facts).
+
 operator_refusal_facts(Facts) :-
     module_facts("fn wrong_number() -> Int\n  1 + false\nend\nfn wrong_not() -> Bool\n  not 1\nend\nfn unrelated() -> Bool\n  1 + 2\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
 
