@@ -173,6 +173,10 @@ operands outside the comparison domain, recovery and unresolved external definit
 
 ### Remaining operator comparisons
 
+Extend the [numeric operand context comparison](../specification/typing/README.md#operator-results)
+beyond a literal `Float` peer or its negation and a selected unary omitted
+call with one bare binder shared by the parameter and result.
+
 Check remaining pipeline invocations outside the direct call domain. Retain the [operator refusal evidence boundary](../specification/typing/README.md#operator-results)
 when extending to operands whose type is missing. Keep missing body or
 operand observations separate from independently diagnosed refusals.
