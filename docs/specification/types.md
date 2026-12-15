@@ -1940,7 +1940,9 @@ The [direct call rules `synth_direct` and `synth_direct_effects`](typing/README.
 parameter context, admission and closed invocation effects separately from
 any effects in a written callback result.
 A value-argument count mismatch preserves context for the supplied fixed prefix;
-an extra argument has no parameter context. Parentheses and a `begin` argument
+an extra argument has no parameter context. The
+[`fixed_call_argument_prefix`, `fixed_call_missing_argument` and `fixed_call_extra_argument` checks](typing/README.md#explicit-generic-value-arity)
+compare fixed value-arity refusal without relying on a tentative substitution. Parentheses and a `begin` argument
 preserve known parameter context. A wrong ordinary-type-list length exits
 before parameter checking. An explicit annotation that cannot supply a recovery
 type does so too, for example an invalid type application such as

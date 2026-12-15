@@ -1669,6 +1669,28 @@ effects; the recovered expression type is not a checked instance. A missing
 instance, unresolved type argument or failed enclosing body alone establishes
 no refusal. Other refusal causes remain outside this comparison.
 
+## Explicit generic value arity
+
+A selected fixed-arity source function and a complete written ordinary type
+list in the compact immutable fragment supply the inputs. Strip one supplied
+value argument and one formal parameter per `fixed_call_argument_prefix` step.
+If only parameters remain, `fixed_call_missing_argument` rejects the invocation;
+if only arguments remain, `fixed_call_extra_argument` rejects it. Reaching the
+end of both lists proves no refusal. For example, given
+`relay<T, effect E>(f: fn(T) -> T effects [...E], value: T) -> T effects [...E]`,
+`relay<Int>(traced)` and `relay<Int>(traced, 1, 2)` both fail this comparison.
+It does not require reading the callback type or solving `E`.
+
+The certificate requires false arity and admission flags and no committed
+instance, synthesized result or invocation effects. Effects of separately
+checked argument expressions remain their own observations. The comparison
+neither proves rejection from a missing instance nor checks the type or effect
+of an argument it skipped. Variadic declarations, omitted ordinary lists and
+written arguments outside the compact fragment are not checked by this rule.
+The [certificate fixtures](typing-facts-tests.pl) corrupt each checked output;
+the [generator](#generated-comparisons) compares shorter, longer and matching
+lists against the same callback signature.
+
 ## Committed generic instances
 
 For a fixed-arity ordinary generic call, pair the committed arguments with

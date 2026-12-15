@@ -3827,6 +3827,34 @@ test(corrupt_uncommitted_refusal, [forall(member(Admission-Row,[true-[],false-[s
     selectchk(node(F,N,call,Cs,Hint,A,[]),First,node(F,N,call,Cs,Hint,A,Row),Changed),
     certificate(Changed,_).
 
+explicit_value_arity_facts(Facts) :-
+    module_facts("fn relay<T, effect E>(f: fn(T) -> T effects [...E], value: T) -> T effects [...E]\n  f(value)\nend\n\nfn traced(value: Int) -> Int effects [stdio]\n  stdio::println(\"value\")\n  value\nend\n\nfn good() -> Int effects [stdio]\n  relay<Int>(traced, 1)\nend\n\nfn short() -> Int effects [stdio]\n  relay<Int>(traced)\nend\n\nfn extra() -> Int effects [stdio]\n  relay<Int>(traced, 1, traced(2))\nend\nfn wrong_result() -> Int\n false\nend\n",Facts).
+
+test(explicit_generic_value_arity_without_an_instance) :-
+    explicit_value_arity_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"3 admitted, 2 refused")),
+    assertion(sub_string(Summary,_,_,_,"target apply: 3")),
+    memberchk(signature(Body,extra,_,_,_,true),Facts),
+    memberchk(node(Body,N,call,[_,_,_,Arg],int,none,[]),Facts),
+    assertion(memberchk(decision(N,relay,some(_),false,false,_),Facts)),
+    assertion(memberchk(node(Body,Arg,call,_,none,int,[stdio]),Facts)).
+
+test(corrupt_explicit_value_arity,
+     [forall(member(Arity-Admission-Type-Row-Committed,
+                    [true-false-none-[]-false,false-true-none-[]-false,
+                     false-false-int-[]-false,false-false-none-[stdio]-false,
+                     false-false-none-[]-true])),
+      throws(error(invalid_certificate(test,_,explicit_value_arity(Arity,Admission,Type,Row,Committed)),_))]) :-
+    explicit_value_arity_facts(Facts),
+    memberchk(signature(Body,short,_,_,_,true),Facts),
+    selectchk(node(Body,N,call,[C,Arg],Hint,none,[]),Facts,
+              node(Body,N,call,[C,Arg],Hint,Type,Row),WithNode),
+    selectchk(decision(N,relay,D,false,false,E),WithNode,
+              decision(N,relay,D,Arity,Admission,E),WithDecision),
+    ( Committed == true -> Changed = [instance(C,[int],[],int)|WithDecision]
+    ; Changed = WithDecision ),
+    certificate(Changed,_).
+
 test(variadic_local_invocations) :-
     module_facts("fn f(g: fn(Int, ...String) -> Int effects [fs]) -> Int effects [fs]\n g(1, \"ok\")\n g(1, 2)\n g()\n g(1)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
     certificate(Facts,S), assertion(sub_string(S,_,_,_,"2 admitted, 2 refused")),
