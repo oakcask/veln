@@ -13,3 +13,5 @@ select_pair_signature(select_result,adt(owner(resolved,'Receiver'),'Receiver',[i
 select_pair_signature(select_timeout_cancellable,adt(owner(resolved,'Receiver'),'Receiver',[int]),
     [adt(owner(resolved,'Receiver'),'Receiver',[int]),adt(owner(resolved,'Receiver'),'Receiver',[int]),int,adt(owner(resolved,'CancelToken'),'CancelToken',[])],
     adt(builtin,'Result',[adt(builtin,'Option',[record([index-int,value-int])]),adt(owner(resolved,'SelectError'),'SelectError',[])]),[concurrency]).
+channel_result_assignment(adt(builtin,'Option',[record([index-int,value-record([extra-bool,n-int])])]),
+    adt(builtin,'Option',[record([index-int,value-record([n-bool])])])).

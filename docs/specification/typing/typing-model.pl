@@ -89,7 +89,9 @@ outcome(Rules, Goal, Outcome) :-
         decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = recv_signature(Context,A,P,T),
       ( Context == from_receiver ; Context = expected(Item), type_term(Item) ),
-      maplist(type_term,[A,P,T]) -> decide(Rules,Goal,Outcome)
+      ( A == unknown_receiver ; type_term(A) ), maplist(type_term,[P,T]) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = channel_result_assignment(A,E), maplist(type_term,[A,E]),
+      scoped_comparable(none,A,E) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = recv_admission(P,A,E),
       maplist(type_term,[P,A]), E == [concurrency] -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = task_join_signature(Handle,Ps,T,[concurrency]),
