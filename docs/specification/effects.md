@@ -1303,7 +1303,10 @@ its contribution only by enclosing handled-body scopes and the strictly
 earlier entries of the same list. Neither the entry taking that
 argument nor a later entry removes the operation's effect.
 The executable comparison checks construction arguments and the closed
-retained row for resolved subtrees. An immutable parameter read contributes
+retained row for resolved subtrees. A selected nongeneric source variant
+with no payload contributes the empty row in the
+[`synth_source_constructor` comparison](typing/README.md#ordered-handler-applications).
+An immutable parameter read contributes
 no effects; the [`synth_local` comparison](typing/README.md#ordered-handler-applications)
 uses its written declaration outside match arms and deferred computations.
 For a supported `if`/`else` subtree,

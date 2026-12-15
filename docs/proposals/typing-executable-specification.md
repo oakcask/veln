@@ -214,7 +214,8 @@ Determine which formatter-only sources lack a typing command that selects the
 operation's fixture and which remaining inputs can still provide a checked project
 or selected operation. Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
 to selected declarations outside standalone sources and to richer
-construction expressions. For nested applications, cover enclosing contexts
+construction expressions beyond literals, fixed calls, admitted operations,
+written parameter reads and selected nongeneric nullary source variants. For nested applications, cover enclosing contexts
 beyond resolved handled bodies and accepted ordinary arguments only when
 an independent retained-row judgment is available.
 Beyond bounded sequential blocks and explicit

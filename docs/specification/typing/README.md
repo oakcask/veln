@@ -1837,7 +1837,11 @@ comparison and use the already resolved effect identities.
 
 The certificate derives closed rows for supported subtrees of literals,
 resolved fixed named calls, admitted operations, and nested handle
-expressions with complete entries. In a successfully checked body,
+expressions with complete entries. `synth_source_constructor` supplies
+an empty row and a singleton type for a nullary constructor selected from
+a nongeneric source declaration. This works in a handler's context arguments
+and in its body; the occurrence's expected type and observed result do not
+supply the constructor's owner or type arguments. In a successfully checked body,
 `synth_local` supplies the type and empty row of a written non-variadic
 parameter read from its exact declaration key. The handler comparison
 does not use this case in match arms or deferred computations. A bounded
