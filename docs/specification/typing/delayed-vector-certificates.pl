@@ -116,8 +116,10 @@ written_parameter(I,D,param(Key,_,false,Wire),T) :-
     \+ trie_lookup(I,omitted_parameter(D,Key),true), observed_type(Wire,T), type_term(T).
 
 % A committed instance must pass the invocation check below, but it is not
-% a source of context. Instantiate the declaration from the written list.
-declaration_context(_,I,D,name(_),_,_,T,T) :- \+ trie_lookup(I,binders(D),_).
+% a source of context. With omitted arguments only a binder-free written
+% parameter supplies context; with explicit arguments instantiate it.
+declaration_context(_,I,D,name(_),_,_,T,T) :-
+    ( trie_lookup(I,binders(D),Binders) -> Binders = binders([_|_],none) ; true ).
 declaration_context(Rules,I,D,apply(Texts),RawReturn,Templates,Template,T) :-
     trie_lookup(I,binders(D),binders(Names,none)),
     maplist(explicit,Texts,Args), same_length(Names,Args), observed_type(RawReturn,Return),

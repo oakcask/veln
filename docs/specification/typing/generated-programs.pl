@@ -181,7 +181,7 @@ check_callsite_programs(Observer,Rules) :-
 
 check_delayed_vector_programs(Observer,Rules) :-
     forall((scalar(K,Name,_),
-            member(Mode,[annotation,tail,fixed_call,explicit_call,call_tail,call_branch,
+            member(Mode,[annotation,tail,fixed_call,explicit_call,ordinary_alias_call,call_tail,call_branch,
                          branch_tail,branch_annotation,match_tail,match_annotation,nested_match])),
         ( T = adt(builtin,'Vec',[K]), once(derive(Rules,delayed_vector_context(T),_)),
           delayed_vector_source(Mode,Name,Source),
@@ -232,6 +232,9 @@ delayed_vector_source(fixed_call,Name,Source) :-
     format(string(Source),'fn keep(values: Vec<~s>, tag: Bool) -> Vec<~s>~n\tvalues~nend~n~nfn sample() -> ()~n\tlet values = []~n\tkeep(values, true)~n\t()~nend~n',[Name,Name]).
 delayed_vector_source(explicit_call,Name,Source) :-
     format(string(Source),'fn keep<T>(values: Vec<T>, tag: Bool) -> Vec<T>~n\tvalues~nend~n~nfn sample() -> ()~n\tlet values = []~n\tlet kept = keep<~s>(values, false)~n\t()~nend~n',[Name]).
+
+delayed_vector_source(ordinary_alias_call,Name,Source) :-
+    format(string(Source),'fn keep<T>(values: Vec<~s>, tag: T) -> T~n\ttag~nend~n~nfn sample() -> ()~n\tlet pick = keep~n\tlet values = []~n\tlet kept = pick(values, false)~n\t()~nend~n',[Name]).
 
 delayed_vector_source(call_tail,Name,Source) :-
     format(string(Source),'fn take(values: Vec<~s>) -> Int~n\t1~nend~n~nfn sample() -> Int~n\tlet values = []~n\ttake(values)~nend~n',[Name]).

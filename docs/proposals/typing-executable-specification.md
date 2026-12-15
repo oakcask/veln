@@ -231,8 +231,8 @@ to generic and indirect call arguments, richer written types, unconstrained
 conditional results, and validated contexts in failed bodies. Classify ordinary expressions without a
 synthesized type by evidence of checking or recovery. For empty vector
 initializers, extend the [first written context certificate](../specification/typing/README.md#vector-elements)
-to inferred or nested call contexts and conditionals whose type comes
-through a non-conditional expression such as a record field or constructor
+to parameters that depend on inferred ordinary arguments, nested calls,
+and conditionals whose type comes through a non-conditional expression such as a record field or constructor
 payload. For delayed records of empty vectors, the comparison covers the first
 read at an independently checked format-neutral encode bound to an unannotated
 local. Extend it to mixed initializers and other independently established
