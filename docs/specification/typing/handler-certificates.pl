@@ -68,8 +68,9 @@ check_handle(Rules,I,Path,node(F,N,handle(_),_,_,_,_),Failed,Status) :-
     ( Failed == false, \+ trie_lookup(I,arm(N),_), \+ trie_lookup(I,deferred(N),true) ->
         Reads = written
     ; Reads = none ),
-    ( \+ trie_lookup(I,conditional_effect(N),true),
-      tree(Rules,I,scope(F,Reads),N,64,T,Expected,Checks,Nodes) ->
+    ( enclosing_handler_scope(I,N,Failed,Removed),
+      tree(Rules,I,scope(F,Reads),N,64,T,Retained,Checks,Nodes) ->
+        handler_retained(Rules,Retained,Removed,Expected),
         maplist(compare_admission(Path),Checks),
         ( member(decision(_,_,false,_),Checks) -> Status = refused
         ; maplist(compare_result(I,Path),Nodes),
@@ -78,6 +79,20 @@ check_handle(Rules,I,Path,node(F,N,handle(_),_,_,_,_),Failed,Status) :-
           ( Expected == Actual -> Status = admitted
           ; invalid(Path,N,handler_result(T,Expected,Actual)) ) )
     ; Status = unsupported ).
+
+handler_retained(_,Labels,[],Labels) :- !.
+handler_retained(Rules,Labels,Removed,Residual) :-
+    residual_call_effects(Rules,Labels,Removed,Residual).
+
+% A selected outer handler can remove part of the inner row even when its
+% own body is not modeled. An accepted ordinary argument preserves the row.
+% Other effect boundaries may have discarded it during recovery.
+enclosing_handler_scope(I,N,Failed,Removed) :-
+    ( trie_lookup(I,conditional_effect(N),true) ->
+        Failed == false, \+ trie_lookup(I,deferred(N),true),
+        ( trie_lookup(I,handler_body_scope(N),Removed) -> true
+        ; trie_lookup(I,committed_argument_effect(N),true), Removed = [] )
+    ; Removed = [] ).
 
 % View used in this adapter: type, pre-handler effects, and a list of
 % observations to compare. Neither observed result types nor observed

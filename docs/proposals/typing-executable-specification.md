@@ -188,7 +188,10 @@ effect judgment supplies an independent context. Distinguish formatter-only sour
 command that selects the operation's fixture from remaining inputs whose checked
 project or selected operation can still be observed. Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
 to selected declarations outside standalone sources and to richer
-construction expressions. Beyond bounded sequential blocks and explicit
+construction expressions. For nested applications, cover enclosing contexts
+beyond resolved handled bodies and accepted ordinary arguments only when
+an independent retained-row judgment is available.
+Beyond bounded sequential blocks and explicit
 two-way conditionals and written parameter reads outside refinement scopes,
 cover wider branch forms and other scope-dependent reads with independently
 derived rows.

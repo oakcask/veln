@@ -1736,11 +1736,17 @@ and 16 distinct labels per block. `handler_conditional` joins an explicit
 condition and both branches; it applies when those subtrees and their join
 are independently modeled, with no expected type or one equal to both
 branch types. The checker compares the resulting type and the union of final
-per-node effects at the outermost checked handler.
+per-node effects for the checked application. Inside a resolved handled body,
+`residual_empty`, `residual_covered` and `residual_needed` apply the enclosing
+selected mask after deriving the inner application's own row. Inside an
+accepted ordinary call argument outside handlers, the comparison keeps the
+inner row. These enclosing contexts require a successfully checked body and
+exclude deferred computations.
+
 When a construction argument is refused, only admission is checked; the
-failed expression's recovered type and row are not specified here. An
-unsupported subtree or an enclosing handle or invocation that could change
-the retained effects is not checked as a standalone handler. This does not
+failed expression's recovered type and row are not specified here.
+Unsupported subtrees and other enclosing effect contexts, including
+pipelines and rejected invocations, remain unchecked here. This does not
 model handler execution or clause dispatch.
 
 ## Hole context and recovery

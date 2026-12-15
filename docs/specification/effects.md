@@ -1310,7 +1310,10 @@ combines the static requirements of the condition and both branches before
 discharging the handled effect. The application rules
 ([`handler_context_arguments`, `handle_preserves_result`, `handler_row_entry`,
 `handler_row_body`](typing/README.md#ordered-handler-applications))
-compare that discharge. The rule reduces to the existing single-handler rule for one entry. The checked
+compare that discharge. For an inner application,
+[`residual_empty`, `residual_covered`, and `residual_needed`](typing/README.md#ordered-handler-applications)
+remove labels handled by a statically known enclosing application. The rule reduces
+to the single-handler rule for one entry. The checked
 [`multiple-handler-retained-effect-order`](../../examples/specification/check/multiple-handler-retained-effect-order/)
 case compares flat lists with nested single-handler expressions at public-body
 and inferred-private-helper call boundaries. It covers an outer entry
