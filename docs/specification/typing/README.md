@@ -1277,6 +1277,8 @@ not check priority, waiting or cancellation at runtime.
 
 For a complete builtin `Option`, `Result` or `List` expectation,
 `synth_constructor` derives the payload positions and retained singleton.
+`contextual_constructor_result` checks independently synthesized payloads
+against those positions and retains the same singleton.
 The [constructor checker](constructor-certificates.pl) requires an observed
 selection of that builtin declaration and no ordinary call decision. A
 complete singleton or finite-variant expectation also supplies the base
