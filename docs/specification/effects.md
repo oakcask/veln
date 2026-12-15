@@ -1129,8 +1129,10 @@ determines one substitution for `E` across all nested occurrences in the call
 signature. The
 [type compatibility rules](types.md#compatibility-and-limits) define the
 structural constraint directions, least-set solution, retained rigid enclosing
-row tails, and rejected bounds. A call with no lower bound uses an empty
-substitution, including when the row occurs only in the result type. An
+row tails, and rejected bounds. The finite solver's
+[Lean least-solution proof](typing/proofs/Rows.lean) assumes already-derived
+bounds and proves when they admit a solution. A call with no lower bound uses
+an empty substitution, including when the row occurs only in the result type. An
 accepted call instantiates both its result and its effects, then unions the row
 with concrete effects written beside `...E`. An accepted call keeps that
 instantiated row when another argument is a prefix, `perform`, or pipeline
