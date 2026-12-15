@@ -1,0 +1,12 @@
+equality_operands(int,int).
+equality_operands(rigid(ref(owner(p,m),f),'T'),rigid(ref(owner(p,m),f),'T')).
+equality_operands(singleton(adt(owner(demo,states),'State',[]),'Ready'),adt(owner(demo,states),'State',[])).
+equality_operands(adt(owner(demo,states),'State',[]),singleton(adt(owner(demo,states),'State',[]),'Ready')).
+equality_operands(singleton(adt(owner(demo,states),'State',[]),'Closed'),singleton(adt(owner(demo,states),'State',[]),'Ready')).
+equality_operands(finite_set(adt(owner(demo,states),'Signal',[]),['Amber','Green']),singleton(adt(owner(demo,states),'Signal',[]),'Red')).
+equality_operands(adt(builtin,'Option',[singleton(adt(owner(demo,states),'State',[]),'Ready')]),adt(builtin,'Option',[adt(owner(demo,states),'State',[])])).
+equality_operands(adt(builtin,'Vec',[singleton(adt(owner(demo,states),'State',[]),'Ready')]),adt(builtin,'Vec',[adt(owner(demo,states),'State',[])])).
+equality_operands(adt(builtin,'List',[singleton(adt(owner(demo,states),'State',[]),'Ready')]),adt(builtin,'List',[adt(owner(demo,states),'State',[])])).
+equality_operands(adt(builtin,'Dict',[string,singleton(adt(owner(demo,states),'State',[]),'Ready')]),adt(builtin,'Dict',[string,adt(owner(demo,states),'State',[])])).
+equality_operands(adt(builtin,'Result',[singleton(adt(owner(demo,states),'State',[]),'Ready'),string]),adt(builtin,'Result',[adt(owner(demo,states),'State',[]),string])).
+equality_operands(record([tag-singleton(adt(owner(demo,states),'State',[]),'Ready'),value-int]),record([tag-adt(owner(demo,states),'State',[]),value-int])).

@@ -1805,6 +1805,13 @@ type. Ordering produces Bool. A result expectation does not change any of
 these results. The Boolean and integer families require their stated operand
 types, while equality produces Bool without a same-type requirement.
 
+The separate `equality_operands` judgment compares resolved operand shapes.
+Refinement tags do not constrain the common shape, but nominal declaration
+identities must match. Matching record labels and covariant type arguments
+allow the same refinement widening recursively; other arguments must match
+exactly. A function type is not a top-level equality operand. This judgment
+can be tested independently of operator result checking.
+
 This comparison checks the result on completed operands.
 When complete operand types have no derivation, the checker counts a refusal
 only if a child has a matching `refused_operator_operand` fact and the body
