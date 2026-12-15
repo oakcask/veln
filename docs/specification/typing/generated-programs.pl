@@ -16,7 +16,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v47.pl').
+:- use_module('typing-facts-v48.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -62,6 +62,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_nominal_invocation_programs(Observer,Rules),
     check_unconstrained_row_programs(Observer,Rules),
     check_explicit_refusal_programs(Observer,Rules),
+    check_selected_fixed_alias_programs(Observer,Rules),
     check_selected_scheme_alias_programs(Observer,Rules),
     check_resolved_type_argument_programs(Observer,Rules),
     check_handled_invocation_programs(Observer,Rules),
@@ -319,6 +320,22 @@ check_explicit_refusal_programs(Observer,Rules) :-
             ( Admitted == true -> memberchk(instance(C,[int],[bind('$explicit_call_row',[stdio])],int),Facts)
             ; \+ memberchk(instance(C,_,_,_),Facts) ) -> true
           ; throw(error(generated_explicit_refusal_mismatch(Arg,Source),_)) ) )).
+
+check_selected_fixed_alias_programs(Observer,Rules) :-
+    Row = row([],[]),
+    forall(member(A-Text,[int-"42",bool-"false"]),
+        ( Goal = synth(direct(terminal,[int],int,Row),call(terminal,[arg(A,accepted)]),int,Row),
+          ( once(derive(Rules,Goal,_)) -> Failed = false, Admitted = true, Status = admitted
+          ; Failed = true, Admitted = false, Status = refused ),
+          format(string(Source),'fn terminal(x: Int) -> Int~n\tx~nend~n~npub fn forwarded = terminal~n~nfn sample() -> Int~n\tforwarded(~s)~nend~n',[Text]),
+          ( observe(Observer,Source,Failed,Facts), memberchk(signature(D,terminal,_,int,[],false),Facts),
+            memberchk(decision(N,forwarded,some(D),true,Admitted,_),Facts),
+            member(Call,Facts), Call = node(F,N,call,[C,_],_,_,[]),
+            memberchk(selected_fixed_alias(C,D,forwarded),Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,int,Failed,_),Call,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_fixed_alias_mismatch(A,Source),_)) ) )).
 
 check_selected_scheme_alias_programs(Observer,Rules) :-
     B = rigid(ref(builtin,relay),t),

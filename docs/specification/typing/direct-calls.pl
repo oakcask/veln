@@ -93,6 +93,7 @@ index(Index,Path,Fact) :-
     ; Fact = root(F,let(binding(K,H),none),_) -> store(Index,Path,alias_candidate(F,K),H)
     ; Fact = scheme_alias_binding(F,K,D) -> store(Index,Path,scheme_alias_binding(F,K),D)
     ; Fact = resolved_type_arguments(Id,Types) -> store(Index,Path,resolved_type_arguments(Id),Types)
+    ; Fact = selected_fixed_alias(Id,D,Name) -> store(Index,Path,selected_fixed_alias(Id),alias(D,Name))
     ; Fact = selected_scheme_alias(Id,D,Source) -> store(Index,Path,selected_scheme_alias(Id),alias(D,Source))
     ; Fact = scheme_alias_initializer(Id,D,Source) -> store(Index,Path,scheme_alias_initializer(Id),alias(D,Source))
     ; Fact = module_initializer(F,_,_) -> store(Index,Path,module_initializer(F),true)
@@ -185,8 +186,8 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
     ; DecisionFact = decision('channel::recv',runtime,_,_,_) ->
         check_receive(Rules,Index,Path,F,Id,Children,Context,Actual,Effects,DecisionFact,Status)
     ; DecisionFact = decision(Symbol,Origin,Arity,Admitted,Evidence),
-      decision_name(Index,Origin,Symbol,Name),
       Children = [Callee|Ids],
+      invocation_name(Index,Path,F,Callee,Origin,Symbol,Name),
       invocation_signature(Rules,Index,Path,Body,F,Id,Callee,Name,Origin,Ids,Evidence,Key,Raw,Open),
       close_signature(Rules,Index,Path,Id,F,Key,Callee,Ids,Raw,Open,Source,Declared),
       sort(Declared,Labels),
@@ -422,6 +423,17 @@ bounded_item(Rules,I,F,C,Hint,Item) :-
 bounded_context(Rules,Hint,Item) :-
     ground_type(Hint,Pair), once(derive(Rules,bounded_signature(Item,[int],Pair,[concurrency]),_)).
 
+% Alias selection and the terminal signature are independent of the observed
+% invocation result. The emitted path must identify this exact callee.
+invocation_name(I,Path,F,C,Origin,Symbol,Name) :-
+    ( trie_lookup(I,selected_fixed_alias(C),alias(D,Alias)) ->
+        ( Origin == some(D), trie_lookup(I,node(C),value(F,name(Names),_,_)),
+          last(Names,Alias), atomic_list_concat(Names,'::',Symbol) -> true
+        ; invalid(Path,C,fixed_alias_target(Origin,Symbol,D,Alias)) ),
+        trie_lookup(I,signature(D),signature(Name,_,_,_)),
+        \+ trie_lookup(I,binders(D),_)
+    ; decision_name(I,Origin,Symbol,Name) ).
+
 % Rejected qualified calls may retain the written path as the decision symbol.
 % Use the selected declaration's name for the shared invocation judgement.
 decision_name(I,some(Key),Symbol,Name) :-
@@ -599,6 +611,10 @@ declared_target(_,I,F,C,schema(_,Names),_) :- !,
     trie_lookup(I,node(C),value(F,name(Names),_,_)).
 declared_target(_,I,F,C,runtime(_),_) :- !,
     trie_lookup(I,node(C),value(F,name([_|_]),_,_)).
+declared_target(Rules,I,F,C,D,_) :-
+    trie_lookup(I,selected_fixed_alias(C),alias(D,Alias)), !,
+    trie_lookup(I,node(C),value(F,name(Names),_,_)),
+    once(derive(Rules,target(public_alias(Alias),name(Names),none,none,[]),_)).
 declared_target(Rules,I,F,C,D,Name) :-
     trie_lookup(I,node(C),value(F,name(Names),_,_)),
     ( Names == [Name] -> true

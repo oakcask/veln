@@ -280,6 +280,12 @@ as `()` or `Result<(), E>`. Their effect clause must cover directly inferred
 effects; pure tests omit the clause and explicit empty lists are rejected.
 Test declarations are not callable function values.
 
+For an ordinary fixed call through a public function alias, the
+[`target_public_alias` and `synth_direct_effects` certificates](typing/README.md#resolved-targets)
+check the published call target separately from the terminal declaration's
+signature. Renaming the public target does not change the call's parameter
+obligations.
+
 ## Explicit generic direct calls
 
 The [target rules `target_direct`, `target_local`, `target_imported`, `target_public_alias` and `target_application`](typing/README.md#resolved-targets)
