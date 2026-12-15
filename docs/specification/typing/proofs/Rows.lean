@@ -51,9 +51,48 @@ theorem substitution (formal : α) (actual : List α) {a b : List α} (h : inclu
   obtain ⟨y, hy, present⟩ := List.mem_flatMap.mp hx
   exact List.mem_flatMap.mpr ⟨y, (inclusion ..).mp h y hy, present⟩
 
+def subtract (needed fixed : List α) : List α :=
+  needed.filter fun x => decide (x ∉ fixed)
+
+-- Removing already covered atoms is equivalent to adding the fixed row to
+-- a prospective upper bound. Both inclusions concern membership, not list order.
+theorem residual_inclusion (needed fixed candidate : List α) :
+    includes (subtract needed fixed) candidate = true ↔
+    includes needed (compose fixed candidate) = true := by
+  simp only [inclusion]
+  constructor
+  · intro h x hx
+    apply List.mem_append.mpr
+    by_cases covered : x ∈ fixed
+    · exact Or.inl covered
+    · exact Or.inr (h x (List.mem_filter.mpr ⟨hx, by simpa using covered⟩))
+  · intro h x hx
+    obtain ⟨present, uncovered⟩ := List.mem_filter.mp hx
+    exact (List.mem_append.mp (h x present)).resolve_left (by simpa using uncovered)
+
 def solve (fixed a b upper : List α) : Option (List α × List α) :=
-  let residual := (compose a b).filter fun x => decide (x ∉ fixed)
+  let residual := subtract (compose a b) fixed
   if includes residual upper then some (residual, compose fixed residual) else none
+
+theorem solve_least {fixed a b upper solution invocation : List α}
+    (h : solve fixed a b upper = some (solution, invocation)) :
+    includes solution upper = true ∧ invocation = compose fixed solution ∧
+    ∀ candidate, includes solution candidate = true ↔
+      includes a (compose fixed candidate) = true ∧ includes b (compose fixed candidate) = true := by
+  simp only [solve] at h
+  split at h
+  · rename_i admissible
+    cases h
+    exact ⟨admissible, rfl, fun candidate =>
+      (residual_inclusion ..).trans (compose_inclusion a b (compose fixed candidate))⟩
+  · contradiction
+
+theorem solve_exists (fixed a b upper : List α) :
+    (∃ solution invocation, solve fixed a b upper = some (solution, invocation)) ↔
+    includes a (compose fixed upper) = true ∧ includes b (compose fixed upper) = true := by
+  rw [← compose_inclusion, ← residual_inclusion]
+  simp only [solve]
+  split <;> simp_all
 
 inductive Atom where | left | right | caller | formal deriving DecidableEq
 open Atom

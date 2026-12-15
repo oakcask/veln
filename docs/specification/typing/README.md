@@ -55,7 +55,14 @@ input. A composed row is included in an upper row exactly when each operand
 is included, and composition is monotone in both operands. These proofs apply
 to arbitrary lists of atoms with decidable equality, not just the two nominal
 labels and two binder identities in the sample. Composition concatenates
-lists; membership ignores order and repetition.
+lists; membership ignores order and repetition. `solve_least` proves that
+an accepted solution is within its upper bound, that the invocation row
+combines the fixed effects with that solution, and that any candidate covers
+both lower requirements with the fixed effects exactly when it contains the
+solution. `solve_exists` proves that a solution exists exactly when the fixed
+row together with the upper bound covers both requirements. The theorem
+assumes two already-derived lower rows and one upper row; it does not prove
+correct extraction of bounds from a Veln signature.
 
 [Types](proofs/Types.lean) represents the [bounded comparison](#bounded-comparison)
 by a shape key and four arbitrary-width masks. The key distinguishes nominal
