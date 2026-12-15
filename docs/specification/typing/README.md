@@ -516,7 +516,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 51 reader](typing-facts-v51.pl) reads `typing_facts(51).` followed
+The [version 52 reader](typing-facts-v52.pl) reads `typing_facts(52).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -661,6 +661,13 @@ one with no visible handler. `quarantined_import` retains the case where an
 invalid import suppresses a secondary handler diagnostic. A selected handler
 whose construction arguments were refused still emits `handler_entry` with
 `Admitted` false when its signature is representable.
+
+`handler_signature_gap(Node,Position,Reason)` and
+`operation_signature_gap(Node,Reason)` record successful lookup without a
+complete parameter or result description. `quarantined` means the selected
+declaration's signature was explicitly replaced with recovery types by
+annotation validation; `incomplete_type` asserts no such cause. Neither
+fact includes a type recovered at the use or an argument decision.
 
 A `schema_operation(Node,Identity,Shape,Admitted)` records a selected
 schema helper by its resolved schema identity within the source's environment.
@@ -1965,6 +1972,17 @@ An argument error does not transfer to the callee, and a missing declaration
 fact without a diagnostic remains a gap. This accounts only for that source
 observation in its loaded context: additional project inputs can change the
 resolver outcome. These rows remain unsupported and in the denominator.
+
+A selected effect operation with an explicitly quarantined declaration
+signature has no ground signature for the certificate. A handle expression
+has the same recovery boundary when every entry has either a complete
+selected signature or such a quarantined declaration, with at least one
+quarantined position lacking a complete signature. The report counts these
+unsupported expressions as `outside / quarantined_effect_signature`, without
+removing them from the denominator. An unavailable type with no recorded
+quarantine stays a fact gap. An unrelated declaration error, a failure to
+select a target, or refused arguments to a complete selected signature do
+not establish this boundary.
 
 A propagation expression with no synthesized type is reported under the same
 selection boundary when its direct operand is a call with no synthesized type

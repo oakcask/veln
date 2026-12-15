@@ -12,11 +12,18 @@ use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind, Pattern, PatternKind};
 use veln_project::Project;
 use veln_repo_toolchain_case::{CaseManifest, fixture_effect_sources};
 use veln_sema::typing_oracle::observations::{
-    Body, Declaration, DeclaredNominalRow, Evidence, HandlerEntryObservation,
+    Body, Declaration, DeclaredNominalRow, EffectSignatureGap, Evidence, HandlerEntryObservation,
     HandlerSelectionFailure, ModuleValueRead, ObservedType, OwnedSource, Payload, SchemaCallable,
     SchemaDirection, SchemaShape, SchemeAliasSource, SourceObservation, observe_prelude_scheme,
     observe_project_sources, observe_source,
 };
+
+fn signature_gap(gap: &EffectSignatureGap) -> &'static str {
+    match gap {
+        EffectSignatureGap::Quarantined => "quarantined",
+        EffectSignatureGap::IncompleteType => "incomplete_type",
+    }
+}
 
 fn form(expr: &Expr, body: &Body) -> String {
     use ExprKind::*;
@@ -289,6 +296,11 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                     };
                     let selected = match observation {
                         HandlerEntryObservation::Selected(selected) => selected,
+                        HandlerEntryObservation::UnavailableSignature(gap) => {
+                            let reason = signature_gap(gap);
+                            writeln!(out, "fact(handler_signature_gap({id},{index},{reason})).")?;
+                            continue;
+                        }
                         HandlerEntryObservation::Unselected(failure) => {
                             let reason = match failure {
                                 HandlerSelectionFailure::Unresolved => "unresolved",
@@ -484,6 +496,9 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                 ty(&operation.result),
                 operation.admitted,
             )?;
+        } else if let Some(gap) = b.operation_signature_gaps.get(&key) {
+            let reason = signature_gap(gap);
+            writeln!(out, "fact(operation_signature_gap({id},{reason})).")?;
         } else if matches!(&e.kind, ExprKind::Perform { .. })
             && let Some(reason) = b.operation_selection_failures.get(&id)
         {
@@ -1417,7 +1432,7 @@ fn generated(mut input: impl BufRead, out: &mut impl Write) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(51).")?;
+        writeln!(out, "typing_facts(52).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         write_observations(out, &module, None, observe_source(&module))?;
         out.flush()?;
@@ -1431,7 +1446,7 @@ pub fn run(mode: &str) -> io::Result<()> {
     if mode == "--generated-batch" {
         return generated(io::stdin().lock(), &mut out);
     }
-    writeln!(out, "typing_facts(51).")?;
+    writeln!(out, "typing_facts(52).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -1447,7 +1462,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(51).")?;
+    writeln!(out, "typing_facts(52).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, &Project::discover(root, &[])?, &paths, "", None)?;
     out.flush()

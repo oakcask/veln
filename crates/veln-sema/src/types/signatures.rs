@@ -128,6 +128,8 @@ impl<'a> UserEffectPathResolution<'a> {
 
 #[derive(Clone)]
 pub(crate) struct EffectOperationSignature {
+    #[cfg(feature = "typing-oracle")]
+    pub(crate) quarantined_signature: bool,
     pub(crate) name: String,
     pub(crate) params: Vec<Type>,
     pub(crate) return_type: Type,
@@ -137,6 +139,8 @@ pub(crate) struct EffectOperationSignature {
 
 #[derive(Clone)]
 pub(crate) struct HandlerSignature {
+    #[cfg(feature = "typing-oracle")]
+    pub(crate) quarantined_signature: bool,
     pub(crate) declaration_span: SourceSpan,
     pub(crate) name: String,
     pub(crate) qualified_name: String,

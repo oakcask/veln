@@ -80,11 +80,15 @@ index(Index,Path,Fact) :-
         trie_update(Index,nominal_effect(Effect),true)
     ; Fact = handler_selection_failure(Id,Pos,Reason) ->
         store(Index,Path,handler_selection_failure(Id,Pos),Reason)
+    ; Fact = handler_signature_gap(Id,Pos,Reason) ->
+        store(Index,Path,handler_signature_gap(Id,Pos),Reason)
     ; Fact = performed(Id,Effect,Name,Ps,Return,Admitted) ->
         store(Index,Path,performed(Id),operation(Effect,Name,Ps,Return,Admitted)),
         trie_update(Index,nominal_effect(Effect),true)
     ; Fact = operation_selection_failure(Id,Reason) ->
         store(Index,Path,operation_selection_failure(Id),Reason)
+    ; Fact = operation_signature_gap(Id,Reason) ->
+        store(Index,Path,operation_signature_gap(Id),Reason)
     ; Fact = pipeline_decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,pipeline_decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
     ; Fact = arm(Id,Arm,P) -> store(Index,Path,arm(Id,Arm),P)

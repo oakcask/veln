@@ -48,6 +48,8 @@ impl HandlerSignatureContext<'_> {
     fn signature(&self, handler: &HandlerDecl) -> Option<HandlerSignature> {
         let name = handler.name.clone()?;
         Some(HandlerSignature {
+            #[cfg(feature = "typing-oracle")]
+            quarantined_signature: false,
             declaration_span: handler.span.clone(),
             qualified_name: qualified_handler_name(handler.module_name.as_deref(), &name),
             name,

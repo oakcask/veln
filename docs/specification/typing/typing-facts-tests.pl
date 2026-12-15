@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v51.pl').
+:- use_module('typing-facts-v52.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(50).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(51).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -118,6 +118,10 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(handler_selection_failure(-1,0,unresolved)).",
         "fact(handler_selection_failure(1,-1,unresolved)).",
         "fact(handler_selection_failure(1,0,rejected_argument)).",
+        "fact(handler_signature_gap(1,-1,quarantined)).",
+        "fact(handler_signature_gap(1,0,unresolved)).",
+        "fact(operation_signature_gap(-1,quarantined)).",
+        "fact(operation_signature_gap(1,inferred)).",
         "fact(operation_selection_failure(-1,unknown_effect)).",
         "fact(operation_selection_failure(1,rejected_argument)).",
         "fact(schema_selection_failure(-1,unresolved)).", "fact(schema_selection_failure(1,unsupported)).",
@@ -137,7 +141,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v51,_),_))]) :-
+        throws(error(domain_error(typing_facts_v52,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -180,7 +184,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(51).'),
+    with_output_to(string(Wire),(writeln('typing_facts(52).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -192,6 +196,37 @@ test(selected_handler_entries_keep_written_order_and_signature) :-
     memberchk(signature(G,wrong,[],int,[],true),Facts),
     memberchk(node(G,M,handle(1),_,int,int,[]),Facts),
     memberchk(handler_entry(M,0,supply,'Supply',[int],[],[],false),Facts).
+
+test(quarantined_effect_declarations_have_no_ground_signature) :-
+    module_facts("type Empty
+end
+
+effect Sample
+  bad(input: Empty::Missing) -> Int
+  get() -> Int
+end
+
+handler broken(input: Empty::Missing) for Sample
+  get() => 1
+end
+
+fn use_bad() -> Int effects [Sample]
+  perform Sample::bad(1)
+end
+
+fn use_broken() -> Int
+  handle perform Sample::get() with broken(1)
+end
+",Facts),
+    assertion((member(node(_,Operation,perform(['Sample'],bad),_,_,_,_),Facts),
+               memberchk(operation_signature_gap(Operation,quarantined),Facts),
+               \+ memberchk(operation_selection_failure(Operation,_),Facts),
+               \+ memberchk(performed(Operation,_,_,_,_,_),Facts))),
+    assertion((member(node(_,Handle,handle(1),_,_,_,_),Facts),
+               memberchk(handler_signature_gap(Handle,0,quarantined),Facts),
+               \+ memberchk(handler_selection_failure(Handle,0,_),Facts),
+               \+ memberchk(handler_entry(Handle,0,_,_,_,_,_,_),Facts))),
+    assertion(memberchk(performed(_,'Sample',get,[],int,true),Facts)).
 
 test(handler_selection_failure_is_distinct_from_argument_refusal) :-
     module_facts("effect Supply\n value() -> Int\nend\nhandler supply(value: Int) for Supply\n value() => value\nend\nfn example() -> Int\n handle 0 with\n  supply(false),\n  absent()\n end\nend\n",Facts),
@@ -1062,7 +1097,7 @@ certificate_sources(Sources,Summary) :-
     maplist(certificate_source, Sources, Batches),
     append([[case(sample)]|Batches], Flattened),
     append(Flattened,[end_corpus(1,Count)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(51).'),
+    with_output_to(string(Text), (writeln('typing_facts(52).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1753,6 +1788,30 @@ test(handler_gap_requires_in_range_unselected_entry_at_exact_node) :-
           assertion(sub_string(Summary,_,_,_,Row)),
           assertion(sub_string(Summary,_,_,_,"| unsupported | handle | facts | handler_declaration | 1 |")) )).
 
+test(effect_signature_scope_requires_exact_quarantined_declaration) :-
+    Input = [signature(1,example,[],int,[],true),
+        node(1,2,handle(2),[5],none,int,[]),
+        node(1,3,perform(['Sample'],get),[],none,none,[]),
+        node(1,4,perform(['Sample'],get),[],none,none,[]),
+        node(1,5,int,[],none,int,[]),
+        signature(6,good,[],int,[],false),root(6,expr,7),node(6,7,int,[],int,int,[]),
+        signature(8,bad,[],int,[],true),root(8,expr,9),node(8,9,bool,[],int,bool,[])],
+    Wrong = [handler_signature_gap(2,2,quarantined),operation_signature_gap(5,quarantined)|Input],
+    Partial = [handler_signature_gap(2,1,quarantined)|Wrong],
+    certificate(Partial,Before),
+    assertion(sub_string(Before,_,_,_,"| unsupported | handle | facts | handler_declaration | 1 |")),
+    assertion(sub_string(Before,_,_,_,"| unsupported | perform | facts | operation_signature | 2 |")),
+    certificate([handler_signature_gap(2,0,incomplete_type),operation_signature_gap(3,incomplete_type)|Partial],Incomplete),
+    assertion(sub_string(Incomplete,_,_,_,"| unsupported | handle | facts | incomplete_handler_signature | 1 |")),
+    assertion(sub_string(Incomplete,_,_,_,"| unsupported | perform | facts | incomplete_operation_signature | 1 |")),
+    certificate([handler_entry(2,0,selected,'Sample',[int],[],[],false),
+                 handler_signature_gap(2,0,quarantined),
+                 operation_signature_gap(3,quarantined)|Partial],Recovered),
+    assertion(sub_string(Recovered,_,_,_,"| unsupported | handle | outside | quarantined_effect_signature | 1 |")),
+    assertion(sub_string(Recovered,_,_,_,"| unsupported | perform | outside | quarantined_effect_signature | 1 |")),
+    assertion(sub_string(Recovered,_,_,_,"| unsupported | perform | facts | operation_signature | 1 |")),
+    assertion(sub_string(Recovered,_,_,_,"3/6 expressions checked (50.00%)")).
+
 test(operation_gap_requires_selection_failure_at_exact_node) :-
     Input = [signature(1,example,[],unit,[],true),
         node(1,2,perform(['Unavailable'],get),[],none,none,[]),
@@ -1776,6 +1835,7 @@ test(operation_gap_does_not_replace_a_selected_operation) :-
         node(1,3,missing,[],none,none,[]),
         performed(2,'Sample',get,[int],int,false),
         operation_selection_failure(2,unknown_operation),
+        operation_signature_gap(2,quarantined),
         signature(5,good,[],int,[],false),root(5,expr,6),node(5,6,int,[],int,int,[]),
         signature(7,bad,[],int,[],true),root(7,expr,8),node(7,8,bool,[],int,bool,[])],Summary),
     assertion(sub_string(Summary,_,_,_,"| unsupported | perform | rules | operation_argument_domain | 1 |")),
