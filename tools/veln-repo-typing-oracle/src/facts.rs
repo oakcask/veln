@@ -89,13 +89,22 @@ fn nested_lets(out: &mut impl Write, lines: &[BodyLine]) -> io::Result<()> {
                 annotation,
                 expr,
                 ..
-            } => writeln!(
-                out,
-                "fact(decompose({},{},{})).",
-                expr.node_id.as_u32(),
-                annotation.is_some(),
-                pattern_term(pattern)
-            )?,
+            } => {
+                let initializer = expr.node_id.as_u32();
+                writeln!(
+                    out,
+                    "fact(decompose({initializer},{},{})).",
+                    annotation.is_some(),
+                    pattern_term(pattern)
+                )?;
+                if let Some(text) = annotation {
+                    writeln!(
+                        out,
+                        "fact(written_local_annotation({initializer},{})).",
+                        atom(text)
+                    )?;
+                }
+            }
             BodyLineKind::Defer { body, .. } => {
                 deferred_roots(out, body)?;
                 nested_lets(out, body)?;
@@ -1432,7 +1441,7 @@ fn generated(mut input: impl BufRead, out: &mut impl Write) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(52).")?;
+        writeln!(out, "typing_facts(53).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         write_observations(out, &module, None, observe_source(&module))?;
         out.flush()?;
@@ -1446,7 +1455,7 @@ pub fn run(mode: &str) -> io::Result<()> {
     if mode == "--generated-batch" {
         return generated(io::stdin().lock(), &mut out);
     }
-    writeln!(out, "typing_facts(52).")?;
+    writeln!(out, "typing_facts(53).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -1462,7 +1471,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(52).")?;
+    writeln!(out, "typing_facts(53).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, &Project::discover(root, &[])?, &paths, "", None)?;
     out.flush()
@@ -1580,6 +1589,37 @@ mod tests {
         let err = generated("fn sample() -> Int\n\t7\nend\n".as_bytes(), &mut out).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::UnexpectedEof);
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn nested_let_annotations_keep_written_types_at_initializer_keys() {
+        let source = concat!(
+            "fn sample() -> ()\n",
+            "\tlet outer: Int = 1\n",
+            "\tbegin\n",
+            "\t\tlet _: Vec<Int, String> = [1]\n",
+            "\t\tlet unannotated = true\n",
+            "\t\t()\n",
+            "\tend\n",
+            "end\n\0",
+        );
+        let mut out = Vec::new();
+        generated(source.as_bytes(), &mut out).unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.starts_with("rejected(true).\n"));
+        let annotations: Vec<_> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("fact(written_local_annotation("))
+            .collect();
+        let [annotation] = annotations.as_slice() else {
+            panic!("expected exactly one nested annotation: {annotations:?}");
+        };
+        let (initializer, written) = annotation.split_once(',').unwrap();
+        assert_eq!(written, "'Vec<Int, String>')).");
+        assert!(text.contains(&format!("fact(decompose({initializer},true,wildcard)).")));
+        assert!(text.lines().any(|line| {
+            line.starts_with("fact(node(") && line.contains(&format!(",{initializer},vec,["))
+        }));
     }
 
     #[test]

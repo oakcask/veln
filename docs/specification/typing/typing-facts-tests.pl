@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v52.pl').
+:- use_module('typing-facts-v53.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(51).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(52).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -94,6 +94,9 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(binders(1,[],none)).", "fact(binders(1,[a],some(1))).", "fact(binders(1,[2],none)).",
         "fact(arm(1,2,variant([x],[bogus]))).", "fact(decompose(1,none,wildcard)).",
         "fact(decompose(1,false,fields([binding(x,y)]))).",
+        "fact(written_local_annotation(-1,'Int')).",
+        "fact(written_local_annotation(1,'')).",
+        "fact(written_local_annotation(1,['Int'])).",
         "fact(match_binding(1,'',int)).", "fact(match_binding(1,k,none)).",
         "fact(match_binding(-1,k,int)).", "fact(completed_local(1,k,none)).",
         "fact(completed_local(1,'',int)).",
@@ -141,7 +144,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v52,_),_))]) :-
+        throws(error(domain_error(typing_facts_v53,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -181,13 +184,27 @@ test(resolved_handler_clause_observations) :-
     assertion(Unresolved = [_,_]),
     assertion(\+ member(signature(_,_,_,_,_,_),Facts)).
 
+test(nested_annotation_is_corpus_source_data) :-
+    Wire = "typing_facts(53).
+        fact(case(sample)).
+        fact(source(test,0)).
+        fact(decompose(2,true,wildcard)).
+        fact(written_local_annotation(2,'Vec<Int, String>')).
+        fact(node(1,2,vec,[],none,none,[])).
+        fact(end_source).
+        fact(end_corpus(1,1)).",
+    setup_call_cleanup(open_string(Wire,S),
+        fold_corpus(S,collect_source,none,Facts,totals(1,1,1)),close(S)),
+    assertion(Facts == [decompose(2,true,wildcard),written_local_annotation(2,'Vec<Int, String>'),
+                       node(1,2,vec,[],none,none,[])]).
+
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(52).'),
+    with_output_to(string(Wire),(writeln('typing_facts(53).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
-        fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
+        fold_corpus(S,collect_source,none,Facts,totals(1,1,_)),close(S)),
     memberchk(signature(F,flat,[],int,[],false),Facts),
     memberchk(node(F,N,handle(2),_,int,int,[]),Facts),
     memberchk(handler_entry(N,0,supply,'Supply',[int],[],[A],true),Facts),
@@ -244,7 +261,7 @@ test(private_companion_handler_lookup_failure) :-
     assertion(memberchk(handler_selection_failure(N,0,private_companion_target),Facts)),
     assertion(\+ memberchk(handler_entry(N,_,_,_,_,_,_,_),Facts)).
 
-collect_handler_source(source(test,Facts),none,Facts).
+collect_source(source(test,Facts),none,Facts).
 
 test(grouped_project_sources_match_separate_exports) :-
     project_sources(['app.veln'],[App]), project_sources(['library.veln'],[Library]),
@@ -1097,7 +1114,7 @@ certificate_sources(Sources,Summary) :-
     maplist(certificate_source, Sources, Batches),
     append([[case(sample)]|Batches], Flattened),
     append(Flattened,[end_corpus(1,Count)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(52).'),
+    with_output_to(string(Text), (writeln('typing_facts(53).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).

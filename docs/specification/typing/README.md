@@ -516,7 +516,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 52 reader](typing-facts-v52.pl) reads `typing_facts(52).` followed
+The [version 53 reader](typing-facts-v53.pl) reads `typing_facts(53).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -744,6 +744,12 @@ instead. Patterns preserve `binding(Key,Name)`, `fields([Label-Pattern,...])`,
 `variant(Path,Arguments)`, `wildcard` and literal kinds. The path is written
 syntax, not proof of a resolved constructor. These records neither assert a
 binding type nor distinguish values of the same literal kind.
+`written_local_annotation(Initializer,Text)` retains the source annotation
+of a `let` nested in a `begin` or branch body, including within its deferred
+lines. `Initializer` is the same key used by `decompose`. The text can name
+an unresolved type or have invalid arity; it is not a resolved type, a
+recovered expected type, or an annotation admission decision. Body roots
+retain their annotation in `root` instead.
 
 `helper(CalleeId,Name)` identifies the selected contextual prelude signature
 for a name node, including qualified calls. It does not certify the arity,
