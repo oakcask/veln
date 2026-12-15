@@ -1,5 +1,5 @@
-:- module(delayed_vector_certificates,[index_delayed_vectors/2,check_delayed_vector/7,missing_vector_context/4]).
-:- use_module('direct-calls.pl',[explicit/2,check_call/6]).
+:- module(delayed_vector_certificates,[index_delayed_vectors/2,index_vector_rollbacks/4,check_delayed_vector/7,missing_vector_context/4]).
+:- use_module('direct-calls.pl',[explicit/2,check_call/6,check_literal_argument_block/6]).
 :- use_module('conditional-certificates.pl',[check_conditional/6]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
@@ -28,6 +28,39 @@ index_refused_argument(I,node(F,N,K,Children,_,_,_)) :- !,
         forall(member(A,Inspected),trie_update(I,refused_vector_scope(F,A),true))
     ; true ).
 index_refused_argument(_,_).
+
+% Only a certified rejection can make the first read irrelevant to completed
+% state. Index one such top-level call and stop at the first intervening read
+% outside it, whether or not that read provides a modeled context.
+index_vector_rollbacks(Rules,I,Path,Facts) :-
+    ( member(node(F,N,vec,[],none,none,_),Facts), trie_lookup(I,delayed_vector_root(F,N),_) ->
+        foldl(index_vector_rollback(Rules,I,Path),Facts,scope(none,none),_)
+    ; true ).
+
+index_vector_rollback(_,_,_,signature(F,_,_,R,_,true),_,scope(body(F,R,true,none),none)) :- !.
+index_vector_rollback(_,_,_,Fact,_,scope(none,none)) :-
+    ( Fact = signature(_,_,_,_,_,false) ; Fact = handler_clause(_,_,_,_,_,_) ; Fact = module_initializer(_,_,_) ), !.
+index_vector_rollback(_,_,_,root(F,Kind,N),scope(Body,_),scope(Body,root(F,Kind,N))) :- !.
+index_vector_rollback(Rules,I,Path,Node,scope(Body,Root),scope(Body,Root)) :-
+    Node = node(F,N,Kind,Children,_,_,_), Body = body(F,_,true,_), !,
+    ( Root = root(F,expr,N), Kind == call, Children = [_|Args],
+      \+ trie_lookup(I,defer_line(N),true),
+      trie_lookup(I,decision(N),Decision),
+      check_literal_argument_block(Rules,I,Path,Body,Node,Decision) ->
+        forall(member(A,Args),trie_update(I,vector_rollback_scope(F,A),N))
+    ; trie_lookup(I,vector_rollback_scope(F,N),Refused) ->
+        forall(member(A,Children),trie_update(I,vector_rollback_scope(F,A),Refused))
+    ; Refused = none ),
+    ( Kind = local(Key,_) -> index_rollback_read(I,F,Key,N,Root,Refused) ; true ).
+index_vector_rollback(_,_,_,_,State,State).
+
+index_rollback_read(I,F,Key,N,Root,Refused) :-
+    ( Refused \== none, trie_lookup(I,first_vector_read(F,Key),read(N,_)) ->
+        trie_insert(I,vector_rollback_first(F,Key),Refused)
+    ; trie_lookup(I,vector_rollback_first(F,Key),First), First \== Refused,
+      \+ trie_lookup(I,vector_rollback_next(F,Key),_) ->
+        trie_insert(I,vector_rollback_next(F,Key),read(N,Root))
+    ; true ).
 
 missing_vector_context(I,node(F,N,vec,[],none,none,_),Class,Reason) :-
     trie_lookup(I,delayed_vector_root(F,N),Key),
@@ -121,6 +154,41 @@ check_delayed_vector(Rules,I,Path,node(F,N,vec,[],none,A,Effects),
     ; throw(error(invalid_certificate(Path,N,delayed_vector_context(Key,Read,T)),
         'Compare the completed vector with the first written context')) ).
 
+check_delayed_vector(Rules,I,Path,node(F,N,vec,[],none,A,Effects),
+                     Body,root(F,let(binding(Key,_),none),N),delayed_context) :-
+    Body = body(F,Return,true,_),
+    trie_lookup(I,vector_rollback_next(F,Key),read(Read,Root)),
+    \+ trie_lookup(I,defer_line(N),true), \+ trie_lookup(I,defer_line(Read),true),
+    rollback_context(Rules,I,Root,F,Read,Return,T,Consumer),
+    T = adt(builtin,'Vec',[Element]), modeled_feature(literal(Element)),
+    once(derive(Rules,delayed_vector_context(T),_)),
+    confirm_rollback_consumer(Rules,I,Path,Body,Consumer), !,
+    ( trie_lookup(I,completed_local(F,Key),Wire), observed_type(Wire,T),
+      trie_lookup(I,node(Read),value(F,local(Key,_),Hint,Actual)),
+      observed_type(Hint,T), observed_type(Actual,T),
+      ( A == none ; observed_type(A,T) ), Effects == [] ->
+        trie_insert(I,vector_completion(Read),T)
+    ; throw(error(invalid_certificate(Path,N,delayed_vector_rollback(Key,Read,T)),
+        'Compare the completed vector with the first independent written context after refusal')) ).
+
+rollback_context(_,_,root(F,let(binding(_,_),some(Text)),Read),F,Read,_,T,annotation) :-
+    explicit(Text,T).
+rollback_context(Rules,I,root(F,expr,N),F,Read,_,T,invocation(Call)) :-
+    trie_lookup(I,vector_root_call(N),site(expr,Call)),
+    Call = node(F,N,call,[C,Read],none,_,_),
+    vector_call_position(I,F,N,expr),
+    trie_lookup(I,node(C),value(F,apply(Texts),_,_)),
+    trie_lookup(I,decision(N),decision(_,some(D),_,_,_)),
+    trie_lookup(I,signature(D),signature(_,[Param],RawReturn,_)),
+    \+ trie_lookup(I,inferred_result(D),true),
+    written_parameter(I,D,Param,Template),
+    trie_lookup(I,binders(D),binders(Names,_)),
+    explicit_parameter(Rules,Names,Texts,RawReturn,[Template],Template,T).
+
+confirm_rollback_consumer(_,_,_,_,annotation).
+confirm_rollback_consumer(Rules,I,Path,Body,invocation(Call)) :-
+    check_call(Rules,I,Path,Body,Call,Status), Status == admitted.
+
 vector_context(_,I,root(F,Kind,Read),F,Read,R,T,none) :-
     written_root(I,F,Kind,Read,R,T).
 vector_context(Rules,I,none,F,Read,R,T,Consumer) :-
@@ -189,6 +257,9 @@ declaration_context(_,I,D,name(_),_,_,T,T) :-
     ( trie_lookup(I,binders(D),Binders) -> Binders = binders([_|_],none) ; true ).
 declaration_context(Rules,I,D,apply(Texts),RawReturn,Templates,Template,T) :-
     trie_lookup(I,binders(D),binders(Names,none)),
+    explicit_parameter(Rules,Names,Texts,RawReturn,Templates,Template,T).
+
+explicit_parameter(Rules,Names,Texts,RawReturn,Templates,Template,T) :-
     maplist(explicit,Texts,Args), same_length(Names,Args), observed_type(RawReturn,Return),
     declaration_binders(Names,[Return|Templates],Bs),
     modeled_feature(ordered(Bs,Args,[Template])),

@@ -79,6 +79,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_callsite_programs(Observer,Rules),
     check_completed_argument_programs(Observer,Rules),
     check_delayed_vector_programs(Observer,Rules),
+    check_rollback_vector_programs(Observer,Rules),
     check_schema_record_completion_programs(Observer,Rules),
     check_arm_read_programs(Observer,Rules),
     check_residual_arm_programs(Observer,Rules),
@@ -203,6 +204,25 @@ check_delayed_vector_programs(Observer,Rules) :-
                   trie_lookup(I,vector_completion(Read),T) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_delayed_vector_mismatch(Mode,K,Source),_)) ) )).
+
+check_rollback_vector_programs(Observer,Rules) :-
+    forall((member(Mode,[annotation,call]), member(Old-New-Element,["Int"-"String"-string,"String"-"Int"-int])),
+        ( T = adt(builtin,'Vec',[Element]), once(derive(Rules,delayed_vector_context(T),_)),
+          ( Mode == annotation -> format(string(Complete),'let fixed: Vec<~s> = values',[New])
+          ; format(string(Complete),'keep<~s>(values)',[New]) ),
+          format(string(Source), 'fn consume<T, effect E>(value: T) -> ()~n\t()~nend~n~nfn keep<T, effect E>(values: Vec<T>) -> Vec<T>~n\tvalues~nend~n~nfn sample() -> ()~n\tlet values = []~n\tconsume<Int>(begin~n\t\tlet bad = 1 % 0~n\t\tkeep<~s>(values)~n\t\t0~n\tend)~n\t~s~n\t()~nend~n',
+                 [Old,Complete]),
+          ( observe(Observer,Source,true,Facts), memberchk(signature(F,sample,_,unit,[],true),Facts),
+            Root = root(F,let(binding(Key,values),none),N), memberchk(Root,Facts),
+            Node = node(F,N,vec,[],none,none,[]), memberchk(Node,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), index_delayed_vectors(I,Facts),
+                  index_vector_rollbacks(Rules,I,generated,Facts),
+                  check_delayed_vector(Rules,I,generated,Node,body(F,unit,true,none),Root,delayed_context),
+                  trie_lookup(I,vector_rollback_next(F,Key),read(Read,_)),
+                  trie_lookup(I,vector_completion(Read),T) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_rollback_vector_mismatch(Mode,Old,New,Source),_)) ) )).
 
 check_schema_record_completion_programs(Observer,Rules) :-
     forall((scalar(K,Name,_), member(Mode,[vector,scalar])),
