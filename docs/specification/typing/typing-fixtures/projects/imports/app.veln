@@ -31,3 +31,8 @@ end
 fn bad_literal() -> Int
 	false
 end
+
+fn retain_scheme() -> ()
+	let selected = library::apply
+	()
+end

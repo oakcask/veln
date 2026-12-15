@@ -3441,6 +3441,39 @@ test(corrupt_resolved_written_arguments,
               resolved_type_arguments(C,[record([tag-bool])]),Changed),
     certificate(Changed,_).
 
+scheme_initializer_facts(Facts) :-
+    module_facts("fn relay<T>(value: T) -> T\n value\nend\nfn select_scheme() -> ()\n let first = relay\n let chained = first\n ()\nend\nfn fail() -> Int\n let failed = relay\n false\nend\n",Facts).
+
+test(declaration_spelled_scheme_initializer) :-
+    scheme_initializer_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"target name: 1")),
+    assertion(sub_string(Summary,_,_,_,"unsupported name: 2")).
+
+test(scheme_initializer_requires_selected_binding) :-
+    scheme_initializer_facts(Facts),
+    memberchk(signature(F,select_scheme,_,unit,[],false),Facts),
+    memberchk(root(F,let(binding(K,first),none),_),Facts),
+    selectchk(scheme_alias_binding(F,K,_),Facts,Unchecked),
+    certificate(Unchecked,Summary),
+    assertion(\+ sub_string(Summary,_,_,_,"target name:")),
+    assertion(sub_string(Summary,_,_,_,"unsupported name: 3")).
+
+test(corrupt_scheme_initializer,
+     [forall(member(E-A-Effects,[int-none-[],none-int-[],none-none-[stdio]])),
+      throws(error(invalid_certificate(test,_,target(direct(relay),_,_,_,_)),_))]) :-
+    scheme_initializer_facts(Facts), memberchk(signature(F,select_scheme,_,unit,[],false),Facts),
+    selectchk(node(F,N,name([relay]),[],none,none,[]),Facts,
+              node(F,N,name([relay]),[],E,A,Effects),Changed),
+    certificate(Changed,_).
+
+test(corrupt_qualified_scheme_initializer,
+     [throws(error(invalid_certificate(test,_,target(imported(apply),_,_,int,_)),_))]) :-
+    project_facts(Facts),
+    memberchk(signature(F,retain_scheme,_,unit,[],false),Facts),
+    selectchk(node(F,N,name([library,apply]),[],none,none,[]),Facts,
+              node(F,N,name([library,apply]),[],none,int,[]),Changed),
+    certificate(Changed,_).
+
 test(explicit_applications_preserve_original_scheme) :-
     scheme_alias_facts(Facts),
     assertion((member(scheme_alias_binding(_,K,D),Facts),

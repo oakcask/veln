@@ -1845,6 +1845,17 @@ binding in the owning body. Its retained original declaration must agree
 with the selected call origin. The application substitutes the original signature;
 the alias adds no type or effect arguments of its own. The current local alias
 comparison requires a retained line binding; it does not resolve nested names.
+
+In a successfully checked body, an unannotated single-name binding can
+retain a scheme without selecting a monomorphic value. When the binding
+fact identifies an original declaration with ordinary type binders and the
+initializer ends in that declaration's own name, `target_direct` or
+`target_imported` checks the
+initializer's lack of an independent type or effect. The recorded binding
+selects the declaration; the initializer's spelling only determines whether
+this comparison applies. The check does not follow renamed or chained alias
+initializers or establish admission of a later application.
+
 The name alone never establishes resolution. Unresolved calls, calls through
 arbitrary expressions and helpers outside the modeled signatures supply no such certificate.
 

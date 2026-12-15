@@ -81,6 +81,8 @@ step(Path, Rules, Index, Model, Counts, Fact, state(Sig,Pending), state(S,R)) :-
         mark_effect_children(Index,Fact),
         ( trie_lookup(Index,target(Id),Role) ->
             check_target(Rules,Index,Path,Role,Fact), Status = target
+        ; scheme_initializer_role(Index,Pending,Fact,Sig,Role) ->
+            check_target(Rules,Index,Path,Role,Fact), Status = target
         ; trie_lookup(Index,checked_pipeline_rhs(Id),true) -> Status = target
         ; Kind = name(_), trie_lookup(Index,module_value_reference(Id),Identity) ->
             check_module_value(Rules,Index,Path,Fact,Identity,Synthesis),
@@ -231,6 +233,17 @@ mark_direct(I,F,C,H,Origin) :-
       trie_lookup(I,signature(Key),signature(Declared,_,_,_)) -> Role = imported(Declared)
     ; Role = direct(H) ),
     trie_insert(I,target(N),role(F,Role)).
+
+% An inert initializer binds a selected scheme; it never supplies an
+% instantiated callable type or invocation effects. Only declaration-spelled
+% sources are matched here: no lexical alias is selected by spelling.
+scheme_initializer_role(I,root(F,let(binding(Key,_),none),N),
+        node(F,N,name(Path),_,_,_,_),body(F,_,false,_),role(F,Role)) :-
+    trie_lookup(I,scheme_alias_binding(F,Key),D),
+    trie_lookup(I,binders(D),binders([_|_],_)),
+    trie_lookup(I,signature(D),signature(Name,_,_,_)),
+    last(Path,Name),
+    ( Path = [_] -> Role = direct(Name) ; Role = imported(Name) ).
 
 check_target(Rules,I,Path,role(F,Role),node(Owner,N,K,Cs,E,A,Effects)) :-
     ( Owner == F, \+ trie_lookup(I,reference(N),_), \+ trie_lookup(I,module_value_reference(N),_), \+ trie_lookup(I,value_instance(N),_),
