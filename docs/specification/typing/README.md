@@ -934,15 +934,16 @@ empty literal. These checks count as `delayed_context`, not synthesis. An
 earlier read in an unsupported position, a deferred use, or a failed body
 leaves this certificate unavailable.
 
-The first read can also be the final expression of either branch of a
-two-way `if`. The whole `if` must be an annotated local initializer or the
-final expression with a written function result. For example, in a function
-returning `Vec<Int>`, `let items = []` followed by a final `if` with `items`
-and `[1]` as its branch results fixes `items` to `Vec<Int>`. The certificate
-checks the conditional against the written root type and requires the
-same type on the first read and the completed local declaration. A
-non-tail `if` without an annotation supplies no such context. An `if`
-inside a call argument or another branch is not covered by this witness.
+The first read can also be the final expression of a two-way `if` branch
+or the direct result of a `match` arm. The conditional root must be an
+annotated local initializer or the final expression with a written function
+result. For example, in a function returning `Vec<Int>`, a final `match` can
+have an arm whose result is `if flag` with `items` and `[1]` as its branch
+results, where `items` was initialized with `[]`. Each `if` and `match`
+on this path must pass a contextual result check against the same written
+root type. The first read and completed declaration must have that type too.
+A discarded conditional, a condition or scrutinee, and an `if` inside a call
+argument are not sources of this completion witness.
 
 For example, `[0, false]` cannot synthesize `Vec<Int>`. Scalar conflicts
 count as `incompatible_collection` only in failed bodies. Identical composite

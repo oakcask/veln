@@ -14,19 +14,16 @@ vector_root(I,root(F,Kind,N),_,root(F,Kind,N)) :- !,
     trie_update(I,vector_last_root(F),N).
 vector_root(I,node(F,N,vec,[],none,_,_),root(F,let(binding(Key,_),none),N),none) :- !,
     trie_insert(I,delayed_vector_key(F,Key),N).
-vector_root(I,Conditional,root(F,Kind,N),none) :-
-    Conditional = node(F,N,if,[_,Then,Else],_,_,_), !,
-    ( trie_lookup(I,defer_line(N),true) -> true
-    ; trie_insert(I,vector_branch_root(F,Then),site(Kind,Conditional)),
-      trie_insert(I,vector_branch_root(F,Else),site(Kind,Conditional)) ).
+vector_root(I,Node,root(F,Kind,N),none) :-
+    Node = node(F,N,K,_,_,_,_), memberchk(K,[if,match]), !,
+    index_vector_conditional(I,F,Node,site(Kind,N,none)).
+vector_root(I,Node,_,none) :-
+    Node = node(F,N,K,_,_,_,_), memberchk(K,[if,match]),
+    trie_lookup(I,vector_conditional_child(F,N),Site), !,
+    index_vector_conditional(I,F,Node,Site).
 vector_root(I,node(F,N,branch,Children,_,_,_),_,none) :-
     trie_lookup(I,vector_branch_root(F,N),Site), !,
-    ( last(Children,Tail),
-      \+ trie_lookup(I,decompose(Tail),_), \+ trie_lookup(I,defer_line(Tail),true),
-      trie_lookup(I,node(Tail),value(F,local(Key,_),_,_)),
-      trie_lookup(I,delayed_vector_key(F,Key),_) ->
-        trie_insert(I,vector_conditional_tail(F,Tail),Site)
-    ; true ).
+    ( last(Children,Tail) -> index_vector_result(I,F,Tail,Site) ; true ).
 vector_root(I,Call,root(F,Kind,N),none) :-
     Call = node(F,N,call,[_|Args],none,_,_), !,
     forall(( member(Arg,Args), trie_lookup(I,node(Arg),value(F,local(Key,_),_,_)),
@@ -38,6 +35,29 @@ vector_root(I,node(F,N,local(Key,_),_,_,_,_),Root,none) :- !,
         trie_insert(I,first_vector_read(F,Key),read(N,Root))
     ; true ).
 vector_root(_,_,_,none).
+
+% Only conditional result edges transport the root context here. The chain
+% is checked as a whole; a nested result's hint is not a new input type.
+index_vector_conditional(I,F,Node,site(Kind,Root,Parent)) :-
+    Node = node(F,N,K,Ids,_,_,_), Site = site(Kind,Root,some(N)),
+    ( trie_lookup(I,defer_line(N),true) -> true
+    ; K == if, Ids = [_,Then,Else] ->
+        trie_insert(I,vector_conditional(N),link(Node,Parent)),
+        trie_insert(I,vector_branch_root(F,Then),Site),
+        trie_insert(I,vector_branch_root(F,Else),Site)
+    ; K == match, Ids = [_|Arms] ->
+        trie_insert(I,vector_conditional(N),link(Node,Parent)),
+        forall(member(Arm,Arms), index_vector_result(I,F,Arm,Site))
+    ; true ).
+
+index_vector_result(I,F,Read,Site) :-
+    ( \+ trie_lookup(I,decompose(Read),_), \+ trie_lookup(I,defer_line(Read),true),
+      trie_lookup(I,node(Read),value(F,K,_,_)) ->
+        ( K = local(Key,_), trie_lookup(I,delayed_vector_key(F,Key),_) ->
+            trie_insert(I,vector_conditional_result(F,Read),Site)
+        ; memberchk(K,[if,match]) -> trie_insert(I,vector_conditional_child(F,Read),Site)
+        ; true )
+    ; true ).
 
 check_delayed_vector(Rules,I,Path,node(F,N,vec,[],none,A,Effects),
                      body(F,Return,false,_),root(F,let(binding(Key,_),none),N),delayed_context) :-
@@ -60,10 +80,9 @@ check_delayed_vector(Rules,I,Path,node(F,N,vec,[],none,A,Effects),
 
 vector_context(_,I,root(F,Kind,Read),F,Read,R,T,none) :-
     written_root(I,F,Kind,Read,R,T).
-vector_context(_,I,none,F,Read,R,T,conditional(If,T)) :-
-    trie_lookup(I,vector_conditional_tail(F,Read),site(Kind,If)),
-    If = node(F,N,if,_,_,_,_),
-    written_root(I,F,Kind,N,R,T).
+vector_context(_,I,none,F,Read,R,T,conditional(Parent,T)) :-
+    trie_lookup(I,vector_conditional_result(F,Read),site(Kind,Root,Parent)),
+    written_root(I,F,Kind,Root,R,T).
 vector_context(Rules,I,none,F,Read,_,T,Call) :-
     trie_lookup(I,vector_call_root(F,Read),site(Kind,Call)),
     Call = node(F,N,call,[C|Args],none,_,_),
@@ -102,11 +121,17 @@ vector_call_position(I,F,N,expr) :- trie_lookup(I,vector_last_root(F),Last), N \
 vector_call_position(_,_,_,let(binding(_,_),none)).
 
 confirm_consumer(_,_,_,_,_,none).
-confirm_consumer(Rules,I,Path,_,_,conditional(If,T)) :- !,
-    If = node(_,N,if,_,Hint,_,_),
-    ( observed_type(Hint,T), check_conditional(Rules,I,Path,If,false,contextual) -> true
-    ; throw(error(invalid_certificate(Path,N,delayed_vector_branch_context(T)),
-        'Compare the standalone conditional with its written context')) ).
+confirm_consumer(Rules,I,Path,_,_,conditional(Parent,T)) :- !,
+    confirm_conditional_chain(Rules,I,Path,T,Parent).
 confirm_consumer(Rules,I,Path,F,Return,Call) :-
     Call = node(F,_,call,_,_,_,_),
     check_call(Rules,I,Path,body(F,Return,false,none),Call,Status), Status == admitted.
+
+confirm_conditional_chain(_,_,_,_,none).
+confirm_conditional_chain(Rules,I,Path,T,some(N)) :-
+    trie_lookup(I,vector_conditional(N),link(Node,Parent)),
+    Node = node(_,N,_,_,Hint,_,_),
+    ( observed_type(Hint,T), check_conditional(Rules,I,Path,Node,false,contextual) ->
+        confirm_conditional_chain(Rules,I,Path,T,Parent)
+    ; throw(error(invalid_certificate(Path,N,delayed_vector_branch_context(T)),
+        'Compare the conditional result path with its written root type')) ).
