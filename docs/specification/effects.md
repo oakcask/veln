@@ -1308,7 +1308,10 @@ with no payload contributes the empty row in the
 [`synth_source_constructor` comparison](typing/README.md#ordered-handler-applications).
 An immutable parameter read contributes
 no effects; the [`synth_local` comparison](typing/README.md#ordered-handler-applications)
-uses its written declaration outside match arms and deferred computations.
+uses its written declaration, or the independently derived type of an
+unannotated initializer earlier in the same modeled block. The read adds
+no effect from that initializer. This comparison excludes match arms and
+deferred computations.
 For a supported `if`/`else` subtree,
 [`handler_conditional`](typing/README.md#ordered-handler-applications)
 combines the static requirements of the condition and both branches before
