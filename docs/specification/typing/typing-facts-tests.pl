@@ -1956,6 +1956,28 @@ test(nested_arm_root_comparison) :-
     assertion(\+ derive(Index,arm_unchanged([distinct,same]),_)),
     assertion(\+ derive(Index,arm_unchanged([same,distinct]),_)).
 
+nested_arm_reads(Facts) :-
+    module_facts("type Signal\n  Red\n  Yellow\n  Green\nend\nfn join(a: Signal, b: Signal) -> Signal\n  a\nend\nfn pick(first: Signal, second: Signal) -> Signal\n  match first\n    Red => match second\n      Red => join(first, second)\n      _ => first\n    end\n    _ => match second\n      Red => first\n      _ => second\n    end\n  end\nend\nfn same(first: Signal) -> Signal\n  match first\n    Red => begin\n      let alias = first\n      match alias\n        Red => first\n      end\n    end\n    _ => first\n  end\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(outer_arm_reads_under_distinct_match) :-
+    nested_arm_reads(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"unsupported local: 1")).
+
+test(corrupt_outer_arm_read_under_distinct_match,
+    [forall(member(Refined,[singleton(adt(resolved('Signal'),'Signal',[]),'Red'),
+                            finite_set(adt(resolved('Signal'),'Signal',[]),['Yellow','Green'])])),
+     throws(error(invalid_certificate(test,_,synthesis(local(_,first),_)),_))]) :-
+    nested_arm_reads(Facts), memberchk(signature(F,pick,_,_,_,false),Facts),
+    memberchk(node(F,Outer,match,[_,Ctor,Catch],_,_,_),Facts),
+    ( Refined = singleton(_,_) -> Arm = Ctor ; Arm = Catch ),
+    memberchk(arm(Outer,Arm,_),Facts),
+    memberchk(node(F,Arm,match,[_,Inner|_],_,_,_),Facts),
+    ( Refined = singleton(_,_) -> memberchk(node(F,Inner,call,[_,N,_],_,_,_),Facts)
+    ; N = Inner ),
+    selectchk(node(F,N,local(Key,first),[],E,Refined,[]),Facts,
+              node(F,N,local(Key,first),[],E,int,[]),Changed),
+    certificate(Changed,_).
+
 hole_inputs(Facts) :-
     module_facts("fn check() -> Bool\n  _\n  let annotated: Int = _\n  _\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Bool\n  1\nend\n",Facts).
 

@@ -67,9 +67,10 @@ Extend [local reads](../specification/typing/README.md#local-expression-certific
 to residual arms on inferred roots, reads with different declared domains in
 a transparent alias group, and catch-all bindings beyond a final arm on a
 written whole parameter with independent preceding constructor coverage.
-Extend refined field paths, nested matches on the same root, and completed monotypes at
-uses beyond standalone typed roots and direct arguments to admitted standalone
-fixed calls. Extend completion witnesses beyond compared standalone fixed calls
+Extend refined field paths and nested matches on the same or unidentified
+root when arm feasibility can be established without a recovered read type.
+Extend completed monotypes at uses beyond standalone typed roots and direct
+arguments to admitted standalone fixed calls. Extend completion witnesses beyond compared standalone fixed calls
 and the [delayed vector contexts](../specification/typing/README.md#vector-elements).
 Nested completing uses need evidence that the enclosing transaction retained
 completion. Unchanged reads include fresh
