@@ -177,9 +177,10 @@ compared independently or a scope boundary is established.
 ## Nominal effect operations
 
 Extend the [nominal operation certificate](../specification/typing/README.md#effect-operation-calls)
-beyond the resolved handled body and direct construction arguments, where the
-surrounding effect judgment can supply an independent context for more complex
-argument expressions and enclosing invocation transactions. Distinguish formatter-only sources without a typing
+beyond resolved handled bodies, direct construction arguments and accepted
+arguments of selected ordinary calls outside a handler. Cover remaining
+argument expressions and enclosing transactions only when their surrounding
+effect judgment supplies an independent context. Distinguish formatter-only sources without a typing
 command that selects the operation's fixture from remaining inputs whose checked
 project or selected operation can still be observed. Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
 to selected declarations outside standalone sources and to richer

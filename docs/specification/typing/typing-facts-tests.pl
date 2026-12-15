@@ -1753,6 +1753,21 @@ test(perform_from_source) :-
     assertion(sub_string(Summary,_,_,_,"admitted perform: 1")),
     assertion(sub_string(Summary,_,_,_,"refused perform: 2")).
 
+argument_perform_inputs(Facts) :-
+    module_facts("effect Supply\n sample() -> Int\nend\nfn keep(x: Int) -> Int\n x\nend\nfn nested(flag: Bool) -> Int effects [Supply]\n keep(keep(if flag\n  perform Supply::sample()\n else\n  0\n end))\nend\nfn bad() -> Int effects [Supply]\n keep(perform Supply::sample(), 0)\nend\nfn anchor() -> Int\n 0\nend\nfn rejected() -> Int\n false\nend\n",Facts).
+
+test(perform_in_admitted_call_argument) :-
+    argument_perform_inputs(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted perform: 1")),
+    assertion(sub_string(Summary,_,_,_,"unsupported perform: 1")).
+
+test(corrupt_perform_in_admitted_argument,
+    [throws(error(invalid_certificate(test,_,operation_effects(['Supply'],[])),_))]) :-
+    argument_perform_inputs(Facts), memberchk(signature(F,nested,_,int,_,false),Facts),
+    K = perform(['Supply'],sample),
+    selectchk(node(F,N,K,[],E,int,['Supply']),Facts,node(F,N,K,[],E,int,[]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_perform, [forall(member(Corruption,[result,effect,admission])),
     throws(error(invalid_certificate(test,_,_),_))]) :-
     perform_inputs(Facts),

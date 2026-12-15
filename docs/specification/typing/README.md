@@ -1684,10 +1684,16 @@ construction argument in a successfully checked body, every entry must have
 an admitted selection and the ordered argument IDs must agree with the
 handler's child list. The removed labels are those from enclosing handled
 bodies and strictly earlier entries of the same application, not from the
-current or later entries. The comparison does not descend into more complex
-construction expressions, deferred computations or operands of an enclosing
-invocation. Incomplete operation signatures and other enclosing contexts
-remain unsupported.
+current or later entries.
+
+In a successfully checked body outside a handler, an ordinary selected call
+with matching arity, admitted invocation and ordered accepted argument IDs
+preserves the operation's nominal contribution in those arguments. The
+comparison follows those arguments through `begin`, branch bodies, `if`,
+`match` and further admitted calls with the same evidence. It does not cross
+into the call target, a pipeline, a rejected invocation, a handler or a deferred
+computation. More complex construction expressions and incomplete operation
+signatures remain unsupported.
 Runtime dispatch is not proved by this check.
 
 ## Ordered handler applications

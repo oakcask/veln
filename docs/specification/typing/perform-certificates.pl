@@ -6,8 +6,29 @@
 
 mark_effect_children(I,node(_,N,K,Children,_,_,_)) :-
     ( effect_boundary(K) ; trie_lookup(I,conditional_effect(N),true) ), !,
+    ( committed_call_arguments(I,N,K,Children,Args) ->
+        forall(member(A,Args), trie_update(I,committed_argument_effect(A),true))
+    ; transparent_argument_form(K), trie_lookup(I,committed_argument_effect(N),true) ->
+        forall(member(C,Children), trie_update(I,committed_argument_effect(C),true))
+    ; true ),
     forall(member(C,Children),trie_update(I,conditional_effect(C),true)).
 mark_effect_children(_,_).
+
+% An ordinary admitted invocation does not remove argument effects. Do not
+% cross an enclosing handler, pipeline, or uncommitted invocation here.
+committed_call_arguments(I,N,call,[_|Args],Args) :-
+    \+ trie_lookup(I,pipeline_rhs(N),true),
+    ( \+ trie_lookup(I,conditional_effect(N),true)
+    ; trie_lookup(I,committed_argument_effect(N),true) ),
+    trie_lookup(I,decision(N),decision(_,some(_),true,true,Evidence)),
+    maplist(accepted_argument,Args,Evidence).
+
+accepted_argument(Id,evidence(Id,accepted)).
+
+transparent_argument_form(begin).
+transparent_argument_form(branch).
+transparent_argument_form(if).
+transparent_argument_form(match).
 
 % The final per-node effects can be removed by an enclosing handler or a
 % rejected argument transaction; those effects are not an operation's row.
@@ -42,7 +63,8 @@ operation_scope(I,N,Failed,Removed) :-
         Failed == false,
         \+ trie_lookup(I,deferred(N),true),
         ( trie_lookup(I,handler_body_scope(N),Removed) -> true
-        ; trie_lookup(I,handler_argument_scope(N),Removed) )
+        ; trie_lookup(I,handler_argument_scope(N),Removed) -> true
+        ; trie_lookup(I,committed_argument_effect(N),true), Removed = [] )
     ; Removed = [] ).
 
 retained_operation_effects(_,Effect,[],[Effect]) :- !.
