@@ -172,7 +172,8 @@ check_callsite_programs(Observer,Rules) :-
 
 check_delayed_vector_programs(Observer,Rules) :-
     forall((scalar(K,Name,_),
-            member(Mode,[annotation,tail,fixed_call,explicit_call,branch_tail,branch_annotation])),
+            member(Mode,[annotation,tail,fixed_call,explicit_call,
+                         branch_tail,branch_annotation,match_tail,match_annotation,nested_match])),
         ( T = adt(builtin,'Vec',[K]), once(derive(Rules,delayed_vector_context(T),_)),
           delayed_vector_source(Mode,Name,Source),
           ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,_,R,[],false),Facts),
@@ -199,6 +200,14 @@ delayed_vector_source(branch_tail,Name,Source) :-
     format(string(Source),'fn sample(flag: Bool) -> Vec<~s>~n\tlet values = []~n\tif flag~n\t\tvalues~n\telse~n\t\t[]~n\tend~nend~n',[Name]).
 delayed_vector_source(branch_annotation,Name,Source) :-
     format(string(Source),'fn sample(flag: Bool) -> ()~n\tlet values = []~n\tlet fixed: Vec<~s> = if flag~n\t\t[]~n\telse~n\t\tvalues~n\tend~n\t()~nend~n',[Name]).
+
+delayed_vector_source(match_tail,Name,Source) :-
+    format(string(Source),'fn sample(flag: Option<Bool>) -> Vec<~s>~n\tlet values = []~n\tmatch flag~n\t\tSome(_) => values~n\t\tNone => []~n\tend~nend~n',[Name]).
+delayed_vector_source(match_annotation,Name,Source) :-
+    format(string(Source),'fn sample(flag: Option<Bool>) -> ()~n\tlet values = []~n\tlet fixed: Vec<~s> = match flag~n\t\tSome(_) => []~n\t\tNone => values~n\tend~n\t()~nend~n',[Name]).
+
+delayed_vector_source(nested_match,Name,Source) :-
+    format(string(Source),'fn sample(state: Option<Bool>, flag: Bool) -> Vec<~s>~n\tlet values = []~n\tmatch state~n\t\tSome(_) => if flag~n\t\t\tvalues~n\t\telse~n\t\t\t[]~n\t\tend~n\t\tNone => []~n\tend~nend~n',[Name]).
 
 check_completed_argument_programs(Observer,Rules) :-
     forall(member(T-Text,[int-"Int",string-"String"]),

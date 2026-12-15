@@ -2219,6 +2219,41 @@ test(corrupt_delayed_vector_conditional_context,
     selectchk(node(F,N,if,Ids,T,T,[]),Facts,node(F,N,if,Ids,none,T,[]),Changed),
     certificate(Changed,_).
 
+delayed_vector_match_facts(Facts) :-
+    module_facts("fn tail(flag: Option<Bool>) -> Vec<Int>\n let values = []\n match flag\n  Some(_) => values\n  None => [1]\n end\nend\nfn early_read(flag: Option<Bool>) -> ()\n let values = []\n match flag\n  Some(_) => values\n  None => [1]\n end\n let fixed: Vec<Int> = values\n ()\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(delayed_empty_vector_at_match_arm) :-
+    delayed_vector_match_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"delayed_context vec: 1")),
+    assertion(sub_string(Summary,_,_,_,"missing vec: 1")),
+    assertion(sub_string(Summary,_,_,_,"missing local: 1")).
+
+test(corrupt_delayed_vector_match_arm,
+    [throws(error(invalid_certificate(test,_,delayed_vector_branch_context(adt(builtin,'Vec',[int]))),_))]) :-
+    delayed_vector_match_facts(Facts),
+    memberchk(signature(F,tail,_,T,[],false),Facts),
+    memberchk(node(F,_,match,[_,Arm,_],T,T,[]),Facts),
+    selectchk(node(F,Arm,local(Key,values),[],T,T,[]),Facts,
+              node(F,Arm,local(Key,values),[],T,adt(builtin,'Vec',[string]),[]),Changed),
+    certificate(Changed,_).
+
+delayed_vector_nested_facts(Facts) :-
+    module_facts("fn tail(state: Option<Bool>, flag: Bool) -> Vec<Int>\n let values = []\n match state\n  Some(_) => if flag\n   values\n  else\n   [1]\n  end\n  None => [2]\n end\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(delayed_empty_vector_through_conditional_results) :-
+    delayed_vector_nested_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"delayed_context vec: 1")),
+    assertion(sub_string(Summary,_,_,_,"contextual if: 1")),
+    assertion(sub_string(Summary,_,_,_,"contextual match: 1")).
+
+test(corrupt_delayed_vector_conditional_path,
+    [forall(member(Kind,[if,match])),
+     throws(error(invalid_certificate(test,_,delayed_vector_branch_context(adt(builtin,'Vec',[int]))),_))]) :-
+    delayed_vector_nested_facts(Facts),
+    memberchk(signature(F,tail,_,T,[],false),Facts),
+    selectchk(node(F,N,Kind,Ids,T,T,[]),Facts,node(F,N,Kind,Ids,none,T,[]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_vector, [forall(member(case(E,A,Element,Child),[
     case(int,int,none,int), case(int,bool,int,int), case(int,int,int,bool)])),
     throws(error(invalid_certificate(test,2,_),_))]) :-
