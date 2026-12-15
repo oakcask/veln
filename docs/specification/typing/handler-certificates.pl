@@ -1,4 +1,4 @@
-:- module(handler_certificates,[index_handler_node/2,check_handle/6,mark_handler_body_scope/2,residual_call_effects/4]).
+:- module(handler_certificates,[index_handler_node/2,remember_handler_root/6,check_handle/6,mark_handler_body_scope/2,residual_call_effects/4]).
 :- use_module('typing-model.pl').
 :- use_module('observed-types.pl').
 :- use_module('type-terms.pl').
@@ -11,7 +11,8 @@
 index_handler_node(I,node(F,N,K,Children,_,Actual,Effects)) :-
     ( K = handle(_) ; trie_lookup(I,handler_child(N),true) ), !,
     trie_insert(I,handler_node(N),seen(F,K,Children,Actual,Effects)),
-    ( tree_form(K) ->
+    ( K = local(Key,_) -> trie_update(I,handler_read(F,Key),true)
+    ; tree_form(K) ->
         forall(member(C,Children),trie_update(I,handler_child(C),true))
     ; true ).
 index_handler_node(_,_).
@@ -67,6 +68,26 @@ tree_form(begin).
 tree_form(if).
 tree_form(branch).
 
+% Keep only roots referenced from a modeled handler subtree. Use the
+% declaration's source order, not numeric ordering of expression IDs.
+remember_handler_root(Rules,I,Path,root(F,let(binding(Key,Name),none),N),
+        node(F,N,K,Children,none,Actual,_),false) :-
+    trie_lookup(I,handler_read(F,Key),true),
+    \+ trie_lookup(I,deferred(N),true),
+    root_initializer(K,I,N,Children),
+    tree_form(K,Rules,I,scope(F,none,unused),N,0,Children,T,_,Checks,[]), !,
+    maplist(compare_admission(Path),Checks),
+    ( observed_type(Actual,T) -> trie_insert(I,handler_root(F,Key),binding(Name,T))
+    ; invalid(Path,N,handler_initializer(T,Actual)) ).
+remember_handler_root(_,_,_,_,_,_).
+
+root_initializer(K,_,_,[]) :- modeled_feature(literal(K)).
+root_initializer(name(_),_,_,[]).
+root_initializer(call,I,N,[_]) :-
+    trie_lookup(I,decision(N),decision(_,some(D),_,_,_)),
+    \+ trie_lookup(I,local_target(N),_),
+    \+ trie_lookup(I,inferred_result(D),true).
+
 check_handle(Rules,I,Path,node(F,N,handle(_),_,_,_,_),Failed,Status) :-
     ( Failed == false, \+ trie_lookup(I,arm(N),_), \+ trie_lookup(I,deferred(N),true) ->
         Reads = ordinary
@@ -112,11 +133,12 @@ tree_form(K,Rules,_,_,_,_,[],T,[],[],[]) :-
     once(derive(Rules,synth([],literal(K),T,row([],[])),_)).
 tree_form(name(_),Rules,I,_,N,_,[],T,[],[],[]) :-
     selected_fixed_nullary(Rules,I,N,T).
-% A proven earlier block initializer or a written non-variadic parameter
+% A proven earlier initializer or a written non-variadic parameter
 % supplies the type independently of the read's hint and result. The
 % traversal never enters a match or carries these bindings into cleanup.
 tree_form(local(Key,Name),Rules,I,scope(F,ordinary,Locals),_,_,[],T,[],[],[]) :-
     ( get_assoc(Key,Locals,binding(Name,T)) -> true
+    ; trie_lookup(I,handler_root(F,Key),binding(Name,T)) -> true
     ; \+ trie_lookup(I,omitted_parameter(F,Key),true),
       trie_lookup(I,parameter_wire(F,Key),written(Name,Wire)), observed_type(Wire,T) ),
     modeled_feature(local(T)),

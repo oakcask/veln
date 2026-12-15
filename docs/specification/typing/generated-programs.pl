@@ -95,6 +95,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_initializer_programs(Observer,Rules,Literals),
     check_published_initializer_programs(Observer,Rules),
     check_handler_block_programs(Observer,Rules),
+    check_handler_root_programs(Observer,Rules),
     check_handler_conditional_programs(Observer,Rules),
     check_handler_parameter_programs(Observer,Rules),
     check_handler_nullary_programs(Observer,Rules),
@@ -1003,6 +1004,24 @@ check_handler_block_programs(Observer,Rules) :-
                 ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,false,admitted) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_handler_block_mismatch(Tail,Source),_)) ) )).
+
+check_handler_root_programs(Observer,Rules) :-
+    forall(member(Text-Result-Decl-Effects,["1"-"Int"-""-[],
+        "provide()"-"Int"-"fn provide() -> Int effects [Seed]\n\t1\nend\n\n"-['Seed'],
+        "Token::Tag"-"Token"-"type Token\n\tTag\nend\n\n"-[]]),
+        ( ( Effects == [] -> Clause = "" ; Clause = " effects [Seed]" ),
+          once(derive(Rules,handle_result([entry([yes],[no],[no])],body(unit,[no]),unit,[no]),_)),
+          format(string(Source),'effect Ask~n\tvalue() -> ()~nend~n~neffect Seed~n\tvalue() -> Int~nend~n~n~shandler answer(saved: ~s) for Ask~n\tvalue() => ()~nend~n~nfn sample() -> ()~s~n\tlet retained = ~s~n\thandle perform Ask::value() with~n\t\tanswer(retained)~n\tend~nend~n',[Decl,Result,Clause,Text]),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],unit,Effects,false),Facts),
+            Root = root(F,let(binding(_,retained),none),InitializerId), memberchk(Root,Facts),
+            Init = node(F,InitializerId,_,_,none,_,Effects), memberchk(Init,Facts),
+            Handle = node(F,_,handle(1),_,_,unit,[]), memberchk(Handle,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Handle,false,unsupported),
+                  remember_handler_root(Rules,I,generated,Root,Init,false),
+                  check_handle(Rules,I,generated,Handle,false,admitted) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_handler_root_mismatch(Text,Source),_)) ) )).
 
 check_handler_conditional_programs(Observer,Rules) :-
     forall(member(A-B,[ask-log,log-ask]),

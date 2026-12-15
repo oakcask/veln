@@ -1309,8 +1309,8 @@ with no payload contributes the empty row in the
 An immutable parameter read contributes
 no effects; the [`synth_local` comparison](typing/README.md#ordered-handler-applications)
 uses its written declaration, or the independently derived type of an
-unannotated initializer earlier in the same modeled block. The read adds
-no effect from that initializer. This comparison excludes match arms and
+unannotated initializer earlier in the same modeled block or function body.
+The read adds no effect from that initializer. This comparison excludes match arms and
 deferred computations.
 For a supported `if`/`else` subtree,
 [`handler_conditional`](typing/README.md#ordered-handler-applications)

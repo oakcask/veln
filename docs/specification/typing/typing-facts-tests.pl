@@ -1274,6 +1274,32 @@ test(corrupt_handler_block_initializer_row,
               node(F,N,perform(['Seed'],value),[],E,int,[]),Corrupt),
     certificate(Corrupt,_).
 
+handler_root_facts(Facts) :-
+    module_facts("effect Supply\n value(n: Int) -> Int\nend\neffect Seed\n value() -> Int\nend\nhandler supply(n: Int) for Supply\n value(x) => n\nend\nfn seed() -> Int effects [Seed]\n perform Seed::value()\nend\nfn sample() -> Int effects [Seed]\n begin\n  let earlier = false\n  earlier\n end\n let earlier = seed()\n handle perform Supply::value(earlier) with supply(earlier)\nend\nfn refused() -> Int\n let earlier = false\n handle 0 with supply(earlier)\nend\nfn annotated() -> Int\n let earlier: Int = 1\n handle 0 with supply(earlier)\nend\nfn with_argument() -> Int\n let earlier = copy(1)\n handle 0 with supply(earlier)\nend\nfn copy(n: Int) -> Int\n n\nend\nfn anchor() -> Int\n 0\nend\nfn rejected() -> Int\n false\nend\n",Facts).
+
+test(handler_reads_preceding_unannotated_root_without_initializer_row) :-
+    handler_root_facts(Facts),
+    memberchk(signature(F,sample,[],int,['Seed'],false),Facts),
+    memberchk(root(F,let(binding(K,earlier),none),Initializer),Facts),
+    memberchk(node(F,Initializer,call,_,none,int,['Seed']),Facts),
+    memberchk(node(F,H,handle(1),[Body,Argument],_,int,[]),Facts),
+    memberchk(node(F,Argument,local(K,earlier),[],_,int,[]),Facts),
+    memberchk(node(F,Body,perform(['Supply'],value),[Read],_,int,[]),Facts),
+    memberchk(node(F,Read,local(K,earlier),[],_,int,[]),Facts),
+    memberchk(handler_entry(H,0,supply,'Supply',[int],[],[Argument],true),Facts),
+    memberchk(signature(_,refused,[],int,[],true),Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted handle: 1")),
+    assertion(sub_string(Summary,_,_,_,"unsupported handle: 3")).
+
+test(corrupt_handler_root_read,
+    [throws(error(invalid_certificate(test,_,handler_type(int,bool)),_))]) :-
+    handler_root_facts(Facts), memberchk(signature(F,sample,[],int,_,false),Facts),
+    memberchk(node(F,_,handle(1),[_,N],_,int,[]),Facts),
+    selectchk(node(F,N,local(Key,earlier),[],E,int,[]),Facts,
+              node(F,N,local(Key,earlier),[],E,bool,[]),Corrupt),
+    certificate(Corrupt,_).
+
 test(handled_parameter_reads_require_independent_declaration) :-
     handler_parameter_facts(Facts), certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"admitted handle: 1")),

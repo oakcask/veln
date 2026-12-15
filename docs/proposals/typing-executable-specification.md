@@ -220,9 +220,10 @@ beyond resolved handled bodies and accepted ordinary arguments only when
 an independent retained-row judgment is available.
 Beyond bounded sequential blocks and explicit
 two-way conditionals, written parameter reads and simple local reads from
-independently verified earlier block initializers, cover wider branch forms
-and other scope-dependent reads with independently
-derived rows.
+independently verified earlier block initializers, cover reads of
+preceding unannotated function-body roots beyond literals, selected nullary
+source variants and ordinary nullary calls with written results. Cover wider
+branch forms and other scope-dependent reads with independently derived rows.
 [Resolved operation clauses](../specification/typing/README.md#observing-a-checked-function-body)
 provide observed expression trees, context and operation argument keys, and an
 independent result obligation. Check retained clause effects against their
