@@ -1006,8 +1006,25 @@ then compares the completed declaration
 and the read's expected and actual types. It checks the initializer's type if
 one was retained; a synthesis observation is not required on the earlier
 empty literal. These checks count as `delayed_context`, not synthesis. An
-earlier read in an unsupported position, a deferred use, or a failed body
-leaves this certificate unavailable.
+earlier read in an unsupported position or a deferred use leaves this
+successful-body comparison unavailable.
+
+A failed function can still supply `delayed_vector_context` for the first
+read after a [certified literal argument-block refusal](#literal-refusal-in-an-argument-block).
+The binding's earliest recorded read must occur inside an argument of the
+refused, standalone non-deferred root call. Reads inside that same invocation
+do not supply committed context. The next read outside that call must be
+an entire annotated initializer or the sole argument of an admitted,
+explicitly applied selected call in a discarded expression root. For that
+call a fixed written parameter supplies `Vec` context after instantiating
+its ordinary arguments. A row binder does not prevent this comparison if
+the invocation certificate independently checks the call. This comparison
+is restricted to `Vec` of a primitive literal type. It does not skip an
+intervening read with no modeled context, even if a later annotation would
+complete the binding. An example is a rejected call whose argument checked
+`keep<Int>(values)` followed by a separate admitted `keep<String>(values)`.
+The observed completed binding, later read, and any retained initializer type
+must agree with `Vec<String>`, selected independently of the earlier read.
 
 For an unannotated function-body root that still has no synthesized vector
 type, the coverage report first separates cases whose first recorded read
@@ -1015,7 +1032,7 @@ is inside a supplied argument of a selected ordinary call with a refusal
 observation (`vector_read_in_refused_argument`). Other roots are separated
 by whether a completed `Vec` type was observed (`vector_completion_context`)
 or not (`vector_completion_observation`). These reasons describe evidence
-at distinct sites. A refusal does not establish which write was rolled back;
+at distinct sites. A refusal observation alone does not establish which write was rolled back;
 a completed type does not establish how the local acquired it. All remain
 `missing`, not checked or excluded.
 

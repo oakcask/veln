@@ -2097,6 +2097,8 @@ pending ordinary generic call results. Completion of these monomorphic
 values does not select an unresolved generic callback or specialize a retained
 function scheme. A rejected enclosing call leaves no tentative completion in
 the alias group, even when an argument block contains a successful nested use.
+The [`check_delayed_empty_vector` comparison](typing/README.md#vector-elements)
+checks a written completion after an independently rejected argument block.
 Accepted calls retain their concrete
 [invocation effects](effects.md#effect-labels) through private wrappers.
 

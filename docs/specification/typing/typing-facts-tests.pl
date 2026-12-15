@@ -2745,6 +2745,81 @@ test(missing_vector_context_reports_refused_first_reads_and_completion_separatel
         ( format(string(Row),'| missing | vec | ~s | 1 |',[Gap]),
           assertion(sub_string(Summary,_,_,_,Row)) )).
 
+rollback_vector_facts(Facts) :-
+    module_facts("fn consume<T, effect E>(input: T) -> () effects [net]
+  ()
+end
+
+fn keep<T, effect E>(values: Vec<T>) -> Vec<T> effects [db]
+  values
+end
+
+pub fn kept = keep
+
+fn annotation() -> () effects [db]
+  let values = []
+  consume<Int>(begin
+    let bad = 1 % 0
+    kept<Int>(values)
+    0
+  end)
+  let fixed: Vec<String> = values
+  ()
+end
+
+fn argument() -> () effects [db]
+  let values = []
+  consume<Int>(begin
+    let bad = 1 % 0
+    kept<Int>(values)
+    0
+  end)
+  kept<String>(values)
+  ()
+end
+
+fn intervening() -> () effects [db]
+  let values = []
+  consume<Int>(begin
+    let bad = 1 % 0
+    kept<Int>(values)
+    0
+  end)
+  vec_len(values)
+  let fixed: Vec<String> = values
+  ()
+end
+
+fn anchor() -> Int
+  1
+end
+
+fn bad_result() -> Int
+  false
+end
+",Facts).
+
+test(delayed_vector_completion_after_certified_argument_rollback) :-
+    rollback_vector_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"delayed_context vec: 2")),
+    assertion(sub_string(Summary,_,_,_,"missing vec: 1")),
+    assertion(sub_string(Summary,_,_,_,"| missing | vec | rules | vector_read_in_refused_argument | 1 |")),
+    memberchk(signature(F,annotation,_,unit,_,true),Facts),
+    memberchk(root(F,let(binding(Key,values),none),_),Facts),
+    I = adt(builtin,'Vec',[int]), S = adt(builtin,'Vec',[string]),
+    assertion(memberchk(node(F,_,local(Key,values),[],I,I,[]),Facts)),
+    assertion(memberchk(completed_local(F,Key,S),Facts)).
+
+test(corrupt_vector_completion_after_rollback,
+    [forall(member(Mutation,[completion,absent,initializer,read_hint])),
+     throws(error(invalid_certificate(test,_,delayed_vector_rollback(_,_,adt(builtin,'Vec',[string]))),_))]) :-
+    rollback_vector_facts(Facts),
+    memberchk(signature(F,annotation,_,unit,_,true),Facts),
+    memberchk(root(F,let(binding(Key,values),none),Init),Facts),
+    T = adt(builtin,'Vec',[string]), Other = adt(builtin,'Vec',[int]),
+    corrupt_vector_context(Mutation,F,Key,Init,T,Other,Facts,Changed),
+    certificate(Changed,_).
+
 test(corrupt_delayed_empty_vector,
     [forall(member(Mutation,[completion,absent,initializer,read_hint])),
      throws(error(invalid_certificate(test,_,delayed_vector_context(_,_,adt(builtin,'Vec',[int]))),_))]) :-

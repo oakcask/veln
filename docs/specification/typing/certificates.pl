@@ -46,6 +46,7 @@ check_source(Rules,Model,source(Path,Facts),Counts,Counts) :-
         ( index_calls(Index,Path,Facts),
           index_hole_roots(Index,Facts),
           index_delayed_vectors(Index,Facts),
+          index_vector_rollbacks(Rules,Index,Path,Facts),
           index_schema_record_completion(Index,Facts),
           check_recovery(Rules,Index,Path,Facts),
           private_slots(Rules,Index,Path,Facts,Slots),
