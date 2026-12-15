@@ -516,7 +516,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 53 reader](typing-facts-v53.pl) reads `typing_facts(53).` followed
+The [version 54 reader](typing-facts-v54.pl) reads `typing_facts(54).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -615,6 +615,12 @@ type binders. It accompanies `selected_constructor` on that same occurrence.
 Its types come from the selected descriptor, not from the expression's
 annotation or result. The list is not a variant universe and provides no
 variance information for other uses.
+`runtime_constructor_template(Node,Arity,Payloads)` records the ordered
+payload template of a selected source-less nominal constructor with one or
+more type parameters. `parameter(I)` is a zero-based position within `Arity`,
+`self_type` is the constructed base, and other payload types are declarations
+rather than inferred instances. No expression context, specialization,
+complete variant universe, or variance is supplied by this fact.
 
 `selected_constructor_alias(Node,Terminal)` records the registered source
 terminal of a selected nongeneric standard prelude alias whose identity

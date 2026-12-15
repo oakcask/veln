@@ -100,10 +100,18 @@ pub struct SelectedConstructor {
     pub variant: String,
     /// The selected source-less monomorphic payload declaration, if closed.
     pub runtime_payloads: Option<Vec<ObservedType>>,
+    /// An unsubstituted source-less generic payload declaration.
+    pub runtime_template: Option<RuntimeConstructorTemplate>,
     /// The source declaration behind a selected prelude alias.
     pub alias_terminal: Option<String>,
     /// Closed declared input types at the selected nominal exposure.
     pub exposed_payloads: Option<Vec<ObservedType>>,
+}
+
+#[derive(Debug)]
+pub struct RuntimeConstructorTemplate {
+    pub arity: usize,
+    pub payloads: Vec<Payload>,
 }
 
 /// Lookup outcome for one ordered handler entry, independent of argument admission.
@@ -503,6 +511,7 @@ impl Body {
                 type_name: constructor.descriptor.type_name.clone(),
                 variant: constructor.variant.name.clone(),
                 runtime_payloads: runtime_constructor_payloads(constructor, registry),
+                runtime_template: runtime_constructor_template(constructor, registry),
                 alias_terminal,
                 exposed_payloads,
             },
@@ -738,22 +747,53 @@ pub enum Payload {
     Concrete(ObservedType),
 }
 
+fn is_runtime_constructor(constructor: AdtConstructor<'_>, registry: &AdtRegistry) -> bool {
+    let descriptor = constructor.descriptor;
+    constructor.variant.kind == AdtVariantKind::Source
+        && descriptor.package_name.is_none()
+        && descriptor.module_name.is_none()
+        && descriptor.nominal_identity.is_none()
+        && registry.declaration_span(descriptor).is_none()
+        && !registry.descriptor_is_quarantined(descriptor)
+}
+
 fn runtime_constructor_payloads(
     constructor: AdtConstructor<'_>,
     registry: &AdtRegistry,
 ) -> Option<Vec<ObservedType>> {
-    let descriptor = constructor.descriptor;
-    if constructor.variant.kind != AdtVariantKind::Source
-        || descriptor.package_name.is_some()
-        || descriptor.module_name.is_some()
-        || descriptor.nominal_identity.is_some()
-        || !descriptor.type_parameters.is_empty()
-        || registry.declaration_span(descriptor).is_some()
-        || registry.descriptor_is_quarantined(descriptor)
+    if !constructor.descriptor.type_parameters.is_empty()
+        || !is_runtime_constructor(constructor, registry)
     {
         return None;
     }
     closed_constructor_payloads(constructor)
+}
+
+fn runtime_constructor_template(
+    constructor: AdtConstructor<'_>,
+    registry: &AdtRegistry,
+) -> Option<RuntimeConstructorTemplate> {
+    let arity = constructor.descriptor.type_parameters.len();
+    if arity == 0 || !is_runtime_constructor(constructor, registry) {
+        return None;
+    }
+    Some(RuntimeConstructorTemplate {
+        arity,
+        payloads: constructor
+            .variant
+            .payload_fields
+            .iter()
+            .map(|field| payload_template(&field.ty))
+            .collect::<Option<_>>()?,
+    })
+}
+
+fn payload_template(ty: &AdtPayloadType) -> Option<Payload> {
+    Some(match ty {
+        AdtPayloadType::TypeParameter(i) => Payload::Parameter(*i),
+        AdtPayloadType::SelfType => Payload::Recursive,
+        AdtPayloadType::Concrete(ty) => Payload::Concrete(ObservedType::ground(ty)?),
+    })
 }
 
 fn closed_constructor_payloads(constructor: AdtConstructor<'_>) -> Option<Vec<ObservedType>> {
@@ -814,14 +854,11 @@ fn source_adt(environment: &TypeEnvironment, decl: &veln_ast::TypeDecl) -> Optio
         {
             return None;
         }
-        let mut payloads = Vec::with_capacity(variant.payload_fields.len());
-        for field in &variant.payload_fields {
-            payloads.push(match &field.ty {
-                AdtPayloadType::TypeParameter(i) => Payload::Parameter(*i),
-                AdtPayloadType::SelfType => Payload::Recursive,
-                AdtPayloadType::Concrete(ty) => Payload::Concrete(ObservedType::ground(ty)?),
-            });
-        }
+        let payloads = variant
+            .payload_fields
+            .iter()
+            .map(|field| payload_template(&field.ty))
+            .collect::<Option<_>>()?;
         variants.push((variant.name.clone(), payloads));
     }
     Some(SourceAdt {
