@@ -467,6 +467,9 @@ codec modules observe those files in one project; an import such as
 Single-file codec runs keep their existing input selection. The numeric
 constants run selects only `main.veln`; its `std` imports supply published
 module values such as `std::num::float::min`, without adding a source batch.
+The wall-clock type resolution check also selects only `main.veln`. The
+loaded prelude makes both the bare and qualified wall-time types available
+in the selected `ClockRelay::round_trip` signature, with no extra source batch.
 The dependency source variance checks likewise select only the consumer's
 `main.veln`. Both use the same dependency identity, but the oracle supplies
 its payload templates from each case's own manifest. In the positive case

@@ -214,7 +214,8 @@ effect judgment supplies an independent context. Use the [operation selection re
 to distinguish lookup failures in the loaded context from missing selection facts.
 Determine which formatter-only sources lack a typing command that selects the
 operation's fixture and which remaining inputs can still provide a checked project
-or selected operation. Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
+or selected operation. Distinguish selected declarations with recovery types
+from absent selection or unavailable project inputs. Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
 to remaining selected declarations without representable signatures and to richer
 construction expressions beyond literals, fixed calls, admitted operations,
 written parameter reads and selected nongeneric nullary source variants. For nested applications, cover enclosing contexts

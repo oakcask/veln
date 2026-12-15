@@ -984,6 +984,7 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/check/schema-encode-expression-diagnostics/",
     "examples/specification/check/schema-runtime-validation-targets-human/",
     "examples/specification/check/schema-runtime-validation-targets-json/",
+    "examples/specification/check/transport-wall-clock-type-resolution/",
     "examples/specification/run/direct-conditional-bodies/",
     "examples/specification/run/hpack-fixture-codec-boundary/",
     "examples/specification/run/hpack-fixture-codec-human/",
@@ -2047,6 +2048,45 @@ mod tests {
         assert!(target.starts_with(&format!(
             "fact(source('{COMPANION_SCHEMA_PROJECT}math.veln',0)).\n"
         )));
+    }
+
+    #[test]
+    fn wall_clock_case_preserves_the_selected_operation_signature() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let prefix = "examples/specification/check/transport-wall-clock-type-resolution/";
+        let path = format!("{prefix}main.veln");
+        assert_eq!(
+            corpus_project(&path, &BTreeSet::new()),
+            Some((prefix, "main.veln"))
+        );
+        let root = repository.join(prefix);
+        let files = ["main.veln"];
+        let project = explicit_corpus_project(
+            &repository,
+            root.join("case.toml").to_str().unwrap(),
+            root.to_str().unwrap(),
+            &files,
+            false,
+        )
+        .unwrap();
+        let mut batch = Vec::new();
+        write_project_sources(&mut batch, &project, &files, prefix, None).unwrap();
+        let text = String::from_utf8(batch).unwrap();
+        assert_eq!(
+            text.lines()
+                .filter(|line| line.starts_with("fact(source("))
+                .collect::<Vec<_>>(),
+            [format!("fact(source('{}',0)).", path)]
+        );
+        let signature = text
+            .lines()
+            .filter(|line| line.starts_with("fact(performed("))
+            .find_map(|line| line.split_once(",'main::ClockRelay','round_trip',"))
+            .map(|(_, signature)| signature)
+            .expect("the selected operation has a complete signature");
+        let (input, result) = signature.split_once("],").unwrap();
+        assert!(input.starts_with("[record("));
+        assert_eq!(result.strip_suffix(",true))."), input.strip_prefix('['));
     }
 
     #[test]
