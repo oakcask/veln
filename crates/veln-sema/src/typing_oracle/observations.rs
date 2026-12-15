@@ -344,6 +344,8 @@ pub struct Body {
     pub scheme_alias_bindings: HashMap<NodeId, Declaration>,
     /// Alias actually chosen by an explicit application, not an inference probe.
     pub scheme_alias_targets: HashMap<NodeId, SchemeAliasTarget>,
+    /// Local or published source selected by a transparent scheme initializer.
+    pub scheme_alias_initializers: HashMap<NodeId, SchemeAliasTarget>,
     /// Accepted written annotations, resolved in the caller before comparing any instance.
     pub resolved_type_arguments: HashMap<NodeId, Vec<ObservedType>>,
     /// Ground match-binding declarations retained for Core after admission.

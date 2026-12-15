@@ -129,9 +129,42 @@ impl FunctionChecker<'_> {
             {
                 self.record_defer_capture(index, name, expr.span.start.offset);
             }
+            #[cfg(feature = "typing-oracle")]
+            self.observe_scheme_initializer(expr, &scheme);
             Some((scheme.ty(), None))
         } else {
             self.infer_local_generic_initializer(expr)
+        }
+    }
+
+    #[cfg(feature = "typing-oracle")]
+    fn observe_scheme_initializer(&mut self, expr: &Expr, scheme: &FunctionSignature) {
+        use crate::typing_oracle::observations::{SchemeAliasSource, SchemeAliasTarget};
+
+        let local = expr
+            .callee_name_path()
+            .and_then(|names| match names {
+                [name] => self.local_names.get(name),
+                _ => None,
+            })
+            .map(|(key, _)| SchemeAliasSource::Local(key.clone()));
+        let source = local.or_else(|| {
+            scheme
+                .alias_declaration
+                .as_ref()
+                .map(|_| SchemeAliasSource::Public(scheme.name.clone()))
+        });
+        if let Some(source) = source
+            && let Some(body) = &mut self.observations
+            && let Some(declaration) = body.scheme_declaration(scheme)
+        {
+            body.scheme_alias_initializers.insert(
+                expr.node_id,
+                SchemeAliasTarget {
+                    declaration,
+                    source,
+                },
+            );
         }
     }
 }

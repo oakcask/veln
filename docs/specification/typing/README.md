@@ -487,7 +487,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 46 reader](typing-facts-v46.pl) reads `typing_facts(46).` followed
+The [version 47 reader](typing-facts-v47.pl) reads `typing_facts(47).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -564,6 +564,14 @@ admitted lexical binding, or `public_alias(Name)` for the selected published
 alias. `scheme_alias_binding(Owner,Key,Decl)` gives the declaration retained
 when an unannotated local alias is admitted. Neither fact supplies ordinary
 type arguments, effect-row solutions or call admission.
+
+`scheme_alias_initializer(Node,Decl,Source)` records a selected local or
+published alias at the initializer name of an unannotated single-name
+binding. It uses the same `Decl` and `Source` vocabulary as
+`selected_scheme_alias`, but does not describe a type application. It records
+selection before the binding is retained, not admission of the binding. A
+`scheme_alias_binding` fact independently records the scheme that the binding
+retained.
 
 `runtime_constructor(Node,PayloadTypes)` records the closed payload list of
 an exact selected compiler-provided nominal constructor without source or
@@ -1850,11 +1858,16 @@ In a successfully checked body, an unannotated single-name binding can
 retain a scheme without selecting a monomorphic value. When the binding
 fact identifies an original declaration with ordinary type binders and the
 initializer ends in that declaration's own name, `target_direct` or
-`target_imported` checks the
-initializer's lack of an independent type or effect. The recorded binding
-selects the declaration; the initializer's spelling only determines whether
-this comparison applies. The check does not follow renamed or chained alias
-initializers or establish admission of a later application.
+`target_imported` checks the initializer's lack of an independent type or
+effect. The recorded binding selects the declaration; the initializer's
+spelling only determines whether this comparison applies. With a selected
+source alias, `target_local` checks an earlier line binding in the owning
+body and `target_public_alias` checks the selected published name. The
+source and destination must retain the same original declaration. A failed
+body is eligible only with both an explicit source selection and a retained
+destination binding; selection alone does not certify a rejected binding.
+Nested bindings and admission of a later application are outside this
+comparison.
 
 The name alone never establishes resolution. Unresolved calls, calls through
 arbitrary expressions and helpers outside the modeled signatures supply no such certificate.

@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v46.pl').
+:- use_module('typing-facts-v47.pl').
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
@@ -81,7 +81,7 @@ step(Path, Rules, Index, Model, Counts, Fact, state(Sig,Pending), state(S,R)) :-
         mark_effect_children(Index,Fact),
         ( trie_lookup(Index,target(Id),Role) ->
             check_target(Rules,Index,Path,Role,Fact), Status = target
-        ; scheme_initializer_role(Index,Pending,Fact,Sig,Role) ->
+        ; scheme_initializer_role(Index,Path,Pending,Fact,Sig,Role) ->
             check_target(Rules,Index,Path,Role,Fact), Status = target
         ; trie_lookup(Index,checked_pipeline_rhs(Id),true) -> Status = target
         ; Kind = name(_), trie_lookup(Index,module_value_reference(Id),Identity) ->
@@ -234,16 +234,23 @@ mark_direct(I,F,C,H,Origin) :-
     ; Role = direct(H) ),
     trie_insert(I,target(N),role(F,Role)).
 
-% An inert initializer binds a selected scheme; it never supplies an
-% instantiated callable type or invocation effects. Only declaration-spelled
-% sources are matched here: no lexical alias is selected by spelling.
-scheme_initializer_role(I,root(F,let(binding(Key,_),none),N),
-        node(F,N,name(Path),_,_,_,_),body(F,_,false,_),role(F,Role)) :-
+% A transparent initializer does not instantiate its selected declaration.
+% A renamed source alias has a separate selection from the destination's
+% retained scheme. For local sources check that the binding is already visible.
+scheme_initializer_role(I,Path,root(F,let(binding(Key,_),none),N),
+        node(F,N,name(Names),_,_,_,_),body(F,_,Failed,Bindings),role(F,Role)) :-
     trie_lookup(I,scheme_alias_binding(F,Key),D),
     trie_lookup(I,binders(D),binders([_|_],_)),
     trie_lookup(I,signature(D),signature(Name,_,_,_)),
-    last(Path,Name),
-    ( Path = [_] -> Role = direct(Name) ; Role = imported(Name) ).
+    ( trie_lookup(I,scheme_alias_initializer(N),alias(Decl,Source)) ->
+        ( Decl == D -> true ; mismatch(Path,N,scheme_initializer_origin(Decl,D)) ),
+        ( Source = local(K) ->
+            ( get_assoc(K,Bindings,binding(Alias,_)), trie_lookup(I,scheme_alias_binding(F,K),D) ->
+                Role = local(K,Alias)
+            ; mismatch(Path,N,scheme_initializer_binding(K,D)) )
+        ; Role = Source )
+    ; Failed == false, last(Names,Name),
+      ( Names = [_] -> Role = direct(Name) ; Role = imported(Name) ) ).
 
 check_target(Rules,I,Path,role(F,Role),node(Owner,N,K,Cs,E,A,Effects)) :-
     ( Owner == F, \+ trie_lookup(I,reference(N),_), \+ trie_lookup(I,module_value_reference(N),_), \+ trie_lookup(I,value_instance(N),_),
