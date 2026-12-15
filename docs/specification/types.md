@@ -2007,7 +2007,7 @@ The expected type must be concrete; expected types that still contain
 after one concrete type is fixed, a later incompatible use reports
 `type.mismatch`. The [`synth_local` and `check_synth` certificate](typing/README.md#local-expression-certificates)
 checks the read type separately from assignment to the typed root. Assignment
-uses [declared source variance](typing/README.md#source-variance) when the
+uses [`assign_resolved_source`](typing/README.md#source-variance) when the
 source arguments differ.
 When a first read obtains a complete vector type from a standalone local
 annotation, a declared return, or the written parameter of a checked root
