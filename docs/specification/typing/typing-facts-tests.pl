@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v46.pl').
+:- use_module('typing-facts-v47.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -173,7 +173,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(46).'),
+    with_output_to(string(Wire),(writeln('typing_facts(47).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -953,7 +953,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(46).'),
+    with_output_to(string(Text), (writeln('typing_facts(47).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -3444,19 +3444,60 @@ test(corrupt_resolved_written_arguments,
 scheme_initializer_facts(Facts) :-
     module_facts("fn relay<T>(value: T) -> T\n value\nend\nfn select_scheme() -> ()\n let first = relay\n let chained = first\n ()\nend\nfn fail() -> Int\n let failed = relay\n false\nend\n",Facts).
 
-test(declaration_spelled_scheme_initializer) :-
-    scheme_initializer_facts(Facts), certificate(Facts,Summary),
-    assertion(sub_string(Summary,_,_,_,"target name: 1")),
-    assertion(sub_string(Summary,_,_,_,"unsupported name: 2")).
+test(chained_scheme_initializer_preserves_local_selection) :-
+    scheme_initializer_facts(Facts),
+    memberchk(root(F,let(binding(K,first),none),_),Facts),
+    memberchk(root(F,let(binding(L,chained),none),N),Facts),
+    memberchk(scheme_alias_binding(F,K,D),Facts),
+    memberchk(scheme_alias_binding(F,L,D),Facts),
+    assertion(memberchk(scheme_alias_initializer(N,D,local(K)),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"target name: 2")),
+    assertion(sub_string(Summary,_,_,_,"unsupported name: 1")).
 
 test(scheme_initializer_requires_selected_binding) :-
     scheme_initializer_facts(Facts),
     memberchk(signature(F,select_scheme,_,unit,[],false),Facts),
     memberchk(root(F,let(binding(K,first),none),_),Facts),
-    selectchk(scheme_alias_binding(F,K,_),Facts,Unchecked),
+    selectchk(scheme_alias_binding(F,K,D),Facts,WithoutBinding),
+    selectchk(scheme_alias_initializer(_,D,local(K)),WithoutBinding,Unchecked),
     certificate(Unchecked,Summary),
     assertion(\+ sub_string(Summary,_,_,_,"target name:")),
     assertion(sub_string(Summary,_,_,_,"unsupported name: 3")).
+
+test(corrupt_chained_scheme_initializer_origin,
+     [throws(error(invalid_certificate(test,_,scheme_initializer_origin(99999,_)),_))]) :-
+    scheme_initializer_facts(Facts),
+    selectchk(scheme_alias_initializer(C,_,local(K)),Facts,
+              scheme_alias_initializer(C,99999,local(K)),Changed),
+    certificate(Changed,_).
+
+test(corrupt_chained_scheme_initializer_scope,
+     [throws(error(invalid_certificate(test,_,scheme_initializer_binding(_,_)),_))]) :-
+    scheme_initializer_facts(Facts),
+    memberchk(root(_,let(binding(K,chained),none),N),Facts),
+    selectchk(scheme_alias_initializer(N,D,local(_)),Facts,
+              scheme_alias_initializer(N,D,local(K)),Changed),
+    certificate(Changed,_).
+
+test(retained_scheme_initializer_in_failed_body) :-
+    module_facts("fn relay<T>(value: T) -> T\n value\nend\npub fn forwarded = relay\nfn unrelated_failure() -> Int\n let retained = forwarded\n false\nend\nfn rejected_binding() -> Int\n let duplicate = forwarded\n let duplicate = forwarded\n false\nend\nfn good() -> ()\n ()\nend\n",Facts),
+    memberchk(signature(F,rejected_binding,_,int,[],true),Facts),
+    findall(N,member(root(F,let(binding(_,duplicate),none),N),Facts),[First,Rejected]),
+    memberchk(scheme_alias_initializer(First,D,public_alias(forwarded)),Facts),
+    memberchk(scheme_alias_initializer(Rejected,D,public_alias(forwarded)),Facts),
+    memberchk(root(F,let(binding(K,duplicate),none),Rejected),Facts),
+    assertion(\+ memberchk(scheme_alias_binding(F,K,_),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"target name: 2")),
+    assertion(sub_string(Summary,_,_,_,"unsupported name: 1")).
+
+test(corrupt_published_scheme_initializer,
+     [throws(error(invalid_certificate(test,_,target(public_alias(relay),_,_,_,_)),_))]) :-
+    scheme_alias_facts(Facts),
+    selectchk(scheme_alias_initializer(N,D,public_alias(forwarded)),Facts,
+              scheme_alias_initializer(N,D,public_alias(relay)),Changed),
+    certificate(Changed,_).
 
 test(corrupt_scheme_initializer,
      [forall(member(E-A-Effects,[int-none-[],none-int-[],none-none-[stdio]])),

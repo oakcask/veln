@@ -94,6 +94,7 @@ index(Index,Path,Fact) :-
     ; Fact = scheme_alias_binding(F,K,D) -> store(Index,Path,scheme_alias_binding(F,K),D)
     ; Fact = resolved_type_arguments(Id,Types) -> store(Index,Path,resolved_type_arguments(Id),Types)
     ; Fact = selected_scheme_alias(Id,D,Source) -> store(Index,Path,selected_scheme_alias(Id),alias(D,Source))
+    ; Fact = scheme_alias_initializer(Id,D,Source) -> store(Index,Path,scheme_alias_initializer(Id),alias(D,Source))
     ; Fact = module_initializer(F,_,_) -> store(Index,Path,module_initializer(F),true)
     ; Fact = published_module_value(Key,T) -> store(Index,Path,published_module_value(Key),T)
     ; Fact = module_value_reference(Id,Key) -> store(Index,Path,module_value_reference(Id),Key)

@@ -311,18 +311,26 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
         if let Some(binding) = b.local_targets.get(&key) {
             writeln!(out, "fact(local_target({id},{})).", atom(binding))?;
         }
-        if let Some(alias) = b.scheme_alias_targets.get(&key)
-            && let Some(declaration) = declaration_key(alias.declaration)
-        {
-            let (kind, source) = match &alias.source {
-                SchemeAliasSource::Local(binding) => ("local", binding),
-                SchemeAliasSource::Public(name) => ("public_alias", name),
-            };
-            writeln!(
-                out,
-                "fact(selected_scheme_alias({id},{declaration},{kind}({}))).",
-                atom(source)
-            )?;
+        for (fact, alias) in [
+            ("selected_scheme_alias", b.scheme_alias_targets.get(&key)),
+            (
+                "scheme_alias_initializer",
+                b.scheme_alias_initializers.get(&key),
+            ),
+        ] {
+            if let Some(alias) = alias
+                && let Some(declaration) = declaration_key(alias.declaration)
+            {
+                let (kind, source) = match &alias.source {
+                    SchemeAliasSource::Local(binding) => ("local", binding),
+                    SchemeAliasSource::Public(name) => ("public_alias", name),
+                };
+                writeln!(
+                    out,
+                    "fact({fact}({id},{declaration},{kind}({}))).",
+                    atom(source)
+                )?;
+            }
         }
         if let Some(types) = b.resolved_type_arguments.get(&key) {
             writeln!(
@@ -1332,7 +1340,7 @@ fn generated(mut input: impl BufRead, out: &mut impl Write) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(46).")?;
+        writeln!(out, "typing_facts(47).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         write_observations(out, &module, None, observe_source(&module))?;
         out.flush()?;
@@ -1346,7 +1354,7 @@ pub fn run(mode: &str) -> io::Result<()> {
     if mode == "--generated-batch" {
         return generated(io::stdin().lock(), &mut out);
     }
-    writeln!(out, "typing_facts(46).")?;
+    writeln!(out, "typing_facts(47).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -1362,7 +1370,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(46).")?;
+    writeln!(out, "typing_facts(47).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, &Project::discover(root, &[])?, &paths, "", None)?;
     out.flush()

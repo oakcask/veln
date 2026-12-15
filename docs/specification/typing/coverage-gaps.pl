@@ -77,6 +77,7 @@ selected_use(I,Id) :-
     ; trie_lookup(I,local_target(Id),_)
     ; trie_lookup(I,helper(Id),_)
     ; trie_lookup(I,value_instance(Id),_)
+    ; trie_lookup(I,scheme_alias_initializer(Id),_)
     ; trie_lookup(I,instance(Id),_) ), !.
 
 unsupported(_,node(_,_,hole,_,_,_,_),_,rules,hole_context) :- !.
@@ -89,6 +90,8 @@ unsupported(I,node(_,Id,name(_),_,_,_,_),Body,Class,Detail) :- !,
     ; trie_lookup(I,reference(Id),_) ->
         ( Body = body(_,_,true,_) -> Class = rules, Detail = reference_in_failed_body
         ; Class = rules, Detail = function_value )
+    ; trie_lookup(I,scheme_alias_initializer(Id),_) ->
+        Class = rules, Detail = scheme_initializer_scope
     ; Class = facts, Detail = value_identity ).
 unsupported(I,node(_,Id,apply(_),_,_,_,_),Body,Class,Detail) :- !,
     ( trie_lookup(I,consumer(Id),Call) -> call_gap(I,Call,Id,Body,Class,Detail)

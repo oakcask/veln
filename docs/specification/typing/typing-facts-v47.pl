@@ -1,10 +1,10 @@
-% Wire vocabulary for typing_facts(46). Add a new version for a changed shape.
+% Wire vocabulary for typing_facts(47). Add a new version for a changed shape.
 :- module(typing_facts_v43, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(46) -> true
+    ( Header == typing_facts(47) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
@@ -71,9 +71,8 @@ valid(decompose(Id, Annotated, Pattern)) :- uint(Id), boolean(Annotated), patter
 valid(helper(Id, Name)) :- uint(Id), atom(Name), Name \= ''.
 valid(scheme_alias_binding(Owner, Key, Decl)) :-
     uint(Owner), atom(Key), Key \== '', uint(Decl).
-valid(selected_scheme_alias(Id, Decl, Source)) :-
-    uint(Id), uint(Decl), ( Source = local(Name) ; Source = public_alias(Name) ),
-    atom(Name), Name \== ''.
+valid(selected_scheme_alias(Id, Decl, Source)) :- alias_selection(Id, Decl, Source).
+valid(scheme_alias_initializer(Id, Decl, Source)) :- alias_selection(Id, Decl, Source).
 valid(local_target(Id, Key)) :- uint(Id), atom(Key), Key \== ''.
 valid(reference(Id, Declaration)) :- uint(Id), uint(Declaration).
 valid(value_instance(Id, Types, Callable)) :-
@@ -124,6 +123,10 @@ distinct_names(Names) :-
 source_variant(Arity,variant(Name,Fields),Name) :- maplist(payload(Arity),Fields).
 payload(_,self_type).
 payload(Arity,T) :- type(Arity,T).
+
+alias_selection(Id, Decl, Source) :-
+    uint(Id), uint(Decl), ( Source = local(Name) ; Source = public_alias(Name) ),
+    atom(Name), Name \== ''.
 
 pattern(binding(Key,Name)) :- atom(Key), atom(Name).
 pattern(fields(Fields)) :- maplist(pattern_field,Fields).
@@ -210,6 +213,6 @@ consume(Stream, Step, totals(C,S,N), Totals, State, Final) :-
 read_source(Stream,Facts,N,Total) :-
     read_fact(Stream,Fact),
     ( Fact == end_source -> Facts = [], Total = N
-    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,prelude_scheme,signature,handler_clause,module_initializer,published_module_value,module_value_reference,external_signature,declared_nominal_row,declaration_owner,binders,omitted,arm,selected_pattern,match_binding,completed_local,decompose,decision,pipeline_decision,refused_pipeline_target,refused_operator_operand,operator_integer_token,refused_literal_operand,blocked_selection,performed,handler_entry,selected_constructor,runtime_constructor,selected_constructor_alias,exposed_constructor_payloads,projected_constructor,schema_callable,schema_operation,schema_selection_failure,resolved_type_arguments,instance,helper,local_target,scheme_alias_binding,selected_scheme_alias,reference,value_instance]),
+    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,prelude_scheme,signature,handler_clause,module_initializer,published_module_value,module_value_reference,external_signature,declared_nominal_row,declaration_owner,binders,omitted,arm,selected_pattern,match_binding,completed_local,decompose,decision,pipeline_decision,refused_pipeline_target,refused_operator_operand,operator_integer_token,refused_literal_operand,blocked_selection,performed,handler_entry,selected_constructor,runtime_constructor,selected_constructor_alias,exposed_constructor_payloads,projected_constructor,schema_callable,schema_operation,schema_selection_failure,resolved_type_arguments,instance,helper,local_target,scheme_alias_binding,selected_scheme_alias,scheme_alias_initializer,reference,value_instance]),
       ( Kind == node -> Next is N+1 ; Next = N ),
       Facts = [Fact|Rest], read_source(Stream,Rest,Next,Total) ).

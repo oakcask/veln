@@ -286,7 +286,8 @@ The [target rules `target_direct`, `target_local`, `target_imported`, `target_pu
 distinguish a selected direct call target from a function value. For an
 unannotated single-name binding that retains a scheme, the certificate uses
 `target_direct` or `target_imported` to compare a declaration-spelled
-initializer without treating it as a monomorphic value.
+initializer, and `target_local` or `target_public_alias` to compare a
+selected source alias, without treating the initializer as a monomorphic value.
 
 See the [ordered substitution rules `instance_first`, `instance_later`, `instance_record` and `instance_callback`](typing/README.md#committed-generic-instances) for the checked subset.
 

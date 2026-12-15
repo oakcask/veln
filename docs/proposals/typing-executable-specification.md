@@ -115,9 +115,10 @@ open rows when facts identify their owners and binders. Keep calls without an id
 checked direct calls. Extend [selected explicit scheme alias targets](../specification/typing/README.md#resolved-targets)
 to nested lexical bindings, omitted applications, and uncommitted applications
 as their independent inputs become available. For transparent scheme
-initializers, extend the declaration-spelled comparison to renamed and chained
-aliases when facts identify the selected source; extend it to failed bodies
-only with independent evidence that the binding was retained. For explicit ordinary arguments
+initializers, extend the selected source alias comparison to nested scopes
+when the facts establish the lexical binding order there. In failed bodies,
+keep declaration-spelled initializers without a separate source selection
+unmodeled until a selection fact distinguishes them from recovered names. For explicit ordinary arguments
 beyond the compact built-in syntax, observe the resolved written list before
 using any resulting instance. Extend this comparison to enclosing rigid
 arguments and nominal labels only when their identity and scope can be checked.
