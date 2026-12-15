@@ -1013,14 +1013,18 @@ a [contribution join](#vector-elements) of branch types when inferring a result.
 example, omitting `else` adds a unit alternative, so an `Int` branch fails
 even with no surrounding expectation. See [conditional fixtures](typing-fixtures/expressions/rejected/conditional.pl).
 
-With a complete nominal target, `check_conditional` and `check_match` use
+With a complete target, `check_conditional` and `check_match` use
 `accepts_next` and `accepts_empty` to require assignment from every result
-to that target. This check covers bases, singletons and normalized finite
-sets with identical stable type arguments. For example, `Some` and `None`
+to that target. For example, `Some` and `None`
 [can both contribute](typing-fixtures/expressions/accepted/alternatives.pl)
 to `Option<Int>` but [not to its `Some` refinement](typing-fixtures/expressions/rejected/alternatives.pl).
 Even repeated `Some` results must retain the parent expectation as the
-contextual result. A contextual check does not establish what would be inferred without it.
+contextual result. In successfully checked bodies, the certificate also checks
+results in the [scoped assignability domain](#direct-calls), such as a branch
+of type `Box<{x: Int, tag: Bool}>` against `Box<{x: Int}>` when the declaration
+establishes covariance. Missing variance for unequal source arguments and
+failed bodies outside the original alternatives domain remain unsupported.
+A contextual check does not establish what would be inferred without it.
 
 The [checker](conditional-certificates.pl) checks every condition context
 and propagates a supplied context to each branch with an explicit `else`.

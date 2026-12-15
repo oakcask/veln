@@ -2276,7 +2276,7 @@ test(corrupt_delayed_vector_conditional_context,
     certificate(Changed,_).
 
 delayed_vector_match_facts(Facts) :-
-    module_facts("fn tail(flag: Option<Bool>) -> Vec<Int>\n let values = []\n match flag\n  Some(_) => values\n  None => [1]\n end\nend\nfn early_read(flag: Option<Bool>) -> ()\n let values = []\n match flag\n  Some(_) => values\n  None => [1]\n end\n let fixed: Vec<Int> = values\n ()\nend\nfn bad() -> Int\n false\nend\n",Facts).
+    module_facts("fn tail(flag: Option<Bool>) -> Vec<Option<Int>>\n let values = []\n match flag\n  Some(_) => values\n  None => [Some(1)]\n end\nend\nfn early_read(flag: Option<Bool>) -> ()\n let values = []\n match flag\n  Some(_) => values\n  None => [Some(1)]\n end\n let fixed: Vec<Option<Int>> = values\n ()\nend\nfn bad() -> Int\n false\nend\n",Facts).
 
 test(delayed_empty_vector_at_match_arm) :-
     delayed_vector_match_facts(Facts), certificate(Facts,Summary),
@@ -2285,12 +2285,15 @@ test(delayed_empty_vector_at_match_arm) :-
     assertion(sub_string(Summary,_,_,_,"missing local: 1")).
 
 test(corrupt_delayed_vector_match_arm,
-    [throws(error(invalid_certificate(test,_,delayed_vector_branch_context(adt(builtin,'Vec',[int]))),_))]) :-
+    [throws(error(invalid_certificate(test,_,delayed_vector_context(_,_,adt(builtin,'Vec',[adt(builtin,'Option',[int])]))),_))]) :-
     delayed_vector_match_facts(Facts),
     memberchk(signature(F,tail,_,T,[],false),Facts),
     memberchk(node(F,_,match,[_,Arm,_],T,T,[]),Facts),
+    % This refinement still assigns to the arm context, but is not the
+    % completed type of the empty initializer.
+    Narrow = adt(builtin,'Vec',[singleton(adt(builtin,'Option',[int]),'Some')]),
     selectchk(node(F,Arm,local(Key,values),[],T,T,[]),Facts,
-              node(F,Arm,local(Key,values),[],T,adt(builtin,'Vec',[string]),[]),Changed),
+              node(F,Arm,local(Key,values),[],T,Narrow,[]),Changed),
     certificate(Changed,_).
 
 delayed_vector_nested_facts(Facts) :-
@@ -2574,6 +2577,26 @@ test(contextual_arms) :-
     contextual_arms(Facts), certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"contextual if: 1")),
     assertion(sub_string(Summary,_,_,_,"contextual match: 1")).
+
+scoped_contextual_arms(Facts) :-
+    module_facts("type Box<T>\n  Boxed(T)\nend\nfn choose_if(flag: Bool, wide: Box<{x: Int, tag: Bool}>, narrow: Box<{x: Int}>) -> Box<{x: Int}>\n  if flag\n    wide\n  else\n    narrow\n  end\nend\nfn choose_match(flag: Bool, wide: Box<{x: Int, tag: Bool}>, narrow: Box<{x: Int}>) -> Box<{x: Int}>\n  match flag\n    true => narrow\n    false => wide\n  end\nend\nfn reject(flag: Bool, narrow: Box<{x: Int}>, wide: Box<{x: Int, tag: Bool}>) -> Box<{x: Int, tag: Bool}>\n  if flag\n    narrow\n  else\n    wide\n  end\nend\nfn anchor() -> Int\n  0\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(scoped_contextual_arms) :-
+    scoped_contextual_arms(Facts), certificate(Facts,Summary),
+    forall(member(Row,["contextual if: 1","contextual match: 1","unsupported if: 1"]),
+        assertion(sub_string(Summary,_,_,_,Row))).
+
+test(corrupt_scoped_contextual_arm,
+     [forall(member(Kind,[if,match])),
+      throws(error(invalid_certificate(test,_,result(_,_,_)),_))]) :-
+    scoped_contextual_arms(Facts),
+    memberchk(node(F,_,Kind,[_,First,Last],Narrow,Narrow,[]),Facts),
+    ( Kind == if -> Arm = First ; Arm = Last ),
+    Wide = adt(resolved('Box'),'Box',[record([x-int,tag-bool])]),
+    Incompatible = adt(resolved('Box'),'Box',[record([x-bool,tag-bool])]),
+    selectchk(node(F,Arm,K,Ids,Narrow,Wide,E),Facts,
+              node(F,Arm,K,Ids,Narrow,Incompatible,E),Changed),
+    certificate(Changed,_).
 
 test(narrowed_contextual_result, [forall(member(Kind,[if,match])),
      throws(error(invalid_certificate(test,_,result(_,_,_)),_))]) :-
