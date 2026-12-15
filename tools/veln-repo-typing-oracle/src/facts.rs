@@ -924,9 +924,11 @@ const CORPUS_MANIFEST_PROJECTS: &[&str] = &[
 const COMPANION_SCHEMA_PROJECT: &str =
     "examples/specification/check/companion-private-schema-access/";
 
-// These checks exercise import aliases across exact local and dependency
-// origins. Vendor inputs are resolved through the manifest, not root files.
-const IMPORT_ALIAS_PROJECTS: &[&str] = &[
+// Explicit checks inside a package load dependency declarations through its
+// manifest. Tracked vendor files are not counted as files of that invocation.
+const CORPUS_EXPLICIT_PACKAGE_PROJECTS: &[&str] = &[
+    "examples/specification/check/dependency-source-adt-variance/",
+    "examples/specification/check/dependency-source-adt-variance-diagnostics/",
     "examples/specification/check/explicit-import-alias-canonical-standard/",
     "examples/specification/check/explicit-import-alias-carriers/",
     "examples/specification/check/explicit-import-alias-casing-human/",
@@ -1103,7 +1105,7 @@ fn corpus_project<'a>(path: &'a str, fixtures: &BTreeSet<&'a str>) -> Option<(&'
         .or_else(|| {
             CORPUS_MANIFEST_PROJECTS
                 .iter()
-                .chain(IMPORT_ALIAS_PROJECTS)
+                .chain(CORPUS_EXPLICIT_PACKAGE_PROJECTS)
                 .find_map(|&prefix| {
                     let relative = path.strip_prefix(prefix)?;
                     (!relative.starts_with("vendor/")).then_some((prefix, relative))
@@ -1308,7 +1310,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
                 let fixture = fixtures.contains(prefix);
                 let explicit = fixture
                     || CORPUS_EXPLICIT_PROJECTS.contains(&prefix)
-                    || IMPORT_ALIAS_PROJECTS.contains(&prefix);
+                    || CORPUS_EXPLICIT_PACKAGE_PROJECTS.contains(&prefix);
                 let project = if explicit {
                     let case = case.ok_or_else(|| {
                         io::Error::other("Explicit corpus project requires a case manifest")
@@ -1701,6 +1703,59 @@ mod tests {
                     .any(|line| line.starts_with("fact(schema_selection_failure(")
                         && line.ends_with(&suffix)),
                 "{prefix}: missing {reason} observation"
+            );
+        }
+    }
+
+    #[test]
+    fn dependency_variance_cases_observe_exact_consumer_inputs() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let fixtures = BTreeSet::new();
+        for (suffix, callback, failed) in [
+            ("", "fn([],none,unit", false),
+            ("-diagnostics", "fn([parameter(0)],none,unit", true),
+        ] {
+            let prefix =
+                format!("examples/specification/check/dependency-source-adt-variance{suffix}/");
+            let root = repository.join(&prefix);
+            let entry = format!("{prefix}main.veln");
+            assert_eq!(
+                corpus_project(&entry, &fixtures),
+                Some((prefix.as_str(), "main.veln"))
+            );
+            assert_eq!(
+                corpus_project(&format!("{prefix}vendor/example/math.veln"), &fixtures),
+                None
+            );
+            let project = explicit_corpus_project(
+                &repository,
+                root.join("case.toml").to_str().unwrap(),
+                root.to_str().unwrap(),
+                &["main.veln"],
+                false,
+            )
+            .unwrap();
+            let mut batch = Vec::new();
+            write_project_sources(&mut batch, &project, &["main.veln"], &prefix, None).unwrap();
+            let text = String::from_utf8(batch).unwrap();
+            let source = format!("fact(source('{entry}',0)).");
+            assert_eq!(
+                text.lines()
+                    .filter(|line| line.starts_with("fact(source("))
+                    .collect::<Vec<_>>(),
+                [source.as_str()]
+            );
+            assert!(
+                text.lines().any(|line| line
+                    .starts_with("fact(source_adt('example/pkg::math::Producer',")
+                    && line.contains(callback)),
+                "{prefix}: missing selected payload template"
+            );
+            assert!(
+                text.lines().any(|line| line.starts_with("fact(signature(")
+                    && line.contains(",'verify',")
+                    && line.ends_with(&format!(",unit,[],{failed}))."))),
+                "{prefix}: missing consumer body outcome"
             );
         }
     }
