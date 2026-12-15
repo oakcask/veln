@@ -1504,7 +1504,10 @@ active operation handlers. Its namespace factories capture active `fs::Read`
 and, for mutable tokens, `fs::Mutate` handlers without invoking them. It also
 exposes the `std` package's compiler-backed
 `io_provider::state` and `io_provider::update`; both contribute only
-`concurrency`, and `update` requires a pure callback. Same-spelled declarations
+`concurrency`, and `update` requires a pure callback. The
+[`provider_state_context` and `provider_state_inferred` certificate](typing/README.md#standard-provider-state-allocations)
+checks that a refused allocation contributes no invocation effect.
+Same-spelled declarations
 owned by another package remain ordinary functions with their own declared
 signatures and effect rows. Generated cancellation checkpoints inside the
 standard callback remain active. A `state` call in a nominal handler operation

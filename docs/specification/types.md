@@ -2309,6 +2309,9 @@ type supplies `T` as the expected type of the initial value expression. For
 example, `let cell: io_provider::State<Option<Int>> = io_provider::state(None)`
 resolves `None` as `Option<Int>`. Without a concrete state expectation, an
 otherwise ambiguous initial value retains its ordinary inference diagnostic.
+The [`provider_state_context`, `provider_state_inferred`, `provider_state_variant` and `provider_state_nominal` rules](typing/README.md#standard-provider-state-allocations)
+check the specialized one-argument allocation with a resolved standard owner
+and a complete initializer type, separately from the result observation.
 `update` infers `T` from the cell and `C` from the context value. It infers `R`
 from the callback's returned record when available, or from the expected result
 otherwise. It then checks a pure `fn(T, C) -> {state: T, result: R}` callback.

@@ -63,6 +63,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_unconstrained_row_programs(Observer,Rules),
     check_explicit_refusal_programs(Observer,Rules),
     check_selected_fixed_alias_programs(Observer,Rules),
+    check_provider_state_programs(Rules),
     check_selected_scheme_alias_programs(Observer,Rules),
     check_resolved_type_argument_programs(Observer,Rules),
     check_handled_invocation_programs(Observer,Rules),
@@ -320,6 +321,23 @@ check_explicit_refusal_programs(Observer,Rules) :-
             ( Admitted == true -> memberchk(instance(C,[int],[bind('$explicit_call_row',[stdio])],int),Facts)
             ; \+ memberchk(instance(C,_,_,_),Facts) ) -> true
           ; throw(error(generated_explicit_refusal_mismatch(Arg,Source),_)) ) )).
+
+check_provider_state_programs(Rules) :-
+    forall((member(Initial-Text,[int-"Int",bool-"Bool"]), member(Mode,[inferred,contextual])),
+        ( ( Mode == inferred -> Hint = none, ResultSyntax = "()", End = "\n\t()", Prefix = "let cell = "
+          ; Hint = some(int), ResultSyntax = "io_provider::State<Int>", End = "", Prefix = "" ),
+          once(derive(Rules,provider_state_types(Hint,value(Initial),Parameter,Result,Labels),_)),
+          ( once(derive(Rules,assignable(Initial,Parameter),_)) -> Failed = false, Status = admitted
+          ; Failed = true, Status = refused ),
+          format(string(Source),'use io_provider from "std"~nfn sample(x: ~s) -> ~s effects [concurrency]~n\t~sio_provider::state(x)~s~nend~n',
+              [Text,ResultSyntax,Prefix,End]),
+          ( generated_project_facts(Source,Facts), memberchk(signature(F,sample,_,Return,_,Failed),Facts),
+            member(Call,Facts), Call = node(F,_,call,_,_,Wire,ObservedLabels), observed_type(Wire,Result),
+            ( Status == admitted -> ObservedLabels == Labels ; ObservedLabels == [] ),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,Return,Failed,_),Call,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_provider_state_mismatch(Initial,Mode,Source),_)) ) )).
 
 check_selected_fixed_alias_programs(Observer,Rules) :-
     Row = row([],[]),

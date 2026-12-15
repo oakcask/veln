@@ -170,7 +170,10 @@ decision_gap(I,Callee,Origin,Body,Class,Detail) :-
     ; Class = facts, Detail = callee_identity ).
 
 signature_gap(I,Callee,Key,Labels,Class,Detail) :-
-    ( trie_lookup(I,binders(Key),binders(_,_)) ->
+    ( trie_lookup(I,declaration_owner(Key),owner(std,'std::io_provider')),
+      trie_lookup(I,signature(Key),signature(Operation,_,_,[concurrency])),
+      memberchk(Operation,[state,update]) -> Class = rules, Detail = provider_state_domain
+    ; trie_lookup(I,binders(Key),binders(_,_)) ->
         Class = rules,
         ( \+ trie_lookup(I,instance(Callee),_) -> Detail = uncommitted_generic_call
         ; trie_lookup(I,applied(Callee),_) -> Detail = explicit_generic_call

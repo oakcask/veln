@@ -516,6 +516,17 @@ impl<'a> FunctionChecker<'a> {
             &admission,
         );
         let _ = valid_arguments;
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = self.observations.as_mut() {
+            body.decision(
+                &origin,
+                valid_arity,
+                admission.as_ref(),
+                inferred
+                    .iter()
+                    .map(|(arg, _, actual, valid)| (*arg, actual, *valid)),
+            );
+        }
         if let Some(admission) = admission {
             self.record_call_effects(expr, &origin, &admission);
             let return_type = instantiate_effect_rows_in_type(&return_type, &row_substitutions);
