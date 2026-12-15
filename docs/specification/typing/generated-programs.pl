@@ -90,6 +90,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_handler_parameter_programs(Observer,Rules),
     check_private_explicit_programs(Observer,Rules),
     check_private_conditional_programs(Observer,Rules),
+    check_private_branch_aggregate_programs(Observer,Rules),
     check_private_constructor_programs(Observer,Rules),
     check_private_contributed_vector_programs(Observer,Rules),
     check_import_target_paths(Rules),
@@ -679,6 +680,18 @@ check_private_conditional_programs(Observer,Rules) :-
           ( observe(Observer,Source,false,Facts), memberchk(signature(_,choose,_,Wire,[],false),Facts),
             observed_type(Wire,T), private_statuses(Rules,Facts,[supported]) -> true
           ; throw(error(generated_private_conditional_mismatch(Inputs,Source),_)) ) )).
+
+check_private_branch_aggregate_programs(Observer,Rules) :-
+    State = adt(owner(resolved,'State'),'State',[]), Tags = ['Closed','Failed','Ready'],
+    forall(member(A-B-Inputs,["Ready"-"Closed"-[[no,no,yes],[yes,no,no]],
+                              "Closed"-"Ready"-[[yes,no,no],[no,no,yes]]]),
+        ( once(derive(Rules,source_join(State,Tags,Inputs,T),_)),
+          once(derive(Rules,inferred_constructor(builtin('Some'),[T],Some),_)),
+          once(derive(Rules,synth([],vec([Some]),Result,row([],[])),_)),
+          format(string(Source),'type State~n\tReady~n\tClosed~n\tFailed~nend~n~nfn choose(flag: Bool)~n\tif flag~n\t\tlet value = ~s~n\t\t[Some(value)]~n\telse~n\t\tlet value = ~s~n\t\t[Some(value)]~n\tend~nend~n',[A,B]),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(_,choose,_,Wire,[],false),Facts),
+            observed_type(Wire,Result), private_statuses(Rules,Facts,[supported]) -> true
+          ; throw(error(generated_private_branch_aggregate_mismatch(Inputs,Source),_)) ) )).
 
 check_private_constructor_programs(Observer,Rules) :-
     State = adt(owner(resolved,'State'),'State',[]),

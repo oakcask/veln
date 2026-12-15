@@ -2673,7 +2673,9 @@ if `State` has only `Ready` and `Closed` variants, two branches that bind
 constrain the second branch to `State::Ready`. Context can still complete an
 otherwise unknown argument, such as the element type of an empty vec. The
 example at `examples/specification/check/direct-conditional-nested-aggregate/`
-checks the inferred private result through a typed caller.
+checks the inferred private result through a typed caller. The
+[`source_union`, `inferred_option_some`, and `synth_vector` comparison](typing/README.md#private-conditional-results)
+checks this case independently through the branches' local initializers.
 
 With an explicit final `else`, branch body tails share the expected
 result type when one is available. Without one, branch results use the same

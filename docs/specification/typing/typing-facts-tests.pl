@@ -523,6 +523,32 @@ test(corrupt_private_conditional_result,
     selectchk(signature(F,choose,Ps,_,[],false),Facts,signature(F,choose,Ps,bool,[],false),Changed),
     private_comparison(Changed,_).
 
+private_branch_aggregate_source(First,Second,Tail,Facts) :-
+    format(string(Source),"type State\n Ready\n Closed\n Failed\nend\nfn choose(flag: Bool)\n if flag\n  let value = ~s\n  [Some(value)]\n else\n  let value = ~s\n  ~s\n end\nend\n",[First,Second,Tail]),
+    module_facts(Source,Facts).
+
+test(private_conditional_branch_aggregates,
+    [forall(member(A-B,["Ready"-"Closed","Closed"-"Ready"]))]) :-
+    private_branch_aggregate_source(A,B,"[Some(value)]",Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [supported]).
+
+test(private_conditional_branch_without_witness) :-
+    private_branch_aggregate_source("Ready","Closed","[Some(value)]",Facts),
+    selectchk(selected_constructor(_,resolved('State'),'State','Closed'),Facts,Changed),
+    private_comparison(Changed,Statuses), assertion(Statuses == [unsupported]).
+
+test(private_conditional_branch_rejected) :-
+    private_branch_aggregate_source("Ready","Closed","[Some(false)]",Facts),
+    memberchk(signature(_,choose,_,_,_,true),Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [unsupported]).
+
+test(corrupt_private_conditional_branch_aggregate,
+    [throws(error(invalid_certificate(test,result(_),private_conditional(_,adt(builtin,'Vec',[bool]))),_))]) :-
+    private_branch_aggregate_source("Ready","Closed","[Some(value)]",Facts), Wrong = adt(builtin,'Vec',[bool]),
+    selectchk(signature(F,choose,Ps,_,[],false),Facts,signature(F,choose,Ps,Wrong,[],false),Edited),
+    selectchk(node(F,N,if,Ids,_,_,[]),Edited,node(F,N,if,Ids,Wrong,Wrong,[]),Changed),
+    private_comparison(Changed,_).
+
 private_constructor_source(Before,Tail,Facts) :-
     atomics_to_string(["type State\n  Ready\n  Closed\n  Failed\nend\ntype Pair<T>\n  Paired(T, T)\nend\ntype Wrap\n  Wrapped(State)\n  Empty\nend\ntype Solo\n  Sole(State)\nend\nfn make(first: State::Ready, second: State::Closed)\n",Before,"  ",Tail,"\nend\n"],Source),
     module_facts(Source,Facts).

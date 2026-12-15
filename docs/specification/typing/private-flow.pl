@@ -193,6 +193,54 @@ conditional_result(G,I,Rules,F,T) :-
     ( source_inference(I,Expr,Goal,T) -> once(derive(Rules,Goal,_))
     ; modeled_feature(conditional([bool],[A,B])), once(derive(Rules,synth([],Expr,T,row([],[])),_)) ).
 
+% An inferred branch type must not come from the finalized observation of
+% its local or the enclosing slot. Bind the independently selected initializer
+% only inside its own branch, and rebuild supported immutable values.
+conditional_result(G,I,Rules,F,T) :-
+    trie_lookup(G,checked_body(F),true), trie_lookup(G,tail(F),expr(N)),
+    trie_lookup(G,conditional(N),[Guard,Then,Else]),
+    independent_leaf(G,I,F,Guard,bool),
+    scoped_branch_value(G,I,Rules,F,Then,A), scoped_branch_value(G,I,Rules,F,Else,B),
+    branch_bound(Rules,I,A,B,T).
+
+scoped_branch_value(G,I,Rules,F,Branch,T) :-
+    trie_lookup(G,branch_lines(Branch),Lines),
+    ( Lines = [N] -> Env = none
+    ; Lines = [Init,N], trie_lookup(I,decompose(Init),let(false,binding(K,_))),
+      \+ trie_lookup(G,deferred(Init),true),
+      branch_value(G,I,Rules,F,none,4,Init,U), Env = bound(K,U) ),
+    \+ trie_lookup(G,deferred(N),true), \+ trie_lookup(I,decompose(N),_),
+    branch_value(G,I,Rules,F,Env,4,N,T).
+
+branch_value(G,I,Rules,F,Env,Fuel,N,T) :-
+    Fuel > 0, Next is Fuel-1,
+    ( independent_leaf(G,I,F,N,T) -> true
+    ; Env = bound(Key,T), trie_lookup(I,node(N),value(F,local(Key,_),_,_)) -> true
+    ; trie_lookup(G,collection(N),members(vec,[Item])) ->
+        branch_value(G,I,Rules,F,Env,Next,Item,U),
+        once(derive(Rules,synth([],vec([U]),T,row([],[])),_))
+    ; trie_lookup(G,constructor(N),[_,Arg]),
+      trie_lookup(I,selected_constructor(N),selected(builtin,'Option','Some')) ->
+        branch_value(G,I,Rules,F,Env,Next,Arg,Input),
+        payload_contribution(I,Rules,Input,U),
+        once(derive(Rules,inferred_constructor(builtin('Some'),[U],T),_))
+    ; trie_lookup(I,node(N),value(F,name(_),_,_)),
+      trie_lookup(I,selected_constructor(N),selected(resolved(Id),_,V)),
+      trie_lookup(I,payloads(Id,V),D), D = descriptor(Id,V,_,[],[]),
+      Base = adt(owner(resolved,Id),Id,[]),
+      once(derive(Rules,synth(source(Base,D),construct(V,[]),T,row([],[])),_)) ).
+
+branch_bound(Rules,I,A,B,T) :-
+    ( A == B -> T = A
+    ; A = adt(builtin,'Vec',[X]), B = adt(builtin,'Vec',[Y]) ->
+        branch_bound(Rules,I,X,Y,U),
+        once(derive(Rules,synth([],vec([U]),T,row([],[])),_))
+    ; A = singleton(adt(builtin,'Option',[X]),'Some'),
+      B = singleton(adt(builtin,'Option',[Y]),'Some') ->
+        branch_bound(Rules,I,X,Y,U),
+        once(derive(Rules,inferred_constructor(builtin('Some'),[U],T),_))
+    ; source_inference(I,arms([A,B]),Goal,T), once(derive(Rules,Goal,_)) ).
+
 branch_leaf(G,I,F,Branch,T) :-
     trie_lookup(G,single_line(Branch),N),
     \+ trie_lookup(I,defer_line(N),true), \+ trie_lookup(I,decompose(N),_),
@@ -293,8 +341,11 @@ connect(G,I,Fact) :-
         trie_insert(G,collection(N),members(Kind,Ids))
     ; Fact = node(_,N,if,[C,Then,Else],_,_,_) ->
         trie_insert(G,conditional(N),[C,Then,Else]), branches(G,N,[C,Then,Else])
-    ; Fact = node(_,N,branch,[Expr],_,_,_) ->
-        trie_insert(G,single_line(N),Expr), node(G,I,N,branch,[Expr],none)
+    ; Fact = node(_,N,branch,Lines,_,_,Effects) ->
+        ( Effects == [], ( Lines = [_] ; Lines = [_,_] ) -> trie_insert(G,branch_lines(N),Lines)
+        ; true ),
+        ( Lines = [Expr] -> trie_insert(G,single_line(N),Expr) ; true ),
+        node(G,I,N,branch,Lines,none)
     ; Fact = node(_,N,try,[Operand],_,_,_) -> edge(G,Operand,try,N)
     ; Fact = node(_,N,Form,Cs,_,Actual,_) -> node(G,I,N,Form,Cs,Actual)
     ; true ).
