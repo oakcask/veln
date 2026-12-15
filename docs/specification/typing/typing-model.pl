@@ -182,6 +182,11 @@ outcome(Rules, Goal, Outcome) :-
       atom(H), is_list(Ps), maplist(type_term,Ps), type_term(T), row_shape(Row) ->
         ( modeled_feature(collection_queries), once(derive(Rules,query(H,_,_,_),_)) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
+    ; ground(Goal), Goal = contextual_constructor(B,V,As,R),
+      atom(V), is_list(As), maplist(type_term,[B,R|As]) ->
+        ( modeled_feature(constructor(B)), derive(Rules,constructor_payloads(B,V,Ts),_),
+          modeled_feature(payloads(As,Ts)) -> decide(Rules,Goal,Outcome)
+        ; Outcome = unmodeled )
     ; ground(Goal), Goal = projected_some(B,A,T), B = adt(builtin,'Option',[E]),
       maplist(type_term,[B,A,T]) ->
         ( modeled_feature(payloads([A],[E])) -> decide(Rules,Goal,Outcome)

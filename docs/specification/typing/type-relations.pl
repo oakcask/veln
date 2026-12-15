@@ -475,6 +475,10 @@ rule(check_match, check([],arms([A|As]),T,row([],[])), [accepts_each([A|As],T)])
 % constructor singleton rather than the base even in a widening context.
 rule(synth_constructor, synth(base(B),construct(V,Ts),singleton(B,V),row([],[])),
      [constructor_payloads(B,V,Ts)]).
+% Validate independent payload observations before retaining the contextual singleton.
+rule(contextual_constructor_result, contextual_constructor(B,V,As,R),
+     [constructor_payloads(B,V,Ts),inputs(Ts,As),
+      synth(base(B),construct(V,Ts),R,row([],[]))]).
 % The expected base fixes the payload positions, not the child observations.
 rule(check_constructor_payloads, check(base(B),construct(V,As),B,row([],[])),
      [constructor_payloads(B,V,Ts),inputs(Ts,As)]).
