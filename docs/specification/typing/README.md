@@ -1731,12 +1731,17 @@ model handler execution or clause dispatch.
 value or can execute. `hole_discarded` checks the absence of a context in a
 discarded expression. The comparison uses a function's declared tail result,
 a supported written local annotation or a non-final function-body position.
-It also projects the selected fixed declaration’s parameter onto a direct call
-argument (even if the argument is locally refused), and a field of the declared
-return record onto the corresponding field in a tail record literal. These
-projections do not use the compiler’s observed hole type or the enclosing
-expression’s synthesized type. Other child positions, generic and indirect
-call arguments, and missing body observations remain unmodeled.
+It also projects a selected fixed, written parameter onto its call argument,
+even if that argument is locally refused. A written enclosing type can pass
+through conditional results and block tails, then through a selected ADT
+constructor payload or a labeled record field. For example, a function
+returning `Option<{value: Int}>` can return `Some({value: _})` from a `match`
+arm, and the hole's expected and retained types must both be `Int`. A hole
+in a condition receives `Bool`; a branch tail in an `if` with no final
+`else` receives `()`. Earlier expressions do not get the tail's type.
+These projections do not use the compiler's observed hole type or the
+synthesized type of any enclosing expression. Generic and indirect call
+arguments, inferred branch contexts, and failed bodies remain unmodeled.
 
 A parser-inserted `missing` expression is a recovery artifact with no required
 synthesized type. The report retains it in the expression denominator and

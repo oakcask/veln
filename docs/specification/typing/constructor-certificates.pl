@@ -1,4 +1,4 @@
-:- module(constructor_certificates, [constructor_node/5,inferred_declaration/4,payload_contribution/4,check_constructor/7,check_inferred_constructor/7,check_projected_some/6,check_selected_nullary/6]).
+:- module(constructor_certificates, [constructor_node/5,inferred_declaration/4,payload_contribution/4,check_constructor/7,check_inferred_constructor/7,check_projected_some/6,check_selected_nullary/6,selected_payload_types/8]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -13,6 +13,15 @@ constructor_node(I,node(F,N,call,[C|Args],E,_,_),Base,V,Args) :-
 
 selected_base(selected(builtin,Name,V),adt(builtin,Name,_),V).
 selected_base(selected(resolved(Id),_,V),adt(owner(resolved,Id),Id,_),V).
+
+% The caller derives Expected from an independent enclosing context. Do not
+% use the constructor's observed hint, payload or singleton to project it.
+selected_payload_types(Rules,I,F,N,C,Expected,Arity,Types) :-
+    \+ trie_lookup(I,decision(N),_), trie_lookup(I,node(C),value(F,name(_),_,_)),
+    trie_lookup(I,selected_constructor(N),Selection),
+    variant_base(Expected,Base), selected_base(Selection,Base,V),
+    environment(I,N,Base,V,Env), length(Types,Arity),
+    once(derive(Rules,synth(Env,construct(V,Types),_,row([],[])),_)).
 
 % An exact selection supplies its own payload, not a variant universe or
 % variance. A declaration at the selected identity takes precedence.

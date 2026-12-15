@@ -1915,6 +1915,21 @@ test(corrupt_child_hole_context, [forall(member(Site,[argument,field])),
     append(Prefix,[node(F,N,hole,[],int,int,[fs])|Suffix],Changed),
     certificate(Changed,_).
 
+conditional_hole_inputs(Facts) :-
+    module_facts("fn choice(state: Option<Bool>) -> Option<{value: String}>\n match state\n  Some(_) => Some({value: _field})\n  None => if _condition\n   None\n  else\n   _branch\n  end\n end\nend\nfn unit_branch(flag: Bool) -> Int\n if flag\n  _unit\n end\n 1\nend\nfn before_tail(flag: Bool) -> Int\n if flag\n  _earlier\n  1\n else\n  2\n end\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(conditional_hole_context_from_source) :-
+    conditional_hole_inputs(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual hole: 4")),
+    assertion(sub_string(Summary,_,_,_,"unsupported hole: 1")).
+
+test(corrupt_conditional_hole_context,
+    [forall(member(T,[bool,unit,string,adt(builtin,'Option',[record([value-string])])])),
+     throws(error(invalid_certificate(test,_,hole_type(T,_,_,_)),_))]) :-
+    conditional_hole_inputs(Facts),
+    selectchk(node(F,N,hole,[],T,T,[]),Facts,node(F,N,hole,[],T,T,[fs]),Changed),
+    certificate(Changed,_).
+
 test(recovery_placeholder_not_checked) :-
     certificate([signature(1,f,[],int,[],false),root(1,expr,2),node(1,2,int,[],int,int,[]),
                  signature(3,bad,[],bool,[],true),root(3,expr,4),node(3,4,int,[],bool,int,[]),
