@@ -8,6 +8,7 @@
 :- use_module('direct-calls.pl').
 :- use_module('function-values.pl').
 :- use_module('handler-certificates.pl').
+:- use_module('hole-certificates.pl').
 :- use_module('arm-read-certificates.pl', [index_parameter_roots/3]).
 :- use_module('perform-certificates.pl', [check_perform/6,mark_effect_children/2]).
 :- use_module('operator-certificates.pl').
@@ -49,6 +50,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_pipeline_refusals(Observer,Rules),
     check_published_module_values(Observer,Rules),
     check_hole_programs(Observer,Rules),
+    check_unconstrained_hole_programs(Observer,Rules),
     check_string_concat_programs(Observer,Rules),
     check_text_helper_programs(Observer,Rules),
     check_byte_integer_programs(Observer,Rules),
@@ -1177,6 +1179,21 @@ check_hole_programs(Observer,Rules) :-
             findall(Context-Actual,member(node(_,_,hole,_,Context,Actual,[]),Facts),
                     [Discarded-Discarded,Tail-Tail,Tail-Tail,Tail-Tail,Tail-Tail,bool-bool]) -> true
           ; throw(error(generated_hole_context_mismatch(Type,Source),_)) ) )).
+
+check_unconstrained_hole_programs(Observer,Rules) :-
+    forall(member(Value-Context,["1"-required(int),"false"-required(bool),"State::Ready"-discarded]),
+        ( once(derive(Rules,hole_context(discarded,Discarded),_)),
+          once(derive(Rules,hole_context(Context,Later),_)),
+          format(string(Source),'type State~n\tReady~n\tClosed~nend~n~nfn sample(flag: Bool, gate: State) -> ()~n\tlet unused = if flag~n\t\t_~n\telse~n\t\t~s~n\tend~n\tmatch gate~n\t\tReady => ~s~n\t\tClosed => _~n\tend~n\t()~nend~n',[Value,Value]),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,_,unit,[],false),Facts),
+            findall(Hole, (member(Hole,Facts), Hole = node(F,_,hole,[],_,_,[])), [Branch,Arm]),
+            Branch = node(F,_,hole,[],Discarded,Discarded,[]), Arm = node(F,_,hole,[],Later,Later,[]),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), index_hole_roots(I,Facts),
+                  check_hole(Rules,I,generated,Branch,body(F,unit,false,none),none,contextual),
+                  check_hole(Rules,I,generated,Arm,body(F,unit,false,none),none,contextual) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_unconstrained_hole_mismatch(Value,Source),_)) ) )).
 
 check_pipeline_programs(Observer,Rules) :-
     forall(member(T-Text,[int-"1",bool-"false"]),

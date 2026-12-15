@@ -2346,14 +2346,32 @@ conditional_hole_inputs(Facts) :-
 
 test(conditional_hole_context_from_source) :-
     conditional_hole_inputs(Facts), certificate(Facts,Summary),
-    assertion(sub_string(Summary,_,_,_,"contextual hole: 4")),
-    assertion(sub_string(Summary,_,_,_,"unsupported hole: 1")).
+    assertion(sub_string(Summary,_,_,_,"contextual hole: 5")).
 
 test(corrupt_conditional_hole_context,
     [forall(member(T,[bool,unit,string,adt(builtin,'Option',[record([value-string])])])),
      throws(error(invalid_certificate(test,_,hole_type(T,_,_,_)),_))]) :-
     conditional_hole_inputs(Facts),
     selectchk(node(F,N,hole,[],T,T,[]),Facts,node(F,N,hole,[],T,T,[fs]),Changed),
+    certificate(Changed,_).
+
+unconstrained_hole_inputs(Facts) :-
+    module_facts("fn if_unused(flag: Bool) -> Int\n let ignored = if flag\n  _\n else\n  1\n end\n 2\nend\nfn match_discarded(flag: Bool) -> Int\n match flag\n  true => 1\n  false => _\n end\n 2\nend\nfn read_later(flag: Bool) -> Int\n let used = if flag\n  1\n else\n  _\n end\n let result: Int = used\n result\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(hole_uses_only_the_independently_available_result_context) :-
+    unconstrained_hole_inputs(Facts),
+    forall(member(Name-T,[if_unused-none,match_discarded-int]),
+        ( memberchk(signature(F,Name,_,int,[],false),Facts),
+          assertion(memberchk(node(F,_,hole,[],T,T,[]),Facts)) )),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual hole: 2")),
+    assertion(sub_string(Summary,_,_,_,"unsupported hole: 1")).
+
+test(corrupt_independent_hole_result_context,
+    [forall(member(Name-T,[if_unused-none,match_discarded-int])),
+     throws(error(invalid_certificate(test,_,hole_type(T,bool,T,[])),_))]) :-
+    unconstrained_hole_inputs(Facts), memberchk(signature(F,Name,_,int,[],false),Facts),
+    selectchk(node(F,N,hole,[],T,T,[]),Facts,node(F,N,hole,[],bool,T,[]),Changed),
     certificate(Changed,_).
 
 test(recovery_placeholder_not_checked) :-

@@ -1891,7 +1891,15 @@ constructor payload or a labeled record field. For example, a function
 returning `Option<{value: Int}>` can return `Some({value: _})` from a `match`
 arm, and the hole's expected and retained types must both be `Int`. A hole
 in a condition receives `Bool`; a branch tail in an `if` with no final
-`else` receives `()`. Earlier expressions do not get the tail's type.
+`else` receives `()`. A bare hole before a block's final line has no result
+expectation. If an explicit `if`/`else` or `match` has no enclosing expected type, the
+first result has no sibling context. A single earlier primitive literal
+supplies its independently derived type. A selected nongeneric nullary
+source variant supplies no expectation because its result is a root
+refinement. This check applies when the whole conditional result is discarded
+or initializes a simple unannotated function-body binding with no reads.
+Other result prefixes and reads that may complete an initializer remain
+unchecked.
 These projections do not use the compiler's observed hole type or the
 synthesized type of any enclosing expression. Generic and indirect call
 arguments, inferred branch contexts, and failed bodies remain unmodeled.
