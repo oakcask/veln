@@ -144,6 +144,9 @@ outcome(Rules, Goal, Outcome) :-
       maplist(valid_evidence,Es) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = refused_inputs(Es), is_list(Es),
       maplist(valid_evidence,Es) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = callback_binding(Ref,Annotation,D),
+      ( Ref = direct(Id) ; Ref = local(Id) ), integer(Id), integer(D),
+      memberchk(Annotation,[unannotated,annotated]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = transport(Kind,A,B), carrier(Kind),
       modeled_feature(A), A = evidence(_,_,_), modeled_feature(B), B = evidence(_,_,_) ->
         decide(Rules,Goal,Outcome)
