@@ -2926,11 +2926,26 @@ test(projected_constructor_context, [forall(member(K-C,[narrow-true,fixed-none,b
     ( C == none -> assertion(Modes == []) ; assertion(Modes == [C]) ),
     certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"target name:")).
 
+test(contextual_constructor_result_types) :-
+    module_facts("type State\n Ready(Int)\n Closed\nend\ntype Wrapper\n Wrap(Option<State>)\n WrapList(List<State>)\nend\nfn sample() -> ()\n let direct: Option<State> = Some(Ready(1))\n let nested = Wrap(Some(Ready(1)))\n let list = WrapList(Cons(Ready(1), Nil))\n ()\nend\nfn inferred()\n [Some(1), Some(2)]\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
+    memberchk(signature(F,sample,_,unit,[],false),Facts),
+    State = adt(resolved('State'),'State',[]),
+    findall(A,(member(node(F,N,call,_,adt(builtin,'Option',[State]),A,_),Facts),
+               memberchk(selected_constructor(N,builtin,'Option','Some'),Facts)),Options),
+    Some = singleton(adt(builtin,'Option',[State]),'Some'),
+    assertion(Options == [Some,Some]),
+    memberchk(selected_constructor(Cons,builtin,'List','Cons'),Facts),
+    assertion(memberchk(node(F,Cons,call,_,_,singleton(adt(builtin,'List',[State]),'Cons'),[]),Facts)),
+    assertion(memberchk(signature(_,inferred,[],adt(builtin,'Vec',[singleton(adt(builtin,'Option',[int]),'Some')]),[],false),Facts)),
+    certificate(Facts,_).
+
 test(corrupt_projected_some,
     [throws(error(invalid_certificate(test,_,projected_some(_,_,_,_)),_))]) :-
     projected_constructor_facts(Facts,narrow,N),
-    selectchk(node(F,N,call,Cs,B,A,[]),Facts,node(F,N,call,Cs,B,singleton(B,'Some'),[]),Changed),
-    A \== singleton(B,'Some'), certificate(Changed,_).
+    B = adt(builtin,'Option',[State]),
+    Narrow = singleton(adt(builtin,'Option',[singleton(State,'Ready')]),'Some'),
+    selectchk(node(F,N,call,Cs,B,singleton(B,'Some'),[]),Facts,node(F,N,call,Cs,B,Narrow,[]),Changed),
+    certificate(Changed,_).
 
 inferred_fixed_constructor_facts(Facts) :-
     module_facts("type Packet\n  Frame(Int)\n  Empty\nend\nfn build() -> ()\n  let good = Packet::Frame(1)\n  let bad = Packet::Frame(false)\n  ()\nend\nfn ok() -> Int\n  1\nend\nfn wrong() -> Int\n  false\nend\n",Facts).

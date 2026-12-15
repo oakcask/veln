@@ -1291,10 +1291,9 @@ require a failed body, even if recovery retains the outer tag.
 For compatible payloads the checker verifies the singleton result (including
 unused arguments), empty invocation effects and any recorded payload hints.
 A child without a hint can supply its type by synthesis. When a `Cons` head
-of type `H` supplies `List<H>` as the tail context, `cons_head_context` also
-permits the narrower `Cons` result at `List<H>` if the head fits the expected
-element type and the tail fits `List<H>`. A wider tail alone cannot justify
-that result.
+of type `H` supplies `List<H>` as the tail context, `cons_head_context` checks
+the head against the expected element type and the tail against `List<H>`.
+The retained `Cons` still has the complete expected list argument.
 
 This is not a check of name resolution. Missing child types, [unknown source
 variance](typing-fixtures/expressions/unmodeled/constructor-payloads.pl),
@@ -1319,7 +1318,9 @@ source descriptors or incomplete generic arguments remain unmodeled.
 argument. For a singleton whose source declaration has only that variant,
 `source_union` and `union_complete` make the contribution its base type; the
 operand expression itself still has its singleton type. A singleton that
-selects only part of a declaration contributes its refinement unchanged.
+selects only part of a declaration contributes its refinement unchanged. In
+particular, `Some` does not exhaust `Option`, so a vector of only `Some(1)`
+and `Some(2)` can retain `Vec<Option<Int>::Some>` without a wider context.
 `inferred_source_direct_payloads` uses a local source variant whose parameters
 are each used once as a whole payload. It puts the inferred arguments in
 **declaration** order, not payload order. For an observation with no expected
@@ -1357,8 +1358,8 @@ or literal operands and reports an absent result separately.
 
 `projected_option_some` also checks a committed `Some` under an aggregate
 projection for a complete `Option<E>`. The payload must be independently
-assignable to `E`; the derived `Some` instance retains the actual payload
-type rather than widening to `E`. The certificate compares the optional
+assignable to `E`; the derived `Some` instance retains `E`, just as in a
+written `Option<E>` context. The certificate compares the optional
 payload hint, the derived singleton and the empty invocation row. An
 uncommitted payload or one outside this comparison does not yield a checked
 constructor result.

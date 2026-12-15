@@ -2197,6 +2197,19 @@ type is concrete. This lets empty collection literals and nullary
 source-declared constructors inside nested record literals and constructor
 payloads use the same concrete context they would receive at the top level.
 
+A payload constructor for `Option`, `Result` or `List` retains the arguments
+of a complete matching expectation if its inferred type can be assigned to
+that expectation's base. The selected variant remains the constructor's own
+variant. This applies to a written annotation and to a complete type projected
+from an enclosing payload. For example, if `Ready(Int)` belongs to `State`,
+`Some(Ready(1))` with an `Option<State>` expectation has type
+`Option<State>::Some`. A constructor that receives no expectation still
+infers its arguments from payloads, even when the enclosing expression has
+a concrete field or payload type that was not projected. A `Cons` head can
+supply a narrower tail context without narrowing the result arguments. See
+[`contextual_constructor_result` and `cons_head_context`](typing/README.md#contextual-builtin-constructors)
+for the result and payload rules.
+
 Payload-carrying ADT constructors infer omitted type arguments from payload
 expressions when there is no surrounding expected ADT type. The constructor
 name must resolve to one visible variant, and every type argument must become

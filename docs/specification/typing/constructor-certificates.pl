@@ -89,8 +89,8 @@ nullary_environment(I,selected(resolved(Id),_,V),E,source(Base,D),V) :-
       Base = adt(owner(resolved,Id),Id,_), type_term(Base) ),
     modeled_feature(source_payloads(Base,D)).
 
-% A projected context guides the payload, but a successful contribution
-% supplies the type argument. Never use a rolled-back/recovered singleton.
+% A complete projected context supplies the retained type argument when the
+% payload fits. Never use a rolled-back or recovered singleton.
 check_projected_some(Rules,I,Path,node(F,N,call,[C|Args],E,A,Effects),Committed,Status) :-
     ( Committed == true, Args = [Arg],
       observed_type(E,Base), Base = adt(builtin,'Option',[Expected]),
@@ -163,7 +163,7 @@ fixed_context(source(adt(_,_,Args),_),Hints) :-
     ( Args == [] -> true ; \+ memberchk(none,Hints) ).
 
 retained(_,T,Ts,_,Hints,A) :- observed_type(A,T), maplist(context,Ts,Hints).
-% A head can determine a more specific context for the remaining list.
+% A head may narrow the context of the tail, but not the retained result.
 retained(Rules,singleton(Base,'Cons'),[Expected,_],[Head,Tail],[H,K],A) :-
     context(Expected,H), observed_type(K,adt(builtin,'List',[Head])),
     observed_type(A,Result),
