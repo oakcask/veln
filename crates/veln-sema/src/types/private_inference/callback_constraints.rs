@@ -24,22 +24,13 @@ fn private_callback_return_constraint<'a>(
     if return_type.contains_unknown() {
         return None;
     }
-    let [name] = segments else {
-        return None;
-    };
-    let key = context
-        .bindings
-        .iter()
-        .rev()
-        .find(|binding| binding.name == *name)
-        .and_then(|binding| binding.private_function_value.clone())
-        .unwrap_or_else(|| {
-            (
-                context.current_package.map(str::to_string),
-                context.current_module.map(str::to_string),
-                name.clone(),
-            )
-        });
+    let key = private_reference_name_path_target(
+        segments,
+        context.current_module,
+        context.current_package,
+        context.function_by_path,
+        context.bindings,
+    )?;
     if !context.omitted_private_returns.contains(&key) {
         return None;
     }

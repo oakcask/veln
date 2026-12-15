@@ -2137,12 +2137,16 @@ nested generic payload templates are not inferred by this fragment.
 
 For a direct monomorphic function reference, `callback_direct` can supply
 an omitted scalar parameter from its position in a complete fixed function
-expectation. `callback_local` permits the same evidence from a read of one
-unannotated binding initialized by that reference. For example, `let f = cb`
-followed by returning `f` as `fn(Int) -> Int` can constrain the parameter of
-`cb`. Inserting `let g = f` and returning `g` instead supplies no evidence.
-The checker uses declaration and binding identities, not the observed
-reference type or published omitted parameters.
+expectation. `callback_local` permits the same evidence from a read of an
+unannotated single-name binding initialized by the reference or by another such
+read. For example, `let f = cb` followed by `let g = f` and returning `g` as
+`fn(Int) -> Int` constrains the parameter of `cb`. These bindings carry the
+terminal declaration identity, so there is no separate depth limit. An annotated
+binding supplies its own context at the initializer but does not carry this
+identity to later uses. A shadowing binding replaces the visible name for later
+reads without changing aliases already formed. The checker uses declaration
+and binding identities, not the observed reference type or published omitted
+parameters.
 
 The [private comparison](private-flow.pl) excludes self-references, failed
 caller bodies, variadic signatures and incomplete or rigid expectations.

@@ -34,7 +34,7 @@ compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
     maplist(seed_explicit_scalar(G,Index,Rules,Path),Facts),
     saved_callbacks(G,Index,Rules,Path,Facts),
     maplist(connect_tail(G,Rules),Slots),
-    callback_inputs(G,Index,Facts),
+    callback_inputs(G,Index,Rules,Facts),
     check_producers(G,Rules,Index,Path,Facts),
     maplist(compare_slot(G,Index,Rules,Path),Slots,Statuses).
 
@@ -63,11 +63,14 @@ connect_tail(G,Rules,slot(V,_)) :-
           expectation(G,T,V) )
     ; true ).
 
-% Only a reference initializer creates a hop. Never propagate the mapping
-% through another local, even if that read has the same synthesized type.
-callback_inputs(G,I,Facts) :-
+% Store terminal declaration identities for unannotated simple bindings.
+% Roots are in source order, and each local read names its resolved key.
+callback_inputs(G,I,Rules,Facts) :-
     forall((member(root(F,let(binding(K,_),none),N),Facts),
-            trie_lookup(I,reference(N),D)),trie_insert(G,callback(F,K),D)),
+            trie_lookup(I,node(N),value(F,Kind,_,_)),
+            callback_target(G,I,F,N,Kind,D,Route), Ref =.. [Route,D],
+            once(derive(Rules,callback_binding(Ref,unannotated,Terminal),_))),
+           trie_insert(G,callback(F,K),Terminal)),
     forall((member(node(F,N,Kind,[],Context,_,[]),Facts),
             Context = fn(_,none,_,_), trie_lookup(G,checked_body(F),true),
             callback_target(G,I,F,N,Kind,D,Route), F \== D,
