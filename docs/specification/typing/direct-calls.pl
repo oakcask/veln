@@ -177,6 +177,7 @@ pipeline_target_form(I,F,Right,Shape) :-
 
 check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
     ( check_explicit_arity(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),DecisionFact) -> Status = refused
+    ; check_omitted_alias_arity(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),DecisionFact) -> Status = refused
     ; check_uncommitted_argument(Rules,Index,Path,Body,node(F,Id,call,Children,Context,Actual,Effects),DecisionFact) -> Status = refused
     ; DecisionFact = decision(_,some(D),_,_,_),
       trie_lookup(Index,declaration_owner(D),owner(std,'std::prelude')),
@@ -231,11 +232,28 @@ check_explicit_arity(Rules,I,Path,node(F,N,call,[C|Ids],_,Actual,Effects),
     trie_lookup(I,signature(D),signature(H,Parameters,_,_)),
     maplist(fixed_template,Parameters,Params),
     \+ same_length(Params,Ids),
-    maplist(explicit,Texts,_), explicit_target(Rules,I,Path,F,Leaf,D,H),
+    maplist(explicit,Texts,_), scheme_target(Rules,I,Path,F,Leaf,D,H),
     once(derive(Rules,fixed_arity_refusal(Params,Ids),_)),
     ( trie_lookup(I,instance(C),_) -> Committed = true ; Committed = false ),
     ( Arity == false, Admitted == false, Actual == none, Effects == [], Committed == false -> true
     ; invalid(Path,N,explicit_value_arity(Arity,Admitted,Actual,Effects,Committed)) ).
+
+% Ordinary value arity still follows the selected declaration when its
+% type arguments are omitted. Restrict this check to ordinary-only aliases;
+% joint schemes have a separate refusal boundary for omitted arguments.
+check_omitted_alias_arity(Rules,I,Path,node(F,N,call,[C|Ids],_,Actual,Effects),
+        decision(Symbol,some(D),Arity,Admitted,_)) :-
+    trie_lookup(I,selected_scheme_alias(C),_),
+    trie_lookup(I,binders(D),binders([_|_],none)),
+    decision_name(I,some(D),Symbol,H),
+    trie_lookup(I,signature(D),signature(H,Parameters,_,_)),
+    maplist(fixed_template,Parameters,Params),
+    \+ same_length(Params,Ids),
+    scheme_target(Rules,I,Path,F,C,D,H),
+    once(derive(Rules,fixed_arity_refusal(Params,Ids),_)),
+    ( trie_lookup(I,instance(C),_) -> Committed = true ; Committed = false ),
+    ( Arity == false, Admitted == false, Actual == none, Effects == [], Committed == false -> true
+    ; invalid(Path,N,omitted_alias_value_arity(Arity,Admitted,Actual,Effects,Committed)) ).
 
 % One incompatible closed argument refutes an explicit application even
 % when another parameter depends on an unsolved row. The recovered result
@@ -255,7 +273,7 @@ check_uncommitted_argument(Rules,I,Path,body(F,_,_,_),node(F,N,call,[C|Ids],_,_,
           once(derive(Rules,instantiate(Bs,Ts,Template,P),_)),
           independent_closed_argument(Rules,I,F,A,U),
           scoped_comparable(I,U,P), \+ once(derive_scoped(Rules,I,assignable(U,P),_)))),
-    explicit_target(Rules,I,Path,F,Leaf,D,H),
+    scheme_target(Rules,I,Path,F,Leaf,D,H),
     ( Arity == true, Admitted == false, Effects == [] -> true
     ; invalid(Path,N,explicit_refusal(A,P,U,Arity,Admitted,Effects)) ).
 
@@ -667,10 +685,10 @@ call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,T) :-
     scheme(Rules,Index,Key,Source,Names,Bs,Types),
     ( same_length(Bs,Args) -> true ; invalid(Path,Id,type_arguments(Names,Args)) ),
     modeled_feature(ordered(Bs,Args,Types)),
-    ( declared_target(Rules,Index,F,Callee,Key,Name) -> Mode = inferred(Bs,Types)
+    ( scheme_target(Rules,Index,Path,F,Callee,Key,Name) -> Mode = inferred(Bs,Types)
     ; trie_lookup(Index,node(Callee),value(F,apply(Texts),_,_)),
       trie_lookup(Index,applied(Callee),Child),
-      explicit_target(Rules,Index,Path,F,Child,Key,Name),
+      scheme_target(Rules,Index,Path,F,Child,Key,Name),
       written_type_arguments(Index,Callee,Texts,Expected),
       ( Rows == [] -> Mode = explicit ; Mode = explicit_row ),
       ( same_length(Expected,Args) -> maplist(check_argument(Path,Id),Expected,Args)
@@ -691,7 +709,7 @@ closed_written_type(T) :- type_term(T), \+ sub_term(rigid(_,_),T).
 
 % The selected alias is a resolution input, separate from the instance.
 % A local alias must also belong to a retained unannotated binding in this body.
-explicit_target(Rules,I,Path,F,C,D,H) :-
+scheme_target(Rules,I,Path,F,C,D,H) :-
     ( trie_lookup(I,selected_scheme_alias(C),alias(Decl,Source)) ->
         ( D == Decl -> true ; invalid(Path,C,scheme_alias_origin(Decl,D)) ),
         ( Source = local(K) ->
