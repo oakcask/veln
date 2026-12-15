@@ -1179,7 +1179,9 @@ fn effect_fixture_project(path: &str) -> Option<&str> {
         .strip_suffix('/')?;
     (case == "http2-adapter-core-write-boundary"
         || HTTP2_SERVICE_FIXTURE_CASES.contains(&case)
-        || (case.starts_with("socket-stream-adapter-") && !case.contains('/')))
+        || (!case.contains('/')
+            && (case.starts_with("socket-stream-adapter-")
+                || case.starts_with("transport-socket-"))))
     .then_some(prefix)
 }
 
@@ -2330,6 +2332,43 @@ mod tests {
         assert!(main.lines().any(|line| {
             line.starts_with("fact(external_signature(")
                 && line.contains(",'a/b.veln','emit_nested_log',")
+        }));
+    }
+
+    #[test]
+    fn transport_socket_run_observes_only_selected_tracked_batches() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let prefix = "examples/specification/run/transport-socket-write-until-cancellable-production-outcomes/";
+        let files = ["fixture_effects.veln", "main.veln"];
+        let fixture = format!("{prefix}{}", files[0]);
+        let fixtures: BTreeSet<_> = effect_fixture_project(&fixture).into_iter().collect();
+        assert!(fixtures.contains(prefix));
+        let root = repository.join(prefix);
+        let project = explicit_corpus_project(
+            &repository,
+            root.join("case.toml").to_str().unwrap(),
+            root.to_str().unwrap(),
+            &files,
+            true,
+        )
+        .unwrap();
+        assert!(project.files.iter().map(|f| f.path().as_str()).eq([
+            "fake_effects.veln",
+            "fixture_effects.veln",
+            "main.veln"
+        ]));
+        let mut batch = Vec::new();
+        write_project_sources(&mut batch, &project, &files, prefix, None).unwrap();
+        let text = String::from_utf8(batch).unwrap();
+        assert_eq!(
+            text.lines()
+                .filter(|line| line.starts_with("fact(source("))
+                .collect::<Vec<_>>(),
+            files.map(|file| format!("fact(source('{prefix}{file}',0))."))
+        );
+        assert!(text.lines().any(|line| {
+            line.starts_with("fact(handler_entry(")
+                && line.contains("'fake_effects::network','std::host_effects::Network'")
         }));
     }
 
