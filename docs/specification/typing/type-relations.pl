@@ -836,6 +836,12 @@ rule(arm_unchanged_distinct, arm_unchanged([distinct|Roots]), [arm_unchanged(Roo
 rule(hole_required, hole_context(required(T),T), []).
 rule(hole_discarded, hole_context(discarded,none), []).
 
+% Fixed source call arity does not depend on argument types or substitution.
+rule(fixed_call_missing_argument, fixed_arity_refusal([_|_],[]), []).
+rule(fixed_call_extra_argument, fixed_arity_refusal([],[_|_]), []).
+rule(fixed_call_argument_prefix, fixed_arity_refusal([_|Ps],[_|As]),
+     [fixed_arity_refusal(Ps,As)]).
+
 % The resolved pipeline shares invocation typing with a named call.
 rule(pipeline_insert_first, pipeline_arguments(Left,Written,[Left|Written]), []).
 rule(pipeline_refuse_expression, pipeline_target_refusal(expression), []).

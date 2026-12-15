@@ -63,6 +63,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_nominal_invocation_programs(Observer,Rules),
     check_unconstrained_row_programs(Observer,Rules),
     check_explicit_refusal_programs(Observer,Rules),
+    check_explicit_value_arity_programs(Observer,Rules),
     check_selected_fixed_alias_programs(Observer,Rules),
     check_provider_state_programs(Rules),
     check_provider_update_programs(Rules),
@@ -352,6 +353,19 @@ check_explicit_refusal_programs(Observer,Rules) :-
             ( Admitted == true -> memberchk(instance(C,[int],[bind('$explicit_call_row',[stdio])],int),Facts)
             ; \+ memberchk(instance(C,_,_,_),Facts) ) -> true
           ; throw(error(generated_explicit_refusal_mismatch(Arg,Source),_)) ) )).
+
+check_explicit_value_arity_programs(Observer,Rules) :-
+    forall(member(Args,[[],["traced"],["traced","7"],["traced","7","8"]]),
+        ( ( once(derive(Rules,fixed_arity_refusal([callback,value],Args),_)) ->
+                Failed = true, Arity = false, Result = none, Effects = []
+          ; Failed = false, Arity = true, Result = int, Effects = [stdio] ),
+          atomic_list_concat(Args,', ',Arguments),
+          format(string(Source),'fn relay<T, effect E>(f: fn(T) -> T effects [...E], value: T) -> T effects [...E]~n\tf(value)~nend~n~nfn traced(value: Int) -> Int effects [stdio]~n\tstdio::println("value")~n\tvalue~nend~n~nfn sample() -> Int effects [stdio]~n\trelay<Int>(~a)~nend~n',[Arguments]),
+          ( observe(Observer,Source,Failed,Facts), memberchk(decision(N,relay,some(_),Arity,Arity,_),Facts),
+            memberchk(node(_,N,call,[C|_],int,Result,Effects),Facts),
+            ( Arity == true -> memberchk(instance(C,[int],[bind('$explicit_call_row',[stdio])],int),Facts)
+            ; \+ memberchk(instance(C,_,_,_),Facts) ) -> true
+          ; throw(error(generated_explicit_value_arity_mismatch(Args,Source),_)) ) )).
 
 check_provider_state_programs(Rules) :-
     forall((member(Initial-Text,[int-"Int",bool-"Bool"]), member(Mode,[inferred,contextual])),

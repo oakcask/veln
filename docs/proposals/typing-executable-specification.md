@@ -93,8 +93,11 @@ the scrutinee's type after recovery.
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
 to inferred callback results after recovery and retain the proper row in handler
 construction arguments and enclosing call transactions. Extend [explicit argument refusal](../specification/typing/README.md#explicit-argument-refusal-without-an-instance)
-to independently typed composite arguments and other sources of rejection such
-as arity and result obligations, without using the recovered result as proof.
+to independently typed composite arguments and result obligations, without
+using the recovered result as proof. Extend the [explicit generic value-arity
+comparison](../specification/typing/README.md#explicit-generic-value-arity)
+beyond compact ordinary type lists when the selected application supplies
+independently resolved written arguments.
 Extend [closed callback row comparison](../specification/typing/README.md#closed-callback-rows)
 beyond positive callback parameters and declaration-independent empty bounds
 to result-only substitutions and independently resolved nested bounds. The comparison now

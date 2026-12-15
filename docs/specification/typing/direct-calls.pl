@@ -176,7 +176,8 @@ pipeline_target_form(I,F,Right,Shape) :-
     ; Shape = expression ).
 
 check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
-    ( check_uncommitted_argument(Rules,Index,Path,Body,node(F,Id,call,Children,Context,Actual,Effects),DecisionFact) -> Status = refused
+    ( check_explicit_arity(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),DecisionFact) -> Status = refused
+    ; check_uncommitted_argument(Rules,Index,Path,Body,node(F,Id,call,Children,Context,Actual,Effects),DecisionFact) -> Status = refused
     ; DecisionFact = decision(_,some(D),_,_,_),
       trie_lookup(Index,declaration_owner(D),owner(std,'std::prelude')),
       trie_lookup(Index,signature(D),signature(H,_,_,[])),
@@ -218,6 +219,23 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
           ; invalid(Path,Id,direct_effects(Expected,Observed)) )
         ; Status = unsupported )
     ; Status = unsupported ).
+
+% A selected source signature fixes value arity before substitution or row
+% solving. The result, instance and invocation effects are observations,
+% never premises for deciding whether the supplied slots match.
+check_explicit_arity(Rules,I,Path,node(F,N,call,[C|Ids],_,Actual,Effects),
+        decision(Symbol,some(D),Arity,Admitted,_)) :-
+    trie_lookup(I,node(C),value(F,apply(Texts),_,_)), trie_lookup(I,applied(C),Leaf),
+    trie_lookup(I,binders(D),binders(Names,_)), Names = [_|_], same_length(Names,Texts),
+    decision_name(I,some(D),Symbol,H),
+    trie_lookup(I,signature(D),signature(H,Parameters,_,_)),
+    maplist(fixed_template,Parameters,Params),
+    \+ same_length(Params,Ids),
+    maplist(explicit,Texts,_), explicit_target(Rules,I,Path,F,Leaf,D,H),
+    once(derive(Rules,fixed_arity_refusal(Params,Ids),_)),
+    ( trie_lookup(I,instance(C),_) -> Committed = true ; Committed = false ),
+    ( Arity == false, Admitted == false, Actual == none, Effects == [], Committed == false -> true
+    ; invalid(Path,N,explicit_value_arity(Arity,Admitted,Actual,Effects,Committed)) ).
 
 % One incompatible closed argument refutes an explicit application even
 % when another parameter depends on an unsolved row. The recovered result
