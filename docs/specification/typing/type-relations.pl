@@ -915,6 +915,20 @@ rule(operator_and, operator_family('And',logical), []).
 rule(operator_equal, operator_family('Equal',equality), []).
 rule(operator_not_equal, operator_family('NotEqual',equality), []).
 
+% An expected State sets the stored type; otherwise infer from the initial
+% value, forgetting a constructor tag but keeping its nominal arguments.
+rule(provider_state_context,
+     provider_state_types(some(Item),_,Item,State,[concurrency]),
+     [provider_state_type(Item,State)]).
+rule(provider_state_inferred,
+     provider_state_types(none,value(Item),Item,State,[concurrency]),
+     [provider_state_type(Item,State)]).
+rule(provider_state_variant,
+     provider_state_types(none,variant(Base),Base,State,[concurrency]),
+     [provider_state_type(Base,State)]).
+rule(provider_state_nominal,
+     provider_state_type(Item,adt(owner(resolved,'std::io_provider::State'),'std::io_provider::State',[Item])), []).
+
 % Effects: fold from the body outward in written outermost-first order.
 % Removed is the one-bit mask for the entry's selected nominal effect.
 % Every line contributes effects, including cleanup. Only a final expression

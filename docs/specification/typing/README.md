@@ -160,7 +160,6 @@ check need not infer which headings are normative.
 | types | Schema predicate operators | The model does not evaluate schema predicates. |
 | types | References | Evidence routes are not judgments. |
 | effects | Representative usage | The example combines effect operations and execution. |
-| effects | File System Calls | Filesystem operations require host execution. |
 | effects | Scoped host adapters | Handler execution is not modeled. |
 | effects | Process Calls | Process behavior is outside row checking. |
 | effects | Limits | Runtime effect boundaries require more than label comparisons. |
@@ -1874,6 +1873,23 @@ decisions, parse recovery placeholders, and unsupported invocation types do
 not get a pipeline certificate.
 
 ## Direct calls
+
+### Standard provider state allocations
+
+For a selected `state` declaration owned by the standard `std::io_provider`
+module, the invocation decision records the resolved declaration, arity,
+admission, and the argument check. The certificate uses an independently
+checked initializer and, when present, a concrete state expectation.
+`provider_state_context` takes the stored type from that expectation;
+`provider_state_inferred` takes it from the initializer and
+`provider_state_variant` forgets a constructor tag while keeping the nominal
+arguments. `provider_state_nominal` supplies the owner and type of the cell.
+For example, `Bool` does not initialize `State<Int>`, even if the rejected
+call retains that `State<Int>` result for recovery. An admitted allocation
+contributes `concurrency`; the refused allocation contributes no invocation
+row. Other packages do not receive this specialization. Missing ground
+initializers, other arities, and `update` still lack certificates here.
+Filesystem operation behavior still requires host execution.
 
 ### Resolved targets
 

@@ -1,0 +1,27 @@
+use io_provider from "std"
+fn make(x: Int) -> io_provider::State<Int> effects [concurrency]
+	io_provider::state(x)
+end
+fn widen(x: {a: Int, b: Bool}) -> io_provider::State<{a: Int}> effects [concurrency]
+	io_provider::state(x)
+end
+fn refuse(x: Bool) -> io_provider::State<Int> effects [concurrency]
+	io_provider::state(x)
+end
+
+fn inferred(value: String) -> () effects [concurrency]
+	let cell = io_provider::state(value)
+	()
+end
+
+fn contextual_nullary() -> io_provider::State<Option<Int>> effects [concurrency]
+	io_provider::state(None)
+end
+
+fn compatible_root() -> Int
+	1
+end
+
+fn incompatible_root() -> Int
+	false
+end

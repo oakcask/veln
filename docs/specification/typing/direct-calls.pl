@@ -181,6 +181,8 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
       memberchk(H,[vec_len,vec_is_empty,list_is_empty]),
       Children = [C|Args], declared_target(Rules,Index,F,C,D,H) ->
         check_selected_query(Rules,Index,Path,F,Id,H,Args,invocation(Actual,Effects,DecisionFact),Status)
+    ; DecisionFact = decision(_,some(D),_,_,_), provider_state_declaration(Index,D,Operation) ->
+        check_provider_state(Rules,Index,Path,F,Id,Operation,Children,Context,Actual,Effects,DecisionFact,Status)
     ; DecisionFact = decision('channel::bounded',runtime,_,_,_) ->
         check_bounded(Rules,Index,Path,F,Id,Children,Context,Actual,Effects,DecisionFact,Status)
     ; DecisionFact = decision('channel::recv',runtime,_,_,_) ->
@@ -370,6 +372,41 @@ schema_callable_kind(step,binary,Record,binary_decode(Record),['ByteView','ByteO
 schema_callable_kind(decode,neutral,Record,decoder(neutral,Record),[]).
 schema_callable_kind(encode,binary,Record,binary_encode(Record),['ByteChunk','EncodeError']).
 schema_callable_kind(encode,neutral,Record,neutral_encode(Record),[]).
+
+provider_state_declaration(I,D,Operation) :-
+    trie_lookup(I,declaration_owner(D),owner(std,'std::io_provider')),
+    trie_lookup(I,signature(D),signature(Operation,_,_,[concurrency])),
+    memberchk(Operation,[state,update]).
+
+check_provider_state(Rules,I,Path,F,N,state,[C,A],Hint,Actual,Effects,Decision,Status) :-
+    Decision = decision(_,some(D),Arity,Admitted,Evidence),
+    ( declared_target(Rules,I,F,C,D,state),
+      trie_lookup(I,node(A),value(F,_,ObservedExpected,Wire)), ground_type(Wire,Initial),
+      provider_state_hint(Rules,Hint,Context), provider_state_initial(Initial,Seed),
+      once(derive(Rules,provider_state_types(Context,Seed,Parameter,Result,Row),_)),
+      scoped_comparable(I,Initial,Parameter),
+      ( once(derive_scoped(Rules,I,assignable(Initial,Parameter),_)) ->
+          Admit = true, Invocation = Row, Checked = admitted,
+          Evidence = [evidence(A,accepted)]
+      ; Admit = false, Invocation = [], Checked = refused,
+        Evidence = [evidence(A,Independent)], memberchk(Independent,[accepted,rejected]) ) ->
+        ( Context == none -> Expected = none ; Expected = some(Parameter) ),
+        ( Arity == true, Admitted == Admit, provider_parameter(Expected,ObservedExpected),
+          complete(Actual,Result), Effects == Invocation -> Status = Checked
+        ; invalid(Path,N,provider_state(Initial,Expected,Result,Admit,Invocation,ObservedExpected,Actual,Decision,Effects)) )
+    ; Status = unsupported ).
+check_provider_state(_,_,_,_,_,Operation,Children,_,_,_,_,unsupported) :-
+    ( Operation == update ; Children \= [_,_] ).
+
+provider_state_hint(_,none,none) :- !.
+provider_state_hint(Rules,Wire,Context) :-
+    ground_type(Wire,Type),
+    ( once(derive(Rules,provider_state_type(Item,Type),_)) -> Context = some(Item)
+    ; Context = none ).
+provider_state_initial(singleton(Base,_),variant(Base)) :- !.
+provider_state_initial(T,value(T)) :- T \= finite_set(_,_).
+provider_parameter(none,none).
+provider_parameter(some(T),Wire) :- complete(Wire,T).
 
 % Receiver identity is independent of the observed invocation result. A
 % complete parameter hint and independently typed operand are both needed

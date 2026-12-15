@@ -3627,6 +3627,21 @@ test(corrupt_qualified_scheme_initializer,
               node(F,N,name([library,apply]),[],none,int,[]),Changed),
     certificate(Changed,_).
 
+provider_state_facts(Facts) :-
+    project_sources('docs/specification/typing/typing-fixtures/projects/provider-state',['main.veln'],[Facts]).
+
+test(provider_state_allocation_comparison) :-
+    provider_state_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"4 admitted, 1 refused")),
+    assertion(sub_string(Summary,_,_,_,"- target name: 5")).
+
+test(corrupt_provider_state_allocation,
+     [throws(error(invalid_certificate(test,_,provider_state(_,_,_,false,[],_,_,_,_)),_))]) :-
+    provider_state_facts(Facts),
+    selectchk(decision(N,'io_provider::state',D,true,false,E),Facts,
+              decision(N,'io_provider::state',D,true,true,E),Changed),
+    certificate(Changed,_).
+
 fixed_alias_facts(Facts) :-
     module_facts("fn terminal(x: Int) -> Int\n x\nend\npub fn first = terminal\npub fn published = first\nfn good() -> Int\n published(42)\nend\nfn bad() -> Int\n published(false)\nend\nfn unrelated_error() -> Int\n false\nend\n",Facts).
 

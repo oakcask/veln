@@ -191,6 +191,10 @@ outcome(Rules, Goal, Outcome) :-
       maplist(type_term,[B,A,T]) ->
         ( modeled_feature(payloads([A],[E])) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
+    ; ground(Goal), Goal = provider_state_types(Context,Seed,P,T,Labels),
+      ( Context = none ; Context = some(Item), type_term(Item) ),
+      ( Seed = value(A) ; Seed = variant(A) ), maplist(type_term,[A,P,T]), is_list(Labels) ->
+        decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = unary_query_call(H,Input,Args,Arity,T),
       atom(H), is_list(Args), memberchk(Arity,[true,false]), type_term(Input), type_term(T) ->
         ( modeled_feature(collection_queries), once(derive(Rules,query(H,[_],[none],_),_)) ->

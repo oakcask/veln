@@ -50,6 +50,11 @@ uses the same distinction between missing inputs and rule gaps to route work.
 
 ## Shared inputs for certificate expansion
 
+Extend the [standard provider state comparison](../specification/typing/README.md#standard-provider-state-allocations)
+from one-argument allocations to updates with independently checked cell,
+context and callback types. Keep incomplete initializer types and other
+allocation arities open.
+
 Apply declaration-derived source ADT variance to certificate comparisons that
 currently require equal nominal arguments. A supported covariant comparison
 must accept a narrower payload or argument; reversing that comparison or
