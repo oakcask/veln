@@ -1707,6 +1707,17 @@ test(operator_result_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized prefix: 1")).
 
+test(equality_admission_from_source) :-
+    module_facts("type State\n Ready\n Closed\nend\ntype Box<T>\n Box(T)\nend\nfn compatible(narrow: Box<State::Ready>, wide: Box<State>) -> Bool\n narrow == wide\nend\nfn incompatible() -> Bool\n 1 == false\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n", Facts),
+    memberchk(signature(F,compatible,_,bool,[],false),Facts),
+    memberchk(signature(G,incompatible,_,bool,[],true),Facts),
+    memberchk(node(F,_,binary('Equal'),[_,_],_,bool,_),Facts),
+    memberchk(node(G,_,binary('Equal'),[_,R],_,_,_),Facts),
+    assertion(memberchk(refused_operator_operand(R),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")).
+
 operator_refusal_facts(Facts) :-
     module_facts("fn wrong_number() -> Int\n  1 + false\nend\nfn wrong_not() -> Bool\n  not 1\nend\nfn unrelated() -> Bool\n  1 + 2\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
 

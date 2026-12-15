@@ -1803,7 +1803,7 @@ types. `op_arithmetic`, `op_negate`, and `op_ordering` use the
 Addition, subtraction, multiplication, division, and negation return that
 type. Ordering produces Bool. A result expectation does not change any of
 these results. The Boolean and integer families require their stated operand
-types, while equality produces Bool without a same-type requirement.
+types. Equality returns Bool only when the `equality_operands` premise holds.
 
 The separate `equality_operands` judgment compares resolved operand shapes.
 Refinement tags do not constrain the common shape, but nominal declaration

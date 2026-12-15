@@ -1,4 +1,6 @@
+mod equality;
 mod failure_trace;
+pub(crate) use equality::equality_operands_compatible;
 mod invariance;
 mod presentation;
 

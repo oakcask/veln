@@ -30,3 +30,8 @@ operator(binary('Add'),[int,int],float,float).
 operator(binary('Divide'),[int,int],float,float).
 operator(binary('Less'),[int,float],ordinary,bool).
 operator(binary('GreaterEqual'),[float,int],ordinary,bool).
+operator(binary('Equal'),[int,string],ordinary,bool).
+operator(binary('NotEqual'),[int,string],ordinary,bool).
+operator(binary('Equal'),[int,float],ordinary,bool).
+operator(binary('NotEqual'),[adt(owner(p,a),'State',[]),adt(owner(p,b),'State',[])],ordinary,bool).
+operator(binary('Equal'),[fn([int],none,int,row([],[])),fn([int],none,int,row([],[]))],ordinary,bool).

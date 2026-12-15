@@ -8,20 +8,20 @@
 check_operator(Rules,I,Path,node(F,N,Op,Ids,Expected,Actual,_),Failed,Status) :-
     ( maplist(operand(I,F),Ids,Operands), hint(Expected,Hint),
       modeled_feature(operator(Op,Operands,Hint)) ->
-        ( once(derive(Rules,operator(Op,Operands,Hint,Result),_)) ->
+        ( once(derive_scoped(Rules,I,operator(Op,Operands,Hint,Result),_)) ->
             ( refused_operand(I,Ids) -> mismatch(Path,N,operator_refusal(Op,Operands))
             ; literal_gate(Rules,I,F,Path,Op,Ids,Gate),
               operator_status(Gate,Path,N,Op,Operands,Failed,Result,Actual,Status) )
         ; refused_operand(I,Ids) ->
             ( Failed == true -> Status = refused ; mismatch(Path,N,operator_refusal_in_checked_body(Op)) )
-        ; Failed == false, numeric_operator(Rules,Op) ->
+        ; Failed == false, strict_operand_operator(Rules,Op) ->
             mismatch(Path,N,operator_admission(Op,Operands))
         ; Status = unsupported )
     ; Status = unsupported ).
 
-numeric_operator(_,prefix('Negate')).
-numeric_operator(Rules,binary(Op)) :-
-    member(Family,[arithmetic,ordering]), once(derive(Rules,operator_family(Op,Family),_)).
+strict_operand_operator(_,prefix('Negate')).
+strict_operand_operator(Rules,binary(Op)) :-
+    member(Family,[arithmetic,ordering,equality]), once(derive(Rules,operator_family(Op,Family),_)).
 
 % The literal restriction is a second judgment. In particular a recovered
 % Int at the operator node is not evidence of literal admission.

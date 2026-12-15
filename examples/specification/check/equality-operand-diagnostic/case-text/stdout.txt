@@ -1,0 +1,2 @@
+main.veln:2:7: error[type.mismatch]: incompatible equality operand of type `String`
+  note: main.veln:2:2: Other operand has type `Int`.

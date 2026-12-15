@@ -123,6 +123,10 @@ impl<'a> FunctionChecker<'a> {
             return self.infer_pipeline(left, right, expected_result);
         }
 
+        if matches!(op, BinaryOp::Equal | BinaryOp::NotEqual) {
+            return self.infer_equality(left, right);
+        }
+
         if op == BinaryOp::Remainder {
             self.report_literal_zero_remainder(left, right);
         }
@@ -149,18 +153,7 @@ impl<'a> FunctionChecker<'a> {
                 return self.infer_builtin_binary_call(name, left, right);
             }
         }
-        let equality_context = matches!(op, BinaryOp::Equal | BinaryOp::NotEqual)
-            .then(|| {
-                self.equality_constructor_context(left, right)
-                    .or_else(|| self.equality_constructor_context(right, left))
-            })
-            .flatten();
         let (operand_type, result_type) = binary_operator_types(op, numeric_type);
-        let operand_type = equality_context
-            .as_ref()
-            .map_or(operand_type, |(_, ty)| ty.as_type().clone());
-        let diagnostics_before = self.diagnostics.len();
-        let rejected_before = self.rejected_call_applications;
         let expected = ExpectedType {
             ty: operand_type,
             source: ExpectedTypeSource::Inferred,
@@ -185,9 +178,54 @@ impl<'a> FunctionChecker<'a> {
             &expected,
             "operator_operand",
         );
+        result_type
+    }
+
+    fn infer_equality(&mut self, left: &Expr, right: &Expr) -> Type {
+        let constructor_context = self
+            .equality_constructor_context(left, right)
+            .or_else(|| self.equality_constructor_context(right, left));
+        let diagnostics_before = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
+        let mut infer = |operand: &Expr, peer: &Expr| {
+            let expected = constructor_context
+                .as_ref()
+                .filter(|(node, _)| *node == operand.node_id)
+                .map(|(_, ty)| ExpectedType {
+                    ty: ty.as_type().clone(),
+                    source: ExpectedTypeSource::Inferred,
+                    origin_node_id: peer.node_id,
+                    origin_span: Some(peer.span.clone()),
+                    declaration_span: None,
+                    origin_message: "Other equality operand is here.",
+                });
+            self.infer_expr(operand, expected.as_ref())
+        };
+        let left_type = infer(left, right);
+        let right_type = infer(right, left);
         if self.diagnostics.len() == diagnostics_before
             && self.rejected_call_applications == rejected_before
-            && let Some((node_id, context)) = equality_context
+        {
+            let mut function_operand = false;
+            for (operand, ty) in [(left, &left_type), (right, &right_type)] {
+                if matches!(ty, Type::Function { .. }) {
+                    function_operand = true;
+                    self.report_equality_function_operand(operand);
+                }
+            }
+            if !function_operand
+                && !crate::type_relations::equality_operands_compatible(
+                    &left_type,
+                    &right_type,
+                    &self.environment.adts,
+                )
+            {
+                self.report_incompatible_equality_operand(right, &right_type, left, &left_type);
+            }
+        }
+        if self.diagnostics.len() == diagnostics_before
+            && self.rejected_call_applications == rejected_before
+            && let Some((node_id, context)) = constructor_context
         {
             let previous = self
                 .checked_call_types
@@ -198,7 +236,7 @@ impl<'a> FunctionChecker<'a> {
                     .push(BindingInferenceChange::EqualityOperand { node_id, previous });
             }
         }
-        result_type
+        Type::bool()
     }
 
     fn retain_float_operator(&mut self, node_id: NodeId, ty: &Type) {

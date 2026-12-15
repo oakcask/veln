@@ -118,7 +118,7 @@ fn private_local_value_type(
     outcome
 }
 
-fn private_nullary_constructor<'a>(
+pub(super) fn private_nullary_constructor<'a>(
     segments: &[String],
     expected: Option<&Type>,
     current_module: Option<&str>,

@@ -208,7 +208,7 @@ fn javap_instructions(root: &std::path::Path, class_name: &str) -> String {
 }
 
 #[test]
-fn excluded_float_and_mixed_equality_operations_retain_runtime_helpers() {
+fn excluded_float_and_aggregate_equality_operations_retain_runtime_helpers() {
     if Command::new("javap").arg("-version").output().is_err() {
         return;
     }
@@ -219,8 +219,8 @@ fn excluded_float_and_mixed_equality_operations_retain_runtime_helpers() {
             "VelnRuntime.floatAdd",
         ),
         (
-            "mixed-equality",
-            "pub fn main() -> Bool\n  1 == true\nend\n",
+            "aggregate-equality",
+            "pub fn main() -> Bool\n  Some(1) == Some(1)\nend\n",
             "VelnRuntime.equal",
         ),
     ] {
