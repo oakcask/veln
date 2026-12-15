@@ -1873,16 +1873,22 @@ inference for user-defined generic functions. The
 [`bounded_signature` rule](typing/README.md#channel-construction-and-receive-invocations)
 checks the capacity and paired endpoint types for a complete item input.
 
-For `channel::recv`, a complete expected `Option<T>` constrains the receiver
-payload and rejects an incompatible receiver. When that expected payload is
-incomplete, the receiver's known item type supplies the result instead of
-being replaced by a hole-bearing context. This also supplies constraints to
-an enclosing inferred generic call. If no receiver item type is available,
-the partial expected payload remains recovery context, not a completed type.
-The tests in `crates/veln-sema/src/tests/channel_recv_type_context.rs` check
-surface and Core signatures and generic-call completion. The independent
-[`recv_expected_item`, `recv_receiver_item` and `recv_admission` rules](typing/README.md#channel-construction-and-receive-invocations)
-check the result and invocation decision when the operand type is available.
+For `channel::recv` and the `channel::select` family, a known receiver item
+fixes `T`. For pair selection the first known receiver supplies the item;
+for list selection it comes from the receiver list. A result expectation
+supplies an item only when the operands do not determine one. An incomplete
+expectation alone cannot complete a receiver type.
+
+The inferred result is checked by ordinary assignment. For example,
+`channel::recv(rx)` with `rx: Receiver<State::Ready>` can supply an
+`Option<State>` without converting `rx` to `Receiver<State>`. If the
+expected result would instead require an incompatible item, the diagnostic
+reports the conflicting receiver argument, like an inferred generic call,
+and identifies the expected result in a related note when its source span is
+available. The independent
+[`recv_receiver_item` and `recv_context_item` rules](typing/README.md#channel-construction-and-receive-invocations)
+check receive signatures, and `channel_result_assignment` checks their
+results against any expectation.
 
 `channel::clone` returns another sender endpoint for the same channel and
 preserves the sender item type. The [`send_signature` rule](typing/README.md#channel-send-invocations)

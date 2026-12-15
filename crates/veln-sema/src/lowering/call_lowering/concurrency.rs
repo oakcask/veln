@@ -15,8 +15,10 @@ impl CoreLowerer<'_> {
             return None;
         }
         let handle_type = args.first().and_then(|arg| self.shallow_expr_type(arg));
-        let signature =
-            core_concurrency_signature(segments, expected, handle_type.as_ref(), None, None);
+        let second = args.get(1).and_then(|arg| self.shallow_expr_type(arg));
+        let evidence =
+            crate::effects::receive_evidence(segments, handle_type.as_ref(), second.as_ref());
+        let signature = core_concurrency_signature(segments, expected, evidence, None, None);
         Some(self.lower_concurrency_call_with_signature(expr, segments, args, signature))
     }
 

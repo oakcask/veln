@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::TypeArgs;
 use crate::types::ModuleValueLookup;
 
 mod call_argument_checks;
@@ -349,6 +350,41 @@ impl<'a> FunctionChecker<'a> {
             },
         )?;
 
+        // Like a generic signature, an independently inferred result may
+        // satisfy a wider context. Only an incompatible contextual item is
+        // reported as a bound failure on the receiver argument.
+        let conflict = expected.and_then(|expected| {
+            let segments = callee.callee_name_path()?;
+            let [module, name] = segments else {
+                return None;
+            };
+            if origin.declaration_span.is_some()
+                || module != "channel"
+                || !crate::effects::is_receive_or_selection(name)
+                || is_assignable_with_registry(&expected.ty, &return_type, &self.environment.adts)
+            {
+                return None;
+            }
+            let (contextual_params, contextual_result) = crate::effects::concurrency_signature(
+                segments,
+                Some(&expected.ty),
+                None,
+                None,
+                None,
+            )?;
+            (!contextual_result.contains_unknown()
+                && contextual_params.as_slice() != params.as_slice()
+                && is_assignable_with_registry(
+                    &expected.ty,
+                    &contextual_result,
+                    &self.environment.adts,
+                ))
+            .then_some((contextual_params, contextual_result))
+        });
+        let conflicting_context = conflict.is_some();
+        let (params, return_type) = conflict.map_or((params, return_type), |(params, result)| {
+            (TypeArgs::from(params), result)
+        });
         let written_arguments = self.declared_call_type_arguments(callee);
         let annotations_accepted = written_arguments.is_ok();
         #[cfg(feature = "typing-oracle")]
@@ -370,14 +406,19 @@ impl<'a> FunctionChecker<'a> {
         }
         let call_bound_row =
             call_bound_effect_row(&params, variadic.as_ref(), &return_type, &origin.effects);
-        if let Some(instantiated_effects) = self.check_call_arguments_with_origin(
+        let diagnostic_start = self.diagnostics.len();
+        let admission = self.check_call_arguments_with_origin(
             args,
             &params,
             variadic.as_ref(),
             &origin,
             None,
             call_bound_row.as_deref(),
-        ) {
+        );
+        if conflicting_context && admission.is_none() {
+            self.annotate_contextual_call_diagnostics(diagnostic_start, &[], args, expected);
+        }
+        if let Some(instantiated_effects) = admission {
             self.record_call_effects(expr, &origin, &instantiated_effects);
             if !annotations_accepted {
                 self.rollback_binding_inference_transaction();

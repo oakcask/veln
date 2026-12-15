@@ -245,10 +245,7 @@ rule(runtime_time_wait_cancellable, runtime_signature([time,wait_until_cancellab
      [adt(owner(resolved,'Deadline'),'Deadline',[]),adt(owner(resolved,'CancelToken'),'CancelToken',[])],
      adt(owner(resolved,'CancellableWaitOutcome'),'CancellableWaitOutcome',[]),[time]), []).
 
-% Concurrency Calls: either the complete expected Option or the known
-% receiver selects the item. The receiver must have exactly that item type.
-rule(recv_expected_item, recv_signature(expected(T),Known,Receiver,Option),
-     [recv_types(_,Known,_),recv_types(T,Receiver,Option)]).
+% Concurrency Calls: the known receiver supplies the candidate result.
 rule(recv_receiver_item, recv_signature(from_receiver,Receiver,Receiver,Option),
      [recv_types(T,Receiver,Option)]).
 % A complete context supplies an item when the receiver is unavailable.

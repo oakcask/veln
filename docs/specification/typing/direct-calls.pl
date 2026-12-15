@@ -248,7 +248,23 @@ independent_closed_argument(Rules,I,F,A,T) :-
 
 invocation_inputs(I,schema(_,_),Ps,R,Args) :- !,
     type_term(R), maplist(schema_argument(I),Args,Ps).
+invocation_inputs(I,runtime([channel,Kind]),Ps,R,Args) :-
+    ( modeled_feature(receiver_list_selection(Kind)) -> true
+    ; modeled_feature(receiver_pair_selection(Kind)) ), !,
+    type_term(R), selection_inputs(I,Args,Ps).
 invocation_inputs(I,_,Ps,R,Args) :- modeled_feature(scoped_direct(I,Ps,R,Args)).
+
+
+% The selected runtime Receiver is invariant even though it has no source
+% payload descriptor. This is local to signatures with verified ownership.
+selection_inputs(_, [], _).
+selection_inputs(_, [arg(A,extra)|As], []) :-
+    type_term(A), selection_inputs(_,As,[]).
+selection_inputs(I,[arg(A,accepted)|As],[P|Ps]) :-
+    ( scoped_comparable(I,A,P) -> true
+    ; selection_endpoint(Family,AI,A), selection_endpoint(Family,PI,P),
+      maplist(type_term,[AI,PI]) ),
+    selection_inputs(I,As,Ps).
 
 schema_argument(I,arg(A,_),P) :- type_term(P), schema_comparable(I,A,P).
 
@@ -282,18 +298,23 @@ invocation_signature(Rules,I,_,_,F,_,_, 'channel::send',runtime,[Sender,Value],
     trie_lookup(I,node(Sender),value(F,_,_,Wire)), ground_type(Wire,Endpoint),
     \+ trie_lookup(I,source_adt('Sender'),_), \+ trie_lookup(I,source_adt('SendError'),_),
     once(derive(Rules,send_signature(Endpoint,Ps,T,Labels),_)).
-% An independently complete first operand fixes the selection item. A
-% conflicting result expectation or a recovery-only argument is not evidence.
+% Select from independently known receiver operands before checking the result
+% context. The conflict path uses the context only to check refusal.
 invocation_signature(Rules,I,_,_,F,N,C,Symbol,runtime,[First|_],Evidence,
         runtime([channel,Kind]),receiver_selection(Ps,T),Labels) :-
     trie_lookup(I,node(C),value(F,name([channel,Kind]),_,_)),
     selection_family(Symbol,Kind,Family),
-    trie_lookup(I,node(First),value(F,_,_,Wire)), ground_type(Wire,Seed),
     \+ memberchk(evidence(_,recovery),Evidence),
-    once(selection_signature(Family,Rules,Kind,Seed,Ps,T,Labels)),
-    \+ ( sub_term(adt(owner(resolved,Id),_,_),[T|Ps]),
+    selection_seed(I,F,Family,First,Evidence,Seed),
+    once(selection_signature(Family,Rules,Kind,Seed,OperandPs,OperandT,Labels)),
+    \+ ( sub_term(adt(owner(resolved,Id),_,_),[OperandT|OperandPs]),
          memberchk(Id,['Receiver','SelectError','CancelToken']), trie_lookup(I,source_adt(Id),_) ),
-    trie_lookup(I,node(N),value(F,call,Hint,_)), ( Hint == none ; complete(Hint,T) ).
+    trie_lookup(I,node(N),value(F,call,Hint,_)),
+    ( result_context_accepts(Rules,I,Hint,OperandT) -> Ps = OperandPs, T = OperandT
+    ; ground_type(Hint,Expected), scoped_comparable(I,OperandT,Expected),
+      selection_context_item(Family,OperandT,Expected,ContextSeed),
+      once(selection_signature(Family,Rules,Kind,ContextSeed,Ps,T,Labels)),
+      Ps \== OperandPs, result_context_accepts(Rules,I,Hint,T) ).
 invocation_signature(Rules,I,_,_,F,_,_, 'task::join',runtime,[Handle|_],
         [evidence(Handle,accepted)],runtime([task,join]),runtime(Ps,T),Labels) :-
     trie_lookup(I,node(Handle),value(F,_,_,Wire)), ground_type(Wire,Task),
@@ -311,6 +332,30 @@ selection_signature(list,Rules,Kind,Seed,Ps,T,Labels) :-
     derive(Rules,select_many_signature(Kind,Seed,Ps,T,Labels),_).
 selection_signature(pair,Rules,Kind,Seed,Ps,T,Labels) :-
     derive(Rules,select_pair_signature(Kind,Seed,Ps,T,Labels),_).
+
+
+selection_seed(I,F,Family,First,Evidence,Seed) :-
+    ( selection_operand(I,F,Family,First,Seed) -> true
+    ; Family == pair, Evidence = [_,evidence(Second,accepted)|_],
+      selection_operand(I,F,pair,Second,Seed) ).
+
+selection_operand(I,F,Family,N,Seed) :-
+    trie_lookup(I,node(N),value(F,_,_,Wire)), ground_type(Wire,Seed),
+    selection_endpoint(Family,_,Seed).
+
+selection_endpoint(pair,Item,adt(owner(resolved,'Receiver'),'Receiver',[Item])).
+selection_endpoint(list,Item,adt(builtin,'List',[adt(owner(resolved,'Receiver'),'Receiver',[Item])])).
+
+selection_context_item(Family,Operand,Expected,Seed) :-
+    ( Operand = adt(builtin,'Result',[_,_]) -> Expected = adt(builtin,'Result',[Option,_])
+    ; Option = Expected ),
+    Option = adt(builtin,'Option',[record(Fields)]), memberchk(value-Item,Fields),
+    selection_endpoint(Family,Item,Seed).
+
+result_context_accepts(_,_,none,_) :- !.
+result_context_accepts(Rules,I,Hint,Actual) :-
+    ground_type(Hint,Expected), scoped_comparable(I,Actual,Expected),
+    once(derive_scoped(Rules,I,channel_result_assignment(Actual,Expected),_)).
 
 schema_callable_input(validate,neutral,refined_validate(A,B),refined_validate(Erased,Refined),
         ['ByteOffset','DecodeError']) :- !,
@@ -332,9 +377,11 @@ check_receive(Rules,I,Path,F,N,Cs,Hint,Actual,Effects,Decision,Status) :-
     ( Cs = [C,A], trie_lookup(I,node(C),value(F,name([channel,recv]),_,_)),
       trie_lookup(I,node(A),value(F,_,Expected,Wire)), ground_type(Wire,Receiver),
       once(derive(Rules,recv_types(_,Receiver,_),_)), \+ trie_lookup(I,source_adt('Receiver'),_),
-      ( ground_type(Hint,adt(builtin,'Option',[Item])) -> Context = expected(Item)
-      ; Context = from_receiver ),
-      once(derive(Rules,recv_signature(Context,Receiver,Parameter,Result),_)),
+      once(derive(Rules,recv_signature(from_receiver,Receiver,Receiver,OperandResult),_)),
+      ( result_context_accepts(Rules,I,Hint,OperandResult) -> Parameter = Receiver, Result = OperandResult
+      ; ground_type(Hint,adt(builtin,'Option',[Item])),
+        scoped_comparable(I,OperandResult,adt(builtin,'Option',[Item])),
+        once(derive(Rules,recv_types(Item,Parameter,Result),_)) ),
       Decision = decision(_,_,Arity,Admitted,Evidence), Evidence \= [evidence(A,recovery)] ->
         ( Arity == true, complete(Expected,Parameter), complete(Actual,Result) -> true
         ; invalid(Path,N,receive_signature(Parameter,Result,Expected,Actual,Arity)) ),

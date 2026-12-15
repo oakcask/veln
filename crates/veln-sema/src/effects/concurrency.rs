@@ -2,7 +2,7 @@ use veln_core::CoreType;
 
 use crate::semantic_model::Type;
 
-trait SignatureType: Clone + PartialEq {
+pub(crate) trait SignatureType: Clone + PartialEq {
     fn unknown() -> Self;
     fn contains_unknown(&self) -> bool;
     fn int() -> Self;
@@ -270,16 +270,62 @@ fn receiver_recv_signature<T: SignatureType>(
     handle_type: Option<&T>,
 ) -> Option<(Vec<T>, T)> {
     let contextual = expected.and_then(SignatureType::option_part);
-    let item = contextual
-        .filter(|item| !item.contains_unknown())
-        .cloned()
-        .or_else(|| receiver_item_type(handle_type))
-        .or_else(|| contextual.cloned())
-        .unwrap_or_else(T::unknown);
+    let item = item_with_fallback(receiver_item_type(handle_type), contextual.cloned());
     Some((
         vec![T::named("Receiver", vec![item.clone()])],
         T::option(item),
     ))
+}
+
+fn item_with_fallback<T: SignatureType>(item: Option<T>, contextual: Option<T>) -> T {
+    match (item, contextual) {
+        (Some(item), _) if !item.contains_unknown() => item,
+        (_, Some(contextual)) if !contextual.contains_unknown() => contextual,
+        (item, contextual) => item.or(contextual).unwrap_or_else(T::unknown),
+    }
+}
+
+pub(crate) fn is_receive_or_selection(name: &str) -> bool {
+    matches!(
+        name,
+        "recv"
+            | "select"
+            | "select_priority"
+            | "select_many_priority"
+            | "select_many_timeout"
+            | "select_many_timeout_result"
+            | "select_many_timeout_cancellable"
+            | "select_timeout"
+            | "select_timeout_cancellable"
+            | "select_result"
+            | "select_priority_result"
+            | "select_timeout_result"
+    )
+}
+
+pub(crate) fn receive_evidence<'a, T: SignatureType>(
+    segments: &[String],
+    first: Option<&'a T>,
+    second: Option<&'a T>,
+) -> Option<&'a T> {
+    match segments {
+        [module, name]
+            if module == "channel"
+                && name != "recv"
+                && is_receive_or_selection(name)
+                && !is_many_select(name) =>
+        {
+            first
+                .filter(|first| {
+                    receiver_item_type(Some(*first)).is_some_and(|item| !item.contains_unknown())
+                })
+                .or(second.filter(|second| {
+                    receiver_item_type(Some(*second)).is_some_and(|item| !item.contains_unknown())
+                }))
+                .or(first)
+        }
+        _ => first,
+    }
 }
 
 fn select_signature<T: SignatureType>(
@@ -292,9 +338,10 @@ fn select_signature<T: SignatureType>(
             name,
             "select_many_timeout_cancellable" | "select_timeout_cancellable"
         );
-    let item = select_item_type(expected, reports_interrupt)
-        .or_else(|| select_receiver_item_type(name, handle_type))
-        .unwrap_or_else(T::unknown);
+    let item = item_with_fallback(
+        select_receiver_item_type(name, handle_type),
+        select_item_type(expected, reports_interrupt),
+    );
     let mut params = if is_many_select(name) {
         vec![T::list(T::named("Receiver", vec![item.clone()]))]
     } else {

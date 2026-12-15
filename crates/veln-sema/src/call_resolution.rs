@@ -143,9 +143,12 @@ fn type_name_path_call_signature(
     {
         return Some(signature);
     }
-    if let Some(signature) =
-        type_effect_call_signature(callee, segments, context.expected, context.evidence.first)
-    {
+    if let Some(signature) = type_effect_call_signature(
+        callee,
+        segments,
+        context.expected,
+        crate::effects::receive_evidence(segments, context.evidence.first, context.evidence.second),
+    ) {
         return Some(signature);
     }
     match type_binding_call_signature(callee, segments, context.bindings) {
@@ -330,8 +333,13 @@ fn core_name_path_call_signature(
         });
     }
     if concurrency_origin(segments, callee).is_some() {
-        let (params, return_type) =
-            core_concurrency_signature(segments, expected, evidence.first, None, None)?;
+        let (params, return_type) = core_concurrency_signature(
+            segments,
+            expected,
+            crate::effects::receive_evidence(segments, evidence.first, evidence.second),
+            None,
+            None,
+        )?;
         return Some(CoreCallSignature {
             target: CoreCallTarget::ConcurrencyBuiltin(segments.join("::")),
             params,

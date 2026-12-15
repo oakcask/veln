@@ -1,0 +1,11 @@
+main.veln:5:45: error[type.mismatch]: expected `Receiver<String>`, but found `Receiver<Int>`
+  note: Nested type comparison failed at named argument 0 (types must match exactly).
+  note: main.veln:5:31: Callee parameter type declared here.
+  note: main.veln:5:45: Argument 1 contributes to this call's type constraints.
+  note: main.veln:5:2: Expected result `Option<String>` constrains this call here.
+main.veln:9:39: error[type.mismatch]: expected `Receiver<String>`, but found `Receiver<Int>`
+  note: main.veln:1:1: Nested type comparison failed at named argument 0 (types must match exactly).
+  note: main.veln:1:1: Callee parameter type declared here.
+  note: main.veln:1:12: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:9:39: Argument 1 contributes to this call's type constraints.
+  note: main.veln:9:2: Expected result `Option<String>` constrains this call here.
