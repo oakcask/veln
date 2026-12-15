@@ -854,6 +854,8 @@ certify it. A bare argument to an admitted standalone fixed call also uses
 completed declaration. It does not use the read's result type to establish
 completion. After both the invocation and that read have been checked, later
 reads of the same declaration in a successful body can reuse the witness.
+A [verified delayed vector context](#vector-elements) also supplies its first
+read and permits reuse after that read.
 The read must be outside a deferred scope and its root must be unchanged by
 any active refinement. An earlier read cannot reuse a later witness. Nested
 calls, deferred scopes, and match arms do not supply this witness. Within a
@@ -931,6 +933,16 @@ one was retained; a synthesis observation is not required on the earlier
 empty literal. These checks count as `delayed_context`, not synthesis. An
 earlier read in an unsupported position, a deferred use, or a failed body
 leaves this certificate unavailable.
+
+The first read can also be the final expression of either branch of a
+two-way `if`. The whole `if` must be an annotated local initializer or the
+final expression with a written function result. For example, in a function
+returning `Vec<Int>`, `let items = []` followed by a final `if` with `items`
+and `[1]` as its branch results fixes `items` to `Vec<Int>`. The certificate
+checks the conditional against the written root type and requires the
+same type on the first read and the completed local declaration. A
+non-tail `if` without an annotation supplies no such context. An `if`
+inside a call argument or another branch is not covered by this witness.
 
 For example, `[0, false]` cannot synthesize `Vec<Int>`. Scalar conflicts
 count as `incompatible_collection` only in failed bodies. Identical composite

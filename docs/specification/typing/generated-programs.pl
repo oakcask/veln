@@ -171,15 +171,18 @@ check_callsite_programs(Observer,Rules) :-
           ; throw(error(generated_callsite_mismatch(T,Source),_)) ) )).
 
 check_delayed_vector_programs(Observer,Rules) :-
-    forall((scalar(K,Name,_), member(Mode,[annotation,tail,fixed_call,explicit_call])),
+    forall((scalar(K,Name,_),
+            member(Mode,[annotation,tail,fixed_call,explicit_call,branch_tail,branch_annotation])),
         ( T = adt(builtin,'Vec',[K]), once(derive(Rules,delayed_vector_context(T),_)),
           delayed_vector_source(Mode,Name,Source),
-          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],R,[],false),Facts),
-            Root = root(F,let(binding(_,values),none),N), memberchk(Root,Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,_,R,[],false),Facts),
+            Root = root(F,let(binding(Key,values),none),N), memberchk(Root,Facts),
             Node = node(F,N,vec,[],none,none,[]), memberchk(Node,Facts),
             setup_call_cleanup(trie_new(I),
                 ( index_calls(I,generated,Facts), index_delayed_vectors(I,Facts),
-                  check_delayed_vector(Rules,I,generated,Node,body(F,R,false,none),Root,delayed_context) ),
+                  check_delayed_vector(Rules,I,generated,Node,body(F,R,false,none),Root,delayed_context),
+                  trie_lookup(I,first_vector_read(F,Key),read(Read,_)),
+                  trie_lookup(I,vector_completion(Read),T) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_delayed_vector_mismatch(Mode,K,Source),_)) ) )).
 
@@ -191,6 +194,11 @@ delayed_vector_source(fixed_call,Name,Source) :-
     format(string(Source),'fn keep(values: Vec<~s>, tag: Bool) -> Vec<~s>~n\tvalues~nend~n~nfn sample() -> ()~n\tlet values = []~n\tkeep(values, true)~n\t()~nend~n',[Name,Name]).
 delayed_vector_source(explicit_call,Name,Source) :-
     format(string(Source),'fn keep<T>(values: Vec<T>, tag: Bool) -> Vec<T>~n\tvalues~nend~n~nfn sample() -> ()~n\tlet values = []~n\tlet kept = keep<~s>(values, false)~n\t()~nend~n',[Name]).
+
+delayed_vector_source(branch_tail,Name,Source) :-
+    format(string(Source),'fn sample(flag: Bool) -> Vec<~s>~n\tlet values = []~n\tif flag~n\t\tvalues~n\telse~n\t\t[]~n\tend~nend~n',[Name]).
+delayed_vector_source(branch_annotation,Name,Source) :-
+    format(string(Source),'fn sample(flag: Bool) -> ()~n\tlet values = []~n\tlet fixed: Vec<~s> = if flag~n\t\t[]~n\telse~n\t\tvalues~n\tend~n\t()~nend~n',[Name]).
 
 check_completed_argument_programs(Observer,Rules) :-
     forall(member(T-Text,[int-"Int",string-"String"]),

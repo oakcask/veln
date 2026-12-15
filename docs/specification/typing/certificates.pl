@@ -313,7 +313,7 @@ mark_standalone_call(_,_,_).
 completed_read(Rules,I,Id,body(F,_,Failed,Bindings),_,Expected,_) :-
     trie_lookup(I,node(Id),value(F,local(Key,_),_,_)),
     get_assoc(Key,Bindings,binding(_,completed(Wire))),
-    ( fixed_completion(I,Id,Expected,Wire,_)
+    ( completion_witness(I,Id,Expected,Wire,_)
     ; Failed == false, trie_lookup(I,verified_completion(F,Key),T),
       \+ trie_lookup(I,deferred(Id),true), arm_keeps_binding(Rules,I,Id,Key),
       observed_type(Wire,T) ).
@@ -327,11 +327,15 @@ fixed_completion(I,Id,Expected,Wire,T) :-
     trie_lookup(I,fixed_argument(Id),T), \+ trie_lookup(I,arm(Id),_),
     observed_type(Expected,T), observed_type(Wire,T).
 
-% The fixed invocation and the witness read have both been compared. The
+completion_witness(I,Id,_,Wire,T) :-
+    trie_lookup(I,vector_completion(Id),T), observed_type(Wire,T), !.
+completion_witness(I,Id,Expected,Wire,T) :- fixed_completion(I,Id,Expected,Wire,T).
+
+% The completion context and the witness read have both been compared. The
 % preorder walk has not visited subsequent body lines yet. Only a later read
 % of this key can use this evidence; no earlier read can acquire it retroactively.
 remember_completion(I,F,Id,local(Key,_),completed(Wire),Expected,synthesized(_)) :-
-    fixed_completion(I,Id,Expected,Wire,T), !,
+    completion_witness(I,Id,Expected,Wire,T), !,
     trie_update(I,verified_completion(F,Key),T).
 remember_completion(_,_,_,_,_,_,_).
 

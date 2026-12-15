@@ -69,9 +69,9 @@ a transparent alias group, and catch-all bindings beyond a final arm on a
 written whole parameter with independent preceding constructor coverage.
 Extend refined field paths, nested matches on the same root, and completed monotypes at
 uses beyond standalone typed roots and direct arguments to admitted standalone
-fixed calls. Later reads can already reuse an independently compared standalone fixed
-call in a successful body. Extend completion witnesses to other sources;
-nested completing uses need evidence that the enclosing transaction retained
+fixed calls. Extend completion witnesses beyond compared standalone fixed calls
+and the [delayed vector contexts](../specification/typing/README.md#vector-elements).
+Nested completing uses need evidence that the enclosing transaction retained
 completion. Unchanged reads include fresh
 payload and record subpattern bindings when every active root is known.
 Extend root checks to unequal source arguments when variance is available.
@@ -200,7 +200,8 @@ to branch and constructor children, generic and indirect call arguments,
 richer written types and validated contexts in failed bodies. Classify ordinary expressions without a
 synthesized type by evidence of checking or recovery. For empty vector
 initializers, extend the [first written context certificate](../specification/typing/README.md#vector-elements)
-to inferred or nested call contexts and composed expressions. A failed function by
+to inferred or nested call contexts, match arm results, and conditionals
+whose type is supplied by an enclosing expression. A failed function by
 itself does not establish recovery. [Diagnosed unresolved and ambiguous uses](../specification/typing/README.md#hole-context-and-recovery)
 are reported separately from absent declaration facts, including propagation
 blocked at its direct call operand. Other propagation failures without a
