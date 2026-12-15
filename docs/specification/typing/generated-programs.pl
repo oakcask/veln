@@ -67,6 +67,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_channel_bounded_programs(Observer,Rules),
     check_task_join_programs(Observer,Rules),
     check_nominal_invocation_programs(Observer,Rules),
+    check_committed_nominal_call_programs(Observer,Rules),
     check_unconstrained_row_programs(Observer,Rules),
     check_explicit_refusal_programs(Observer,Rules),
     check_explicit_value_arity_programs(Observer,Rules),
@@ -752,6 +753,21 @@ check_nominal_invocation_programs(Observer,Rules) :-
                 ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,int,Rejected,_),Call,Status) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_nominal_invocation_mismatch(T,Source),_)) ) )).
+
+check_committed_nominal_call_programs(Observer,Rules) :-
+    forall(member(Operand,["provide()", "keep(provide())"]),
+        ( Row = row([ref(nominal,'Request')],[]),
+          once(derive(Rules,synth(direct(provide,[],int,Row),call(provide,[]),int,Row),_)),
+          format(string(Source),'effect Request~n\tvalue() -> Int~nend~n~nfn provide() -> Int effects [Request]~n\t7~nend~n~nfn keep(x: Int) -> Int~n\tx~nend~n~nfn sample() -> Int effects [Request]~n\tkeep(~s)~nend~n',[Operand]),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],int,_,false),Facts),
+            memberchk(decision(N,provide,some(D),true,true,[]),Facts),
+            memberchk(declared_nominal_row(D,[],['Request']),Facts),
+            Call = node(F,N,call,_,_,int,['Request']), memberchk(Call,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), forall(member(Node,Facts),extend_effect_scope(I,Node)),
+                  check_call(Rules,I,generated,body(F,int,false,_),Call,admitted) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_committed_nominal_call_mismatch(Operand,Source),_)) ) )).
 
 check_handled_invocation_programs(Observer,Rules) :-
     forall(member(Mask-Handler,[[yes,no]-ask,[no,yes]-other]),

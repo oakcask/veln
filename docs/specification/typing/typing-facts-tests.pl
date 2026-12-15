@@ -1985,6 +1985,30 @@ test(corrupt_retained_call_effect,
     selectchk(node(F,N,call,Cs,H,A,['Other']),Facts,node(F,N,call,Cs,H,A,Effects),Changed),
     certificate(Changed,_).
 
+committed_nominal_call_facts(Facts,F,N) :-
+    module_facts("effect Ask\n read() -> Int\nend\nhandler supplied() for Ask\n read() => 2\nend\nfn read() -> Int effects [Ask]\n perform Ask::read()\nend\nfn keep(value: Int, flag: Bool) -> Int\n value\nend\nfn committed() -> Int effects [Ask]\n keep(begin\n  1\n  read()\n end, true)\nend\nfn refused() -> Int effects [Ask]\n keep(read(), 1)\nend\nfn handled() -> Int\n handle keep(read(), true) with supplied()\nend\nfn bad_root() -> Int\n false\nend\n",Facts),
+    memberchk(signature(F,committed,[],int,['Ask'],false),Facts),
+    memberchk(node(F,N,call,[_],int,int,['Ask']),Facts).
+
+test(nominal_call_row_in_a_committed_argument) :-
+    committed_nominal_call_facts(Facts,_,_),
+    memberchk(signature(F,refused,[],int,['Ask'],true),Facts),
+    memberchk(signature(G,handled,[],int,[],false),Facts),
+    forall(member(Body-Status,[F-false,G-true]),
+        ( memberchk(node(Body,Outer,call,[_,Inner,_],_,_,_),Facts),
+          assertion(memberchk(decision(Outer,keep,some(_),true,Status,_),Facts)),
+          assertion(memberchk(decision(Inner,read,some(_),true,true,[]),Facts)) )),
+    certificate(Facts,Summary),
+    forall(member(Row,["admitted call: 3", "refused call: 1", "unsupported call: 2",
+                       "| unsupported | call | rules | effectful_call | 2 |"]),
+        assertion(sub_string(Summary,_,_,_,Row))).
+
+test(corrupt_nominal_call_row_in_a_committed_argument,
+     [throws(error(invalid_certificate(test,_,direct_effects(['Ask'],[])),_))]) :-
+    committed_nominal_call_facts(Facts,F,N),
+    selectchk(node(F,N,call,Cs,H,A,['Ask']),Facts,node(F,N,call,Cs,H,A,[]),Changed),
+    certificate(Changed,_).
+
 test(runtime_constructor_payloads_at_selected_use) :-
     runtime_constructor_facts(Facts),
     Payloads = [string,string,adt(resolved('RuntimeDiagnosticDetail'),'RuntimeDiagnosticDetail',[])],
