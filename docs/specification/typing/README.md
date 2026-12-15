@@ -921,12 +921,13 @@ child expectation to be absent.
 against a later `Vec` context. In a successful function the first read of the
 binding can be the entire initializer of a standalone annotated local, the
 final expression with a complete declared return type, or a bare argument
-to a checked call at a non-tail expression or unannotated let root. The call
-must have a selected source declaration, fixed parameters and no result
-expectation. A written ordinary type application instantiates those
-parameters without using the observed inference instance. The invocation
-itself must have an admitted certificate; inferred instances and unresolved
-row binders do not establish this argument context. The certificate uses the
+to a checked call at a standalone expression or local initializer. The call
+must have a selected source declaration and written fixed parameters. A
+written ordinary type application instantiates those parameters without using
+the observed inference instance. The invocation itself must have an admitted
+certificate. When its result is checked against a written local or function
+result type, the result must also be assignable to that type. Inferred
+instances and unresolved row binders do not establish this argument context. The certificate uses the
 written type, then compares the completed declaration
 and the read's expected and actual types. It checks the initializer's type if
 one was retained; a synthesis observation is not required on the earlier
@@ -942,8 +943,10 @@ have an arm whose result is `if flag` with `items` and `[1]` as its branch
 results, where `items` was initialized with `[]`. Each `if` and `match`
 on this path must pass a contextual result check against the same written
 root type. The first read and completed declaration must have that type too.
-A discarded conditional, a condition or scrutinee, and an `if` inside a call
-argument are not sources of this completion witness.
+A selected standalone call can give the argument its starting context,
+which then passes through the same conditional result edges. A discarded
+conditional, a condition or scrutinee, and an argument to an unverified
+invocation are not sources of this completion witness.
 
 For example, `[0, false]` cannot synthesize `Vec<Int>`. Scalar conflicts
 count as `incompatible_collection` only in failed bodies. Identical composite
