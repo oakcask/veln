@@ -7,19 +7,28 @@
 mark_effect_children(I,node(_,N,K,Children,_,_,_)) :-
     ( effect_boundary(K) ; trie_lookup(I,conditional_effect(N),true) ), !,
     ( committed_call_arguments(I,N,K,Children,Args) ->
-        forall(member(A,Args), trie_update(I,committed_argument_effect(A),true))
-    ; transparent_argument_form(K), trie_lookup(I,committed_argument_effect(N),true) ->
+        mark_accepted_argument_effects(I,N,Args)
+    ; transparent_argument_form(K), \+ trie_lookup(I,deferred(N),true),
+      trie_lookup(I,committed_argument_effect(N),true) ->
         forall(member(C,Children), trie_update(I,committed_argument_effect(C),true))
     ; true ),
     forall(member(C,Children),trie_update(I,conditional_effect(C),true)).
 mark_effect_children(_,_).
+
+% The direct argument of an admitted deferred call outside another effect
+% boundary retains its contribution. This witness does not propagate further
+% or authorize a handler or another deferred computation in that argument.
+mark_accepted_argument_effects(I,N,Args) :-
+    ( trie_lookup(I,deferred(N),true) ->
+        forall(member(A,Args), trie_update(I,committed_deferred_argument_effect(A),true))
+    ; forall(member(A,Args), trie_update(I,committed_argument_effect(A),true)) ).
 
 % An ordinary admitted invocation does not remove argument effects. Do not
 % cross an enclosing handler, pipeline, or uncommitted invocation here.
 committed_call_arguments(I,N,call,[_|Args],Args) :-
     \+ trie_lookup(I,pipeline_rhs(N),true),
     ( \+ trie_lookup(I,conditional_effect(N),true)
-    ; trie_lookup(I,committed_argument_effect(N),true) ),
+    ; \+ trie_lookup(I,deferred(N),true), trie_lookup(I,committed_argument_effect(N),true) ),
     trie_lookup(I,decision(N),decision(_,some(_),true,true,Evidence)),
     maplist(accepted_argument,Args,Evidence).
 
@@ -57,12 +66,14 @@ check_perform(Rules,I,Path,node(F,N,perform(_,Name),Ids,_,Actual,Effects),Failed
     ; Status = unsupported ).
 
 % Only resolved handled bodies and direct construction arguments supply a
-% mask. Neither path enters a descendant of an invocation transaction.
+% mask. For unmasked deferred code, use only the immediate accepted operand
+% of an ordinary call: broader deferred subtrees may cross another boundary.
 operation_scope(I,N,Failed,Removed) :-
     ( trie_lookup(I,conditional_effect(N),true) ->
         Failed == false,
-        \+ trie_lookup(I,deferred(N),true),
-        ( trie_lookup(I,handler_body_scope(N),Removed) -> true
+        ( trie_lookup(I,deferred(N),true) ->
+            trie_lookup(I,committed_deferred_argument_effect(N),true), Removed = []
+        ; trie_lookup(I,handler_body_scope(N),Removed) -> true
         ; trie_lookup(I,handler_argument_scope(N),Removed) -> true
         ; trie_lookup(I,committed_argument_effect(N),true), Removed = [] )
     ; Removed = [] ).

@@ -205,7 +205,8 @@ compared independently or a scope boundary is established.
 
 Extend the [nominal operation certificate](../specification/typing/README.md#effect-operation-calls)
 beyond resolved handled bodies (including evaluated paths through `match`),
-direct construction arguments and accepted arguments of selected ordinary calls outside a handler. Cover remaining
+direct construction arguments and accepted arguments of selected ordinary calls outside a handler
+(including immediate accepted operation arguments under `defer`). Cover remaining
 argument expressions and enclosing transactions only when their surrounding
 effect judgment supplies an independent context. Use the [operation selection reasons](../specification/typing/README.md#effect-operation-calls)
 to distinguish lookup failures in the loaded context from missing selection facts.

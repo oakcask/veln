@@ -2004,6 +2004,30 @@ test(corrupt_perform_in_admitted_argument,
     selectchk(node(F,N,K,[],E,int,['Supply']),Facts,node(F,N,K,[],E,int,[]),Changed),
     certificate(Changed,_).
 
+deferred_argument_perform_facts(Facts) :-
+    module_facts("effect Supply\n sample(x: Int) -> Int\nend\nhandler supply() for Supply\n sample(x) => x\nend\nfn sink(x: Int) -> ()\n ()\nend\nfn short() -> () effects [Supply]\n defer sink(perform Supply::sample(1))\n ()\nend\nfn block() -> () effects [Supply]\n defer\n  sink(perform Supply::sample(2))\n end\n ()\nend\nfn bad() -> () effects [Supply]\n defer sink(perform Supply::sample(3), 0)\n ()\nend\nfn masked() -> ()\n handle begin\n  defer sink(perform Supply::sample(4))\n  ()\n end with supply()\nend\nfn anchor() -> Int\n 0\nend\nfn rejected() -> Int\n false\nend\n",Facts).
+
+test(perform_in_deferred_call_argument) :-
+    deferred_argument_perform_facts(Facts),
+    memberchk(signature(_,short,[],unit,['Supply'],false),Facts),
+    memberchk(signature(_,block,[],unit,['Supply'],false),Facts),
+    memberchk(signature(_,masked,[],unit,[],false),Facts),
+    memberchk(signature(F,bad,[],unit,['Supply'],_),Facts),
+    memberchk(node(F,Call,call,_,_,_,_),Facts),
+    memberchk(decision(Call,sink,some(_),false,false,_),Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted perform: 2")),
+    assertion(sub_string(Summary,_,_,_,"unsupported perform: 2")).
+
+test(corrupt_perform_in_deferred_call_argument,
+    [forall(member(Body,[short,block])),
+     throws(error(invalid_certificate(test,_,operation_effects(['Supply'],[])),_))]) :-
+    deferred_argument_perform_facts(Facts),
+    memberchk(signature(F,Body,[],unit,['Supply'],false),Facts),
+    K = perform(['Supply'],sample),
+    selectchk(node(F,N,K,Args,E,int,['Supply']),Facts,node(F,N,K,Args,E,int,[]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_perform, [forall(member(Corruption,[result,effect,admission])),
     throws(error(invalid_certificate(test,_,_),_))]) :-
     perform_inputs(Facts),
