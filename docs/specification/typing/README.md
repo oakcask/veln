@@ -449,6 +449,12 @@ run cases likewise use their selected local modules, including nested paths.
 The direct and unit conditional and paired-defer run cases load the tracked
 Trace fixture named in their `run` commands, preserving the selected operation
 signatures in `main.veln`. Formatter counterparts do not inherit those inputs.
+Explicit import-alias checks likewise use the root source files named by
+`check`. Those sources share the declarations selected by the package loader.
+Vendor files are available through the case manifest but keep their own
+standalone source batches. For example, `facade::handled()` uses the signature
+in `api.veln`; the ambiguous `foo::value()` in the distinct-origins case has no
+selected declaration.
 The explicit-file schema diagnostic cases for decode, encode, validation and
 companion privacy likewise load the support declarations named by `check`.
 An observed selection failure can then distinguish an inaccessible target
