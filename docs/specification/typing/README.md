@@ -478,6 +478,10 @@ The explicit single-file filesystem I/O checks load the `std` imports of
 write, read and truncate host runs load only `main.veln` and the selected
 `lexical_guards_test.veln`. The imported signatures supply declaration types
 without adding standard-package bodies to those case batches.
+The HTTP/2 effect and header-list checks use the `std` declarations selected
+by their explicit `main.veln` commands, including network effect rows. The
+outbound HPACK table-size run loads both `main.veln` and its selected
+`hpack_fixture.veln`, preserving the codec declaration selected by the entry.
 The wall-clock type resolution check also selects only `main.veln`. The
 loaded prelude makes both the bare and qualified wall-time types available
 in the selected `ClockRelay::round_trip` signature, with no extra source batch.

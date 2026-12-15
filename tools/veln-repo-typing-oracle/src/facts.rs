@@ -1026,6 +1026,15 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/check/filesystem-io-static-api/",
     "examples/specification/check/filesystem-io-update-file-missing-writer-at/",
     "examples/specification/check/filesystem-io-write-file-missing-truncater/",
+    "examples/specification/check/http2-adapter-core-write-boundary-effects/",
+    "examples/specification/check/http2-client-service-effect-row/",
+    "examples/specification/check/http2-connection-application-boundary-effects/",
+    "examples/specification/check/http2-connection-transport-handler-effects/",
+    "examples/specification/check/http2-core-header-list-validation/",
+    "examples/specification/check/http2-service-effect-row/",
+    "examples/specification/check/http2-service-task-effect-row/",
+    "examples/specification/check/http2-service-task-handler-boundary/",
+    "examples/specification/check/http2-service-transport-effect-replacement/",
     "examples/specification/check/implicit-prelude-qualified-imports/",
     "examples/specification/check/local-source-imports/",
     "examples/specification/check/module-imports/",
@@ -1062,6 +1071,7 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/run/hpack-static-codec-boundary/",
     "examples/specification/run/hpack-static-index-unsupported-human/",
     "examples/specification/run/hpack-static-index-unsupported-json/",
+    "examples/specification/run/http2-protocol-core-outbound-hpack-table-size-update-json/",
     "examples/specification/run/numeric-constants/",
     "examples/specification/run/observability-buffered-json-lines-host-boundary/",
     "examples/specification/run/observability-event-callsite/",
@@ -1905,6 +1915,15 @@ mod tests {
                     "decode_header_block",
                 )),
             ),
+            (
+                "run/http2-protocol-core-outbound-hpack-table-size-update-json",
+                &["main.veln", "hpack_fixture.veln"][..],
+                Some((
+                    "hpack_fixture.veln",
+                    "encode_table_size_update_with_state",
+                    "hpack_fixture::encode_table_size_update_with_state",
+                )),
+            ),
             ("run/numeric-constants", &["main.veln"][..], None),
         ] {
             let prefix = format!("examples/specification/{case}/");
@@ -2146,6 +2165,7 @@ mod tests {
             ("channel-first-stream-routing", "read"),
             ("channel-first-stream-routing-three-route", "read"),
             ("channel-first-stream-routing-four-route", "read"),
+            ("http2-adapter-core-write-boundary", "write_all"),
             ("socket-stream-adapter-owned-lifecycle", "read"),
             (
                 "socket-stream-adapter-production-cancellable-deadline-lifecycle",
