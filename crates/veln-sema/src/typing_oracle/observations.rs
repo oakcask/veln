@@ -384,6 +384,8 @@ pub struct Body {
     pub decisions: HashMap<NodeId, Decision>,
     pub constructors: HashMap<NodeId, SelectedConstructor>,
     pub performed: HashMap<NodeId, Performed>,
+    /// Final operation lookup error at this perform expression.
+    pub operation_selection_failures: HashMap<u32, &'static str>,
     pub refused_operator_operands: BTreeSet<u32>,
     /// Value-specific diagnostics retained at the final operand span.
     pub refused_literal_operands: Vec<(&'static str, veln_source::SourceSpan)>,

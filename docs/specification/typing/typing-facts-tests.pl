@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v49.pl').
+:- use_module('typing-facts-v50.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(48).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(49).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -115,6 +115,8 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(blocked_selection(1,call_target,failed)).",
         "fact(refused_operator_operand(-1)).", "fact(operator_integer_token(1,-1)).", "fact(operator_integer_token(1,9223372036854775808)).", "fact(refused_literal_operand(1,unspecified)).", "fact(refused_pipeline_target(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
         "fact(handler_entry(1,0,h,'',[],[],[],true)).", "fact(handler_entry(1,0,h,e,[none],[],[],true)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
+        "fact(operation_selection_failure(-1,unknown_effect)).",
+        "fact(operation_selection_failure(1,rejected_argument)).",
         "fact(schema_selection_failure(-1,unresolved)).", "fact(schema_selection_failure(1,unsupported)).",
         "fact(schema_operation(1,part,binary_decode(int),true)).", "fact(schema_callable(1,'',decode,binary,record([]))).",
         "fact(schema_callable(1,wire,decode,encode,record([]))).", "fact(schema_callable(1,wire,step,neutral,record([]))).",
@@ -132,7 +134,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v48,_),_))]) :-
+        throws(error(domain_error(typing_facts_v50,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -175,7 +177,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(49).'),
+    with_output_to(string(Wire),(writeln('typing_facts(50).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -263,6 +265,24 @@ test(runtime_declaration_origin) :-
     memberchk(decision(_,println,some(F),true,true,_),Facts),
     memberchk(decision(N,'stdio::println',runtime,true,true,[evidence(A,accepted)]),Facts),
     memberchk(node(_,N,call,[_,A],unit,unit,[stdio]),Facts).
+
+test(final_operation_lookup_failures_do_not_include_argument_refusal) :-
+    module_facts("effect Sample\n value(x: Int) -> Int\nend\nfn check() -> Int effects [Sample]\n let a = perform Absent::value(1)\n let b = perform Sample::missing(1)\n let c = perform Sample::value(false)\n perform Sample::value(1)\nend\n",Facts),
+    memberchk(signature(F,check,[],int,['Sample'],true),Facts),
+    memberchk(node(F,A,perform(['Absent'],value),_,_,_,_),Facts),
+    memberchk(node(F,B,perform(['Sample'],missing),_,_,_,_),Facts),
+    findall(Id-Reason,member(operation_selection_failure(Id,Reason),Facts),Failures),
+    assertion(Failures == [A-unknown_effect,B-unknown_operation]),
+    findall(Admitted,member(performed(_,'Sample',value,[int],int,Admitted),Facts),Selections),
+    assertion(Selections == [false,true]).
+
+test(private_operation_selection_is_at_the_perform) :-
+    project_sources('examples/specification/check/companion-private-effect-wrong-target-json',
+        ['other.test.veln'],[Facts]),
+    memberchk(node(_,N,perform([math,'Ask'],value),[],_,_,_),Facts),
+    findall(Id-Reason,member(operation_selection_failure(Id,Reason),Facts),Failures),
+    assertion(Failures == [N-private_companion_target]),
+    assertion(\+ memberchk(performed(N,_,_,_,_,_),Facts)).
 
 test(resolved_schema_operation_shapes) :-
     schema_operation_facts(Facts),
@@ -1023,7 +1043,7 @@ certificate_sources(Sources,Summary) :-
     maplist(certificate_source, Sources, Batches),
     append([[case(sample)]|Batches], Flattened),
     append(Flattened,[end_corpus(1,Count)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(49).'),
+    with_output_to(string(Text), (writeln('typing_facts(50).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1614,6 +1634,34 @@ test(coverage) :-
     assertion(sub_string(Summary,_,_,_,"1 unsupported, 1 without a synthesized type")),
     assertion(sub_string(Summary,_,_,_,"| unsupported | vec | facts | body_observations | 1 |")),
     assertion(sub_string(Summary,_,_,_,"| missing | int | facts | body_observations | 1 |")).
+
+test(operation_gap_requires_selection_failure_at_exact_node) :-
+    Input = [signature(1,example,[],unit,[],true),
+        node(1,2,perform(['Unavailable'],get),[],none,none,[]),
+        node(1,3,perform(['Unavailable'],get),[],none,none,[]),
+        signature(5,good,[],int,[],false),root(5,expr,6),node(5,6,int,[],int,int,[]),
+        signature(7,bad,[],int,[],true),root(7,expr,8),node(7,8,bool,[],int,bool,[])],
+    certificate(Input,Without),
+    assertion(sub_string(Without,_,_,_,"| unsupported | perform | facts | operation_signature | 2 |")),
+    forall(member(Reason-Detail,[unknown_effect-unknown_effect_target,
+                                unknown_operation-unknown_effect_operation,
+                                private_companion_target-private_effect_target]),
+        ( certificate([operation_selection_failure(2,Reason)|Input],Summary),
+          format(string(Row),'| unsupported | perform | selection | ~w | 1 |',[Detail]),
+          assertion(sub_string(Summary,_,_,_,Row)),
+          assertion(sub_string(Summary,_,_,_,"| unsupported | perform | facts | operation_signature | 1 |")),
+          assertion(sub_string(Summary,_,_,_,"2/4 expressions checked (50.00%)")) )).
+
+test(operation_gap_does_not_replace_a_selected_operation) :-
+    certificate([signature(1,example,[],int,['Sample'],true),
+        node(1,2,perform(['Sample'],get),[3],none,int,['Sample']),
+        node(1,3,missing,[],none,none,[]),
+        performed(2,'Sample',get,[int],int,false),
+        operation_selection_failure(2,unknown_operation),
+        signature(5,good,[],int,[],false),root(5,expr,6),node(5,6,int,[],int,int,[]),
+        signature(7,bad,[],int,[],true),root(7,expr,8),node(7,8,bool,[],int,bool,[])],Summary),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | perform | rules | operation_argument_domain | 1 |")),
+    assertion(\+ sub_string(Summary,_,_,_,"| unsupported | perform | selection |")).
 
 test(schema_gap_reports_observed_selection_without_excluding_it) :-
     schema_operation_facts(Facts),

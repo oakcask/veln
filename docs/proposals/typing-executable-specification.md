@@ -207,9 +207,11 @@ Extend the [nominal operation certificate](../specification/typing/README.md#eff
 beyond resolved handled bodies (including evaluated paths through `match`),
 direct construction arguments and accepted arguments of selected ordinary calls outside a handler. Cover remaining
 argument expressions and enclosing transactions only when their surrounding
-effect judgment supplies an independent context. Distinguish formatter-only sources without a typing
-command that selects the operation's fixture from remaining inputs whose checked
-project or selected operation can still be observed. Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
+effect judgment supplies an independent context. Use the [operation selection reasons](../specification/typing/README.md#effect-operation-calls)
+to distinguish lookup failures in the loaded context from missing selection facts.
+Determine which formatter-only sources lack a typing command that selects the
+operation's fixture and which remaining inputs can still provide a checked project
+or selected operation. Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
 to selected declarations outside standalone sources and to richer
 construction expressions. For nested applications, cover enclosing contexts
 beyond resolved handled bodies and accepted ordinary arguments only when

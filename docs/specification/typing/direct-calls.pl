@@ -81,6 +81,8 @@ index(Index,Path,Fact) :-
     ; Fact = performed(Id,Effect,Name,Ps,Return,Admitted) ->
         store(Index,Path,performed(Id),operation(Effect,Name,Ps,Return,Admitted)),
         trie_update(Index,nominal_effect(Effect),true)
+    ; Fact = operation_selection_failure(Id,Reason) ->
+        store(Index,Path,operation_selection_failure(Id),Reason)
     ; Fact = pipeline_decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,pipeline_decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
     ; Fact = arm(Id,Arm,P) -> store(Index,Path,arm(Id,Arm),P)
