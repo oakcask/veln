@@ -374,3 +374,55 @@ fn callback_return_constraints_follow_scoped_aliases_and_module_owners() {
         }
     }
 }
+
+#[test]
+fn private_callback_aliases_keep_the_terminal_declaration() {
+    let cases = [
+        ("two aliases", "  let f = cb\n  let g = f\n  g\n"),
+        (
+            "three aliases",
+            "  let f = cb\n  let g = f\n  let h = g\n  h\n",
+        ),
+        (
+            "annotated alias",
+            "  let f = cb\n  let g: fn(Int) -> Int = f\n  let h = g\n  h\n",
+        ),
+    ];
+    assert_source_cases(&cases.map(|(label, body)| (label, body, ())), |body, ()| {
+        let source = SourceFile::new(
+            "main.veln",
+            format!("fn cb(x)\n  x\nend\npub fn sample() -> fn(Int) -> Int\n{body}end\n"),
+        );
+        let parsed = parse(&source);
+        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+        let lowered = lower_checked_surface_module(&lower_surface_ast(&parsed.tree));
+        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+        let core = lowered.core.expect("checked callback must lower");
+        let callback = core.functions.iter().find(|f| f.name == "cb").unwrap();
+        assert_eq!(callback.params[0].ty, CoreType::int());
+        assert_eq!(callback.return_type, CoreType::int());
+    });
+}
+
+#[test]
+fn a_shadowed_callback_name_does_not_constrain_the_private_declaration() {
+    let source = SourceFile::new(
+        "main.veln",
+        concat!(
+            "fn cb(x)\n  x\nend\n",
+            "pub fn sample(cb: fn(String) -> String) -> fn(String) -> String\n",
+            "  let f = cb\n  let g = f\n  g\nend\n",
+        ),
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let diagnostics = analyze_surface_module(&lower_surface_ast(&parsed.tree));
+    assert!(!diagnostics.is_empty());
+    assert!(
+        diagnostics
+            .iter()
+            .all(|d| d.id == "type.private_inference_incomplete"
+                && d.span.as_ref().is_some_and(|span| span.start.line == 1)),
+        "{diagnostics:#?}"
+    );
+}

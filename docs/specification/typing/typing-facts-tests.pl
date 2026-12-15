@@ -766,11 +766,17 @@ callback_program(Binding,Read,Order,Facts) :-
     atomics_to_string(Parts,Source), module_facts(Source,Facts).
 
 test(callback_depth) :-
-    forall((member(Order,[first,last]),member(Binding-Read,[""-cb,"  let f = cb\n"-f])),
+    forall((member(Order,[first,last]),member(Binding-Read,[
+        ""-cb, "  let f = cb\n"-f, "  let f = cb\n  let g = f\n"-g,
+        "  let f = cb\n  let g = f\n  let h = g\n"-h,
+        "  let f = cb\n  let g: fn(Int, String) -> String = f\n  let h = g\n"-h])),
         ( callback_program(Binding,Read,Order,Facts), private_comparison(Facts,Slots),
-          assertion(Slots == [supported,supported,supported]) )),
-    callback_program("  let f = cb\n  let g = f\n",g,first,Two),
-    private_comparison(Two,Empty), assertion(Empty == [unsupported,unsupported,unsupported]).
+          assertion(Slots == [supported,supported,supported]) )).
+
+test(shadowed_callback_declaration) :-
+    module_facts("fn cb(x)\n x\nend\nfn run(cb: fn(String) -> String) -> fn(String) -> String\n let f = cb\n let g = f\n g\nend\n",Facts),
+    memberchk(signature(_,run,_,fn([string],none,string,effects([])),[],false),Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [unsupported,unsupported]).
 
 test(callback_unsupported, [forall(member(Context-Flag,[fn([int,none],none,string,effects([]))-false,
                                                        fn([int,string],none,string,effects([]))-true]))]) :-

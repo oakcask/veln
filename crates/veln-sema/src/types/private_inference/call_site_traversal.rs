@@ -200,17 +200,18 @@ pub(crate) fn collect_private_callback_let_bindings(
     context: &PrivateCallbackBindingContext<'_, '_>,
     bindings: &mut PrivateBindings,
 ) {
-    let initializer_private_function = annotation_type
-        .is_none()
-        .then(|| {
-            private_same_module_call_target(
-                expression,
-                context.current_module,
-                context.current_package,
-                context.function_by_path,
-            )
-        })
-        .flatten();
+    let initializer_private_function = (annotation_type.is_none()
+        && matches!(pattern.kind, PatternKind::Binding(_)))
+    .then(|| {
+        private_expr_reference_target(
+            expression,
+            context.current_module,
+            context.current_package,
+            context.function_by_path,
+            bindings,
+        )
+    })
+    .flatten();
     let scheme = (annotation_type.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
         .then(|| {
             private_transparent_generic_scheme(
