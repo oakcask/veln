@@ -215,7 +215,7 @@ fn excluded_float_and_mixed_equality_operations_retain_runtime_helpers() {
     for (name, source, helper) in [
         (
             "float",
-            "pub fn main() -> Float\n  1 + 2.0\nend\n",
+            "pub fn main() -> Float\n  1.0 + 2.0\nend\n",
             "VelnRuntime.floatAdd",
         ),
         (
