@@ -1,5 +1,5 @@
 :- module(delayed_vector_certificates,[index_delayed_vectors/2,index_vector_rollbacks/4,check_delayed_vector/7,missing_vector_context/4]).
-:- use_module('direct-calls.pl',[explicit/2,check_call/6,check_literal_argument_block/6]).
+:- use_module('direct-calls.pl',[explicit/2,check_call/6,check_argument_block_refusal/6]).
 :- use_module('conditional-certificates.pl',[check_conditional/6]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
@@ -46,7 +46,7 @@ index_vector_rollback(Rules,I,Path,Node,scope(Body,Root),scope(Body,Root)) :-
     ( Root = root(F,expr,N), Kind == call, Children = [_|Args],
       \+ trie_lookup(I,defer_line(N),true),
       trie_lookup(I,decision(N),Decision),
-      check_literal_argument_block(Rules,I,Path,Body,Node,Decision) ->
+      check_argument_block_refusal(Rules,I,Path,Body,Node,Decision) ->
         forall(member(A,Args),trie_update(I,vector_rollback_scope(F,A),N))
     ; trie_lookup(I,vector_rollback_scope(F,N),Refused) ->
         forall(member(A,Children),trie_update(I,vector_rollback_scope(F,A),Refused))

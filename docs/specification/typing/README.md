@@ -1010,7 +1010,7 @@ earlier read in an unsupported position or a deferred use leaves this
 successful-body comparison unavailable.
 
 A failed function can still supply `delayed_vector_context` for the first
-read after a [certified literal argument-block refusal](#literal-refusal-in-an-argument-block).
+read after a [certified argument-block refusal](#refusal-in-an-argument-block).
 The binding's earliest recorded read must occur inside an argument of the
 refused, standalone non-deferred root call. Reads inside that same invocation
 do not supply committed context. The next read outside that call must be
@@ -1778,7 +1778,7 @@ The [certificate fixtures](typing-facts-tests.pl) corrupt each checked output;
 the [generator](#generated-comparisons) compares shorter, longer and matching
 lists against the same callback signature.
 
-## Literal refusal in an argument block
+## Refusal in an argument block
 
 For a selected fixed-arity generic call with a complete written ordinary
 list in the compact immutable fragment, a rejected direct non-tail line of
@@ -1788,6 +1788,17 @@ if the block's last expression is `1` and the parameter is `Int`. A positive
 or negative integer literal on the right is checked against the operator's
 literal domain; the left operand must be an integer literal. A computed
 right operand does not establish this refusal.
+
+An unresolved or ambiguous name used directly as a value or ordinary call
+also establishes refusal if name resolution records the failure at that exact
+use. For a call or explicit type application, the certificate follows the
+callee and application edges. It requires the matching lookup namespace and
+no selected declaration. A selected declaration, a failure elsewhere in the
+block, or absence of a synthesized type is not this input. For example, an
+ambiguous `Same(2)` on a non-tail line refuses the enclosing argument, but
+`Left::Same(2)` with a selected constructor does not. The lookup itself is
+still outside the typing model; this checks the enclosing call's admission
+relative to the resolver outcome.
 
 `refuse_argument_statement` requires a later line, and
 `refuse_argument_prefix` skips earlier unexamined lines. The certificate

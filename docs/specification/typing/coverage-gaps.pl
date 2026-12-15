@@ -1,6 +1,7 @@
 :- module(coverage_gaps, [gap/6, report_gaps/1]).
 
 :- use_module(library(assoc)).
+:- use_module('selection-boundary.pl').
 :- use_module('delayed-vector-certificates.pl',[missing_vector_context/4]).
 % Report missing inputs separately from available inputs outside the rules.
 % Neither one is a scope exclusion: absence alone cannot establish recovery
@@ -11,7 +12,7 @@ gap(no_binding_type,_,_,_,facts, binding_type) :- !.
 % supplies no such family when this exact invocation has no target.
 gap(missing,I,node(F,_,try,[Operand],_,none,_),body(F,_,_,_),outside,Reason) :-
     trie_lookup(I,node(Operand),value(F,call,_,none)),
-    trie_lookup(I,untyped_call_callee(Operand),Callee),
+    trie_lookup(I,call_callee(Operand),Callee),
     blocked_call(I,F,Operand,Callee,Reason), !.
 gap(missing,I,Node,body(F,_,_,_),Class,Detail) :-
     Node = node(F,_,vec,[],none,none,_),
@@ -44,45 +45,6 @@ selection_boundary(I,node(F,Id,Kind,Children,_,_,_),Reason) :-
       trie_lookup(I,pipeline_call(Right),site(Callee,_,_)) ->
         blocked_call(I,F,Right,Callee,Reason)
     ).
-
-blocked_call(I,F,Call,Callee,Reason) :-
-    target_name(I,F,Callee,Name),
-    blocked_use(I,Callee,Name,call_target,Reason),
-    \+ call_has_selection(I,Call).
-
-blocked_value(I,F,Expr,Reason) :-
-    target_name(I,F,Expr,Name),
-    blocked_use(I,Expr,Name,value,Reason).
-
-% The resolver can diagnose either the name or its explicit type application.
-target_name(I,F,Id,Name) :-
-    trie_lookup(I,node(Id),value(F,Kind,_,_)),
-    ( Kind = name(_) -> Name = Id
-    ; Kind = apply(_), trie_lookup(I,applied(Id),Name),
-      trie_lookup(I,node(Name),value(F,name(_),_,_)) ).
-
-blocked_use(I,Expr,Name,Namespace,Reason) :-
-    ( event(I,Expr,Namespace,Reason) ; Expr \== Name, event(I,Name,Namespace,Reason) ), !,
-    \+ selected_use(I,Expr), \+ selected_use(I,Name).
-
-event(I,Id,Namespace,Reason) :-
-    ( trie_lookup(I,blocked_selection(Id,Namespace,unresolved),true) -> Reason = unresolved_selection
-    ; trie_lookup(I,blocked_selection(Id,Namespace,ambiguous),true) -> Reason = ambiguous_selection ).
-
-call_has_selection(I,Id) :-
-    ( trie_lookup(I,decision(Id),decision(_,Origin,_,_,_)), Origin \== none
-    ; trie_lookup(I,pipeline_decision(Id),decision(_,Origin,_,_,_)), Origin \== none
-    ; trie_lookup(I,selected_constructor(Id),_) ), !.
-
-selected_use(I,Id) :-
-    ( trie_lookup(I,reference(Id),_)
-    ; trie_lookup(I,module_value_reference(Id),_)
-    ; trie_lookup(I,selected_constructor(Id),_)
-    ; trie_lookup(I,local_target(Id),_)
-    ; trie_lookup(I,helper(Id),_)
-    ; trie_lookup(I,value_instance(Id),_)
-    ; trie_lookup(I,scheme_alias_initializer(Id),_)
-    ; trie_lookup(I,instance(Id),_) ), !.
 
 unsupported(_,node(_,_,hole,_,_,_,_),_,rules,hole_context) :- !.
 unsupported(I,node(_,Id,name(_),_,_,_,_),Body,Class,Detail) :- !,

@@ -545,8 +545,9 @@ Static checks still apply when an initializer's value is discarded; a wildcard
 does not turn an invalid annotation or ambiguous constructor into an accepted
 statement. Correct operand types alone do not admit a literal zero remainder
 divisor or a literal shift count outside `0..=63`. The
-[`refuse_argument_statement` and `refuse_argument_prefix` checks](typing/README.md#literal-refusal-in-an-argument-block)
-compare propagation of those literal refusals from a non-tail argument line.
+[`refuse_argument_statement` and `refuse_argument_prefix` checks](typing/README.md#refusal-in-an-argument-block)
+compare propagation of literal-operator refusals and exact unresolved or
+ambiguous value or ordinary call lookups from a non-tail argument line.
 Result propagation must also satisfy the enclosing `Result` return's error type, when present; recovering the
 success type does not admit incompatible error propagation. Computed divisors
 and shift counts retain their existing runtime behavior.
