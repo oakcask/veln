@@ -264,6 +264,15 @@ rule(send_signature,
           adt(builtin,'Result',[unit,adt(owner(resolved,'SendError'),'SendError',[])]),
           [concurrency]), []).
 
+% Both endpoint operations require the selected sender's complete item.
+rule(sender_clone_signature,
+     sender_signature(clone,adt(owner(resolved,'Sender'),'Sender',[T]),
+          [adt(owner(resolved,'Sender'),'Sender',[T])],
+          adt(owner(resolved,'Sender'),'Sender',[T]),[concurrency]), []).
+rule(sender_close_signature,
+     sender_signature(close,adt(owner(resolved,'Sender'),'Sender',[T]),
+          [adt(owner(resolved,'Sender'),'Sender',[T])],unit,[concurrency]), []).
+
 % Concurrency Calls: the resolved receiver list supplies the selected value type.
 rule(select_many_priority_signature,
      select_many_signature(select_many_priority,Receivers,[Receivers],Selected,[concurrency]),

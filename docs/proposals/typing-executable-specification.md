@@ -146,7 +146,9 @@ source declarations when the current opaque resolved token is shared. Extend the
 [channel construction and receive comparisons](../specification/typing/README.md#channel-construction-and-receive-invocations)
 and [send comparisons](../specification/typing/README.md#channel-send-invocations)
 to other dependent concurrency signatures only when an independent item
-witness is available. Extend [receiver-list selection](../specification/typing/README.md#channel-receiver-list-selection-invocations)
+witness is available. For [sender endpoint calls](../specification/typing/README.md#channel-sender-endpoint-invocations),
+extend comparison to calls that lack a complete sender operand but still
+have independent refusal evidence. Extend [receiver-list selection](../specification/typing/README.md#channel-receiver-list-selection-invocations)
 to conflicting result expectations, implicit pipeline operands and incomplete
 receiver lists when those contexts supply an independent item. Extend the
 [receiver-pair comparison](../specification/typing/README.md#channel-receiver-pair-selection-invocations)

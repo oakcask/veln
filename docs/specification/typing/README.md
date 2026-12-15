@@ -1276,6 +1276,25 @@ comparison does not infer an item from the result or check runtime delivery.
 Unresolved or recovery-only endpoints and source declarations that share the
 runtime nominal identity remain unmodeled.
 
+### Channel sender endpoint invocations
+
+For the selected `channel::clone` and `channel::close`, a complete
+`Sender<T>` operand fixes the parameter. `sender_clone_signature` returns
+that same `Sender<T>`; `sender_close_signature` returns `()`. A conflicting
+result expectation does not select a different item. The invocation
+certificate checks the result but does not check the enclosing result
+assignment. It requires the `concurrency` row only for admitted calls;
+an extra value argument refuses the invocation without adding that row.
+
+A missing operand hint is valid: the operand supplies its type, not the
+reverse. The parameter cannot independently justify completing a pending
+local. A missing, incomplete or recovery-only sender, or a source
+declaration that shares the opaque runtime identity, remains unmodeled.
+The [certificate tests](typing-facts-tests.pl) corrupt the result item and
+a refused call's effects, and the [generator](#generated-comparisons)
+varies the item and argument count. Runtime channel lifetime and delivery
+are outside the typing comparison.
+
 ### Channel receiver-list selection invocations
 
 `select_many_types` uses an observed complete `List<Receiver<T>>` to obtain
