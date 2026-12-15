@@ -57,19 +57,23 @@ initializer is checked. The hole still lies outside the finite-data initializer
 language, so this context does not make the declaration valid; the hole hint
 and the unsupported-initializer error are both retained.
 
-The [control-flow result join](types.md#inference-rules) does not supply type
-context from one sibling branch or arm to another. A hole receives an
-independently available enclosing or declared expectation. Without one, it
-retains `expected_type: "unknown"` and uses the existing unknown-context
-candidate behavior.
+An enclosing expected type takes precedence over sibling results. Without
+one, the [control-flow result join](types.md#inference-rules) can supply a
+concrete expected type to a hole in a **later** branch or match arm. For
+example, an earlier `Int` result supplies `Int` to a later result hole, with
+`expected_type_source: "inferred"`. Reversing their order leaves the first
+hole's expected type unknown, because the join does not revisit it. A root
+variant refinement such as `State::Ready` does not supply this sibling
+expectation. If the hole has no concrete expected type, the diagnostic
+reports `expected_type: "unknown"`.
 
 For a conditional without a final `else`, the
 [unit-fallback rule](types.md#inference-rules) supplies an independent expected
 type of `()` to every written branch's result. A hole that is the final
 expression of such a direct body therefore has `expected_type: "()"` and
 `expected_type_source: "inferred"`, even when the conditional is in a discarded
-expression position. An explicit final `else` retains the enclosing-expectation
-rules above. Only the final expression receives the branch's expected result
+expression position. An explicit final `else` follows the enclosing and
+sibling expectation rules above. Only the final expression receives the branch's expected result
 type; an earlier hole needs its own context, such as a local annotation, or
 retains `expected_type: "unknown"`. A hole in a condition receives `Bool`.
 
