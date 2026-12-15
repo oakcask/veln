@@ -7,6 +7,7 @@
 :- use_module('handler-certificates.pl').
 :- use_module('fixed-helpers.pl', [check_selected_query/9]).
 :- use_module('schema-certificates.pl',[schema_comparable/3]).
+:- use_module('operator-certificates.pl',[static_literal_refusal/4]).
 
 % A local callable can shadow a same-named function. Use the selected
 % declaration identity, never a lookup by spelling.
@@ -186,6 +187,7 @@ pipeline_target_form(I,F,Right,Shape) :-
 check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
     ( check_explicit_arity(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),DecisionFact) -> Status = refused
     ; check_omitted_alias_arity(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),DecisionFact) -> Status = refused
+    ; check_literal_argument_block(Rules,Index,Path,Body,node(F,Id,call,Children,Context,Actual,Effects),DecisionFact) -> Status = refused
     ; check_uncommitted_argument(Rules,Index,Path,Body,node(F,Id,call,Children,Context,Actual,Effects),DecisionFact) -> Status = refused
     ; DecisionFact = decision(_,some(D),_,_,_),
       trie_lookup(Index,declaration_owner(D),owner(std,'std::prelude')),
@@ -262,6 +264,34 @@ check_omitted_alias_arity(Rules,I,Path,node(F,N,call,[C|Ids],_,Actual,Effects),
     ( trie_lookup(I,instance(C),_) -> Committed = true ; Committed = false ),
     ( Arity == false, Admitted == false, Actual == none, Effects == [], Committed == false -> true
     ; invalid(Path,N,omitted_alias_value_arity(Arity,Admitted,Actual,Effects,Committed)) ).
+
+% A non-tail literal error in an ordinary argument block rules out admission
+% before the block's tail type, callback rows, or pending locals can matter.
+check_literal_argument_block(Rules,I,Path,body(F,_,Failed,_),node(F,N,call,[C|Ids],_,_,Effects),
+        decision(Symbol,some(D),Arity,Admitted,Evidence)) :-
+    trie_lookup(I,node(N),value(F,call,_,_)), \+ trie_lookup(I,pipeline_rhs(N),true),
+    trie_lookup(I,node(C),value(F,apply(Texts),_,_)), trie_lookup(I,applied(C),Leaf),
+    trie_lookup(I,binders(D),binders(Names,_)), Names = [_|_], same_length(Names,Texts),
+    decision_name(I,some(D),Symbol,H),
+    trie_lookup(I,signature(D),signature(H,Params,_,_)),
+    same_length(Params,Ids), maplist(fixed_template,Params,_), maplist(explicit,Texts,_),
+    once((member(A,Ids), rejected_literal_block(Rules,I,F,A))),
+    scheme_target(Rules,I,Path,F,Leaf,D,H),
+    ( trie_lookup(I,instance(C),_) -> Committed = true ; Committed = false ),
+    ( Failed == true, Arity == true, Admitted == false, Effects == [], Committed == false,
+      nth0(J,Ids,A), nth0(J,Evidence,evidence(A,rejected)) -> true
+    ; invalid(Path,N,literal_argument_block(A,Failed,Arity,Admitted,Effects,Committed,Evidence)) ).
+
+rejected_literal_block(Rules,I,F,A) :-
+    trie_lookup(I,node(A),value(F,begin,_,_)),
+    trie_lookup(I,numeric_shape_children(A),Lines),
+    length(Lines,Count), Count =< 32,
+    append(Before,[Line,Next|After],Lines),
+    \+ trie_lookup(I,defer_line(Line),true),
+    static_literal_refusal(Rules,I,F,Line),
+    same_length(Before,Unchecked), maplist(=(unexamined),Unchecked),
+    append(Unchecked,[refused,Next|After],Witness),
+    once(derive(Rules,refused_argument_prefix(Witness),_)).
 
 % One incompatible closed argument refutes an explicit application even
 % when another parameter depends on an unsolved row. The recovered result

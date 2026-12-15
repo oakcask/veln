@@ -4300,6 +4300,69 @@ test(corrupt_uncommitted_refusal, [forall(member(Admission-Row,[true-[],false-[s
     selectchk(node(F,N,call,Cs,Hint,A,[]),First,node(F,N,call,Cs,Hint,A,Row),Changed),
     certificate(Changed,_).
 
+literal_argument_block_facts(Facts) :-
+    module_facts("fn consumer<T, effect E>(value: T) -> T effects [net]
+  value
+end
+
+pub fn forward = consumer
+
+fn source() -> Int effects [fs]
+  2
+end
+
+fn sample() -> Int effects [fs, net]
+  let alias = forward
+  alias<Int>(begin
+    source()
+    let value = 2 % -0
+    1
+  end)
+end
+
+fn control() -> Int effects [net]
+  forward<Int>(begin
+    let value = 2 << 63
+    1
+  end)
+end
+
+fn bad_root() -> Int
+  false
+end
+",Facts).
+
+test(literal_argument_block_refuses_call_not_its_evaluation) :-
+    literal_argument_block_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"refused call: 1")),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 2")),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
+    memberchk(signature(Caller,sample,_,int,_,true),Facts),
+    assertion(memberchk(node(Caller,_,call,[_],none,int,[fs]),Facts)).
+
+test(corrupt_literal_argument_block,
+     [forall(member(Corruption,[admission,evidence,row,instance,arity])),
+      throws(error(invalid_certificate(test,_,literal_argument_block(_,_,_,_,_,_,_)),_))]) :-
+    literal_argument_block_facts(Facts),
+    memberchk(signature(F,sample,_,int,_,_),Facts),
+    memberchk(root(F,expr,N),Facts),
+    memberchk(node(F,N,call,[C,A],Hint,Result,[]),Facts),
+    memberchk(decision(N,consumer,D,true,false,[evidence(A,rejected)]),Facts),
+    ( Corruption == admission ->
+        selectchk(decision(N,consumer,D,true,false,[evidence(A,rejected)]),Facts,
+                  decision(N,consumer,D,true,true,[evidence(A,rejected)]),Changed)
+    ; Corruption == evidence ->
+        selectchk(decision(N,consumer,D,true,false,[evidence(A,rejected)]),Facts,
+                  decision(N,consumer,D,true,false,[evidence(A,accepted)]),Changed)
+    ; Corruption == row ->
+        selectchk(node(F,N,call,[C,A],Hint,Result,[]),Facts,
+                  node(F,N,call,[C,A],Hint,Result,[net]),Changed)
+    ; Corruption == arity ->
+        selectchk(decision(N,consumer,D,true,false,[evidence(A,rejected)]),Facts,
+                  decision(N,consumer,D,false,false,[evidence(A,rejected)]),Changed)
+    ; Changed = [instance(C,[int],[],int)|Facts] ),
+    certificate(Changed,_).
+
 explicit_value_arity_facts(Facts) :-
     module_facts("fn relay<T, effect E>(f: fn(T) -> T effects [...E], value: T) -> T effects [...E]\n  f(value)\nend\n\nfn traced(value: Int) -> Int effects [stdio]\n  stdio::println(\"value\")\n  value\nend\n\nfn good() -> Int effects [stdio]\n  relay<Int>(traced, 1)\nend\n\nfn short() -> Int effects [stdio]\n  relay<Int>(traced)\nend\n\nfn extra() -> Int effects [stdio]\n  relay<Int>(traced, 1, traced(2))\nend\nfn wrong_result() -> Int\n false\nend\n",Facts).
 

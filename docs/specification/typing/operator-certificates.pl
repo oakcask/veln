@@ -1,4 +1,4 @@
-:- module(operator_certificates,[check_operator/6]).
+:- module(operator_certificates,[check_operator/6, static_literal_refusal/4]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -110,6 +110,18 @@ literal_gate(Rules,I,F,Path,binary(Op),[_,Right],Gate) :-
     ; Value = integer(N), \+ derive(Rules,literal_operator_operand(Op,N),_) -> Gate = invalid(N)
     ; Gate = admitted ).
 literal_gate(_,_,_,_,_,_,admitted).
+
+% A written integer operand and a signed integer literal on the right suffice.
+% Do not use a retained synthesized result or a recorded refusal as evidence.
+static_literal_refusal(Rules,I,F,N) :-
+    trie_lookup(I,node(N),value(F,binary(Op),_,_)),
+    modeled_feature(literal_operator(Op)),
+    trie_lookup(I,numeric_shape_children(N),[Left,Right]),
+    trie_lookup(I,node(Left),value(F,int,_,_)),
+    ( trie_lookup(I,node(Right),value(F,int,_,_))
+    ; trie_lookup(I,negated_operand(Right),Inner), trie_lookup(I,node(Inner),value(F,int,_,_)) ),
+    literal_value(I,F,Right,Op,[],integer(Value)),
+    \+ once(derive(Rules,literal_operator_operand(Op,Value),_)).
 
 literal_reason('Remainder',zero_divisor).
 literal_reason(Op,shift_out_of_range) :- Op \== 'Remainder'.
