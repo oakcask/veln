@@ -1,0 +1,42 @@
+# Compiler/backend contract: equality descends through lowered value representations.
+type Color
+	Red
+	Green
+	Shade(Int)
+end
+
+fn check_equality(label: String, value: Bool) -> () effects [stdio]
+	if value
+		stdio::println(label)
+	else
+		stdio::println("failed")
+	end
+end
+
+pub fn main() -> () effects [stdio]
+	let o: Option<Int> = Some(1)
+	let p: Option<Int> = Some(1)
+	let none: Option<Int> = None
+	check_equality("constructors", Red == Red and Red != Green and Shade(1) == Shade(1) and Shade(1) != Shade(2))
+	check_equality("options", o == p and Some(1) == Some(1) and Some(1) != Some(2) and none == None and none != o)
+	let result: Result<Int, String> = Ok(1)
+	let error: Result<Int, String> = Err("a")
+	let same_result: Result<Int, String> = Ok(1)
+	let other_result: Result<Int, String> = Ok(2)
+	let same_error: Result<Int, String> = Err("a")
+	check_equality("results", result == same_result and result != other_result and error == same_error and result != error)
+	check_equality("lists", Cons(1, Nil) == Cons(1, Nil) and Cons(1, Nil) != Cons(2, Nil))
+	check_equality("records and vectors", {x: 1, y: [2]} == {y: [2], x: 1} and [1] != [1, 2])
+	check_equality("dictionary order", {"a": [1], "b": [2]} == {"b": [2], "a": [1]})
+	check_equality("dictionary key and value", {"a": 1} != {"b": 1} and {"a": 1} != {"a": 2})
+	let nan = 0.0 / 0.0
+	let vector = [nan]
+	let record = {number: nan}
+	let option = Some(nan)
+	let dictionary = {(nan): 1}
+	check_equality("nonreflexive vector", not (vector == vector) and vector != vector)
+	check_equality("nonreflexive record", not (record == record) and record != record)
+	check_equality("nonreflexive option", not (option == option) and option != option)
+	check_equality("nonreflexive dictionary", not (dictionary == dictionary) and dictionary != dictionary)
+	check_equality("signed zero", [0.0] == [-0.0] and {0.0: Some(0.0)} == {-0.0: Some(-0.0)})
+end
