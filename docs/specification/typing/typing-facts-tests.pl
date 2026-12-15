@@ -1046,7 +1046,7 @@ handler_row_facts(Facts) :-
 
 test(handler_rows_in_written_order) :-
     handler_row_facts(Facts), certificate(Facts,Summary),
-    assertion(sub_string(Summary,_,_,_,"admitted handle: 3")),
+    assertion(sub_string(Summary,_,_,_,"admitted handle: 4")),
     assertion(sub_string(Summary,_,_,_,"refused handle: 2")).
 
 test(corrupt_handler_row,[throws(error(invalid_certificate(test,_,handler_result(int,['Supply'],[])),_))]) :-
@@ -1095,6 +1095,35 @@ test(corrupt_conditional_branch_row,
 test(conditional_row_rejects_nonboolean_guard) :-
     rules(Rules),
     assertion(\+ derive(Rules,handler_conditional(body(int,[yes]),body(int,[no]),body(int,[no]),_,_),_)).
+
+nested_handler_scope_facts(Facts) :-
+    module_facts("effect Outer\n value() -> Int\nend\neffect Inner\n value() -> Int\nend\neffect Kept\n value() -> Int\nend\nhandler outer() for Outer\n value() => 0\nend\nhandler inner() for Inner\n value() => 0\nend\nfn keep(value: Int) -> Int\n value\nend\nfn reject(value: Bool) -> Bool\n value\nend\nfn nested() -> Int effects [Kept]\n handle\n  let unmodeled = [0]\n  handle\n   perform Outer::value()\n   perform Inner::value()\n   perform Kept::value()\n  with\n   inner()\n  end\n with\n  outer()\n end\nend\nfn argument() -> Int effects [Outer]\n keep(handle perform Outer::value() with inner())\nend\nfn rejected_argument() -> Bool effects [Outer]\n reject(handle perform Outer::value() with inner())\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
+
+test(handler_inside_known_effect_context) :-
+    nested_handler_scope_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted handle: 2")),
+    assertion(sub_string(Summary,_,_,_,"unsupported handle: 2")).
+
+test(corrupt_handler_residual_under_outer_mask,
+     [forall(member(Effects,[[],['Kept','Outer']])),
+      throws(error(invalid_certificate(test,_,handler_result(int,['Kept'],_)),_))]) :-
+    nested_handler_scope_facts(Facts),
+    memberchk(signature(F,nested,_,_,_,false),Facts),
+    member(node(F,H,handle(1),[Block],_,_,_),Facts),
+    memberchk(handler_entry(H,0,_,'Inner',_,_,_,true),Facts),
+    memberchk(node(F,Block,begin,Ops,_,_,_),Facts),
+    member(Op,Ops),
+    selectchk(node(F,Op,perform(['Kept'],value),[],E,int,['Kept']),Facts,
+              node(F,Op,perform(['Kept'],value),[],E,int,Effects),Changed), !,
+    certificate(Changed,_).
+
+test(corrupt_handler_residual_in_accepted_argument,
+     [throws(error(invalid_certificate(test,_,handler_result(int,['Outer'],[])),_))]) :-
+    nested_handler_scope_facts(Facts),
+    memberchk(signature(F,argument,_,_,_,false),Facts),
+    selectchk(node(F,Op,perform(['Outer'],value),[],E,int,['Outer']),Facts,
+              node(F,Op,perform(['Outer'],value),[],E,int,[]),Changed),
+    certificate(Changed,_).
 
 handler_parameter_facts(Facts) :-
     module_facts("type State\n Ready\n Closed\nend\neffect Supply\n value(x: Int) -> Int\nend\nhandler supply(seed: Int) for Supply\n value(x) => seed\nend\nfn ordinary(seed: Int) -> Int\n handle perform Supply::value(seed) with supply(seed)\nend\nfn refined(state: State) -> State\n match state\n  Ready => handle state with supply(0)\n  Closed => state\n end\nend\nfn shadowed(seed: Int) -> Int\n let saved: Int = seed\n handle perform Supply::value(saved) with supply(seed)\nend\nfn failed(seed: Int) -> Int\n let bad: String = 0\n handle perform Supply::value(seed) with supply(seed)\nend\n",Facts).
