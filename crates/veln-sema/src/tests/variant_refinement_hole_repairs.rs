@@ -22,6 +22,46 @@ fn hole_details(diagnostics: &[Diagnostic], label: &str) -> String {
 }
 
 #[test]
+fn hole_result_context_from_siblings_is_ordered_and_excludes_root_refinements() {
+    for (case, prior, later, outer, expected_type, expected_source) in [
+        ("complete", "1", "_probe", "", "Int", "inferred"),
+        ("reversed", "_probe", "1", "", "unknown", "unknown"),
+        (
+            "refinement",
+            "State::Ready",
+            "_probe",
+            "",
+            "unknown",
+            "unknown",
+        ),
+        ("declared", "1", "_probe", ": Int", "Int", "declared"),
+    ] {
+        for (form, expr) in [
+            ("if", format!("if flag\n  {prior}\n else\n  {later}\n end")),
+            (
+                "match",
+                format!("match flag\n  true => {prior}\n  false => {later}\n end"),
+            ),
+        ] {
+            let diagnostics = diagnostics_for(&format!(
+                "type State\n Ready\n Closed\nend\n\nfn inspect(flag: Bool) -> ()\n let result{outer} = {expr}\n ()\nend\n"
+            ));
+            assert_eq!(diagnostics.len(), 1, "{case}/{form}: {diagnostics:#?}");
+            let hole = hole_details(&diagnostics, "probe");
+            for (key, value) in [
+                ("expected_type", expected_type),
+                ("expected_type_source", expected_source),
+            ] {
+                assert!(
+                    hole.contains(&format!("\"{key}\":\"{value}\"")),
+                    "{case}/{form}: expected {key}={value}, got {hole}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn match_alias_refinements_drive_hole_candidates_and_restore_after_the_arm() {
     let diagnostics = diagnostics_for(concat!(
         "type State\n",
