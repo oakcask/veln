@@ -48,6 +48,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_literal_operators(Observer,Rules),
     check_literal_argument_blocks(Observer,Rules),
     check_selection_argument_blocks(Observer,Rules),
+    check_annotation_argument_blocks(Observer,Rules),
     check_pipeline_programs(Observer,Rules),
     check_pipeline_refusals(Observer,Rules),
     check_published_module_values(Observer,Rules),
@@ -211,9 +212,11 @@ check_rollback_vector_programs(Observer,Rules) :-
         ( T = adt(builtin,'Vec',[Element]), once(derive(Rules,delayed_vector_context(T),_)),
           ( Mode == annotation -> format(string(Complete),'let fixed: Vec<~s> = values',[New])
           ; format(string(Complete),'keep<~s>(values)',[New]) ),
-          ( Mode == annotation -> Failure = "1 % 0" ; Failure = "absent<Int>(1)" ),
-          format(string(Source), 'fn consume<T, effect E>(value: T) -> ()~n\t()~nend~n~nfn keep<T, effect E>(values: Vec<T>) -> Vec<T>~n\tvalues~nend~n~nfn sample() -> ()~n\tlet values = []~n\tconsume<Int>(begin~n\t\tlet bad = ~s~n\t\tkeep<~s>(values)~n\t\t0~n\tend)~n\t~s~n\t()~nend~n',
-                 [Failure,Old,Complete]),
+          ( Mode == annotation -> BadLine = "let bad = 1 % 0"
+          ; Old == "Int" -> BadLine = "let _ = absent<Int>(1)"
+          ; BadLine = "let _: Vec<Int, String> = [1]" ),
+          format(string(Source), 'fn consume<T, effect E>(value: T) -> ()~n\t()~nend~n~nfn keep<T, effect E>(values: Vec<T>) -> Vec<T>~n\tvalues~nend~n~nfn sample() -> ()~n\tlet values = []~n\tconsume<Int>(begin~n\t\t~s~n\t\tkeep<~s>(values)~n\t\t0~n\tend)~n\t~s~n\t()~nend~n',
+                 [BadLine,Old,Complete]),
           ( observe(Observer,Source,true,Facts), memberchk(signature(F,sample,_,unit,[],true),Facts),
             Root = root(F,let(binding(Key,values),none),N), memberchk(Root,Facts),
             Node = node(F,N,vec,[],none,none,[]), memberchk(Node,Facts),
@@ -913,6 +916,31 @@ check_selection_argument_blocks(Observer,Rules) :-
                    check_call(Rules,I,generated,body(F,int,Failed,_),Call,Status) ),
                  trie_destroy(I)) -> true
           ; throw(error(generated_argument_block_selection_mismatch(Line),_)) ) )).
+
+check_annotation_argument_blocks(Observer,Rules) :-
+    forall(member(Count-Args,[1-"",1-"<Int>",1-"<Int, String>",2-"<Int>",2-"<Int, Int>"]),
+        ( ( Count = 1 -> Name = "Vec", Init = "[1]" ; Name = "Result", Init = "Ok(1)" ),
+          annotation_probe_arguments(Args,Written),
+          length(Params,Count), maplist(=(parameter),Params),
+          ( once(derive(Rules,fixed_arity_refusal(Params,Written),_)) ->
+              Failed = true, Admitted = false, Status = refused
+          ; Failed = false, Admitted = true, Status = admitted ),
+          format(string(Source), 'fn consume<T, effect E>(value: T) -> T~n\tvalue~nend~n~nfn sample() -> Int~n\tconsume<Int>(begin~n\t\tlet _: ~s~s = ~s~n\t\t1~n\tend)~nend~n',[Name,Args,Init]),
+          ( observe(Observer,Source,Failed,Facts),
+            memberchk(signature(F,sample,_,int,_,Failed),Facts),
+            memberchk(root(F,expr,N),Facts),
+            memberchk(decision(N,consume,some(_),true,Admitted,_),Facts),
+            Call = node(F,N,call,[_,_],_,_,_), memberchk(Call,Facts),
+            setup_call_cleanup(trie_new(I),
+                 ( index_calls(I,generated,Facts),
+                   check_call(Rules,I,generated,body(F,int,Failed,_),Call,Status) ),
+                 trie_destroy(I)) -> true
+          ; throw(error(generated_argument_block_annotation_mismatch(Name,Args),_)) ) )).
+
+annotation_probe_arguments("",[]).
+annotation_probe_arguments("<Int>",[int]).
+annotation_probe_arguments("<Int, String>",[int,string]).
+annotation_probe_arguments("<Int, Int>",[int,int]).
 
 check_private_contributed_vector_programs(Observer,Rules) :-
     A = fn([record([id-int])],none,int,row([],[])),

@@ -9,6 +9,7 @@
 :- use_module('schema-certificates.pl',[schema_comparable/3]).
 :- use_module('operator-certificates.pl',[static_literal_refusal/4]).
 :- use_module('selection-boundary.pl').
+:- use_module(library(dcg/basics),[blanks//0]).
 
 % A local callable can shadow a same-named function. Use the selected
 % declaration identity, never a lookup by spelling.
@@ -100,6 +101,7 @@ index(Index,Path,Fact) :-
     ; Fact = completed_local(F,Key,T) -> store(Index,Path,completed_local(F,Key),T)
     ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true)
     ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P))
+    ; Fact = written_local_annotation(Id,Text) -> store(Index,Path,written_local_annotation(Id),Text)
     ; Fact = helper(Id,Name) -> store(Index,Path,helper(Id),Name)
     ; Fact = local_target(Id,K) -> store(Index,Path,local_target(Id),K)
     ; Fact = root(F,let(binding(K,H),none),_) -> store(Index,Path,alias_candidate(F,K),H)
@@ -302,6 +304,27 @@ refused_argument_line(_,I,F,Line) :-
         \+ trie_lookup(I,pipeline_rhs(Line),true),
         trie_lookup(I,call_callee(Line),Callee), blocked_call(I,F,Line,Callee,_)
     ; ( K = name(_) ; K = apply(_) ), blocked_value(I,F,Line,_) ).
+
+% Read the type constructor and its written ordinary arguments, not any
+% type recovered for the initializer. Only compiler-owned unqualified
+% constructors and lists of primitive arguments are in this comparison.
+refused_argument_line(Rules,I,F,Line) :-
+    trie_lookup(I,written_local_annotation(Line),Text),
+    trie_lookup(I,decompose(Line),let(true,_)),
+    trie_lookup(I,node(Line),value(F,_,_,_)),
+    atom_length(Text,Size), Size =< 128,
+    atom_codes(Text,Codes),
+    phrase(written_annotation_arguments(Name,Arguments),Codes),
+    modeled_feature(immutable(Name,Arity)),
+    length(Parameters,Arity), maplist(=(parameter),Parameters),
+    once(derive(Rules,fixed_arity_refusal(Parameters,Arguments),_)).
+
+written_annotation_arguments(Name,Args) -->
+    ( unary_name(Name) ; binary_name(Name) ), blanks,
+    ( "<", blanks, written_primitive_arguments(Args), ">" ; { Args = [] } ).
+
+written_primitive_arguments([T|Ts]) --> written_primitive(T), blanks,
+    ( ",", blanks, written_primitive_arguments(Ts) ; { Ts = [] } ).
 
 % One incompatible closed argument refutes an explicit application even
 % when another parameter depends on an unsolved row. The recovered result
@@ -802,14 +825,16 @@ check_argument(Path,Id,Expected,Arg) :-
 % Decode only the closed compiler-owned fragment, consuming the whole atom.
 explicit(Text,T) :- atom_codes(Text,Codes), phrase(written_type(T),Codes).
 
-written_type(int) --> "Int".
-written_type(string) --> "String".
-written_type(bool) --> "Bool".
-written_type(float) --> "Float".
-written_type(unit) --> "()".
+written_type(T) --> written_primitive(T).
 written_type(adt(builtin,N,[T])) --> unary_name(N), "<", written_type(T), ">".
 written_type(adt(builtin,N,[A,B])) -->
     binary_name(N), "<", written_type(A), ",", written_type(B), ">".
+
+written_primitive(int) --> "Int".
+written_primitive(string) --> "String".
+written_primitive(bool) --> "Bool".
+written_primitive(float) --> "Float".
+written_primitive(unit) --> "()".
 
 unary_name('Option') --> "Option".
 unary_name('Vec') --> "Vec".
