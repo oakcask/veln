@@ -114,7 +114,10 @@ to inferred effects and separately justified additions to written rows. Cover
 open rows when facts identify their owners and binders. Keep calls without an identified declaration distinct from
 checked direct calls. Extend [selected explicit scheme alias targets](../specification/typing/README.md#resolved-targets)
 to nested lexical bindings, omitted applications, and uncommitted applications
-as their independent inputs become available. For explicit ordinary arguments
+as their independent inputs become available. For transparent scheme
+initializers, extend the declaration-spelled comparison to renamed and chained
+aliases when facts identify the selected source; extend it to failed bodies
+only with independent evidence that the binding was retained. For explicit ordinary arguments
 beyond the compact built-in syntax, observe the resolved written list before
 using any resulting instance. Extend this comparison to enclosing rigid
 arguments and nominal labels only when their identity and scope can be checked.
