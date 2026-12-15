@@ -914,6 +914,9 @@ rule(op_shift_left_literal, literal_operator_operand('ShiftLeft',N), [shift_coun
 rule(op_shift_right_literal, literal_operator_operand('ShiftRight',N), [shift_count(N)]).
 rule(op_shift_right_logical_literal, literal_operator_operand('ShiftRightLogical',N), [shift_count(N)]).
 rule(op_remainder_literal, literal_operator_operand('Remainder',N), [nonzero_integer(N)]).
+rule(refuse_argument_statement, refused_argument_prefix([refused,_|_]), []).
+rule(refuse_argument_prefix, refused_argument_prefix([unexamined|Lines]),
+     [refused_argument_prefix(Lines)]).
 
 % The same-type judgment neither widens an operand nor takes a result hint.
 rule(numeric_int_unary, same_numeric_operands([int],int), []).

@@ -1761,6 +1761,27 @@ The [certificate fixtures](typing-facts-tests.pl) corrupt each checked output;
 the [generator](#generated-comparisons) compares shorter, longer and matching
 lists against the same callback signature.
 
+## Literal refusal in an argument block
+
+For a selected fixed-arity generic call with a complete written ordinary
+list in the compact immutable fragment, a rejected direct non-tail line of
+an ordinary `begin` argument rules out admission. The line may be a statement
+or an initializer. For example, `let value = 2 % 0` rejects the argument even
+if the block's last expression is `1` and the parameter is `Int`. A positive
+or negative integer literal on the right is checked against the operator's
+literal domain; the left operand must be an integer literal. A computed
+right operand does not establish this refusal.
+
+`refuse_argument_statement` requires a later line, and
+`refuse_argument_prefix` skips earlier unexamined lines. The certificate
+checks the refusal of the exact argument and call and the absence of a
+committed instance and invocation effects. It does not use the observed
+block result to prove rejection or compare a recovered result. Effects of
+independent evaluated expressions in the argument are not invocation
+effects of the rejected call. Pipeline calls, deferred lines, nested
+carriers, and blocks with more than 32 expression lines are outside this
+comparison.
+
 ## Committed generic instances
 
 For a fixed-arity ordinary generic call, pair the committed arguments with

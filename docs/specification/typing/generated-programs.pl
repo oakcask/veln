@@ -46,6 +46,7 @@ generate_programs(Observer,Depth,Seed) :-
     length(Literals,3),
     check_operator_programs(Observer,Rules),
     check_literal_operators(Observer,Rules),
+    check_literal_argument_blocks(Observer,Rules),
     check_pipeline_programs(Observer,Rules),
     check_pipeline_refusals(Observer,Rules),
     check_published_module_values(Observer,Rules),
@@ -846,6 +847,29 @@ literal_operator_probe(Op,Token,N,Infix) :-
     member(Token-N,["-1"-(-1),"0b0"-0,"0x3f"-63,"64"-64]).
 literal_operator_probe('Remainder',Token,N,"%") :-
     member(Token-N,["-1"-(-1),"-0"-0,"0x0"-0,"0b1"-1]).
+
+check_literal_argument_blocks(Observer,Rules) :-
+    forall((member(Op-Token-Value-Infix,['Remainder'-"0"-0-"%",'Remainder'-"1"-1-"%",
+                                        'ShiftLeft'-"64"-64-"<<",'ShiftLeft'-"63"-63-"<<"]),
+            member(Target-Prefix,["consume"-"","forward"-"\t\t1\n"])),
+        ( ( outcome(Rules,literal_operator_operand(Op,Value),rejected) ->
+              Rejected = true, Admission = false, Status = refused,
+              ( Prefix == "" -> Lines = [refused,unexamined]
+              ; Lines = [unexamined,refused,unexamined] ),
+              once(derive(Rules,refused_argument_prefix(Lines),_))
+          ; Rejected = false, Admission = true, Status = admitted ),
+          format(string(Source), 'fn consume<T, effect E>(x: T) -> T effects [net]~n\tx~nend~n~npub fn forward = consume~n~nfn sample() -> Int effects [net]~n\t~s<Int>(begin~n~s\t\tlet v = 2 ~s ~s~n\t\t1~n\tend)~nend~n',
+                  [Target,Prefix,Infix,Token]),
+          ( observe(Observer,Source,Rejected,Facts),
+            memberchk(signature(F,sample,_,int,_,Rejected),Facts),
+            memberchk(root(F,expr,N),Facts),
+            memberchk(decision(N,consume,some(_),true,Admission,_),Facts),
+            Call = node(F,N,call,[_,_],_,_,_), memberchk(Call,Facts),
+            setup_call_cleanup(trie_new(I),
+                 ( index_calls(I,generated,Facts),
+                   check_call(Rules,I,generated,body(F,int,Rejected,_),Call,Status) ),
+                 trie_destroy(I)) -> true
+          ; throw(error(generated_argument_block_mismatch(Op,Token,Target),_)) ) )).
 
 check_private_contributed_vector_programs(Observer,Rules) :-
     A = fn([record([id-int])],none,int,row([],[])),
