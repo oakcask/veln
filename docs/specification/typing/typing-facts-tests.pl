@@ -958,13 +958,19 @@ test(synthesis_without_observations) :-
     msort(Answers,Sorted),
     assertion(Sorted == [bool-bool,float-float,int-int,string-string,unit-unit]).
 
-certificate(Facts, Summary) :-
-    rules(Rules),
-    append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
+certificate(Facts,Summary) :- certificate_sources([test-Facts],Summary).
+
+certificate_sources(Sources,Summary) :-
+    rules(Rules), length(Sources,Count),
+    maplist(certificate_source, Sources, Batches),
+    append([[case(sample)]|Batches], Flattened),
+    append(Flattened,[end_corpus(1,Count)],Values),
     with_output_to(string(Text), (writeln('typing_facts(48).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
+
+certificate_source(Path-Facts,[source(Path,0)|Values]) :- append(Facts,[end_source],Values).
 
 test(check_module_initializer_result_obligation) :-
     initializer_facts(Facts), certificate(Facts,Summary),
@@ -3413,6 +3419,23 @@ test(corrupt_variance_of_local_root,
     variance_local_roots(Facts),
     selectchk(signature(F,narrow,Ps,T,Row,true),Facts,signature(F,narrow,Ps,T,Row,false),Changed),
     certificate(Changed,_).
+
+dependency_variance_sources(Accepted,Refused) :-
+    project_sources('examples/specification/check/dependency-source-adt-variance',['main.veln'],[Accepted]),
+    project_sources('examples/specification/check/dependency-source-adt-variance-diagnostics',['main.veln'],[Refused]).
+
+test(variance_of_dependency_local_root) :-
+    dependency_variance_sources(Accepted,Refused),
+    certificate_sources([covariant-Accepted,invariant-Refused],Summary),
+    assertion(sub_string(Summary,_,_,_,"- compatible local: 1")),
+    assertion(sub_string(Summary,_,_,_,"- incompatible local: 1")),
+    assertion(\+ sub_string(Summary,_,_,_,"no_binding_type local:")).
+
+test(corrupt_variance_of_dependency_local_root,
+    [throws(error(invalid_certificate(invariant,_,root(local(_,value),_,rejected,failed(false))),_))]) :-
+    dependency_variance_sources(Accepted,Refused),
+    selectchk(signature(F,verify,Ps,T,Row,true),Refused,signature(F,verify,Ps,T,Row,false),Changed),
+    certificate_sources([covariant-Accepted,invariant-Changed],_).
 
 test(composite_synthesis_only) :-
     A = record([a-int]), B = record([a-int,b-string]),

@@ -107,8 +107,9 @@ the injected-effect worker isolation test, HTTP/2 service fixture cases,
 multi-file observability run cases, and single-file specification run cases
 that import `std::http2`.
 Extend shared observations beyond the covered cases, which now include
-explicit import-alias checks, to other independently identified toolchain and example
-projects without increasing the counted sources or expressions. For [published
+explicit import-alias checks and the consumer checks for dependency source
+variance, to other independently identified toolchain and example projects
+without increasing the counted sources or expressions. For [published
 module values](../specification/typing/README.md#published-module-value-reads),
 extend declaration-typed body reads to independently derived module-root
 refinements. In the nominal

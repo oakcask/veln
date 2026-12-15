@@ -454,6 +454,14 @@ Vendor files are available through the case manifest but keep their own
 standalone source batches. For example, `facade::handled()` uses the signature
 in `api.veln`; the ambiguous `foo::value()` in the distinct-origins case has no
 selected declaration.
+The dependency source variance checks likewise select only the consumer's
+`main.veln`. Both use the same dependency identity, but the oracle supplies
+its payload templates from each case's own manifest. In the positive case
+`Producer<T>` contains a `T` value and an unrelated `fn() -> ()` field. In
+the diagnostic case the field instead has type `fn(T) -> ()`, making the
+parameter invariant. The [root comparison](#local-expression-certificates)
+checks the widening between `Producer<State::Ready>` and `Producer<State>`
+without reading a variance classification from the compiler.
 The explicit-file schema diagnostic cases for decode, encode, validation and
 companion privacy likewise load the support declarations named by `check`.
 An observed selection failure can then distinguish an inaccessible target
