@@ -843,6 +843,36 @@ rule(op_integer, operator(binary(Op),[int,int],_,int), [operator_family(Op,bitwi
 rule(op_boolean, operator(binary(Op),[bool,bool],_,bool), [operator_family(Op,logical)]).
 rule(op_equality, operator(binary(Op),[_,_],_,bool), [operator_family(Op,equality)]).
 
+% Compatible equality values have a common shape. Compare nominal identities
+% before arguments; refinement tags constrain neither operand of equality.
+rule(equality_scalar, equality_operands(T,T), [equality_primitive(T)]).
+rule(equality_rigid, equality_operands(rigid(B,N),rigid(B,N)), []).
+rule(equality_record, equality_operands(record(As),record(Bs)), [equality_fields(As,Bs)]).
+rule(equality_nominal, equality_operands(A,B),
+     [equality_base(A,Owner,N,As),equality_base(B,Owner,N,Bs),equality_args(Owner,N,As,Bs)]).
+rule(equality_named_base, equality_base(adt(O,N,As),O,N,As), []).
+rule(equality_singleton_base, equality_base(singleton(adt(O,N,As),_),O,N,As), []).
+rule(equality_set_base, equality_base(finite_set(adt(O,N,As),_),O,N,As), []).
+rule(equality_exact_args, equality_args(_,_,As,As), []).
+rule(equality_builtin_args, equality_args(builtin,N,As,Bs),
+     [equality_builtin_variances(N,Vs),equality_parameter_args(Vs,As,Bs)]).
+rule(equality_source_args, equality_args(owner(resolved,N),N,As,Bs),
+     [source_classes(N,Vs),equality_parameter_args(Vs,As,Bs)]).
+rule(equality_option, equality_builtin_variances('Option',[covariant]), []).
+rule(equality_list, equality_builtin_variances('List',[covariant]), []).
+rule(equality_vec, equality_builtin_variances('Vec',[covariant]), []).
+rule(equality_dict, equality_builtin_variances('Dict',[covariant,covariant]), []).
+rule(equality_result, equality_builtin_variances('Result',[covariant,covariant]), []).
+rule(equality_parameters_empty, equality_parameter_args([],[],[]), []).
+rule(equality_parameters_exact, equality_parameter_args([_|Vs],[A|As],[A|Bs]),
+     [equality_parameter_args(Vs,As,Bs)]).
+rule(equality_parameters_covariant, equality_parameter_args([covariant|Vs],[A|As],[B|Bs]),
+     [equality_operands(A,B),equality_parameter_args(Vs,As,Bs)]).
+rule(equality_fields_empty, equality_fields([],[]), []).
+rule(equality_fields_exact, equality_fields([K-A|As],[K-A|Bs]), [equality_fields(As,Bs)]).
+rule(equality_fields_compatible, equality_fields([K-A|As],[K-B|Bs]),
+     [equality_operands(A,B),equality_fields(As,Bs)]).
+
 % An ordinary integer operator's type is independent of its literal-only
 % admission guard. The guard does not evaluate computed expressions.
 rule(op_shift_left_literal, literal_operator_operand('ShiftLeft',N), [shift_count(N)]).

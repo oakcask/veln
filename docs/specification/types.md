@@ -4516,10 +4516,25 @@ is unequal to itself and every other `Float`. Each infinity is equal to itself,
 the two infinities are unequal, and positive and negative zero are equal.
 The `<`, `<=`, `>`, and `>=` operators return false whenever either operand is
 NaN. Otherwise, negative infinity orders below every finite `Float`, and every
-finite `Float` orders below positive infinity. These rules apply to scalar
-operators; they do not define structural or container equality. The checked
+finite `Float` orders below positive infinity. The checked
 `examples/specification/run/scalar-float-nonfinite-comparisons/` case exercises
 NaN in both operand positions, both infinities, signed zero, and a finite value.
+
+Equality compares ADTs by resolved constructor tag and corresponding payloads.
+`Option` and `Result` follow the same rule, and `List` compares each element
+in order. `Vec` compares length and corresponding elements. Records compare
+field names and corresponding values, regardless of field order. `Dict`
+compares entries independently of order: each entry must pair with exactly
+one entry whose key and value both compare equal. This comparison does not
+change which keys dictionary lookup or insertion treats as interchangeable.
+
+Each comparison of elements, fields, keys, and payloads uses the same equality
+as a scalar comparison. A container or ADT containing NaN therefore need not
+equal itself, even when both operands refer to the same value. For example,
+`[nan] == [nan]` and `Some(nan) == Some(nan)` are false, while
+`[0.0] == [-0.0]` is true. `!=` is the negation of `==`, including for
+containers. The checked `examples/specification/run/structural-equality/`
+case exercises these rules through the JVM backend.
 
 An integer remainder whose divisor is written as an integer zero literal
 reports `type.remainder_by_zero` at the divisor with the operation as related

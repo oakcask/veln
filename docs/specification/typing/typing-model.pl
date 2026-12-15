@@ -28,6 +28,7 @@ derive_scoped(Rules, Scope, Goal, Proof) :-
 % Bounded integer input relations of the literal-only guards.
 prove(_, _, shift_count(N), input) :- !, between(0,63,N).
 prove(_, _, nonzero_integer(N), input) :- !, dif(N,0).
+prove(_, _, equality_primitive(T), input) :- !, modeled_feature(literal(T)).
 prove(_, _, distinct_field_labels(A,B), input) :- !, dif(A,B).
 prove(_, Scope, source_classes(Id,Vs), input) :- !,
     Scope \== none, trie_lookup(Scope,source_classes(Id),Vs).
@@ -46,6 +47,7 @@ outcome(Rules, Goal, Outcome) :-
     ( ground(Goal), Goal = delayed_vector_context(T), type_term(T) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = operator(Op,Ts,Hint,T), type_term(T) ->
         ( modeled_feature(operator(Op,Ts,Hint)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
+    ; ground(Goal), Goal = equality_operands(A,B), maplist(type_term,[A,B]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = same_numeric_operands(Ts,T),
       member(N,[1,2]), length(Ts,N), maplist(type_term,[T|Ts]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = literal_operator_operand(Op,N) ->

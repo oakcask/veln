@@ -40,7 +40,8 @@ exercise(Directory,Rules) :-
     with_output_to(string(_),fixtures(Directory,Rules)),
     check_certificates(Rules,user_input).
 
-fixtures(Directory,Rules) :-
+fixtures(Directory,RawRules) :-
+    index_rules(RawRules,Rules),
     directory_file_path(Directory, 'typing-fixtures/assignable', Root),
     maplist(check_group(Root, Rules), [accepted, rejected, unmodeled]),
     directory_file_path(Directory, 'typing-fixtures/bounds', Bounds),
@@ -69,8 +70,8 @@ check_file(Directory, Rules, Expected, File, Count) :-
                 [Path, Line, Input, Expected, Actual]), fail ) )).
 
 % Declaration inputs in assignment fixtures use the same scope as facts.
-fixture_outcome(Rules,source_assignment(Decls,A,B),Actual) :- !,
-    ground(Decls-A-B), maplist(type_term,[A,B]), index_rules(Rules,Indexed),
+fixture_outcome(Indexed,source_assignment(Decls,A,B),Actual) :- !,
+    ground(Decls-A-B), maplist(type_term,[A,B]),
     setup_call_cleanup(trie_new(Scope),
         ( index_source_classes(Scope,Decls),
           ( scoped_comparable(Scope,A,B) ->
