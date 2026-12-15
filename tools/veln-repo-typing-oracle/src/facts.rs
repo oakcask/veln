@@ -1012,6 +1012,9 @@ const CORPUS_EXPLICIT_PACKAGE_PROJECTS: &[&str] = &[
 // an extra source next to the entry cannot participate in name selection.
 const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     COMPANION_SCHEMA_PROJECT,
+    "examples/specification/check/channel-first-stream-routing-effects/",
+    "examples/specification/check/channel-first-stream-routing-four-route-effects/",
+    "examples/specification/check/channel-first-stream-routing-three-route-effects/",
     "examples/specification/check/companion-private-schema-boundaries/",
     "examples/specification/check/implicit-prelude-qualified-imports/",
     "examples/specification/check/local-source-imports/",
@@ -2115,6 +2118,62 @@ mod tests {
         assert!(target.starts_with(&format!(
             "fact(source('{COMPANION_SCHEMA_PROJECT}math.veln',0)).\n"
         )));
+    }
+
+    #[test]
+    fn channel_routing_checks_preserve_selected_network_rows() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for variant in ["", "-three-route", "-four-route"] {
+            let prefix = format!(
+                "examples/specification/check/channel-first-stream-routing{variant}-effects/"
+            );
+            let path = format!("{prefix}main.veln");
+            assert_eq!(
+                corpus_project(&path, &BTreeSet::new()),
+                Some((prefix.as_str(), "main.veln"))
+            );
+            let root = repository.join(&prefix);
+            let files = ["main.veln"];
+            let project = explicit_corpus_project(
+                &repository,
+                root.join("case.toml").to_str().unwrap(),
+                root.to_str().unwrap(),
+                &files,
+                false,
+            )
+            .unwrap();
+            let mut batch = Vec::new();
+            write_project_sources(&mut batch, &project, &files, &prefix, None).unwrap();
+            let text = String::from_utf8(batch).unwrap();
+            assert_eq!(
+                text.lines()
+                    .filter(|line| line.starts_with("fact(source("))
+                    .collect::<Vec<_>>(),
+                [format!("fact(source('{path}',0)).")]
+            );
+            let decl = text
+                .lines()
+                .filter_map(|line| line.strip_prefix("fact(decision("))
+                .find_map(|line| {
+                    let (_, selected) = line.split_once(",'net::read',some(")?;
+                    let (decl, _) = selected.split_once("),true,true,[evidence(")?;
+                    Some(decl)
+                })
+                .expect("the read invocation has an admitted external selection");
+            assert!(
+                text.lines().any(|line| {
+                    line.starts_with(&format!(
+                        "fact(external_signature({decl},'net.veln','read',"
+                    )) && line.ends_with(",['std::net::IO'])).")
+                }),
+                "{path}: missing selected read signature"
+            );
+            let row = format!("fact(declared_nominal_row({decl},[],['std::net::IO'])).");
+            assert!(
+                text.lines().any(|line| line == row),
+                "{path}: missing selected nominal row"
+            );
+        }
     }
 
     #[test]
