@@ -229,11 +229,23 @@ private_constructor(G,I,Rules,F,N,Depth,T) :-
         T = singleton(Base,V)
     ; maplist(payload_contribution(I,Rules),Ts,Contributions),
       ( Selected = selected(resolved(Id),_,V),
-        trie_lookup(I,payloads(Id,V),descriptor(Id,V,_,[B],Ps)), Ps = [_,_|_] ->
+        trie_lookup(I,payloads(Id,V),descriptor(Id,V,_,[B],Ps)), Ps = [B,B|Rest], maplist(=(B),Rest) ->
           repeated_column(I,Contributions,Column),
           once(derive(Rules,repeated_constructor(source(Id,V,[B],Ps),Column,T),_))
+      ; \+ trie_lookup(G,value_context(F),true),
+        nested_vector_payload(Rules,I,Selected,Contributions,T) -> true
       ; inferred_declaration(I,Selected,Declaration,_),
         once(derive(Rules,inferred_constructor(Declaration,Contributions,T),_)) ) ).
+
+% Retain both contributions when one binder occurs directly and under Vec.
+% Pair by declaration position before projecting the vector's element.
+nested_vector_payload(Rules,I,selected(resolved(Id),_,V),Ts,T) :-
+    trie_lookup(I,payloads(Id,V),descriptor(Id,V,_,[B],Ps)),
+    Vec = adt(builtin,'Vec',[B]),
+    ( Ps == [B,Vec] -> Ts = [Direct,adt(builtin,'Vec',[Element])]
+    ; Ps == [Vec,B], Ts = [adt(builtin,'Vec',[Element]),Direct] ),
+    repeated_column(I,[Direct,Element],Column),
+    once(derive(Rules,vector_payload_constructor(source(Id,V,B),Column,T),_)).
 
 repeated_column(I,Ts,Column) :-
     ( source_inference(I,arms(Ts),Column,_) -> true
@@ -246,6 +258,7 @@ private_constructor_input(G,I,Rules,F,D,N,T) :-
       trie_lookup(I,payloads(Id,V),Desc), Desc = descriptor(Id,V,_,[],[]),
       Base = adt(owner(resolved,Id),Id,[]),
       once(derive(Rules,synth(source(Base,Desc),construct(V,[]),T,row([],[])),_)) -> true
+    ; \+ trie_lookup(G,value_context(F),true), nested_collection(G,I,Rules,F,N,4,T) -> true
     ; private_constructor(G,I,Rules,F,N,D,T) ).
 
 % A checked, omitted result at a one-expression tail can get independent
@@ -386,6 +399,8 @@ connect(G,I,Fact) :-
                trie_insert(G,written(F,K),T)),
         declared(G,result(F),R), forall(member(param(K,_,false,T),Ps),declared(G,binding(K),T))
     % Ignore the deferred operand as a value, not its position in the body.
+    ; Fact = reference(_,F), trie_lookup(G,omitted(result(F)),_) ->
+        trie_update(G,value_context(F),true)
     ; Fact = root(F,_,N), trie_lookup(G,deferred(N),true) -> trie_update(G,tail(F),other)
     ; Fact = root(F,Kind,N) ->
         ( Kind == expr -> trie_update(G,tail(F),expr(N))

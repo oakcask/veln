@@ -512,6 +512,11 @@ rule(inferred_source_direct_payloads,
 rule(repeated_source_payloads,
      repeated_constructor(source(Id,V,[B],[B,B|Ps]),Column,singleton(adt(owner(resolved,Id),Id,[T]),V)),
      [same_elements(Ps,B),payload_column(Column,[B,B|Ps],T),joined_column(Column)]).
+% The column contains a whole payload and the independently supplied
+% element of the Vec payload, in that order.
+rule(nested_source_vector_payloads,
+     vector_payload_constructor(source(Id,V,B),Column,singleton(adt(owner(resolved,Id),Id,[T]),V)),
+     [payload_column(Column,[B,adt(builtin,'Vec',[B])],T),joined_column(Column)]).
 rule(payload_source_column, payload_column(source_join(_,_,Ms,T),Ps,T), [constructor_slots(Ps,Ms)]).
 rule(payload_ordinary_column, payload_column(contributions(As,A,T),Ps,T), [constructor_slots(Ps,[A|As])]).
 rule(constructor_slots_empty, constructor_slots([],[]), []).

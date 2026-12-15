@@ -2291,7 +2291,11 @@ another supported constructor application. The comparison follows at most
 three nonnullary constructors on any path and eight payloads per application.
 It does not read the inferred expectation or type written onto the tail or
 children. Failed bodies, calls returning an ADT rather than constructing one,
-and other payloads that require contextual completion are not witnesses.
+and payloads that require contextual completion are not witnesses.
+A [nonempty collection payload](#private-collection-results) can also supply
+its independently rebuilt type. This additional comparison does not apply
+when the helper is referenced as a function value: a concrete callback
+result can fix the helper's published result before comparison with the tail.
 
 `check_source_constructor` checks a nongeneric declaration's fixed payloads.
 `inferred_option_some` and `inferred_source_direct_payloads` handle a single
@@ -2302,8 +2306,12 @@ that the contribution count matches the declaration; `joined_column` checks
 the source variant or ordinary join. As a generic contribution, a singleton
 that exhausts a one-variant source declaration joins to the base by
 `union_complete`, without changing the type of the constructor expression
-itself. Incompatible contributions, mixed templates and substitutions into
-nested generic payload templates are not inferred by this fragment.
+itself. `nested_source_vector_payloads` checks the declaration with one binder and
+exactly two payloads, one `T` and one `Vec<T>` in either order. It joins the
+direct contribution with the vector's element type. An empty vector is not an
+independent witness for the element type even when the direct argument can
+complete it during compilation. Incompatible contributions, other mixed
+templates and deeper substitutions are not inferred by this fragment.
 
 ### Private callback inputs
 
