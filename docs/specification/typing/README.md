@@ -985,6 +985,16 @@ empty literal. These checks count as `delayed_context`, not synthesis. An
 earlier read in an unsupported position, a deferred use, or a failed body
 leaves this certificate unavailable.
 
+For an unannotated function-body root that still has no synthesized vector
+type, the coverage report first separates cases whose first recorded read
+is inside a supplied argument of a selected ordinary call with a refusal
+observation (`vector_read_in_refused_argument`). Other roots are separated
+by whether a completed `Vec` type was observed (`vector_completion_context`)
+or not (`vector_completion_observation`). These reasons describe evidence
+at distinct sites. A refusal does not establish which write was rolled back;
+a completed type does not establish how the local acquired it. All remain
+`missing`, not checked or excluded.
+
 The first read can also be the final expression of a two-way `if` branch
 or the direct result of a `match` arm. The conditional root must be an
 annotated local initializer or the final expression with a written function

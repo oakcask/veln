@@ -1,19 +1,48 @@
-:- module(delayed_vector_certificates,[index_delayed_vectors/2,check_delayed_vector/7]).
+:- module(delayed_vector_certificates,[index_delayed_vectors/2,check_delayed_vector/7,missing_vector_context/4]).
 :- use_module('direct-calls.pl',[explicit/2,check_call/6]).
 :- use_module('conditional-certificates.pl',[check_conditional/6]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
+:- use_module(library(ordsets),[ord_intersection/3]).
 :- use_module('observed-types.pl',[observed_type/2,declaration_binders/3]).
 
 % The preorder fact stream identifies the first read even when it is inside
 % an unsupported expression. Do not skip that read to use a later annotation.
 index_delayed_vectors(I,Facts) :-
-    ( memberchk(node(_,_,vec,[],none,_,_),Facts) -> foldl(vector_root(I),Facts,none,_) ; true ).
+    ( memberchk(node(_,_,vec,[],none,_,_),Facts) ->
+        foldl(vector_root(I),Facts,none,_),
+        ( memberchk(node(_,_,vec,[],none,none,_),Facts) -> maplist(index_refused_argument(I),Facts)
+        ; true )
+    ; true ).
+
+% This index describes syntactic containment in the wire's preorder only.
+% It does not prove which attempts tentatively completed a local, or which
+% later observation represents the binding's first committed completion.
+index_refused_argument(I,node(F,N,K,Children,_,_,_)) :- !,
+    ( trie_lookup(I,refused_vector_scope(F,N),true) ->
+        forall(member(C,Children),trie_update(I,refused_vector_scope(F,C),true))
+    ; K == call, Children = [_|Args], \+ trie_lookup(I,pipeline_rhs(N),true),
+      trie_lookup(I,decision(N),decision(_,some(_),_,false,Evidence)) ->
+        sort(Args,Supplied), findall(A,member(evidence(A,_),Evidence),Recorded),
+        sort(Recorded,Evidenced), ord_intersection(Supplied,Evidenced,Inspected),
+        forall(member(A,Inspected),trie_update(I,refused_vector_scope(F,A),true))
+    ; true ).
+index_refused_argument(_,_).
+
+missing_vector_context(I,node(F,N,vec,[],none,none,_),Class,Reason) :-
+    trie_lookup(I,delayed_vector_root(F,N),Key),
+    ( trie_lookup(I,first_vector_read(F,Key),read(Read,_)),
+      trie_lookup(I,refused_vector_scope(F,Read),true) ->
+        Class = rules, Reason = vector_read_in_refused_argument
+    ; trie_lookup(I,completed_local(F,Key),Wire), observed_type(Wire,adt(builtin,'Vec',[_])) ->
+        Class = rules, Reason = vector_completion_context
+    ; Class = facts, Reason = vector_completion_observation ).
 
 vector_root(I,root(F,Kind,N),_,root(F,Kind,N)) :- !,
     trie_update(I,vector_last_root(F),N).
-vector_root(I,node(F,N,vec,[],none,_,_),root(F,let(binding(Key,_),none),N),none) :- !,
-    trie_insert(I,delayed_vector_key(F,Key),N).
+vector_root(I,node(F,N,vec,[],none,Actual,_),root(F,let(binding(Key,_),none),N),none) :- !,
+    trie_insert(I,delayed_vector_key(F,Key),N),
+    ( Actual == none -> trie_insert(I,delayed_vector_root(F,N),Key) ; true ).
 vector_root(I,Node,root(F,Kind,N),none) :-
     Node = node(F,N,K,_,_,_,_), memberchk(K,[if,match]), !,
     index_vector_conditional(I,F,Node,site(Kind,N,none)).

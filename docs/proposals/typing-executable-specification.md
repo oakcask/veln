@@ -239,7 +239,9 @@ comparison beyond discarded results and simple unannotated function-body
 bindings with no reads, and beyond a single independently derived primitive
 or nullary variant prefix. Classify ordinary expressions without a
 synthesized type by evidence of checking or recovery. For empty vector
-initializers, extend the [first written context certificate](../specification/typing/README.md#vector-elements)
+initializers whose first read is [inside a refused argument](../specification/typing/README.md#vector-elements),
+prove whether the refused argument discarded a tentative completion and how
+a later committed consumer completed the binding. Separately, extend the [first written context certificate](../specification/typing/README.md#vector-elements)
 to parameters that depend on inferred ordinary arguments, nested calls,
 and conditionals whose type comes through a non-conditional expression such as a record field or constructor
 payload. For delayed records of empty vectors, the comparison covers the first
