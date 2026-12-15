@@ -2610,6 +2610,16 @@ test(delayed_empty_vector_at_first_written_root) :-
     assertion(sub_string(Summary,_,_,_,"delayed_context vec: 2")),
     assertion(sub_string(Summary,_,_,_,"missing vec: 2")).
 
+test(missing_vector_context_reports_refused_first_reads_and_completion_separately) :-
+    module_facts("fn keep<T>(xs: Vec<T>) -> Vec<T>\n xs\nend\nfn consume(n: Int) -> ()\n ()\nend\nfn refused() -> ()\n let xs = []\n consume(begin\n  let bad = 1 % 0\n  keep<Int>(xs)\n  0\n end)\n keep<String>(xs)\n ()\nend\nfn adjacent() -> ()\n let xs = []\n consume(false)\n let kept: Vec<Int> = xs\n ()\nend\nfn absent() -> ()\n let xs = []\n ()\nend\nfn anchor() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"missing vec: 3")),
+    forall(member(Gap,["rules | vector_read_in_refused_argument",
+                       "rules | vector_completion_context",
+                       "facts | vector_completion_observation"]),
+        ( format(string(Row),'| missing | vec | ~s | 1 |',[Gap]),
+          assertion(sub_string(Summary,_,_,_,Row)) )).
+
 test(corrupt_delayed_empty_vector,
     [forall(member(Mutation,[completion,absent,initializer,read_hint])),
      throws(error(invalid_certificate(test,_,delayed_vector_context(_,_,adt(builtin,'Vec',[int]))),_))]) :-

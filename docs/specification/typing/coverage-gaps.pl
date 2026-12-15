@@ -1,6 +1,7 @@
 :- module(coverage_gaps, [gap/6, report_gaps/1]).
 
 :- use_module(library(assoc)).
+:- use_module('delayed-vector-certificates.pl',[missing_vector_context/4]).
 % Report missing inputs separately from available inputs outside the rules.
 % Neither one is a scope exclusion: absence alone cannot establish recovery
 % or prove that an external declaration can never be supplied.
@@ -12,6 +13,9 @@ gap(missing,I,node(F,_,try,[Operand],_,none,_),body(F,_,_,_),outside,Reason) :-
     trie_lookup(I,node(Operand),value(F,call,_,none)),
     trie_lookup(I,untyped_call_callee(Operand),Callee),
     blocked_call(I,F,Operand,Callee,Reason), !.
+gap(missing,I,Node,body(F,_,_,_),Class,Detail) :-
+    Node = node(F,_,vec,[],none,none,_),
+    missing_vector_context(I,Node,Class,Detail), !.
 gap(missing,_,Node,Body,Class,Detail) :- !,
     node_scope(Node,Body,Class,Detail,synthesized_type).
 gap(unsupported,I,Node,Body,Class,Detail) :-
