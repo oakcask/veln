@@ -1867,15 +1867,23 @@ refusal of standalone operators, and check the corresponding facts.
 
 The `op_arithmetic_context_refusal` and `op_ordering_context_refusal`
 checks also cover an omitted direct call with one written parameter and result
-sharing the same bare type binder. When its argument is an `Int` literal, a
-`Float` literal or its unary negation on either side fixes the binder to
-`Float` and rejects that argument. The certificate takes the declaration from
-the selected identity and derives the peer's type without using either
-operand's observed expectation or result. It compares the refused call and
-argument, absence of a committed instance and call effects, and the call's
-`Float` expectation. It counts a refusal at the operator without checking its
-recovered result type. Other incomplete operands still require independent
-witnesses.
+sharing the same bare type binder. An `Int` literal or a call to a selected
+nullary declaration with a written, monomorphic `Int` result supplies the
+incompatible argument. The independently fixed `Float` peer can be on either
+side. It can be a literal, a call to a selected declaration with a written
+monomorphic `Float` result, or negation or arithmetic of fixed `Float`
+operands. The comparison also follows block and branch tails and both results
+of a two-way conditional, up to eight expression nodes deep. A last statement
+that binds a local or registers a deferred computation is not a result.
+
+The checker derives the peer shape without reading its observed expectation,
+result or call admission. A selected monomorphic result stays fixed even if
+its invocation fails. The shape neither admits that invocation nor checks a
+block's statements or a conditional's condition. The certificate compares the
+omitted call and argument refusal, absence of a committed instance and call
+effects, and the call's `Float` expectation. It counts a refusal at the
+operator without checking its recovered result type. Peers that require local
+completion or an inferred generic instance still need independent witnesses.
 
 For a typed `Int` shift count or remainder divisor, the literal-only
 comparison also checks the independently observed integer token. The rules

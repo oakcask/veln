@@ -31,11 +31,13 @@ index(Index,Path,Fact) :-
         ( Result == true -> store(Index,Path,inferred_result(Id),true) ; true ),
         forall(member(Key,Keys),store(Index,Path,omitted_parameter(Id,Key),true))
     ; Fact = binders(Id,Ns,E) -> store(Index,Path,binders(Id),binders(Ns,E))
-    ; Fact = node(F,Id,K,_,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
+    ; Fact = node(F,Id,K,Children,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
         index_handler_node(Index,Fact),
         ( Fact = node(_,_,binary('PipeGreater'),[_,Right],_,_,_) ->
             store(Index,Path,pipeline_rhs(Right),true)
         ; Fact = node(_,_,prefix('Negate'),[Child],_,_,_) -> store(Index,Path,negated_operand(Id),Child)
+        ; ( K = binary(_) ; memberchk(K,[begin,branch,if]) ) ->
+            store(Index,Path,numeric_shape_children(Id),Children)
         ; Fact = node(_,_,field(_),[Base],_,_,_) -> store(Index,Path,field_base(Id),Base)
         ; Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child), trie_update(Index,applied_by(Child),Id)
         ; Fact = node(_,_,call,[C|Args],_,_,Labels) ->

@@ -573,8 +573,8 @@ gets the operator's `Float` result context when selecting its instance. If that 
 fixes a bare result binder to `Float`, the `Int` argument is incompatible. A
 numeric recovery result does not admit that invocation or an enclosing call.
 See the [`op_arithmetic_context_refusal` and `op_ordering_context_refusal`
-checks](typing/README.md#operator-results) for a literal `Float` peer or its
-negation.
+checks](typing/README.md#operator-results) for independently fixed `Float`
+peers.
 An independently known `Float` result shape still supplies operator context to
 the other operand even when its producing invocation is rejected. The other
 operand must satisfy that context before its invocation effects can contribute.
