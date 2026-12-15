@@ -470,7 +470,10 @@ module values such as `std::num::float::min`, without adding a source batch.
 The two-, three- and four-route channel-first stream effects checks use only
 `main.veln` as selected by each `check` command. Loading its `std` import
 preserves the selected `net::read` declaration and its resolved nominal row
-`std::net::IO`, without counting an extra source batch.
+`std::net::IO`, without counting an extra source batch. Socket stream adapter
+effect checks also observe only their explicitly selected `main.veln`. Both
+plain and deadline-aware network calls retain the declaration's nominal row
+at the selected identity.
 The wall-clock type resolution check also selects only `main.veln`. The
 loaded prelude makes both the bare and qualified wall-time types available
 in the selected `ClockRelay::round_trip` signature, with no extra source batch.
