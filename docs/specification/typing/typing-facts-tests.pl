@@ -2028,6 +2028,57 @@ test(selected_constructor_alias_payload) :-
     assertion(sub_string(Summary,_,_,_,"incompatible_payload call: 1")),
     assertion(sub_string(Summary,_,_,_,"target name: 2")).
 
+contextual_runtime_template_facts(Facts) :-
+    module_facts("fn decoded(value: Int, count: ByteCount) -> DecodeStep<Int>
+  DecodeStep::Decoded(value, count)
+end
+
+fn refused(count: ByteCount) -> DecodeStep<Int>
+  DecodeStep::Decoded(false, count)
+end
+
+fn ready() -> DecodeStep<String>
+  DecodeStep::NeedMore(NeedEnd)
+end
+
+fn anchor() -> Int
+  1
+end
+
+fn bad_result() -> Int
+  false
+end
+",Facts).
+
+test(contextual_runtime_template_checks_order_and_unused_type_argument) :-
+    contextual_runtime_template_facts(Facts), certificate(Facts,Summary),
+    forall(member(Row,["contextual call: 2","incompatible_payload call: 1","target name: 2"]),
+        assertion(sub_string(Summary,_,_,_,Row))).
+
+test(corrupt_contextual_runtime_constructor,
+     [forall(member(Mutation,[result_type,payload_hint,row])),
+      throws(error(invalid_certificate(test,_,constructor(_,_,_)),_))]) :-
+    contextual_runtime_template_facts(Facts),
+    memberchk(signature(F,decoded,_,_,_,false),Facts), memberchk(root(F,expr,N),Facts),
+    memberchk(node(F,N,call,[C,X,Y],Hint,Actual,[]),Facts),
+    Wrong = singleton(adt(resolved('DecodeStep'),'DecodeStep',[string]),'Decoded'),
+    ( Mutation == result_type ->
+        selectchk(node(F,N,call,[C,X,Y],Hint,Actual,[]),Facts,
+            node(F,N,call,[C,X,Y],Hint,Wrong,[]),Changed)
+    ; Mutation == row ->
+        selectchk(node(F,N,call,[C,X,Y],Hint,Actual,[]),Facts,
+            node(F,N,call,[C,X,Y],Hint,Actual,[net]),Changed)
+    ; memberchk(node(F,X,K,[],int,int,[]),Facts),
+      selectchk(node(F,X,K,[],int,int,[]),Facts,node(F,X,K,[],bool,int,[]),Changed) ),
+    certificate(Changed,_).
+
+test(runtime_template_without_context_does_not_read_the_result) :-
+    contextual_runtime_template_facts(Facts),
+    memberchk(signature(F,ready,_,_,_,false),Facts), memberchk(root(F,expr,N),Facts),
+    selectchk(node(F,N,call,Cs,Hint,A,[]),Facts,node(F,N,call,Cs,none,A,[]),Changed),
+    assertion(Hint \== none), certificate(Changed,Summary),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | call | rules | constructor_instance_domain | 1 |")).
+
 test(corrupt_constructor_alias_terminal,
      [throws(error(invalid_certificate(test,_,payloads('ByteCount',[string],[int])),_))]) :-
     prelude_constructor_alias_facts(Facts),

@@ -1,4 +1,4 @@
-:- module(source_payloads, [index_variants/4, variant_payloads/5, selected_payloads/6]).
+:- module(source_payloads, [index_variants/4, runtime_payload_descriptor/5, variant_payloads/5, selected_payloads/6]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -14,6 +14,14 @@ index_variant(Index,Id,Names,Bs,Self,variant(V,Fields)) :-
     ( maplist(template(Id,Names,Self),Fields,Ts) ->
         trie_insert(Index,payloads(Id,V),descriptor(Id,V,Self,Bs,Ts))
     ; true ).
+
+% The arity is declared, independent of which parameters occur in the
+% selected variant. Private binder names encode positions only.
+runtime_payload_descriptor(Id,V,Arity,Fields,descriptor(Id,V,Self,Bs,Ts)) :-
+    Last is Arity - 1, numlist(0,Last,Positions),
+    maplist(atom_concat('$runtime_parameter_'),Positions,Names),
+    maplist(binder(Id),Names,Bs), binder(Id,'$self',Self),
+    maplist(template(Id,Names,Self),Fields,Ts).
 
 binder(Id,N,rigid(ref(owner(resolved,Id),N),N)).
 template(_,_,Self,self_type,Self).
