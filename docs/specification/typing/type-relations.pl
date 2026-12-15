@@ -850,11 +850,14 @@ rule(op_shift_right_literal, literal_operator_operand('ShiftRight',N), [shift_co
 rule(op_shift_right_logical_literal, literal_operator_operand('ShiftRightLogical',N), [shift_count(N)]).
 rule(op_remainder_literal, literal_operator_operand('Remainder',N), [nonzero_integer(N)]).
 
-rule(numeric_int_unary, numeric_mode([int],ordinary,int), []).
-rule(numeric_int_binary, numeric_mode([int,int],ordinary,int), []).
+% The same-type judgment neither widens an operand nor takes a result hint.
+rule(numeric_int_unary, same_numeric_operands([int],int), []).
+rule(numeric_int_binary, same_numeric_operands([int,int],int), []).
+rule(numeric_float_unary, same_numeric_operands([float],float), []).
+rule(numeric_float_binary, same_numeric_operands([float,float],float), []).
+rule(numeric_same_ordinary, numeric_mode(Types,ordinary,T), [same_numeric_operands(Types,T)]).
 rule(numeric_float_expected, numeric_mode(Types,float,float), [numeric_operands(Types)]).
-rule(numeric_float_unary, numeric_mode([float],ordinary,float), []).
-rule(numeric_float_left, numeric_mode([float,B],ordinary,float), [numeric_operands([B])]).
+rule(numeric_float_left, numeric_mode([float,int],ordinary,float), []).
 rule(numeric_float_right, numeric_mode([int,float],ordinary,float), []).
 rule(numeric_end, numeric_operands([]), []).
 rule(numeric_has_int, numeric_operands([int|Rest]), [numeric_operands(Rest)]).
