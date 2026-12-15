@@ -204,8 +204,8 @@ compared independently or a scope boundary is established.
 ## Nominal effect operations
 
 Extend the [nominal operation certificate](../specification/typing/README.md#effect-operation-calls)
-beyond resolved handled bodies, direct construction arguments and accepted
-arguments of selected ordinary calls outside a handler. Cover remaining
+beyond resolved handled bodies (including evaluated paths through `match`),
+direct construction arguments and accepted arguments of selected ordinary calls outside a handler. Cover remaining
 argument expressions and enclosing transactions only when their surrounding
 effect judgment supplies an independent context. Distinguish formatter-only sources without a typing
 command that selects the operation's fixture from remaining inputs whose checked

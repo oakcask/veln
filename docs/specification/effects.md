@@ -1287,7 +1287,9 @@ the body effects. The remaining effects are `R_1`, where
 `R_i = A_i union (R_(i+1) minus {E_i}) union D_i`. Thus an entry does not
 discharge its own arguments or effects retained by an earlier outer handler.
 For an already admitted call or `perform` within the handled body, only the
-body-removal part applies to that invocation's contribution. The operation
+body-removal part applies to that invocation's contribution. This includes
+an invocation in the scrutinee or arm body of a `match` inside a resolved
+handled body. The operation
 certificate starts from the declared row (`synth_perform`, `perform_result`). The invocation-attributed
 [residual row (`residual_empty`, `residual_covered`, `residual_needed`)](typing/README.md#fixed-calls-inside-a-resolved-handler-body)
 does not include effects contributed by handler construction or declarations.

@@ -1777,9 +1777,10 @@ For a fixed declaration with a closed nominal row, the invocation judgement
 uses that full row before lexical discharge. At an occurrence in a resolved,
 admitted handler body, the comparison uses `residual` (`residual_empty`,
 `residual_covered`, and `residual_needed`) to remove only the selected
-handled labels. It traverses nested bodies, blocks and conditional branches,
-not deferred statements, construction arguments or call/operation argument
-transactions. It requires a successfully checked enclosing body for the
+handled labels. It traverses nested bodies, blocks, conditional branches and
+the scrutinee and arm bodies of a `match`. It does not establish a row for
+the whole `match`, or cross deferred statements, construction arguments or
+call/operation argument transactions. It requires a successfully checked enclosing body for the
 masked comparison. Handler-declaration effects and construction effects do
 not appear on the invocation node; they belong to the enclosing application
 and its argument nodes. An unavailable handler selection does not establish

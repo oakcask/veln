@@ -1968,6 +1968,29 @@ test(corrupt_perform, [forall(member(Corruption,[result,effect,admission])),
     append(Prefix,[Old|Suffix],Facts), !,
     append(Prefix,[New|Suffix],Changed), certificate(Changed,_).
 
+match_operation_facts(Facts) :-
+    module_facts("effect Ask\n\tgate() -> Bool\n\tvalue(x: Int) -> Int\nend\n\neffect Log\n\tvalue() -> Int\nend\n\nhandler answer() for Ask\n\tgate() => true\n\tvalue(x) => x\nend\n\nfn sample() -> Int effects [Log]\n\thandle\n\t\tmatch perform Ask::gate()\n\t\t\ttrue => perform Ask::value(1)\n\t\t\tfalse => perform Log::value()\n\t\tend\n\twith\n\t\tanswer()\n\tend\nend\n\nfn keep(x: Int) -> Int\n\tx\nend\n\nfn failed(flag: Bool) -> Int\n\thandle\n\t\tmatch flag\n\t\t\ttrue => perform Ask::value(false)\n\t\t\tfalse => 0\n\t\tend\n\twith\n\t\tanswer()\n\tend\nend\n\nfn transaction(flag: Bool) -> Int\n\thandle\n\t\tmatch flag\n\t\t\ttrue => keep(perform Ask::value(1))\n\t\t\tfalse => 0\n\t\tend\n\twith\n\t\tanswer()\n\tend\nend\n\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
+
+test(perform_inside_handled_match) :-
+    match_operation_facts(Facts),
+    memberchk(signature(_,sample,[],int,['Log'],false),Facts),
+    memberchk(signature(F,failed,_,int,[],true),Facts),
+    memberchk(node(F,Use,perform(['Ask'],value),_,_,_,_),Facts),
+    memberchk(performed(Use,'Ask',value,[int],int,false),Facts),
+    memberchk(signature(_,transaction,_,int,[],false),Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted perform: 3")),
+    assertion(sub_string(Summary,_,_,_,"unsupported perform: 2")).
+
+test(corrupt_operation_inside_handled_match,
+    [forall(member(Effect-Name-T-Row-Wrong,['Ask'-gate-bool-[]-['Ask'],
+        'Ask'-value-int-[]-['Ask'],'Log'-value-int-['Log']-[]])),
+     throws(error(invalid_certificate(test,_,operation_effects(Row,Wrong)),_))]) :-
+    match_operation_facts(Facts), memberchk(signature(F,sample,[],int,['Log'],false),Facts),
+    selectchk(node(F,N,perform([Effect],Name),Args,E,T,Row),Facts,
+              node(F,N,perform([Effect],Name),Args,E,T,Wrong),Changed),
+    certificate(Changed,_).
+
 handled_operation_facts(Facts,F) :-
     module_facts("effect Ask\n read(x: Int) -> Int\nend\neffect Other\n read(x: Int) -> Int\nend\nhandler answer(seed: Int) for Ask effects [Other]\n read(x) => perform Other::read(seed)\nend\nfn inside() -> Int effects [Other]\n handle begin\n  let first: Int = perform Ask::read(7)\n  perform Other::read(first)\n end with answer(3)\nend\nfn wrong() -> Int effects [Other]\n handle perform Ask::read(false) with answer(3)\nend\nfn construction() -> Int effects [Ask, Other]\n handle 0 with answer(perform Ask::read(5))\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts),
     memberchk(signature(F,inside,[],int,['Other'],false),Facts).
