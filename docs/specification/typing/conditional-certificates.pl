@@ -80,6 +80,9 @@ result(Rules,Index,Expr,E,A,Failed,Status) :-
         outcome(Rules,check([],Goal,T,row([],[])),Decision),
         ( Decision == accepted -> require_result(T,A,contextual,Status)
         ; Decision == rejected -> Failed == true, Status = incompatible_conditional
+        ; Failed == false, scoped_context(Index,Goal,T) ->
+            once(derive_scoped(Rules,Index,check([],Goal,T,row([],[])),_)),
+            require_result(T,A,contextual,Status)
         ; Status = unsupported )
     ; Status = unsupported ).
 
@@ -87,6 +90,14 @@ result(Rules,Index,Expr,E,A,Failed,Status) :-
 % is independent of multiplicity and order; inference still sees every arm.
 contextual_goal(arms(Ts),arms(Unique)) :- sort(Ts,Unique).
 contextual_goal(conditional(Cs,Ts,B),conditional(Cs,Ts,B)).
+
+% A written context uses assignment, not synthesis of a join. The
+% successful-body guard excludes synthesized types recovered after refusal.
+scoped_context(I,arms(Ts),T) :- maplist(context_input(I,T),Ts).
+scoped_context(I,conditional(Cs,Ts,B),T) :-
+    modeled_feature(guards(Cs)), maplist(context_input(I,T),[B|Ts]).
+
+context_input(I,T,A) :- scoped_comparable(I,A,T).
 
 contributions(conditional(Cs,Ts,B),Inputs,conditional(Cs,[B|Ts])) :- append(Cs,[B|Ts],Inputs).
 contributions(arms(Ts),Ts,elements(Ts)).

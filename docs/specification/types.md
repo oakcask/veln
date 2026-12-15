@@ -2091,7 +2091,8 @@ type, so a later successful contribution joins with only the preceding
 successful facts. Other conflicting facts remain focused `type.mismatch`
 diagnostics at the incompatible element, key, or value.
 
-The [match result rules `synth_match` and `check_match`](typing/README.md#match-results) check homogeneous arms and assignment to a complete nominal context.
+The [match result rules `synth_match` and `check_match`](typing/README.md#match-results)
+check arm contributions and assignment to a complete contextual type.
 Complete record contributions join structurally only when they have identical
 field-name sets. In that case, inference matches fields by name and recursively
 applies the same bounded join to every corresponding field. Field declaration
@@ -2643,7 +2644,10 @@ initial result type for the existing compatibility and mismatch rules. When
 that type is a concrete base ADT, it supplies context to later arms, including
 an otherwise ambiguous generic constructor. The result remains the base ADT.
 
-[Rules `synth_conditional` and `check_conditional`](typing/README.md#conditional-results) check homogeneous branches and assignment to a complete nominal context.
+[Rules `synth_conditional` and `check_conditional`](typing/README.md#conditional-results)
+check branch contributions and assignment to a complete contextual type. A
+contextual branch may use unequal source arguments when the declaration's
+variance allows assignment to the context.
 For an omitted private result, the
 [`source_conditions` and `source_union` comparison](typing/README.md#private-conditional-results)
 checks the inferred union from independently readable branch values.
