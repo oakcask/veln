@@ -2218,16 +2218,28 @@ expectations written back onto the tail and members, as well as the tail's
 observed type. Each member must be a literal, a written fixed parameter,
 a nullary constructor of a local nongeneric ADT or an admitted nullary
 nongeneric call with a written result. An omitted callee result cannot
-justify itself through a cycle. Empty literals, missing observations and
-members requiring contextual completion provide no such witness.
+justify itself through a cycle. Missing observations and members that need an
+unavailable context provide no witness.
+
+The comparison also rebuilds up to four nonempty literal levels with at most
+16 members per literal. It joins bare instances of the same compiler-owned
+immutable type from corresponding argument columns, up to the remaining
+nesting bound. Direct empty vector members can use the independently joined
+vector type of their own column in either order. A direct `{}` needs an earlier
+independently typed dictionary contribution in that column; it remains record
+syntax without that context. Empty members do not contribute types. A column
+containing only empty members, or one with incompatible complete members,
+does not establish an omitted result. A failed body supplies no positive proof
+from this fragment.
 
 `synth_vector` and `synth_dictionary` fold ordinary contributions. For a
 local source variant column, `source_union` instead checks against the
 resolved declaration. For example, `[Ready, Closed, Ready]` retains two
 variants of a three-variant type, not the base. Dictionary keys and values
 contribute separately. The [certificate tests](typing-facts-tests.pl)
-change both the tail and published signature to the same incorrect type;
-this still fails the independent comparison.
+change the tail and published signature to the same incorrect type, including
+a matching incorrect observation on an empty member. This still fails the
+independent comparison.
 
 ### Private conditional results
 

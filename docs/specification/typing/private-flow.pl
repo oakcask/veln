@@ -116,6 +116,70 @@ collection_result(G,I,Rules,F,T) :-
     ( source_inference(I,Expr,Goal,T) -> derive(Rules,Goal,_)
     ; ordinary_columns(Expr), derive(Rules,synth([],Expr,T,row([],[])),_) ).
 
+collection_result(G,I,Rules,F,T) :-
+    trie_lookup(G,checked_body(F),true), trie_lookup(G,tail(F),expr(N)),
+    nested_collection(G,I,Rules,F,N,4,T).
+
+% Rebuild only bounded nonempty literals. The literal itself, or a written
+% value of the same column, must account for every type argument.
+nested_collection(G,I,Rules,F,N,Fuel,T) :-
+    Fuel > 0, Next is Fuel-1,
+    trie_lookup(I,node(N),value(F,Kind,_,_)),
+    trie_lookup(G,collection(N),members(Kind,Ids)),
+    Ids = [_|_], length(Ids,Count), Count =< 16,
+    ( Kind == vec ->
+        nested_column(G,I,Rules,F,Next,Ids,Element),
+        T = adt(builtin,'Vec',[Element])
+    ; Kind == dict, columns(Ids,Ks,Vs),
+      nested_column(G,I,Rules,F,Next,Ks,Key),
+      nested_column(G,I,Rules,F,Next,Vs,Value),
+      T = adt(builtin,'Dict',[Key,Value]) ).
+
+nested_column(G,I,Rules,F,Fuel,Ids,T) :-
+    maplist(collection_input(G,I,Rules,F,Fuel),Ids,Inputs),
+    findall(U,member(complete(U),Inputs),Types),
+    collection_bound(I,Rules,Fuel,Types,T),
+    collection_empties(Inputs,T,no).
+
+collection_empties([],_,_).
+collection_empties([complete(U)|Inputs],T,Prior) :-
+    ( U = adt(builtin,'Dict',[_,_]) -> Seen = yes ; Seen = Prior ),
+    collection_empties(Inputs,T,Seen).
+collection_empties([empty('Vec')|Inputs],adt(builtin,'Vec',[T]),Prior) :-
+    collection_empties(Inputs,adt(builtin,'Vec',[T]),Prior).
+% The core still uses record([]) for {}. It needs an earlier concrete
+% dictionary contribution; a later dictionary does not reclassify it.
+collection_empties([empty('Dict')|Inputs],adt(builtin,'Dict',[K,V]),yes) :-
+    collection_empties(Inputs,adt(builtin,'Dict',[K,V]),yes).
+
+collection_input(G,I,Rules,F,Fuel,N,Input) :-
+    trie_lookup(I,node(N),value(F,Form,_,Observed)), Observed \== none,
+    ( trie_lookup(G,collection(N),members(vec,[])) -> Input = empty('Vec')
+    ; ( trie_lookup(G,collection(N),members(dict,[]))
+      ; Form == record([]) ) -> Input = empty('Dict')
+    ; once(( independent_leaf(G,I,F,N,T)
+           ; independent_member(G,I,Rules,F,N,T)
+           ; nested_collection(G,I,Rules,F,N,Fuel,T) )),
+      \+ sub_term(rigid(_,_),T), Input = complete(T) ).
+
+collection_bound(I,Rules,Fuel,Types,T) :-
+    Types = [First|Rest],
+    ( source_inference(I,arms(Types),Goal,T) -> once(derive(Rules,Goal,_))
+    ; modeled_feature(elements(Types)),
+      once(derive(Rules,contributions(Rest,First,T),_)) -> true
+    ; Fuel > 0, Next is Fuel-1,
+      First = adt(builtin,Name,Args), length(Args,Arity),
+      modeled_feature(immutable(Name,Arity)),
+      maplist(immutable_arguments(Name,Args),Types,Rows),
+      ( Arity == 1 -> maplist(single_argument,Rows,As),
+        collection_bound(I,Rules,Next,As,A), T = adt(builtin,Name,[A])
+      ; maplist(two_arguments,Rows,As,Bs), collection_bound(I,Rules,Next,As,A),
+        collection_bound(I,Rules,Next,Bs,B), T = adt(builtin,Name,[A,B]) ) ).
+
+immutable_arguments(Name,Shape,adt(builtin,Name,Args),Args) :- same_length(Shape,Args).
+single_argument([T],T).
+two_arguments([A,B],A,B).
+
 % With a known contributed upper bound, no new structural type is needed.
 % The independently written leaves do not read their occurrence hints or
 % synthesized types. This does not infer a candidate for incomparable shapes.

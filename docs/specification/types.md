@@ -2100,7 +2100,9 @@ Accepted calls retain their concrete
 
 [Rules `synth_vector` and `check_vector`](typing/README.md#vector-elements) check homogeneous synthesis and assignment to a known element type.
 Non-empty `Vec<T>` and `Dict<K, V>` literals infer their element, key, and
-value positions from every successfully typed contribution. Same-constructor
+value positions from every successfully typed contribution. The
+[private collection result comparison (`contribution_same`, `source_union`)](typing/README.md#private-collection-results)
+uses these contributions to check omitted results. Same-constructor
 compiler-owned immutable types recursively join every argument. For source
 ADTs, covariant arguments use the bounded join and contravariant arguments use
 the bounded meet. Invariant or irrelevant arguments require exact admission,

@@ -101,6 +101,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_private_branch_aggregate_programs(Observer,Rules),
     check_private_constructor_programs(Observer,Rules),
     check_private_contributed_vector_programs(Observer,Rules),
+    check_private_nested_collection_programs(Observer,Rules),
     check_import_target_paths(Rules),
     check_variance_programs(Observer,Rules),
     check_propagation_programs(Observer,Rules),
@@ -850,6 +851,20 @@ check_private_contributed_vector_programs(Observer,Rules) :-
             ( Failed == false -> memberchk(signature(_,values,_,Wire,[],false),Facts), observed_type(Wire,Result)
             ; true ) -> true
           ; throw(error(generated_private_contributed_vector_mismatch(Order,Source),_)) ) )).
+
+check_private_nested_collection_programs(Observer,Rules) :-
+    forall((member(T-Seed,[int-"1",bool-"true"]), member(Order,[left,right])),
+        ( once(derive(Rules,synth([],vec([T]),V,row([],[])),_)),
+          once(derive(Rules,synth([],dict([int],[V]),Result,row([],[])),_)),
+          ( Order == left -> format(string(Tail),'{ 1: [~s], 2: [] }',[Seed])
+          ; format(string(Tail),'{ 2: [], 1: [~s] }',[Seed]) ),
+          format(string(Source),'fn values()~n\t~s~nend~n',[Tail]),
+          ( observe(Observer,Source,false,Facts), private_statuses(Rules,Facts,[supported]),
+            memberchk(signature(_,values,_,Wire,[],false),Facts), observed_type(Wire,Result) -> true
+          ; throw(error(generated_private_nested_collection_mismatch(T,Order,Source),_)) ) )),
+    Refused = "fn values()\n\t[[1], [true]]\nend\n",
+    ( observe(Observer,Refused,true,Rejected), private_statuses(Rules,Rejected,[unsupported]) -> true
+    ; throw(error(generated_private_nested_collection_refusal(Refused),_)) ).
 
 check_private_explicit_programs(Observer,Rules) :-
     B = rigid(ref(owner(resolved,scheme),t),t),

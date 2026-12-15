@@ -474,6 +474,37 @@ test(collection_results, [forall(member(Tail,["[Ready, Closed, Ready]","[Closed,
         "[Ready, Failed, Closed]","[Ready, x]","[1, 2]","{1: Closed, 2: ready()}","{2: ready(), 1: Closed}"]))]) :-
     private_collection(Tail,Facts), private_comparison(Facts,Statuses), assertion(Statuses == [supported]).
 
+test(nested_collection_results, [forall(member(Tail,[
+        "[[Ready], [Closed]]","[[Closed], [Ready]]","[[1], []]","[[], [1]]",
+        "{[1]: true, []: false}","{[]: false, [1]: true}",
+        "{1: [Ready], 2: [Closed]}","{2: [Closed], 1: [Ready]}","[{1: true}, {}]" ]))]) :-
+    private_collection(Tail,Facts),
+    memberchk(signature(_,values,_,_,[],false),Facts),
+    private_comparison(Facts,[supported]).
+
+test(nested_collection_refusals, [forall(member(Tail,[
+        "[[1], [true]]","[[], []]","[[], 1]","[{}, {1: true}]" ]))]) :-
+    private_collection(Tail,Facts),
+    memberchk(signature(_,values,_,_,[],true),Facts),
+    private_comparison(Facts,[unsupported]).
+
+test(nested_collection_no_independent_contribution) :-
+    % Even a fully filled observation cannot give two empty members a type.
+    V = adt(builtin,'Vec',[int]), T = adt(builtin,'Vec',[V]),
+    private_comparison([signature(1,f,[],T,[],false),omitted(1,[],true),root(1,expr,2),
+        node(1,2,vec,[3,4],T,T,[]),node(1,3,vec,[],V,V,[]),node(1,4,vec,[],V,V,[])],
+        [unsupported]).
+
+test(corrupt_private_nested_collection,
+        [throws(error(invalid_certificate(test,result(_),private_collection(_,_)),_))]) :-
+    private_collection("[[], [1]]",Facts),
+    V = adt(builtin,'Vec',[bool]), Wrong = adt(builtin,'Vec',[V]),
+    selectchk(signature(F,values,Ps,_,[],false),Facts,signature(F,values,Ps,Wrong,[],false),Edited),
+    memberchk(root(F,expr,N),Edited),
+    selectchk(node(F,N,vec,[Empty,Known],_,_,[]),Edited,node(F,N,vec,[Empty,Known],Wrong,Wrong,[]),Moved),
+    selectchk(node(F,Empty,vec,[],_,_,[]),Moved,node(F,Empty,vec,[],V,V,[]),Changed),
+    private_comparison(Changed,_).
+
 test(collection_corrupt_both, [forall(member(Tail-Wrong,["[Ready, Closed]"-adt(builtin,'Vec',[adt(resolved('State'),'State',[])]),
         "{1: true, 2: false}"-adt(builtin,'Dict',[bool,int])])),
         throws(error(invalid_certificate(test,result(_),private_collection(_,_)),_))]) :-
