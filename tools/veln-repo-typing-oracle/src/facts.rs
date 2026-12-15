@@ -953,12 +953,24 @@ const CORPUS_EXPLICIT_PACKAGE_PROJECTS: &[&str] = &[
 const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     COMPANION_SCHEMA_PROJECT,
     "examples/specification/check/companion-private-schema-boundaries/",
+    "examples/specification/check/implicit-prelude-qualified-imports/",
+    "examples/specification/check/local-source-imports/",
+    "examples/specification/check/module-imports/",
     "examples/specification/check/schema-decode-expression-diagnostics/",
     "examples/specification/check/schema-encode-expression-diagnostics/",
     "examples/specification/check/schema-runtime-validation-targets-human/",
     "examples/specification/check/schema-runtime-validation-targets-json/",
     "examples/specification/run/direct-conditional-bodies/",
     "examples/specification/run/hpack-fixture-codec-boundary/",
+    "examples/specification/run/hpack-fixture-codec-human/",
+    "examples/specification/run/hpack-fixture-codec-json/",
+    "examples/specification/run/hpack-fixture-dynamic-index-human/",
+    "examples/specification/run/hpack-fixture-dynamic-index-json/",
+    "examples/specification/run/hpack-fixture-dynamic-name-continuation-json/",
+    "examples/specification/run/hpack-static-codec-boundary/",
+    "examples/specification/run/hpack-static-index-unsupported-human/",
+    "examples/specification/run/hpack-static-index-unsupported-json/",
+    "examples/specification/run/numeric-constants/",
     "examples/specification/run/observability-buffered-json-lines-host-boundary/",
     "examples/specification/run/observability-event-callsite/",
     "examples/specification/run/observability-json-lines-encoder/",
@@ -1757,6 +1769,84 @@ mod tests {
                     && line.ends_with(&format!(",unit,[],{failed}))."))),
                 "{prefix}: missing consumer body outcome"
             );
+        }
+    }
+
+    #[test]
+    fn explicit_case_inputs_supply_selected_declarations() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let fixtures = BTreeSet::new();
+        for (case, files, declaration) in [
+            (
+                "check/local-source-imports",
+                &["app.veln", "foo/bar.veln"][..],
+                Some(("foo/bar.veln", "double", "foo::bar::double")),
+            ),
+            (
+                "run/hpack-fixture-dynamic-index-json",
+                &["main.veln", "hpack_fixture.veln"][..],
+                Some((
+                    "hpack_fixture.veln",
+                    "decode_header_block",
+                    "decode_header_block",
+                )),
+            ),
+            ("run/numeric-constants", &["main.veln"][..], None),
+        ] {
+            let prefix = format!("examples/specification/{case}/");
+            let root = repository.join(&prefix);
+            for file in files {
+                assert_eq!(
+                    corpus_project(&format!("{prefix}{file}"), &fixtures),
+                    Some((prefix.as_str(), *file))
+                );
+            }
+            let project = explicit_corpus_project(
+                &repository,
+                root.join("case.toml").to_str().unwrap(),
+                root.to_str().unwrap(),
+                files,
+                false,
+            )
+            .unwrap();
+            let mut output = Vec::new();
+            write_project_sources(&mut output, &project, files, &prefix, None).unwrap();
+            let text = String::from_utf8(output).unwrap();
+            assert_eq!(
+                text.lines()
+                    .filter(|line| line.starts_with("fact(source("))
+                    .collect::<Vec<_>>(),
+                files
+                    .iter()
+                    .map(|file| format!("fact(source({},0)).", atom(&format!("{prefix}{file}"))))
+                    .collect::<Vec<_>>()
+            );
+            let consumer = text.split_once("fact(end_source).").unwrap().0;
+            if let Some((file, name, target)) = declaration {
+                let signature = format!(",{},{},", atom(file), atom(name));
+                let key = consumer
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("fact(external_signature("))
+                    .find_map(|line| line.split_once(&signature).map(|(key, _)| key))
+                    .unwrap_or_else(|| panic!("{case}: no explicit input declares {name}"));
+                assert!(
+                    consumer
+                        .lines()
+                        .any(|line| line.starts_with("fact(decision(")
+                            && line.contains(&format!(",{},some({key}),true,true,", atom(target))))
+                );
+            } else {
+                let owner = "ref(owner('std','std::num::float'),'min')";
+                assert!(
+                    consumer.contains(&format!("fact(published_module_value({owner},float))."))
+                );
+                assert!(
+                    consumer
+                        .lines()
+                        .any(|line| line.starts_with("fact(module_value_reference(")
+                            && line.ends_with(&format!(",{owner})).")))
+                );
+            }
         }
     }
 

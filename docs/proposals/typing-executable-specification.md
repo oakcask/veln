@@ -50,6 +50,10 @@ uses the same distinction between missing inputs and rule gaps to route work.
 
 ## Shared inputs for certificate expansion
 
+Use [checked project inputs](../specification/typing/README.md#observing-a-checked-function-body)
+for remaining toolchain cases whose declarations are missing from standalone
+observations. Keep unselected sources separate.
+
 Extend the [standard provider state comparison](../specification/typing/README.md#standard-provider-state-allocations)
 to updates whose result expectation supplies the result type because the
 callback does not independently supply a `result` field, and to arity

@@ -454,6 +454,14 @@ Vendor files are available through the case manifest but keep their own
 standalone source batches. For example, `facade::handled()` uses the signature
 in `api.veln`; the ambiguous `foo::value()` in the distinct-origins case has no
 selected declaration.
+The local source import, module import and implicit prelude qualified checks
+likewise select the files named by `check`, including nested `foo/bar.veln` in
+the local source case. The HPACK fixture runs that explicitly select local
+codec modules observe those files in one project; an import such as
+`decode_header_block` then refers to the declaration in `hpack_fixture.veln`.
+Single-file codec runs keep their existing input selection. The numeric
+constants run selects only `main.veln`; its `std` imports supply published
+module values such as `std::num::float::min`, without adding a source batch.
 The dependency source variance checks likewise select only the consumer's
 `main.veln`. Both use the same dependency identity, but the oracle supplies
 its payload templates from each case's own manifest. In the positive case
