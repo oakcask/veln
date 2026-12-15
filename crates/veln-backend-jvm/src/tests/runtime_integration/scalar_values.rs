@@ -196,7 +196,7 @@ fn scalar_float_comparisons_use_primitive_binary64_semantics() {
             "    require(value(VelnRuntime.greaterEqual(negativeInfinity, negativeInfinity)), \"negative infinity >= itself\");\n",
             "    require(value(VelnRuntime.equal(Long.valueOf(7L), Long.valueOf(7L))), \"integer equality\");\n",
             "    require(!value(VelnRuntime.equal(Long.valueOf(7L), finite)), \"mixed equality\");\n",
-            "    require(value(VelnRuntime.equal(java.util.List.of(nan), java.util.List.of(nan))), \"structural equality\");\n",
+            "    require(!value(VelnRuntime.equal(java.util.List.of(nan), java.util.List.of(nan))), \"NaN element equality\");\n",
             "  }\n",
             "}\n",
         ),
