@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v48.pl').
+:- use_module('typing-facts-v49.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(47).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(48).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -175,7 +175,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(48).'),
+    with_output_to(string(Wire),(writeln('typing_facts(49).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -965,7 +965,7 @@ certificate_sources(Sources,Summary) :-
     maplist(certificate_source, Sources, Batches),
     append([[case(sample)]|Batches], Flattened),
     append(Flattened,[end_corpus(1,Count)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(48).'),
+    with_output_to(string(Text), (writeln('typing_facts(49).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -3817,6 +3817,27 @@ test(explicit_applications_preserve_original_scheme) :-
         memberchk(selected_scheme_alias(_,D,public_alias(forwarded)),Facts))),
     certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"2 admitted, 0 refused")),
     assertion(sub_string(Summary,_,_,_,"target apply: 2")).
+
+test(omitted_applications_record_selection_before_instantiation) :-
+    module_facts("fn relay<T>(value: T) -> T\n value\nend\npub fn forwarded = relay\nfn sample() -> String\n let again = forwarded\n relay(7)\n again(7)\n forwarded(\"ok\")\nend\nfn rejected() -> Int\n let again = forwarded\n again()\nend\nfn shadow() -> Int\n let forwarded: fn(Int) -> Int = relay\n forwarded(7)\nend\n", Facts),
+    memberchk(signature(D,relay,_,_,[],false),Facts),
+    memberchk(signature(F,sample,_,string,[],false),Facts),
+    memberchk(signature(G,rejected,_,int,[],true),Facts),
+    memberchk(signature(H,shadow,_,int,[],false),Facts),
+    memberchk(scheme_alias_binding(F,K,D),Facts),
+    memberchk(scheme_alias_binding(G,L,D),Facts),
+    assertion(K \== L),
+    memberchk(node(F,Local,name([again]),[],_,_,_),Facts),
+    memberchk(node(F,_,call,[Public,_],_,string,[]),Facts),
+    memberchk(node(F,Public,name([forwarded]),[],_,_,_),Facts),
+    memberchk(node(G,Rejected,name([again]),[],_,_,_),Facts),
+    memberchk(node(H,_,call,[Shadow,_],_,int,[]),Facts),
+    memberchk(local_target(Shadow,_),Facts),
+    findall(C-Decl-Source,member(selected_scheme_alias(C,Decl,Source),Facts),Selections),
+    assertion(Selections == [Local-D-local(K),Public-D-public_alias(forwarded),Rejected-D-local(L)]),
+    memberchk(instance(Local,[int],[],int),Facts),
+    memberchk(instance(Public,[string],[],string),Facts),
+    assertion(\+ memberchk(instance(Rejected,_,_,_),Facts)).
 
 test(corrupt_scheme_alias_origin, [throws(error(invalid_certificate(test,_,scheme_alias_origin(99999,_)),_))]) :-
     scheme_alias_facts(Facts),

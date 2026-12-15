@@ -58,6 +58,10 @@ impl FunctionChecker<'_> {
         let function = local_scheme
             .as_deref()
             .or_else(|| generic::direct_function(callee, self.function, self.environment))?;
+        #[cfg(feature = "typing-oracle")]
+        if !function.type_parameters.is_empty() {
+            self.observe_scheme_alias_target(callee, function, local_scheme.is_some());
+        }
         // A named joint scheme needs explicit ordinary arguments regardless of
         // whether resolution selected its declaration or a transparent alias.
         // Do not fall back to a monomorphic call when its binders are unused:
