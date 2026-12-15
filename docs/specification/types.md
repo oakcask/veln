@@ -70,6 +70,10 @@ use the resolved source declaration. The [selected alias comparison using
 uses the registered terminal source declaration for scalar payloads and
 compares closed nominal payloads at the selected exposure. It does not
 replace the selected result identity.
+For a complete expectation of the same selected compiler-provided nominal
+type, the [contextual constructor checks using `synth_source_constructor`
+and `check_source_constructor`](typing/README.md#contextual-compiler-provided-nominal-constructors)
+compare the singleton and payloads with the selected generic declaration.
 Nullary generic constructors require surrounding type context; when no
 assignment, return, call, match, or other expected type determines the omitted
 parameter, inference reports an ambiguous constructor type. The

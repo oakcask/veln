@@ -1598,6 +1598,26 @@ assignment fragment. A sibling in an inferred aggregate can provide
 partial context while leaving a complete payload to infer a more specific
 argument. Such a hint alone does not fix the entire instance.
 
+### Contextual compiler-provided nominal constructors
+
+For a selected compiler-provided generic constructor, a complete expectation
+of the selected nominal type supplies one argument per declared parameter.
+The [payload template](#versioned-typing-facts) supplies the ordered, unsubstituted
+payload types. `synth_source_constructor` derives the singleton and
+`check_source_constructor` checks assignment to each instantiated position.
+For example, a `DecodeStep<Int>` expectation fixes the first payload of
+`Decoded` to `Int` and leaves the second fixed at `ByteCount`. For `NeedMore`,
+that same expectation fixes the retained result argument even though the
+payload is always `DecodeReadiness`.
+
+The checker compares the retained singleton, including unused arguments,
+and the empty invocation row on compatible payloads. It compares the recorded
+payload contexts and requires a failed body for independently incompatible
+payloads. A missing or different-owner expectation, missing payload context,
+or unsupported payload compatibility leaves the instance unmodeled. The
+observed result does not supply type arguments, and the template alone does
+not establish variance or a complete variant universe.
+
 ### Published module value reads
 
 `synth_module_value` derives the unrefined read's type from the selected

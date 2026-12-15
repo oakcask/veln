@@ -2,6 +2,7 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
+:- use_module('source-payloads.pl',[runtime_payload_descriptor/5]).
 
 % Declaration selection is not inferred from the written qualifier or the
 % observed singleton. A complete matching context supplies its arguments.
@@ -49,6 +50,14 @@ environment(I,N,B,V,source(B,D)) :-
     selected_fixed_descriptor(I,N,B,V,D), !,
     modeled_feature(source_payloads(B,D)).
 environment(_,_,B,_,base(B)) :- B = adt(builtin,_,_).
+environment(I,N,B,V,source(B,D)) :-
+    B = adt(owner(resolved,Id),Id,Args),
+    trie_lookup(I,selected_constructor(N),selected(resolved(Id),_,V)),
+    \+ trie_lookup(I,payloads(Id,V),_),
+    trie_lookup(I,runtime_constructor_template(N),template(Arity,Fields)),
+    length(Args,Arity),
+    runtime_payload_descriptor(Id,V,Arity,Fields,D),
+    modeled_feature(source_payloads(B,D)), !.
 environment(Index,_,B,V,source(B,D)) :-
     B = adt(owner(resolved,Id),Id,_), trie_lookup(Index,payloads(Id,V),D),
     modeled_feature(source_payloads(B,D)).

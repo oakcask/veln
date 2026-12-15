@@ -119,6 +119,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_literal_propagation_programs(Observer,Rules),
     check_fixed_constructor_programs(Observer,Rules),
     check_runtime_constructor_programs(Observer,Rules),
+    check_contextual_runtime_template_programs(Observer,Rules),
     check_constructor_alias_programs(Rules),
     check_exposed_constructor_programs(Rules),
     check_nullary_programs(Observer,Rules),
@@ -1414,6 +1415,29 @@ check_runtime_constructor_programs(Observer,Rules) :-
                   check_constructor(Rules,I,generated,Node,ctor(Base,V,Operands),Failed,Status) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_runtime_constructor_mismatch(T,Source),_)) ) )).
+
+check_contextual_runtime_template_programs(Observer,Rules) :-
+    Id = 'DecodeStep', V = 'Decoded',
+    Self = rigid(ref(owner(resolved,Id),'$self'),'$self'),
+    Binder = rigid(ref(owner(resolved,Id),t),t),
+    ByteCount = adt(owner(resolved,'ByteCount'),'ByteCount',[]),
+    forall((member(E-Written,[int-"Int",bool-"Bool"]), member(T-Text,[int-"1",bool-"false"])),
+        ( Base = adt(owner(resolved,Id),Id,[E]),
+          Env = source(Base,descriptor(Id,V,Self,[Binder],[Binder,ByteCount])),
+          once(derive(Rules,synth(Env,construct(V,[E,ByteCount]),Result,row([],[])),_)),
+          ( once(derive(Rules,check(Env,construct(V,[T,ByteCount]),Base,row([],[])),_)) ->
+              Failed = false, Status = contextual
+          ; Failed = true, Status = incompatible_payload ),
+          format(string(Source),'fn sample(count: ByteCount) -> DecodeStep<~s>~n\tDecodeStep::Decoded(~s, count)~nend~n',[Written,Text]),
+          ( observe(Observer,Source,Failed,Facts),
+            memberchk(selected_constructor(N,resolved(Id),Id,V),Facts),
+            Node = node(_,N,call,_,_,Wire,[]), memberchk(Node,Facts),
+            ( Failed == true ; observed_type(Wire,Result) ),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), constructor_node(I,Node,Base,V,Operands),
+                  check_constructor(Rules,I,generated,Node,ctor(Base,V,Operands),Failed,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_runtime_template_mismatch(E,T,Source),_)) ) )).
 
 check_constructor_alias_programs(Rules) :-
     forall((member(Id,['ByteCount','ByteOffset']),member(T-Text,[int-"1",bool-"false"])),
