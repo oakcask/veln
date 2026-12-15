@@ -2022,8 +2022,17 @@ of written parameters. `synth_conditional` handles the ordinary result and
 `source_conditions` joins same-base source refinements with `source_union`.
 The comparison does not use expectations written back onto either branch or
 the observed conditional to obtain a branch type. A diagnostically failed
-body supplies no positive result proof from this fragment. Annotated locals,
-extra branch lines, and match patterns need separate witnesses.
+body supplies no positive result proof from this fragment.
+
+A branch can also start with one unannotated simple binding whose initializer
+has an independent type. The binding is available only in that branch. A
+selected nullary source constructor supplies its singleton from the declaration;
+a one-element vector and a selected `Some` then synthesize from their input.
+For example, branches that bind `value` to `Ready` and `Closed` and return
+`[Some(value)]` join the source refinements inside `Some` and retain both the
+`Vec` and the `Some` wrapper. The comparison reconstructs those shapes without
+using the recorded local, branch or slot type. Annotated locals, longer branch
+bodies, other aggregate shapes and match patterns need separate witnesses.
 
 ### Private vector contributed bounds
 
