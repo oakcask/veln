@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v50.pl').
+:- use_module('typing-facts-v51.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(49).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(50).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -115,6 +115,9 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(blocked_selection(1,call_target,failed)).",
         "fact(refused_operator_operand(-1)).", "fact(operator_integer_token(1,-1)).", "fact(operator_integer_token(1,9223372036854775808)).", "fact(refused_literal_operand(1,unspecified)).", "fact(refused_pipeline_target(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
         "fact(handler_entry(1,0,h,'',[],[],[],true)).", "fact(handler_entry(1,0,h,e,[none],[],[],true)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
+        "fact(handler_selection_failure(-1,0,unresolved)).",
+        "fact(handler_selection_failure(1,-1,unresolved)).",
+        "fact(handler_selection_failure(1,0,rejected_argument)).",
         "fact(operation_selection_failure(-1,unknown_effect)).",
         "fact(operation_selection_failure(1,rejected_argument)).",
         "fact(schema_selection_failure(-1,unresolved)).", "fact(schema_selection_failure(1,unsupported)).",
@@ -134,7 +137,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v50,_),_))]) :-
+        throws(error(domain_error(typing_facts_v51,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -177,7 +180,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(50).'),
+    with_output_to(string(Wire),(writeln('typing_facts(51).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -189,6 +192,22 @@ test(selected_handler_entries_keep_written_order_and_signature) :-
     memberchk(signature(G,wrong,[],int,[],true),Facts),
     memberchk(node(G,M,handle(1),_,int,int,[]),Facts),
     memberchk(handler_entry(M,0,supply,'Supply',[int],[],[],false),Facts).
+
+test(handler_selection_failure_is_distinct_from_argument_refusal) :-
+    module_facts("effect Supply\n value() -> Int\nend\nhandler supply(value: Int) for Supply\n value() => value\nend\nfn example() -> Int\n handle 0 with\n  supply(false),\n  absent()\n end\nend\n",Facts),
+    memberchk(signature(F,example,[],int,[],true),Facts),
+    memberchk(node(F,N,handle(2),_,int,int,[]),Facts),
+    findall(Pos-Reason,member(handler_selection_failure(N,Pos,Reason),Facts),Failures),
+    assertion(Failures == [1-unresolved]),
+    findall(Pos-Admitted,member(handler_entry(N,Pos,_,_,_,_,_,Admitted),Facts),Selected),
+    assertion(Selected == [0-false]).
+
+test(private_companion_handler_lookup_failure) :-
+    project_sources('examples/specification/check/companion-private-handler-wrong-target-human',
+                    ['other.test.veln'],[Facts]),
+    memberchk(node(_,N,handle(1),_,none,int,[]),Facts),
+    assertion(memberchk(handler_selection_failure(N,0,private_companion_target),Facts)),
+    assertion(\+ memberchk(handler_entry(N,_,_,_,_,_,_,_),Facts)).
 
 collect_handler_source(source(test,Facts),none,Facts).
 
@@ -1043,7 +1062,7 @@ certificate_sources(Sources,Summary) :-
     maplist(certificate_source, Sources, Batches),
     append([[case(sample)]|Batches], Flattened),
     append(Flattened,[end_corpus(1,Count)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(50).'),
+    with_output_to(string(Text), (writeln('typing_facts(51).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1714,6 +1733,25 @@ test(coverage) :-
     assertion(sub_string(Summary,_,_,_,"1 unsupported, 1 without a synthesized type")),
     assertion(sub_string(Summary,_,_,_,"| unsupported | vec | facts | body_observations | 1 |")),
     assertion(sub_string(Summary,_,_,_,"| missing | int | facts | body_observations | 1 |")).
+
+test(handler_gap_requires_in_range_unselected_entry_at_exact_node) :-
+    Input = [signature(1,example,[],unit,[],true),
+        node(1,2,handle(2),[4],none,unit,[]),
+        handler_entry(2,0,selected,'Sample',[int],[],[],false),
+        node(1,3,handle(1),[4],none,unit,[]), node(1,4,unit,[],none,unit,[]),
+        signature(5,good,[],int,[],false),root(5,expr,6),node(5,6,int,[],int,int,[]),
+        signature(7,bad,[],int,[],true),root(7,expr,8),node(7,8,bool,[],int,bool,[])],
+    WrongPosition = [handler_selection_failure(2,0,unresolved),
+                     handler_selection_failure(2,2,unresolved)|Input],
+    certificate(WrongPosition,Without),
+    assertion(sub_string(Without,_,_,_,"| unsupported | handle | facts | handler_declaration | 2 |")),
+    forall(member(Reason-Detail,[unresolved-unresolved_handler_target,
+                                private_companion_target-private_handler_companion_target,
+                                quarantined_import-quarantined_handler_import]),
+        ( certificate([handler_selection_failure(2,1,Reason)|WrongPosition],Summary),
+          format(string(Row),'| unsupported | handle | selection | ~w | 1 |',[Detail]),
+          assertion(sub_string(Summary,_,_,_,Row)),
+          assertion(sub_string(Summary,_,_,_,"| unsupported | handle | facts | handler_declaration | 1 |")) )).
 
 test(operation_gap_requires_selection_failure_at_exact_node) :-
     Input = [signature(1,example,[],unit,[],true),

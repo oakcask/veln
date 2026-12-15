@@ -215,7 +215,7 @@ to distinguish lookup failures in the loaded context from missing selection fact
 Determine which formatter-only sources lack a typing command that selects the
 operation's fixture and which remaining inputs can still provide a checked project
 or selected operation. Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
-to selected declarations outside standalone sources and to richer
+to remaining selected declarations without representable signatures and to richer
 construction expressions beyond literals, fixed calls, admitted operations,
 written parameter reads and selected nongeneric nullary source variants. For nested applications, cover enclosing contexts
 beyond resolved handled bodies and accepted ordinary arguments only when

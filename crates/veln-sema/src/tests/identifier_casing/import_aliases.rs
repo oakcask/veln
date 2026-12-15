@@ -182,6 +182,30 @@ fn invalid_implicit_import_alias_suppresses_public_handler_quarantine_cascade() 
         "{diagnostics:#?}"
     );
     assert!(lower_checked_surface_module(&module).core.is_none());
+
+    #[cfg(feature = "typing-oracle")]
+    {
+        use crate::typing_oracle::observations::{
+            HandlerEntryObservation, HandlerSelectionFailure, observe_source,
+        };
+
+        let observed = observe_source(&module);
+        let (_, main) = observed
+            .bodies
+            .iter()
+            .find(|(index, _)| module.functions[*index].name.as_deref() == Some("main"))
+            .expect("main body observation");
+        let entries: Vec<_> = main.handler_entries.iter().collect();
+        assert!(matches!(
+            entries.as_slice(),
+            [(
+                (_, 0),
+                HandlerEntryObservation::Unselected(
+                    HandlerSelectionFailure::QuarantinedImportTarget,
+                )
+            )]
+        ));
+    }
 }
 
 #[test]

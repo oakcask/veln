@@ -106,6 +106,18 @@ pub struct SelectedConstructor {
     pub exposed_payloads: Option<Vec<ObservedType>>,
 }
 
+/// Lookup outcome for one ordered handler entry, independent of argument admission.
+pub enum HandlerEntryObservation {
+    Selected(SelectedHandler),
+    Unselected(HandlerSelectionFailure),
+}
+
+pub enum HandlerSelectionFailure {
+    Unresolved,
+    PrivateCompanionTarget,
+    QuarantinedImportTarget,
+}
+
 /// Declaration inputs for one selected entry of a handle expression.
 pub struct SelectedHandler {
     pub target: String,
@@ -392,7 +404,7 @@ pub struct Body {
     pub refused_pipeline_targets: BTreeSet<u32>,
     /// Final resolver diagnostics restricted to expression names: namespace and failure.
     pub blocked_selections: HashMap<u32, BTreeSet<(&'static str, &'static str)>>,
-    pub selected_handlers: HashMap<(NodeId, usize), SelectedHandler>,
+    pub handler_entries: HashMap<(NodeId, usize), HandlerEntryObservation>,
     pub schema_operations: HashMap<NodeId, SchemaOperation>,
     /// Final operation-target failure or selected schema without its helper.
     pub schema_selection_failures: HashMap<u32, &'static str>,
