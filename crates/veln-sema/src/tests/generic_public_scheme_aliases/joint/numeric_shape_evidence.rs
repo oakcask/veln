@@ -46,6 +46,7 @@ fn assert_numeric_evidence(source: &str, constraints: &[&str], effects: &[&str],
 
 const CONTEXT: &str = "fn noisy<T>(x: T) -> T effects [random]\n x\nend\n\
     fn argument() -> Int effects [fs]\n 1\nend\n\
+    fn float_argument() -> Float effects [fs]\n 1.0\nend\n\
     fn consume<T, effect E>(x: T) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
     fn identity<T>(x: T) -> T\n x\nend\n\
     fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]\n xs\nend\npub fn kept = keep\n";
@@ -58,10 +59,14 @@ fn propagation_operand_shape_agrees_with_admission_and_rollback() {
             format!("begin\n {producer}<Float>(1.0)?\nend"),
         ] {
             for explicit in [false, true] {
-                let noisy = if explicit { "noisy<Int>" } else { "noisy" };
+                let noisy = if explicit {
+                    "noisy<Float>(float_argument())"
+                } else {
+                    "noisy(argument())"
+                };
                 for expression in [
-                    format!("{noisy}(argument()) + ({shape})"),
-                    format!("({shape}) + {noisy}(argument())"),
+                    format!("{noisy} + ({shape})"),
+                    format!("({shape}) + {noisy}"),
                 ] {
                     let completion = if explicit { "String" } else { "Int" };
                     let source = format!(
@@ -114,7 +119,7 @@ fn block_local_schemes_preserve_fixed_numeric_instances() {
                 "(begin\n {} {callee}<Float>(1.0)\nend)",
                 bindings.replace("TARGET", target)
             );
-            for expression in [format!("{operand} + 1"), format!("1 + {operand}")] {
+            for expression in [format!("{operand} + 1.0"), format!("1.0 + {operand}")] {
                 let source = format!(
                     "{CONTEXT}fn produce<T, effect E>(x: T) -> T effects [stdio]\n x\nend\npub fn renamed = produce\n\
                      fn wrapper() -> ()\n let xs = []\n sink<Int>(begin\n let value = {expression}\n\
@@ -226,8 +231,8 @@ fn numeric_shape_prefix_completion_is_scoped_and_source_ordered() {
                             "(begin\n {}\n head(xs)\nend)",
                             prefix.replace("SHAPE", shape)
                         );
-                        let noisy = if explicit {
-                            "noisy<Int>(argument())"
+                        let noisy = if explicit && shape == "Float" {
+                            "noisy<Float>(float_argument())"
                         } else {
                             "noisy(argument())"
                         };
@@ -506,20 +511,24 @@ fn rejected_prefix_calls_cannot_supply_tentative_numeric_shapes() {
 #[test]
 fn deferred_field_shapes_preserve_joint_admission_and_pending_rollback() {
     for peer in [
-        // The independent Int leaf supplies the first capture needed to make
+        // The independent Float leaf supplies the first capture needed to make
         // the later Float leaf's same-name replacement legal. Retained shapes
         // still cannot admit noisy or complete xs after a rejected call.
-        "((begin\n x.value\n 1\nend) + (if true\n let x = {value: 1.5}\n x.value\nelse\n let x = {value: 1.5}\n x.value\nend))",
+        "((begin\n x.value\n 1.0\nend) + (if true\n let x = {value: 1.5}\n x.value\nelse\n let x = {value: 1.5}\n x.value\nend))",
         "x.value",
         "(if true\n x.value\nelse\n x.value\nend)",
         "(match x\n {value: item} => item\nend)",
     ] {
         for explicit in [false, true] {
-            let noisy = if explicit { "noisy<Int>" } else { "noisy" };
+            let noisy = if explicit {
+                "noisy<Float>(float_argument())"
+            } else {
+                "noisy(argument())"
+            };
             let later = if explicit { "Int" } else { "String" };
             let source = format!(
                 "{CONTEXT}fn wrapper() -> ()\n let x = {{value: 1.5}}\n let xs = []\n\
-             defer\n sink<Int>(begin\n let value = {peer} + {noisy}(argument()) + {peer}\n\
+             defer\n sink<Int>(begin\n let value = {peer} + {noisy} + {peer}\n\
              identity<Vec<Int>>(xs)\n 0\nend)\n ()\nend\n\
              let x = {{value: 1}}\n let current: Int = x.value + x.value\n\
              kept<{later}>(xs)\n let fixed: Vec<{later}> = xs\n ()\nend\n\

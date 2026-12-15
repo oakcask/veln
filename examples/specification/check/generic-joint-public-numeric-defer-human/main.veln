@@ -62,7 +62,7 @@ fn accepted_wrapper() -> ()
 				()
 			end)
 			head(xs)
-		end) + noisy<Int>(argument())
+		end) + noisy<Float>(float_argument())
 		0
 	end)
 	kept<Float>(xs)
@@ -71,4 +71,8 @@ fn accepted_wrapper() -> ()
 end
 pub fn accepted() -> ()
 	accepted_wrapper()
+end
+
+fn float_argument() -> Float effects [fs]
+	1.0
 end

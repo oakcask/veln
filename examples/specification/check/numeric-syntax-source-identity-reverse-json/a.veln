@@ -2,6 +2,6 @@ fn identity<T>(value: T) -> T
  value
 end
 pub fn check(known: Float) -> ()
- let result = (-1.0 + 0) < identity(1.0)
+ let result = (-1.0 + 0.0) < identity(1.0)
  ()
 end

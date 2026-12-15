@@ -596,24 +596,28 @@ check_operator_programs(Observer,Rules) :-
             member(Hint,[ordinary,float])),
         ( findall(T,derive(Rules,operator(binary('Add'),[A,B],Hint,T),_),Arithmetic),
           findall(T,derive(Rules,operator(binary('Less'),[A,B],Hint,T),_),Ordering),
-          ( memberchk(A,[int,float]), memberchk(B,[int,float]) ->
-              Ordering == [bool],
-              ( memberchk(float,[Hint,A,B]) -> Arithmetic == [float] ; Arithmetic == [int] )
+          ( A == B, memberchk(A,[int,float]) ->
+              Ordering == [bool], Arithmetic == [A]
           ; Arithmetic == [], Ordering == [] ) )),
     forall(operator_probe(Op,Types,Hint,Operands,TextType),
         ( findall(T,derive(Rules,operator(Op,Types,Hint,T),_),Results),
-          ( Results = [Result] -> Failed = false ; Results == [], Failed = true ),
+          ( Results = [Result] ->
+              Status = synthesized,
+              ( Hint == float, Result == int -> Failed = true ; Failed = false )
+          ; Results == [], Status = refused, Failed = true ),
           format(string(Source),'fn sample() -> ~s~n\t~s~nend~n',[TextType,Operands]),
           ( observe(Observer,Source,Failed,Facts), memberchk(root(F,expr,N),Facts),
             Call = node(F,N,Op,_,_,Actual,_), memberchk(Call,Facts),
-            ( Failed == true -> Status = refused ; Status = synthesized, Actual == Result ),
+            ( Status == synthesized -> Actual == Result ; true ),
             setup_call_cleanup(trie_new(I),
                 ( index_calls(I,generated,Facts), check_operator(Rules,I,generated,Call,Failed,Status) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_operator_mismatch(Op,Types,Hint,Source),_)) ) )).
 
 operator_probe(binary('Add'),[int,int],float,"42 + 1","Float").
-operator_probe(binary('Add'),[int,float],ordinary,"42 + 1.0","Float").
+operator_probe(binary('Add'),[int,float],float,"42 + 1.0","Float").
+operator_probe(binary('Divide'),[int,int],ordinary,"7 / 2","Int").
+operator_probe(binary('Divide'),[float,float],float,"7.0 / 2.0","Float").
 operator_probe(binary('Add'),[int,bool],ordinary,"42 + true","Int").
 operator_probe(binary('Less'),[float,int],ordinary,"1.0 < 42","Bool").
 operator_probe(binary('Remainder'),[int,float],ordinary,"42 % 1.0","Int").

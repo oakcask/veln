@@ -9,7 +9,12 @@ fn fixture(path: &str, package: &str, module: &str, peer: &str, rejected: bool) 
         path,
         &format!(
             "fn identity<T>(x: T) -> T effects [random]\n x\nend\n\
-             pub fn caller(known: Float) -> ()\n let value = (-{peer} + 0) < identity({})\n ()\nend\n",
+             pub fn caller(known: Float) -> ()\n let value = (-{peer} + {}) < identity({})\n ()\nend\n",
+            match peer {
+                "1" => "0",
+                "1.0" => "0.0",
+                _ => "known",
+            },
             if rejected || peer == "1" { "1" } else { "1.0" },
         ),
         package,

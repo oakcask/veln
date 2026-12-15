@@ -834,11 +834,11 @@ rule(pipeline_refuse_indirect_call, pipeline_target_refusal(call(other)), []).
 
 rule(op_not, operator(prefix('Not'),[bool],_,bool), []).
 rule(op_complement, operator(prefix('BitwiseNot'),[int],_,int), []).
-rule(op_negate, operator(prefix('Negate'),[A],Hint,T), [numeric_mode([A],Hint,T)]).
-rule(op_arithmetic, operator(binary(Op),[A,B],Hint,T),
-     [operator_family(Op,arithmetic),numeric_mode([A,B],Hint,T)]).
+rule(op_negate, operator(prefix('Negate'),[A],_,T), [same_numeric_operands([A],T)]).
+rule(op_arithmetic, operator(binary(Op),[A,B],_,T),
+     [operator_family(Op,arithmetic),same_numeric_operands([A,B],T)]).
 rule(op_ordering, operator(binary(Op),[A,B],_,bool),
-     [operator_family(Op,ordering),numeric_mode([A,B],ordinary,_)]).
+     [operator_family(Op,ordering),same_numeric_operands([A,B],_)]).
 rule(op_integer, operator(binary(Op),[int,int],_,int), [operator_family(Op,bitwise)]).
 rule(op_boolean, operator(binary(Op),[bool,bool],_,bool), [operator_family(Op,logical)]).
 rule(op_equality, operator(binary(Op),[_,_],_,bool), [operator_family(Op,equality)]).
@@ -855,13 +855,6 @@ rule(numeric_int_unary, same_numeric_operands([int],int), []).
 rule(numeric_int_binary, same_numeric_operands([int,int],int), []).
 rule(numeric_float_unary, same_numeric_operands([float],float), []).
 rule(numeric_float_binary, same_numeric_operands([float,float],float), []).
-rule(numeric_same_ordinary, numeric_mode(Types,ordinary,T), [same_numeric_operands(Types,T)]).
-rule(numeric_float_expected, numeric_mode(Types,float,float), [numeric_operands(Types)]).
-rule(numeric_float_left, numeric_mode([float,int],ordinary,float), []).
-rule(numeric_float_right, numeric_mode([int,float],ordinary,float), []).
-rule(numeric_end, numeric_operands([]), []).
-rule(numeric_has_int, numeric_operands([int|Rest]), [numeric_operands(Rest)]).
-rule(numeric_has_float, numeric_operands([float|Rest]), [numeric_operands(Rest)]).
 rule(operator_add, operator_family('Add',arithmetic), []).
 rule(operator_subtract, operator_family('Subtract',arithmetic), []).
 rule(operator_multiply, operator_family('Multiply',arithmetic), []).

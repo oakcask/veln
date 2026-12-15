@@ -2,7 +2,7 @@
 # fold invocation, then selects the Float operator instead of truncating to Int.
 pub fn main() -> () effects [stdio]
 	let value = vec_fold([0.5, 1.0], 0.0, add)
-	stdio::println(float_render(value + 1))
+	stdio::println(float_render(value + 1.0))
 end
 
 fn add(acc: Float, item: Float) -> Float

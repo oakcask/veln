@@ -559,13 +559,11 @@ rejection preserves the same transaction boundary described above, including
 later completion of an outer local with a different type.
 
 Admission uses the same operator and propagation rules as body checking.
-A legal numeric operator's `Int`-to-`Float` operand widening does not reject an
-argument; it does not permit ordinary `Float` assignments from `Int`.
-A fully explicit call such as `renamed<Int>(1) + 1.0` retains its `Int`
-instance and invocation effects; only the operator widens its result. An
-intervening `begin` block does not change that fixed instance; its other
-statements retain their own contexts. In contrast, an omitted ordinary call such as `identity(1) + 1.0` receives the
-operator's `Float` result context when selecting its instance. If that context
+A fixed `Int` instance such as `renamed<Int>(1)` can be used with another
+`Int` operand, but a `Float` peer does not change the call's type. A `begin`
+block returning the fixed instance behaves the same way; its other statements
+retain their own contexts. An omitted ordinary call such as `identity(1) + 1.0`
+gets the operator's `Float` result context when selecting its instance. If that context
 fixes a bare result binder to `Float`, the `Int` argument is incompatible. A
 numeric recovery result does not admit that invocation or an enclosing call.
 An independently known `Float` result shape still supplies operator context to
@@ -4427,8 +4425,7 @@ Implemented operator typing (see the
 [operator result rules `op_arithmetic`, `op_ordering`, `op_integer`, `op_boolean`, `op_equality`, `op_not`, `op_complement`, and `op_negate`](typing/README.md#operator-results)):
 
 - `not` expects `Bool` and returns `Bool`.
-- Unary `-` expects `Int` and returns `Int`, or expects `Float` and returns
-  `Float` when the expected result type or operand is clearly `Float`.
+- Unary `-` accepts `Int` or `Float` and returns the operand type.
 - Unary `~` expects `Int` and complements all 64 bits.
 - `or` and `and` expect `Bool` operands and return `Bool`.
 - `&`, `^`, and `|` expect `Int` operands and return their bitwise AND, XOR,
@@ -4442,9 +4439,8 @@ Implemented operator typing (see the
 - comparisons other than equality expect matching `Int` operands or matching
   `Float` operands and return `Bool`. A `Float` expected result does not apply
   to comparisons, so `Float` comparison is selected from the operand types.
-- `+`, `-`, `*`, and `/` expect `Int` operands and return `Int`, or expect
-  numeric operands and return `Float` when the expected result type or either
-  operand is clearly `Float`.
+- `+`, `-`, `*`, and `/` require two `Int` operands or two `Float` operands
+  and return that same type. `7 / 2` returns `3`; `7.0 / 2.0` returns `3.5`.
 - `%` expects `Int` operands and returns the signed integer remainder. It has
   the same precedence and left associativity as `*` and `/`. Its nonzero
   result has the dividend's sign, including for negative divisors, and
@@ -4471,17 +4467,15 @@ generic operand still reports `type.generic_ambiguity` rather than receiving
 an `Int` default. Completed generic operands retain their inferred numeric
 type as specified by [inferred direct calls](#inferred-generic-direct-calls).
 
-Operator typing permits `Int` operands where a selected `Float` operator
-expects a numeric operand. This widening is limited to numeric operators;
-ordinary assignment, return, record, vec, and call argument checking still
-require `Float` where `Float` is declared. The [comparison using
-`op_arithmetic` and `op_negate`](typing/README.md#operator-results) distinguishes
-a rejected operand from an unrelated enclosing error.
+Numeric operators never convert an operand or result between `Int` and
+`Float`. A known operand type can supply context for an unresolved peer; an
+arithmetic result expectation can supply context when the operands do not yet
+establish a numeric type. Neither changes a known operand type. A mixed
+expression such as `1 + 2.0` reports `type.mismatch` at the incompatible
+operand; assigning `7 / 2` or `-1` to `Float` reports `type.mismatch` at the
+whole value expression. See [`op_arithmetic`, `op_negate`, and `op_ordering`](typing/README.md#operator-results).
 
-A completed `Int` local keeps its type when an operator widens its value. For
-example, with `small: Int` and `large: Float`, `-small * large / 2` has type
-`Float`, while a subsequent `let unchanged: Int = small` remains valid. Nested
-negation and arithmetic preserve the selected mode through checked core, typed
+Nested negation and arithmetic preserve the checked type through core, typed
 IR, and execution. A deferred operand reads its captured binding; a later
 same-spelled replacement does not change that operand's type or freeze the
 replacement's independent type. Discovering an operand's shape does not skip
@@ -4491,9 +4485,8 @@ These rules also apply to `if` and `match` numeric operands inside `defer`.
 Their conditions, scrutinees, patterns, and bodies retain the normal
 [source-order capture rules](name-resolution.md#value-calls-and-shadowing).
 Arm-local bindings and refinements can determine an arm's numeric result, but
-they do not escape the arm. An earlier `Int`-valued operand can capture a binding
-before a later `Float`-valued operand replaces it. Selecting `Float` for the
-chain does not reorder those references: a reference after the replacement
+they do not escape the arm. An earlier operand can capture a binding before a later operand of the same
+numeric type replaces it. Type discovery does not reorder those references: a reference after the replacement
 cannot authorize that earlier replacement. Discovering a result type does not
 make a duplicate binding legal or permit nested cleanup registration. The checked
 [`deferred branch example`](../../examples/specification/check/numeric-deferred-branch-shapes/)

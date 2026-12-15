@@ -4,7 +4,7 @@ fn floating(value: Int) -> Float
 end
 
 fn next(value: Float) -> Option<Float>
-	Some(value + 1)
+	Some(value + 1.0)
 end
 
 pub fn main() -> () effects [stdio]

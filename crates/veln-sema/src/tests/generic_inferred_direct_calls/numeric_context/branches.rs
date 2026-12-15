@@ -198,13 +198,13 @@ fn deferred_branch_shapes_keep_first_capture_source_order() {
     }
 }
 
-// Unlike the all-Float controls above, the first operand's result is Int.
-// Discovering the later Float mode still needs that operand's first capture.
+// The capture is in a non-tail statement, not in the result expression.
+// Discovering a Float result must still account for that earlier reference.
 #[test]
-fn deferred_mixed_numeric_shapes_keep_first_capture_source_order() {
+fn deferred_numeric_shapes_keep_non_tail_capture_source_order() {
     for longer in [false, true] {
         for reference_first in [false, true] {
-            let reference = "(begin\n x.value\n 1\nend)";
+            let reference = "(begin\n x.value\n 1.0\nend)";
             let replacement = "(if true\n let x = {value: 1.5}\n x.value\nelse\n 1.5\nend)";
             let mut expression = if reference_first {
                 format!("{reference} + {replacement}")

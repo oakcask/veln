@@ -214,7 +214,7 @@ fn changing_pending_captures_still_need_element_constraints() {
 fn changing_pending_captures_keep_completion_between_evaluated_siblings() {
     for aliases in [false, true] {
         for deferred in [false, true] {
-            let sum = " let sum = (if true\n vec_len(x0)\nelse\n vec_len(x1)\nend) + (begin\n let fixed: Vec<Float> = x1\n 1\nend) + first(x1)\n ()\n";
+            let sum = " let sum = (if true\n vec_len(x0)\nelse\n vec_len(x1)\nend) + (begin\n let fixed: Vec<Int> = x1\n 1\nend) + first(x1)\n ()\n";
             let body: String = if deferred {
                 format!(" defer\n{sum} end\n")
             } else {
@@ -223,7 +223,7 @@ fn changing_pending_captures_keep_completion_between_evaluated_siblings() {
             let source = format!(
                 "fn first<T>(values: Vec<T>) -> T\n first<T>(values)\nend\n fn caller() -> ()\n let x0 = []\n let x1 = {}\n {body} let fixed: Vec<{}> = x0\n ()\nend\n",
                 if aliases { "x0" } else { "[]" },
-                if aliases { "Float" } else { "String" }
+                if aliases { "Int" } else { "String" }
             );
             let lowered = lower_checked_surface_module(&parsed_module(&source));
             assert!(
@@ -250,7 +250,7 @@ fn changing_pending_captures_keep_completion_between_evaluated_siblings() {
                 .iter()
                 .find(|s| matches!(&s.kind, CoreStmtKind::Let { name, .. } if name == "sum"))
                 .unwrap();
-            assert_lowered_type(sum, &Type::float());
+            assert_lowered_type(sum, &Type::int());
             assert!(lowered.ir.is_some());
         }
     }

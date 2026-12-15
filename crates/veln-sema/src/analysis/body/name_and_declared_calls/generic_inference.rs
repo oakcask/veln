@@ -357,6 +357,9 @@ impl FunctionChecker<'_> {
             previous.completed_expressions.extend(std::mem::take(
                 &mut self.checked_call_types.completed_expressions,
             ));
+            previous
+                .float_operators
+                .extend(std::mem::take(&mut self.checked_call_types.float_operators));
             previous.equality_operands.extend(std::mem::take(
                 &mut self.checked_call_types.equality_operands,
             ));

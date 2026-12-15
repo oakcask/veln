@@ -10,7 +10,7 @@ end
 fn checked() -> Result<Float, String>
 	let mapped = result_map(source(), floating)
 	let payload = mapped?
-	Ok(payload + 1)
+	Ok(payload + 1.0)
 end
 
 pub fn main() -> () effects [stdio]

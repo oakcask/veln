@@ -335,10 +335,10 @@ fn lexical_numeric_chains_have_linear_shape_discovery_work() {
 }
 
 #[test]
-fn mixed_lexical_numeric_modes_keep_closed_locals_and_lowered_float_operands() {
+fn lexical_numeric_modes_keep_closed_locals_and_lowered_float_operands() {
     let (module, diagnostics) = analyze(
         "fn caller(small: Int, large: Float) -> ()\n \
-         let value = -small * large / 2\n let unchanged: Int = small\n ()\nend\n",
+         let value = -large * large / 2.0\n let unchanged: Int = small\n ()\nend\n",
     );
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
     let lowered = lower_checked_surface_module(&module);
@@ -379,8 +379,7 @@ fn mixed_lexical_numeric_modes_keep_closed_locals_and_lowered_float_operands() {
                 panic!()
             };
             assert_eq!(args[0].ty, core_value.ty);
-            // Literal Int stays Int in core; the numeric call boundary widens it.
-            assert_eq!(args[1].ty, crate::type_lowering::core_type(&Type::int()));
+            assert_eq!(args[1].ty, core_value.ty);
         }
     }
 }
@@ -601,7 +600,7 @@ fn deferred_structured_shape_discovery_does_not_capture_a_later_reference_early(
         "(x.value % 2)",
     ] {
         for reference_first in [false, true] {
-            let shadow = "begin\n let x = {value: 1.5}\n x.value\nend";
+            let shadow = "begin\n let x = {value: 2}\n x.value\nend";
             let expression = if reference_first {
                 format!("{reference} + ({shadow}) + {reference}")
             } else {

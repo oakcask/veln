@@ -1,5 +1,5 @@
 use super::{GroundArguments, GroundType, Type, TypeArgs};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use veln_ast::NodeId;
 use veln_source::SourceSpan;
 
@@ -16,6 +16,7 @@ pub(crate) struct FunctionCallTypes {
     pub(crate) selected_patterns:
         HashMap<NodeId, crate::typing_oracle::observations::SelectedPattern>,
     pub(crate) completed_expressions: HashMap<NodeId, GroundType>,
+    pub(crate) float_operators: HashSet<NodeId>,
     pub(crate) equality_operands: HashMap<NodeId, GroundType>,
     pub(crate) row_calls: HashMap<NodeId, RowCallInstance>,
     pub(crate) generic: HashMap<NodeId, GenericCallInstance>,
@@ -32,6 +33,7 @@ impl FunctionCallTypes {
             && self.state.is_empty()
             && self.pattern_bindings.is_empty()
             && self.completed_expressions.is_empty()
+            && self.float_operators.is_empty()
             && self.equality_operands.is_empty()
             && self.row_calls.is_empty()
             && self.generic.is_empty()

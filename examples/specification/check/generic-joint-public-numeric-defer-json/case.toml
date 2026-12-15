@@ -1,5 +1,5 @@
 # Compiler JSON contract: defer identity crosses numeric shape and effect queries.
-# A later String completion succeeds; the explicit Int control keeps fs/net/random.
+# A later String completion succeeds; the explicit Float control keeps fs/net/random.
 command = ["check", "--json", "main.veln"]
 exit = 1
 

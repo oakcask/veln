@@ -75,6 +75,7 @@ impl<'a> FunctionChecker<'a> {
 
     pub(in crate::analysis::body) fn infer_prefix(
         &mut self,
+        node_id: NodeId,
         op: veln_ast::PrefixOp,
         expr: &Expr,
         expected_result: Option<&ExpectedType>,
@@ -83,7 +84,9 @@ impl<'a> FunctionChecker<'a> {
             veln_ast::PrefixOp::Not => Type::bool(),
             veln_ast::PrefixOp::Negate => {
                 let Some(ty) = self.numeric_operand_type(expected_result, &[expr]) else {
-                    return self.infer_uncontextualized_numeric_operands(&[expr]);
+                    let ty = self.infer_uncontextualized_numeric_operands(&[expr]);
+                    self.retain_float_operator(node_id, &ty);
+                    return ty;
                 };
                 ty
             }
@@ -92,6 +95,7 @@ impl<'a> FunctionChecker<'a> {
         if operand_type == Type::float()
             && let Some(name) = float_prefix_prelude_name(op)
         {
+            self.retain_float_operator(node_id, &operand_type);
             return self.infer_builtin_unary_call(name, expr);
         }
         let expected = ExpectedType {
@@ -109,6 +113,7 @@ impl<'a> FunctionChecker<'a> {
 
     pub(in crate::analysis::body) fn infer_binary(
         &mut self,
+        node_id: NodeId,
         op: BinaryOp,
         left: &Expr,
         right: &Expr,
@@ -129,15 +134,18 @@ impl<'a> FunctionChecker<'a> {
             Some(ty) => ty,
             None if is_ordering_op(op) || float_arithmetic_prelude_name(op).is_some() => {
                 let ty = self.infer_uncontextualized_numeric_operands(&[left, right]);
+                self.retain_float_operator(node_id, &ty);
                 return binary_operator_types(op, ty).1;
             }
             None => Type::int(),
         };
         if numeric_type == Type::float() {
             if let Some(name) = float_comparison_prelude_name(op) {
+                self.retain_float_operator(node_id, &numeric_type);
                 return self.infer_builtin_binary_call(name, left, right);
             }
             if let Some(name) = float_arithmetic_prelude_name(op) {
+                self.retain_float_operator(node_id, &numeric_type);
                 return self.infer_builtin_binary_call(name, left, right);
             }
         }
@@ -191,6 +199,16 @@ impl<'a> FunctionChecker<'a> {
             }
         }
         result_type
+    }
+
+    fn retain_float_operator(&mut self, node_id: NodeId, ty: &Type) {
+        if ty == &Type::float()
+            && self.checked_call_types.float_operators.insert(node_id)
+            && !self.binding_inference_transactions.is_empty()
+        {
+            self.binding_inference_changes
+                .push(BindingInferenceChange::FloatOperator(node_id));
+        }
     }
 
     // A known peer supplies context only to an owner-matched nullary
@@ -288,7 +306,7 @@ impl<'a> FunctionChecker<'a> {
             } else {
                 actual
             };
-            self.check_numeric_operator_assignable(expr, &ty, &actual, &expected);
+            self.check_assignable(expr, &ty, &actual, &expected, "operator_operand");
         }
         ty
     }
@@ -385,7 +403,7 @@ impl<'a> FunctionChecker<'a> {
         let context = crate::operator_rules::operand_expected_type(arg, Some(&expected.ty))
             .map(|_| &expected);
         let actual = self.infer_expr(arg, context);
-        self.check_numeric_operator_assignable(arg, &expected.ty, &actual, &expected);
+        self.check_assignable(arg, &expected.ty, &actual, &expected, "operator_operand");
         return_type
     }
 
@@ -410,22 +428,9 @@ impl<'a> FunctionChecker<'a> {
             let context = crate::operator_rules::operand_expected_type(arg, Some(&expected.ty))
                 .map(|_| &expected);
             let actual = self.infer_expr(arg, context);
-            self.check_numeric_operator_assignable(arg, &expected.ty, &actual, &expected);
+            self.check_assignable(arg, &expected.ty, &actual, &expected, "operator_operand");
         }
         return_type
-    }
-
-    pub(in crate::analysis::body) fn check_numeric_operator_assignable(
-        &mut self,
-        expr: &Expr,
-        expected: &Type,
-        actual: &Type,
-        expected_context: &ExpectedType,
-    ) {
-        if crate::operator_rules::permits_numeric_widening(expected, actual) {
-            return;
-        }
-        self.check_assignable(expr, expected, actual, expected_context, "operator_operand");
     }
 
     pub(in crate::analysis::body) fn check_prelude_argument_assignable(
