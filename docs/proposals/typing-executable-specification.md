@@ -233,8 +233,11 @@ clause dispatch are not inputs to these comparisons.
 ## Recovery and holes
 
 Extend the [hole context certificate](../specification/typing/README.md#hole-context-and-recovery)
-to generic and indirect call arguments, richer written types, unconstrained
-conditional results, and validated contexts in failed bodies. Classify ordinary expressions without a
+to generic and indirect call arguments, richer written types, and validated
+contexts in failed bodies. For unconstrained conditional results, extend the
+comparison beyond discarded results and simple unannotated function-body
+bindings with no reads, and beyond a single independently derived primitive
+or nullary variant prefix. Classify ordinary expressions without a
 synthesized type by evidence of checking or recovery. For empty vector
 initializers, extend the [first written context certificate](../specification/typing/README.md#vector-elements)
 to parameters that depend on inferred ordinary arguments, nested calls,
