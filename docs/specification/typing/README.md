@@ -440,10 +440,8 @@ sources and other unselected case sources still use standalone observations.
 For selected explicit-file cases the command's input list, not directory
 contents, determines source discovery. The case must run from its own root
 and select exactly its tracked Veln batches plus any selected shared fixture
-sources. The socket-stream adapter and transport socket runs with a
-tracked `fixture_effects.veln`, the HTTP/2 adapter core write boundary case,
-five HTTP/2 service cases, and the injected-effect worker isolation test use
-the harness's
+sources. Specification runs with a tracked `fixture_effects.veln` at the
+case root and the injected-effect worker isolation test use the harness's
 [shared Veln fixture inputs](../../reference/toolchain-test-harness.md#scoped-effect-fixtures)
 under their prepared names. It loads only support named by the command and
 emits no separate batches for it. The multiple-handler cleanup precedence,
