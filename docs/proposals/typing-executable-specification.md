@@ -176,6 +176,10 @@ arguments for selected generic compiler-provided constructors. Extend the
 [selected prelude alias comparison](../specification/typing/README.md#inferred-payload-constructors)
 beyond closed nongeneric payload declarations at the selected exposure.
 
+Use the written annotation on an exact nested `let` initializer to compare
+annotation failures inside ordinary argument blocks, independently of the
+initializer type or recovered expected type.
+
 Other remaining families include generic applications with written arguments outside the closed immutable fragment or no committed instance beyond [recovered primitive contexts](../specification/typing/README.md#recovered-parameter-context)
 and [direct literal and lookup refusals in a non-tail argument-block line](../specification/typing/README.md#refusal-in-an-argument-block),
 residual and nested refined field paths beyond a single anchored catch-all, and module-root field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
