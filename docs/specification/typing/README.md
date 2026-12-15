@@ -1855,7 +1855,12 @@ block binding using the type independently derived for its initializer.
 The binding is visible by key only to subsequent lines in that block and
 their subexpressions, not to sibling blocks or outer scopes. Its read adds
 no effects; effects of evaluating the initializer remain on its own line.
-The block is bounded to 32 expression roots and 16 distinct labels. `handler_conditional` joins an explicit
+The same read can use an earlier unannotated root of the enclosing function
+body initialized by a modeled literal, a selected nongeneric nullary source
+variant, or an ordinary nullary call with a written monomorphic result. The
+certificate derives the initializer type and compares it with the observation
+before recording the binding by key. Effects on those earlier roots remain
+outside the application. The block is bounded to 32 expression roots and 16 distinct labels. `handler_conditional` joins an explicit
 `if`/`else` with one Boolean condition and combines the effects of the
 condition and both branches; it applies when those subtrees and their join
 are independently modeled, with no expected type or one equal to both

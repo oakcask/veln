@@ -135,6 +135,7 @@ step(Path, Rules, Index, Model, Counts, Fact, state(Sig,Pending), state(S,R)) :-
         ( Fact = node(Caller,Id,call,[Dest|_],_,_,_) -> mark_target(Index,Caller,Id,Dest,Status) ; true ),
         extend(Index,Path,Pending,Fact,Sig,WithRoot),
         remember_root(Index,Pending,Fact),
+        ( Sig = body(_,_,Clean,_) -> remember_handler_root(Rules,Index,Path,Pending,Fact,Clean) ; true ),
         ( WithRoot = body(Owner,Result,FailedBody,Before), Fact = node(Owner,_,_,_,_,_,_) ->
             ( FailedBody == false ->
                 pattern_bindings(Rules,Index,Fact,New), foldl(bind(Path),New,Before,Derived)
