@@ -359,6 +359,10 @@ fn quarantine_invalid_variant_refinement_effect_types(
             if !invalid {
                 continue;
             }
+            #[cfg(feature = "typing-oracle")]
+            {
+                signature.quarantined_signature = true;
+            }
             signature.params.fill(Type::Unknown);
             signature.return_type = Type::Unknown;
         }
@@ -401,6 +405,10 @@ pub(super) fn quarantine_invalid_variant_refinement_handler_types(
             environment,
         ) {
             continue;
+        }
+        #[cfg(feature = "typing-oracle")]
+        {
+            signature.quarantined_signature = true;
         }
         signature.params.fill(Type::Unknown);
     }

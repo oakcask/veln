@@ -111,6 +111,10 @@ unsupported(I,node(_,Id,local(Key,_),_,_,_,_),body(_,_,_,Bindings),rules,Detail)
 unsupported(I,node(_,N,handle(Count),_,_,_,_),_,Class,Detail) :- !,
     ( handler_declarations(I,N,Count) -> Class = rules, Detail = handler_subtree_domain
     ; handler_lookup_gap(I,N,Count,Detail) -> Class = selection
+    ; quarantined_handler_signature(I,N,Count) ->
+        Class = outside, Detail = quarantined_effect_signature
+    ; incomplete_handler_signature(I,N,Count) ->
+        Class = facts, Detail = incomplete_handler_signature
     ; Class = facts, Detail = handler_declaration ).
 unsupported(I,node(_,N,perform(_,_),_,_,_,_),_,Class,Detail) :- !,
     ( trie_lookup(I,performed(N),_) ->
@@ -118,6 +122,10 @@ unsupported(I,node(_,N,perform(_,_),_,_,_,_),_,Class,Detail) :- !,
         ; Class = rules, Detail = operation_argument_domain )
     ; trie_lookup(I,operation_selection_failure(N),Reason) ->
         Class = selection, operation_selection_gap(Reason,Detail)
+    ; trie_lookup(I,operation_signature_gap(N),quarantined) ->
+        Class = outside, Detail = quarantined_effect_signature
+    ; trie_lookup(I,operation_signature_gap(N),incomplete_type) ->
+        Class = facts, Detail = incomplete_operation_signature
     ; Class = facts, Detail = operation_signature ).
 unsupported(I,node(_,N,Kind,_,_,_,_),_,Class,Detail) :-
     memberchk(Kind,[decode,encode,validate]), !,
@@ -157,12 +165,28 @@ handler_declarations(I,N,Count) :- Count > 0, Last is Count-1,
 handler_lookup_gap(I,N,Count,Detail) :-
     Count > 0, Last is Count-1, between(0,Last,Pos),
     \+ trie_lookup(I,handler_entry(N,Pos),_),
+    \+ trie_lookup(I,handler_signature_gap(N,Pos),_),
     trie_lookup(I,handler_selection_failure(N,Pos),Reason),
     handler_selection_gap(Reason,Detail).
 
 handler_selection_gap(unresolved,unresolved_handler_target).
 handler_selection_gap(private_companion_target,private_handler_companion_target).
 handler_selection_gap(quarantined_import,quarantined_handler_import).
+
+% Keep an absent or independently incomplete entry open. Only the declaration
+% quarantine of a selected entry establishes this recovery boundary.
+quarantined_handler_signature(I,N,Count) :-
+    Count > 0, Last is Count-1,
+    forall(between(0,Last,P),
+        ( trie_lookup(I,handler_entry(N,P),_)
+        ; trie_lookup(I,handler_signature_gap(N,P),quarantined) )),
+    between(0,Last,Pos), \+ trie_lookup(I,handler_entry(N,Pos),_),
+    trie_lookup(I,handler_signature_gap(N,Pos),quarantined).
+
+incomplete_handler_signature(I,N,Count) :-
+    Count > 0, Last is Count-1, between(0,Last,Pos),
+    \+ trie_lookup(I,handler_entry(N,Pos),_),
+    trie_lookup(I,handler_signature_gap(N,Pos),incomplete_type).
 
 target_call(I,Id,Call,Callee) :-
     ( trie_lookup(I,consumer(Id),Call) -> Callee = Id

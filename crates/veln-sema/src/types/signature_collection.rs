@@ -587,6 +587,8 @@ pub(super) fn effect_signatures(module: &SurfaceModule) -> Vec<EffectSignature> 
 
 fn effect_operation_signature(operation: &EffectOperationDecl) -> Option<EffectOperationSignature> {
     Some(EffectOperationSignature {
+        #[cfg(feature = "typing-oracle")]
+        quarantined_signature: false,
         name: operation.name.clone()?,
         params: operation
             .params

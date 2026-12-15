@@ -439,14 +439,20 @@ impl<'a> FunctionChecker<'a> {
         }
         let _admission = self.check_call_arguments(args, &operation.params, None, &origin);
         #[cfg(feature = "typing-oracle")]
-        if let Some(body) = self.observations.as_mut()
-            && let Some(operation) = crate::typing_oracle::observations::Performed::resolved(
-                &effect_name,
-                &operation,
-                _admission.is_some(),
-            )
-        {
-            body.performed.insert(expr.node_id, operation);
+        if let Some(body) = self.observations.as_mut() {
+            use crate::typing_oracle::observations::{EffectSignatureGap, Performed};
+            if let Some(selection) =
+                Performed::resolved(&effect_name, &operation, _admission.is_some())
+            {
+                body.performed.insert(expr.node_id, selection);
+                body.operation_signature_gaps.remove(&expr.node_id);
+            } else {
+                body.performed.remove(&expr.node_id);
+                body.operation_signature_gaps.insert(
+                    expr.node_id,
+                    EffectSignatureGap::for_signature(operation.quarantined_signature),
+                );
+            }
         }
         self.inferred_effects.push(EffectUse {
             effect: effect_name,
@@ -507,7 +513,7 @@ impl<'a> FunctionChecker<'a> {
         );
         #[cfg(feature = "typing-oracle")]
         use crate::typing_oracle::observations::{
-            HandlerEntryObservation, HandlerSelectionFailure, SelectedHandler,
+            EffectSignatureGap, HandlerEntryObservation, HandlerSelectionFailure, SelectedHandler,
         };
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {
@@ -558,14 +564,16 @@ impl<'a> FunctionChecker<'a> {
                     },
                 );
                 #[cfg(feature = "typing-oracle")]
-                if let Some(body) = self.observations.as_mut()
-                    && let Some(selection) =
-                        SelectedHandler::from_signature(&handler, _admission.is_some())
-                {
-                    body.handler_entries.insert(
-                        (expr.node_id, _position),
-                        HandlerEntryObservation::Selected(selection),
-                    );
+                if let Some(body) = self.observations.as_mut() {
+                    let observation =
+                        match SelectedHandler::from_signature(&handler, _admission.is_some()) {
+                            Some(selected) => HandlerEntryObservation::Selected(selected),
+                            None => HandlerEntryObservation::UnavailableSignature(
+                                EffectSignatureGap::for_signature(handler.quarantined_signature),
+                            ),
+                        };
+                    body.handler_entries
+                        .insert((expr.node_id, _position), observation);
                 }
                 Some((handler.effect, handler.effects, handler.qualified_name))
             }

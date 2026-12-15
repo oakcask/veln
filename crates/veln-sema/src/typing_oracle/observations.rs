@@ -109,6 +109,7 @@ pub struct SelectedConstructor {
 /// Lookup outcome for one ordered handler entry, independent of argument admission.
 pub enum HandlerEntryObservation {
     Selected(SelectedHandler),
+    UnavailableSignature(EffectSignatureGap),
     Unselected(HandlerSelectionFailure),
 }
 
@@ -116,6 +117,22 @@ pub enum HandlerSelectionFailure {
     Unresolved,
     PrivateCompanionTarget,
     QuarantinedImportTarget,
+}
+
+/// A selection succeeded, but no ground declaration signature is available.
+pub enum EffectSignatureGap {
+    Quarantined,
+    IncompleteType,
+}
+
+impl EffectSignatureGap {
+    pub(crate) fn for_signature(quarantined: bool) -> Self {
+        if quarantined {
+            Self::Quarantined
+        } else {
+            Self::IncompleteType
+        }
+    }
 }
 
 /// Declaration inputs for one selected entry of a handle expression.
@@ -396,6 +413,7 @@ pub struct Body {
     pub decisions: HashMap<NodeId, Decision>,
     pub constructors: HashMap<NodeId, SelectedConstructor>,
     pub performed: HashMap<NodeId, Performed>,
+    pub operation_signature_gaps: HashMap<NodeId, EffectSignatureGap>,
     /// Final operation lookup error at this perform expression.
     pub operation_selection_failures: HashMap<u32, &'static str>,
     pub refused_operator_operands: BTreeSet<u32>,
