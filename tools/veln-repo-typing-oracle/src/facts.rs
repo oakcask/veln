@@ -913,6 +913,28 @@ const CORPUS_MANIFEST_PROJECTS: &[&str] = &[
 const COMPANION_SCHEMA_PROJECT: &str =
     "examples/specification/check/companion-private-schema-access/";
 
+// These checks exercise import aliases across exact local and dependency
+// origins. Vendor inputs are resolved through the manifest, not root files.
+const IMPORT_ALIAS_PROJECTS: &[&str] = &[
+    "examples/specification/check/explicit-import-alias-canonical-standard/",
+    "examples/specification/check/explicit-import-alias-carriers/",
+    "examples/specification/check/explicit-import-alias-casing-human/",
+    "examples/specification/check/explicit-import-alias-casing-json/",
+    "examples/specification/check/explicit-import-alias-combined-order-human/",
+    "examples/specification/check/explicit-import-alias-combined-order-json/",
+    "examples/specification/check/explicit-import-alias-distinct-origins/",
+    "examples/specification/check/explicit-import-alias-duplicate-human/",
+    "examples/specification/check/explicit-import-alias-duplicate-json/",
+    "examples/specification/check/explicit-import-alias-exact-path-constructor-pattern/",
+    "examples/specification/check/explicit-import-alias-independent-carrier-failures-human/",
+    "examples/specification/check/explicit-import-alias-independent-carrier-failures-json/",
+    "examples/specification/check/explicit-import-alias-local-std-origin/",
+    "examples/specification/check/explicit-import-alias-package/",
+    "examples/specification/check/explicit-import-alias-package-boundaries/",
+    "examples/specification/check/explicit-import-alias-target-casing-human/",
+    "examples/specification/check/explicit-import-alias-target-casing-json/",
+];
+
 // These cases select specific tracked files. Read their case commands so
 // an extra source next to the entry cannot participate in name selection.
 const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
@@ -1068,10 +1090,13 @@ fn corpus_project<'a>(path: &'a str, fixtures: &BTreeSet<&'a str>) -> Option<(&'
         .chain(CORPUS_EXPLICIT_PROJECTS)
         .find_map(|&prefix| path.strip_prefix(prefix).map(|relative| (prefix, relative)))
         .or_else(|| {
-            CORPUS_MANIFEST_PROJECTS.iter().find_map(|&prefix| {
-                let relative = path.strip_prefix(prefix)?;
-                (!relative.starts_with("vendor/")).then_some((prefix, relative))
-            })
+            CORPUS_MANIFEST_PROJECTS
+                .iter()
+                .chain(IMPORT_ALIAS_PROJECTS)
+                .find_map(|&prefix| {
+                    let relative = path.strip_prefix(prefix)?;
+                    (!relative.starts_with("vendor/")).then_some((prefix, relative))
+                })
         })
 }
 
@@ -1270,7 +1295,9 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
                 let case = case_paths.get(prefix).copied();
                 let root = prefix.trim_end_matches('/');
                 let fixture = fixtures.contains(prefix);
-                let explicit = fixture || CORPUS_EXPLICIT_PROJECTS.contains(&prefix);
+                let explicit = fixture
+                    || CORPUS_EXPLICIT_PROJECTS.contains(&prefix)
+                    || IMPORT_ALIAS_PROJECTS.contains(&prefix);
                 let project = if explicit {
                     let case = case.ok_or_else(|| {
                         io::Error::other("Explicit corpus project requires a case manifest")
@@ -1664,6 +1691,77 @@ mod tests {
                         && line.ends_with(&suffix)),
                 "{prefix}: missing {reason} observation"
             );
+        }
+    }
+
+    #[test]
+    fn import_alias_projects_keep_selected_and_ambiguous_owners_distinct() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let fixtures = BTreeSet::new();
+        for (case, files, declaration) in [
+            (
+                "carriers",
+                &["api.veln", "app.veln", "impl.veln"][..],
+                Some(("api.veln", "handled", "facade::handled")),
+            ),
+            (
+                "package",
+                &["app.veln"][..],
+                Some(("foo.veln", "public_value", "dependency::public_value")),
+            ),
+            ("distinct-origins", &["app.veln", "foo.veln"][..], None),
+        ] {
+            let prefix = format!("examples/specification/check/explicit-import-alias-{case}/");
+            for file in files {
+                let path = format!("{prefix}{file}");
+                assert_eq!(
+                    corpus_project(&path, &fixtures),
+                    Some((prefix.as_str(), *file))
+                );
+            }
+            assert!(corpus_project(&format!("{prefix}vendor/foo/foo.veln"), &fixtures).is_none());
+            let root = repository.join(&prefix);
+            let project = explicit_corpus_project(
+                &repository,
+                root.join("case.toml").to_str().unwrap(),
+                root.to_str().unwrap(),
+                files,
+                false,
+            )
+            .unwrap();
+            let mut batch = Vec::new();
+            write_project_sources(&mut batch, &project, files, &prefix, None).unwrap();
+            let text = String::from_utf8(batch).unwrap();
+            let app = text
+                .split_once(&format!("fact(source('{prefix}app.veln',"))
+                .unwrap()
+                .1;
+            let app = app.split_once("fact(end_source).").unwrap().0;
+            if let Some((file, symbol, target)) = declaration {
+                let signature = format!(",{},{},", atom(file), atom(symbol));
+                let key = app
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("fact(external_signature("))
+                    .find_map(|line| line.split_once(&signature).map(|(key, _)| key))
+                    .unwrap_or_else(|| panic!("{case}: missing declaration {file}:{symbol}"));
+                assert!(
+                    app.lines().any(|line| line.starts_with("fact(decision(")
+                        && line.contains(&format!(",{},some({key}),", atom(target)))),
+                    "{case}: no decision for {target} selects {key}"
+                );
+            } else {
+                assert!(
+                    app.lines()
+                        .any(|line| line.starts_with("fact(blocked_selection(")
+                            && line.ends_with(",value,ambiguous)).")),
+                    "{case}: missing qualified name ambiguity"
+                );
+                assert!(
+                    !app.lines().any(|line| line.starts_with("fact(decision(")
+                        && line.contains(",'foo::value',some(")),
+                    "{case}: ambiguous call selected a declaration"
+                );
+            }
         }
     }
 
