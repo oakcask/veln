@@ -680,6 +680,9 @@ rule(flow_conditional, transport(conditional,E,E), []).
 rule(flow_arm, transport(arm,E,E), []).
 rule(flow_wrapper, transport(wrapper,E,E), []).
 rule(flow_constraint, constraint(evidence([],T,accepted),T), []).
+% A transparent initializer carries a resolved declaration, not its type.
+rule(callback_binding_reference, callback_binding(direct(D),unannotated,D), []).
+rule(callback_binding_alias, callback_binding(local(D),unannotated,D), []).
 rule(callback_direct, transport(callback(direct),E,E), [constraint(E,_)]).
 rule(callback_local, transport(callback(local),E,E), [constraint(E,_)]).
 rule(flow_parameter, transport(parameter,E,E), [constraint(E,_)]).
