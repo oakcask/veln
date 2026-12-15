@@ -1765,6 +1765,26 @@ corrupt_numeric_operand_context(expectation,Facts,Call,_,Arg,Changed) :-
 corrupt_numeric_operand_context(instance,Facts,Call,_,Arg,[instance(C,[float],[],float)|Facts]) :-
     memberchk(node(_,Call,call,[C,Arg],_,_,_),Facts).
 
+fixed_numeric_peer_facts(Facts, F, Call, Arg, PeerCall) :-
+    module_facts("fn id<T>(x: T) -> T\n x\nend\nfn fixed(x: Float) -> Float\n x\nend\nfn measured() -> Int\n 1\nend\nfn refused() -> Bool\n id(measured()) < (begin\n  if true\n   fixed(1.0) + -1.0\n  else\n   fixed()\n  end\n end)\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts),
+    memberchk(signature(F,refused,_,bool,[],true),Facts),
+    memberchk(node(F,_,binary('Less'),[Call,_],_,_,_),Facts),
+    memberchk(decision(Call,id,some(_),true,false,[evidence(Arg,rejected)]),Facts),
+    memberchk(decision(PeerCall,fixed,some(_),false,false,[]),Facts).
+
+test(fixed_numeric_peer_with_refused_invocation) :-
+    fixed_numeric_peer_facts(Facts,_,_,_,_), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 1")).
+
+test(fixed_numeric_peer_ignores_recovered_peer_type,
+     [throws(error(invalid_certificate(test,_,contextual_operand_refusal(_,_,float,_)),_))]) :-
+    fixed_numeric_peer_facts(Facts,F,Call,Arg,PeerCall),
+    select(node(F,PeerCall,call,PeerArgs,_,_,[]),Facts,
+           node(F,PeerCall,call,PeerArgs,none,none,[]),Rest),
+    select(node(F,Call,call,CallArgs,float,none,[]),Rest,
+           node(F,Call,call,CallArgs,int,none,[]),Changed),
+    assertion(memberchk(Arg,CallArgs)), certificate(Changed,_).
+
 operator_refusal_facts(Facts) :-
     module_facts("fn wrong_number() -> Int\n  1 + false\nend\nfn wrong_not() -> Bool\n  not 1\nend\nfn unrelated() -> Bool\n  1 + 2\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
 

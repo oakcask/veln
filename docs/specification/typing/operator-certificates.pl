@@ -38,20 +38,48 @@ contextual_operand_refusal(Rules,I,F,Op,[L,R],Call,Callee,Arg,Context,Decision) 
     Binder = rigid(_,Name),
     \+ trie_lookup(I,omitted_parameter(D,Key),true),
     \+ trie_lookup(I,inferred_result(D),true),
-    trie_lookup(I,node(Arg),value(F,int,_,_)),
-    once(derive(Rules,synth([],literal(int),T,row([],[])),_)),
-    fixed_float_peer(Rules,I,F,Peer,PeerType),
-    once(derive(Rules,numeric_operand_refusal(Op,PeerType,T,Context),_)),
+    fixed_numeric_argument(Rules,I,F,Arg,T),
+    fixed_float_peer(Rules,I,F,Peer,8),
+    once(derive(Rules,numeric_operand_refusal(Op,float,T,Context),_)),
     Decision = decision(Arity,Admitted,Evidence,Effects).
 
-fixed_float_peer(Rules,I,F,Id,T) :-
-    ( float_literal(Rules,I,F,Id,T)
-    ; trie_lookup(I,negated_operand(Id),Child), trie_lookup(I,node(Id),value(F,_,_,_)),
-      float_literal(Rules,I,F,Child,U), once(derive(Rules,operator(prefix('Negate'),[U],ordinary,T),_)) ).
+fixed_numeric_argument(Rules,I,F,Id,T) :-
+    trie_lookup(I,node(Id),value(F,K,_,_)),
+    ( K == int -> once(derive(Rules,synth([],literal(int),T,row([],[])),_))
+    ; K == call, monomorphic_result(I,Id,[],int), T = int ).
 
-float_literal(Rules,I,F,Id,T) :-
-    trie_lookup(I,node(Id),value(F,float,_,_)),
-    once(derive(Rules,synth([],literal(float),T,row([],[])),_)).
+% These witnesses establish a type shape, not that evaluation was admitted.
+% A block's prefix and a conditional's condition cannot set the type of
+% an independently fixed tail. Leave their own admission to other checks.
+fixed_float_peer(Rules,I,F,Id,Fuel) :-
+    Fuel > 0, Next is Fuel - 1,
+    trie_lookup(I,node(Id),value(F,Kind,_,_)),
+    fixed_float_shape(Kind,Rules,I,F,Id,Next).
+
+fixed_float_shape(float,Rules,_,_,_,_) :-
+    once(derive(Rules,synth([],literal(float),float,row([],[])),_)).
+fixed_float_shape(call,_,I,_,Id,_) :- monomorphic_result(I,Id,_,float).
+fixed_float_shape(prefix('Negate'),Rules,I,F,Id,Next) :-
+    trie_lookup(I,negated_operand(Id),Child), fixed_float_peer(Rules,I,F,Child,Next),
+    once(derive(Rules,operator(prefix('Negate'),[float],ordinary,float),_)).
+fixed_float_shape(binary(Op),Rules,I,F,Id,Next) :-
+    once(derive(Rules,operator_family(Op,arithmetic),_)),
+    trie_lookup(I,numeric_shape_children(Id),[A,B]),
+    fixed_float_peer(Rules,I,F,A,Next), fixed_float_peer(Rules,I,F,B,Next),
+    once(derive(Rules,operator(binary(Op),[float,float],ordinary,float),_)).
+fixed_float_shape(K,Rules,I,F,Id,Next) :-
+    memberchk(K,[begin,branch]), trie_lookup(I,numeric_shape_children(Id),Lines), last(Lines,Tail),
+    \+ trie_lookup(I,decompose(Tail),_), \+ trie_lookup(I,defer_line(Tail),true),
+    fixed_float_peer(Rules,I,F,Tail,Next).
+fixed_float_shape(if,Rules,I,F,Id,Next) :-
+    trie_lookup(I,numeric_shape_children(Id),[_,Then,Else]),
+    fixed_float_peer(Rules,I,F,Then,Next), fixed_float_peer(Rules,I,F,Else,Next).
+
+monomorphic_result(I,N,Params,T) :-
+    trie_lookup(I,decision(N),decision(_,some(D),_,_,_)),
+    \+ trie_lookup(I,local_target(N),_), \+ trie_lookup(I,pipeline_rhs(N),true),
+    \+ trie_lookup(I,binders(D),_), \+ trie_lookup(I,inferred_result(D),true),
+    trie_lookup(I,signature(D),signature(_,Params,T,_)).
 
 strict_operand_operator(_,prefix('Negate')).
 strict_operand_operator(Rules,binary(Op)) :-

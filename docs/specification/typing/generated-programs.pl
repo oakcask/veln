@@ -711,7 +711,8 @@ check_operator_programs(Observer,Rules) :-
                 ( index_calls(I,generated,Facts), check_operator(Rules,I,generated,Call,Failed,Status) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_operator_mismatch(Op,Types,Hint,Source),_)) ) )),
-    check_numeric_operand_contexts(Observer,Rules).
+    check_numeric_operand_contexts(Observer,Rules),
+    check_fixed_numeric_peers(Observer,Rules).
 
 check_numeric_operand_contexts(Observer,Rules) :-
     forall((member(Op-Infix-R,[binary('Add')-"+"-"Float",binary('Less')-"<"-"Bool"]),
@@ -729,6 +730,20 @@ check_numeric_operand_contexts(Observer,Rules) :-
                 ( index_calls(I,generated,Facts), check_operator(Rules,I,generated,Node,Failed,Status) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_numeric_operand_context_mismatch(Source,Status),_)) ) )).
+
+check_fixed_numeric_peers(Observer,Rules) :-
+    forall(member(Argument-Peer-Status-Failed,["integer()"-"fixed(1.0)"-refused-true,
+            "integer()"-"fixed()"-refused-true,
+            "1"-"begin\n\t\t1.0 + -fixed(1.0)\n\tend"-refused-true,
+            "1.0"-"begin\n\t\t1.0 + -fixed(1.0)\n\tend"-synthesized-false]),
+        ( format(string(Source),'fn id<T>(x: T) -> T~n\tx~nend~n~nfn fixed(x: Float) -> Float~n\tx~nend~n~nfn integer() -> Int~n\t1~nend~n~nfn sample() -> Bool~n\tid(~s) < ~s~nend~n',[Argument,Peer]),
+          ( observe(Observer,Source,Failed,Facts), memberchk(signature(F,sample,_,_,_,Failed),Facts),
+            memberchk(root(F,expr,N),Facts),
+            Node = node(F,N,binary('Less'),_,_,_,_), memberchk(Node,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_operator(Rules,I,generated,Node,Failed,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_fixed_numeric_peer_mismatch(Source,Status),_)) ) )).
 
 operator_probe(binary('Add'),[int,int],float,"42 + 1","Float").
 operator_probe(binary('Add'),[int,float],float,"42 + 1.0","Float").
