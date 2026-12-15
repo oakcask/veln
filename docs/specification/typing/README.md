@@ -1807,8 +1807,13 @@ with matching arity, admitted invocation and ordered accepted argument IDs
 preserves the operation's nominal contribution in those arguments. The
 comparison follows those arguments through `begin`, branch bodies, `if`,
 `match` and further admitted calls with the same evidence. It does not cross
-into the call target, a pipeline, a rejected invocation, a handler or a deferred
-computation. More complex construction expressions and incomplete operation
+into the call target, a pipeline, a rejected invocation or a handler. In a
+short or block `defer` outside these boundaries, the comparison also checks
+an operation that is an immediate accepted argument of an ordinary selected
+call with matching arity in a successfully checked body. It compares the
+operation's retained label, not cleanup timing, and does not follow this
+argument path into deeper expressions in the deferred computation. More
+complex construction expressions and incomplete operation
 signatures remain unsupported. `operation_selection_failure(Node,Reason)`
 records a final lookup error at that exact `perform` expression in the
 loaded checking context. Without `performed` at the same node, coverage
