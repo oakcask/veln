@@ -116,7 +116,7 @@ the injected-effect worker isolation test, HTTP/2 service fixture cases,
 multi-file observability run cases, and single-file specification run cases
 that import `std::http2`.
 Extend shared observations beyond the covered cases, which now include
-explicit import-alias checks, fixed-route channel stream effects checks,
+explicit import-alias checks, channel stream and socket adapter effect checks,
 and the consumer checks for dependency source variance, to other
 independently identified toolchain and example projects
 without increasing the counted sources or expressions. For [published

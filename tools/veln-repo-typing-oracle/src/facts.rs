@@ -1023,6 +1023,21 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/check/schema-encode-expression-diagnostics/",
     "examples/specification/check/schema-runtime-validation-targets-human/",
     "examples/specification/check/schema-runtime-validation-targets-json/",
+    "examples/specification/check/socket-stream-adapter-accept-loop-effects/",
+    "examples/specification/check/socket-stream-adapter-cancel-owner-lifecycle-effects/",
+    "examples/specification/check/socket-stream-adapter-cancellable-deadline-lifecycle-effects/",
+    "examples/specification/check/socket-stream-adapter-cancellable-lifecycle-effects/",
+    "examples/specification/check/socket-stream-adapter-cancellable-write-drain-effects/",
+    "examples/specification/check/socket-stream-adapter-clean-shutdown-effects/",
+    "examples/specification/check/socket-stream-adapter-deadline-lifecycle-effects/",
+    "examples/specification/check/socket-stream-adapter-owned-lifecycle-effects/",
+    "examples/specification/check/socket-stream-adapter-production-cancel-pending-after-failure-effects/",
+    "examples/specification/check/socket-stream-adapter-production-cancellable-deadline-lifecycle-effects/",
+    "examples/specification/check/socket-stream-adapter-production-concurrent-task-drain-effects/",
+    "examples/specification/check/socket-stream-adapter-production-multi-chunk-routing-effects/",
+    "examples/specification/check/socket-stream-adapter-production-owner-drain-effects/",
+    "examples/specification/check/socket-stream-adapter-routing-helper-effects/",
+    "examples/specification/check/socket-stream-adapter-write-chunks-ordering-effects/",
     "examples/specification/check/transport-wall-clock-type-resolution/",
     "examples/specification/run/direct-conditional-bodies/",
     "examples/specification/run/hpack-fixture-codec-boundary/",
@@ -2121,12 +2136,19 @@ mod tests {
     }
 
     #[test]
-    fn channel_routing_checks_preserve_selected_network_rows() {
+    fn explicit_network_checks_preserve_selected_nominal_rows() {
         let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        for variant in ["", "-three-route", "-four-route"] {
-            let prefix = format!(
-                "examples/specification/check/channel-first-stream-routing{variant}-effects/"
-            );
+        for (case, target) in [
+            ("channel-first-stream-routing", "read"),
+            ("channel-first-stream-routing-three-route", "read"),
+            ("channel-first-stream-routing-four-route", "read"),
+            ("socket-stream-adapter-owned-lifecycle", "read"),
+            (
+                "socket-stream-adapter-production-cancellable-deadline-lifecycle",
+                "accept_with",
+            ),
+        ] {
+            let prefix = format!("examples/specification/check/{case}-effects/");
             let path = format!("{prefix}main.veln");
             assert_eq!(
                 corpus_project(&path, &BTreeSet::new()),
@@ -2151,22 +2173,23 @@ mod tests {
                     .collect::<Vec<_>>(),
                 [format!("fact(source('{path}',0)).")]
             );
+            let symbol = format!(",'net::{target}',some(");
             let decl = text
                 .lines()
                 .filter_map(|line| line.strip_prefix("fact(decision("))
                 .find_map(|line| {
-                    let (_, selected) = line.split_once(",'net::read',some(")?;
+                    let (_, selected) = line.split_once(&symbol)?;
                     let (decl, _) = selected.split_once("),true,true,[evidence(")?;
                     Some(decl)
                 })
-                .expect("the read invocation has an admitted external selection");
+                .unwrap_or_else(|| panic!("{path}: no admitted external selection for {target}"));
             assert!(
                 text.lines().any(|line| {
                     line.starts_with(&format!(
-                        "fact(external_signature({decl},'net.veln','read',"
+                        "fact(external_signature({decl},'net.veln','{target}',"
                     )) && line.ends_with(",['std::net::IO'])).")
                 }),
-                "{path}: missing selected read signature"
+                "{path}: missing selected {target} signature"
             );
             let row = format!("fact(declared_nominal_row({decl},[],['std::net::IO'])).");
             assert!(
