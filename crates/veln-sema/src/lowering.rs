@@ -587,13 +587,6 @@ fn core_payload_constructor_kind(
     }
 }
 
-fn is_ordering_op(op: BinaryOp) -> bool {
-    matches!(
-        op,
-        BinaryOp::Less | BinaryOp::LessEqual | BinaryOp::Greater | BinaryOp::GreaterEqual
-    )
-}
-
 fn binary_operand_and_result(op: BinaryOp, numeric_type: CoreType) -> (CoreType, CoreType) {
     match op {
         BinaryOp::Or | BinaryOp::And => (CoreType::bool(), CoreType::bool()),

@@ -1,5 +1,5 @@
-# Compiler contract: fixed explicit Int instances widen only at numeric operators.
-# Omitted ordinary inference still rejects Int arguments in a Float result context.
+# Compiler contract: fixed explicit instances retain their numeric types.
+# Omitted ordinary inference still rejects Int arguments with a Float operand peer.
 fn produce<T, effect E>(value: T) -> T effects [stdio]
  value
 end
@@ -20,10 +20,10 @@ fn argument() -> () effects [fs]
 end
 fn explicit_operands() -> ()
  let local = renamed
- let left: Float = renamed<Int>(1) + 1.0
- let right: Float = 1.0 + local<Int>(1)
- let comparison: Bool = renamed<Int>(1) < 2.0
- let negative: Float = -local<Int>(1)
+ let left: Int = renamed<Int>(1) + 1
+ let right: Int = 1 + local<Int>(1)
+ let comparison: Bool = renamed<Int>(1) < 2
+ let negative: Int = -local<Int>(1)
  ()
 end
 pub fn explicit_caller() -> ()
@@ -51,7 +51,7 @@ fn literal_control() -> ()
  let xs = []
  sink<Int>(begin
   argument()
-  let value: Float = 1 + 1.0
+  let value: Float = 1.0 + 1.0
   identity<Vec<String>>(xs)
   0
  end)
@@ -62,12 +62,12 @@ end
 pub fn literal_caller() -> ()
  literal_control()
 end
-# A block tail keeps the fixed Int call; only the operator widens its result.
+# A block tail keeps the fixed Int call; the operator also returns Int.
 fn block_explicit_operand() -> ()
  let local = renamed
- let value: Float = (begin
+ let value: Int = (begin
   local<Int>(1)
- end) + 1.0
+ end) + 1
  ()
 end
 pub fn block_explicit_caller() -> ()

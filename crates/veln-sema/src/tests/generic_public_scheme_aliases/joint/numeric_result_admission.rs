@@ -2,7 +2,7 @@ use super::producer_regressions::assert_producer_admission;
 use super::*;
 
 #[test]
-fn joint_producers_keep_operator_only_numeric_widening() {
+fn joint_producers_reject_numeric_widening() {
     for statement in [
         "let value = 1 + 1.0",
         "let value = 1.0 + 1",
@@ -13,9 +13,10 @@ fn joint_producers_keep_operator_only_numeric_widening() {
         "let value: Float = 1 - 1",
         "let value: Float = 1 * 1",
         "let value: Float = 1 / 1",
-        "let value = 1.0 + 1.0",
-        "let value = 1 + 1",
     ] {
+        assert_producer_admission(statement, "()", Some("type.mismatch"));
+    }
+    for statement in ["let value = 1.0 + 1.0", "let value = 1 + 1"] {
         assert_producer_admission(statement, "()", None);
     }
 }
@@ -29,8 +30,7 @@ fn joint_producers_do_not_widen_ordinary_float_assignments() {
     ] {
         assert_producer_admission(statement, "()", Some("type.mismatch"));
     }
-    // Neither a call parameter nor a return annotation inherits operator-only
-    // widening. The accepted operator control is checked independently above.
+    // Calls and returns also reject implicit scalar conversion.
     for (body, ret) in [("take(1)", "()"), ("1", "Float")] {
         let (_, diagnostics) = analyze(&format!(
             "fn take(x: Float) -> ()\n ()\nend\nfn wrapper() -> {ret}\n {body}\nend\n"

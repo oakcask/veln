@@ -6,7 +6,7 @@ const DECLARATIONS: &str = "fn fix<T>(xs: Vec<T>, ignored: Float) -> ()\n ()\nen
     fn empty_float(xs: Vec<Float>) -> Float\n 1.0\nend\n\
     fn identity<T>(x: T) -> T\n x\nend\n\
     fn noisy<T>(x: T) -> T effects [random]\n x\nend\n\
-    fn argument() -> Int effects [fs]\n 1\nend\n\
+    fn argument() -> Int effects [fs]\n 1\nend\n    fn float_argument() -> Float effects [fs]\n 1.0\nend\n\
     fn consume<T, effect E>(x: T) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
     fn keep<T, effect E>(xs: Vec<T>) -> Vec<T>\n xs\nend\npub fn kept = keep\n\
     fn complete(xs: Vec<Int>) -> () effects [db]\n ()\nend\n";
@@ -18,15 +18,19 @@ fn prefix_source(
     reverse: bool,
     later: bool,
 ) -> String {
-    let noisy = if explicit { "noisy<Int>" } else { "noisy" };
+    let noisy = if explicit && !invalid {
+        "noisy<Float>(float_argument())"
+    } else {
+        "noisy(argument())"
+    };
     let fixed = format!(
         "(begin\n fix<Float>(xs, {prefix})\n {} head(xs)\nend)",
         if invalid { "complete(xs)\n" } else { "" }
     );
     let expression = if reverse {
-        format!("{noisy}(argument()) + {fixed}")
+        format!("{noisy} + {fixed}")
     } else {
-        format!("{fixed} + {noisy}(argument())")
+        format!("{fixed} + {noisy}")
     };
     let accepted = !invalid && explicit;
     let later = if later {
@@ -98,7 +102,7 @@ fn numeric_structured_literal_peers_preserve_admission_completion_and_effects() 
         "-1.0",
         "(begin\n 1.0\nend)",
         "(if true\n 1.0\nelse\n 2.0\nend)",
-        "(1 + (2 * -1.0))",
+        "(1.0 + (2.0 * -1.0))",
     ]);
 }
 
@@ -108,7 +112,7 @@ fn numeric_structured_call_peers_preserve_admission_completion_and_effects() {
         "-empty_float([])",
         "(begin\n empty_float([])\nend)",
         "(if true\n empty_float([])\nelse\n -empty_float([])\nend)",
-        "(empty_float([]) + (1 + empty_float([])))",
+        "(empty_float([]) + (1.0 + empty_float([])))",
     ]);
 }
 
@@ -309,7 +313,7 @@ fn numeric_contextual_prefix_fixed_queries_have_bounded_work() {
 fn numeric_contextual_prefix_structured_queries_have_bounded_work() {
     contextual_prefix_work(
         "structured",
-        "if head([]) < (begin\n if true\n -empty_float([]) + 1\n else\n 2.0\n end\n end)\n 1.0\n else\n 2.0\n end",
+        "if head([]) < (begin\n if true\n -empty_float([]) + 1.0\n else\n 2.0\n end\n end)\n 1.0\n else\n 2.0\n end",
     );
 }
 

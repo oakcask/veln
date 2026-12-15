@@ -52,14 +52,41 @@ pub(crate) fn is_literal_zero(expr: &Expr) -> bool {
     }
 }
 
-// This is not ordinary assignment compatibility: only a selected numeric
-// operator may widen an Int operand to Float.
-pub(crate) fn permits_numeric_widening(
-    expected: &crate::semantic_model::Type,
-    actual: &crate::semantic_model::Type,
-) -> bool {
-    expected == &crate::semantic_model::Type::float()
-        && actual == &crate::semantic_model::Type::int()
+// Outside source-ordered regions, a conclusive small peer can avoid
+// reopening a growing generic operand in every nested operator.
+pub(crate) fn numeric_query_order<'a>(
+    left: &'a Expr,
+    right: &'a Expr,
+    may_reorder: bool,
+) -> [&'a Expr; 2] {
+    let size = |expr: &Expr| expr.span.end.offset - expr.span.start.offset;
+    if may_reorder && size(right) < size(left) {
+        [right, left]
+    } else {
+        [left, right]
+    }
+}
+
+// Closed branch tails can establish Float before an unresolved call peer is
+// queried. Limit the preflight to this pair: normal caches handle growing
+// arithmetic subtrees and source-ordered regions still inspect their captures.
+pub(crate) fn structured_float_peer(
+    operands: &[&Expr],
+    mut syntax: impl FnMut(&Expr) -> Option<crate::semantic_model::Type>,
+) -> Option<crate::semantic_model::Type> {
+    use crate::semantic_model::Type;
+    let [left, right] = operands else {
+        return None;
+    };
+    for (block, peer) in [(left, right), (right, left)] {
+        if matches!(block.kind, ExprKind::Begin { .. } | ExprKind::If { .. })
+            && matches!(peer.kind, ExprKind::Call { .. })
+            && syntax(block) == Some(Type::float())
+        {
+            return Some(Type::float());
+        }
+    }
+    None
 }
 
 // Choose context from independent shapes, not from accepted invocations. An
@@ -70,27 +97,38 @@ pub(crate) fn numeric_operand_type(
     mut shape: impl FnMut(&Expr) -> Option<crate::semantic_model::Type>,
 ) -> Option<crate::semantic_model::Type> {
     use crate::semantic_model::Type;
-    if expected == Some(&Type::float())
-        || operands
-            .iter()
-            .any(|expr| matches!(expr.kind, ExprKind::FloatLiteral { .. }))
+    if operands
+        .iter()
+        .any(|expr| matches!(expr.kind, ExprKind::FloatLiteral { .. }))
     {
         return Some(Type::float());
     }
     let mut complete = true;
+    let mut has_int = false;
     for expr in operands {
         match shape(expr) {
             Some(ty) if ty == Type::float() => return Some(ty),
+            Some(ty) if ty == Type::int() => has_int = true,
             Some(ty) if !ty.contains_unknown() => {}
             _ => complete = false,
         }
     }
-    complete.then(Type::int)
+    if complete {
+        Some(Type::int())
+    } else if !has_int && expected == Some(&Type::float()) {
+        // A result hint may complete an unresolved operand, but it cannot
+        // replace an already determined integer type.
+        Some(Type::float())
+    } else {
+        None
+    }
 }
 
 pub(crate) fn operator_operand_type(
     expr: &Expr,
     expected: Option<&crate::semantic_model::Type>,
+    may_reorder: bool,
+    mut syntax: impl FnMut(&Expr) -> Option<crate::semantic_model::Type>,
     shape: impl FnMut(&Expr) -> Option<crate::semantic_model::Type>,
 ) -> Option<crate::semantic_model::Type> {
     use crate::semantic_model::Type;
@@ -108,11 +146,25 @@ pub(crate) fn operator_operand_type(
             ..
         } => Some(Type::int()),
         ExprKind::Binary { op, left, right } => match op {
-            BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide => {
-                numeric_operand_type(expected, &[left, right], shape)
-            }
-            BinaryOp::Less | BinaryOp::LessEqual | BinaryOp::Greater | BinaryOp::GreaterEqual => {
-                numeric_operand_type(None, &[left, right], shape)
+            BinaryOp::Add
+            | BinaryOp::Subtract
+            | BinaryOp::Multiply
+            | BinaryOp::Divide
+            | BinaryOp::Less
+            | BinaryOp::LessEqual
+            | BinaryOp::Greater
+            | BinaryOp::GreaterEqual => {
+                let hint = matches!(
+                    op,
+                    BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide
+                )
+                .then_some(expected)
+                .flatten();
+                if may_reorder && let Some(ty) = structured_float_peer(&[left, right], &mut syntax)
+                {
+                    return Some(ty);
+                }
+                numeric_operand_type(hint, &numeric_query_order(left, right, may_reorder), shape)
             }
             BinaryOp::Or | BinaryOp::And => Some(Type::bool()),
             BinaryOp::Remainder
@@ -128,9 +180,9 @@ pub(crate) fn operator_operand_type(
     }
 }
 
-// A complete explicit instance is fixed before numeric conversion. In contrast,
+// A complete explicit instance is fixed independently of operand context. In contrast,
 // an omitted ordinary call still receives the operator's expected result and
-// must validate the arguments of that selected instance before widening.
+// must validate the arguments of that selected instance.
 pub(crate) fn operand_expected_type<'a>(
     expr: &Expr,
     expected: Option<&'a crate::semantic_model::Type>,

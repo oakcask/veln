@@ -9,8 +9,12 @@ impl FunctionChecker<'_> {
     ) -> Type {
         let previous = self.enter_lexical_numeric_region(expr);
         let ty = match &expr.kind {
-            ExprKind::Prefix { op, expr } => self.infer_prefix(*op, expr, expected),
-            ExprKind::Binary { op, left, right } => self.infer_binary(*op, left, right, expected),
+            ExprKind::Prefix { op, expr: operand } => {
+                self.infer_prefix(expr.node_id, *op, operand, expected)
+            }
+            ExprKind::Binary { op, left, right } => {
+                self.infer_binary(expr.node_id, *op, left, right, expected)
+            }
             _ => unreachable!(),
         };
         if let Some(previous) = previous {
@@ -69,6 +73,25 @@ impl FunctionChecker<'_> {
         let ordered = self
             .lexical_numeric_shapes
             .needs_ordered_discovery(operands);
+        if !ordered
+            && self.defer_blocks.is_empty()
+            && let Some(ty) = crate::operator_rules::structured_float_peer(operands, |expr| {
+                self.environment.numeric_syntax_shape(expr, self.function)
+            })
+        {
+            return Some(ty);
+        }
+        let pair;
+        let operands = if let [left, right] = operands {
+            pair = crate::operator_rules::numeric_query_order(
+                left,
+                right,
+                !ordered && self.defer_blocks.is_empty(),
+            );
+            pair.as_slice()
+        } else {
+            operands
+        };
         // The whole arithmetic region shares first-reference cells. A fresh
         // subset must not forget captures made by an overlapping prefix.
         let mut captures = self.lexical_numeric_shapes.ordered_captures();

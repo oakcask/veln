@@ -1,5 +1,5 @@
-# CLI/compiler contract: fixed explicit joint Int operands retain stdio after
-# numeric widening. Omitted identity(1) keeps its call_argument failure, drops
+# CLI/compiler contract: same-type numeric operators retain the stdio effects
+# of fixed explicit joint Int instances. Omitted identity(1) keeps its call_argument failure, drops
 # outer net and Vec<Int> completion, and permits later Vec<String>/db. The legal
 # literal/String control retains net/fs/db. Exact counts exclude extra failures.
 command = ["check", "--json", "main.veln"]

@@ -348,6 +348,7 @@ enum BindingInferenceChange {
         node_id: NodeId,
         previous: Option<crate::semantic_model::GroundType>,
     },
+    FloatOperator(NodeId),
     EqualityOperand {
         node_id: NodeId,
         previous: Option<crate::semantic_model::GroundType>,

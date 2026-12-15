@@ -204,15 +204,13 @@ impl<'a> FunctionChecker<'a> {
             BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide => {
                 let left = self.shallow_expr_type_with_expected(left, None, locals);
                 let right = self.shallow_expr_type_with_expected(right, None, locals);
-                if expected == Some(&Type::float())
-                    || left.as_ref() == Some(&Type::float())
-                    || right.as_ref() == Some(&Type::float())
-                {
-                    Some(Type::float())
-                } else if left == Some(Type::int()) && right == Some(Type::int()) {
-                    Some(Type::int())
-                } else {
-                    None
+                match (left, right) {
+                    (Some(left), Some(right)) if left == right => {
+                        (left == Type::int() || left == Type::float()).then_some(left)
+                    }
+                    (Some(ty), None) | (None, Some(ty)) if ty == Type::float() => Some(ty),
+                    (None, None) if expected == Some(&Type::float()) => Some(Type::float()),
+                    _ => None,
                 }
             }
             BinaryOp::Or

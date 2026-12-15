@@ -6,6 +6,7 @@ const CONTEXT: &str = "pub type State\n Ready\n Closed\nend\n\
     fn head<T>(xs: Vec<T>) -> T\n head<T>(xs)\nend\n\
     fn noisy<T>(x: T) -> T effects [random]\n x\nend\n\
     fn argument() -> Int effects [fs]\n 1\nend\n\
+    fn float_argument() -> Float effects [fs]\n 1.0\nend\n\
     fn consume<T, effect E>(x: T) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
     fn keep<T, effect E>(xs: Vec<T>) -> Vec<T>\n xs\nend\npub fn kept = keep\n";
 
@@ -17,11 +18,15 @@ fn field_source(
     explicit: bool,
 ) -> String {
     let fixed = format!("(begin\n fix<Float>(xs, {argument})\n head(xs)\nend)");
-    let noisy = if explicit { "noisy<Int>" } else { "noisy" };
-    let expression = if reverse {
-        format!("{noisy}(argument()) + {fixed}")
+    let noisy = if explicit {
+        "noisy<Float>(float_argument())"
     } else {
-        format!("{fixed} + {noisy}(argument())")
+        "noisy(argument())"
+    };
+    let expression = if reverse {
+        format!("{noisy} + {fixed}")
+    } else {
+        format!("{fixed} + {noisy}")
     };
     let later = if explicit { "Float" } else { "String" };
     format!(
@@ -302,9 +307,9 @@ fn snapshot_source(count: usize, query: bool) -> String {
     source.push_str(" let holder = {state: state}\n let xs: Vec<Float> = []\n match holder.state\n Ready => begin\n");
     for index in 0..16 {
         let expression = if query {
-            "(begin\n fix<Float>(xs, holder.state)\n head(xs)\nend) + noisy<Int>(argument())"
+            "(begin\n fix<Float>(xs, holder.state)\n head(xs)\nend) + noisy<Float>(float_argument())"
         } else {
-            "1.0 + noisy<Int>(argument())"
+            "1.0 + noisy<Float>(float_argument())"
         };
         source.push_str(&format!(" let value{index} = {expression}\n"));
     }

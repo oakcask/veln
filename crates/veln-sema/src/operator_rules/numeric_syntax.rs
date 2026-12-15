@@ -4,9 +4,10 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use veln_source::SourcePath;
 
-// Literal arithmetic and branches with the same closed literal result have a
-// context-independent numeric shape. Calls and places need scoped queries. These facts
-// select operator mode; they never certify admission or replace operand checks.
+// Literal arithmetic and branches with matching numeric shapes can select
+// context without a scoped query. A Float peer fixes the arithmetic context
+// even when the other operand needs inference or fails admission. These facts
+// never certify admission or replace operand checks.
 #[derive(Default)]
 pub(crate) struct NumericSyntaxShapes {
     shapes: Mutex<HashMap<SourceOwner, HashMap<veln_ast::NodeId, Option<NumericKind>>>>,
@@ -70,7 +71,7 @@ impl NumericSyntaxShapes {
                 left,
                 right,
             } => match (Self::kind(left, shapes), Self::kind(right, shapes)) {
-                (Some(NumericKind::Float), Some(_)) | (Some(_), Some(NumericKind::Float)) => {
+                (Some(NumericKind::Float), _) | (_, Some(NumericKind::Float)) => {
                     Some(NumericKind::Float)
                 }
                 (Some(NumericKind::Int), Some(NumericKind::Int)) => Some(NumericKind::Int),

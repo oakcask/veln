@@ -289,50 +289,36 @@ fn infers_float_numeric_operators_from_call_results() {
 }
 
 #[test]
-fn accepts_int_operands_in_float_operator_contexts() {
-    let module = clean_surface_module(
-        "main.veln",
-        concat!(
-            "pub fn main(left: Float, count: Int) -> {sum: Float, ordered: Bool, expected: Float}\n",
-            "  {sum: left + count, ordered: count < left, expected: 1 + 2}\n",
-            "end\n",
-        ),
-    );
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("checked core should be built");
-    let main = core_function(&core, "main");
-    let CoreStmtKind::Return { expr } = &main.body[0].kind else {
-        panic!("tail expression should lower as return");
-    };
-    let CoreExprKind::Record(fields) = &expr.kind else {
-        panic!("tail expression should lower as record");
-    };
-    assert_eq!(fields[0].expr.ty, CoreType::float());
-    assert_eq!(fields[1].expr.ty, CoreType::bool());
-    assert_eq!(fields[2].expr.ty, CoreType::float());
-    assert!(matches!(
-        &fields[0].expr.kind,
-        CoreExprKind::Call {
-            target: CoreCallTarget::PreludeBuiltin(name),
-            ..
-        } if name == "float_add"
-    ));
-    assert!(matches!(
-        &fields[1].expr.kind,
-        CoreExprKind::Call {
-            target: CoreCallTarget::PreludeBuiltin(name),
-            ..
-        } if name == "float_less"
-    ));
-    assert!(matches!(
-        &fields[2].expr.kind,
-        CoreExprKind::Call {
-            target: CoreCallTarget::PreludeBuiltin(name),
-            ..
-        } if name == "float_add"
-    ));
+fn numeric_operators_reject_mixed_operands_and_do_not_widen_results() {
+    for (expression, result, span, constraint) in [
+        ("i * x", "Float", "i", "operator_operand"),
+        ("i + x", "Float", "i", "operator_operand"),
+        ("x - i", "Float", "i", "operator_operand"),
+        ("i / x", "Float", "i", "operator_operand"),
+        ("1 < 2.0", "Bool", "1", "operator_operand"),
+        ("i < x", "Bool", "i", "operator_operand"),
+        ("x >= i", "Bool", "i", "operator_operand"),
+        ("i + i", "Float", "i + i", "return_value"),
+        ("-1", "Float", "-1", "return_value"),
+        ("7 / 2", "Float", "7 / 2", "return_value"),
+    ] {
+        let source = format!("fn sample(i: Int, x: Float) -> {result}\n {expression}\nend\n");
+        let module = clean_surface_module("main.veln", &source);
+        let diagnostics = analyze_surface_module(&module);
+        assert_eq!(diagnostics.len(), 1, "{expression}: {diagnostics:#?}");
+        let diagnostic = &diagnostics[0];
+        assert_eq!(diagnostic.id, "type.mismatch", "{expression}");
+        let actual_span = diagnostic.span.as_ref().unwrap();
+        assert_eq!(
+            &source[actual_span.start.offset..actual_span.end.offset],
+            span,
+            "{expression}"
+        );
+        assert!(
+            format!("{:?}", diagnostic.details).contains(constraint),
+            "{expression}: {diagnostic:#?}"
+        );
+    }
 }
 
 #[test]

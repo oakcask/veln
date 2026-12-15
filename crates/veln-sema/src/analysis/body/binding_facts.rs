@@ -220,6 +220,7 @@ impl FunctionChecker<'_> {
                     BindingInferenceChange::SelectedPattern { .. } => true,
                     BindingInferenceChange::CompletedGenericCall { .. }
                     | BindingInferenceChange::CompletedExpression { .. }
+                    | BindingInferenceChange::FloatOperator(_)
                     | BindingInferenceChange::EqualityOperand { .. }
                     | BindingInferenceChange::PatternBinding { .. } => true,
                 }));
@@ -269,6 +270,9 @@ impl FunctionChecker<'_> {
                             .completed_expressions
                             .remove(&node_id);
                     }
+                }
+                BindingInferenceChange::FloatOperator(node_id) => {
+                    self.checked_call_types.float_operators.remove(&node_id);
                 }
                 BindingInferenceChange::EqualityOperand { node_id, previous } => {
                     if let Some(previous) = previous {

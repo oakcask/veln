@@ -17,9 +17,7 @@ pub(super) fn infer_private_prefix_type(
     let operand_type = match op {
         veln_ast::PrefixOp::Not => Type::bool(),
         veln_ast::PrefixOp::Negate => {
-            if expected.is_some_and(|expected| expected == &Type::float())
-                || outcome.ty == Type::float()
-            {
+            if outcome.ty == Type::float() {
                 Type::float()
             } else {
                 Type::int()
@@ -154,7 +152,6 @@ fn reject_private_operator_operand(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) {
     if outcome.may_contribute
-        && !crate::operator_rules::permits_numeric_widening(expected, &outcome.ty)
         && !crate::type_relations::is_assignable_with_registry(expected, &outcome.ty, context.adts)
     {
         *context.failures += 1;
@@ -176,7 +173,8 @@ impl PrivateSignatureInferContext<'_, '_> {
         {
             return call_inference::private_fixed_numeric_type(&self.bindings[index].ty);
         }
-        self.numeric_leaf_shape(expr, true)
+        self.fixed_numeric_operand_type(expr)
+            .or_else(|| self.numeric_leaf_shape(expr, true))
     }
 
     fn numeric_leaf_shape(&self, expr: &Expr, detached: bool) -> Option<Type> {
@@ -252,16 +250,21 @@ impl PrivateSignatureInferContext<'_, '_> {
         // regions, ask the smaller operand first so a conclusive Float shape
         // does not repeatedly reopen a growing generic peer. Real operand
         // admission below remains in source order.
-        let reordered;
-        let operands = if !ordered
-            && !self.in_defer
-            && self.bindings.defer_capture_boundary().is_none()
-            && let [left, right] = operands
-            && right.span.end.offset - right.span.start.offset
-                < left.span.end.offset - left.span.start.offset
+        let may_reorder =
+            !ordered && !self.in_defer && self.bindings.defer_capture_boundary().is_none();
+        if may_reorder
+            && let Some(ty) = crate::operator_rules::structured_float_peer(operands, |expr| {
+                self.numeric_shapes
+                    .syntax
+                    .shape(expr, self.current_module, self.current_package)
+            })
         {
-            reordered = [*right, *left];
-            reordered.as_slice()
+            return Some(ty);
+        }
+        let pair;
+        let operands = if let [left, right] = operands {
+            pair = crate::operator_rules::numeric_query_order(left, right, may_reorder);
+            pair.as_slice()
         } else {
             operands
         };
@@ -279,6 +282,9 @@ impl PrivateSignatureInferContext<'_, '_> {
             // query's result shape, keyed by the referenced lexical inputs.
             // Re-entering an operand with Float context still performs a real
             // admission/completion check; it never consumes this shape cache.
+            if let Some(ty) = self.fixed_numeric_operand_type(expr) {
+                return Some(ty);
+            }
             if let Some(ty) = self
                 .numeric_shapes
                 .lexical
@@ -291,9 +297,6 @@ impl PrivateSignatureInferContext<'_, '_> {
                     .syntax
                     .shape(expr, self.current_module, self.current_package)
             {
-                return Some(ty);
-            }
-            if let Some(ty) = self.fixed_numeric_operand_type(expr) {
                 return Some(ty);
             }
             #[cfg(test)]

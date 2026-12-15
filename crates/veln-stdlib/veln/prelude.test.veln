@@ -1653,7 +1653,7 @@ fn collection_float_with(context: Int, value: Int) -> Result<Float, String>
 end
 
 fn collection_float_fold(acc: Float, value: Int) -> Float
-	acc + 1
+	acc + 1.0
 end
 
 fn contextual_dict_map(context: Int, key: String, value: Int) -> Int

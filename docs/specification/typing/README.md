@@ -1796,21 +1796,14 @@ row remains `missing`; the report does not infer a recovery type.
 
 ## Operator results
 
-Given the operand types and whether the operator has a Float result
-expectation, `operator(Op, Operands, Hint, Result)` checks the result without
-using the compiler's chosen operand parameter types. `op_arithmetic` and
-`op_negate` select Float if the expectation or an operand is Float. Otherwise
-all numeric operands must be Int. `op_ordering` uses the same operand rules
-without the result expectation, and produces Bool. The Boolean and integer
-families require their stated operand types, while equality produces Bool
-without a same-type requirement.
-
-The `same_numeric_operands` premise admits one or two operands of a single
-numeric type and returns that type. The `numeric_int_unary`,
-`numeric_int_binary`, `numeric_float_unary`, and `numeric_float_binary` rules
-define this premise without an expectation. `numeric_same_ordinary` uses it
-when no Float result is requested; the separate widening rules still describe
-current behavior and remain part of the compiler comparison.
+Given completed operand types, `operator(Op, Operands, Hint, Result)`
+checks the result without consulting the compiler's chosen operand parameter
+types. `op_arithmetic`, `op_negate`, and `op_ordering` use the
+`same_numeric_operands` premise: one or two operands of a single numeric type.
+Addition, subtraction, multiplication, division, and negation return that
+type. Ordering produces Bool. A result expectation does not change any of
+these results. The Boolean and integer families require their stated operand
+types, while equality produces Bool without a same-type requirement.
 
 This comparison checks the result on completed operands.
 When complete operand types have no derivation, the checker counts a refusal

@@ -19,11 +19,15 @@ fn numeric_defer_snapshot_preserves_admission_instances_and_rollback() {
 #[test]
 fn numeric_sibling_probes_share_new_capture_identity_but_not_completion() {
     for explicit in [false, true] {
-        let noisy = if explicit { "noisy<Int>" } else { "noisy" };
+        let noisy = if explicit {
+            "noisy<Float>(float_argument())"
+        } else {
+            "noisy(argument())"
+        };
         let source = source("x", explicit, false, true)
             .replace(" defer\n let copied = x\n ()\n end\n", "")
-            .replace(&format!(" end) + {noisy}(argument())"), " end)")
-            .replace("let value = (begin", &format!("let value = (begin\n defer\n let copied = x\n ()\n end\n {noisy}(argument())\n end) + (begin"));
+            .replace(&format!(" end) + {noisy}"), " end)")
+            .replace("let value = (begin", &format!("let value = (begin\n defer\n let copied = x\n ()\n end\n {noisy}\n end) + (begin"));
         assert_snapshot(&source, explicit, true);
     }
 }
@@ -135,12 +139,16 @@ fn assert_explicit_noisy_core(source: &str) {
     let wrapper = core.functions.iter().find(|f| f.name == "wrapper").unwrap();
     // Explicit ordinary direct calls use signature queries,
     // not retained generic facts. Inspect their checked core.
-    assert_eq!(count_int_noisy(&wrapper.body), 1);
+    assert_eq!(count_float_noisy(&wrapper.body), 1);
     assert!(lowered.ir.is_some());
 }
 
 fn source(shadow: &str, explicit: bool, deferred: bool, later: bool) -> String {
-    let noisy = if explicit { "noisy<Int>" } else { "noisy" };
+    let noisy = if explicit {
+        "noisy<Float>(float_argument())"
+    } else {
+        "noisy(argument())"
+    };
     let completion = if explicit { "Float" } else { "String" };
     let later = if later {
         format!("kept<{completion}>(xs)\n let fixed: Vec<{completion}> = xs\n")
@@ -152,23 +160,24 @@ fn source(shadow: &str, explicit: bool, deferred: bool, later: bool) -> String {
          fn head<T>(xs: Vec<T>) -> T\n head<T>(xs)\nend\n\
          fn noisy<T>(x: T) -> T effects [random]\n x\nend\n\
          fn argument() -> Int effects [fs]\n 1\nend\n\
+    fn float_argument() -> Float effects [fs]\n 1.0\nend\n\
          fn consume<T, effect E>(x: T) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
          fn keep<T, effect E>(xs: Vec<T>) -> Vec<T>\n xs\nend\npub fn kept = keep\n\
          fn wrapper() -> ()\n let x = 1\n defer\n let copied = x\n ()\n end\n let xs = []\n\
-         {}sink<Int>(begin\n let value = (begin\n fix<Float>(xs, begin\n let {shadow} = 2\n ()\n end)\n head(xs)\n end) + {noisy}(argument())\n 0\n end)\n\
+         {}sink<Int>(begin\n let value = (begin\n fix<Float>(xs, begin\n let {shadow} = 2\n ()\n end)\n head(xs)\n end) + {noisy}\n 0\n end)\n\
          {}{later} ()\nend\npub fn caller() -> ()\n wrapper()\nend\n",
         if deferred { "defer\n" } else { "" },
         if deferred { "()\nend\n" } else { "" },
     )
 }
 
-fn count_int_noisy(body: &[veln_core::CoreStmt]) -> usize {
+fn count_float_noisy(body: &[veln_core::CoreStmt]) -> usize {
     fn expression(expr: &veln_core::CoreExpr) -> usize {
         match &expr.kind {
             CoreExprKind::Call { target, args } => {
                 let here = if matches!(target, CoreCallTarget::Function(name) if name == "noisy") {
-                    assert_eq!(expr.ty, CoreType::int());
-                    assert_eq!(args[0].ty, CoreType::int());
+                    assert_eq!(expr.ty, crate::type_lowering::core_type(&Type::float()));
+                    assert_eq!(args[0].ty, crate::type_lowering::core_type(&Type::float()));
                     1
                 } else {
                     0
@@ -176,7 +185,7 @@ fn count_int_noisy(body: &[veln_core::CoreStmt]) -> usize {
                 here + args.iter().map(expression).sum::<usize>()
             }
             CoreExprKind::Binary { left, right, .. } => expression(left) + expression(right),
-            CoreExprKind::CleanupRegion { region } => count_int_noisy(region),
+            CoreExprKind::CleanupRegion { region } => count_float_noisy(region),
             _ => 0,
         }
     }
@@ -185,7 +194,7 @@ fn count_int_noisy(body: &[veln_core::CoreStmt]) -> usize {
             CoreStmtKind::Let { expr, .. }
             | CoreStmtKind::Expr { expr }
             | CoreStmtKind::Return { expr } => expression(expr),
-            CoreStmtKind::Defer(block) => count_int_noisy(&block.body),
+            CoreStmtKind::Defer(block) => count_float_noisy(&block.body),
         })
         .sum()
 }

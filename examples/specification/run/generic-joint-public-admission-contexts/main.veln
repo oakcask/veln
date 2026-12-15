@@ -1,4 +1,4 @@
-# Compiler/JVM contract: accepted numeric widening and refined/inline Result
+# Compiler/JVM contract: same-type Float arithmetic and refined/inline Result
 # arguments cross a joint public alias's shared generic body exactly once.
 fn consume<T, effect E>(value: T) -> T effects [stdio]
 	stdio::println("invoke")
@@ -10,7 +10,7 @@ fn wrapper() -> Result<(), String> effects [stdio]
 	let local = sink
 	let number = sink<Float>(begin
 		stdio::println("numeric")
-		1 + 1.5
+		1.0 + 1.5
 	end)
 	if number == 2.5
 		stdio::println("float")

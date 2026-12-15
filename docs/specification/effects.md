@@ -545,11 +545,11 @@ and [`human`](../../examples/specification/check/generic-joint-public-admission-
 examples distinguish these outcomes through private wrappers for declarations,
 public aliases, and transparent local aliases.
 
-The [numeric operand rules](types.md#explicit-types-with-an-inferred-effect-row)
+The [numeric operand rules](types.md#operators-and-diagnostics)
 distinguish a fixed explicit instance from an omitted ordinary call selected by
-the operator's context. Widening a valid explicit `Int` result at a `Float`
-operator retains the call's concrete effects and inferred callback row. A
-`begin` block returning that fixed instance preserves the same effects. In
+the operator's context. An accepted fixed instance with the same numeric type
+as its peer retains its concrete effects and inferred callback row, including
+when returned from a `begin` block. In
 contrast, if a `Float` operand context selects an ordinary generic instance
 whose argument is incompatible, neither that invocation nor an enclosing
 consumer contributes invocation effects. Independent argument evaluation and

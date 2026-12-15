@@ -95,7 +95,7 @@ pub fn explicit_control(state: State) -> () effects [fs, net, random]
         let value = (begin
             fix<Float>(xs, holder.state)
             head(xs)
-        end) + noisy<Int>(argument())
+        end) + noisy<Float>(float_argument())
         0
     end)
     Closed => ()
@@ -110,9 +110,13 @@ pub fn legal_prefix_control() -> () effects [fs, net, random, stdio]
         let value = (begin
             local(xs, ())
             head(xs)
-        end) + noisy<Int>(argument())
+        end) + noisy<Float>(float_argument())
         0
     end)
     let fixed: Vec<Float> = xs
     ()
+end
+
+fn float_argument() -> Float effects [fs]
+    1.0
 end

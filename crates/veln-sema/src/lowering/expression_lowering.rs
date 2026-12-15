@@ -141,7 +141,7 @@ impl<'a> CoreLowerer<'a> {
 
     fn lower_operator_expr(&mut self, expr: &Expr, expected: Option<&CoreType>) -> CoreExpr {
         match &expr.kind {
-            ExprKind::Prefix { op, expr: inner } => self.lower_prefix(expr, *op, inner, expected),
+            ExprKind::Prefix { op, expr: inner } => self.lower_prefix(expr, *op, inner),
             ExprKind::Binary { op, left, right } => {
                 self.lower_binary(expr, *op, left, right, expected)
             }
@@ -222,11 +222,10 @@ impl<'a> CoreLowerer<'a> {
         expr: &Expr,
         op: veln_ast::PrefixOp,
         inner: &Expr,
-        expected: Option<&CoreType>,
     ) -> CoreExpr {
         let expected_operand = match op {
             veln_ast::PrefixOp::Not => CoreType::bool(),
-            veln_ast::PrefixOp::Negate => self.numeric_operand_type(expected, &[inner]),
+            veln_ast::PrefixOp::Negate => self.checked_numeric_type(expr),
             veln_ast::PrefixOp::BitwiseNot => CoreType::int(),
         };
         if expected_operand == CoreType::float()
@@ -265,26 +264,20 @@ impl<'a> CoreLowerer<'a> {
             return self.lower_pipeline(expr, left, right, expected);
         }
 
-        let numeric_type = if op == BinaryOp::Remainder {
-            CoreType::int()
-        } else {
-            self.binary_numeric_operand_type(op, left, right, expected)
-        };
+        let numeric_type = self.checked_numeric_type(expr);
         self.lower_float_binary_prelude_call(expr, op, left, right, &numeric_type)
             .unwrap_or_else(|| self.lower_regular_binary(expr, op, left, right, numeric_type))
     }
 
-    pub(super) fn binary_numeric_operand_type(
-        &self,
-        op: BinaryOp,
-        left: &Expr,
-        right: &Expr,
-        expected: Option<&CoreType>,
-    ) -> CoreType {
-        if is_ordering_op(op) {
-            self.numeric_operand_type(None, &[left, right])
+    fn checked_numeric_type(&self, expr: &Expr) -> CoreType {
+        if self
+            .checked_call_types
+            .float_operators
+            .contains(&expr.node_id)
+        {
+            CoreType::float()
         } else {
-            self.numeric_operand_type(expected, &[left, right])
+            CoreType::int()
         }
     }
 
@@ -366,23 +359,6 @@ impl<'a> CoreLowerer<'a> {
         piped_args.push(left.clone());
         piped_args.extend(args.iter().cloned());
         self.lower_call_with_callsite(expr, right, callee, &piped_args, expected)
-    }
-
-    pub(super) fn numeric_operand_type(
-        &self,
-        expected: Option<&CoreType>,
-        operands: &[&Expr],
-    ) -> CoreType {
-        if expected.is_some_and(|expected| expected == &CoreType::float()) {
-            return CoreType::float();
-        }
-        if operands.iter().any(|expr| {
-            self.shallow_expr_type(expr)
-                .is_some_and(|ty| ty == CoreType::float())
-        }) {
-            return CoreType::float();
-        }
-        CoreType::int()
     }
 
     pub(super) fn lower_name_path(

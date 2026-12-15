@@ -94,7 +94,7 @@ fn wrapper_3() -> ()
  let xs = []
  sink<Int>(begin
  let value = noisy(argument()) + (begin
- fix<Float>(xs, if (1 + (2 * -1.0)) > head([])
+ fix<Float>(xs, if (1.0 + (2.0 * -1.0)) > head([])
  1.0
  else
  2.0
@@ -134,7 +134,7 @@ end
 fn wrapper_5() -> ()
  let xs = []
  sink<Int>(begin
- let value = noisy<Int>(argument()) + (begin
+ let value = noisy<Float>(float_argument()) + (begin
  fix<Float>(xs, if -1.0 > head([])
  1.0
  else
@@ -150,4 +150,8 @@ end)
 end
 pub fn caller_5() -> () effects [fs, net, random]
  wrapper_5()
+end
+
+fn float_argument() -> Float effects [fs]
+ 1.0
 end

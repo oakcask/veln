@@ -8,7 +8,7 @@ fn try_operand_type_drives_numeric_lowering_after_an_unannotated_local() {
         "fn operand() -> Result<Float, String>\n Ok(1.5)\nend\n",
         "pub fn main() -> Result<(), String>\n",
         " let value = operand()?\n",
-        " let sum = value + 1\n",
+        " let sum = value + 1.0\n",
         " if sum == 2.5\n Ok(())\n",
         " else\n Err(\"incorrect numeric lowering after try\")\n end\nend\n",
     ));

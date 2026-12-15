@@ -310,20 +310,23 @@ fn lexical_numeric_regions_recheck_replaced_binding_types_and_written_context() 
             Binding::new("y".into(), Type::float()),
         ]),
         |expr, context| {
-            for (x, y, result) in [
-                (Type::int(), Type::float(), Type::float()),
-                (Type::int(), Type::int(), Type::int()),
-                (Type::float(), Type::int(), Type::float()),
+            for (x, y, accepted, result) in [
+                (Type::int(), Type::float(), false, Type::float()),
+                (Type::int(), Type::int(), true, Type::int()),
+                (Type::float(), Type::float(), true, Type::float()),
+                (Type::float(), Type::int(), false, Type::float()),
             ] {
                 context.bindings[0].ty = x;
                 context.bindings[1].ty = y;
+                let before = *context.failures;
                 let outcome = context.infer_outcome(expr, None);
-                assert!(outcome.accepted && outcome.may_contribute);
+                assert_eq!(outcome.accepted, accepted);
                 assert_eq!(outcome.ty, result);
+                assert_eq!(*context.failures - before, usize::from(!accepted));
+                *context.failures = before;
             }
             context.bindings[0].ty = Type::int();
-            // Widening the operator does not complete or rewrite a closed local.
-            assert_eq!(context.infer(expr, Some(&Type::float())), Type::float());
+            assert_eq!(context.infer(expr, Some(&Type::float())), Type::int());
             assert_eq!(context.bindings[0].ty, Type::int());
             assert_eq!(context.infer(expr, None), Type::int());
         },

@@ -19,11 +19,11 @@ fn numeric_public() -> ()
 	let xs = []
 	sink<Int>(begin
 		argument()
-		let mixed = 1 + 1.0
-		let reverse = 1.0 + 1
-		let expected: Float = 1 + 1
-		let unary: Float = -1
-		let comparison = 1 < 1.0
+		let integer = 1 + 1
+		let floating = 1.0 + 1.0
+		let expected: Float = 1.0 + 1.0
+		let unary: Float = -1.0
+		let comparison = 1.0 < 1.0
 		identity<Vec<String>>(xs)
 		0
 	end)

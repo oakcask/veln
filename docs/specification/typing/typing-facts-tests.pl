@@ -1702,7 +1702,7 @@ test(corrupt, [forall(member(Failed-Node-Error,[
     certificate([signature(1,f,[],int,[],Failed),root(1,expr,2),Node],_).
 
 test(operator_result_from_source) :-
-    module_facts("fn score(x: Int, y: Float) -> Float\n  -x + y\nend\nfn good() -> Int\n  1\nend\nfn fail() -> Bool\n  1\nend\n",Facts),
+    module_facts("fn score(x: Float, y: Float) -> Float\n  -x + y\nend\nfn good() -> Int\n  1\nend\nfn fail() -> Bool\n  1\nend\n",Facts),
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized prefix: 1")).
@@ -2075,7 +2075,7 @@ test(corrupt_pipeline, [forall(member(Corruption,[result,evidence,admission])),
     append(Prefix,[New|Suffix],Mutated), certificate(Mutated,_).
 
 test(corrupt_operator_result, [forall(member(Kind-Operands-Expected-Result,[
-    binary('Add')-[int,float]-none-float,
+    binary('Add')-[float,float]-none-float,
     binary('Less')-[int,int]-float-bool,
     prefix('Not')-[bool]-none-bool])),
     throws(error(invalid_certificate(test,2,operator_result(Kind,Operands,Result,string)),_))]) :-

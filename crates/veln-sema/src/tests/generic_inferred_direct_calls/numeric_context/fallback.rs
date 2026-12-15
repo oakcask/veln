@@ -343,7 +343,7 @@ fn numeric_fallback_keeps_completion_between_evaluated_siblings() {
     let (module, diagnostics) = analyze(
         "fn first<T>(values: Vec<T>) -> T\n first<T>(values)\nend\n\
          fn caller() -> ()\n let values = []\n let sum = \
-         (begin\n let fixed: Vec<Float> = values\n 1\nend) + first(values)\n ()\nend\n",
+         (begin\n let fixed: Vec<Float> = values\n 1.0\nend) + first(values)\n ()\nend\n",
     );
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
     let lowered = lower_checked_surface_module(&module);

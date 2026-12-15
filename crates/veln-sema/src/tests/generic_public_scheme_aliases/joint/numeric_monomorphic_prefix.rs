@@ -19,7 +19,11 @@ fn monomorphic_prefix_completion_commits_only_accepted_arguments() {
 fn prefix_source(local: bool, bad: &str) -> String {
     let valid = bad == "()";
     let target = if local { "local" } else { "discard" };
-    let noisy = if valid { "noisy<Int>" } else { "noisy" };
+    let noisy = if valid {
+        "noisy<Float>(float_argument())"
+    } else {
+        "noisy(argument())"
+    };
     let later = if valid { "Float" } else { "String" };
     let arguments = if bad == "missing" {
         "xs".to_owned()
@@ -28,7 +32,7 @@ fn prefix_source(local: bool, bad: &str) -> String {
     };
     format!(
         "fn noisy<T>(x: T) -> T effects [random]\n x\nend\n\
-                 fn argument() -> Int effects [fs]\n 1\nend\n\
+                 fn argument() -> Int effects [fs]\n 1\nend\n fn float_argument() -> Float effects [fs]\n 1.0\nend\n\
                  fn consume<T, effect E>(x: T) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
                  fn identity<T>(x: T) -> T\n x\nend\n\
                  fn head<T>(xs: Vec<T>) -> T\n head<T>(xs)\nend\n\
@@ -36,7 +40,7 @@ fn prefix_source(local: bool, bad: &str) -> String {
                  fn complete(x: Vec<Int>, y: ()) -> () effects [db]\n ()\nend\n\
                  fn keep<T, effect E>(xs: Vec<T>) -> Vec<T>\n xs\nend\npub fn kept = keep\n\
                  fn wrapper() -> ()\n let local = discard\n let next = complete\n let xs = []\n\
-                 sink<Int>(begin\n let value = (begin\n {target}({arguments})\n {}\n head(xs)\nend) + {noisy}(argument())\n 0\nend)\n\
+                 sink<Int>(begin\n let value = (begin\n {target}({arguments})\n {}\n head(xs)\nend) + {noisy}\n 0\nend)\n\
                  kept<{later}>(xs)\n let fixed: Vec<{later}> = xs\n ()\nend\n\
                  pub fn caller() -> ()\n wrapper()\nend\n",
         if valid {

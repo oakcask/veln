@@ -15,8 +15,8 @@ fn joint_producers_reject_contextually_selected_ordinary_operand_calls() {
         "(begin\n identity(1)\nend) < 1.0",
         "-(begin\n identity(1)\nend)",
     ] {
-        // A complete Float result context selects identity<Float>, whose Int
-        // argument is invalid. Widening cannot admit that rejected invocation.
+        // A fixed Float peer can reject the call argument. Without that
+        // peer, the Int negation result fails only its assignment.
         let annotation = if expression.contains('<') || expression.contains('>') {
             ""
         } else {
@@ -31,19 +31,19 @@ fn joint_producers_reject_contextually_selected_ordinary_operand_calls() {
 }
 
 #[test]
-fn fixed_operand_instances_keep_numeric_widening_and_invocation_effects() {
+fn fixed_operand_instances_keep_numeric_types_and_invocation_effects() {
     for (binder, application) in [("<T, effect E>", "<Int>"), ("<T>", "<Int>"), ("", "")] {
         for inner in ["produce", "renamed", "alias"] {
             let call = format!("{inner}{application}(1)");
             for expression in [
-                format!("{call} + 1.0"),
-                format!("1.0 + {call}"),
-                format!("{call} < 1.0"),
-                format!("1.0 >= {call}"),
+                format!("{call} + 1"),
+                format!("1 + {call}"),
+                format!("{call} < 1"),
+                format!("1 >= {call}"),
                 format!("-{call}"),
-                format!("(begin\n {call}\nend) + 1.0"),
-                format!("1.0 + (begin\n {call}\nend)"),
-                format!("(begin\n {call}\nend) < 1.0"),
+                format!("(begin\n {call}\nend) + 1"),
+                format!("1 + (begin\n {call}\nend)"),
+                format!("(begin\n {call}\nend) < 1"),
                 format!("-(begin\n {call}\nend)"),
             ] {
                 for outer in ["consume", "sink", "local"] {
@@ -51,7 +51,7 @@ fn fixed_operand_instances_keep_numeric_widening_and_invocation_effects() {
                     let annotation = if expression.contains(" < ") || expression.contains(" >= ") {
                         "Bool"
                     } else {
-                        "Float"
+                        "Int"
                     };
                     let source = format!(
                         "fn produce{binder}(x: {ty}) -> {ty} effects [stdio]\n x\nend\n\
@@ -132,7 +132,7 @@ fn inferred_operand_rejection_discards_its_invocation_but_not_argument_evaluatio
                     format!("{float} + inferred(argument({argument}))"),
                     format!("inferred(argument({argument})) < {float}"),
                     format!("{float} >= inferred(argument({argument}))"),
-                    format!("-inferred(argument({argument}))"),
+                    format!("-inferred(argument({argument})) + {float}"),
                 ] {
                     let annotation = if expression.starts_with('-') {
                         ": Float"
@@ -153,8 +153,11 @@ fn inferred_operand_rejection_discards_its_invocation_but_not_argument_evaluatio
                      pub fn caller() -> ()\n wrapper()\nend\n"
                     );
                     let (module, diagnostics) = analyze(&source);
+                    let rejected_negation_result = !accepted && expression.starts_with('-');
                     let expected: &[&str] = if accepted {
                         &["db", "fs", "net", "stdio"]
+                    } else if rejected_negation_result {
+                        &["db", "fs", "stdio"]
                     } else {
                         &["db", "fs"]
                     };
@@ -177,7 +180,11 @@ fn inferred_operand_rejection_discards_its_invocation_but_not_argument_evaluatio
                                 .iter()
                                 .find(|(name, _)| name == "constraint")
                                 .and_then(|(_, value)| value.as_text()),
-                            Some("call_argument")
+                            Some(if rejected_negation_result {
+                                "operator_operand"
+                            } else {
+                                "call_argument"
+                            })
                         );
                     }
                     assert_eq!(
@@ -208,18 +215,18 @@ fn inferred_operand_rejection_discards_its_invocation_but_not_argument_evaluatio
 }
 
 #[test]
-fn widened_joint_operands_retain_inferred_callback_rows() {
+fn same_type_joint_operands_retain_inferred_callback_rows() {
     for inner in ["produce", "renamed", "alias"] {
         for expression in [
-            format!("{inner}<Int>(noisy, 1) + 1.0"),
-            format!("1.0 + {inner}<Int>(noisy, 1)"),
-            format!("{inner}<Int>(noisy, 1) < 1.0"),
+            format!("{inner}<Int>(noisy, 1) + 1"),
+            format!("1 + {inner}<Int>(noisy, 1)"),
+            format!("{inner}<Int>(noisy, 1) < 1"),
             format!("-{inner}<Int>(noisy, 1)"),
         ] {
             let ty = if expression.contains(" < ") {
                 "Bool"
             } else {
-                "Float"
+                "Int"
             };
             let source = format!(
                 "fn produce<T, effect E>(f: fn(T) -> T effects [...E], x: T) -> T effects [...E]\n f(x)\nend\n\

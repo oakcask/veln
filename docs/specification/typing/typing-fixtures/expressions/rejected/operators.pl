@@ -20,3 +20,13 @@ operator(binary('ShiftRightLogical'),[int,float],ordinary,int).
 operator(binary('Remainder'),[int,float],ordinary,int).
 operator(binary('Or'),[int,bool],ordinary,bool).
 operator(binary('And'),[int,bool],ordinary,bool).
+operator(prefix('Negate'),[int],float,float).
+operator(binary('Add'),[float,int],float,float).
+operator(binary('Add'),[int,float],ordinary,float).
+operator(binary('Subtract'),[int,float],ordinary,float).
+operator(binary('Multiply'),[int,float],ordinary,float).
+operator(binary('Divide'),[int,float],ordinary,float).
+operator(binary('Add'),[int,int],float,float).
+operator(binary('Divide'),[int,int],float,float).
+operator(binary('Less'),[int,float],ordinary,bool).
+operator(binary('GreaterEqual'),[float,int],ordinary,bool).
