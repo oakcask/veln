@@ -1,10 +1,10 @@
-% Wire vocabulary for typing_facts(48). Add a new version for a changed shape.
+% Wire vocabulary for typing_facts(49). Add a new version for a changed shape.
 :- module(typing_facts_v48, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(48) -> true
+    ( Header == typing_facts(49) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 

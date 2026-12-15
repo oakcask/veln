@@ -28,7 +28,9 @@ impl FunctionChecker<'_> {
             .as_deref()
             .or_else(|| generic::explicit_function(callee, self.function, self.environment))?;
         #[cfg(feature = "typing-oracle")]
-        self.observe_explicit_alias(callee, function, local_scheme.is_some());
+        if let ExprKind::TypeApply { callee: name, .. } = &callee.kind {
+            self.observe_scheme_alias_target(name, function, local_scheme.is_some());
+        }
         let diagnostic_start = self.diagnostics.len();
         let checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
@@ -62,12 +64,14 @@ impl FunctionChecker<'_> {
     }
 
     #[cfg(feature = "typing-oracle")]
-    fn observe_explicit_alias(&mut self, callee: &Expr, function: &FunctionSignature, local: bool) {
+    pub(super) fn observe_scheme_alias_target(
+        &mut self,
+        name: &Expr,
+        function: &FunctionSignature,
+        local: bool,
+    ) {
         use crate::typing_oracle::observations::{SchemeAliasSource, SchemeAliasTarget};
 
-        let ExprKind::TypeApply { callee: name, .. } = &callee.kind else {
-            return;
-        };
         let source = if local {
             let Some([name]) = name.callee_name_path() else {
                 return;

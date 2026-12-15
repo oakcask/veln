@@ -508,7 +508,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 48 reader](typing-facts-v48.pl) reads `typing_facts(48).` followed
+The [version 49 reader](typing-facts-v49.pl) reads `typing_facts(49).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -584,12 +584,14 @@ used by the call decision, and `Name` is the selected published name. The fact
 does not admit the invocation or give a standalone callable type to the name.
 
 `selected_scheme_alias(Node,Decl,Source)` records the actual alias selected
-at the name node of an explicit application, before choosing an instance.
+at the callee name node of a direct call, before choosing an instance,
+whether the call writes its ordinary type arguments or omits them.
 `Decl` is the original source declaration. `Source` is `local(Key)` for an
 admitted lexical binding, or `public_alias(Name)` for the selected published
 alias. `scheme_alias_binding(Owner,Key,Decl)` gives the declaration retained
 when an unannotated local alias is admitted. Neither fact supplies ordinary
-type arguments, effect-row solutions or call admission.
+type arguments, effect-row solutions or call admission. Direct declaration
+calls and monomorphic shadows have no scheme alias selection.
 
 `scheme_alias_initializer(Node,Decl,Source)` records a selected local or
 published alias at the initializer name of an unannotated single-name
