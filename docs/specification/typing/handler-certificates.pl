@@ -35,6 +35,7 @@ mark_handler_body_scope(I,node(_,N,K,Children,_,_,_)) :-
 transparent_body_edge(begin).
 transparent_body_edge(branch).
 transparent_body_edge(if).
+transparent_body_edge(match).
 
 handler_scope_entries(_,_,N,N,[],Args,Args) :- !.
 handler_scope_entries(I,Handle,N,Count,[Label-Ids|Entries],Args,End) :-

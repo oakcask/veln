@@ -87,6 +87,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_nested_field_residual_programs(Observer,Rules),
     check_committed_match_programs(Observer,Rules),
     check_perform_programs(Observer,Rules),
+    check_handled_match_programs(Observer,Rules),
     check_handler_programs(Observer,Rules),
     check_construction_operation_programs(Observer,Rules),
     check_clause_programs(Observer,Rules),
@@ -956,6 +957,18 @@ check_handler_programs(Observer,Rules) :-
                     ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,Failed,Status) ),
                     trie_destroy(I)) -> true
               ; throw(error(generated_handler_mismatch(Ts,Written,Source),_)) ) ))).
+
+check_handled_match_programs(Observer,Rules) :-
+    forall(member(A-B,["Ask::value()"-"Log::value()","Log::value()"-"Ask::value()"]),
+        ( format(string(Source),'effect Ask~n\tgate() -> Bool~n\tvalue() -> Int~nend~n~neffect Log~n\tvalue() -> Int~nend~n~nhandler answer() for Ask~n\tgate() => true~n\tvalue() => 42~nend~n~nfn sample() -> Int effects [Log]~n\thandle~n\t\tmatch perform Ask::gate()~n\t\t\ttrue => perform ~s~n\t\t\tfalse => perform ~s~n\t\tend~n\twith~n\t\tanswer()~n\tend~nend~n',[A,B]),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],int,['Log'],false),Facts),
+            findall(Node,(member(Node,Facts),Node = node(F,_,perform(_,_),_,_,_,_)),Uses),
+            length(Uses,3),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), forall(member(Node,Facts),extend_effect_scope(I,Node)),
+                  forall(member(Use,Uses),check_perform(Rules,I,generated,Use,false,admitted)) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_handled_match_scope(A,B,Source),_)) ) )).
 
 check_construction_operation_programs(Observer,Rules) :-
     Ask = "ask(0)", Other = "other(perform Ask::value())",
