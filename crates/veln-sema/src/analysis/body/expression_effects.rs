@@ -420,6 +420,8 @@ impl<'a> FunctionChecker<'a> {
             #[cfg(feature = "typing-oracle")]
             declaration_package: None,
             #[cfg(feature = "typing-oracle")]
+            fixed_alias: None,
+            #[cfg(feature = "typing-oracle")]
             schema_callable: None,
             node_id: operation.node_id,
             span: operation.name_span.clone(),
@@ -519,6 +521,8 @@ impl<'a> FunctionChecker<'a> {
                         runtime_declaration: false,
                         #[cfg(feature = "typing-oracle")]
                         declaration_package: None,
+                        #[cfg(feature = "typing-oracle")]
+                        fixed_alias: None,
                         #[cfg(feature = "typing-oracle")]
                         schema_callable: None,
                         node_id: expr.node_id,

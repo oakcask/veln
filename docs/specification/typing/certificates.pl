@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v47.pl').
+:- use_module('typing-facts-v48.pl').
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
@@ -227,6 +227,7 @@ mark_direct(I,F,C,H,Origin) :-
         trie_insert(I,target(C),role(F,application)), N = Child
     ; N = C ),
     ( trie_lookup(I,selected_alias_role(N),Selected) -> Role = Selected
+    ; Origin = some(D), trie_lookup(I,selected_fixed_alias(N),alias(D,Alias)) -> Role = public_alias(Alias)
     ; Origin == runtime -> atomic_list_concat(Names,'::',H), Role = runtime(Names)
     ; Origin = some(Key), trie_lookup(I,external_declaration(Key),true),
       trie_lookup(I,node(N),value(F,name([_,_|_]),_,_)),

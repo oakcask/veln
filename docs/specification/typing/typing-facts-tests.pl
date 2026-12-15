@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v47.pl').
+:- use_module('typing-facts-v48.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(45).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(47).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -108,6 +108,8 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(selected_constructor_alias(1,[])).", "fact(exposed_constructor_payloads(1,[none])).",
         "fact(exposed_constructor_payloads(-1,[int])).", "fact(resolved_type_arguments(-1,[int])).",
         "fact(resolved_type_arguments(1,[none])).",
+        "fact(selected_fixed_alias(1,-1,visible)).",
+        "fact(selected_fixed_alias(1,2,'')).",
         "fact(blocked_selection(-1,value,unresolved)).",
         "fact(blocked_selection(1,pattern,unresolved)).",
         "fact(blocked_selection(1,call_target,failed)).",
@@ -130,7 +132,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v43,_),_))]) :-
+        throws(error(domain_error(typing_facts_v48,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -173,7 +175,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(47).'),
+    with_output_to(string(Wire),(writeln('typing_facts(48).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -959,7 +961,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(47).'),
+    with_output_to(string(Text), (writeln('typing_facts(48).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -3623,6 +3625,30 @@ test(corrupt_qualified_scheme_initializer,
     memberchk(signature(F,retain_scheme,_,unit,[],false),Facts),
     selectchk(node(F,N,name([library,apply]),[],none,none,[]),Facts,
               node(F,N,name([library,apply]),[],none,int,[]),Changed),
+    certificate(Changed,_).
+
+fixed_alias_facts(Facts) :-
+    module_facts("fn terminal(x: Int) -> Int\n x\nend\npub fn first = terminal\npub fn published = first\nfn good() -> Int\n published(42)\nend\nfn bad() -> Int\n published(false)\nend\nfn unrelated_error() -> Int\n false\nend\n",Facts).
+
+test(fixed_alias_follows_terminal_signature) :-
+    fixed_alias_facts(Facts),
+    memberchk(signature(D,terminal,_,int,[],false),Facts),
+    findall(C,member(selected_fixed_alias(C,D,published),Facts),Cs),
+    assertion(Cs = [_,_]),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"1 admitted, 1 refused")),
+    assertion(sub_string(Summary,_,_,_,"- target name: 2")).
+
+test(corrupt_fixed_alias_terminal,
+     [throws(error(invalid_certificate(test,_,fixed_alias_target(some(_),published,99999,published)),_))]) :-
+    fixed_alias_facts(Facts),
+    selectchk(selected_fixed_alias(C,_,published),Facts,selected_fixed_alias(C,99999,published),Changed),
+    certificate(Changed,_).
+
+test(corrupt_fixed_alias_name,
+     [throws(error(invalid_certificate(test,_,fixed_alias_target(some(_),published,_,first)),_))]) :-
+    fixed_alias_facts(Facts),
+    selectchk(selected_fixed_alias(C,D,published),Facts,selected_fixed_alias(C,D,first),Changed),
     certificate(Changed,_).
 
 test(explicit_applications_preserve_original_scheme) :-

@@ -53,9 +53,33 @@ pub struct Decision {
     pub target: String,
     /// Selected declaration, never the expression ID of a local callee.
     pub declaration: Option<Declaration>,
+    /// Public name selected on the source path, distinct from its terminal.
+    pub fixed_alias: Option<String>,
     pub arity_matches: bool,
     pub admitted: bool,
     pub arguments: Vec<(NodeId, Evidence)>,
+}
+
+pub(crate) struct FixedAlias {
+    name: String,
+    id: NodeId,
+    span: veln_source::SourceSpan,
+    package: Option<String>,
+}
+
+impl FixedAlias {
+    pub(crate) fn selected(function: &crate::types::signatures::FunctionSignature) -> Option<Self> {
+        let terminal = function.alias_declaration.as_deref()?;
+        if !terminal.type_parameters.is_empty() {
+            return None;
+        }
+        Some(Self {
+            name: function.name.clone(),
+            id: terminal.node_id,
+            span: terminal.span.clone(),
+            package: terminal.package_name.clone(),
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -547,11 +571,19 @@ impl Body {
                 (arg.node_id, status)
             })
             .collect();
+        let fixed_alias = origin.fixed_alias.as_ref().and_then(|alias| {
+            self.source_declaration(alias.id, &alias.span, alias.package.as_deref())
+                .map(|terminal| (terminal, alias.name.clone()))
+        });
         self.decisions.insert(
             id,
             Decision {
                 target: origin.symbol.clone(),
-                declaration: self.declaration(origin),
+                declaration: fixed_alias
+                    .as_ref()
+                    .map(|(terminal, _)| *terminal)
+                    .or_else(|| self.declaration(origin)),
+                fixed_alias: fixed_alias.map(|(_, name)| name),
                 arity_matches,
                 admitted: admission.is_some(),
                 arguments,

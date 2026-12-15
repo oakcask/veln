@@ -493,7 +493,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 47 reader](typing-facts-v47.pl) reads `typing_facts(47).` followed
+The [version 48 reader](typing-facts-v48.pl) reads `typing_facts(48).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -562,6 +562,11 @@ its expected or synthesized type. `Owner` uses the nominal owner vocabulary;
 can lack inferred type arguments. The fact records neither those arguments
 nor admission or a standalone type for the callee syntax. An unresolved or
 ambiguous constructor has no selection fact.
+
+`selected_fixed_alias(Node,Decl,Name)` records the selected public alias at an
+ordinary call's callee name. `Decl` is the terminal source declaration, also
+used by the call decision, and `Name` is the selected published name. The fact
+does not admit the invocation or give a standalone callable type to the name.
 
 `selected_scheme_alias(Node,Decl,Source)` records the actual alias selected
 at the name node of an explicit application, before choosing an instance.
@@ -1882,8 +1887,14 @@ the explicit argument layer separately from the name. For a helper, both
 An unrelated helper qualifier [fails](typing-fixtures/expressions/rejected/targets.pl).
 `target_imported` checks that a qualified external target ends in the
 selected declaration name without redoing module or package resolution.
-For a committed explicit application, `target_public_alias` checks the terminal
-name of the selected public alias, not the name of its original declaration.
+`target_public_alias` checks the final segment of the selected published path,
+not the name of its original declaration. For a fixed alias call, the observed
+path must match the invocation's selected path and the alias key must match
+its decision's terminal declaration. `synth_direct_effects` then compares the
+arguments, result and row against that declaration. For instance, when a
+public alias `forwarded` targets `terminal(Int) -> Int`, `forwarded(42)` is
+admitted and `forwarded(false)` is refused; the callee spelling is neither a
+separate value nor a signature source.
 For a local alias, `target_local` checks the name of the selected unannotated
 binding in the owning body. Its retained original declaration must agree
 with the selected call origin. The application substitutes the original signature;

@@ -466,6 +466,17 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
             )?;
         }
         if let Some(d) = b.decisions.get(&key) {
+            if let Some(alias) = &d.fixed_alias
+                && let Some(declaration) = d.declaration.and_then(declaration_key)
+                && let ExprKind::Call { callee, .. } = &e.kind
+            {
+                writeln!(
+                    out,
+                    "fact(selected_fixed_alias({},{declaration},{})).",
+                    callee.node_id.as_u32(),
+                    atom(alias)
+                )?;
+            }
             let args = list(d.arguments.iter().map(|(a, status)| {
                 format!(
                     "evidence({},{})",
@@ -1367,7 +1378,7 @@ fn generated(mut input: impl BufRead, out: &mut impl Write) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(47).")?;
+        writeln!(out, "typing_facts(48).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         write_observations(out, &module, None, observe_source(&module))?;
         out.flush()?;
@@ -1381,7 +1392,7 @@ pub fn run(mode: &str) -> io::Result<()> {
     if mode == "--generated-batch" {
         return generated(io::stdin().lock(), &mut out);
     }
-    writeln!(out, "typing_facts(47).")?;
+    writeln!(out, "typing_facts(48).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -1397,7 +1408,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(47).")?;
+    writeln!(out, "typing_facts(48).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, &Project::discover(root, &[])?, &paths, "", None)?;
     out.flush()
