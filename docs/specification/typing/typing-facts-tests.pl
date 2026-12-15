@@ -4533,6 +4533,66 @@ test(selection_argument_block_requires_exact_unselected_nondeferred_line,
     certificate(Changed,Summary),
     assertion(sub_string(Summary,_,_,_,"refused call: 2")).
 
+annotation_argument_block_facts(Facts) :-
+    module_facts("fn consume<T, effect E>(value: T) -> T effects [net]
+  value
+end
+
+pub fn sink = consume
+
+fn too_many() -> Int effects [net]
+  sink<Int>(begin
+    let _: Vec<Int, String> = [1]
+    1
+  end)
+end
+
+fn too_few() -> Int effects [net]
+  consume<Int>(begin
+    let _: Result<Int> = Ok(1)
+    1
+  end)
+end
+
+fn control() -> Int effects [net]
+  sink<Int>(begin
+    let _: Vec<Int> = [1]
+    1
+  end)
+end
+
+fn bad_result() -> Int
+  false
+end
+",Facts).
+
+test(annotation_arity_checks_refusal_without_an_initializer_type) :-
+    annotation_argument_block_facts(Facts), certificate(Facts,Summary),
+    forall(member(Row,["refused call: 2","admitted call: 1"]),
+        assertion(sub_string(Summary,_,_,_,Row))).
+
+test(corrupt_annotation_arity_refusal,
+     [throws(error(invalid_certificate(test,_,argument_block_refusal(_,true,true,true,[],false,_)),_))]) :-
+    annotation_argument_block_facts(Facts),
+    memberchk(signature(F,too_many,_,int,_,true),Facts), memberchk(root(F,expr,N),Facts),
+    selectchk(decision(N,consume,D,true,false,E),Facts,decision(N,consume,D,true,true,E),Corrupt),
+    certificate(Corrupt,_).
+
+test(annotation_arity_requires_exact_nested_let_and_builtin_head,
+     [forall(member(Mutation,[no_annotation,unrelated,qualified,matching,not_annotated]))]) :-
+    annotation_argument_block_facts(Facts),
+    memberchk(signature(F,too_many,_,int,_,true),Facts),
+    memberchk(node(F,_,begin,[Line,Tail],_,_,_),Facts),
+    Written = written_local_annotation(Line,'Vec<Int, String>'),
+    selectchk(Written,Facts,Without),
+    ( Mutation == no_annotation -> Changed = Without
+    ; Mutation == unrelated -> Changed = [written_local_annotation(Tail,'Vec<Int, String>')|Without]
+    ; Mutation == qualified -> Changed = [written_local_annotation(Line,'other::Vec<Int, String>')|Without]
+    ; Mutation == matching -> Changed = [written_local_annotation(Line,'Vec<Int>')|Without]
+    ; selectchk(decompose(Line,true,wildcard),Facts,decompose(Line,false,wildcard),Changed) ),
+    certificate(Changed,Summary),
+    assertion(sub_string(Summary,_,_,_,"refused call: 1")).
+
 explicit_value_arity_facts(Facts) :-
     module_facts("fn relay<T, effect E>(f: fn(T) -> T effects [...E], value: T) -> T effects [...E]\n  f(value)\nend\n\nfn traced(value: Int) -> Int effects [stdio]\n  stdio::println(\"value\")\n  value\nend\n\nfn good() -> Int effects [stdio]\n  relay<Int>(traced, 1)\nend\n\nfn short() -> Int effects [stdio]\n  relay<Int>(traced)\nend\n\nfn extra() -> Int effects [stdio]\n  relay<Int>(traced, 1, traced(2))\nend\nfn wrong_result() -> Int\n false\nend\n",Facts).
 

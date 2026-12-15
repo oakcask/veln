@@ -1806,6 +1806,17 @@ ambiguous `Same(2)` on a non-tail line refuses the enclosing argument, but
 still outside the typing model; this checks the enclosing call's admission
 relative to the resolver outcome.
 
+A `let` line can also fail because the ordinary type-argument count in its
+own written annotation is wrong. For example, `let _: Vec<Int, String> = [1]`
+refuses the argument even though the binding is discarded. The comparison
+accepts only an unqualified `Option`, `List`, `Vec`, `Result`, or `Dict` head
+with no arguments or a flat list of primitive arguments. It uses
+`fixed_call_missing_argument`, `fixed_call_extra_argument`, and
+`fixed_call_argument_prefix` to compare that list with the constructor's
+fixed parameter list. The annotation belongs to that exact initializer;
+its inferred type and recovered context are not inputs. A matching count
+alone does not prove admission.
+
 `refuse_argument_statement` requires a later line, and
 `refuse_argument_prefix` skips earlier unexamined lines. The certificate
 checks the refusal of the exact argument and call and the absence of a
