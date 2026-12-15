@@ -1805,6 +1805,13 @@ without the result expectation, and produces Bool. The Boolean and integer
 families require their stated operand types, while equality produces Bool
 without a same-type requirement.
 
+The `same_numeric_operands` premise admits one or two operands of a single
+numeric type and returns that type. The `numeric_int_unary`,
+`numeric_int_binary`, `numeric_float_unary`, and `numeric_float_binary` rules
+define this premise without an expectation. `numeric_same_ordinary` uses it
+when no Float result is requested; the separate widening rules still describe
+current behavior and remain part of the compiler comparison.
+
 This comparison checks the result on completed operands.
 When complete operand types have no derivation, the checker counts a refusal
 only if a child has a matching `refused_operator_operand` fact and the body
