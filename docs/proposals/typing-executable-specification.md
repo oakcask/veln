@@ -159,8 +159,11 @@ receiver lists when those contexts supply an independent item. Extend the
 [receiver-pair comparison](../specification/typing/README.md#channel-receiver-pair-selection-invocations)
 to right operands with differing items when their assignment relation is
 independently modeled, and to separately justified result or pipeline contexts. [Task join](../specification/typing/README.md#task-join-invocations)
-already derives the item from a complete task operand. Spawn, cancellation and
-error queries require separate signature inputs. Explicit channel construction compares one
+and [cancellation](../specification/typing/README.md#task-cancellation-invocations)
+derive their parameters from a complete task operand. Extend cancellation to
+missing task operands only when independent refusal evidence is available.
+Task spawn still requires a job signature and independently determined
+context and effect inputs. Explicit channel construction compares one
 validated closed caller annotation. Conflicting complete item contexts,
 open annotations and recovery-only capacities still need separate inputs.
 

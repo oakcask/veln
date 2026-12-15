@@ -66,6 +66,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_channel_select_pair_programs(Observer,Rules),
     check_channel_bounded_programs(Observer,Rules),
     check_task_join_programs(Observer,Rules),
+    check_task_cancellation_programs(Observer,Rules),
     check_nominal_invocation_programs(Observer,Rules),
     check_committed_nominal_call_programs(Observer,Rules),
     check_unconstrained_row_programs(Observer,Rules),
@@ -695,6 +696,33 @@ check_task_join_programs(Observer,Rules) :-
                 ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,T,_,_),Call,Status) ),
                 trie_destroy(I)) -> true
           ; throw(error(generated_task_join_mismatch(Item,Extra,Source),_)) ) )).
+
+check_task_cancellation_programs(Observer,Rules) :-
+    forall((member(Item-Type,[int-"Int",string-"String"]), member(Extra,[false,true])),
+        ( Task = adt(owner(resolved,'Task'),'Task',[Item]),
+          once(derive(Rules,task_cancel_signature(Task,Ps,unit,[concurrency]),_)),
+          ( Extra == true -> Args = [arg(Task,accepted),arg(int,extra)], Tail = ", 0"
+          ; Args = [arg(Task,accepted)], Tail = "" ),
+          format(string(Source),'fn cancel(work: Task<~s>) -> () effects [concurrency]~n\ttask::cancel(work~s)~nend~n',[Type,Tail]),
+          % Extra arguments are refused before the later core arity diagnostic.
+          check_generated_task_call(Observer,Rules,'task::cancel',Source,Ps,unit,Args,false) )),
+    Error = adt(owner(resolved,'JoinError'),'JoinError',[]),
+    once(derive(Rules,runtime_signature([task,join_error_is_cancelled],Ps,bool,[concurrency]),_)),
+    Token = adt(owner(resolved,'CancelToken'),'CancelToken',[]),
+    forall(member(Actual-Text-Rejected,[Error-"error"-false,Token-"token"-true]),
+        ( format(string(Source),'fn classified(error: JoinError, token: CancelToken) -> Bool effects [concurrency]~n\ttask::join_error_is_cancelled(~s)~nend~n',[Text]),
+          check_generated_task_call(Observer,Rules,'task::join_error_is_cancelled',Source,Ps,bool,[arg(Actual,accepted)],Rejected) )).
+
+check_generated_task_call(Observer,Rules,Name,Source,Ps,T,Args,Rejected) :-
+    Row = row([ref(builtin,concurrency)],[]),
+    ( once(derive(Rules,synth(direct(Name,Ps,T,Row),call(Name,Args),T,Row),_)) -> Status = admitted
+    ; Status = refused ),
+    ( observe(Observer,Source,Rejected,Facts), memberchk(decision(N,Name,runtime,_,_,_),Facts),
+      Call = node(F,N,call,_,_,_,_), memberchk(Call,Facts),
+      setup_call_cleanup(trie_new(I),
+          ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,T,Rejected,_),Call,Status) ),
+          trie_destroy(I)) -> true
+    ; throw(error(generated_task_cancellation_mismatch(Name,Args,Source),_)) ).
 
 % Query inputs vary independently of the scalar result. The standard
 % prelude body also exercises an actual source-selected (not fallback) call.

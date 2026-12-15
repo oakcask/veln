@@ -50,6 +50,7 @@ modeled_feature(immutable(N,2)) :- memberchk(N,['Result','Dict']).
 modeled_feature(pure_state_function).
 modeled_feature(effect_rows).
 modeled_feature(fixed_runtime([string,concat])).
+modeled_feature(fixed_runtime([task,join_error_is_cancelled])).
 modeled_feature(fixed_runtime([stdio,Name])) :- memberchk(Name,[print,println,eprint,eprintln]).
 modeled_feature(fixed_runtime([time,Name])) :-
     memberchk(Name,[monotonic_ms,wall_time,timeout_ms,deadline_after_ms,deadline_at_ms,wait_until,

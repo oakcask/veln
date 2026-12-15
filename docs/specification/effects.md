@@ -2013,7 +2013,10 @@ before crossing into the task, and the result value is frozen before it
 crosses back through the task handle.
 The [`task_join_signature` rule](typing/README.md#task-join-invocations)
 checks the result item from the supplied handle and the invocation row
-independently of the result context.
+independently of the result context. The [`task_cancel_signature` and
+`runtime_task_join_error_is_cancelled` rules](typing/README.md#task-cancellation-invocations)
+check cancellation and error classification from the task operand and the
+fixed error signature, respectively.
 
 `task::join` waits for completion and returns `Ok(value)` when the task returns
 normally. Cancellation, interruption, contract failure, and another

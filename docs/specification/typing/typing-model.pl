@@ -96,6 +96,8 @@ outcome(Rules, Goal, Outcome) :-
       maplist(type_term,[P,A]), E == [concurrency] -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = task_join_signature(Handle,Ps,T,[concurrency]),
       maplist(type_term,[Handle,T|Ps]) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = task_cancel_signature(Handle,Ps,T,[concurrency]),
+      maplist(type_term,[Handle,T|Ps]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = select_many_signature(Kind,Receivers,Ps,T,Labels),
       modeled_feature(receiver_list_selection(Kind)), maplist(type_term,[Receivers,T|Ps]),
       is_list(Labels), maplist(atom,Labels) -> decide(Rules,Goal,Outcome)
