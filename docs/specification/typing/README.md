@@ -828,8 +828,12 @@ the remaining singleton or finite union. The match can select a transparent
 local alias of the whole parameter, and the read can select an alias of the
 same root whose declared type agrees with the parameter's domain. An alias's
 wider declaration cannot enlarge the seed. The check requires a successful
-body, irrefutable payload patterns, and no enclosing match on the same root.
-For a binding catch-all of the whole parameter, `bind_whole` gives the new
+body, irrefutable payload patterns, and no enclosing match on the same root
+at the point that supplies the constructor or residual evidence. A later
+read carries that evidence through up to eight nested matches on computed
+subjects or other known roots. A nested match on the same root, including
+through a transparent alias, or a subject with unknown root does not carry
+this evidence. For a binding catch-all of the whole parameter, `bind_whole` gives the new
 binding the computed residual. A read of that key in the same arm is checked
 against this result, not against the full parameter type or a retained binding
 observation. The checker does not derive catch-all bindings of field paths or

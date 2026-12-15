@@ -24,6 +24,9 @@ mark_arm_reads(I,node(_,N,_,Children,_,_,_)) :-
 
 mark_match_arm(I,Match,F,Subject,scope(Outer,Places),Root,Scope,Arm) :-
     trie_insert(I,arm(Arm),Scope),
+    ( trie_lookup(I,arm(Match),_), Root \== unknown ->
+        trie_insert(I,outer_arm(Arm),arm(Match,Root))
+    ; true ),
     ( trie_lookup(I,arm(Match,Arm),Pattern) -> index_pattern_roots(I,F,Root,Pattern) ; true ),
     ( Root = key(Key), is_list(Outer), \+ memberchk(Key,Outer),
       trie_lookup(I,node(Subject),value(F,local(_,_),_,_)),
@@ -58,7 +61,8 @@ inherit_arm(I,N,Scope,Child) :-
     trie_insert(I,arm(Child),Scope),
     ( trie_lookup(I,arm_variant(N),Tag) -> trie_insert(I,arm_variant(Child),Tag) ; true ),
     ( trie_lookup(I,arm_field(N),Field) -> trie_insert(I,arm_field(Child),Field) ; true ),
-    ( trie_lookup(I,arm_residual(N),Residual) -> trie_insert(I,arm_residual(Child),Residual) ; true ).
+    ( trie_lookup(I,arm_residual(N),Residual) -> trie_insert(I,arm_residual(Child),Residual) ; true ),
+    ( trie_lookup(I,outer_arm(N),Outer) -> trie_insert(I,outer_arm(Child),Outer) ; true ).
 
 irrefutable(wildcard).
 irrefutable(binding(_,_)).
@@ -68,12 +72,20 @@ irrefutable(binding(_,_)).
 % Neither the read observation nor a recovered arm supplies the tag or arity.
 arm_constructor_type(Rules,I,N,Key,T,U) :-
     trie_lookup(I,node(N),value(F,local(Key,_),_,_)), known_root(I,F,Key,key(Root)),
+    arm_constructor_at(Rules,I,F,N,Key,Root,T,U,8).
+
+% A nested match can replace an outer refinement only for roots it can
+% affect. Look back through distinct roots, never through an unknown one.
+arm_constructor_at(Rules,I,F,N,Key,Root,T,U,Depth) :-
     ( trie_lookup(I,arm_variant(N),constructor(Root,Path,Args)) ->
         constructor_type(Rules,I,Path,Args,T,U)
-    ; residual_type(Rules,I,N,place(Root,[]),Seed,U),
-      ( T == Seed
-      ; T == U, trie_lookup(I,residual_binder(F,Key),Arm),
-        trie_lookup(I,arm_residual(N),residual(Arm,_,_,_)) ) ).
+    ; trie_lookup(I,arm_residual(N),residual(Arm,place(Root,[]),_,_)) ->
+        residual_type(Rules,I,N,place(Root,[]),Seed,U),
+        ( T == Seed
+        ; T == U, trie_lookup(I,residual_binder(F,Key),Arm) )
+    ; Depth > 0, trie_lookup(I,outer_arm(N),arm(Match,Subject)),
+      Subject \== key(Root), Next is Depth-1,
+      arm_constructor_at(Rules,I,F,Match,Key,Root,T,U,Next) ).
 
 % The final arm binds the independently derived residual, not the full
 % scrutinee and not the retained type of the later read.
