@@ -108,13 +108,13 @@ impl CaseManifest {
             )
     }
 
-    pub fn checks_only_explicit_file(&self, file: &str) -> bool {
+    pub fn checks_only_explicit_input(&self, input: &str) -> bool {
         match self.command.as_slice() {
-            [command, source] => command == "check" && source == file,
+            [command, source] => command == "check" && source == input,
             [command, first, second] => {
                 command == "check"
-                    && ((first == "--json" && second == file)
-                        || (first == file && second == "--json"))
+                    && ((first == "--json" && second == input)
+                        || (first == input && second == "--json"))
             }
             _ => false,
         }
@@ -273,7 +273,7 @@ mod tests {
             )
             .unwrap();
             assert_eq!(
-                manifest.checks_only_explicit_file("main.veln"),
+                manifest.checks_only_explicit_input("main.veln"),
                 expected,
                 "{command}"
             );

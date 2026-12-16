@@ -457,6 +457,11 @@ Vendor files are available through the case manifest but keep their own
 standalone source batches. For example, `facade::handled()` uses the signature
 in `api.veln`; the ambiguous `foo::value()` in the distinct-origins case has no
 selected declaration.
+The joint public admission boundaries, call admission, function selection
+and prelude admission JSON checks share the implicit project selected by
+`check .`. The loader's root source set must equal the tracked case sources.
+A qualified call such as `library::touch()` can use its selected signature
+and row; an ambiguous bare `clash()` still has no selected declaration.
 The local source import, module import and implicit prelude qualified checks
 likewise select the files named by `check`, including nested `foo/bar.veln` in
 the local source case. The HPACK fixture runs that explicitly select local
