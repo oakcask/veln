@@ -115,7 +115,6 @@ pub fn select_packages(
             || path.starts_with(".config/")
             || path.starts_with("scripts/")
             || path.starts_with("workflow-scripts/")
-            || path.starts_with("tools/veln-repo-workflow-scripts/")
         {
             return full(&format!("shared build or CI input changed: {path}"));
         }
@@ -169,15 +168,20 @@ mod tests {
 
     fn graph() -> Vec<WorkspacePackage> {
         [
-            ("core", &[][..]),
-            ("front", &["core"][..]),
-            ("cli", &["front"][..]),
-            ("other", &[][..]),
+            ("core", "crates/core", &[][..]),
+            ("front", "crates/front", &["core"][..]),
+            ("cli", "crates/cli", &["front"][..]),
+            ("other", "crates/other", &[][..]),
+            (
+                "veln-repo-workflow-scripts",
+                "tools/veln-repo-workflow-scripts",
+                &[][..],
+            ),
         ]
         .into_iter()
-        .map(|(name, deps)| WorkspacePackage {
+        .map(|(name, directory, deps)| WorkspacePackage {
             name: name.to_owned(),
-            directory: format!("crates/{name}"),
+            directory: directory.to_owned(),
             dependencies: deps.iter().map(|s| (*s).to_owned()).collect(),
         })
         .collect()
@@ -187,6 +191,24 @@ mod tests {
     fn selection_includes_reverse_consumers_and_preserves_change_reasons() {
         for (name, paths, expected) in [
             ("leaf", vec!["crates/cli/src/main.rs"], vec!["cli"]),
+            (
+                "workflow tool entrypoint regression",
+                vec!["tools/veln-repo-workflow-scripts/src/main.rs"],
+                vec!["veln-repo-workflow-scripts"],
+            ),
+            (
+                "workflow tool selection logic",
+                vec!["tools/veln-repo-workflow-scripts/src/affected_packages.rs"],
+                vec!["veln-repo-workflow-scripts"],
+            ),
+            (
+                "workflow tool and compiler source",
+                vec![
+                    "tools/veln-repo-workflow-scripts/src/main.rs",
+                    "crates/front/src/lib.rs",
+                ],
+                vec!["cli", "front", "veln-repo-workflow-scripts"],
+            ),
             (
                 "transitive",
                 vec!["crates/core/src/lib.rs"],
@@ -272,7 +294,7 @@ mod tests {
             ".config/nextest.toml",
             ".github/workflows/test--rust.yaml",
             "workflow-scripts/run-nextest.sh",
-            "tools/veln-repo-workflow-scripts/src/main.rs",
+            "tools/veln-repo-workflow-scripts/Cargo.toml",
             "scripts/ci-run",
             "examples/specification/case/main.veln",
             "docs/specification/grammar.pl",
@@ -284,14 +306,14 @@ mod tests {
             "unknown/resource",
         ] {
             let selection = select_packages(&graph(), Ok(&[path.to_owned()]));
-            assert_eq!(selection.reasons.len(), 4, "{path}");
+            assert_eq!(selection.reasons.len(), graph().len(), "{path}");
             assert!(selection.full_reason.unwrap().contains(path), "{path}");
         }
         assert_eq!(
             select_packages(&graph(), Err("diff unavailable"))
                 .reasons
                 .len(),
-            4
+            graph().len()
         );
     }
 
