@@ -111,12 +111,17 @@ pub fn select_packages(
             .file_name()
             .is_some_and(|name| name == "Cargo.toml")
             || matches!(path.as_str(), "Cargo.lock" | "rust-toolchain.toml")
-            || path.starts_with(".github/")
+            || is_rust_test_ci_input(path)
             || path.starts_with(".config/")
             || path.starts_with("scripts/")
             || path.starts_with("workflow-scripts/")
         {
             return full(&format!("shared build or CI input changed: {path}"));
+        }
+        // Other workflows and actions validate their own consumers. Their changes
+        // do not add Rust package tests or suppress source changes in the same diff.
+        if path.starts_with(".github/") {
+            continue;
         }
         // Shared examples and syntax fixtures are consumed by several crates through
         // filesystem reads and include_str!, outside Cargo's dependency graph.
@@ -159,6 +164,21 @@ pub fn select_packages(
         reasons,
         full_reason: None,
     }
+}
+
+fn is_rust_test_ci_input(path: &str) -> bool {
+    // Keep the transitive local-action inputs of test--rust.yaml here, including
+    // helpers added beside their manifests. Revisit this list when its uses change.
+    path == ".github/workflows/test--rust.yaml"
+        || [
+            ".github/actions/nextest/",
+            ".github/actions/cargo-workflow-scripts/",
+            ".github/actions/cargo-dependencies/",
+            ".github/actions/setup-jdk/",
+            ".github/actions/cached-cargo-tool/",
+        ]
+        .iter()
+        .any(|directory| path.starts_with(directory))
 }
 
 #[cfg(test)]
@@ -208,6 +228,50 @@ mod tests {
                     "crates/front/src/lib.rs",
                 ],
                 vec!["cli", "front", "veln-repo-workflow-scripts"],
+            ),
+            (
+                "distributed KVS workflow regression",
+                vec![".github/workflows/test--distributed-kvs-example.yaml"],
+                vec![],
+            ),
+            (
+                "order desk workflow",
+                vec![".github/workflows/test--order-desk-example.yaml"],
+                vec![],
+            ),
+            (
+                "lint workflow and action",
+                vec![
+                    ".github/workflows/lint--rust.yaml",
+                    ".github/actions/clippy/action.yaml",
+                ],
+                vec![],
+            ),
+            (
+                "GitHub metadata",
+                vec![".github/pull_request_template.md"],
+                vec![],
+            ),
+            (
+                "workflow before compiler source",
+                vec![
+                    ".github/workflows/test--distributed-kvs-example.yaml",
+                    "crates/front/src/lib.rs",
+                ],
+                vec!["cli", "front"],
+            ),
+            (
+                "workflow after tool source",
+                vec![
+                    "tools/veln-repo-workflow-scripts/src/affected_packages.rs",
+                    ".github/workflows/test--order-desk-example.yaml",
+                ],
+                vec!["veln-repo-workflow-scripts"],
+            ),
+            (
+                "unrelated action sharing a Rust action prefix",
+                vec![".github/actions/nextest-other/action.yaml"],
+                vec![],
             ),
             (
                 "transitive",
@@ -293,6 +357,12 @@ mod tests {
             "crates/deleted/Cargo.toml",
             ".config/nextest.toml",
             ".github/workflows/test--rust.yaml",
+            ".github/actions/nextest/action.yaml",
+            ".github/actions/cargo-workflow-scripts/action.yaml",
+            ".github/actions/cargo-dependencies/action.yaml",
+            ".github/actions/setup-jdk/action.yaml",
+            ".github/actions/cached-cargo-tool/action.yaml",
+            ".github/actions/nextest/helper.sh",
             "workflow-scripts/run-nextest.sh",
             "tools/veln-repo-workflow-scripts/Cargo.toml",
             "scripts/ci-run",
