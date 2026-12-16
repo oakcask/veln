@@ -1029,6 +1029,7 @@ const CORPUS_EXPLICIT_PACKAGE_PROJECTS: &[&str] = &[
 // an extra source next to the entry cannot participate in name selection.
 const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     COMPANION_SCHEMA_PROJECT,
+    "examples/specification/check/adt-variant-refinement-generic-alias-boundaries/",
     "examples/specification/check/channel-first-stream-routing-effects/",
     "examples/specification/check/channel-first-stream-routing-four-route-effects/",
     "examples/specification/check/channel-first-stream-routing-three-route-effects/",
@@ -1052,6 +1053,8 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/check/http2-service-task-effect-row/",
     "examples/specification/check/http2-service-task-handler-boundary/",
     "examples/specification/check/http2-service-transport-effect-replacement/",
+    "examples/specification/check/identifier-casing-qualified-use-paths-human/",
+    "examples/specification/check/identifier-casing-qualified-use-paths-json/",
     "examples/specification/check/implicit-prelude-qualified-imports/",
     "examples/specification/check/local-source-imports/",
     "examples/specification/check/module-imports/",
@@ -2006,6 +2009,86 @@ mod tests {
                     && line.contains(",'verify',")
                     && line.ends_with(&format!(",unit,[],{failed}))."))),
                 "{prefix}: missing consumer body outcome"
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_adt_alias_case_retains_the_imported_payload_template() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let prefix =
+            "examples/specification/check/adt-variant-refinement-generic-alias-boundaries/";
+        let files = ["app.veln", "api.veln"];
+        assert_eq!(
+            corpus_project(&format!("{prefix}app.veln"), &BTreeSet::new()),
+            Some((prefix, "app.veln"))
+        );
+        let root = repository.join(prefix);
+        let project = explicit_corpus_project(
+            &repository,
+            root.join("case.toml").to_str().unwrap(),
+            root.to_str().unwrap(),
+            &files,
+            false,
+        )
+        .unwrap();
+        let mut output = Vec::new();
+        write_project_sources(&mut output, &project, &files, prefix, None).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        let (app, api) = text.split_once("fact(end_source).\n").unwrap();
+        assert!(app.starts_with(&format!("fact(source('{prefix}app.veln',0)).\n")));
+        assert!(api.starts_with(&format!("fact(source('{prefix}api.veln',0)).\n")));
+        assert!(app.lines().any(|line| line ==
+            "fact(source_adt('api::Box',['A'],[variant('Empty',[]),variant('Boxed',[parameter(0)])]))."));
+        assert!(
+            app.lines()
+                .any(|line| line.starts_with("fact(selected_pattern(")
+                    && line.ends_with(",[],'api::Box','Boxed'))."))
+        );
+    }
+
+    #[test]
+    fn qualified_path_cases_use_only_exact_selected_names() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let files = [
+            "consumer.veln",
+            "foo/bar.veln",
+            "main.veln",
+            "modOnly.veln",
+            "modType.veln",
+        ];
+        for suffix in ["human", "json"] {
+            let prefix = format!(
+                "examples/specification/check/identifier-casing-qualified-use-paths-{suffix}/"
+            );
+            assert_eq!(
+                corpus_project(&format!("{prefix}consumer.veln"), &BTreeSet::new()),
+                Some((prefix.as_str(), "consumer.veln"))
+            );
+            let root = repository.join(&prefix);
+            let project = explicit_corpus_project(
+                &repository,
+                root.join("case.toml").to_str().unwrap(),
+                root.to_str().unwrap(),
+                &files,
+                false,
+            )
+            .unwrap();
+            let mut output = Vec::new();
+            write_project_sources(&mut output, &project, &files, &prefix, None).unwrap();
+            let text = String::from_utf8(output).unwrap();
+            let consumer = text.split_once("fact(end_source).\n").unwrap().0;
+            let selected: Vec<_> = consumer
+                .lines()
+                .filter(|line| line.starts_with("fact(decision(") && line.contains(",some("))
+                .collect();
+            assert_eq!(selected.len(), 1, "{suffix}: {selected:?}");
+            assert!(selected[0].contains(",'foo::bar::double',some("));
+            assert!(
+                consumer
+                    .lines()
+                    .any(|line| line.starts_with("fact(blocked_selection(")
+                        && line.ends_with(",value,unresolved))."))
             );
         }
     }
