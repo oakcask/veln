@@ -163,9 +163,11 @@ and [cancellation](../specification/typing/README.md#task-cancellation-invocatio
 derive their parameters from a complete task operand. Extend cancellation to
 missing task operands only when independent refusal evidence is available.
 Extend [task creation](../specification/typing/README.md#task-creation-invocations)
-from complete jobs with closed builtin rows to explicit and context-dependent
-applications. Compare nominal and open job rows only after their effect and
-binder identities and enclosing masks are available.
+beyond complete jobs with closed builtin rows and compact written type
+arguments. Compare noncompact written arguments once the selected application
+retains independently validated types, and omitted applications whose result
+context supplies an independent item. Compare nominal and open job rows
+only after their effect and binder identities and enclosing masks are available.
 Explicit channel construction compares one
 validated closed caller annotation. Conflicting complete item contexts,
 open annotations and recovery-only capacities still need separate inputs.

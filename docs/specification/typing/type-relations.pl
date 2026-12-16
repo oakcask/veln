@@ -333,6 +333,18 @@ rule(task_spawn_with_signature,
      task_creation_signature(spawn_with,fn([P],none,T,Row),
           [fn([P],none,T,Row),P],adt(owner(resolved,'Task'),'Task',[T])), []).
 
+% An explicit item or context changes the expected signature, not the
+% observed job. Its closed row is still supplied by that job.
+rule(task_spawn_explicit_item,
+     task_explicit_signature(spawn,[T],fn([],none,_,Row),
+          [fn([],none,T,Row)],adt(owner(resolved,'Task'),'Task',[T])), []).
+rule(task_spawn_with_explicit_item,
+     task_explicit_signature(spawn_with,[T],fn([P],none,_,Row),
+          [fn([P],none,T,Row),P],adt(owner(resolved,'Task'),'Task',[T])), []).
+rule(task_spawn_with_explicit_context,
+     task_explicit_signature(spawn_with,[T,P],fn([_],none,_,Row),
+          [fn([P],none,T,Row),P],adt(owner(resolved,'Task'),'Task',[T])), []).
+
 % Cancellation accepts a complete handle independently of its item. The
 % failure classifier instead has a closed monomorphic signature.
 rule(task_cancel_signature,

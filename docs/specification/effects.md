@@ -2006,7 +2006,10 @@ compare omitted applications with complete jobs and closed builtin rows.
 
 The optional first explicit type argument fixes the task item type, and the
 optional second explicit type argument fixes the context parameter type for
-`task::spawn_with<T, C>(job, context)`. The context value may be an anonymous
+`task::spawn_with<T, C>(job, context)`.
+The [`task_spawn_explicit_item`, `task_spawn_with_explicit_item`, and `task_spawn_with_explicit_context` rules](typing/README.md#task-creation-invocations)
+compare those slots for compact primitive and immutable written types with
+complete jobs and closed builtin rows. The context value may be an anonymous
 record or any existing named type accepted by the handler. Numbered
 multi-argument task spawn calls are not standard task operations; callers
 carry multiple values through one context argument. Arguments are frozen
