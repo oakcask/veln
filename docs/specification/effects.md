@@ -1836,7 +1836,9 @@ process::exit(status: Int) -> () effects [process]
 
 Direct calls to these functions infer the `process` effect. A public function
 or test that calls one of them directly or through a private helper must
-declare `process` in its `effects [...]` list.
+declare `process` in its `effects [...]` list. The
+[`runtime_process_args`, `runtime_process_env`, `runtime_process_cwd`, and `runtime_process_exit` rules](typing/README.md#fixed-process-invocations)
+compare those signatures and their invocation effect without executing them.
 
 `process::env` returns `None` for unavailable environment keys.
 `process::cwd` returns `Ok(path)` for the current working directory or

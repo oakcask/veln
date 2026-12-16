@@ -166,7 +166,6 @@ check need not infer which headings are normative.
 | types | References | Evidence routes are not judgments. |
 | effects | Representative usage | The example combines effect operations and execution. |
 | effects | Scoped host adapters | Handler execution is not modeled. |
-| effects | Process Calls | Process behavior is outside row checking. |
 | effects | Limits | Runtime effect boundaries require more than label comparisons. |
 | effects | References | Evidence routes are not judgments. |
 
@@ -1307,6 +1306,18 @@ qualified name is an invocation target, not a separately typed function value.
 The rules require a selected runtime declaration. A source function with a
 similar name uses its own declaration. Runtime output, enclosing effect
 obligations and other runtime signatures are not checked by these rules.
+
+### Fixed process invocations
+
+`runtime_process_args`, `runtime_process_env`, `runtime_process_cwd`, and
+`runtime_process_exit` compare the fixed signatures at selected direct
+calls. `cwd` returns the builtin `Path` in `Result` with the runtime
+`ProcessError` identity; a conflicting local declaration with that identity
+is not a witness for the runtime signature. A matching value count and
+assignable arguments admit an invocation with `process`; wrong arity or
+incompatible arguments refuse it without a retained invocation effect.
+The comparison neither reads the process environment nor runs or terminates
+any program.
 
 ### Fixed time invocations
 

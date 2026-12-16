@@ -229,6 +229,13 @@ rule(runtime_stdio_println, runtime_signature([stdio,println],[string],unit,[std
 rule(runtime_stdio_eprint, runtime_signature([stdio,eprint],[string],unit,[stdio]), []).
 rule(runtime_stdio_eprintln, runtime_signature([stdio,eprintln],[string],unit,[stdio]), []).
 
+% Static signatures neither access nor terminate the process.
+rule(runtime_process_args, runtime_signature([process,args],[],adt(builtin,'Vec',[string]),[process]), []).
+rule(runtime_process_env, runtime_signature([process,env],[string],adt(builtin,'Option',[string]),[process]), []).
+rule(runtime_process_cwd, runtime_signature([process,cwd],[],
+     adt(builtin,'Result',[adt(builtin,'Path',[]),adt(owner(resolved,'ProcessError'),'ProcessError',[])]),[process]), []).
+rule(runtime_process_exit, runtime_signature([process,exit],[int],unit,[process]), []).
+
 % Source-less clock and cancellation signatures (effects.md: Network And
 % Time Boundary Calls). Use the published identities of the opaque types.
 rule(runtime_time_monotonic, runtime_signature([time,monotonic_ms],[],int,[time]), []).
