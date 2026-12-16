@@ -443,6 +443,22 @@ invocation_signature(Rules,I,_,_,F,_,_, 'task::join',runtime,[Handle|_],
     trie_lookup(I,node(Handle),value(F,_,_,Wire)), ground_type(Wire,Task),
     \+ trie_lookup(I,source_adt('Task'),_), \+ trie_lookup(I,source_adt('JoinError'),_),
     once(derive(Rules,task_join_signature(Task,Ps,T,Labels),_)).
+% Do not use a reported Task item, a nominal/open job row, or a retained
+% effect in a conditional transaction to choose the job signature.
+invocation_signature(Rules,I,_,body(F,_,_,_),F,N,C,Symbol,runtime,[J|_],_,
+        runtime([task,Kind]),task_job(Ps,T),Labels) :-
+    memberchk(Symbol,['task::spawn','task::spawn_with']),
+    trie_lookup(I,node(N),value(F,call,Hint,_)),
+    \+ trie_lookup(I,conditional_effect(N),true), \+ trie_lookup(I,deferred(N),true),
+    \+ trie_lookup(I,source_adt('Task'),_),
+    trie_lookup(I,node(C),value(F,name([task,Kind]),_,_)),
+    atomic_list_concat([task,Kind],'::',Symbol),
+    trie_lookup(I,node(J),value(F,_,_,Wire)),
+    ground_type(Wire,Job), Job = fn(_,none,_,row(Refs,[])),
+    once(derive(Rules,task_creation_signature(Kind,Job,Ps,T),_)),
+    ( Hint == none ; complete(Hint,T) ),
+    maplist(effect_ref,Effects,Refs), sort([concurrency|Effects],Labels).
+
 % Like sender close, cancel does not context-type a pending operand. The
 % complete handle is a prerequisite, never recovered from the unit result.
 invocation_signature(Rules,I,_,_,F,_,C,'task::cancel',runtime,[Handle|_],
@@ -743,6 +759,8 @@ signature(_,prelude,Name,prelude(Name),prelude,[]).
 call_types(Rules,Index,_,_,F,selected(Key,Name),Callee,runtime(Ps,T),fixed,Ps,T) :-
     \+ trie_lookup(Index,instance(Callee),_),
     declared_target(Rules,Index,F,Callee,Key,Name).
+call_types(_,Index,_,_,_,_,Callee,task_job(Ps,T),task_job,Ps,T) :-
+    \+ trie_lookup(Index,instance(Callee),_).
 call_types(_,Index,_,_,_,_,Callee,inferred_operand(Ps,T),inferred_operand,Ps,T) :-
     \+ trie_lookup(Index,instance(Callee),_).
 call_types(_,Index,_,_,_,_,Callee,receiver_selection(Ps,T),receiver_selection,Ps,T) :-
@@ -857,6 +875,7 @@ binary_name('Result') --> "Result".
 supported(row_only,_,_,_,_).
 supported(receiver_selection,_,_,_,_).
 supported(inferred_operand,_,_,_,_).
+supported(task_job,_,_,_,_).
 supported(fixed,_,_,_,_).
 supported(explicit_row,_,_,_,_).
 supported(explicit,_,_,_,_).
@@ -892,6 +911,11 @@ matches_arity([_|Ps],[_|Ids]) :- matches_arity(Ps,Ids).
 
 % Only an excess argument of a fixed-arity call lacks a parameter context.
 % A final variadic parameter supplies the same context at every position.
+% Only the callback operand may be checked without an expected type.
+arguments(Index,F,[Id|Ids],[P|Ps],[evidence(Id,S)|Evidence],task_job,[arg(A,S)|Args]) :- !,
+    trie_lookup(Index,node(Id),value(F,_,E,A)),
+    ( E == none ; complete(E,P) ),
+    arguments(Index,F,Ids,Ps,Evidence,fixed,Args).
 arguments(_,_,[],_,[],_,[]).
 arguments(Index,F,[Id|Ids],[P|Ps],[evidence(Id,S)|Evidence],Mode,[arg(A,S)|Args]) :-
     ( P = rest(T) -> Types = [P] ; T = P, Types = Ps ),

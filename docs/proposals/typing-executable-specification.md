@@ -162,8 +162,11 @@ independently modeled, and to separately justified result or pipeline contexts. 
 and [cancellation](../specification/typing/README.md#task-cancellation-invocations)
 derive their parameters from a complete task operand. Extend cancellation to
 missing task operands only when independent refusal evidence is available.
-Task spawn still requires a job signature and independently determined
-context and effect inputs. Explicit channel construction compares one
+Extend [task creation](../specification/typing/README.md#task-creation-invocations)
+from complete jobs with closed builtin rows to explicit and context-dependent
+applications. Compare nominal and open job rows only after their effect and
+binder identities and enclosing masks are available.
+Explicit channel construction compares one
 validated closed caller annotation. Conflicting complete item contexts,
 open annotations and recovery-only capacities still need separate inputs.
 

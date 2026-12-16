@@ -1608,6 +1608,28 @@ test(corrupt_task_join_result,
               node(F,N,call,Cs,E,adt(builtin,'Result',[bool,Error]),[concurrency]),Changed),
     certificate(Changed,_).
 
+task_creation_inputs(Facts) :-
+    module_facts("fn simple() -> Int\n 1\nend\nfn produce(note: String) -> String effects [db]\n note\nend\nfn duplicate(note: String) -> String effects [concurrency]\n note\nend\nfn start() -> Task<Int> effects [concurrency]\n task::spawn(simple)\nend\nfn start_with() -> Task<String> effects [concurrency, db]\n task::spawn_with(produce, \"ok\")\nend\nfn start_duplicate() -> Task<String> effects [concurrency]\n task::spawn_with(duplicate, \"ok\")\nend\nfn wrong_context() -> Task<String> effects [concurrency, db]\n task::spawn_with(produce, false)\nend\nfn extra() -> Task<Int> effects [concurrency]\n task::spawn(simple, 1)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(task_creation_checks_context_and_combines_distinct_effects) :-
+    task_creation_inputs(Facts), certificate(Facts,Summary),
+    forall(member(Check,["admitted call: 3","refused call: 2","target name: 5"]),
+        assertion(sub_string(Summary,_,_,_,Check))).
+
+test(corrupt_task_creation_result,
+     [throws(error(invalid_certificate(test,_,result(adt(owner(resolved,'Task'),'Task',[int]),_)),_))]) :-
+    task_creation_inputs(Facts), memberchk(signature(F,start,_,_,_,_),Facts),
+    selectchk(node(F,N,call,Cs,E,adt(resolved('Task'),'Task',[int]),[concurrency]),Facts,
+              node(F,N,call,Cs,E,adt(resolved('Task'),'Task',[bool]),[concurrency]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_task_creation_row,
+     [throws(error(invalid_certificate(test,_,direct_effects([concurrency,db],[concurrency])),_))]) :-
+    task_creation_inputs(Facts), memberchk(signature(F,start_with,_,_,_,_),Facts),
+    selectchk(node(F,N,call,Cs,E,T,[concurrency,db]),Facts,
+              node(F,N,call,Cs,E,T,[concurrency]),Changed),
+    certificate(Changed,_).
+
 task_cancellation_inputs(Facts) :-
     module_facts("fn cancel_ok(work: Task<Int>) -> () effects [concurrency]\n task::cancel(work)\nend\nfn cancel_extra(work: Task<String>) -> () effects [concurrency]\n task::cancel(work, 0)\nend\nfn classified(error: JoinError) -> Bool effects [concurrency]\n task::join_error_is_cancelled(error)\nend\nfn wrong_classifier(token: CancelToken) -> Bool effects [concurrency]\n task::join_error_is_cancelled(token)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n", Facts).
 
