@@ -257,12 +257,12 @@ runtime_method_table!(concurrency_method, "channelRecv", {
     "task::spawn" => "taskSpawn",
     "task::spawn_with" => "taskSpawnWith",
     "task::join" => "taskJoin",
-    "task::join_error_is_cancelled" => "taskJoinErrorIsCancelled",
     "task::cancel" => "taskCancel",
 });
 
 runtime_method_table!(standard_library_method, reject_unknown "standard library builtin", {
     "string::concat" => "stringConcat",
+    "task::join_error_is_cancelled" => "taskJoinErrorIsCancelled",
     "fs::path" => "fsPath",
     "fs::read_to_string" => "fsReadToString",
     "fs::write_string" => "fsWriteString",

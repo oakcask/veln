@@ -16,9 +16,6 @@ also states it.
 
 ## Ready
 
-- [Pure Join Error Classification](pure-join-error-classification.md): let a
-  pure function classify a completed `JoinError` without changing task effects.
-
 - [Executable typing specification](typing-executable-specification.md): extend expression and private evidence comparisons.
 
 - [Explicit Int and Float Conversions](explicit-numeric-conversions.md): add

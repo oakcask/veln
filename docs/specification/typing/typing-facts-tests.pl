@@ -1691,10 +1691,12 @@ test(corrupt_explicit_task_context_cannot_follow_observed_value,
     certificate(Changed,_).
 
 task_cancellation_inputs(Facts) :-
-    module_facts("fn cancel_ok(work: Task<Int>) -> () effects [concurrency]\n task::cancel(work)\nend\nfn cancel_extra(work: Task<String>) -> () effects [concurrency]\n task::cancel(work, 0)\nend\nfn classified(error: JoinError) -> Bool effects [concurrency]\n task::join_error_is_cancelled(error)\nend\nfn wrong_classifier(token: CancelToken) -> Bool effects [concurrency]\n task::join_error_is_cancelled(token)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n", Facts).
+    module_facts("fn cancel_ok(work: Task<Int>) -> () effects [concurrency]\n task::cancel(work)\nend\nfn cancel_extra(work: Task<String>) -> () effects [concurrency]\n task::cancel(work, 0)\nend\npub fn classified(error: JoinError) -> Bool\n task::join_error_is_cancelled(error)\nend\nfn wrong_classifier(token: CancelToken) -> Bool\n task::join_error_is_cancelled(token)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n", Facts).
 
 test(task_cancellation_compares_handle_and_error_classifier) :-
-    task_cancellation_inputs(Facts), certificate(Facts,Summary),
+    task_cancellation_inputs(Facts),
+    assertion(memberchk(signature(_,classified,_,bool,[],false),Facts)),
+    certificate(Facts,Summary),
     forall(member(Check,["admitted call: 2","refused call: 2","target name: 4"]),
         assertion(sub_string(Summary,_,_,_,Check))).
 
@@ -1703,6 +1705,29 @@ test(corrupt_task_cancel_extra_argument_effect,
     task_cancellation_inputs(Facts), memberchk(signature(F,cancel_extra,_,unit,_,_),Facts),
     selectchk(node(F,N,call,Cs,E,unit,[]),Facts,
               node(F,N,call,Cs,E,unit,[concurrency]),Changed),
+    certificate(Changed,_).
+
+test(task_classifier_preserves_operand_effects) :-
+    module_facts("fn obtain(error: JoinError) -> JoinError effects [stdio]\n stdio::println(\"obtain\")\n error\nend\npub fn classified(error: JoinError) -> Bool effects [stdio]\n task::join_error_is_cancelled(obtain(error))\nend\npub fn missing_effect(error: JoinError) -> Bool\n task::join_error_is_cancelled(obtain(error))\nend\nfn bad_root() -> Int\n false\nend\n", Facts),
+    memberchk(signature(F,classified,_,bool,[stdio],false),Facts),
+    memberchk(node(F,N,call,[_,Operand],bool,bool,[]),Facts),
+    assertion(memberchk(decision(N,'task::join_error_is_cancelled',runtime,true,true,_),Facts)),
+    assertion(memberchk(node(F,Operand,call,_,_,_,[stdio]),Facts)),
+    assertion(memberchk(signature(_,missing_effect,_,bool,[stdio],true),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 5")).
+
+test(task_classifier_rejects_string_at_frontend) :-
+    module_facts("pub fn classify(text: String) -> Bool\n task::join_error_is_cancelled(text)\nend\n", Facts),
+    memberchk(signature(F,classify,_,bool,[],true),Facts),
+    memberchk(node(F,N,call,_,bool,bool,[]),Facts),
+    assertion(memberchk(decision(N,'task::join_error_is_cancelled',runtime,true,false,_),Facts)).
+
+test(corrupt_task_classifier_invocation_effect,
+     [throws(error(invalid_certificate(test,_,direct_effects([],[concurrency])),_))]) :-
+    task_cancellation_inputs(Facts), memberchk(signature(F,classified,_,bool,[],false),Facts),
+    selectchk(node(F,N,call,Cs,E,bool,[]),Facts,
+              node(F,N,call,Cs,E,bool,[concurrency]),Changed),
     certificate(Changed,_).
 
 test(corrupt_task_classifier_argument_hint,
