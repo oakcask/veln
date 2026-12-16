@@ -102,6 +102,11 @@ pub fn select_packages(
     };
     let mut reasons = BTreeMap::new();
     for path in changes {
+        // Documentation prose is not a Rust build or test input. Keep executable
+        // specifications and fixtures under docs/ on the shared-input fallback.
+        if path.starts_with("docs/") && path.ends_with(".md") {
+            continue;
+        }
         if Path::new(path)
             .file_name()
             .is_some_and(|name| name == "Cargo.toml")
@@ -203,6 +208,39 @@ mod tests {
                 vec!["cli", "front"],
             ),
             ("empty", vec![], vec![]),
+            (
+                "proposal-only PR regression",
+                vec![
+                    "docs/proposals/README.md",
+                    "docs/proposals/integer-zero-divisors.md",
+                ],
+                vec![],
+            ),
+            (
+                "reference prose",
+                vec!["docs/reference/unit-test-design.md"],
+                vec![],
+            ),
+            (
+                "specification prose",
+                vec!["docs/specification/types.md"],
+                vec![],
+            ),
+            (
+                "prose beside executable specification",
+                vec!["docs/specification/typing/README.md"],
+                vec![],
+            ),
+            (
+                "prose before source",
+                vec!["docs/proposals/README.md", "crates/front/src/lib.rs"],
+                vec!["cli", "front"],
+            ),
+            (
+                "prose after source",
+                vec!["crates/front/src/lib.rs", "docs/proposals/README.md"],
+                vec!["cli", "front"],
+            ),
         ] {
             let paths = paths.into_iter().map(str::to_owned).collect::<Vec<_>>();
             let selection = select_packages(&graph(), Ok(&paths));
@@ -238,6 +276,10 @@ mod tests {
             "scripts/ci-run",
             "examples/specification/case/main.veln",
             "docs/specification/grammar.pl",
+            "docs/specification/typing/typing-executable.pl",
+            "docs/specification/source-surface-fixtures/accepted/paired-defer.veln",
+            "docs/unknown-resource",
+            "docs/reference.md/data.json",
             "tests/fixture",
             "unknown/resource",
         ] {
