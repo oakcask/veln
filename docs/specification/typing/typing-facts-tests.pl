@@ -1804,6 +1804,30 @@ test(corrupt_deadline_identity,
               node(F,N,call,Cs,E,adt(resolved('other::Deadline'),'Deadline',[]),[time]),Changed),
     certificate(Changed,_).
 
+process_facts(Facts) :-
+    module_facts("fn arguments() -> Vec<String> effects [process]\n process::args()\nend\nfn lookup(key: String) -> Option<String> effects [process]\n process::env(key)\nend\nfn directory() -> Result<Path, ProcessError> effects [process]\n process::cwd()\nend\nfn finish() -> () effects [process]\n process::exit(1)\nend\nfn wrong_key() -> Option<String>\n process::env(1)\nend\nfn extra_arg() -> Vec<String>\n process::args(1)\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
+
+test(fixed_process_calls_compare_arguments_and_invocation_effect) :-
+    process_facts(Facts), certificate(Facts,Summary),
+    forall(member(Check,["admitted call: 4","refused call: 2","target name: 6"]),
+        assertion(sub_string(Summary,_,_,_,Check))).
+
+test(corrupt_process_cwd_error_owner,
+     [throws(error(invalid_certificate(test,_,result(
+         adt(builtin,'Result',[adt(builtin,'Path',[]),adt(owner(resolved,'ProcessError'),'ProcessError',[])]),_)),_))]) :-
+    process_facts(Facts), memberchk(decision(N,'process::cwd',runtime,true,true,[]),Facts),
+    selectchk(node(F,N,call,Cs,E,adt(builtin,'Result',[Path,Error]),[process]),Facts,
+              node(F,N,call,Cs,E,adt(builtin,'Result',[Path,adt(resolved('other::ProcessError'),'ProcessError',[])]),[process]),Changed),
+    assertion(Error == adt(resolved('ProcessError'),'ProcessError',[])),
+    certificate(Changed,_).
+
+test(corrupt_process_env_refusal_effect,
+     [throws(error(invalid_certificate(test,_,direct_effects([],[process])),_))]) :-
+    process_facts(Facts), memberchk(decision(N,'process::env',runtime,true,false,_),Facts),
+    selectchk(node(F,N,call,Cs,E,T,[]),Facts,
+              node(F,N,call,Cs,E,T,[process]),Changed),
+    certificate(Changed,_).
+
 test(imported_calls_and_function_values) :-
     project_facts(Facts), certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"admitted call: 3")),

@@ -142,7 +142,8 @@ beyond the compact built-in syntax, observe the resolved written list before
 using any resulting instance. Extend this comparison to enclosing rigid
 arguments and nominal labels only when their identity and scope can be checked.
 Extend the [fixed stdio](../specification/typing/README.md#fixed-stdio-invocations),
-[time](../specification/typing/README.md#fixed-time-invocations), and
+[time](../specification/typing/README.md#fixed-time-invocations),
+[process](../specification/typing/README.md#fixed-process-invocations), and
 [string concatenation](../specification/typing/README.md#fixed-string-concatenation)
 invocation comparisons with other documented signatures. Extend fallback
 [prelude helper checks](../specification/typing/README.md#contextual-prelude-helpers)
