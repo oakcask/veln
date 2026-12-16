@@ -147,7 +147,10 @@ step(Path, Rules, Index, Model, Counts, Fact, state(Sig,Pending), state(S,R)) :-
         ; S = WithRoot ),
         functor(Kind,Form,_), count(Status,Form,Counts),
         ( gap(Status,Index,Fact,Sig,Class,Detail) ->
-            increment(gap(Status,Form,Class,Detail),Counts)
+            increment(gap(Status,Form,Class,Detail),Counts),
+            ( Status == unsupported, callable_route(Index,Fact,GapRole,Origin) ->
+                increment(callable_gap(Form,GapRole,Origin,Class,Detail),Counts)
+            ; true )
         ; true )
     ; S = Sig, R = none ).
 
@@ -441,7 +444,14 @@ report(totals(Cases,Sources,Nodes),Counts) :-
     forall(member((Status-Kind)-Count,Pairs),format('- ~w ~w: ~d~n',[Status,Kind,Count])),
     findall(gap(S0,K0,C0,D0)-V,member(gap(S0,K0,C0,D0)-V,Pairs),Gaps),
     report_gaps(Gaps),
+    findall(Key-V,
+            ( member(Key-V,Pairs), Key = callable_gap(_,_,_,_,_) ), CallableGaps),
+    report_callable_gaps(CallableGaps),
+    pairs_values(CallableGaps,CallableCounts), sum_list(CallableCounts,CallableTotal),
+    maplist(total_kind(Pairs,unsupported),[name,apply,call],CallableKinds),
+    sum_list(CallableKinds,ExpectedCallableTotal),
     pairs_values(Gaps,GapCounts), sum_list(GapCounts,GapTotal), total_kind(Pairs,private,unsupported,PrivateUnsupported),
-    ( Checked+M+U+D+B =:= Nodes, GapTotal =:= M+U+D+B+PrivateUnsupported, A > 0, R > 0 -> true
+    ( Checked+M+U+D+B =:= Nodes, GapTotal =:= M+U+D+B+PrivateUnsupported,
+      CallableTotal =:= ExpectedCallableTotal, A > 0, R > 0 -> true
     ; throw(error(incomplete_certificates,
         'Check corpus counts and retain both compatible and incompatible roots to exercise both outcomes')) ).

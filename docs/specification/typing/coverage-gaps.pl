@@ -1,4 +1,4 @@
-:- module(coverage_gaps, [gap/6, report_gaps/1]).
+:- module(coverage_gaps, [gap/6, callable_route/4, report_gaps/1, report_callable_gaps/1]).
 
 :- use_module(library(assoc)).
 :- use_module('selection-boundary.pl').
@@ -190,6 +190,55 @@ signature_gap(I,Callee,Key,Labels,Class,Detail) :-
     ; Labels \== [] -> Class = rules, Detail = effectful_call
     ; Class = rules, Detail = fixed_call ).
 
+% This breakdown is orthogonal to the primary reason. For example, a
+% selected external declaration can still lack an invocation decision.
+callable_route(I,node(_,Id,Kind,Children,_,_,_),Role,Origin) :-
+    ( Kind == call -> Role = invocation,
+        ( Children = [Callee|_] -> call_origin(I,Id,Callee,Origin)
+        ; Origin = not_observed )
+    ; ( Kind = name(_) ; Kind = apply(_) ) ->
+        ( target_call(I,Id,Call,Callee) -> Role = target, call_origin(I,Call,Callee,Origin)
+        ; Role = value, value_origin(I,Id,Origin) )
+    ).
+
+call_origin(I,Call,Callee,Origin) :-
+    ( trie_lookup(I,decision(Call),decision(_,Selected,_,_,_)), Selected \== none ->
+        decision_origin(I,Selected,Origin)
+    ; trie_lookup(I,pipeline_decision(Call),decision(_,Selected,_,_,_)), Selected \== none ->
+        decision_origin(I,Selected,Origin)
+    ; trie_lookup(I,selected_constructor(Call),_) -> Origin = constructor
+    ; trie_lookup(I,schema_callable(Call),_) -> Origin = schema_callable
+    ; value_origin(I,Callee,Origin) ).
+
+decision_origin(I,some(D),Origin) :- declaration_origin(I,D,Origin).
+decision_origin(_,prelude,prelude).
+decision_origin(_,runtime,runtime).
+
+value_origin(I,Id,Origin) :-
+    ( selected_origin(I,Id,Origin) -> true
+    ; trie_lookup(I,applied(Id),Name), selected_origin(I,Name,Origin) -> true
+    ; Origin = not_observed ).
+
+selected_origin(I,Id,Origin) :-
+    ( trie_lookup(I,selected_scheme_alias(Id),alias(D,_)) -> declaration_origin(I,D,Origin)
+    ; trie_lookup(I,selected_fixed_alias(Id),alias(D,_)) -> declaration_origin(I,D,Origin)
+    ; trie_lookup(I,scheme_alias_initializer(Id),alias(D,_)) -> declaration_origin(I,D,Origin)
+    ; trie_lookup(I,reference(Id),D) -> declaration_origin(I,D,Origin)
+    ; trie_lookup(I,local_target(Id),_) -> Origin = lexical
+    ; trie_lookup(I,helper(Id),_) -> Origin = prelude
+    ; trie_lookup(I,selected_constructor(Id),_) -> Origin = constructor
+    ; trie_lookup(I,module_value_reference(Id),ref(Owner,_)) ->
+        ( standard_origin(Owner,Origin) -> true ; Origin = module_value ) ).
+
+declaration_origin(I,D,Origin) :-
+    ( trie_lookup(I,declaration_owner(D),Owner), standard_origin(Owner,Origin) -> true
+    ; trie_lookup(I,external_declaration(D),true) -> Origin = external_source
+    ; trie_lookup(I,signature(D),_) -> Origin = same_source
+    ; Origin = declaration_without_signature ).
+
+standard_origin(owner(std,Module),Origin) :-
+    ( Module == 'std::prelude' -> Origin = prelude ; Origin = standard_source ).
+
 report_gaps([]) :- !.
 report_gaps(Pairs) :-
     format('~n### Unmodeled observations by reason~n~n'),
@@ -197,3 +246,11 @@ report_gaps(Pairs) :-
     format('| Status | Kind | Gap | Reason | Count |~n| --- | --- | --- | --- | ---: |~n'),
     forall(member(gap(Status,Kind,Class,Detail)-N,Pairs),
            format('| ~w | ~w | ~w | ~w | ~d |~n',[Status,Kind,Class,Detail,N])).
+
+report_callable_gaps([]) :- !.
+report_callable_gaps(Pairs) :-
+    format('~n### Unsupported names, calls and applications by observed origin~n~n'),
+    format('These rows subdivide the counts above. Use the selected origin and reason to choose a declaration, invocation or value comparison to extend. `not_observed` does not establish that selection failed.~n~n'),
+    format('| Kind | Role | Origin | Gap | Reason | Count |~n| --- | --- | --- | --- | --- | ---: |~n'),
+    forall(member(callable_gap(Kind,Role,Origin,Class,Detail)-N,Pairs),
+           format('| ~w | ~w | ~w | ~w | ~w | ~d |~n',[Kind,Role,Origin,Class,Detail,N])).

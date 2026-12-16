@@ -92,6 +92,9 @@ to cases with missing source templates and to independently admitted
 selections in failed bodies. A recorded selection alone does not establish
 the scrutinee's type after recovery.
 
+Use the [observed-origin breakdown](../specification/typing/README.md#rule-coverage)
+to separate external, standard-package, prelude and same-source callable gaps.
+An observed origin does not establish admission.
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
 to inferred callback results after recovery and retain the proper row in handler
 construction arguments and enclosing call transactions. Extend [explicit argument refusal](../specification/typing/README.md#explicit-argument-refusal-without-an-instance)
