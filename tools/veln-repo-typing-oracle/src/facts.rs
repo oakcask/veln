@@ -1094,12 +1094,14 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
 
 // A single-file command still loads declarations from its imported package.
 // Do not give it a neighboring file, a fixture or a different command root.
-fn single_main_project(case: &str, root: &str) -> io::Result<Option<Project>> {
+fn single_main_project(case: &str, root: &str, check: bool) -> io::Result<Option<Project>> {
     let case = Path::new(case);
     let root = Path::new(root);
     let manifest = CaseManifest::parse_for_source_selection(case, &fs::read_to_string(case)?)
         .map_err(io::Error::other)?;
-    if !selects_only_main(&manifest, root) {
+    if !selects_only_main(&manifest, root)
+        || (check && !manifest.checks_only_explicit_file("main.veln"))
+    {
         return Ok(None);
     }
     let project = Project::discover(root, &[PathBuf::from("main.veln")])?;
@@ -1294,10 +1296,11 @@ fn single_file_batches<'a>(
 ) -> io::Result<BTreeMap<&'a str, Vec<u8>>> {
     let mut projects = Vec::new();
     for path in paths {
-        let Some(prefix) = path.strip_suffix("main.veln") else {
+        let Some(prefix) = path.strip_suffix("main.veln").filter(|p| p.ends_with('/')) else {
             continue;
         };
-        if !prefix.starts_with("examples/specification/run/")
+        let check = prefix.starts_with("examples/specification/check/");
+        if (!check && !prefix.starts_with("examples/specification/run/"))
             || corpus_project(path, fixtures).is_some()
         {
             continue;
@@ -1311,12 +1314,19 @@ fn single_file_batches<'a>(
         };
         let source = veln_source::SourceFile::new(path, text);
         let parsed = veln_syntax::parse(&source);
+        if parsed
+            .diagnostics
+            .iter()
+            .any(|d| !d.allows_semantic_analysis())
+        {
+            continue;
+        }
         let module = veln_ast::lower_surface_ast(&parsed.tree);
         if module.uses.iter().any(|import| {
             !import.recovered
                 && import.package.as_deref() == Some("std")
-                && import.name.split("::").next() == Some("http2")
-        }) && let Some(project) = single_main_project(case, prefix.trim_end_matches('/'))?
+                && (check || import.name.split("::").next() == Some("http2"))
+        }) && let Some(project) = single_main_project(case, prefix.trim_end_matches('/'), check)?
         {
             projects.push((path, prefix, project));
         }
@@ -2599,6 +2609,39 @@ mod tests {
                 "{case}: expected a signature from the selected support file"
             );
         }
+    }
+
+    #[test]
+    fn explicit_std_check_loads_selected_declarations_without_dependency_batches() {
+        let prefix = "examples/specification/check/portable-path-pure-calls/";
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(prefix);
+        let manifest = root.join("case.toml");
+        let project = single_main_project(manifest.to_str().unwrap(), root.to_str().unwrap(), true)
+            .unwrap()
+            .unwrap();
+        let mut buffer = Vec::new();
+        write_project_sources(&mut buffer, &project, &["main.veln"], prefix, None).unwrap();
+        let facts = String::from_utf8(buffer).unwrap();
+        let paths: Vec<_> = facts
+            .lines()
+            .filter(|line| line.starts_with("fact(source("))
+            .collect();
+        assert_eq!(paths, [format!("fact(source('{prefix}main.veln',0)).")]);
+        let declaration = facts
+            .lines()
+            .filter_map(|line| line.strip_prefix("fact(external_signature("))
+            .find_map(|line| line.split_once(",'path.veln','parse',"))
+            .filter(|(_, signature)| signature.contains("'std::path::Path'"))
+            .map(|(key, _)| key)
+            .expect("the explicitly imported path module supplies its parse signature");
+        assert!(facts.lines().any(|line| {
+            line.starts_with("fact(decision(")
+                && line.contains(&format!(
+                    ",'portable::parse',some({declaration}),true,true,"
+                ))
+        }));
     }
 
     #[test]

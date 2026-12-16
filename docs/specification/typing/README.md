@@ -472,6 +472,11 @@ preserves the selected `net::read` declaration and its resolved nominal row
 effect checks also observe only their explicitly selected `main.veln`. Both
 plain and deadline-aware network calls retain the declaration's nominal row
 at the selected identity.
+A specification `check` that names only `main.veln`, optionally with
+`--json`, loads declarations from the case project when the source has an
+explicit `std` import not produced by parser recovery. The command must run
+at the case root, and only `main.veln` is counted. This rule does not select
+additional source files for directory checks or multi-file commands.
 The explicit single-file filesystem I/O checks load the `std` imports of
 `main.veln` for both admitted and refused capability calls. The positional
 write, read and truncate host runs load only `main.veln` and the selected

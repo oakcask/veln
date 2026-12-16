@@ -117,9 +117,10 @@ fixtures, multi-file observability run cases, and single-file specification run 
 that import `std::http2`.
 Extend shared observations beyond the covered cases, which now include
 explicit import-alias checks, channel stream and socket adapter effect checks,
-and the consumer checks for dependency source variance, to other
-independently identified toolchain and example projects
-without increasing the counted sources or expressions. For [published
+the consumer checks for dependency source variance, and same-root checks
+of only `main.veln` with explicit `std` imports, to other independently
+identified toolchain and example projects without increasing the counted
+sources or expressions. For [published
 module values](../specification/typing/README.md#published-module-value-reads),
 extend declaration-typed body reads to independently derived module-root
 refinements. In the nominal

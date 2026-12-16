@@ -108,6 +108,18 @@ impl CaseManifest {
             )
     }
 
+    pub fn checks_only_explicit_file(&self, file: &str) -> bool {
+        match self.command.as_slice() {
+            [command, source] => command == "check" && source == file,
+            [command, first, second] => {
+                command == "check"
+                    && ((first == "--json" && second == file)
+                        || (first == file && second == "--json"))
+            }
+            _ => false,
+        }
+    }
+
     pub fn command_root(&self, case_dir: &Path) -> PathBuf {
         self.cwd
             .as_deref()
@@ -242,6 +254,30 @@ mod tests {
             manifest.selected_source_inputs(Path::new("case"), Path::new("case")),
             [PathBuf::from("case/package/src/main.veln")]
         );
+    }
+
+    #[test]
+    fn explicit_file_checks_exclude_non_check_and_extra_arguments() {
+        for (command, expected) in [
+            (r#"["check", "main.veln"]"#, true),
+            (r#"["check", "--json", "main.veln"]"#, true),
+            (r#"["check", "main.veln", "--json"]"#, true),
+            (r#"["run", "main", "main.veln"]"#, false),
+            (r#"["check", "main.veln", "--help"]"#, false),
+            (r#"["check", "main.veln", "support.veln"]"#, false),
+            (r#"["check", "."]"#, false),
+        ] {
+            let manifest = CaseManifest::parse_for_source_selection(
+                Path::new("case.toml"),
+                &format!("command = {command}\n"),
+            )
+            .unwrap();
+            assert_eq!(
+                manifest.checks_only_explicit_file("main.veln"),
+                expected,
+                "{command}"
+            );
+        }
     }
 
     #[test]
