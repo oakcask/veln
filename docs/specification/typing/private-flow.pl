@@ -829,16 +829,18 @@ publication_hint(some(Name),some(T)) :- direct_calls:explicit(Name,T), modeled_f
 callback_instance(G,I,Init,Call,T,L,P) :-
     trie_lookup(I,decompose(Init),let(Has,binding(K,_))),
     trie_lookup(I,reference(Init),D), \+ trie_lookup(I,binders(D),_),
+    \+ trie_lookup(I,inferred_result(D),true),
     trie_lookup(I,signature(D),signature(_,[],T,[L])),
     trie_lookup(G,callee(Call),C), trie_lookup(I,local_target(C),K),
     trie_lookup(I,decision(Call),decision(_,none,true,true,[])),
-    trie_lookup(I,node(Init),value(_,_,Hint,_)),
-    ( Has == false, Hint == none -> P = L
-    ; Has == true, Hint = fn([],none,T,effects([P])) ),
-    atom_chars(L,[X|Xs]), atom_chars(P,[Y|Ys]), char_type(X,upper), char_type(Y,upper),
-    maplist(identifier_char,Xs), maplist(identifier_char,Ys).
+    ( Has == false -> P = L
+    ; Has == true, trie_lookup(I,resolved_local_annotation(Init),fn([],none,T,effects([P]))) ),
+    nominal_callback_label(L), nominal_callback_label(P).
 
-identifier_char(C) :- char_type(C,alnum).
+% Only the closed singleton nominal rows in this judgement. Compare the
+% full keys; the final name segment cannot distinguish declaration owners.
+nominal_callback_label(Label) :-
+    Label \== '', \+ sub_atom(Label,0,3,_,'...'), \+ observed_row([Label],_).
 
 publication_decision(G,I,N,C,accepted,true,T,Effects) :-
     trie_lookup(I,instance(C),instance([T],[bind('$explicit_call_row',[])],T)),

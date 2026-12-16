@@ -104,6 +104,7 @@ index(Index,Path,Fact) :-
     ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true)
     ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P))
     ; Fact = written_local_annotation(Id,Text) -> store(Index,Path,written_local_annotation(Id),Text)
+    ; Fact = resolved_local_annotation(Id,Type) -> store(Index,Path,resolved_local_annotation(Id),Type)
     ; Fact = helper(Id,Name) -> store(Index,Path,helper(Id),Name)
     ; Fact = local_target(Id,K) -> store(Index,Path,local_target(Id),K)
     ; Fact = root(F,let(binding(K,H),none),_) -> store(Index,Path,alias_candidate(F,K),H)

@@ -853,6 +853,42 @@ test(callback_publication, [forall(member(Order,[original,first]))]) :-
     once(publication_source(Order,Facts)), private_comparison(Facts,Statuses),
     assertion(Statuses == [supported,excluded,supported,supported]).
 
+project_publication_facts(Facts) :-
+    project_sources('docs/specification/typing/typing-fixtures/projects/private-publication',
+        ['main.veln'],[Facts]).
+
+test(project_callback_publication_distinguishes_same_label_owners) :-
+    project_publication_facts(Facts), private_comparison(Facts,[supported,excluded]).
+
+test(project_callback_publication_rejects_corrupted_result,
+    [throws(error(invalid_certificate(test,result(_),private_type(int,bool)),_))]) :-
+    project_publication_facts(Facts),
+    selectchk(signature(F,accepted,[],int,Effects,false),Facts,
+        signature(F,accepted,[],bool,Effects,false),Changed),
+    private_comparison(Changed,_).
+
+test(project_callback_publication_rejects_corrupted_argument_admission,
+    [throws(error(invalid_certificate(test,_,callback_decision(rejected,int)),_))]) :-
+    project_publication_facts(Facts),
+    selectchk(decision(N,consume,D,true,false,[evidence(A,rejected)]),Facts,
+        decision(N,consume,D,true,true,[evidence(A,accepted)]),Changed),
+    private_comparison(Changed,_).
+
+test(project_callback_publication_does_not_read_recovered_expectation) :-
+    project_publication_facts(Facts),
+    memberchk(resolved_local_annotation(N,fn([],none,int,effects(['main::Ask']))),Facts),
+    selectchk(node(F,N,K,[],_,Actual,[]),Facts,
+        node(F,N,K,[],fn([],none,int,effects(['library::Ask'])),Actual,[]),Changed),
+    private_comparison(Changed,[supported,excluded]).
+
+nominal_private_result_facts(Facts) :-
+    project_sources('examples/specification/check/generic-joint-public-nominal-private-results',
+        ['main.veln'],[Facts]).
+
+test(project_wrapper_results_preserve_existing_witnesses) :-
+    nominal_private_result_facts(Facts),
+    private_comparison(Facts,[supported,supported,supported,supported,supported,unsupported,unsupported]).
+
 test(wrong_callback_publication, [forall(member(Name,[rejected,local_rejected,accepted,annotation_free])),
         throws(error(invalid_certificate(test,result(_),_),_))]) :-
     publication_source(original,Facts),
