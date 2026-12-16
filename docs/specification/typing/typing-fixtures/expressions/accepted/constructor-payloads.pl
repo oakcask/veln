@@ -4,3 +4,6 @@ synth(list_tail(adt(builtin,'List',[adt(owner(p,m),state,[])])),construct('Cons'
 synth(source(adt(owner(resolved,c),c,[int]),descriptor(c,empty,rigid(ref(builtin,s),s),[rigid(ref(builtin,a),a)],[])),construct(empty,[]),singleton(adt(owner(resolved,c),c,[int]),empty),row([],[])).
 check(source(adt(owner(resolved,c),c,[]),descriptor(c,more,rigid(ref(builtin,s),s),[],[record([x-int]),rigid(ref(builtin,s),s)])),construct(more,[record([x-int,y-bool]),singleton(adt(owner(resolved,c),c,[]),empty)]),adt(owner(resolved,c),c,[]),row([],[])).
 synth(base(adt(builtin,'Option',[adt(owner(p,m),state,[])])),construct('Some',[adt(owner(p,m),state,[])]),singleton(adt(builtin,'Option',[adt(owner(p,m),state,[])]),'Some'),row([],[])).
+% A complete List<State> context does not have to narrow its tail to List<Ready>.
+contextual_constructor(adt(builtin,'List',[adt(owner(p,m),state,[])]),'Cons',[singleton(adt(owner(p,m),state,[]),ready),adt(builtin,'List',[adt(owner(p,m),state,[])])],singleton(adt(builtin,'List',[adt(owner(p,m),state,[])]),'Cons')).
+contextual_constructor(adt(builtin,'List',[adt(owner(p,m),state,[])]),'Cons',[singleton(adt(owner(p,m),state,[]),ready),adt(builtin,'List',[singleton(adt(owner(p,m),state,[]),closed)])],singleton(adt(builtin,'List',[adt(owner(p,m),state,[])]),'Cons')).

@@ -16,6 +16,9 @@ also states it.
 
 ## Ready
 
+- [Pure Join Error Classification](pure-join-error-classification.md): let a
+  pure function classify a completed `JoinError` without changing task effects.
+
 - [Executable typing specification](typing-executable-specification.md): extend expression and private evidence comparisons.
 
 - [Explicit Int and Float Conversions](explicit-numeric-conversions.md): add
@@ -73,6 +76,13 @@ also states it.
   conformance before production delivery; it is not a Ready-promotion gate.
 
 ## Design In Progress
+
+- [Integer Zero-Divisor Handling](integer-zero-divisors.md): align literal-zero
+  admission and select the runtime failure boundary for task joins.
+- [Prelude Callback Effect Rows](prelude-callback-effect-rows.md): choose how
+  `vec_map` forwards callback effects while preserving existing call forms.
+- [Process Exit Divergence](process-exit-divergence.md): choose a selected-call
+  or general bottom-type contract for process termination in a value position.
 
 - [Typed HTTP/2 Decision Projections](http2-typed-decisions.md): complete the
   per-family public view, payload, signature, and status/getter retirement map.

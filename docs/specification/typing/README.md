@@ -1560,8 +1560,13 @@ For compatible payloads the checker verifies the singleton result (including
 unused arguments), empty invocation effects and any recorded payload hints.
 A child without a hint can supply its type by synthesis. When a `Cons` head
 of type `H` supplies `List<H>` as the tail context, `cons_head_context` checks
-the head against the expected element type and the tail against `List<H>`.
-The retained `Cons` still has the complete expected list argument.
+that particular narrower hint and retains the complete expected list
+argument. It is not the general admission rule for `Cons`. With a complete
+`List<State>` expectation, the tail can instead receive `List<State>`; both
+`List<State>` and `List<State::Closed>` tails then satisfy the expected
+payload type even when the head is `Ready`. The
+[base-context fixtures](typing-fixtures/expressions/accepted/constructor-payloads.pl)
+cover these two assignments.
 
 This is not a check of name resolution. Missing child types, [unknown source
 variance](typing-fixtures/expressions/unmodeled/constructor-payloads.pl),

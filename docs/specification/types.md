@@ -2245,8 +2245,11 @@ from an enclosing payload. For example, if `Ready(Int)` belongs to `State`,
 `Some(Ready(1))` with an `Option<State>` expectation has type
 `Option<State>::Some`. A constructor that receives no expectation still
 infers its arguments from payloads, even when the enclosing expression has
-a concrete field or payload type that was not projected. A `Cons` head can
-supply a narrower tail context without narrowing the result arguments. See
+a concrete field or payload type that was not projected. With an expected
+`List<State>`, `Cons(Ready, xs)` accepts `xs: List<State>` or
+`xs: List<State::Closed>`: the head and tail can both satisfy the payload types
+of the expected list. A `Cons` head can also supply a narrower construction
+hint for a tail that needs context, without narrowing the result arguments. See
 [`contextual_constructor_result` and `cons_head_context`](typing/README.md#contextual-builtin-constructors)
 for the result and payload rules.
 
@@ -3586,7 +3589,12 @@ Unannotated collection elements, dictionary keys and values, and inferred
 generic ADT payload positions retain constructor refinements. Several values
 contributing to one position use the same declaration-ordered join rule as
 collection inference. Constructor payload patterns and collection helpers
-observe the retained type argument after substitution. A construction context
+observe the retained type argument after substitution. Retaining a tag does
+not make the original binding mutable or prevent a later call from selecting
+a wider instance. For example, after `let xs = [Some(1)]`,
+`vec_push(xs, None)` can select `Option<Int>` for the new vector without
+changing `xs`. Likewise, `dict_insert` can add `None` to a new dictionary
+when the original dictionary has only `Some` values. A construction context
 projected from an unannotated aggregate may guide a nested payload without
 fixing its type argument. For example, with `Wrap(Option<State>)` and
 `Ready` a variant of `State`, an unannotated `Wrap(Some(Ready(1)))` can give
@@ -3634,7 +3642,13 @@ identical-field, and structural-function rules do not produce a join, the
 contributed-candidate fallback selects the unique contributed type that accepts
 every contribution and is assignable to every other valid candidate. A bounded
 meet applies the dual candidate rule: the selected contributed type is accepted
-by every contribution and accepts every other valid candidate. Resolved
+by every contribution and accepts every other valid candidate. The variant
+union describes the cases that any incoming value can have within one
+resolved declaration. This rule does not make bound selection a general
+construction of least upper or greatest lower bounds. In particular, a meet
+does not synthesize an intersected variant type, and record-width fallback
+does not synthesize a record with only common fields. An explicit context
+can supply a compatible type that inference would not synthesize. Resolved
 identity, rather than alias spelling, determines candidate equality.
 Successfully admitted exact arguments and bounded candidates reconcile alias
 preferences across all retained contributions, including while a sibling bound
@@ -4518,7 +4532,10 @@ Implemented operator typing (see the
   types must have the same declaration identity; variants and their base type
   compare using that base. Records must have matching field labels. Matching
   fields and covariant type arguments may differ by the same refinement
-  widening; other type arguments must match exactly. For example, `State` and
+  widening; other type arguments must match exactly. This includes irrelevant
+  parameters: assignment can ignore their arguments, but equality admission
+  still uses them as part of the resolved operand shape. Contravariant
+  assignment likewise does not imply equality admission. For example, `State` and
   `State::Ready` can be compared, but `Int` and `Float` or declarations of
   `State` from different modules cannot. Incompatible operands report
   `type.mismatch` on the right operand with the left operand in a related note.

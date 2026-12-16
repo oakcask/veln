@@ -1636,6 +1636,15 @@ epoch and whose `nanosecond` is in `0..999999999`; host clock resolution and
 clock correction remain observable. `Deadline` and `time::monotonic_ms` own
 duration and ordering behavior.
 
+`time::timeout_ms` waits for a relative duration; it does not create a
+`Deadline` or install a timeout on another operation. Without a clock
+handler, a positive duration requests a host sleep, and zero or a negative
+duration returns without sleeping. With a scoped clock handler, the call
+sends a `sleep` request with the supplied duration, including zero or negative
+values. A successful request returns `()`; a failed request raises a runtime
+failure. The `examples/specification/run/transport-timeout-expired-json/`
+case checks that the failure prevents later statements from running.
+
 Cancellation separates authority from observation. Create a `CancelOwner`,
 retain it in the code that may request cancellation, and pass projected
 `CancelToken` values to waits and IO consumers:
