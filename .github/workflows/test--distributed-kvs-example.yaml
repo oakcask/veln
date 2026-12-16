@@ -14,10 +14,13 @@ on:
       - docs/specification/executable-spec-source.pl
       - docs/specification/source-surface-executable.pl
       - docs/specification/source-surface-grammar-export.pl
+      - docs/specification/typing/**
       - rust-toolchain.toml
       - examples/specification/**
       - crates/**
-      - tools/**
+      - tools/veln-repo-toolchain-case/**
+      - tools/veln-repo-mcp-standard-library-docs/**
+      - tests/toolchain_cases/**
       - scripts/agent-run
       - scripts/ci-run
       - examples/distributed_kvs/**
@@ -32,10 +35,13 @@ on:
       - docs/specification/executable-spec-source.pl
       - docs/specification/source-surface-executable.pl
       - docs/specification/source-surface-grammar-export.pl
+      - docs/specification/typing/**
       - rust-toolchain.toml
       - examples/specification/**
       - crates/**
-      - tools/**
+      - tools/veln-repo-toolchain-case/**
+      - tools/veln-repo-mcp-standard-library-docs/**
+      - tests/toolchain_cases/**
       - scripts/agent-run
       - scripts/ci-run
       - examples/distributed_kvs/**
