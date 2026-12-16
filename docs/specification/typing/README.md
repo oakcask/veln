@@ -481,6 +481,10 @@ The HTTP/2 effect and header-list checks use the `std` declarations selected
 by their explicit `main.veln` commands, including network effect rows. The
 outbound HPACK table-size run loads both `main.veln` and its selected
 `hpack_fixture.veln`, preserving the codec declaration selected by the entry.
+The single-file metric recording, no-op handler, traced-channel and
+traced-task runs load the `std` imports of their selected `main.veln`.
+Calls can retain their selected metric, log, observe and traced declarations
+without counting standard-package bodies as case sources.
 The wall-clock type resolution check also selects only `main.veln`. The
 loaded prelude makes both the bare and qualified wall-time types available
 in the selected `ClockRelay::round_trip` signature, with no extra source batch.

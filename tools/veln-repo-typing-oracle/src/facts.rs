@@ -1078,8 +1078,12 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/run/observability-json-lines-encoder/",
     "examples/specification/run/observability-json-lines-host-boundary/",
     "examples/specification/run/observability-log-severities/",
+    "examples/specification/run/observability-metric-recording/",
+    "examples/specification/run/observability-noop-handler/",
     "examples/specification/run/observability-span-runtime-failure-human/",
     "examples/specification/run/observability-span-runtime-failure-json/",
+    "examples/specification/run/observability-traced-channel-context/",
+    "examples/specification/run/observability-traced-task-context/",
     "examples/specification/run/paired-defer-timing/",
     "examples/specification/run/standard-library-network-system-handler/",
     "examples/specification/run/unit-conditionals/",
@@ -2220,6 +2224,56 @@ mod tests {
                 text.lines().any(|line| line == row),
                 "{path}: missing selected nominal row"
             );
+        }
+    }
+
+    #[test]
+    fn single_file_observability_runs_select_std_declarations() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for (case, module, name) in [
+            ("metric-recording", "metric", "counter_increment"),
+            ("noop-handler", "log", "info"),
+            ("traced-channel-context", "observe", "recorded"),
+            ("traced-task-context", "traced", "spawn"),
+        ] {
+            let prefix = format!("examples/specification/run/observability-{case}/");
+            let path = format!("{prefix}main.veln");
+            assert_eq!(
+                corpus_project(&path, &BTreeSet::new()),
+                Some((prefix.as_str(), "main.veln"))
+            );
+            let root = repository.join(&prefix);
+            let files = ["main.veln"];
+            let project = explicit_corpus_project(
+                &repository,
+                root.join("case.toml").to_str().unwrap(),
+                root.to_str().unwrap(),
+                &files,
+                false,
+            )
+            .unwrap();
+            let mut batch = Vec::new();
+            write_project_sources(&mut batch, &project, &files, &prefix, None).unwrap();
+            let facts = String::from_utf8(batch).unwrap();
+            assert_eq!(
+                facts
+                    .lines()
+                    .filter(|line| line.starts_with("fact(source("))
+                    .collect::<Vec<_>>(),
+                [format!("fact(source('{path}',0)).")]
+            );
+            let symbol = format!(",'{module}::{name}',some(");
+            let declaration = facts
+                .lines()
+                .filter_map(|line| line.strip_prefix("fact(decision("))
+                .find_map(|line| {
+                    let (_, selected) = line.split_once(&symbol)?;
+                    let (decl, _) = selected.split_once("),true,true,")?;
+                    Some(decl)
+                })
+                .unwrap_or_else(|| panic!("{case}: missing admitted {module}::{name}"));
+            let owner = format!("fact(declaration_owner({declaration},'std','std::{module}')).");
+            assert!(facts.lines().any(|line| line == owner), "{case}: {owner}");
         }
     }
 
