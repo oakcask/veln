@@ -181,13 +181,21 @@ check need not infer which headings are normative.
 
 ## Assignment rules
 
-The [modeled features](type-terms.pl) are `int`, `string`, `unit`, the sample
-`adt(owner(demo, states), 'State', [])`, its `'Ready'` and `'Closed'`
+The [finite assignment sample](type-terms.pl) starts with `int`, `string`,
+`unit`, `adt(owner(demo, states), 'State', [])`, its `'Ready'` and `'Closed'`
 singletons and compiler-owned `adt(builtin, 'Option', [T])` over any modeled
 `T`. The second finite ADT `Signal` has `Amber`, `Green` and `Red` in the
 same module. Use singleton terms for one variant, a sorted `finite_set` for
-two and the base for all three. All operands must be in this domain before
-any rule applies.
+two and the base for all three.
+
+The standalone assignment fixtures and finite comparison enumerate this
+sample and the source-variance and pure-function cases below. This domain is
+not the full domain of the `assignable` relation. Expression certificates
+admit other shapes by judgement and can use assignment on `Bool`, `Float`,
+and complete records, for example when checking record fields and
+constructor payloads. An
+[outside-domain assignment fixture](typing-fixtures/assignable/unmodeled/outside-domain.pl)
+is unmodeled in the standalone comparison, not rejected by Veln.
 
 | Rule ID | When assignment succeeds |
 | --- | --- |
@@ -250,6 +258,12 @@ of variant masks, `join_option` joins arguments recursively and `join_refl`
 keeps identical inputs. `meet_left` and `meet_right` select a contributed type
 assignable to both inputs. Two incomparable sets have no contributed meet,
 even when they overlap. See the [negative fixtures](typing-fixtures/bounds/rejected/finite.pl).
+The finite comparison does not model structural joins of records with
+identical labels or function joins that union concrete effect rows. Those
+are current [language rules](../types.md#bounded-joins-and-meets), not
+restrictions implied by an absent derivation in this sample. Expression
+fixtures for contributed record candidates do not cover synthesis of a new
+record shape.
 
 For example, the join of `Producer<Ready>` and `Producer<State>` selects
 `Producer<State>`. Changing both constructors to `Consumer` instead selects
@@ -324,6 +338,14 @@ recognizes shapes outside the assignment domain:
 | `record([Field-Type, ...])` | Fields keyed by name |
 | `rigid(Binder, Name)` | Type variable owned by a definition reference |
 | `fn(Params, Variadic, Return, row(Labels, Variables))` | Ordered fixed parameters, `none` or `some(Type)` for the variadic element, a result and an effect row |
+
+In certificate terms, `Path` uses `builtin`, including in the result of
+`process::cwd`. Other fixed host types use the opaque identities exported by
+the compiler, for example `adt(owner(resolved,'Task'),'Task',[T])`. The provider
+cell uses the qualified identity `std::io_provider::State` because its
+specialization checks the selected standard source declaration. These terms
+are wire identities, not interchangeable spelling conventions; a matching
+display name alone is not evidence of a matching declaration.
 
 Labels are definition references. Row variables are `effect_var(Binder, Name)`
 with a definition reference as binder. Field names, variant sets, label sets
@@ -1410,7 +1432,9 @@ For compact written primitive or immutable type arguments,
 argument as `T`. The latter still takes the context parameter from the job.
 `task_spawn_with_explicit_context` takes the context parameter from the
 second written argument instead. The job's closed row is unchanged. The
-checker compares the actual job and context against those parameters; a
+`task_explicit_signature` fixtures check only signature derivation, even if
+the job would fail assignment to that signature. Separately, the checker
+compares the actual job and context against those parameters; a
 refused invocation contributes no effects even when both argument expressions
 have types.
 
@@ -2270,6 +2294,9 @@ checked initializer and, when present, a concrete state expectation.
 `provider_state_inferred` takes it from the initializer and
 `provider_state_variant` forgets a constructor tag while keeping the nominal
 arguments. `provider_state_nominal` supplies the owner and type of the cell.
+The `provider_state_types` and `provider_update_types` fixtures check
+signature derivation only. Their row is the row of that signature, not the
+invocation effect of a rejected call.
 For example, `Bool` does not initialize `State<Int>`, even if the rejected
 call retains that `State<Int>` result for recovery. An admitted allocation
 contributes `concurrency`; the refused allocation contributes no invocation
