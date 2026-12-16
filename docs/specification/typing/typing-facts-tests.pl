@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v54.pl').
+:- use_module('typing-facts-v55.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(53).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(54).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -117,6 +117,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(resolved_type_arguments(1,[none])).",
         "fact(selected_fixed_alias(1,-1,visible)).",
         "fact(selected_fixed_alias(1,2,'')).",
+        "fact(resolved_local_annotation(-1,int)).", "fact(resolved_local_annotation(1,none)).",
         "fact(blocked_selection(-1,value,unresolved)).",
         "fact(blocked_selection(1,pattern,unresolved)).",
         "fact(blocked_selection(1,call_target,failed)).",
@@ -148,7 +149,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v54,_),_))]) :-
+        throws(error(domain_error(typing_facts_v55,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -189,7 +190,7 @@ test(resolved_handler_clause_observations) :-
     assertion(\+ member(signature(_,_,_,_,_,_),Facts)).
 
 test(nested_annotation_is_corpus_source_data) :-
-    Wire = "typing_facts(54).
+    Wire = "typing_facts(55).
         fact(case(sample)).
         fact(source(test,0)).
         fact(decompose(2,true,wildcard)).
@@ -220,7 +221,7 @@ fn local(value: Int) -> Local<Int>
 end
 ",Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(54).'),
+    with_output_to(string(Wire),(writeln('typing_facts(55).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_source,none,Facts,totals(1,1,_)),close(S)),
@@ -236,7 +237,7 @@ end
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(54).'),
+    with_output_to(string(Wire),(writeln('typing_facts(55).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_source,none,Facts,totals(1,1,_)),close(S)),
@@ -491,7 +492,7 @@ test(function_reference_identity) :-
         signature(F,pick,[],Ty,[],false),
         root(F,let(_,none),A), node(F,A,name([plain]),[],none,Ty,[]), reference(A,P),
         root(F,let(binding(Key,plain),some(_)),B), node(F,B,name([id]),[],Ty,Ty,[]),
-        reference(B,G), value_instance(B,[int],Ty),
+        resolved_local_annotation(B,Ty), reference(B,G), value_instance(B,[int],Ty),
         root(F,expr,C), node(F,C,local(Key,plain),[],Ty,Ty,[]) ]),
     P \== G.
 
@@ -500,7 +501,8 @@ test(module_round_trip) :-
             signature(F,id,[param(P,x,false,T)],T,[],false), binders(F,['T'],none), root(F,expr,X),
             node(F,X,local(P,x),[],T,T,[]),
             signature(G,use_id,[],int,[],false), root(G,let(binding(L,n),some('Int')),C),
-            node(G,C,call,[A,I],int,int,[]), decision(C,id,some(F),true,true,[evidence(I,accepted)]),
+            node(G,C,call,[A,I],int,int,[]), resolved_local_annotation(C,int),
+            decision(C,id,some(F),true,true,[evidence(I,accepted)]),
             node(G,A,apply(['Int']),[D],none,none,[]), resolved_type_arguments(A,[int]), instance(A,[int],[],int),
             node(G,D,name([id]),[],none,none,[]), node(G,I,int,[],int,int,[]),
             root(G,expr,N), node(G,N,local(L,n),[],int,int,[]),
@@ -1149,7 +1151,7 @@ certificate_sources(Sources,Summary) :-
     maplist(certificate_source, Sources, Batches),
     append([[case(sample)]|Batches], Flattened),
     append(Flattened,[end_corpus(1,Count)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(54).'),
+    with_output_to(string(Text), (writeln('typing_facts(55).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).

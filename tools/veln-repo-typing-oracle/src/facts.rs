@@ -272,6 +272,13 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
             "fact(node({owner},{id},{},{children},{expected},{actual},{effects})).",
             form(e, b)
         )?;
+        if let Some(annotation) = b.resolved_local_annotations.get(&key) {
+            writeln!(
+                out,
+                "fact(resolved_local_annotation({id},{})).",
+                ty(annotation)
+            )?;
+        }
         integer_operand(out, e, b)?;
         if b.refused_operator_operands.contains(&id) {
             writeln!(out, "fact(refused_operator_operand({id})).")?;
@@ -1542,7 +1549,7 @@ fn generated(mut input: impl BufRead, out: &mut impl Write) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(54).")?;
+        writeln!(out, "typing_facts(55).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         write_observations(out, &module, None, observe_source(&module))?;
         out.flush()?;
@@ -1556,7 +1563,7 @@ pub fn run(mode: &str) -> io::Result<()> {
     if mode == "--generated-batch" {
         return generated(io::stdin().lock(), &mut out);
     }
-    writeln!(out, "typing_facts(54).")?;
+    writeln!(out, "typing_facts(55).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -1572,7 +1579,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(54).")?;
+    writeln!(out, "typing_facts(55).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, &Project::discover(root, &[])?, &paths, "", None)?;
     out.flush()
@@ -1721,6 +1728,55 @@ mod tests {
         assert!(text.lines().any(|line| {
             line.starts_with("fact(node(") && line.contains(&format!(",{initializer},vec,["))
         }));
+    }
+
+    #[test]
+    fn resolved_local_annotation_is_independent_of_initializer_admission() {
+        let source = concat!(
+            "effect Supply\n\tvalue() -> Int\nend\n",
+            "fn probe() -> ()\n\tbegin\n",
+            "\t\tlet bad: fn() -> Int effects [Supply] = 1\n",
+            "\t\tlet unresolved: fn() -> Int effects [Missing] = 2\n",
+            "\t\tlet inferred = 3\n\t\t()\n\tend\nend\n",
+        );
+        let mut out = Vec::new();
+        module(&mut out, "main.veln", source).unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.starts_with("fact(source('main.veln',0)).\n"));
+        assert!(text.lines().any(|line| line.starts_with("fact(signature(")
+            && line.ends_with(",'probe',[],unit,[],true)).")));
+        let inputs: Vec<_> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("fact(resolved_local_annotation("))
+            .collect();
+        let [input] = inputs.as_slice() else {
+            panic!("expected only the valid written annotation: {inputs:?}");
+        };
+        let (initializer, annotation) = input.split_once(',').unwrap();
+        assert_eq!(annotation, "fn([],none,int,effects(['Supply'])))).");
+        assert!(text.contains(&format!(
+            "fact(written_local_annotation({initializer},'fn() -> Int effects [Supply]'))."
+        )));
+    }
+
+    #[test]
+    fn resolved_local_annotation_preserves_the_imported_effect_owner() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "../../examples/specification/check/generic-joint-public-nominal-private-results",
+        );
+        let project = Project::discover(root, &[PathBuf::from(".")]).unwrap();
+        let mut out = Vec::new();
+        write_project_sources(&mut out, &project, &["main.veln"], "", None).unwrap();
+        let text = String::from_utf8(out).unwrap();
+        for (written, identity) in [("Ask", "main::Ask"), ("chosen::Ask", "api::Ask")] {
+            let expected = format!(",'fn() -> Int effects [{written}]')).");
+            let initializer = text
+                .lines()
+                .filter_map(|line| line.strip_prefix("fact(written_local_annotation("))
+                .find_map(|line| line.strip_suffix(&expected))
+                .unwrap_or_else(|| panic!("no local annotation naming {written}"));
+            assert!(text.contains(&format!("fact(resolved_local_annotation({initializer},fn([],none,int,effects(['{identity}'])))).")));
+        }
     }
 
     #[test]

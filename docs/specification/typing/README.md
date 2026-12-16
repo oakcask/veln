@@ -544,7 +544,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 54 reader](typing-facts-v54.pl) reads `typing_facts(54).` followed
+The [version 55 reader](typing-facts-v55.pl) reads `typing_facts(55).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -784,6 +784,13 @@ lines. `Initializer` is the same key used by `decompose`. The text can name
 an unresolved type or have invalid arity; it is not a resolved type, a
 recovered expected type, or an annotation admission decision. Body roots
 retain their annotation in `root` instead.
+`resolved_local_annotation(Initializer,Type)` retains the complete accepted
+written type at either kind of `let`. The type is resolved in the annotation's
+owner before comparing the initializer. For example, two written `Ask`
+labels in distinct modules can resolve to different effect identities.
+This fact is absent for unannotated bindings, unavailable or rejected
+annotations, and recovery-only types. Its presence does not imply a
+successful assignment, a committed call instance, or the binding's final type.
 
 `helper(CalleeId,Name)` identifies the selected contextual prelude signature
 for a name node, including qualified calls. It does not certify the arity,
