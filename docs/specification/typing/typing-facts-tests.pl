@@ -1630,6 +1630,28 @@ test(corrupt_task_creation_row,
               node(F,N,call,Cs,E,T,[concurrency]),Changed),
     certificate(Changed,_).
 
+explicit_task_creation_inputs(Facts) :-
+    module_facts("fn simple() -> Int\n 1\nend\nfn job(note: String) -> String effects [db]\n note\nend\nfn start() -> Task<Int> effects [concurrency]\n task::spawn<Int>(simple)\nend\nfn start_with() -> Task<String> effects [concurrency, db]\n task::spawn_with<String, String>(job, \"ok\")\nend\nfn wrong_item() -> Task<Int> effects [concurrency, db]\n task::spawn_with<Int>(job, \"ok\")\nend\nfn wrong_context() -> Task<String> effects [concurrency, db]\n task::spawn_with<String, Bool>(job, false)\nend\nfn unrelated_type_error() -> Int\n false\nend\n", Facts).
+
+test(explicit_task_creation_checks_values_against_written_slot_order) :-
+    explicit_task_creation_inputs(Facts), certificate(Facts,Summary),
+    forall(member(Check,["admitted call: 2","refused call: 2","target name: 4","target apply: 4"]),
+        assertion(sub_string(Summary,_,_,_,Check))).
+
+test(corrupt_explicit_task_result_uses_written_item_not_job_result,
+     [throws(error(invalid_certificate(test,_,result(adt(owner(resolved,'Task'),'Task',[int]),_)),_))]) :-
+    explicit_task_creation_inputs(Facts), memberchk(signature(F,wrong_item,_,_,_,true),Facts),
+    selectchk(node(F,N,call,Cs,E,adt(resolved('Task'),'Task',[int]),[]),Facts,
+              node(F,N,call,Cs,E,adt(resolved('Task'),'Task',[string]),[]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_explicit_task_context_cannot_follow_observed_value,
+     [throws(error(invalid_certificate(test,_,arguments('task::spawn_with',_,_,_)),_))]) :-
+    explicit_task_creation_inputs(Facts), memberchk(signature(F,wrong_context,_,_,_,true),Facts),
+    selectchk(node(F,N,bool,[],bool,bool,[]),Facts,
+              node(F,N,bool,[],string,bool,[]),Changed),
+    certificate(Changed,_).
+
 task_cancellation_inputs(Facts) :-
     module_facts("fn cancel_ok(work: Task<Int>) -> () effects [concurrency]\n task::cancel(work)\nend\nfn cancel_extra(work: Task<String>) -> () effects [concurrency]\n task::cancel(work, 0)\nend\nfn classified(error: JoinError) -> Bool effects [concurrency]\n task::join_error_is_cancelled(error)\nend\nfn wrong_classifier(token: CancelToken) -> Bool effects [concurrency]\n task::join_error_is_cancelled(token)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n", Facts).
 

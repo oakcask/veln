@@ -451,11 +451,11 @@ invocation_signature(Rules,I,_,body(F,_,_,_),F,N,C,Symbol,runtime,[J|_],_,
     trie_lookup(I,node(N),value(F,call,Hint,_)),
     \+ trie_lookup(I,conditional_effect(N),true), \+ trie_lookup(I,deferred(N),true),
     \+ trie_lookup(I,source_adt('Task'),_),
-    trie_lookup(I,node(C),value(F,name([task,Kind]),_,_)),
+    task_creation_target(I,F,C,Kind,TypeArgs),
     atomic_list_concat([task,Kind],'::',Symbol),
     trie_lookup(I,node(J),value(F,_,_,Wire)),
     ground_type(Wire,Job), Job = fn(_,none,_,row(Refs,[])),
-    once(derive(Rules,task_creation_signature(Kind,Job,Ps,T),_)),
+    task_creation_types(Rules,Kind,TypeArgs,Job,Ps,T),
     ( Hint == none ; complete(Hint,T) ),
     maplist(effect_ref,Effects,Refs), sort([concurrency|Effects],Labels).
 
@@ -469,6 +469,21 @@ invocation_signature(Rules,I,_,_,F,_,C,'task::cancel',runtime,[Handle|_],
     once(derive(Rules,task_cancel_signature(Task,Ps,T,Labels),_)).
 invocation_signature(Rules,I,Path,Body,F,_,Callee,Name,Origin,_,_,Key,Raw,Open) :-
     callable(Rules,I,Path,Body,F,Callee,Name,Origin,Key,Raw,Open).
+
+% Written ordinary arguments fix their slots before the actual job is
+% compared. Do not recover them from the task, job hint or argument type.
+task_creation_target(I,F,C,Kind,omitted) :-
+    trie_lookup(I,node(C),value(F,name([task,Kind]),_,_)).
+task_creation_target(I,F,C,Kind,written(Types)) :-
+    trie_lookup(I,node(C),value(F,apply([Text|Texts]),_,_)),
+    trie_lookup(I,applied(C),Leaf),
+    trie_lookup(I,node(Leaf),value(F,name([task,Kind]),_,_)),
+    maplist(explicit,[Text|Texts],Types).
+
+task_creation_types(Rules,Kind,omitted,Job,Ps,T) :-
+    once(derive(Rules,task_creation_signature(Kind,Job,Ps,T),_)).
+task_creation_types(Rules,Kind,written(Types),Job,Ps,T) :-
+    once(derive(Rules,task_explicit_signature(Kind,Types,Job,Ps,T),_)).
 
 selection_family(Symbol,Kind,Family) :-
     ( modeled_feature(receiver_list_selection(Kind)) -> Family = list

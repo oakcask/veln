@@ -715,11 +715,14 @@ check_task_cancellation_programs(Observer,Rules) :-
           check_generated_task_call(Observer,Rules,'task::join_error_is_cancelled',Source,Ps,bool,[concurrency],[arg(Actual,accepted)],Rejected) )).
 
 check_task_creation_programs(Observer,Rules) :-
-    forall((member(Eff,[db,concurrency]), member(Actual-Text-Rejected,[string-"\"ok\""-false,bool-"false"-true])),
+    forall((member(Eff,[db,concurrency]), member(Actual-Text-Rejected,[string-"\"ok\""-false,bool-"false"-true]),
+            member(Application,[omitted,written])),
         ( Job = fn([string],none,string,row([ref(builtin,Eff)],[])),
-          once(derive(Rules,task_creation_signature(spawn_with,Job,Ps,T),_)),
+          ( Application == omitted -> TypeText = "", Goal = task_creation_signature(spawn_with,Job,Ps,T)
+          ; TypeText = "<String, String>", Goal = task_explicit_signature(spawn_with,[string,string],Job,Ps,T) ),
+          once(derive(Rules,Goal,_)),
           sort([Eff,concurrency],Effects), atomic_list_concat(Effects,', ',EffectText),
-          format(string(Source),'fn job(value: String) -> String effects [~w]~n\tvalue~nend~n~nfn sample() -> Task<String> effects [~w]~n\ttask::spawn_with(job, ~s)~nend~n',[Eff,EffectText,Text]),
+          format(string(Source),'fn job(value: String) -> String effects [~w]~n\tvalue~nend~n~nfn sample() -> Task<String> effects [~w]~n\ttask::spawn_with~s(job, ~s)~nend~n',[Eff,EffectText,TypeText,Text]),
           check_generated_task_call(Observer,Rules,'task::spawn_with',Source,Ps,T,Effects,[arg(Job,accepted),arg(Actual,accepted)],Rejected) )),
     forall(member(Item-Type-Text,[int-"Int"-"1",string-"String"-"\"ok\""]),
         ( Job = fn([],none,Item,row([],[])),

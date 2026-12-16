@@ -1359,10 +1359,19 @@ signature. The invocation row adds `concurrency` to the job's closed
 builtin row, with each effect included once. An incompatible context value
 or a wrong value count refuses the call and adds no invocation effect.
 
-The comparison does not cover explicit applications, conflicting result
-contexts, incomplete jobs, nominal or open job rows, pipelines, deferred
-bodies, or effects that an enclosing handler or argument transaction can
-remove. It does not evaluate task creation or the job.
+For compact written primitive or immutable type arguments,
+`task_spawn_explicit_item` and `task_spawn_with_explicit_item` use the first
+argument as `T`. The latter still takes the context parameter from the job.
+`task_spawn_with_explicit_context` takes the context parameter from the
+second written argument instead. The job's closed row is unchanged. The
+checker compares the actual job and context against those parameters; a
+refused invocation contributes no effects even when both argument expressions
+have types.
+
+The comparison does not cover unresolved or noncompact written type
+arguments, conflicting result contexts, incomplete jobs, nominal or open
+job rows, pipelines, deferred bodies, or effects that an enclosing handler
+or argument transaction can remove. It does not evaluate task creation or the job.
 
 ### Task join invocations
 
