@@ -30,9 +30,22 @@ impl FunctionChecker<'_> {
         expr: &Expr,
     ) -> LetInitializer {
         let enclosing_annotations_accepted = self.begin_annotation_query();
+        #[cfg(feature = "typing-oracle")]
+        let annotation_diagnostic_count = self.diagnostics.len();
         let expected = annotation.and_then(|annotation| {
             self.parse_let_annotation(line, annotation, annotation_refinements, annotation_paths)
         });
+        #[cfg(feature = "typing-oracle")]
+        if self.annotations_accepted
+            && self.diagnostics.len() == annotation_diagnostic_count
+            && !self.declaration_types_are_quarantined
+            && let Some(body) = &mut self.observations
+            && let Some(ty) = expected.as_ref().and_then(|expected| {
+                crate::typing_oracle::observations::ObservedType::ground(&expected.ty)
+            })
+        {
+            body.resolved_local_annotations.insert(expr.node_id, ty);
+        }
         let initializer_diagnostic_count = self.diagnostics.len();
         let (actual, pending_generic_call) = if single_binding && annotation.is_none() {
             self.infer_unannotated_local_initializer(expr)

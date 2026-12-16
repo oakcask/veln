@@ -409,6 +409,9 @@ pub struct Body {
     pub scheme_alias_initializers: HashMap<NodeId, SchemeAliasTarget>,
     /// Accepted written annotations, resolved in the caller before comparing any instance.
     pub resolved_type_arguments: HashMap<NodeId, Vec<ObservedType>>,
+    /// Ground written let annotation resolved before checking its initializer.
+    /// Keyed by initializer ID; its presence does not imply assignment admission.
+    pub resolved_local_annotations: HashMap<NodeId, ObservedType>,
     /// Ground match-binding declarations retained for Core after admission.
     pub match_bindings: HashMap<NodeId, ObservedType>,
     pub selected_patterns: HashMap<NodeId, SelectedPattern>,
