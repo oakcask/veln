@@ -324,6 +324,15 @@ rule(task_join_signature,
           adt(builtin,'Result',[T,adt(owner(resolved,'JoinError'),'JoinError',[])]),
           [concurrency]), []).
 
+% An omitted task creation infers its item from the complete closed job.
+% A one-argument job supplies the context parameter independently.
+rule(task_spawn_signature,
+     task_creation_signature(spawn,fn([],none,T,Row),
+          [fn([],none,T,Row)],adt(owner(resolved,'Task'),'Task',[T])), []).
+rule(task_spawn_with_signature,
+     task_creation_signature(spawn_with,fn([P],none,T,Row),
+          [fn([P],none,T,Row),P],adt(owner(resolved,'Task'),'Task',[T])), []).
+
 % Cancellation accepts a complete handle independently of its item. The
 % failure classifier instead has a closed monomorphic signature.
 rule(task_cancel_signature,

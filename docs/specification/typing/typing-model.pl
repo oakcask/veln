@@ -96,6 +96,9 @@ outcome(Rules, Goal, Outcome) :-
       maplist(type_term,[P,A]), E == [concurrency] -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = task_join_signature(Handle,Ps,T,[concurrency]),
       maplist(type_term,[Handle,T|Ps]) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = task_creation_signature(Kind,Job,Ps,T),
+      memberchk(Kind,[spawn,spawn_with]), Job = fn(_,_,_,Row),
+      modeled_feature(invocation_row(Row)), maplist(type_term,[Job,T|Ps]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = task_cancel_signature(Handle,Ps,T,[concurrency]),
       maplist(type_term,[Handle,T|Ps]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = select_many_signature(Kind,Receivers,Ps,T,Labels),

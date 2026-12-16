@@ -1348,6 +1348,22 @@ effects, and the callee and type application roles. It does not use the
 result to obtain the item. Unresolved source type arguments, conflicting
 complete inputs and recovery-only capacities remain unmodeled. Other channel operations are not covered here.
 
+### Task creation invocations
+
+`task_spawn_signature` derives `Task<T>` from a complete zero-argument job
+returning `T`. `task_spawn_with_signature` also derives the context parameter
+from the sole fixed job parameter. For selected calls without explicit type
+arguments, a result expectation must be absent or agree with the derived
+`Task<T>`. The reported task type is compared only after deriving the
+signature. The invocation row adds `concurrency` to the job's closed
+builtin row, with each effect included once. An incompatible context value
+or a wrong value count refuses the call and adds no invocation effect.
+
+The comparison does not cover explicit applications, conflicting result
+contexts, incomplete jobs, nominal or open job rows, pipelines, deferred
+bodies, or effects that an enclosing handler or argument transaction can
+remove. It does not evaluate task creation or the job.
+
 ### Task join invocations
 
 `task_join_signature` derives the parameter and successful result item from

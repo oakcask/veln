@@ -2001,7 +2001,8 @@ expression infers `concurrency` plus each job effect once. A job that handles
 the handled expression's remaining effects plus `std::net::IO`; the task creation
 expression does not retain `transport::DuplexStream` after handler
 replacement. Pure, effectful, and context jobs retain these declared effect
-rows.
+rows. The [`task_spawn_signature` and `task_spawn_with_signature` rules](typing/README.md#task-creation-invocations)
+compare omitted applications with complete jobs and closed builtin rows.
 
 The optional first explicit type argument fixes the task item type, and the
 optional second explicit type argument fixes the context parameter type for
