@@ -123,10 +123,7 @@ identified toolchain and example projects without increasing the counted
 sources or expressions. For [published
 module values](../specification/typing/README.md#published-module-value-reads),
 extend declaration-typed body reads to independently derived module-root
-refinements. In the nominal
-private-result example the shared projection loses four independently checked
-scalar result slots; explain or restore those witnesses before switching it. Extend selected
-collection query checks to missing or incompatible operands and dictionary
+refinements. Extend selected collection query checks to missing or incompatible operands and dictionary
 queries. Extend [fixed nominal invocation rows](../specification/typing/README.md#direct-calls)
 from unmasked committed arguments to masked arguments with independently
 established scope. Cover inferred effects and separately justified additions

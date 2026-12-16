@@ -962,6 +962,7 @@ const CORPUS_DIRECTORY_CHECKS: &[&str] = &[
     "examples/specification/check/generic-joint-public-admission-boundaries-json/",
     "examples/specification/check/generic-joint-public-call-admission-json/",
     "examples/specification/check/generic-joint-public-function-selection-json/",
+    "examples/specification/check/generic-joint-public-nominal-private-results/",
     "examples/specification/check/generic-joint-public-prelude-admission-json/",
 ];
 

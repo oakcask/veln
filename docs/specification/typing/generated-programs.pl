@@ -109,6 +109,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_handler_parameter_programs(Observer,Rules),
     check_handler_nullary_programs(Observer,Rules),
     check_private_explicit_programs(Observer,Rules),
+    check_private_callback_programs(Observer,Rules),
     check_private_conditional_programs(Observer,Rules),
     check_private_branch_aggregate_programs(Observer,Rules),
     check_private_constructor_programs(Observer,Rules),
@@ -1003,6 +1004,22 @@ annotation_probe_arguments("",[]).
 annotation_probe_arguments("<Int>",[int]).
 annotation_probe_arguments("<Int, String>",[int,string]).
 annotation_probe_arguments("<Int, Int>",[int,int]).
+
+check_private_callback_programs(Observer,Rules) :-
+    Effect = "effect Ask\n\tvalue() -> Int\nend\n\neffect Other\n\tvalue() -> Int\nend\n",
+    Callback = "fn ask() -> Int effects [Ask]\n\tperform Ask::value()\nend\n",
+    Identity = "fn consume<T, effect E>(value: T) -> T effects [stdio]\n\tvalue\nend\n",
+    Caller = "pub fn caller() -> () effects [Ask, Other, stdio]\n\tlet value = wrapper()\n\t()\nend\n",
+    forall((member(Label-Match-Failed,["Ask"-exact-false,"Other"-incompatible-true]),
+            member(Order,[forward,reverse])),
+        ( once(derive(Rules,publish_callback(Match,int,none,_,Result),_)),
+          ( Result == none -> Expected = excluded ; Expected = supported ),
+          format(string(Wrapper),'fn wrapper()~n\tconsume<Int>(begin~n\t\tlet cb: fn() -> Int effects [~s] = ask~n\t\tcb()~n\tend)~nend~n',[Label]),
+          ( Order == forward -> Decls = [Effect,Callback,Identity,Wrapper,Caller]
+          ; Decls = [Caller,Wrapper,Identity,Callback,Effect] ),
+          atomics_to_string(Decls,"\n",Source),
+          ( observe(Observer,Source,Failed,Facts), private_statuses(Rules,Facts,[Expected]) -> true
+          ; throw(error(generated_private_callback_mismatch(Label,Order),_)) ) )).
 
 check_private_contributed_vector_programs(Observer,Rules) :-
     A = fn([record([id-int])],none,int,row([],[])),

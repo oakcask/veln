@@ -1,0 +1,7 @@
+pub effect Ask
+	value() -> Int
+end
+
+pub fn request() -> Int effects [Ask]
+	7
+end

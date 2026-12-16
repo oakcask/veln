@@ -2770,10 +2770,17 @@ independent result that conflicts with the caller.
 
 For a uniquely called nullary wrapper, compare a tail call to a joint
 identity with a written primitive argument and a two-expression block.
-The block binds a nullary function reference, then invokes that same
-binding. Compare the declaration's single unqualified effect label with
-the local annotation in the same source. An omitted annotation keeps the
-declaration row. This comparison does not establish imported label identity.
+The block binds a nullary function reference with a written primitive
+result, then invokes that same binding. Compare the selected signature's
+single nominal effect with the complete resolved written annotation at the
+binding initializer. An omitted annotation keeps the declaration row.
+Compare the full effect identities, not the written path or the initializer's
+reported expectation. For example, the [project fixture](typing-fixtures/projects/private-publication/main.veln)
+accepts `imported::Ask` for `imported::request` and rejects the distinct `Ask`
+declared in the caller. The nominal private-result corpus case uses its
+same-root `check .` project and preserves the existing scalar witnesses;
+the imported callback supplies an additional `Int` result. Open and
+multi-effect annotations remain outside this comparison.
 
 `publish_matching` and `publish_annotated` require accepted argument
 evidence, a committed identity instance and the primitive wrapper result.

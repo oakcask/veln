@@ -1,0 +1,29 @@
+use library as imported
+
+pub effect Ask
+	value() -> Int
+end
+
+fn consume<T, effect E>(value: T) -> T effects [stdio]
+	value
+end
+
+fn accepted()
+	consume<Int>(begin
+		let cb: fn() -> Int effects [imported::Ask] = imported::request
+		cb()
+	end)
+end
+
+fn refused()
+	consume<Int>(begin
+		let cb: fn() -> Int effects [Ask] = imported::request
+		cb()
+	end)
+end
+
+pub fn caller() -> () effects [stdio, Ask, imported::Ask]
+	let first = accepted()
+	let second = refused()
+	()
+end
