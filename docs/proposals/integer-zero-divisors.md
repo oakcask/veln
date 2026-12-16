@@ -20,35 +20,65 @@ reject an integer literal zero for `%`, not for `/`. The
 as a runtime failure. Both can already produce located diagnostics at the
 program entry boundary.
 
-Recommend rejecting an `Int` zero literal for either operator. For a zero
-that is only known at runtime, recommend propagating a located runtime
-failure for both operators, including through `task::join`. Keep the two
-failure identifiers distinct. This preserves the remainder policy and
+Reject either operator when its `Int` divisor is a constant expression that
+evaluates to zero. For a zero that is only known at runtime, recommend
+propagating a located runtime failure for both operators, including through
+`task::join`. Keep the two failure identifiers distinct. This preserves the remainder policy and
 avoids treating an arithmetic fault as cancellation or a recoverable task
 outcome. Approval of the join change is still open: existing callers can
 branch on `Err(JoinError)` for a failed division job. An alternative is to
 keep that recovery and convert remainder faults into join errors as well.
-A checker-only change would catch the literal case, but would leave computed
-zeros asymmetric. Select the runtime contract before marking this Ready.
+A checker-only change would catch constant zero divisors, but would leave
+dynamic zeros asymmetric. Select the runtime contract before marking this Ready.
+
+## Constant-expression admission
+
+For this proposal, an integer constant expression consists of `Int` literals,
+parentheses, unary `-` or `~`, and binary arithmetic, remainder, bitwise, or
+shift operations whose operands are themselves integer constant expressions.
+Evaluate these expressions using the existing
+[executable integer rules](../specification/types.md#executable-integer-evaluation),
+including signed 64-bit wrapping. A reference to a binding, a call, or another
+dynamic expression is outside this domain. Constant propagation through
+bindings and function evaluation are not part of this proposal.
+
+After operand types are established, reject `/` and `%` when the divisor is
+in this domain and successfully evaluates to zero. The dividend need not be
+constant. Report the divisor expression as the primary span and the enclosing
+operation as related context. This admission rule is independent of optimizer
+settings or later improvements to constant propagation. It applies even in a
+branch that will not execute, consistent with existing source checking.
+
+A failed constant evaluation does not produce a value. Check nested division
+and remainder for their own zero divisors; for example, `x / (1 / (1 - 1))`
+reports the inner zero divisor. A computed invalid shift retains its existing
+runtime failure policy. This proposal does not extend the static rejection
+rules for shifts.
 
 ## Planned acceptance for the recommended contract
 
 | Case | Required observation | Evidence |
 | --- | --- | --- |
-| `x / 0`, `x % 0`, where `x: Int` | Reject at the zero divisor, with the operation as related context. Division uses `type.division_by_zero`; remainder keeps `type.remainder_by_zero`. | Executable typing fixtures and human/JSON checker cases |
-| `x / 1`, `x % -1`, `x / (1 - 1)` with `x: Int` | Accept statically. Closed and dynamic computation do not become literal-only checks. | Accepted typing fixtures and checker cases |
-| Direct `Int` computation with a zero divisor known only at evaluation | Raise `runtime.division_by_zero` or `runtime.remainder_by_zero`; retain operation/divisor location and existing unwind and cleanup behavior. | JVM execution and diagnostic cases, including a foldable zero expression |
+| `x / 0`, `x % 0`, `x / (1 - 1)`, `x % (1 - 1)`, where `x: Int` | Reject at the zero divisor, with the operation as related context. Division uses `type.division_by_zero`; remainder keeps `type.remainder_by_zero`. | Executable typing fixtures and human/JSON checker cases |
+| `x / 1`, `x % -1`, `x / (2 - 1)` with `x: Int` | Accept statically; a nonzero constant divisor remains valid. | Accepted typing fixtures and checker cases |
+| `x / z`, `x % z`, with a local binding `z = 1 - 1` | Accept statically; binding references are outside the constant-expression domain. Execution with zero fails at runtime. | Checker and JVM cases |
+| Zero constant divisor in an unexecuted branch; nested zero division; wrapping arithmetic that yields a zero divisor | Reject the zero constant divisor at its expression span, including nested operations. | Human/JSON checker cases and executable typing fixtures |
+| Direct `Int` computation with a zero divisor known only at evaluation | Raise `runtime.division_by_zero` or `runtime.remainder_by_zero`; retain operation/divisor location and existing unwind and cleanup behavior. | JVM execution and diagnostic cases, including a zero obtained through a binding |
 | Join a job that encounters the same computed zero | Propagate the same runtime failure through `task::join`; do not return `Err(JoinError)`. Joining a normally completed or cancelled job keeps its existing outcome. | JVM task integration with prior output and cleanup controls |
 | `1.0 / 0.0`, and zero in contract and schema arithmetic | No change to their respective static and runtime rules. | Float, contract, and schema controls |
 
-At completion, extend the `literal_operator_operand` judgment for `Divide`
-with a nonzero-integer premise. Keep `op_arithmetic` as the result rule for
-completed same-type operands. Compare the generated rule view and add
-accepted and rejected fixtures that distinguish literal zero from a valid
-literal. Use source checks for computed and `Float` zeros and checked runtime
-examples for failure projection; the literal judgment does not evaluate
-expressions. Update the typing README and the current type, execution,
-effect, and diagnostic specifications with the implemented contract.
+At completion, extend the executable typing model with a constant-integer
+expression judgment and a divisor-admission judgment for `Divide` and
+`Remainder`. Replace the literal-only remainder premise with the new boundary;
+retain literal checks for shift counts. Keep `op_arithmetic` as the result
+rule for completed same-type operands. Compare the generated rule view and
+add accepted and rejected fixtures that distinguish zero constant expressions,
+nonzero constants, and dynamic expressions. Extend the model inputs as needed
+rather than counting computed divisors as covered by a literal judgment.
+Use source checks for `Float`, invalid-shift, and branch controls, and checked
+runtime examples for dynamic failure projection. Update the typing README and
+the current type, execution, effect, and diagnostic specifications with the
+implemented contract.
 
 ## Related work
 
