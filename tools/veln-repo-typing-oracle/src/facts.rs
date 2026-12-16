@@ -949,6 +949,15 @@ const CORPUS_PROJECTS: &[&str] = &[
     "examples/specification/run/generic-joint-public-stable-shared-rows/",
 ];
 
+// These JSON checks select the root directory. Reproduce that command only
+// if the loader selects exactly the same files as the tracked case batches.
+const CORPUS_DIRECTORY_CHECKS: &[&str] = &[
+    "examples/specification/check/generic-joint-public-admission-boundaries-json/",
+    "examples/specification/check/generic-joint-public-call-admission-json/",
+    "examples/specification/check/generic-joint-public-function-selection-json/",
+    "examples/specification/check/generic-joint-public-prelude-admission-json/",
+];
+
 // Each listed example or case selects its own package root. Dependencies resolve
 // declarations from their manifests, but tracked vendor sources remain
 // separate standalone inputs; they are not root package source batches.
@@ -1100,7 +1109,7 @@ fn single_main_project(case: &str, root: &str, check: bool) -> io::Result<Option
     let manifest = CaseManifest::parse_for_source_selection(case, &fs::read_to_string(case)?)
         .map_err(io::Error::other)?;
     if !selects_only_main(&manifest, root)
-        || (check && !manifest.checks_only_explicit_file("main.veln"))
+        || (check && !manifest.checks_only_explicit_input("main.veln"))
     {
         return Ok(None);
     }
@@ -1111,6 +1120,33 @@ fn single_main_project(case: &str, root: &str, check: bool) -> io::Result<Option
 fn selects_only_main(manifest: &CaseManifest, root: &Path) -> bool {
     manifest.command_root(root) == root
         && manifest.selected_source_inputs(root, root) == [PathBuf::from("main.veln")]
+}
+
+fn directory_check_project(case: &str, root: &str, files: &[&str]) -> io::Result<Project> {
+    let case = Path::new(case);
+    let root = Path::new(root);
+    let manifest = CaseManifest::parse_for_source_selection(case, &fs::read_to_string(case)?)
+        .map_err(io::Error::other)?;
+    if manifest.command_root(root) != root || !manifest.checks_only_explicit_input(".") {
+        return Err(io::Error::other(format!(
+            "{}: expected a same-root `check .`; update the corpus route to match the command before sharing declaration observations",
+            case.display()
+        )));
+    }
+    let project = Project::discover(root, &[PathBuf::from(".")])?;
+    if project.manifest.is_some()
+        || !project
+            .files
+            .iter()
+            .map(|f| f.path().as_str())
+            .eq(files.iter().copied())
+    {
+        return Err(io::Error::other(format!(
+            "{}: the loader did not select exactly the tracked inputs as an implicit project; reconcile the sources or update the corpus route to avoid sharing unrelated declarations",
+            case.display()
+        )));
+    }
+    Ok(project)
 }
 
 fn explicit_corpus_project(
@@ -1212,6 +1248,7 @@ fn corpus_project<'a>(path: &'a str, fixtures: &BTreeSet<&'a str>) -> Option<(&'
     CORPUS_PROJECTS
         .iter()
         .chain(CORPUS_EXPLICIT_PROJECTS)
+        .chain(CORPUS_DIRECTORY_CHECKS)
         .find_map(|&prefix| path.strip_prefix(prefix).map(|relative| (prefix, relative)))
         .or_else(|| {
             CORPUS_MANIFEST_PROJECTS
@@ -1430,7 +1467,13 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
                 let explicit = fixture
                     || CORPUS_EXPLICIT_PROJECTS.contains(&prefix)
                     || CORPUS_EXPLICIT_PACKAGE_PROJECTS.contains(&prefix);
-                let project = if explicit {
+                let directory_check = CORPUS_DIRECTORY_CHECKS.contains(&prefix);
+                let project = if directory_check {
+                    let case = case.ok_or_else(|| {
+                        io::Error::other("Corpus directory check requires a case manifest")
+                    })?;
+                    directory_check_project(case, root, &paths)?
+                } else if explicit {
                     let case = case.ok_or_else(|| {
                         io::Error::other("Explicit corpus project requires a case manifest")
                     })?;
@@ -1443,7 +1486,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
                     Project::discover(root, &[])?
                 };
                 let case = case.filter(|_| {
-                    (CORPUS_MANIFEST_PROJECTS.contains(&prefix) || explicit)
+                    (CORPUS_MANIFEST_PROJECTS.contains(&prefix) || explicit || directory_check)
                         && paths.first().is_some_and(|p| *p < "case.toml")
                         && paths.last().is_some_and(|p| *p > "case.toml")
                 });
@@ -2609,6 +2652,62 @@ mod tests {
                 "{case}: expected a signature from the selected support file"
             );
         }
+    }
+
+    #[test]
+    fn directory_check_retains_selected_and_ambiguous_call_targets() {
+        let prefix = "examples/specification/check/generic-joint-public-call-admission-json/";
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(prefix);
+        let manifest = root.join("case.toml");
+        let files = ["aliased.veln", "library.veln", "main.veln", "second.veln"];
+        let project =
+            directory_check_project(manifest.to_str().unwrap(), root.to_str().unwrap(), &files)
+                .unwrap();
+        let mut buffer = Vec::new();
+        write_project_sources(&mut buffer, &project, &["main.veln"], prefix, None).unwrap();
+        let facts = String::from_utf8(buffer).unwrap();
+        let lines: Vec<_> = facts.lines().collect();
+        let declaration = lines
+            .iter()
+            .filter_map(|line| line.strip_prefix("fact(external_signature("))
+            .find_map(|line| line.split_once(",'library.veln','touch',"))
+            .filter(|(_, signature)| *signature == "[],unit,['random'])).")
+            .map(|(key, _)| key)
+            .expect("the imported library supplies the declaration of touch");
+        assert!(lines.iter().any(|line| {
+            line.starts_with("fact(decision(")
+                && line.contains(&format!(",'library::touch',some({declaration}),true,true,"))
+        }));
+        let blocked = lines
+            .iter()
+            .filter_map(|line| line.strip_prefix("fact(node("))
+            .find_map(|line| line.split_once(",name(['clash']),"))
+            .and_then(|(keys, _)| keys.split_once(','))
+            .map(|(_, id)| id)
+            .expect("the case contains the ambiguous bare name");
+        assert!(lines.contains(
+            &format!("fact(blocked_selection({blocked},call_target,ambiguous)).").as_str()
+        ));
+    }
+
+    #[test]
+    fn directory_check_refuses_a_source_set_that_omits_a_discovered_file() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/specification/check/generic-joint-public-call-admission-json");
+        let manifest = root.join("case.toml");
+        let error = directory_check_project(
+            manifest.to_str().unwrap(),
+            root.to_str().unwrap(),
+            &["aliased.veln", "library.veln", "main.veln"],
+        )
+        .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("did not select exactly the tracked inputs")
+        );
     }
 
     #[test]
