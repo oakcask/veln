@@ -1950,6 +1950,33 @@ test(coverage) :-
     assertion(sub_string(Summary,_,_,_,"| unsupported | vec | facts | body_observations | 1 |")),
     assertion(sub_string(Summary,_,_,_,"| missing | int | facts | body_observations | 1 |")).
 
+test(callable_gap_origin_uses_selection_not_spelling_or_admission) :-
+    certificate([
+        external_signature(20,'dependency.veln',map,[],int,[]),
+        external_signature(21,'prelude.veln',map,[],int,[]),
+        declaration_owner(21,std,'std::prelude'),
+        signature(22,map,[],int,[],false),
+        reference(3,20), reference(5,21), reference(6,22),
+        blocked_selection(3,call_target,unresolved),
+        blocked_selection(8,call_target,unresolved),
+        signature(1,f,[],int,[],true),
+        node(1,2,call,[3],none,none,[]),node(1,3,name([map]),[],none,none,[]),
+        node(1,4,apply(['Int']),[5],none,none,[]),node(1,5,name([map]),[],none,none,[]),
+        node(1,6,name([map]),[],none,none,[]),
+        node(1,7,call,[8],none,none,[]),node(1,8,name([map]),[],none,none,[]),
+        root(1,let(binding(k,i),some('Int')),9),node(1,9,int,[],int,int,[]),
+        root(1,expr,10),node(1,10,bool,[],int,bool,[])
+    ],Summary),
+    forall(member(Row,[
+        "| call | invocation | external_source | facts | call_decision | 1 |",
+        "| name | target | external_source | facts | call_decision | 1 |",
+        "| apply | value | prelude | rules | standalone_type_application | 1 |",
+        "| name | value | prelude | rules | reference_in_failed_body | 1 |",
+        "| name | value | same_source | rules | reference_in_failed_body | 1 |",
+        "| call | invocation | not_observed | outside | unresolved_selection | 1 |",
+        "| name | target | not_observed | outside | unresolved_selection | 1 |"
+    ]), assertion(sub_string(Summary,_,_,_,Row))).
+
 test(handler_gap_requires_in_range_unselected_entry_at_exact_node) :-
     Input = [signature(1,example,[],unit,[],true),
         node(1,2,handle(2),[4],none,unit,[]),

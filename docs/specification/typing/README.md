@@ -138,6 +138,16 @@ is an exclusion from the comparison scope or a successful check. Unsupported
 private signature slots appear separately: an absent independent evidence
 witness does not prove that a value was refused.
 
+A second table subdivides unsupported names, calls and explicit applications
+by role and observed origin, without adding to the totals. A standalone name
+or application is a value; its use as a callee is a target. Calls are
+invocations. The origin comes from selection and declaration facts, not from
+the spelling: for example, a same-spelled source function is not a prelude
+helper, and a selected external definition can lack an invocation decision.
+`external_source` denotes a non-standard function declared in another source;
+standard-package declarations and prelude selections have separate counts.
+An identity with no signature and an unobserved selection are distinct.
+
 This measures execution, not the number of accepted expressions. It includes
 auxiliary goals and finite lookup table construction, even when the subsequent
 expression is unsupported. It excludes separate compiler comparisons, property
