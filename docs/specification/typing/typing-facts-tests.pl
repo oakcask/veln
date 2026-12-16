@@ -2319,14 +2319,15 @@ test(operator_result_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized prefix: 1")).
 
 test(equality_admission_from_source) :-
-    module_facts("type State\n Ready\n Closed\nend\ntype Box<T>\n Box(T)\nend\nfn compatible(narrow: Box<State::Ready>, wide: Box<State>) -> Bool\n narrow == wide\nend\nfn incompatible() -> Bool\n 1 == false\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n", Facts),
+    module_facts("type State\n Ready\n Closed\nend\ntype Box<T>\n Box(T)\nend\ntype Marker<T>\n Marked\nend\ntype Consumer<T>\n Consume(fn(T) -> ())\nend\nfn compatible(narrow: Box<State::Ready>, wide: Box<State>) -> Bool\n narrow == wide\nend\nfn incompatible() -> Bool\n 1 == false\nend\nfn irrelevant(a: Marker<Int>, b: Marker<Bool>) -> Bool\n a == b\nend\nfn contravariant(a: Consumer<State>, b: Consumer<State::Ready>) -> Bool\n a == b\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n", Facts),
     memberchk(signature(F,compatible,_,bool,[],false),Facts),
-    memberchk(signature(G,incompatible,_,bool,[],true),Facts),
     memberchk(node(F,_,binary('Equal'),[_,_],_,bool,_),Facts),
-    memberchk(node(G,_,binary('Equal'),[_,R],_,_,_),Facts),
-    assertion(memberchk(refused_operator_operand(R),Facts)),
+    forall(member(Name,[incompatible,irrelevant,contravariant]),
+        ( memberchk(signature(G,Name,_,bool,[],true),Facts),
+          memberchk(node(G,_,binary('Equal'),[_,R],_,_,_),Facts),
+          assertion(memberchk(refused_operator_operand(R),Facts)) )),
     certificate(Facts,Summary),
-    assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 3")),
     assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")).
 
 numeric_operand_context_facts(Facts, Call, D, Arg) :-
@@ -3813,6 +3814,20 @@ test(contextual_constructor_result_types) :-
     assertion(memberchk(node(F,Cons,call,_,_,singleton(adt(builtin,'List',[State]),'Cons'),[]),Facts)),
     assertion(memberchk(signature(_,inferred,[],adt(builtin,'Vec',[singleton(adt(builtin,'Option',[int]),'Some')]),[],false),Facts)),
     certificate(Facts,_).
+
+test(cons_complete_list_context) :-
+    module_facts("type State\n Ready\n Closed\nend\nfn mixed(xs: List<State>) -> List<State>\n Cons(Ready, xs)\nend\nfn distinct(xs: List<State::Closed>) -> List<State>\n Cons(Ready, xs)\nend\nfn incompatible(xs: List<Int>) -> List<State>\n Cons(Ready, xs)\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n", Facts),
+    List = adt(builtin,'List',[adt(resolved('State'),'State',[])]),
+    forall(member(Name,[mixed,distinct]),
+        ( memberchk(signature(F,Name,_,List,[],false),Facts),
+          memberchk(node(F,Cons,call,[_,_,Tail],List,singleton(List,'Cons'),[]),Facts),
+          memberchk(selected_constructor(Cons,builtin,'List','Cons'),Facts),
+          assertion(memberchk(node(F,Tail,local(_,_),[],List,_,[]),Facts)) )),
+    % The scalar-vs-nominal tail is outside the certificate's comparison domain.
+    % Check its frontend rejection without counting it as a certified call.
+    assertion(memberchk(signature(_,incompatible,_,List,[],true),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 2")).
 
 test(corrupt_projected_some,
     [throws(error(invalid_certificate(test,_,projected_some(_,_,_,_)),_))]) :-

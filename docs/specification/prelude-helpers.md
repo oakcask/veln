@@ -594,7 +594,9 @@ an owned `ByteChunk`.
 `byte_view_take(view, count)`, `byte_view_drop(view, count)`, and
 `byte_view_slice(view, offset, count)` derive bounded immutable views within
 the supplied view and return `Err(String)` when the requested local range
-exceeds the view length. These helpers let source code represent pending input
+exceeds the view length. The `offset` argument to `byte_view_slice` is a
+`ByteCount` measured from the start of the supplied view, not an absolute
+`ByteOffset`. These helpers let source code represent pending input
 as bounded `ByteView` values while keeping the absolute `ByteOffset` carried by
 the view. `byte_chunks_empty()`, `byte_chunks_one(chunk)`, and
 `byte_chunks_append(left, right)` construct and combine `List<ByteChunk>`
