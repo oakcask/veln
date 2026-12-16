@@ -74,8 +74,8 @@ also states it.
 
 ## Design In Progress
 
-- [Integer Zero-Divisor Handling](integer-zero-divisors.md): align literal-zero
-  admission and select the runtime failure boundary for task joins.
+- [Integer Zero-Divisor Handling](integer-zero-divisors.md): align constant-zero
+  divisor admission and select the runtime failure boundary for task joins.
 - [Prelude Callback Effect Rows](prelude-callback-effect-rows.md): choose how
   `vec_map` forwards callback effects while preserving existing call forms.
 - [Process Exit Divergence](process-exit-divergence.md): choose a selected-call
