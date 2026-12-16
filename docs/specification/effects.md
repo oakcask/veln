@@ -1998,7 +1998,7 @@ The checker also recognizes these task-operation call targets:
 task::spawn<T, effect E>(job: fn() -> T effects [...E]) -> Task<T> effects [concurrency, ...E]
 task::spawn_with<T, C, effect E>(job: fn(C) -> T effects [...E], context: C) -> Task<T> effects [concurrency, ...E]
 task::join(task: Task<T>) -> Result<T, JoinError> effects [concurrency]
-task::join_error_is_cancelled(error: JoinError) -> Bool effects [concurrency]
+task::join_error_is_cancelled(error: JoinError) -> Bool
 task::cancel(task: Task<T>) -> () effects [concurrency]
 ```
 
@@ -2042,12 +2042,19 @@ classification. An `Int` division-by-zero failure is a host arithmetic failure
 at this boundary and returns `Err(JoinError)`, including when closed scalar
 folding leaves a located division operation executable. Remainder-by-zero and
 invalid-shift failures use the ordinary runtime-failure boundary.
-`task::join_error_is_cancelled` returns `true` only for the classified
-cancelled join outcome and does not change the error or task. `task::cancel`
-requests cancellation by interrupting the task and returns `()`. The first
-call that observes an incomplete task claims cancellation atomically.
-Concurrent or later calls do not send another interruption, including while
-the task is running deferred cleanup. A call that observes an already completed
+
+`task::join_error_is_cancelled` takes the `JoinError` value, not the task
+handle. It returns `true` for a cancelled join outcome and `false` for other
+join errors. It does not wait, dispatch to a handler, or change the error or
+any task. A pure function can classify an error it receives; an expression
+that obtains the error still contributes its own effects. The
+companion tests in `crates/veln-stdlib/veln/host_effects.test.veln` exercise
+this distinction with cancellation and contract failure.
+
+`task::cancel` requests cancellation by interrupting the task and returns
+`()`. The first call that observes an incomplete task claims cancellation
+atomically. Concurrent or later calls do not send another interruption,
+including while the task is running deferred cleanup. A call that observes an already completed
 task has no effect. Cancellation is cooperative at the JVM runtime boundary,
 and [execution](execution.md#runtime-readiness-and-host-boundaries) specifies
 cleanup completion before `task::join` reports cancellation.

@@ -1464,10 +1464,13 @@ parameter hint. The comparison does not use a pending task type or a source
 declaration that conflicts with the opaque runtime `Task` identity.
 
 `runtime_task_join_error_is_cancelled` fixes the operand to `JoinError`,
-the result to `Bool`, and the effect to `concurrency`. Its independently
-known operand type can also establish a type mismatch. The invocation check
-compares arity, result, and effects for both calls; refused invocations do
-not add an effect. Neither rule checks what happens to a task at runtime.
+the result to `Bool`, and the invocation row to empty. An unrelated value
+or a wrong argument count refuses the call. When the operand is itself an
+effectful expression, its effects belong to the operand's evaluation, not
+this invocation. The certificate checks both call nodes independently.
+The [signature fixtures](typing-fixtures/expressions/accepted/task-cancellation.pl)
+distinguish classification from effectful cancellation. Neither rule checks
+what happens to a task at runtime.
 
 ### Channel send invocations
 

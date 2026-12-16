@@ -709,11 +709,14 @@ check_task_cancellation_programs(Observer,Rules) :-
           % Extra arguments are refused before the later core arity diagnostic.
           check_generated_task_call(Observer,Rules,'task::cancel',Source,Ps,unit,[concurrency],Args,false) )),
     Error = adt(owner(resolved,'JoinError'),'JoinError',[]),
-    once(derive(Rules,runtime_signature([task,join_error_is_cancelled],Ps,bool,[concurrency]),_)),
+    once(derive(Rules,runtime_signature([task,join_error_is_cancelled],Ps,bool,[]),_)),
     Token = adt(owner(resolved,'CancelToken'),'CancelToken',[]),
-    forall(member(Actual-Text-Rejected,[Error-"error"-false,Token-"token"-true]),
-        ( format(string(Source),'fn classified(error: JoinError, token: CancelToken) -> Bool effects [concurrency]~n\ttask::join_error_is_cancelled(~s)~nend~n',[Text]),
-          check_generated_task_call(Observer,Rules,'task::join_error_is_cancelled',Source,Ps,bool,[concurrency],[arg(Actual,accepted)],Rejected) )).
+    forall(member(Args-Text-Rejected,
+                  [[arg(Error,accepted)]-"error"-false,
+                   [arg(Token,accepted)]-"token"-true,
+                   [arg(Error,accepted),arg(int,extra)]-"error, 0"-false]),
+        ( format(string(Source),'pub fn classified(error: JoinError, token: CancelToken) -> Bool~n\ttask::join_error_is_cancelled(~s)~nend~n',[Text]),
+          check_generated_task_call(Observer,Rules,'task::join_error_is_cancelled',Source,Ps,bool,[],Args,Rejected) )).
 
 check_task_creation_programs(Observer,Rules) :-
     forall((member(Eff,[db,concurrency]), member(Actual-Text-Rejected,[string-"\"ok\""-false,bool-"false"-true]),

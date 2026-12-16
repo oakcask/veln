@@ -1,0 +1,12 @@
+use host_effects
+
+pub handler blocked_clock(ready: Sender<()>, blocked: Receiver<()>) for host_effects::Clock effects [concurrency]
+	request(operation, milliseconds) => if operation == "sleep"
+		let _ = channel::send(ready, ())
+		let _ = channel::recv(blocked)
+		Ok(0)
+	else
+		Err("unexpected clock request")
+	end
+	wall_time() => Err("unexpected wall-clock request")
+end

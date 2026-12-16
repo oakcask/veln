@@ -392,7 +392,6 @@ fn java_method_name_helpers_map_builtin_surface_names() {
         ("task::spawn", "taskSpawn"),
         ("task::spawn_with", "taskSpawnWith"),
         ("task::join", "taskJoin"),
-        ("task::join_error_is_cancelled", "taskJoinErrorIsCancelled"),
         ("task::cancel", "taskCancel"),
     ] {
         assert_eq!(concurrency_method(surface), method);
@@ -400,6 +399,7 @@ fn java_method_name_helpers_map_builtin_surface_names() {
 
     for (surface, method) in [
         ("string::concat", "stringConcat"),
+        ("task::join_error_is_cancelled", "taskJoinErrorIsCancelled"),
         ("fs::path", "fsPath"),
         ("fs::read_to_string", "fsReadToString"),
         ("fs::write_string", "fsWriteString"),

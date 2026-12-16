@@ -1,5 +1,6 @@
 use prelude
 use clock_test
+use task_test
 
 fn expect_clock(condition: Bool) -> Result<(), String>
 	if condition
@@ -154,4 +155,47 @@ test cancellation_owner_can_be_shared_between_tasks_without_joining_work() -> Re
 		Err(_) => false
 	end
 	expect_clock(left_ok and right_ok and observed and work_ok)
+end
+
+fn expect_classification(joined: Result<(), JoinError>, expected: Bool) -> Result<(), String>
+	match joined
+		Err(error) => if task::join_error_is_cancelled(error) == expected and task::join_error_is_cancelled(error) == expected
+			Ok(())
+		else
+			if expected
+				Err("cancelled join error did not consistently classify as cancellation")
+			else
+				Err("contract failure join error did not consistently classify as non-cancellation")
+			end
+		end
+		Ok(_) => Err("expected a join error, got a successful task result")
+	end
+end
+
+fn sleep_until_cancelled(state: { ready : Sender<()>, blocked : Receiver<()> }) -> () effects [time, concurrency]
+	defer channel::close(state.ready)
+	handle time::timeout_ms(1) with task_test::blocked_clock(state.ready, state.blocked)
+end
+
+fn fail_contract() -> ()
+	ensure false
+	()
+end
+
+test cancelled_join_error_can_be_classified_without_effects() -> Result<(), String> effects [time, concurrency]
+	let ready = channel::bounded<()>(1)
+	let blocker = channel::bounded<()>(1)
+	let worker = task::spawn_with(sleep_until_cancelled, { ready: ready.tx, blocked: blocker.rx })
+	let started = channel::recv(ready.rx)
+	task::cancel(worker)
+	channel::close(blocker.tx)
+	let joined = task::join(worker)
+	match started
+		Some(_) => expect_classification(joined, true)
+		None => Err("task did not reach the scoped clock barrier")
+	end
+end
+
+test contract_failure_join_error_is_not_cancellation() -> Result<(), String> effects [concurrency]
+	expect_classification(task::join(task::spawn(fail_contract)), false)
 end

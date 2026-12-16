@@ -129,11 +129,15 @@ pub(crate) const QUALIFIED_SYMBOLS: &[StandardSymbolDescriptor] = &[
         "runtime.task.spawn_with",
     ),
     runtime_symbol("task", "join", CONCURRENCY_EFFECTS, "runtime.task.join"),
-    runtime_symbol(
+    runtime_symbol_with_signature(
         "task",
         "join_error_is_cancelled",
-        CONCURRENCY_EFFECTS,
+        PURE_EFFECTS,
         "runtime.task.join_error_is_cancelled",
+        StandardSignature {
+            params: &[StandardType::Named("JoinError")],
+            return_type: StandardType::Bool,
+        },
     ),
     runtime_symbol("task", "cancel", CONCURRENCY_EFFECTS, "runtime.task.cancel"),
     runtime_symbol_with_signature(
