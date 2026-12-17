@@ -26,63 +26,63 @@ pub fn workspace_packages(metadata: &Value) -> Result<Vec<WorkspacePackage>, Str
         .as_array()
         .ok_or("missing workspace members")?;
     let packages = metadata["packages"].as_array().ok_or("missing packages")?;
-    let mut result = Vec::new();
-    for package in packages
+    let mut selected = Vec::new();
+    for source in packages
         .iter()
         .filter(|package| members.contains(&package["id"]))
     {
-        let name = package["name"].as_str().ok_or("missing package name")?;
-        // Names are also transported as whitespace-separated Cargo arguments.
-        if name.is_empty()
-            || !name
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
-        {
-            return Err(
-                "workspace package names must be safe Cargo package identifiers".to_owned(),
-            );
-        }
-        let manifest = Path::new(
-            package["manifest_path"]
-                .as_str()
-                .ok_or("missing manifest path")?,
-        );
-        let directory = manifest
-            .parent()
-            .and_then(|p| p.strip_prefix(root).ok())
-            .and_then(Path::to_str)
-            .ok_or("package must be inside the workspace")?
-            .replace('\\', "/");
-        result.push(WorkspacePackage {
-            name: name.to_owned(),
-            directory,
-            dependencies: BTreeSet::new(),
-        });
+        selected.push((workspace_member(root, source)?, source));
     }
-    if result.is_empty() || result.len() != members.len() {
+    if selected.is_empty() || selected.len() != members.len() {
         return Err("Cargo metadata must describe every workspace member".to_owned());
     }
-    let owners: BTreeMap<_, _> = result
+    let owners: BTreeMap<_, _> = selected
         .iter()
-        .map(|p| (root.join(&p.directory), p.name.clone()))
+        .map(|(member, _)| (root.join(&member.directory), member.name.clone()))
         .collect();
-    for package in &mut result {
-        let source = packages.iter().find(|p| p["name"] == package.name).unwrap();
-        for dependency in source["dependencies"]
+    let mut result = Vec::with_capacity(selected.len());
+    for (mut member, source) in selected {
+        // Include normal, build, dev, optional and target-specific edges. Over-selection
+        // is preferable to losing a consumer when CI features or platforms change.
+        member.dependencies = source["dependencies"]
             .as_array()
             .ok_or("missing package dependencies")?
-        {
-            // Include normal, build, dev, optional and target-specific edges. Over-selection
-            // is preferable to losing a consumer when CI features or platforms change.
-            if let Some(path) = dependency["path"].as_str()
-                && let Some(owner) = owners.get(Path::new(path))
-            {
-                package.dependencies.insert(owner.clone());
-            }
-        }
+            .iter()
+            .filter_map(|dependency| dependency["path"].as_str())
+            .filter_map(|path| owners.get(Path::new(path)).cloned())
+            .collect();
+        result.push(member);
     }
     result.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(result)
+}
+
+fn workspace_member(root: &Path, source: &Value) -> Result<WorkspacePackage, &'static str> {
+    let name = source["name"].as_str().ok_or("missing package name")?;
+    // Names are also transported as whitespace-separated Cargo arguments.
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+    {
+        return Err("workspace package names must be safe Cargo package identifiers");
+    }
+    let manifest = Path::new(
+        source["manifest_path"]
+            .as_str()
+            .ok_or("missing manifest path")?,
+    );
+    let directory = manifest
+        .parent()
+        .and_then(|p| p.strip_prefix(root).ok())
+        .and_then(Path::to_str)
+        .ok_or("package must be inside the workspace")?
+        .replace('\\', "/");
+    Ok(WorkspacePackage {
+        name: name.to_owned(),
+        directory,
+        dependencies: BTreeSet::new(),
+    })
 }
 
 pub fn select_packages(
@@ -418,21 +418,28 @@ mod tests {
     #[test]
     fn metadata_tracks_renamed_optional_build_dev_and_target_dependencies_by_path() {
         let root = std::env::temp_dir().join("veln-selection-metadata");
-        let packages = ["core", "front", "cli", "other"].map(|name| json!({
-            "id": name, "name": name, "manifest_path": root.join(format!("crates/{name}/Cargo.toml")),
+        let mut packages = ["core", "front", "cli", "other"].map(|name| json!({
+            "id": format!("member#{name}"), "name": name, "manifest_path": root.join(format!("crates/{name}/Cargo.toml")),
             "dependencies": if name == "core" { vec![] } else { vec![json!({
                 "name": "core", "rename": "alias", "path": root.join("crates/core"),
                 "kind": match name { "front" => "build", "cli" => "dev", _ => "normal" },
                 "optional": true, "target": "cfg(unix)"
             })] }
-        }));
-        let metadata = json!({"workspace_root": root, "workspace_members": ["core", "front", "cli", "other"], "packages": packages});
+        })).to_vec();
+        // A record with the same display name but a non-member ID must not
+        // supply a member's edges, even if it appears before the member.
+        packages.insert(
+            0,
+            json!({"id": "external#front", "name": "front", "dependencies": []}),
+        );
+        let metadata = json!({"workspace_root": root, "workspace_members": ["member#core", "member#front", "member#cli", "member#other"], "packages": packages});
         let parsed = workspace_packages(&metadata).unwrap();
         assert_eq!(
             select_packages(&parsed, Ok(&["crates/core/lib.rs".to_owned()]))
                 .reasons
-                .len(),
-            4
+                .into_keys()
+                .collect::<Vec<_>>(),
+            ["cli", "core", "front", "other"]
         );
         assert!(workspace_packages(&json!({})).is_err());
     }
