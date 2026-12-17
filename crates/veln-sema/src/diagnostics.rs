@@ -1,9 +1,60 @@
-use veln_ast::ContractKind;
-use veln_diagnostics::{JsonValue, source_span_to_json};
+use veln_ast::{ContractKind, Expr};
+use veln_diagnostics::{Diagnostic, DiagnosticKind, JsonValue, Severity, source_span_to_json};
 use veln_source::SourceSpan;
 
+use crate::adt::descriptors::AdtConstructor;
 use crate::contracts::contract_kind_text;
 use crate::semantic_model::EffectUse;
+
+pub(crate) struct ConstructorArityMismatch {
+    pub reason: &'static str,
+    pub diagnostic: Diagnostic,
+}
+
+pub(crate) fn constructor_arity_mismatch(
+    expr: &Expr,
+    constructor: AdtConstructor<'_>,
+    actual_count: usize,
+) -> Option<ConstructorArityMismatch> {
+    let expected_count = constructor.variant.payload_fields.len();
+    if actual_count == expected_count {
+        return None;
+    }
+    let reason = match constructor.descriptor.type_name.as_str() {
+        "Option" => "option_constructor_arity_mismatch",
+        "Result" => "result_constructor_arity_mismatch",
+        _ => "constructor_arity_mismatch",
+    };
+    let diagnostic = Diagnostic::new(
+        format!("core.{reason}"),
+        Severity::Error,
+        DiagnosticKind::Type,
+        format!(
+            "{} constructor expects {expected_count} argument, but got {actual_count}",
+            constructor.descriptor.diagnostic_name
+        ),
+        Some(expr.span.clone()),
+        JsonValue::object([
+            ("phase", JsonValue::string("core_lowering")),
+            ("node_id", JsonValue::string(expr.node_id.display("expr"))),
+            ("reason", JsonValue::string(reason)),
+            (
+                "facts",
+                JsonValue::object([
+                    (
+                        "expected_argument_count",
+                        JsonValue::Number(expected_count as i64),
+                    ),
+                    (
+                        "actual_argument_count",
+                        JsonValue::Number(actual_count as i64),
+                    ),
+                ]),
+            ),
+        ]),
+    );
+    Some(ConstructorArityMismatch { reason, diagnostic })
+}
 
 pub(crate) fn span_json(span: &SourceSpan) -> JsonValue {
     source_span_to_json(span)

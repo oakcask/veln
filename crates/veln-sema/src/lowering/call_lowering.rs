@@ -1,4 +1,5 @@
 use super::*;
+use crate::diagnostics::constructor_arity_mismatch;
 
 pub(super) enum ConstructorTypeContext<'a> {
     Expected(&'a CoreType),
@@ -514,7 +515,13 @@ impl<'a> CoreLowerer<'a> {
         expected: Option<&CoreType>,
         constructor: AdtConstructor,
     ) -> CoreExpr {
-        self.report_constructor_arity_mismatch(expr, args.len(), constructor);
+        if let Some(mismatch) = constructor_arity_mismatch(expr, constructor, args.len()) {
+            self.blockers.push(CoreBlocker::UnsupportedExpression {
+                node_id: expr.node_id,
+                reason: mismatch.reason.to_string(),
+            });
+            self.diagnostics.push(mismatch.diagnostic);
+        }
         let mut type_context = ConstructorTypeContext::new(expected, constructor);
         let lowered_args =
             self.lower_constructor_payloads(expr, args, constructor, &mut type_context);
@@ -528,35 +535,6 @@ impl<'a> CoreLowerer<'a> {
             ty,
             core_payload_constructor_kind(constructor, lowered_args),
         )
-    }
-
-    fn report_constructor_arity_mismatch(
-        &mut self,
-        expr: &Expr,
-        actual_count: usize,
-        constructor: AdtConstructor<'_>,
-    ) {
-        let expected_count = constructor.variant.payload_fields.len();
-        if actual_count != expected_count {
-            self.unsupported_expression(
-                expr,
-                constructor_arity_reason(constructor),
-                format!(
-                    "{} constructor expects {expected_count} argument, but got {}",
-                    constructor.descriptor.diagnostic_name, actual_count
-                ),
-                Some(JsonValue::object([
-                    (
-                        "expected_argument_count",
-                        JsonValue::Number(expected_count as i64),
-                    ),
-                    (
-                        "actual_argument_count",
-                        JsonValue::Number(actual_count as i64),
-                    ),
-                ])),
-            );
-        }
     }
 
     fn lower_constructor_payloads(
