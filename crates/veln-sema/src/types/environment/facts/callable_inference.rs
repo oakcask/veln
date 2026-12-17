@@ -114,9 +114,24 @@ fn infer_private_types(
 ) {
     let declaration_count = functions.len();
     append_publishable_aliases(module, functions, validation_environment);
-    infer_private_function_body_return_types(module, functions, adts, explicit_calls);
-    infer_private_function_call_site_signature_types(module, functions, adts, explicit_calls);
-    infer_private_function_body_return_types(module, functions, adts, explicit_calls);
+    let mut body_returns = BodyReturnState::default();
+    infer_private_function_body_return_types(
+        module,
+        functions,
+        adts,
+        explicit_calls,
+        &mut body_returns,
+    );
+    if infer_private_function_call_site_signature_types(module, functions, adts, explicit_calls) {
+        body_returns.retry_with_new_call_site_types();
+    }
+    infer_private_function_body_return_types(
+        module,
+        functions,
+        adts,
+        explicit_calls,
+        &mut body_returns,
+    );
     infer_private_prelude_callback_return_types(module, functions, adts);
     functions.truncate(declaration_count);
 }

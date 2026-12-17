@@ -226,11 +226,7 @@ impl FunctionChecker<'_> {
         let checked_before = std::mem::take(&mut self.checked_call_types);
         let actual = self.check_ordinary_argument_type(call, index, parameter, &context);
         let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
-        let rejected_value = self.ordinary_argument_value_is_rejected(
-            &call.args[index],
-            parameter,
-            diagnostics_before,
-        );
+        let rejected_value = self.expression_value_is_rejected(&call.args[index], Some(parameter));
         let incomplete = inference.contribute_checked_argument(
             index,
             &actual,
@@ -256,23 +252,6 @@ impl FunctionChecker<'_> {
         }
         self.finish_ordinary_checked_calls(checked_before, !incomplete);
         incomplete
-    }
-
-    fn ordinary_argument_value_is_rejected(
-        &self,
-        arg: &Expr,
-        parameter: &Type,
-        diagnostics_before: usize,
-    ) -> bool {
-        self.diagnostics[diagnostics_before..]
-            .iter()
-            .any(|diagnostic| {
-                matches!(
-                    diagnostic.id.as_str(),
-                    "type.division_by_zero" | "type.remainder_by_zero"
-                )
-            })
-            || self.expression_value_is_rejected(arg, Some(parameter))
     }
 
     fn check_ordinary_argument_type(
@@ -664,12 +643,15 @@ impl OrdinaryArguments {
             return false;
         }
         let incomplete = ordinary_argument_is_incomplete(parameter, actual, diagnostics);
-        // Only a clean or ambiguity-only result supplies independent bounds.
-        // A real mismatch may still need a retry to complete unrelated holes,
-        // but its actual type must not become constraint evidence.
-        if (diagnostics.is_empty()
-            || (incomplete && diagnostics.iter().all(ordinary_diagnostic_is_ambiguity)))
-            && let Some(template) = self.templates.get(index)
+        // A divisor diagnostic can belong to an unselected field or an
+        // earlier statement. The result check above decides whether its
+        // value is refused; diagnostics still prevent invocation admission.
+        if diagnostics.iter().all(|diagnostic| {
+            matches!(
+                diagnostic.id.as_str(),
+                "type.division_by_zero" | "type.remainder_by_zero"
+            ) || (incomplete && ordinary_diagnostic_is_ambiguity(diagnostic))
+        }) && let Some(template) = self.templates.get(index)
         {
             // An incomplete aggregate can still supply complete sibling fields.
             self.constraints

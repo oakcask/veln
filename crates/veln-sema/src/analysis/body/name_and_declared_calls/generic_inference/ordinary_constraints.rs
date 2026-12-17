@@ -62,6 +62,7 @@ impl FunctionChecker<'_> {
             if let Some(template) = inference.templates.get(index)
                 && !self.expression_value_is_rejected(arg, Some(&params[index]))
                 && let Some(actual) = self.probe_generic_argument(arg, &params[index])
+                && !self.probe_value_has_divisor_recovery(arg, &params[index])
             {
                 constraints.contribute(template, &actual, Some(index), &self.environment.adts);
             }

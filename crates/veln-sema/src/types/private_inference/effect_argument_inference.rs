@@ -28,6 +28,7 @@ impl CheckedEffectArgumentTypes {
     ) -> Self {
         let mut signatures = FunctionSignatureMap {
             effect_observations: None,
+            body_return_reads: None,
             cyclic_effect_arguments: explicit_calls.cyclic_effect_arguments.clone(),
             explicit_calls: explicit_calls.clone(),
             signatures: Default::default(),

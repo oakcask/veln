@@ -69,6 +69,7 @@ type ArcEffectArgumentObservations =
 #[derive(Clone, Default)]
 pub(crate) struct FunctionSignatureMap {
     signatures: BTreeMap<FunctionKey, FunctionSignature>,
+    body_return_reads: Option<BodyReturnReads>,
     effect_observations: Option<ArcEffectArgumentObservations>,
     cyclic_effect_arguments: std::sync::Arc<super::call_query_facts::CyclicEffectArguments>,
     explicit_calls: std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,

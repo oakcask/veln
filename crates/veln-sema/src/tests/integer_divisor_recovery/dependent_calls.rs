@@ -1,0 +1,289 @@
+use super::*;
+
+#[test]
+fn private_wrappers_do_not_publish_a_provisional_refused_result() {
+    let mut mismatches = Vec::new();
+    for (case, declarations, calls, refused, independent_tail) in [
+        (
+            "refused call first",
+            "fn bad(x: Int)\n x / 0\nend\nfn wrapper(x: Int)\n bad(x) + 1\nend\n",
+            "relay(wrapper(x))\n relay(true)",
+            true,
+            false,
+        ),
+        (
+            "refused call last",
+            "fn bad(x: Int)\n x / 0\nend\nfn wrapper(x: Int)\n bad(x) + 1\nend\n",
+            "relay(true)\n relay(wrapper(x))",
+            true,
+            false,
+        ),
+        (
+            "forward dependency through two wrappers",
+            "fn wrapper(x: Int)\n middle(x) + 1\nend\nfn middle(x: Int)\n bad(x) + 1\nend\nfn bad(x: Int)\n x / 0\nend\n",
+            "relay(wrapper(x))\n relay(true)",
+            true,
+            false,
+        ),
+        (
+            "nonzero divisor",
+            "fn bad(x: Int)\n x / (2 - 1)\nend\nfn wrapper(x: Int)\n bad(x) + 1\nend\n",
+            "relay(wrapper(x))",
+            false,
+            false,
+        ),
+        (
+            "independent tail",
+            "fn bad(x: Int)\n x / 0\nend\nfn wrapper(x: Int)\n bad(x)\n 1\nend\n",
+            "relay(wrapper(x))",
+            true,
+            true,
+        ),
+        (
+            "callback parameter resolved by caller",
+            "fn bad(x: Int)\n x / 0\nend\nfn callback(n: Int) -> Int\n n\nend\nfn wrapper(f, x: Int)\n f(bad(x)) + 1\nend\n",
+            "relay(wrapper(callback, x))\n relay(true)",
+            true,
+            false,
+        ),
+    ] {
+        eprintln!("{case}");
+        let source = format!(
+            "{declarations}fn relay(value)\n value\nend\n\
+             pub fn demo(x: Int) -> ()\n {calls}\n ()\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let wrapper = fixture.environment.function("wrapper").unwrap();
+        let relay = fixture.environment.function("relay").unwrap();
+        let wrapper_refused = refused && !independent_tail;
+        let (wrapper_result, relay_type) = if wrapper_refused {
+            (Type::Unknown, Type::bool())
+        } else {
+            (Type::int(), Type::int())
+        };
+        let expected_diagnostics = if refused {
+            vec!["type.division_by_zero"]
+        } else {
+            vec![]
+        };
+        let expected = (
+            wrapper_result,
+            vec![relay_type.clone()],
+            relay_type,
+            expected_diagnostics,
+        );
+        let actual = (
+            wrapper.return_type.clone(),
+            relay.params.as_slice().to_vec(),
+            relay.return_type.clone(),
+            diagnostics
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>(),
+        );
+        if expected != actual {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected {expected:?}\nactual {actual:?}\n{diagnostics:#?}"
+            ));
+        }
+        #[cfg(feature = "typing-oracle")]
+        {
+            let mut expected = vec![
+                ("relay".into(), !wrapper_refused),
+                ("wrapper".into(), !wrapper_refused),
+            ];
+            if wrapper_refused {
+                expected.insert(1, ("relay".into(), true));
+            }
+            let actual = observe_demo_call_decisions(&fixture);
+            if actual != expected {
+                mismatches.push(format!(
+                    "{case}: {source}\nexpected calls {expected:?}\nactual calls {actual:?}"
+                ));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
+fn comparisons_constrain_generic_arguments_only_with_admitted_operands() {
+    let mut mismatches = Vec::new();
+    for (case, divisor, first, second, diagnostic, instance, evidence) in [
+        (
+            "direct refused call",
+            "1 - 1",
+            "bad(n)",
+            Some("n"),
+            Some("type.division_by_zero"),
+            None,
+            Some(("Vec<Int>", false)),
+        ),
+        (
+            "comparison of refused calls",
+            "1 - 1",
+            "bad(n) == bad(n)",
+            Some("n"),
+            Some("type.division_by_zero"),
+            None,
+            Some(("Vec<Int>", false)),
+        ),
+        (
+            "comparison of admitted calls",
+            "2 - 1",
+            "bad(n) == bad(n)",
+            Some("true"),
+            None,
+            Some(Type::bool()),
+            Some(("Vec<Bool>", true)),
+        ),
+        (
+            "independent Bool and Int disagree",
+            "2 - 1",
+            "bad(n) == bad(n)",
+            Some("n"),
+            Some("type.mismatch"),
+            None,
+            None,
+        ),
+        (
+            "selected field is independent of the refused sibling",
+            "1 - 1",
+            "{good: n, refused: bad(n)}.good",
+            None,
+            Some("type.division_by_zero"),
+            None,
+            Some(("Vec<Int>", false)),
+        ),
+        (
+            "unselected sibling emits a divisor diagnostic in the argument",
+            "2 - 1",
+            "{good: n, refused: n / 0}.good",
+            None,
+            Some("type.division_by_zero"),
+            None,
+            Some(("Vec<Int>", false)),
+        ),
+        (
+            "block tail is independent of the refused statement",
+            "1 - 1",
+            "begin\n bad(n)\n n\n end",
+            None,
+            Some("type.division_by_zero"),
+            None,
+            Some(("Vec<Int>", false)),
+        ),
+    ] {
+        eprintln!("{case}");
+        let (second_param, second_arg) = second.map_or_else(
+            || ("", String::new()),
+            |arg| ("second: T, ", format!("{arg}, ")),
+        );
+        let source = format!(
+            "fn bad(x: Int)\n x / ({divisor})\nend\nfn take<T>(first: T, {second_param}rest: Vec<T>) -> ()\n ()\nend\n\
+             pub fn demo(n: Int) -> ()\n take({first}, {second_arg}[])\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let expected = (
+            diagnostic.into_iter().collect::<Vec<_>>(),
+            instance.into_iter().map(|ty| vec![ty]).collect::<Vec<_>>(),
+        );
+        let observed = (
+            diagnostics
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>(),
+            facts(&fixture, "demo")
+                .generic
+                .values()
+                .map(|i| i.ordinary_arguments.as_slice().to_vec())
+                .collect::<Vec<_>>(),
+        );
+        // Genuine disagreement can also leave the empty literal without a context.
+        if (evidence.is_some() && observed != expected)
+            || (evidence.is_none()
+                && (!observed.0.contains(&"type.mismatch") || !observed.1.is_empty()))
+        {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected {expected:?}\nactual {observed:?}\n{diagnostics:#?}"
+            ));
+        }
+        #[cfg(feature = "typing-oracle")]
+        if let Some((vector_type, admitted)) = evidence {
+            let bodies = crate::typing_oracle::observations::observe(&fixture);
+            let body = &bodies[2];
+            let decision = body
+                .decisions
+                .values()
+                .find(|decision| decision.target == "take");
+            let actual = decision.and_then(|d| {
+                let (first, rest) = (d.arguments.first()?, d.arguments.last()?);
+                let rest_type = body
+                    .expressions
+                    .get(&rest.0)?
+                    .synthesized
+                    .as_ref()?
+                    .display_name();
+                Some((
+                    rest_type,
+                    d.admitted,
+                    first.1 == crate::typing_oracle::observations::Evidence::Accepted,
+                ))
+            });
+            let expected = Some((vector_type.to_owned(), admitted, admitted));
+            if actual != expected {
+                mismatches.push(format!("{case}: {source}\nexpected argument evidence {expected:?}\nactual {actual:?}\n{decision:?}"));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
+fn cyclic_divisor_result_cannot_oscillate_between_refusal_and_publication() {
+    let source = "fn a(flag: Bool)\n let value = if flag\n b(flag)\n else\n fallback()\n end\n value / 0\nend\n\
+                  fn b(flag: Bool)\n to_int(a(flag))\nend\n\
+                  fn fallback()\n 1.0\nend\n\
+                  fn to_int(value: Float) -> Int\n 1\nend\n\
+                  pub fn demo() -> ()\n a(true)\n ()\nend\n";
+    let (fixture, diagnostics) = analyze(source);
+    assert!(!diagnostics.is_empty(), "{diagnostics:#?}");
+    assert!(
+        ["a", "b"].into_iter().any(|name| fixture
+            .environment
+            .function(name)
+            .unwrap()
+            .return_type
+            .contains_unknown()),
+        "cyclic results must not both be published: {diagnostics:#?}"
+    );
+    let independent = source
+        .replace("to_int(a(flag))", "a(flag)\n 1.0")
+        .replace("value / 0", "value / 0.0");
+    let (fixture, diagnostics) = analyze(&independent);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    for name in ["a", "b"] {
+        assert_eq!(
+            fixture.environment.function(name).unwrap().return_type,
+            Type::float(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn private_branch_cannot_supply_an_argument_from_a_refused_alternative() {
+    let source = "fn bad(x: Int)\n x / 0\nend\n\
+                  fn wrapper(x: Int)\n if x == 1\n Some(bad(x) + 1)\n else\n None\n end\nend\n";
+    let (fixture, diagnostics) = analyze(source);
+    assert!(
+        fixture
+            .environment
+            .function("wrapper")
+            .unwrap()
+            .return_type
+            .contains_unknown(),
+        "None did not determine the element type: {diagnostics:#?}"
+    );
+    assert_divisor_without_mismatch(&diagnostics, "partial result from independent branch");
+}

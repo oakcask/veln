@@ -6,6 +6,16 @@ use crate::types::private_inference::{
 };
 
 impl TypeEnvironment {
+    // This is only a syntactic candidate gate for read-only probes. The full
+    // query below resolves ownership, lexical shadows and selected values.
+    pub(crate) fn could_name_refused_divisor_function(&self, name: &str) -> bool {
+        self.functions_by_name.get(name).is_some_and(|indices| {
+            indices
+                .iter()
+                .any(|&index| self.functions[index].refused_divisor_return)
+        })
+    }
+
     pub(crate) fn expression_result_facts(
         &self,
         expr: &Expr,

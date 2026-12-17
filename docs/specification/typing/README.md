@@ -2301,11 +2301,12 @@ operand or a divisor proved nonzero or without a constant value disproves the
 observation, even if the other operand's type is unavailable. Missing type or
 syntax evidence cannot establish refusal. `Float` division does not use the
 divisor judgement, and predicate arithmetic is outside this comparison.
-This proof starts from completed operand types; it does not certify the order
-in which private function slots are inferred or an expected result can be
-used. The tests in `crates/veln-sema/src/tests/integer_divisor_recovery.rs`
-check those inference boundaries, including the independent call that sets a
-parameter without admitting the refused result.
+This proof starts from completed operand types. It does not certify how a
+refused result propagates across private signatures or through a comparison
+into generic argument inference. The
+regressions in `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
+check those inference boundaries, including the independent argument that
+supplies context without admitting the refused call.
 
 ### Pipeline invocations
 

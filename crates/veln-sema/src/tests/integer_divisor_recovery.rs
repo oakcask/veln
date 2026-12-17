@@ -1,3 +1,4 @@
+mod dependent_calls;
 mod required_inputs;
 
 use super::analysis_fixture::{Fixture, analyze, facts};
@@ -301,8 +302,12 @@ impl PrivateDivisorEvidence {
 #[cfg(feature = "typing-oracle")]
 fn observe_demo_call_decisions(fixture: &Fixture) -> Vec<(String, bool)> {
     let bodies = crate::typing_oracle::observations::observe(fixture);
-    // The fixture declares demo after bad and relay.
-    let mut decisions = bodies[2]
+    let index = fixture
+        .functions
+        .iter()
+        .position(|f| f.name.as_deref() == Some("demo"))
+        .unwrap();
+    let mut decisions = bodies[index]
         .decisions
         .values()
         .map(|decision| (decision.target.clone(), decision.admitted))

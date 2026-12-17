@@ -227,12 +227,14 @@ fn infer_private_lexical_call(
     } else {
         context.bindings.begin_inference_transaction();
         *context.failures += 1;
-        for arg in args {
-            context.infer_outcome(arg, None);
-        }
+        let refusal = args.iter().fold(ValueRefusal::None, |refusal, arg| {
+            refusal | context.infer_outcome(arg, None).value_refusal()
+        });
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
-        PrivateExprInference::successful(Type::Unknown)
+        // A provisional callee shape cannot make a required argument's
+        // refused result disappear before the callback parameter is inferred.
+        PrivateExprInference::successful(Type::Unknown).with_rejected_result(refusal)
     }
 }
 

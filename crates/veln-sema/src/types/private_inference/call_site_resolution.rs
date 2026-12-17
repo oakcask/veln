@@ -258,7 +258,7 @@ pub(super) fn private_call_site_function_lookup<'a>(
     signatures_by_path: &'a FunctionSignatureMap,
 ) -> crate::types::signatures::FunctionLookup<'a> {
     use crate::types::signatures::FunctionLookup;
-    match segments {
+    let selected = match segments {
         [name] => private_bare_function_lookup(
             name,
             current_module,
@@ -282,7 +282,13 @@ pub(super) fn private_call_site_function_lookup<'a>(
         .filter(|signature| signature.visibility == Visibility::Public)
         .map_or(FunctionLookup::Missing, FunctionLookup::Found),
         _ => FunctionLookup::Missing,
+    };
+    if let Some(reads) = &signatures_by_path.body_return_reads
+        && let FunctionLookup::Found(signature) = selected
+    {
+        reads.record(signature.declaration());
     }
+    selected
 }
 
 // Bare names prefer the current owner, then select unambiguous public imports.

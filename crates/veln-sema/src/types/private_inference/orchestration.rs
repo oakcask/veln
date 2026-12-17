@@ -1,87 +1,9 @@
 use super::*;
 use crate::types::call_query_facts::same_callable_shape;
+pub(super) use body_returns::BodyReturnReads;
 
-pub(crate) fn infer_private_function_body_return_types(
-    module: &SurfaceModule,
-    functions: &mut [FunctionSignature],
-    adts: &AdtRegistry,
-    explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
-) {
-    if omitted_private_return_functions(module).next().is_none() {
-        return;
-    }
-    let uses = normal_use_decls(module);
-    let mut changed = true;
-    while changed {
-        changed = false;
-        let omitted_private_returns = omitted_private_returns_that_can_change(module, functions);
-        if omitted_private_returns.is_empty() {
-            return;
-        }
-        let signatures_by_path = signatures_by_path_with_aliases(module, functions, explicit_calls);
-        let returns_by_path = returns_by_path(functions);
-        for function in module.functions.iter().filter(|function| {
-            function.kind == FunctionKind::Function
-                && function.visibility == Visibility::Private
-                && private_function_key(function)
-                    .is_some_and(|key| omitted_private_returns.contains(&key))
-        }) {
-            let Some(name) = &function.name else {
-                continue;
-            };
-            let key = (
-                function.package_name.clone(),
-                function.module_name.clone(),
-                name.clone(),
-            );
-            let (inferred, refusal) = infer_private_function_tail_evidence(
-                function,
-                &uses,
-                &signatures_by_path,
-                &returns_by_path,
-                adts,
-            );
-            let refused_divisor_return = refusal == ValueRefusal::ZeroDivisor;
-            if inferred == Type::Unknown
-                && signatures_by_path.get(&key).is_some_and(|signature| {
-                    signature.refused_divisor_return == refused_divisor_return
-                })
-            {
-                continue;
-            }
-            let Some(signature) = functions.iter_mut().find(|signature| {
-                signature.package_name == key.0
-                    && signature.module_name == key.1
-                    && signature.name == key.2
-            }) else {
-                continue;
-            };
-            changed |= update_private_body_return(signature, inferred, refused_divisor_return);
-        }
-    }
-}
-
-fn update_private_body_return(
-    signature: &mut FunctionSignature,
-    inferred: Type,
-    refused_divisor_return: bool,
-) -> bool {
-    let refusal_changed = signature.refused_divisor_return != refused_divisor_return;
-    signature.refused_divisor_return = refused_divisor_return;
-    if inferred == Type::Unknown
-        || signature.return_type == inferred
-        || !signature.return_type.contains_unknown()
-        || inferred_type_contains(&inferred, &signature.return_type)
-        || private_signature_contribution_has_foreign_type_parameter(
-            &inferred,
-            &signature.type_parameters,
-        )
-    {
-        return refusal_changed;
-    }
-    signature.return_type = inferred;
-    true
-}
+mod body_returns;
+pub(crate) use body_returns::{BodyReturnState, infer_private_function_body_return_types};
 
 // An unresolved ordinary shape may not contain itself at a deeper position.
 // Callable effects are a separate snapshot: cycling through owners with
@@ -118,10 +40,10 @@ pub(crate) fn infer_private_function_call_site_signature_types(
     functions: &mut [FunctionSignature],
     adts: &AdtRegistry,
     explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
-) {
+) -> bool {
     let initial_omitted_private_slots = omitted_private_slots_that_can_change(module, functions);
     if initial_omitted_private_slots.is_empty() {
-        return;
+        return false;
     }
     let uses = normal_use_decls(module);
     let function_by_path = function_ast_map(module);
@@ -140,11 +62,12 @@ pub(crate) fn infer_private_function_call_site_signature_types(
         &private_references,
     );
     let mut changed = true;
+    let mut changed_any = false;
     while changed {
         changed = false;
         let omitted_private_slots = omitted_private_slots_that_can_change(module, functions);
         if omitted_private_slots.is_empty() {
-            return;
+            break;
         }
         let signatures_by_path = signatures_by_path_with_aliases(module, functions, explicit_calls);
         let returns_by_path = returns_by_path(functions);
@@ -165,7 +88,9 @@ pub(crate) fn infer_private_function_call_site_signature_types(
                 },
             );
         }
+        changed_any |= changed;
     }
+    changed_any
 }
 
 pub(crate) fn function_key(function: &Function) -> Option<FunctionKey> {
@@ -193,20 +118,6 @@ pub(crate) fn signature_for_key<'a>(
         private_inference_counters::record_signature_lookup_step();
         signature.package_name == key.0 && signature.module_name == key.1 && signature.name == key.2
     })
-}
-
-pub(crate) fn omitted_private_returns_that_can_change(
-    module: &SurfaceModule,
-    functions: &[FunctionSignature],
-) -> BTreeSet<FunctionKey> {
-    omitted_private_return_functions(module)
-        .filter_map(|function| {
-            let key = private_function_key(function)?;
-            let can_change = signature_for_key(functions, &key)
-                .is_some_and(|signature| signature.return_type.contains_unknown());
-            can_change.then_some(key)
-        })
-        .collect()
 }
 
 pub(crate) fn omitted_private_slots_that_can_change(

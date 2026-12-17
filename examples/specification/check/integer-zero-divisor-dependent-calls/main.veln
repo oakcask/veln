@@ -1,0 +1,25 @@
+fn bad(x: Int)
+	x / 0
+end
+
+fn wrapper(x: Int)
+	bad(x) + 1
+end
+
+fn relay(value)
+	value
+end
+
+fn compared(x: Int)
+	x % (1 - 1)
+end
+
+fn take<T>(first: T, second: T, rest: Vec<T>) -> ()
+	()
+end
+
+pub fn demo(n: Int) -> ()
+	relay(wrapper(n))
+	relay(true)
+	take(compared(n) == compared(n), n, [])
+end

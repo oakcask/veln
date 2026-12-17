@@ -27,12 +27,16 @@ impl FunctionChecker<'_> {
 
     #[inline(never)]
     fn expression_has_negative_input(&self, expr: &Expr) -> bool {
-        if !self.value_provenance_required {
+        if !self.value_provenance_required && self.rejected_divisor_results.is_empty() {
             return false;
         }
         let mut pending = vec![expr];
         while let Some(value) = pending.pop() {
-            if let ExprKind::NamePath { segments, .. } = &value.kind
+            if self.rejected_divisor_results.contains(&value.node_id) {
+                return true;
+            }
+            if self.value_provenance_required
+                && let ExprKind::NamePath { segments, .. } = &value.kind
                 && let [name] = segments.as_slice()
                 && let Some(index) = self.visible_binding_index(name)
                 && EffectExpressionResultFacts::for_local(Type::Unknown, &self.bindings[index])
@@ -45,13 +49,66 @@ impl FunctionChecker<'_> {
         false
     }
 
+    // The shallow generic probe can synthesize Bool for a comparison without
+    // looking at its operands. Before publishing that bound, check possible
+    // divisor sources even when none of their nodes has been checked yet.
+    pub(super) fn probe_value_has_divisor_recovery(
+        &mut self,
+        expr: &Expr,
+        expected: &Type,
+    ) -> bool {
+        self.may_contain_probe_divisor_source(expr)
+            && self
+                .query_expression_result_facts(expr, Some(expected), false)
+                .rejects_value()
+    }
+
+    #[inline(never)]
+    fn may_contain_probe_divisor_source(&mut self, expr: &Expr) -> bool {
+        // Cache the syntax predicate, not a context-sensitive rejection.
+        // Overlapping generic probes share the same iterative traversal.
+        let mut pending = vec![(expr, false)];
+        while let Some((value, visited)) = pending.pop() {
+            if self.divisor_probe_candidates.contains_key(&value.node_id) {
+                continue;
+            }
+            if !visited {
+                pending.push((value, true));
+                value.for_each_child(&mut |child| pending.push((child, false)));
+                continue;
+            }
+            let direct = match &value.kind {
+                ExprKind::Binary { op, right, .. } => {
+                    self.constant_integers.is_zero_divisor(*op, right)
+                }
+                ExprKind::NamePath { segments, .. } => segments
+                    .last()
+                    .is_some_and(|name| self.environment.could_name_refused_divisor_function(name)),
+                _ => false,
+            };
+            let candidate = direct
+                || value
+                    .try_for_each_child(&mut |child| {
+                        if self.divisor_probe_candidates[&child.node_id] {
+                            std::ops::ControlFlow::Break(())
+                        } else {
+                            std::ops::ControlFlow::Continue(())
+                        }
+                    })
+                    .is_break();
+            self.divisor_probe_candidates
+                .insert(value.node_id, candidate);
+        }
+        self.divisor_probe_candidates[&expr.node_id]
+    }
+
     pub(super) fn expression_result_facts(
         &self,
         expr: &Expr,
         expected: Option<&Type>,
         failed_producer: bool,
     ) -> EffectExpressionResultFacts {
-        // Admitted expressions without refused lexical inputs have no negative
+        // Admitted expressions without refused inputs have no negative
         // paths to transport. Do not recheck a clean numeric/call tree merely
         // because an unrelated source prefix failed.
         if !self.expression_has_negative_input(expr)
@@ -85,7 +142,7 @@ impl FunctionChecker<'_> {
         {
             return EffectExpressionResultFacts::clean();
         }
-        self.query_expression_result_facts(expr, expected)
+        self.query_expression_result_facts(expr, expected, self.retry_generic_arguments)
     }
 
     // Ordinary constructor/type recovery cannot invent a scheme selection.
@@ -142,6 +199,7 @@ impl FunctionChecker<'_> {
         &self,
         expr: &Expr,
         expected: Option<&Type>,
+        retry_generic_arguments: bool,
     ) -> EffectExpressionResultFacts {
         self.environment.expression_result_facts(
             expr,
@@ -149,7 +207,7 @@ impl FunctionChecker<'_> {
             self.function,
             &self.numeric_shape_bindings(expr, &mut Default::default()),
             !self.defer_blocks.is_empty(),
-            self.retry_generic_arguments,
+            retry_generic_arguments,
         )
     }
 }

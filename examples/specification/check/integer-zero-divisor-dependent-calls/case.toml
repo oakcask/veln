@@ -1,0 +1,38 @@
+# The two refused results must not constrain a private parameter or an
+# ordinary generic instance. Report the original divisor errors only.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 2
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 2, "column": 6, "offset": 20}, "end": {"line": 2, "column": 7, "offset": 21}}
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 2, "column": 2, "offset": 16}, "end": {"line": 2, "column": 7, "offset": 21}}}]
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file": "main.veln", "start": {"line": 14, "column": 6, "offset": 116}, "end": {"line": 14, "column": 13, "offset": 123}}
+
+[[json_assert]]
+path = "diagnostics.1.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 14, "column": 2, "offset": 112}, "end": {"line": 14, "column": 13, "offset": 123}}}]

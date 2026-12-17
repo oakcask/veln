@@ -147,6 +147,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
     constant_integers: crate::operator_rules::ConstantIntegers,
     rejected_divisor_results: BTreeSet<NodeId>,
+    divisor_probe_candidates: std::collections::HashMap<NodeId, bool>,
     // Name resolution may already have reported an invalid explicit type, or
     // checked lowering may own an arity diagnostic. Such calls still reject
     // enclosing arguments without emitting another diagnostic here.
@@ -542,6 +543,7 @@ impl<'a> FunctionChecker<'a> {
             lexical_numeric_shapes: Default::default(),
             constant_integers: Default::default(),
             rejected_divisor_results: Default::default(),
+            divisor_probe_candidates: Default::default(),
             rejected_call_applications: 0,
             value_provenance_required: false,
             cyclic_argument_replay: None,
