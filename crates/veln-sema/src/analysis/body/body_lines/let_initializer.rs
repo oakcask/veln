@@ -36,16 +36,7 @@ impl FunctionChecker<'_> {
             self.parse_let_annotation(line, annotation, annotation_refinements, annotation_paths)
         });
         #[cfg(feature = "typing-oracle")]
-        if self.annotations_accepted
-            && self.diagnostics.len() == annotation_diagnostic_count
-            && !self.declaration_types_are_quarantined
-            && let Some(body) = &mut self.observations
-            && let Some(ty) = expected.as_ref().and_then(|expected| {
-                crate::typing_oracle::observations::ObservedType::ground(&expected.ty)
-            })
-        {
-            body.resolved_local_annotations.insert(expr.node_id, ty);
-        }
+        self.observe_let_annotation(expr, expected.as_ref(), annotation_diagnostic_count);
         let initializer_diagnostic_count = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
         let (actual, pending_generic_call) = if single_binding && annotation.is_none() {
@@ -84,6 +75,25 @@ impl FunctionChecker<'_> {
             deferred_diagnostic,
             pending_generic_call,
         )
+    }
+
+    #[cfg(feature = "typing-oracle")]
+    fn observe_let_annotation(
+        &mut self,
+        expr: &Expr,
+        expected: Option<&ExpectedType>,
+        annotation_diagnostic_count: usize,
+    ) {
+        if self.annotations_accepted
+            && self.diagnostics.len() == annotation_diagnostic_count
+            && !self.declaration_types_are_quarantined
+            && let Some(body) = &mut self.observations
+            && let Some(ty) = expected.and_then(|expected| {
+                crate::typing_oracle::observations::ObservedType::ground(&expected.ty)
+            })
+        {
+            body.resolved_local_annotations.insert(expr.node_id, ty);
+        }
     }
 
     fn parse_let_annotation(

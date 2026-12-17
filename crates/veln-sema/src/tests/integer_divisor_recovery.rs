@@ -1,5 +1,8 @@
-use super::analysis_fixture::{analyze, facts};
+mod required_inputs;
+
+use super::analysis_fixture::{Fixture, analyze, facts};
 use crate::semantic_model::Type;
+use veln_diagnostics::Diagnostic;
 
 #[test]
 fn rejected_divisor_arguments_do_not_commit_generic_instances_or_effects() {
@@ -205,74 +208,107 @@ fn only_independent_calls_constrain_a_private_divisor_producer_and_consumer() {
         ("nonzero remainder", "x", "%", "(2 - 1)", false, false),
     ] {
         eprintln!("{case}");
-        let producer_call = "relay(bad(x))";
-        let independent_call = "relay(true)";
-        let calls = match (refused, independent_first) {
-            (false, _) => producer_call.into(),
-            (true, true) => format!("{independent_call}\n {producer_call}"),
-            (true, false) => format!("{producer_call}\n {independent_call}"),
-        };
-        let source = format!(
-            "fn bad({param})\n x {operator} {divisor}\nend\n\
-             fn relay(value)\n value\nend\n\
-             pub fn demo(x: Int) -> ()\n {calls}\n ()\nend\n"
-        );
+        let source = private_divisor_source(param, operator, divisor, independent_first, refused);
         let (fixture, diagnostics) = analyze(&source);
-        let bad = fixture.environment.function("bad").unwrap();
-        let relay = fixture.environment.function("relay").unwrap();
-        let relay_type = if refused { Type::bool() } else { Type::int() };
-        let actual = (
-            bad.params.as_slice(),
-            &bad.return_type,
-            relay.params.as_slice(),
-            &relay.return_type,
-            diagnostics
-                .iter()
-                .map(|d| d.id.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let bad_type = if refused { Type::Unknown } else { Type::int() };
-        let expected_ids = if refused {
-            vec![divisor_diagnostic_id(operator)]
-        } else {
-            vec![]
-        };
-        let bad_param = Type::int();
-        let expected = (
-            std::slice::from_ref(&bad_param),
-            &bad_type,
-            std::slice::from_ref(&relay_type),
-            &relay_type,
-            expected_ids,
-        );
-        if actual != expected {
+        let observed = PrivateDivisorEvidence::observe(&fixture, &diagnostics);
+        let expected = PrivateDivisorEvidence::expected(operator, refused);
+        if observed != expected {
             mismatches.push(format!(
-                "{case}: {source}\nexpected {expected:?}\nobserved {actual:?}\n{diagnostics:#?}"
+                "{case}: {source}\nexpected {expected:?}\nobserved {observed:?}\n{diagnostics:#?}"
             ));
-        }
-        #[cfg(feature = "typing-oracle")]
-        {
-            let bodies = crate::typing_oracle::observations::observe(&fixture);
-            let body = &bodies[2];
-            let mut decisions = body
-                .decisions
-                .values()
-                .map(|decision| (decision.target.as_str(), decision.admitted))
-                .collect::<Vec<_>>();
-            decisions.sort_unstable();
-            let expected = if refused {
-                vec![("bad", false), ("relay", false), ("relay", true)]
-            } else {
-                vec![("bad", true), ("relay", true)]
-            };
-            if decisions != expected {
-                mismatches.push(format!(
-                    "{case}: {source}\nexpected {expected:?}\nobserved {decisions:?}"
-                ));
-            }
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn private_divisor_source(
+    param: &str,
+    operator: &str,
+    divisor: &str,
+    independent_first: bool,
+    refused: bool,
+) -> String {
+    let producer_call = "relay(bad(x))";
+    let independent_call = "relay(true)";
+    let calls = match (refused, independent_first) {
+        (false, _) => producer_call.into(),
+        (true, true) => format!("{independent_call}\n {producer_call}"),
+        (true, false) => format!("{producer_call}\n {independent_call}"),
+    };
+    format!(
+        "fn bad({param})\n x {operator} {divisor}\nend\n\
+         fn relay(value)\n value\nend\n\
+         pub fn demo(x: Int) -> ()\n {calls}\n ()\nend\n"
+    )
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct PrivateDivisorEvidence {
+    producer_parameters: Vec<Type>,
+    producer_result: Type,
+    consumer_parameters: Vec<Type>,
+    consumer_result: Type,
+    diagnostic_ids: Vec<String>,
+    #[cfg(feature = "typing-oracle")]
+    call_decisions: Vec<(String, bool)>,
+}
+
+impl PrivateDivisorEvidence {
+    fn observe(fixture: &Fixture, diagnostics: &[Diagnostic]) -> Self {
+        let bad = fixture.environment.function("bad").unwrap();
+        let relay = fixture.environment.function("relay").unwrap();
+        Self {
+            producer_parameters: bad.params.as_slice().to_vec(),
+            producer_result: bad.return_type.clone(),
+            consumer_parameters: relay.params.as_slice().to_vec(),
+            consumer_result: relay.return_type.clone(),
+            diagnostic_ids: diagnostics.iter().map(|d| d.id.clone()).collect(),
+            #[cfg(feature = "typing-oracle")]
+            call_decisions: observe_demo_call_decisions(fixture),
+        }
+    }
+
+    fn expected(operator: &str, refused: bool) -> Self {
+        let (producer_result, consumer_type, diagnostic_ids) = if refused {
+            (
+                Type::Unknown,
+                Type::bool(),
+                vec![divisor_diagnostic_id(operator).into()],
+            )
+        } else {
+            (Type::int(), Type::int(), vec![])
+        };
+        Self {
+            producer_parameters: vec![Type::int()],
+            producer_result,
+            consumer_parameters: vec![consumer_type.clone()],
+            consumer_result: consumer_type,
+            diagnostic_ids,
+            #[cfg(feature = "typing-oracle")]
+            call_decisions: if refused {
+                vec![
+                    ("bad".into(), false),
+                    ("relay".into(), false),
+                    ("relay".into(), true),
+                ]
+            } else {
+                vec![("bad".into(), true), ("relay".into(), true)]
+            },
+        }
+    }
+}
+
+#[cfg(feature = "typing-oracle")]
+fn observe_demo_call_decisions(fixture: &Fixture) -> Vec<(String, bool)> {
+    let bodies = crate::typing_oracle::observations::observe(fixture);
+    // The fixture declares demo after bad and relay.
+    let mut decisions = bodies[2]
+        .decisions
+        .values()
+        .map(|decision| (decision.target.clone(), decision.admitted))
+        .collect::<Vec<_>>();
+    decisions.sort_unstable();
+    decisions
 }
 
 #[test]
@@ -382,289 +418,6 @@ fn rejected_fixed_call_result_cannot_supply_an_annotated_binding_constraint() {
             assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
         }
     }
-}
-
-#[test]
-fn required_inputs_control_result_evidence_after_binding() {
-    let mut mismatches = Vec::new();
-    for (case, annotation, initializer, admitted_type) in required_input_cases() {
-        for operator in ["/", "%"] {
-            for (divisor, follow_up) in [(0, "relay(true)"), (1, "")] {
-                let operation = format!("x {operator} {divisor}");
-                let case = format!("{case}, {operation}");
-                eprintln!("{case}");
-                let private_producer = initializer.contains("produce");
-                let initializer = initializer.replace("{op}", &operation);
-                let mut source = required_input_source(annotation, &initializer, follow_up);
-                if private_producer {
-                    source = format!("fn produce(x: Int)\n {operation}\nend\n{source}");
-                }
-                let expected = if divisor == 0 {
-                    RequiredInputEvidence::refused(operator)
-                } else {
-                    RequiredInputEvidence::admitted(&admitted_type)
-                };
-                let observed = required_input_evidence(&source);
-                if observed != expected {
-                    mismatches.push(format!(
-                        "{case}: {source}\nexpected {expected:?}\nobserved {observed:?}"
-                    ));
-                }
-            }
-        }
-    }
-    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
-}
-
-fn required_input_cases() -> [(&'static str, &'static str, &'static str, Type); 17] {
-    [
-        (
-            "first condition",
-            "Int",
-            "if {op} == 0\n 7\n else\n 8\n end",
-            Type::int(),
-        ),
-        (
-            "later condition",
-            "Int",
-            "if false\n 7\n else if {op} == 0\n 8\n else\n 9\n end",
-            Type::int(),
-        ),
-        (
-            "scalar scrutinee",
-            "Int",
-            "match {op}\n 0 => 7\n _ => 8\n end",
-            Type::int(),
-        ),
-        (
-            "handler argument",
-            "Int",
-            "handle perform Ask::value() with ask({op})",
-            Type::int(),
-        ),
-        (
-            "vector element",
-            "Vec<Int>",
-            "[7, {op}]",
-            Type::vec(Type::int()),
-        ),
-        (
-            "vector element from a match result",
-            "Vec<Int>",
-            "[7, match true\n _ => {op}\n end]",
-            Type::vec(Type::int()),
-        ),
-        (
-            "dictionary value",
-            "Dict<String, Int>",
-            r#"{"value": {op}}"#,
-            Type::dict(Type::string(), Type::int()),
-        ),
-        (
-            "dictionary key",
-            "Dict<Int, String>",
-            r#"{{op}: "value"}"#,
-            Type::dict(Type::int(), Type::string()),
-        ),
-        (
-            "tested record field before fallback",
-            "Int",
-            "begin\n let pair = {bad: {op}, good: 7}\n match pair\n \
-             {bad: 0, good: good} => good\n _ => pair.bad\n end\n end",
-            Type::int(),
-        ),
-        (
-            "tested nested field in a later arm",
-            "Int",
-            "begin\n let pair = {tag: false, nested: {bad: {op}}, good: 7}\n match pair\n \
-             {tag: true, good: good} => good\n {nested: {bad: 0}} => 8\n _ => 9\n end\n end",
-            Type::int(),
-        ),
-        (
-            "tested constructor payload",
-            "Int",
-            "match Box({op}, 7)\n Box(0, good) => good\n _ => 8\n end",
-            Type::int(),
-        ),
-        (
-            "dictionary value with a rejected constructor payload",
-            "Dict<String, Box>",
-            r#"{"value": Box({op}, 7)}"#,
-            Type::dict(Type::string(), Type::named("Box", vec![])),
-        ),
-        (
-            "schema encode argument",
-            "Int",
-            "if (encode Packet from {value: {op}}) == (encode Packet from {value: 7})\n \
-             7\n else\n 8\n end",
-            Type::int(),
-        ),
-        (
-            "schema encode argument through Result propagation",
-            "ByteChunk",
-            "(encode Packet from {value: {op}})?",
-            Type::named("ByteChunk", vec![]),
-        ),
-        (
-            "annotated result of an omitted private return",
-            "Int",
-            "produce(x)",
-            Type::int(),
-        ),
-        (
-            "locally aliased callable with an omitted private return",
-            "Int",
-            "begin\n let alias = produce\n alias(x)\n end",
-            Type::int(),
-        ),
-        (
-            "schema Result propagation with an omitted private return",
-            "ByteChunk",
-            "(encode Packet from {value: produce(x)})?",
-            Type::named("ByteChunk", vec![]),
-        ),
-    ]
-}
-
-fn required_input_source(annotation: &str, initializer: &str, follow_up: &str) -> String {
-    let (result_type, tail) = if annotation == "ByteChunk" {
-        ("Result<(), EncodeError>", "Ok(())")
-    } else {
-        ("()", "()")
-    };
-    format!(
-        "effect Ask\n value() -> Int\nend\n\
-         handler ask(offset: Int) for Ask\n value() => offset\nend\n\
-         schema Packet\n format binary\n value: UInt8\nend\n\
-         type Box\n Box(bad: Int, good: Int)\n Empty\nend\n\
-         fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
-         fn relay(value)\n value\nend\n\
-         fn caller(x: Int) -> {result_type}\n let value: {annotation} = {initializer}\n \
-         keep(value)\n relay(value)\n {follow_up}\n {tail}\nend\n"
-    )
-}
-
-#[derive(Debug, PartialEq, Eq)]
-struct RequiredInputEvidence {
-    parameters: Vec<String>,
-    result: String,
-    generic_arguments: Vec<Vec<String>>,
-    effects: Vec<String>,
-    diagnostic_ids: Vec<String>,
-}
-
-impl RequiredInputEvidence {
-    fn refused(operator: &str) -> Self {
-        let result = Type::bool().render();
-        Self {
-            parameters: vec![result.clone()],
-            result,
-            generic_arguments: vec![],
-            effects: vec![],
-            diagnostic_ids: vec![divisor_diagnostic_id(operator).into()],
-        }
-    }
-
-    fn admitted(ty: &Type) -> Self {
-        let result = ty.render();
-        Self {
-            parameters: vec![result.clone()],
-            generic_arguments: vec![vec![result.clone()]],
-            result,
-            effects: vec!["net".into()],
-            diagnostic_ids: vec![],
-        }
-    }
-}
-
-fn required_input_evidence(source: &str) -> RequiredInputEvidence {
-    let (fixture, diagnostics) = analyze(source);
-    let relay = fixture.environment.function("relay").unwrap();
-    let caller = fixture.environment.function("caller").unwrap();
-    RequiredInputEvidence {
-        parameters: relay.params.iter().map(Type::render).collect(),
-        result: relay.return_type.render(),
-        generic_arguments: facts(&fixture, "caller")
-            .generic
-            .values()
-            .map(|instance| {
-                instance
-                    .ordinary_arguments
-                    .iter()
-                    .map(Type::render)
-                    .collect()
-            })
-            .collect(),
-        effects: caller.effects.clone(),
-        diagnostic_ids: diagnostics.into_iter().map(|d| d.id).collect(),
-    }
-}
-
-#[test]
-fn unrelated_rejected_values_do_not_erase_selected_result_evidence() {
-    for (case, initializer) in [
-        (
-            "ignored field",
-            "begin\n let pair = {bad: x / 0, good: 7}\n match pair\n \
-             {bad: _, good: good} => good\n end\n end",
-        ),
-        (
-            "tested independent field",
-            "begin\n let pair = {bad: x / 0, tag: false, good: 7}\n match pair\n \
-             {bad: ignored, tag: true, good: good} => good\n _ => 8\n end\n end",
-        ),
-        (
-            "catch-all before a test of the rejected field",
-            "begin\n let pair = {bad: x / 0, good: 7}\n match pair\n \
-             rest => rest.good\n {bad: 0} => 8\n end\n end",
-        ),
-        (
-            "independent block tail",
-            "begin\n let discarded = x / 0\n 7\n end",
-        ),
-    ] {
-        let source = format!(
-            "fn relay(value)\n value\nend\n\
-             fn caller(x: Int) -> ()\n let selected: Int = {initializer}\n relay(selected)\n ()\nend\n"
-        );
-        let (fixture, diagnostics) = analyze(&source);
-        assert_required_input_divisor_diagnostic(&source, &diagnostics, "/", case);
-        let relay = fixture.environment.function("relay").unwrap();
-        assert_eq!(relay.params, [Type::int()], "{case}");
-        assert_eq!(relay.return_type, Type::int(), "{case}");
-    }
-}
-
-#[test]
-fn rejected_condition_blocks_a_direct_call_argument() {
-    let source = "fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
-                  fn caller(x: Int) -> ()\n keep(if x / 0 == 0\n 7\n else\n 8\n end)\n ()\nend\n";
-    let (fixture, diagnostics) = analyze(source);
-    assert_required_input_divisor_diagnostic(source, &diagnostics, "/", "direct argument");
-    assert!(facts(&fixture, "caller").generic.is_empty());
-    assert!(
-        fixture
-            .environment
-            .function("caller")
-            .unwrap()
-            .effects
-            .is_empty()
-    );
-}
-
-fn assert_required_input_divisor_diagnostic(
-    source: &str,
-    diagnostics: &[veln_diagnostics::Diagnostic],
-    operator: &str,
-    case: &str,
-) {
-    assert_eq!(diagnostics.len(), 1, "{case}: {diagnostics:#?}");
-    assert_eq!(diagnostics[0].id, divisor_diagnostic_id(operator), "{case}");
-    let operation = format!("x {operator} 0");
-    let operation_end = source.find(&operation).unwrap() + operation.len();
-    let divisor = diagnostics[0].span.as_ref().unwrap();
-    assert_eq!(divisor.start.offset, operation_end - 1, "{case}");
-    assert_eq!(divisor.end.offset, operation_end, "{case}");
 }
 
 fn divisor_diagnostic_id(operator: &str) -> &'static str {

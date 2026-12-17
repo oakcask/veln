@@ -139,16 +139,7 @@ impl FunctionChecker<'_> {
             &admission,
         );
         #[cfg(feature = "typing-oracle")]
-        if let Some(body) = self.observations.as_mut() {
-            body.decision(
-                origin,
-                valid_arity,
-                admission.as_ref(),
-                inferred
-                    .iter()
-                    .map(|(arg, _, actual, valid)| (*arg, actual, *valid)),
-            );
-        }
+        self.observe_call_argument_admission(origin, valid_arity, admission.as_ref(), &inferred);
         let accepted = admission.is_some();
         if accepted {
             self.commit_binding_inference_transaction();
@@ -158,6 +149,26 @@ impl FunctionChecker<'_> {
         }
         self.finish_ordinary_checked_calls(checked_before, accepted);
         admission
+    }
+
+    #[cfg(feature = "typing-oracle")]
+    fn observe_call_argument_admission(
+        &mut self,
+        origin: &CallOrigin,
+        valid_arity: bool,
+        admission: Option<&crate::types::admission::Admission>,
+        inferred: &[InferredCallArgument<'_>],
+    ) {
+        if let Some(body) = self.observations.as_mut() {
+            body.decision(
+                origin,
+                valid_arity,
+                admission,
+                inferred
+                    .iter()
+                    .map(|(arg, _, actual, valid)| (*arg, actual, *valid)),
+            );
+        }
     }
 
     // Only failed joint calls need provenance beyond the shared row solution.

@@ -1,4 +1,5 @@
 use super::*;
+use crate::type_syntax::parse_type_or_unknown;
 
 #[derive(Default)]
 struct QualifiedImportCandidates {

@@ -56,29 +56,31 @@ pub(crate) fn infer_private_function_body_return_types(
             }) else {
                 continue;
             };
-            if signature.refused_divisor_return != refused_divisor_return {
-                signature.refused_divisor_return = refused_divisor_return;
-                changed = true;
-            }
-            if inferred == Type::Unknown || signature.return_type == inferred {
-                continue;
-            }
-            if !signature.return_type.contains_unknown() {
-                continue;
-            }
-            if inferred_type_contains(&inferred, &signature.return_type) {
-                continue;
-            }
-            if private_signature_contribution_has_foreign_type_parameter(
-                &inferred,
-                &signature.type_parameters,
-            ) {
-                continue;
-            }
-            signature.return_type = inferred;
-            changed = true;
+            changed |= update_private_body_return(signature, inferred, refused_divisor_return);
         }
     }
+}
+
+fn update_private_body_return(
+    signature: &mut FunctionSignature,
+    inferred: Type,
+    refused_divisor_return: bool,
+) -> bool {
+    let refusal_changed = signature.refused_divisor_return != refused_divisor_return;
+    signature.refused_divisor_return = refused_divisor_return;
+    if inferred == Type::Unknown
+        || signature.return_type == inferred
+        || !signature.return_type.contains_unknown()
+        || inferred_type_contains(&inferred, &signature.return_type)
+        || private_signature_contribution_has_foreign_type_parameter(
+            &inferred,
+            &signature.type_parameters,
+        )
+    {
+        return refusal_changed;
+    }
+    signature.return_type = inferred;
+    true
 }
 
 // An unresolved ordinary shape may not contain itself at a deeper position.

@@ -75,13 +75,8 @@ impl FunctionChecker<'_> {
         Some(scheme)
     }
 
-    pub(super) fn infer_declared_function_value(
-        &mut self,
-        function: &FunctionSignature,
-        expr: &Expr,
-        expected: Option<&ExpectedType>,
-    ) -> Type {
-        #[cfg(feature = "typing-oracle")]
+    #[cfg(feature = "typing-oracle")]
+    fn observe_declared_function_value(&mut self, function: &FunctionSignature, expr: &Expr) {
         if let Some(body) = &mut self.observations
             && matches!(
                 function.declaration().lowering,
@@ -96,6 +91,16 @@ impl FunctionChecker<'_> {
                 declaration.package_name.as_deref(),
             );
         }
+    }
+
+    pub(super) fn infer_declared_function_value(
+        &mut self,
+        function: &FunctionSignature,
+        expr: &Expr,
+        expected: Option<&ExpectedType>,
+    ) -> Type {
+        #[cfg(feature = "typing-oracle")]
+        self.observe_declared_function_value(function, expr);
         if function.refused_divisor_return {
             self.rejected_divisor_results.insert(expr.node_id);
             self.rejected_call_applications += 1;
