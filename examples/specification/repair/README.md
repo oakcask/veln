@@ -21,6 +21,8 @@ input behavior.
   candidates.
 - `saved-preview-normalization/`: saved repair JSON input is normalized to
   command-level preview candidates.
+- `saved-check-preview/`: advisory candidates saved from `check --json` are
+  selectable by advisory id without reanalyzing source.
 - `apply-safe-candidate/`: `repair --apply` writes one safe candidate and
   verifies the result.
 - `type-delimiter-refuse/`: `repair --apply` finds no safe candidate for

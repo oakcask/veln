@@ -18,7 +18,9 @@ Candidates are recomputed from current source unless an input path ends in
 candidate array, `check --json` envelope, or advisory candidate object/array.
 Saved candidates remain advisory. Current candidates whose target source has a
 source-path-derived `name.invalid_case` are excluded. Current command ids are
-`repair-N`; the preserved advisory id is `source_candidate_id`.
+`repair-N`; the preserved advisory id is `source_candidate_id`. The
+[`saved-check-preview`](../../examples/specification/repair/saved-check-preview/)
+case checks selection of an advisory candidate from saved check diagnostics.
 
 Use `--candidate ID` to select a command-local, advisory, or accepted saved
 command-level id. A missing or ambiguous id refuses. Without an id, apply mode

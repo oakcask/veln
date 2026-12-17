@@ -1,0 +1,33 @@
+# Exercise the saved check envelope path, not live analysis or a repair envelope.
+command = ["repair", "--json", "--candidate", "symbol-1", "saved-check.json"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "preview"
+
+[[json_assert]]
+path = "summary.candidate_count"
+equals = 1
+
+[[json_assert]]
+path = "selected_candidate.repair_id"
+equals = "repair-1"
+
+[[json_assert]]
+path = "selected_candidate.source_candidate_id"
+equals = "symbol-1"
+
+[[json_assert]]
+path = "selected_candidate.edits.0.replacement"
+equals = "fallback"
+
+[[json_assert]]
+path = "applied_edits"
+equals = []
