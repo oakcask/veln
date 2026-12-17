@@ -307,20 +307,7 @@ fn conditional_result_depends_on_admitted_conditions_even_after_binding() {
             .map(|instance| instance.ordinary_arguments.to_vec())
             .collect::<Vec<_>>();
         if rejected {
-            assert_eq!(diagnostics.len(), 1, "{case}: {diagnostics:#?}");
-            assert_eq!(diagnostics[0].id, "type.division_by_zero", "{case}");
-            let operation_start = source.find("x / 0").unwrap();
-            let divisor = diagnostics[0].span.as_ref().unwrap();
-            assert_eq!(
-                divisor.start.offset,
-                operation_start + "x / ".len(),
-                "{case}"
-            );
-            assert_eq!(
-                divisor.end.offset,
-                operation_start + "x / 0".len(),
-                "{case}"
-            );
+            assert_conditional_divisor_diagnostic(&source, &diagnostics, case);
             assert!(generic_args.is_empty(), "{case}: {generic_args:?}");
             assert!(caller.effects.is_empty(), "{case}: {:?}", caller.effects);
         } else {
@@ -329,6 +316,27 @@ fn conditional_result_depends_on_admitted_conditions_even_after_binding() {
             assert_eq!(caller.effects, ["net"], "{case}");
         }
     }
+}
+
+fn assert_conditional_divisor_diagnostic(
+    source: &str,
+    diagnostics: &[veln_diagnostics::Diagnostic],
+    case: &str,
+) {
+    assert_eq!(diagnostics.len(), 1, "{case}: {diagnostics:#?}");
+    assert_eq!(diagnostics[0].id, "type.division_by_zero", "{case}");
+    let operation_start = source.find("x / 0").unwrap();
+    let divisor = diagnostics[0].span.as_ref().unwrap();
+    assert_eq!(
+        divisor.start.offset,
+        operation_start + "x / ".len(),
+        "{case}"
+    );
+    assert_eq!(
+        divisor.end.offset,
+        operation_start + "x / 0".len(),
+        "{case}"
+    );
 }
 
 #[test]
