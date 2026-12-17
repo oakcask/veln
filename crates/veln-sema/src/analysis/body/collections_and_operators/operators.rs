@@ -142,16 +142,24 @@ impl<'a> FunctionChecker<'a> {
             }
             None => Type::int(),
         };
-        if numeric_type == Type::float() {
-            if let Some(name) = float_comparison_prelude_name(op) {
-                self.retain_float_operator(node_id, &numeric_type);
-                return self.infer_builtin_binary_call(name, left, right);
-            }
-            if let Some(name) = float_arithmetic_prelude_name(op) {
-                self.retain_float_operator(node_id, &numeric_type);
-                return self.infer_builtin_binary_call(name, left, right);
-            }
+        if numeric_type == Type::float()
+            && let Some(name) =
+                float_comparison_prelude_name(op).or_else(|| float_arithmetic_prelude_name(op))
+        {
+            self.retain_float_operator(node_id, &numeric_type);
+            return self.infer_builtin_binary_call(name, left, right);
         }
+        self.check_binary_operands(node_id, op, left, right, numeric_type)
+    }
+
+    fn check_binary_operands(
+        &mut self,
+        node_id: NodeId,
+        op: BinaryOp,
+        left: &Expr,
+        right: &Expr,
+        numeric_type: Type,
+    ) -> Type {
         let (operand_type, result_type) = binary_operator_types(op, numeric_type);
         let expected = ExpectedType {
             ty: operand_type,

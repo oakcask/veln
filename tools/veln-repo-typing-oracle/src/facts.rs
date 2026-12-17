@@ -185,7 +185,6 @@ fn selected_patterns<'a>(
 
 // Export lexical magnitudes, not the compiler's evaluation of a divisor.
 fn integer_evidence(out: &mut impl Write, e: &Expr, body: &Body) -> io::Result<()> {
-    use veln_ast::BinaryOp;
     if let ExprKind::IntLiteral(text) = &e.kind
         && let Ok(integer) = veln_literals::parse_integer_literal(text)
     {
@@ -197,31 +196,43 @@ fn integer_evidence(out: &mut impl Write, e: &Expr, body: &Body) -> io::Result<(
         )?;
     }
     if let ExprKind::Binary { op, right, .. } = &e.kind {
-        let id = right.node_id.as_u32();
-        match op {
-            BinaryOp::Divide | BinaryOp::Remainder
-                if body
-                    .refused_divisors
-                    .iter()
-                    .any(|(refused, span)| refused == op && *span == right.span) =>
-            {
-                writeln!(out, "fact(refused_divisor({id},'{op:?}')).")?;
-            }
-            BinaryOp::ShiftLeft | BinaryOp::ShiftRight | BinaryOp::ShiftRightLogical
-                if body
-                    .refused_literal_operands
-                    .iter()
-                    .any(|(tag, span)| *tag == "shift_out_of_range" && *span == right.span) =>
-            {
-                writeln!(
-                    out,
-                    "fact(refused_literal_operand({id},shift_out_of_range))."
-                )?;
-            }
-            _ => {}
-        }
+        write_refused_integer_operand(out, *op, right, body)?;
     }
     Ok(())
+}
+
+fn write_refused_integer_operand(
+    out: &mut impl Write,
+    op: veln_ast::BinaryOp,
+    operand: &Expr,
+    body: &Body,
+) -> io::Result<()> {
+    use veln_ast::BinaryOp;
+    let reason = match op {
+        BinaryOp::Divide => "type.division_by_zero",
+        BinaryOp::Remainder => "type.remainder_by_zero",
+        BinaryOp::ShiftLeft | BinaryOp::ShiftRight | BinaryOp::ShiftRightLogical => {
+            "type.invalid_shift_count"
+        }
+        _ => return Ok(()),
+    };
+    if !body
+        .refused_integer_operands
+        .iter()
+        .any(|(tag, span)| *tag == reason && *span == operand.span)
+    {
+        return Ok(());
+    }
+    let id = operand.node_id.as_u32();
+    match op {
+        BinaryOp::Divide | BinaryOp::Remainder => {
+            writeln!(out, "fact(refused_divisor({id},'{op:?}')).")
+        }
+        _ => writeln!(
+            out,
+            "fact(refused_literal_operand({id},shift_out_of_range))."
+        ),
+    }
 }
 
 fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<()> {

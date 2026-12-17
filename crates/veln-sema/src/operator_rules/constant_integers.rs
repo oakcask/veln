@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use veln_ast::{BinaryOp, Expr, ExprKind, NodeId, PrefixOp};
+use veln_core::integer::evaluate_binary;
 
 /// Source-only evaluation, independent of the optimizer and lexical bindings.
 /// Cache compound values and failures so nested divisors share subtree work.
@@ -38,22 +39,7 @@ impl ConstantIntegers {
             ExprKind::Binary { op, left, right } => {
                 let left = self.evaluate(left)?;
                 let right = self.evaluate(right)?;
-                match op {
-                    BinaryOp::Add => Some(left.wrapping_add(right)),
-                    BinaryOp::Subtract => Some(left.wrapping_sub(right)),
-                    BinaryOp::Multiply => Some(left.wrapping_mul(right)),
-                    BinaryOp::Divide if right != 0 => Some(left.wrapping_div(right)),
-                    BinaryOp::Remainder if right != 0 => Some(left.wrapping_rem(right)),
-                    BinaryOp::BitwiseAnd => Some(left & right),
-                    BinaryOp::BitwiseOr => Some(left | right),
-                    BinaryOp::BitwiseXor => Some(left ^ right),
-                    BinaryOp::ShiftLeft if (0..64).contains(&right) => Some(left << right),
-                    BinaryOp::ShiftRight if (0..64).contains(&right) => Some(left >> right),
-                    BinaryOp::ShiftRightLogical if (0..64).contains(&right) => {
-                        Some(((left as u64) >> right) as i64)
-                    }
-                    _ => None,
-                }
+                evaluate_binary(*op, left, right)
             }
             _ => unreachable!("only operator expressions are cached"),
         }

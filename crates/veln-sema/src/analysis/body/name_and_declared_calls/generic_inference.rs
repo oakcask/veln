@@ -201,68 +201,6 @@ impl FunctionChecker<'_> {
         (self.complete_ordinary_instance(&call, inference), None)
     }
 
-    fn solve_ordinary_arguments(
-        &mut self,
-        call: &OrdinaryCall<'_>,
-        inference: &mut OrdinaryArguments,
-    ) -> bool {
-        let (params, _) = generic::instantiate(call.function, &inference.solution);
-        if self.retry_generic_arguments && generic::needs_independent_probe(&params) {
-            let mut constraints = inference.constraints.clone();
-            for (index, arg) in call.args.iter().enumerate() {
-                if let Some(template) = inference.templates.get(index)
-                    && !self.expression_value_is_rejected(arg, Some(&params[index]))
-                    && let Some(actual) = self.probe_generic_argument(arg, &params[index])
-                {
-                    constraints.contribute(template, &actual, Some(index), &self.environment.adts);
-                }
-            }
-            // A probe supplies constraints, never acceptance or checked facts.
-            // Discard a conflicting probe so the checker reports each failed
-            // fact once, while retaining independent argument diagnostics.
-            if constraints.solve(&self.environment.adts).is_ok() {
-                inference.constraints = constraints;
-            }
-            // Keep the written result context for the first checking pass.
-            // Probe bounds are provisional: an unprobed argument may supply a
-            // wider lower bound. Gather it under holes before using the joined
-            // candidate to complete arguments that actually need context.
-        }
-        let mut pending = (0..call.args.len()).collect::<Vec<_>>();
-        loop {
-            let (params, _) = generic::instantiate(call.function, &inference.solution);
-            // Argument checking recursively re-enters this solver. Keep the
-            // iterator/collection adapter stack out of each recursive layer.
-            let mut deferred = Vec::new();
-            for index in pending {
-                if self.infer_ordinary_argument(call, inference, &params, index) {
-                    deferred.push(index);
-                }
-            }
-            match inference.constraints.solve(&self.environment.adts) {
-                Ok(next)
-                    if self.retry_generic_arguments
-                        && !deferred.is_empty()
-                        && next != inference.solution =>
-                {
-                    inference.solution = next;
-                    pending = deferred;
-                }
-                Ok(next) => {
-                    inference.solution = next;
-                    inference.incomplete = !deferred.is_empty();
-                    self.restore_deferred_ordinary_diagnostics(inference, deferred);
-                    return true;
-                }
-                Err(failure) => {
-                    self.restore_deferred_ordinary_diagnostics(inference, deferred);
-                    self.report_ordinary_constraint_failure(call, failure);
-                    return false;
-                }
-            }
-        }
-    }
-
     // Return true when an argument needs another independent constraint before
     // its speculative binding/effect facts can be committed.
     fn infer_ordinary_argument(
@@ -288,19 +226,14 @@ impl FunctionChecker<'_> {
         let actual = self.check_ordinary_argument_type(call, index, parameter, &context);
         let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
         let rejected_value = self.expression_value_is_rejected(&call.args[index], Some(parameter));
-        inference.rejected_value |= rejected_value;
-        let diagnostics = &self.diagnostics[diagnostics_before..];
-        let incomplete =
-            !rejected_value && ordinary_argument_is_incomplete(parameter, &actual, diagnostics);
-        if !rejected_value {
-            inference.contribute_checked_argument(
-                index,
-                &actual,
-                diagnostics,
-                incomplete,
-                &self.environment.adts,
-            );
-        }
+        let incomplete = inference.contribute_checked_argument(
+            index,
+            &actual,
+            parameter,
+            &self.diagnostics[diagnostics_before..],
+            rejected_value,
+            &self.environment.adts,
+        );
         if incomplete {
             self.rollback_binding_inference_transaction();
             inference.deferred_diagnostics[index] = self.diagnostics.split_off(diagnostics_before);
@@ -696,10 +629,16 @@ impl OrdinaryArguments {
         &mut self,
         index: usize,
         actual: &Type,
+        parameter: &Type,
         diagnostics: &[Diagnostic],
-        incomplete: bool,
+        rejected_value: bool,
         adts: &crate::adt::registry::AdtRegistry,
-    ) {
+    ) -> bool {
+        if rejected_value {
+            self.rejected_value = true;
+            return false;
+        }
+        let incomplete = ordinary_argument_is_incomplete(parameter, actual, diagnostics);
         // Only a clean or ambiguity-only result supplies independent bounds.
         // A real mismatch may still need a retry to complete unrelated holes,
         // but its actual type must not become constraint evidence.
@@ -711,6 +650,7 @@ impl OrdinaryArguments {
             self.constraints
                 .contribute(template, actual, Some(index), adts);
         }
+        incomplete
     }
 }
 
@@ -740,5 +680,6 @@ fn ordinary_diagnostic_is_ambiguity(diagnostic: &Diagnostic) -> bool {
 #[cfg(test)]
 mod tests;
 
+mod ordinary_constraints;
 mod pending_local;
 pub(in crate::analysis::body) use pending_local::PendingGenericCall;

@@ -77,20 +77,6 @@ fn json_string_field_is(value: &JsonValue, field: &str, expected: &str) -> bool 
     )
 }
 
-#[cfg(feature = "typing-oracle")]
-fn observed_diagnostic_node(diagnostic: &Diagnostic, prefix: &str) -> Option<u32> {
-    diagnostic
-        .details
-        .as_object()?
-        .iter()
-        .find(|(field, _)| field == "node_id")?
-        .1
-        .as_text()?
-        .strip_prefix(prefix)?
-        .parse()
-        .ok()
-}
-
 fn valid_value_binding_name(name: &str) -> bool {
     name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
 }
@@ -204,138 +190,6 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     defer_blocks: Vec<SourceSpan>,
     refined_match_domains: adt_and_match::RefinedMatchDomainCache,
     variant_diagnostics: &'a mut VariantDiagnosticInterner,
-}
-
-#[cfg(feature = "typing-oracle")]
-impl FunctionChecker<'_> {
-    pub(super) fn start_observation(
-        &mut self,
-        observations: crate::typing_oracle::observations::Body,
-    ) {
-        self.observations = Some(Box::new(observations));
-    }
-
-    pub(super) fn finish_observation(&mut self) -> crate::typing_oracle::observations::Body {
-        let mut body = self.observations.take().expect("started observation");
-        body.finish(&self.checked_call_types);
-        for effect in &self.inferred_effects {
-            body.effects
-                .entry(effect.node_id)
-                .or_default()
-                .push(effect.effect.clone());
-        }
-        // Schema lookup distinguishes a selected declaration without a helper
-        // from a missing target even when both share a diagnostic reason.
-        // Retain it only for a final diagnostic at the same operation.
-        let mut schema_failures = std::mem::take(&mut body.schema_selection_failures);
-        // Keep the final refusal at its subject rather than inferring one
-        // from an enclosing error or from a numeric value restriction.
-        for diagnostic in &self.diagnostics {
-            if !schema_failures.is_empty()
-                && matches!(
-                    diagnostic.id.as_str(),
-                    "schema.decode_expression"
-                        | "schema.encode_expression"
-                        | "schema.validate_expression"
-                )
-                && diagnostic.severity == Severity::Error
-                && let Some(id) = observed_diagnostic_node(diagnostic, "expr-")
-                && let Some(reason) = schema_failures.remove(&id)
-            {
-                body.schema_selection_failures.insert(id, reason);
-            }
-            if let Some((id, namespace, reason)) = observed_blocked_selection(diagnostic) {
-                body.blocked_selections
-                    .entry(id)
-                    .or_default()
-                    .insert((namespace, reason));
-            }
-            if let Some((id, reason)) = observed_operation_selection_failure(diagnostic) {
-                body.operation_selection_failures.insert(id, reason);
-            }
-            let literal_reason = match diagnostic.id.as_str() {
-                "type.invalid_shift_count" => Some("shift_out_of_range"),
-                _ => None,
-            };
-            if let Some(reason) = literal_reason
-                && diagnostic.severity == Severity::Error
-                && let Some(span) = &diagnostic.span
-            {
-                body.refused_literal_operands.push((reason, span.clone()));
-            }
-            let divisor = match diagnostic.id.as_str() {
-                "type.division_by_zero" => Some(veln_ast::BinaryOp::Divide),
-                "type.remainder_by_zero" => Some(veln_ast::BinaryOp::Remainder),
-                _ => None,
-            };
-            if let Some(op) = divisor
-                && diagnostic.severity == Severity::Error
-                && let Some(span) = &diagnostic.span
-            {
-                body.refused_divisors.push((op, span.clone()));
-            }
-            let (constraint, subjects) = match diagnostic.id.as_str() {
-                "type.mismatch" | "type.equality_function_operand" => {
-                    ("operator_operand", &mut body.refused_operator_operands)
-                }
-                "type.pipeline_target" => ("pipeline_target", &mut body.refused_pipeline_targets),
-                _ => continue,
-            };
-            if json_string_field_is(&diagnostic.details, "constraint", constraint)
-                && let Some(id) = observed_diagnostic_node(diagnostic, "expr-")
-            {
-                subjects.insert(id);
-            }
-        }
-        body.failed = self
-            .diagnostics
-            .iter()
-            .any(|d| d.severity == Severity::Error);
-        *body
-    }
-}
-
-#[cfg(feature = "typing-oracle")]
-fn observed_blocked_selection(
-    diagnostic: &Diagnostic,
-) -> Option<(u32, &'static str, &'static str)> {
-    let reason = match diagnostic.id.as_str() {
-        "name.unresolved" => "unresolved",
-        "name.ambiguous" => "ambiguous",
-        _ => return None,
-    };
-    let details = &diagnostic.details;
-    if diagnostic.severity != Severity::Error
-        || !json_string_field_is(details, "phase", "name")
-        || !json_string_field_is(details, "resolution_status", reason)
-    {
-        return None;
-    }
-    let namespace = ["value", "call_target"]
-        .into_iter()
-        .find(|namespace| json_string_field_is(details, "namespace", namespace))?;
-    Some((
-        observed_diagnostic_node(diagnostic, "name-")?,
-        namespace,
-        reason,
-    ))
-}
-
-#[cfg(feature = "typing-oracle")]
-fn observed_operation_selection_failure(diagnostic: &Diagnostic) -> Option<(u32, &'static str)> {
-    let reason = match diagnostic.id.as_str() {
-        "effect.unknown" => "unknown_effect",
-        "effect.unknown_operation" => "unknown_operation",
-        "effect.private_companion_target" => "private_companion_target",
-        _ => return None,
-    };
-    if diagnostic.severity != Severity::Error
-        || !json_string_field_is(&diagnostic.details, "phase", "effect")
-        || !json_string_field_is(&diagnostic.details, "boundary", "perform_expression")
-    {
-        return None;
-    }
-    Some((observed_diagnostic_node(diagnostic, "expr-")?, reason))
 }
 
 struct TransparentAliasGroup {
@@ -810,5 +664,7 @@ mod private_effect_locals;
 
 #[cfg(test)]
 mod call_observations;
+#[cfg(feature = "typing-oracle")]
+mod diagnostic_observations;
 #[cfg(test)]
 pub(crate) use call_observations::with_call_type_observations;

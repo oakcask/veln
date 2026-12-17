@@ -1,7 +1,6 @@
+use super::super::remainder_diagnostics::zero_divisor_diagnostic;
 use super::*;
-use crate::operator_rules::{
-    divisor_operator_text, invalid_literal_shift_count, shift_operator_text,
-};
+use crate::operator_rules::{invalid_literal_shift_count, shift_operator_text};
 
 impl<'a> FunctionChecker<'a> {
     pub(super) fn report_incompatible_equality_operand(
@@ -55,39 +54,13 @@ impl<'a> FunctionChecker<'a> {
             return;
         }
         self.rejected_divisor_results.insert(node_id);
-        let (id, message, note) = match op {
-            BinaryOp::Divide => (
-                "type.division_by_zero",
-                "division divisor is zero",
-                "Division operation is here.",
-            ),
-            BinaryOp::Remainder => (
-                "type.remainder_by_zero",
-                "remainder divisor is zero",
-                "Remainder operation is here.",
-            ),
-            _ => unreachable!("only division and remainder have divisors"),
-        };
-        let operator = divisor_operator_text(op).expect("divisor operator should have text");
         let mut operation_span = left.span.clone();
         operation_span.end = right.span.end;
-        let mut diagnostic = Diagnostic::new(
-            id,
-            Severity::Error,
-            DiagnosticKind::Type,
-            message,
-            Some(right.span.clone()),
-            JsonValue::object([
-                ("operator", JsonValue::string(operator)),
-                ("divisor", JsonValue::Number(0)),
-            ]),
-        );
-        diagnostic.related.push(JsonValue::object([
-            ("kind", JsonValue::string("operation")),
-            ("message", JsonValue::string(note)),
-            ("span", span_json(&operation_span)),
-        ]));
-        self.diagnostics.push(diagnostic);
+        self.diagnostics.push(zero_divisor_diagnostic(
+            op,
+            right.span.clone(),
+            &operation_span,
+        ));
     }
 
     pub(super) fn report_invalid_literal_shift_count(&mut self, op: BinaryOp, right: &Expr) {
