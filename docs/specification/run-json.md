@@ -244,7 +244,7 @@ At the [residual typed-IR boundary](execution.md#runtime-readiness-and-host-boun
 if the JVM supplies a located `runtime.division_by_zero` trace, the report
 projects the same divisor and operation fields with `operator: "/"` and the
 message `division divisor is zero`. The report test in
-`crates/veln-cli/src/commands/run_report.rs` checks this trace independently
+`crates/veln-cli/src/commands/run_report/tests.rs` checks this trace independently
 of source execution. This projection does not apply to binding-sourced
 division or to source rejected before JVM launch.
 
