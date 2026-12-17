@@ -1063,6 +1063,24 @@ impl<'a> PreparedObservation<'a> {
     }
 
     fn source(&mut self, file: Option<OwnedSource<'_>>) -> SourceObservation {
+        let bodies = self.source_bodies(file);
+        let clauses = self.source_clauses(file);
+        let initializers = self.source_initializers(file);
+        let external = if file.is_some() {
+            self.referenced_external_signatures(&bodies, &clauses)
+        } else {
+            Vec::new()
+        };
+        SourceObservation {
+            types: self.types.clone(),
+            bodies,
+            external,
+            clauses,
+            initializers,
+        }
+    }
+
+    fn source_bodies(&mut self, file: Option<OwnedSource<'_>>) -> Vec<(usize, Body)> {
         let indexes = match file {
             Some(file) => self
                 .functions_by_file
@@ -1082,10 +1100,13 @@ impl<'a> PreparedObservation<'a> {
                 file,
             )
         };
-        let bodies: Vec<_> = match file {
+        match file {
             Some(_) => indexes.iter().copied().map(observe).collect(),
             None => (0..self.module.functions.len()).map(observe).collect(),
-        };
+        }
+    }
+
+    fn source_clauses(&self, file: Option<OwnedSource<'_>>) -> HashMap<NodeId, Clause> {
         let mut clauses = HashMap::new();
         let observe_handler = |index: usize| {
             let handler = &self.module.handlers[index];
@@ -1110,6 +1131,13 @@ impl<'a> PreparedObservation<'a> {
         } else {
             (0..self.module.handlers.len()).for_each(observe_handler);
         }
+        clauses
+    }
+
+    fn source_initializers(
+        &mut self,
+        file: Option<OwnedSource<'_>>,
+    ) -> HashMap<NodeId, Initializer> {
         let mut initializers = HashMap::new();
         let observe_initializer = |index: usize| {
             let value = &self.module.module_values[index];
@@ -1131,37 +1159,34 @@ impl<'a> PreparedObservation<'a> {
         } else {
             (0..self.module.module_values.len()).for_each(observe_initializer);
         }
-        let external = if file.is_some() {
-            let external_index = |d| match d {
-                Declaration::External(index) => Some(index),
-                _ => None,
-            };
-            let selected: BTreeSet<_> = bodies
-                .iter()
-                .map(|(_, body)| body)
-                .chain(clauses.values().map(|clause| &clause.body))
-                .flat_map(|body| {
-                    body.function_references
-                        .values()
-                        .copied()
-                        .chain(body.decisions.values().filter_map(|d| d.declaration))
-                        .filter_map(external_index)
-                })
-                .collect();
-            selected
-                .into_iter()
-                .filter_map(|index| self.external(index))
-                .collect()
-        } else {
-            Vec::new()
+        initializers
+    }
+
+    fn referenced_external_signatures(
+        &self,
+        bodies: &[(usize, Body)],
+        clauses: &HashMap<NodeId, Clause>,
+    ) -> Vec<ExternalSignature> {
+        let external_index = |d| match d {
+            Declaration::External(index) => Some(index),
+            _ => None,
         };
-        SourceObservation {
-            types: self.types.clone(),
-            bodies,
-            external,
-            clauses,
-            initializers,
-        }
+        let selected: BTreeSet<_> = bodies
+            .iter()
+            .map(|(_, body)| body)
+            .chain(clauses.values().map(|clause| &clause.body))
+            .flat_map(|body| {
+                body.function_references
+                    .values()
+                    .copied()
+                    .chain(body.decisions.values().filter_map(|d| d.declaration))
+                    .filter_map(external_index)
+            })
+            .collect();
+        selected
+            .into_iter()
+            .filter_map(|index| self.external(index))
+            .collect()
     }
 
     fn body(

@@ -28,18 +28,11 @@ pub(super) fn infer_private_list_type(
             context,
         );
     }
-    if let Some(joined) = joined_items {
-        let Some(resolved) = joined.resolved_result_type() else {
-            return PrivateExprInference::rejected(Type::Unknown)
-                .with_rejected_result(rejected_member);
-        };
-        item_type = resolved;
-    }
-    if items.is_empty()
-        && let Some(expected) = partial_context
-    {
-        item_type = expected;
-    }
+    let Some(item_type) =
+        resolved_aggregate_component(item_type, joined_items, partial_context, items.is_empty())
+    else {
+        return PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_member);
+    };
     PrivateExprInference {
         ty: Type::vec(item_type),
         may_contribute: *context.failures == failure_count,
@@ -90,28 +83,22 @@ pub(super) fn infer_private_dict_type(
             context,
         );
     }
-    if let Some(joined) = joined_keys {
-        let Some(resolved) = joined.resolved_result_type() else {
-            return PrivateExprInference::rejected(Type::Unknown)
-                .with_rejected_result(rejected_member);
-        };
-        key_type = resolved;
-    }
-    if let Some(joined) = joined_values {
-        let Some(resolved) = joined.resolved_result_type() else {
-            return PrivateExprInference::rejected(Type::Unknown)
-                .with_rejected_result(rejected_member);
-        };
-        value_type = resolved;
-    }
-    if entries.is_empty() {
-        if let Some(expected) = partial_key_context {
-            key_type = expected;
-        }
-        if let Some(expected) = partial_value_context {
-            value_type = expected;
-        }
-    }
+    let Some(key_type) = resolved_aggregate_component(
+        key_type,
+        joined_keys,
+        partial_key_context,
+        entries.is_empty(),
+    ) else {
+        return PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_member);
+    };
+    let Some(value_type) = resolved_aggregate_component(
+        value_type,
+        joined_values,
+        partial_value_context,
+        entries.is_empty(),
+    ) else {
+        return PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_member);
+    };
     PrivateExprInference {
         ty: Type::dict(key_type, value_type),
         may_contribute: *context.failures == failure_count,
@@ -121,6 +108,19 @@ pub(super) fn infer_private_dict_type(
         needs_constructor_context: false,
     }
     .with_required_input_refusal(rejected_member)
+}
+
+fn resolved_aggregate_component(
+    ty: Type,
+    joined: Option<crate::aggregate_type_join::AggregateTypeJoin>,
+    partial_context: Option<Type>,
+    empty: bool,
+) -> Option<Type> {
+    match joined {
+        Some(joined) => joined.resolved_result_type(),
+        None if empty => Some(partial_context.unwrap_or(ty)),
+        None => Some(ty),
+    }
 }
 
 // Partial expectations are checking/selection context, not evidence for the

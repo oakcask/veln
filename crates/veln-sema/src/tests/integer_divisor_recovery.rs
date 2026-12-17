@@ -274,7 +274,33 @@ fn rejected_fixed_call_result_cannot_supply_an_annotated_binding_constraint() {
 #[test]
 fn required_inputs_control_result_evidence_after_binding() {
     let mut mismatches = Vec::new();
-    for (case, annotation, initializer, admitted_type) in [
+    for (case, annotation, initializer, admitted_type) in required_input_cases() {
+        for operator in ["/", "%"] {
+            for (divisor, follow_up) in [(0, "relay(true)"), (1, "")] {
+                let operation = format!("x {operator} {divisor}");
+                let case = format!("{case}, {operation}");
+                eprintln!("{case}");
+                let initializer = initializer.replace("{op}", &operation);
+                let source = required_input_source(annotation, &initializer, follow_up);
+                let expected = if divisor == 0 {
+                    RequiredInputEvidence::refused(operator)
+                } else {
+                    RequiredInputEvidence::admitted(&admitted_type)
+                };
+                let observed = required_input_evidence(&source);
+                if observed != expected {
+                    mismatches.push(format!(
+                        "{case}: {source}\nexpected {expected:?}\nobserved {observed:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn required_input_cases() -> [(&'static str, &'static str, &'static str, Type); 13] {
+    [
         (
             "first condition",
             "Int",
@@ -356,73 +382,76 @@ fn required_inputs_control_result_evidence_after_binding() {
              7\n else\n 8\n end",
             Type::int(),
         ),
-    ] {
-        for operator in ["/", "%"] {
-            for (divisor, follow_up, expected) in [
-                (0, "relay(true)", Type::bool()),
-                (1, "", admitted_type.clone()),
-            ] {
-                let operation = format!("x {operator} {divisor}");
-                let case = format!("{case}, {operation}");
-                eprintln!("{case}");
-                let initializer = initializer.replace("{op}", &operation);
-                let source = format!(
-                    "effect Ask\n value() -> Int\nend\n\
-                     handler ask(offset: Int) for Ask\n value() => offset\nend\n\
-                     schema Packet\n format binary\n value: UInt8\nend\n\
-                     type Box\n Box(bad: Int, good: Int)\n Empty\nend\n\
-                     fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
-                     fn relay(value)\n value\nend\n\
-                     fn caller(x: Int) -> ()\n let value: {annotation} = {initializer}\n \
-                     keep(value)\n relay(value)\n {follow_up}\n ()\nend\n"
-                );
-                let (fixture, diagnostics) = analyze(&source);
-                let relay = fixture.environment.function("relay").unwrap();
-                let caller = fixture.environment.function("caller").unwrap();
-                let generic_args = facts(&fixture, "caller")
-                    .generic
-                    .values()
-                    .map(|instance| instance.ordinary_arguments.to_vec())
-                    .collect::<Vec<_>>();
-                let diagnostic_ids: Vec<_> = diagnostics.iter().map(|d| d.id.as_str()).collect();
-                let (expected_args, expected_effects, expected_diagnostics) = if divisor == 0 {
-                    (vec![], vec![], vec![divisor_diagnostic_id(operator)])
-                } else {
-                    (vec![vec![admitted_type.clone()]], vec!["net"], vec![])
-                };
-                let observed = (
-                    relay.params.iter().map(Type::render).collect::<Vec<_>>(),
-                    relay.return_type.render(),
-                    generic_args
-                        .iter()
-                        .map(|args| args.iter().map(Type::render).collect::<Vec<_>>())
-                        .collect::<Vec<_>>(),
-                    caller
-                        .effects
-                        .iter()
-                        .map(String::as_str)
-                        .collect::<Vec<_>>(),
-                    diagnostic_ids,
-                );
-                let expected = (
-                    vec![expected.render()],
-                    expected.render(),
-                    expected_args
-                        .iter()
-                        .map(|args| args.iter().map(Type::render).collect::<Vec<_>>())
-                        .collect::<Vec<_>>(),
-                    expected_effects,
-                    expected_diagnostics,
-                );
-                if observed != expected {
-                    mismatches.push(format!(
-                        "{case}: {source}\nexpected {expected:?}\nobserved {observed:?}"
-                    ));
-                }
-            }
+    ]
+}
+
+fn required_input_source(annotation: &str, initializer: &str, follow_up: &str) -> String {
+    format!(
+        "effect Ask\n value() -> Int\nend\n\
+         handler ask(offset: Int) for Ask\n value() => offset\nend\n\
+         schema Packet\n format binary\n value: UInt8\nend\n\
+         type Box\n Box(bad: Int, good: Int)\n Empty\nend\n\
+         fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
+         fn relay(value)\n value\nend\n\
+         fn caller(x: Int) -> ()\n let value: {annotation} = {initializer}\n \
+         keep(value)\n relay(value)\n {follow_up}\n ()\nend\n"
+    )
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct RequiredInputEvidence {
+    parameters: Vec<String>,
+    result: String,
+    generic_arguments: Vec<Vec<String>>,
+    effects: Vec<String>,
+    diagnostic_ids: Vec<String>,
+}
+
+impl RequiredInputEvidence {
+    fn refused(operator: &str) -> Self {
+        let result = Type::bool().render();
+        Self {
+            parameters: vec![result.clone()],
+            result,
+            generic_arguments: vec![],
+            effects: vec![],
+            diagnostic_ids: vec![divisor_diagnostic_id(operator).into()],
         }
     }
-    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+
+    fn admitted(ty: &Type) -> Self {
+        let result = ty.render();
+        Self {
+            parameters: vec![result.clone()],
+            generic_arguments: vec![vec![result.clone()]],
+            result,
+            effects: vec!["net".into()],
+            diagnostic_ids: vec![],
+        }
+    }
+}
+
+fn required_input_evidence(source: &str) -> RequiredInputEvidence {
+    let (fixture, diagnostics) = analyze(source);
+    let relay = fixture.environment.function("relay").unwrap();
+    let caller = fixture.environment.function("caller").unwrap();
+    RequiredInputEvidence {
+        parameters: relay.params.iter().map(Type::render).collect(),
+        result: relay.return_type.render(),
+        generic_arguments: facts(&fixture, "caller")
+            .generic
+            .values()
+            .map(|instance| {
+                instance
+                    .ordinary_arguments
+                    .iter()
+                    .map(Type::render)
+                    .collect()
+            })
+            .collect(),
+        effects: caller.effects.clone(),
+        diagnostic_ids: diagnostics.into_iter().map(|d| d.id).collect(),
+    }
 }
 
 #[test]

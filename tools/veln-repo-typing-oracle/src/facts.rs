@@ -1,7 +1,9 @@
 mod expressions;
+mod observations;
 mod terms;
 
 use expressions::{ExpressionFacts, deferred_roots};
+use observations::write_observations;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -16,7 +18,7 @@ use veln_project::Project;
 use veln_repo_toolchain_case::{CaseManifest, fixture_effect_sources};
 use veln_sema::typing_oracle::observations::{
     Body, Declaration, DeclaredNominalRow, ModuleValueRead, ObservedType, OwnedSource, Payload,
-    SourceObservation, observe_prelude_scheme, observe_project_sources, observe_source,
+    SourceObservation, observe_project_sources, observe_source,
 };
 
 // Dependency declarations live outside the wire range of every AST node.
@@ -191,152 +193,6 @@ fn payload_list(fields: &[Payload]) -> String {
         Payload::Recursive => "self_type".into(),
         Payload::Concrete(t) => ty(t),
     }))
-}
-
-fn write_observations(
-    out: &mut impl Write,
-    m: &veln_ast::SurfaceModule,
-    file: Option<OwnedSource<'_>>,
-    observed: SourceObservation,
-) -> io::Result<()> {
-    let declarations = observed.types;
-    let bodies = observed.bodies;
-    for declaration in declarations {
-        let variants = list(declaration.variants.iter().map(|(name, fields)| {
-            let payloads = payload_list(fields);
-            format!("variant({},{payloads})", atom(name))
-        }));
-        writeln!(
-            out,
-            "fact(source_adt({},{},{variants})).",
-            atom(&declaration.identity),
-            atoms(&declaration.parameters)
-        )?;
-    }
-    let prelude = bodies
-        .iter()
-        .map(|(_, b)| b)
-        .chain(observed.clauses.values().map(|clause| &clause.body))
-        .flat_map(|b| b.decisions.values())
-        .filter(|d| d.declaration == Some(Declaration::Prelude))
-        .map(|d| d.target.as_str())
-        .collect::<BTreeSet<_>>();
-    for symbol in prelude {
-        if let Some(scheme) = observe_prelude_scheme(symbol) {
-            let effect = scheme
-                .effect_binder
-                .map_or_else(|| "none".into(), |name| format!("some({})", atom(name)));
-            writeln!(
-                out,
-                "fact(prelude_scheme({},{},{effect},{})).",
-                atom(symbol),
-                atoms(&scheme.binders),
-                ty(&scheme.callable)
-            )?;
-        }
-    }
-    let mut module_values = BTreeMap::new();
-    for value in bodies
-        .iter()
-        .map(|(_, body)| body)
-        .chain(observed.clauses.values().map(|clause| &clause.body))
-        .chain(
-            observed
-                .initializers
-                .values()
-                .map(|initializer| &initializer.body),
-        )
-        .flat_map(|body| body.module_value_reads.values())
-    {
-        let key = &value.identity;
-        if let Some(previous) = module_values.insert(key, value)
-            && ty(&previous.annotation) != ty(&value.annotation)
-        {
-            return Err(io::Error::other(
-                "Selected module value has inconsistent published annotations",
-            ));
-        }
-    }
-    for value in module_values.into_values() {
-        writeln!(
-            out,
-            "fact(published_module_value({},{})).",
-            module_value_key(value),
-            ty(&value.annotation)
-        )?;
-    }
-    for external in observed.external {
-        let f = &m.functions[external.index];
-        let id = external_key(external.index);
-        writeln!(
-            out,
-            "fact(external_signature({id},{},{},{},{},{})).",
-            atom(f.span.file.as_str()),
-            atom(f.name.as_deref().unwrap_or_default()),
-            params(f, &external.parameters),
-            ty(&external.result),
-            atoms(&external.effects),
-        )?;
-        nominal_row(out, id, external.declared_nominal_row.as_ref())?;
-        declaration_owner(out, id, f)?;
-        binders(out, id, f)?;
-    }
-    for (index, body) in bodies {
-        write_function_body(out, &m.functions[index], &body)?;
-    }
-    let absent = Body::default();
-    for value in &m.module_values {
-        if file.is_none_or(|source| source == (&value.span.file, value.package_name.as_deref())) {
-            let id = value.node_id.as_u32();
-            if let Some(found) = observed.initializers.get(&value.node_id) {
-                writeln!(
-                    out,
-                    "fact(module_initializer({id},{},{})).",
-                    ty(&found.result),
-                    found.body.failed
-                )?;
-                writeln!(
-                    out,
-                    "fact(root({id},expr,{})).",
-                    value.initializer.node_id.as_u32()
-                )?;
-                ExpressionFacts::new(&found.body).write_tree(out, id, &value.initializer)?;
-            } else {
-                ExpressionFacts::new(&absent).write_tree(out, id, &value.initializer)?;
-            }
-        }
-    }
-    for clause in m
-        .handlers
-        .iter()
-        .filter(|h| file.is_none_or(|source| source == (&h.span.file, h.package_name.as_deref())))
-        .flat_map(|h| &h.operation_clauses)
-    {
-        let id = clause.node_id.as_u32();
-        if let Some(found) = observed.clauses.get(&clause.node_id) {
-            let params = list(found.parameters().map(|(key, name, ty)| {
-                format!("param({},{},false,{})", atom(key), atom(name), opt(ty))
-            }));
-            writeln!(
-                out,
-                "fact(handler_clause({id},{},{},{params},{},{})).",
-                atom(&found.effect),
-                atom(&found.operation),
-                ty(&found.result),
-                found.body.failed
-            )?;
-            binding_declarations(out, id, &found.body)?;
-            writeln!(
-                out,
-                "fact(root({id},expr,{})).",
-                clause.body.node_id.as_u32()
-            )?;
-            ExpressionFacts::new(&found.body).write_tree(out, id, &clause.body)?;
-        } else {
-            ExpressionFacts::new(&absent).write_tree(out, id, &clause.body)?;
-        }
-    }
-    writeln!(out, "fact(end_source).")
 }
 
 fn write_function_body(out: &mut impl Write, f: &veln_ast::Function, b: &Body) -> io::Result<()> {
@@ -812,69 +668,21 @@ fn workspace_batches<'a>(
 // inputs on at most four workers; the writer still emits batches in Git order.
 fn single_file_batches<'a>(
     paths: impl Iterator<Item = &'a str>,
-    case_paths: &BTreeMap<&str, &str>,
-    fixtures: &BTreeSet<&'a str>,
+    inputs: &CorpusInputs<'a>,
 ) -> io::Result<BTreeMap<&'a str, Vec<u8>>> {
-    let mut projects = Vec::new();
-    for path in paths {
-        let Some(prefix) = path.strip_suffix("main.veln").filter(|p| p.ends_with('/')) else {
-            continue;
-        };
-        let check = prefix.starts_with("examples/specification/check/");
-        if (!check && !prefix.starts_with("examples/specification/run/"))
-            || corpus_project(path, fixtures).is_some()
-        {
-            continue;
-        }
-        let Some(case) = case_paths.get(prefix) else {
-            continue;
-        };
-        let bytes = fs::read(path)?;
-        let Ok(text) = std::str::from_utf8(&bytes) else {
-            continue;
-        };
-        let source = veln_source::SourceFile::new(path, text);
-        let parsed = veln_syntax::parse(&source);
-        if parsed
-            .diagnostics
-            .iter()
-            .any(|d| !d.allows_semantic_analysis())
-        {
-            continue;
-        }
-        let module = veln_ast::lower_surface_ast(&parsed.tree);
-        if module.uses.iter().any(|import| {
-            !import.recovered
-                && import.package.as_deref() == Some("std")
-                && (check || import.name.split("::").next() == Some("http2"))
-        }) && let Some(project) = single_main_project(case, prefix.trim_end_matches('/'), check)?
-        {
-            projects.push((path, prefix, project));
-        }
-    }
+    let projects = paths
+        .filter_map(|path| match single_file_candidate(path, inputs) {
+            Ok(Some((prefix, project))) => Some(Ok((path, prefix, project))),
+            Ok(None) => None,
+            Err(error) => Some(Err(error)),
+        })
+        .collect::<io::Result<Vec<_>>>()?;
     let workers = thread::available_parallelism().map_or(1, |count| count.get().min(4));
     let chunk_size = projects.len().div_ceil(workers).max(1);
     thread::scope(|scope| {
         let workers: Vec<_> = projects
             .chunks(chunk_size)
-            .map(|chunk| {
-                scope.spawn(move || {
-                    chunk
-                        .iter()
-                        .map(|(path, prefix, project)| {
-                            let mut batch = Vec::new();
-                            write_project_sources(
-                                &mut batch,
-                                project,
-                                &["main.veln"],
-                                prefix,
-                                None,
-                            )?;
-                            Ok((*path, batch))
-                        })
-                        .collect::<io::Result<Vec<_>>>()
-                })
-            })
+            .map(|chunk| scope.spawn(move || observe_single_file_chunk(chunk)))
             .collect();
         let mut batches = BTreeMap::new();
         for worker in workers {
@@ -886,7 +694,133 @@ fn single_file_batches<'a>(
     })
 }
 
-fn corpus(out: &mut impl Write) -> io::Result<()> {
+fn single_file_candidate<'a>(
+    path: &'a str,
+    inputs: &CorpusInputs<'a>,
+) -> io::Result<Option<(&'a str, Project)>> {
+    let Some(prefix) = path.strip_suffix("main.veln").filter(|p| p.ends_with('/')) else {
+        return Ok(None);
+    };
+    let check = prefix.starts_with("examples/specification/check/");
+    if (!check && !prefix.starts_with("examples/specification/run/"))
+        || corpus_project(path, &inputs.fixtures).is_some()
+    {
+        return Ok(None);
+    }
+    let Some(case) = inputs.case_paths.get(prefix) else {
+        return Ok(None);
+    };
+    if !uses_observed_standard_module(path, check)? {
+        return Ok(None);
+    }
+    Ok(
+        single_main_project(case, prefix.trim_end_matches('/'), check)?
+            .map(|project| (prefix, project)),
+    )
+}
+
+fn uses_observed_standard_module(path: &str, check: bool) -> io::Result<bool> {
+    let bytes = fs::read(path)?;
+    let Ok(text) = std::str::from_utf8(&bytes) else {
+        return Ok(false);
+    };
+    let source = veln_source::SourceFile::new(path, text);
+    let parsed = veln_syntax::parse(&source);
+    if parsed
+        .diagnostics
+        .iter()
+        .any(|d| !d.allows_semantic_analysis())
+    {
+        return Ok(false);
+    }
+    let module = veln_ast::lower_surface_ast(&parsed.tree);
+    Ok(module.uses.iter().any(|import| {
+        !import.recovered
+            && import.package.as_deref() == Some("std")
+            && (check || import.name.split("::").next() == Some("http2"))
+    }))
+}
+
+fn observe_single_file_chunk<'a>(
+    chunk: &[(&'a str, &str, Project)],
+) -> io::Result<Vec<(&'a str, Vec<u8>)>> {
+    chunk
+        .iter()
+        .map(|(path, prefix, project)| {
+            let mut batch = Vec::new();
+            write_project_sources(&mut batch, project, &["main.veln"], prefix, None)?;
+            Ok((*path, batch))
+        })
+        .collect()
+}
+
+struct CorpusInputs<'a> {
+    fixtures: BTreeSet<&'a str>,
+    projects: BTreeMap<&'a str, Vec<&'a str>>,
+    case_paths: BTreeMap<&'a str, &'a str>,
+}
+
+impl<'a> CorpusInputs<'a> {
+    fn index(files: &'a str) -> Self {
+        let fixtures = files
+            .split('\0')
+            .filter_map(effect_fixture_project)
+            .collect();
+        let mut projects = BTreeMap::<&str, Vec<&str>>::new();
+        let mut case_paths = BTreeMap::new();
+        for path in files.split('\0') {
+            if let Some(prefix) = path.strip_suffix("case.toml").filter(|p| p.ends_with('/')) {
+                case_paths.insert(prefix, path);
+            } else if path.ends_with(".veln")
+                && let Some((prefix, relative)) = corpus_project(path, &fixtures)
+            {
+                projects.entry(prefix).or_default().push(relative);
+            }
+        }
+        Self {
+            fixtures,
+            projects,
+            case_paths,
+        }
+    }
+
+    fn open_project(&self, prefix: &str, paths: &[&str]) -> io::Result<(Project, Option<&'a str>)> {
+        let root = prefix.trim_end_matches('/');
+        let case = self.case_paths.get(prefix).copied();
+        let fixture = self.fixtures.contains(prefix);
+        let explicit = fixture
+            || CORPUS_EXPLICIT_PROJECTS.contains(&prefix)
+            || CORPUS_EXPLICIT_PACKAGE_PROJECTS.contains(&prefix);
+        let directory_check = CORPUS_DIRECTORY_CHECKS.contains(&prefix);
+        let project = if directory_check {
+            let case = case.ok_or_else(|| {
+                io::Error::other("Corpus directory check requires a case manifest")
+            })?;
+            directory_check_project(case, root, paths)?
+        } else if explicit {
+            let case = case.ok_or_else(|| {
+                io::Error::other("Explicit corpus project requires a case manifest")
+            })?;
+            if prefix == COMPANION_SCHEMA_PROJECT {
+                companion_schema_project(Path::new("."), case, root, paths)?
+            } else {
+                explicit_corpus_project(Path::new("."), case, root, paths, fixture)?
+            }
+        } else {
+            Project::discover(root, &[])?
+        };
+        // The root case marker can sort between two root sources. Emit it
+        // during the shared pass, not after the last batch.
+        let case = case.filter(|_| {
+            (CORPUS_MANIFEST_PROJECTS.contains(&prefix) || explicit || directory_check)
+                && paths.first().is_some_and(|p| *p < "case.toml")
+                && paths.last().is_some_and(|p| *p > "case.toml")
+        });
+        Ok((project, case))
+    }
+}
+
+fn tracked_corpus_paths() -> io::Result<String> {
     let files = Command::new("git")
         .args([
             "ls-files",
@@ -902,23 +836,13 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
             "Run from the repository root to enumerate the tracked typing corpus",
         ));
     }
-    let files = String::from_utf8(files.stdout).map_err(io::Error::other)?;
-    let fixtures: BTreeSet<_> = files
-        .split('\0')
-        .filter_map(effect_fixture_project)
-        .collect();
-    let mut projects: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    let mut case_paths = BTreeMap::new();
-    for path in files.split('\0') {
-        if let Some(prefix) = path.strip_suffix("case.toml").filter(|p| p.ends_with('/')) {
-            case_paths.insert(prefix, path);
-        } else if path.ends_with(".veln")
-            && let Some((prefix, relative)) = corpus_project(path, &fixtures)
-        {
-            projects.entry(prefix).or_default().push(relative);
-        }
-    }
-    let mut observed = single_file_batches(files.split('\0'), &case_paths, &fixtures)?;
+    String::from_utf8(files.stdout).map_err(io::Error::other)
+}
+
+fn corpus(out: &mut impl Write) -> io::Result<()> {
+    let files = tracked_corpus_paths()?;
+    let inputs = CorpusInputs::index(&files);
+    let mut observed = single_file_batches(files.split('\0'), &inputs)?;
     // Nested roots and case markers may sort between sources in a workspace.
     // Keep those positions while observing the root package just once.
     let tracked = files
@@ -926,10 +850,25 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
         .filter(|path| path.ends_with(".veln"))
         .collect();
     observed.extend(workspace_batches(Path::new("."), &tracked)?);
+    let (cases, count) = write_corpus_in_path_order(out, files.split('\0'), inputs, observed)?;
+    if count == 0 || cases == 0 {
+        return Err(io::Error::other(
+            "No corpus inputs: run the oracle from the repository root",
+        ));
+    }
+    writeln!(out, "fact(end_corpus({cases},{count})).")
+}
+
+fn write_corpus_in_path_order<'a>(
+    out: &mut impl Write,
+    paths: impl Iterator<Item = &'a str>,
+    mut inputs: CorpusInputs<'a>,
+    mut observed: BTreeMap<&'a str, Vec<u8>>,
+) -> io::Result<(usize, usize)> {
     let mut count = 0;
     let mut cases = 0;
     let mut emitted_case = None;
-    for path in files.split('\0') {
+    for path in paths {
         if path.ends_with("/case.toml") {
             cases += 1;
             if emitted_case != Some(path) {
@@ -939,65 +878,34 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
         if !path.ends_with(".veln") {
             continue;
         }
-        if let Some((prefix, _)) = corpus_project(path, &fixtures) {
+        if let Some((prefix, _)) = corpus_project(path, &inputs.fixtures) {
             // Each subtree is contiguous in Git's path order. Its source
             // batches keep that order but share one resolved project.
-            if let Some(paths) = projects.remove(prefix) {
-                // The root case marker can sort between two root sources.
-                // Emit it during the shared pass, not after the last batch.
-                let case = case_paths.get(prefix).copied();
-                let root = prefix.trim_end_matches('/');
-                let fixture = fixtures.contains(prefix);
-                let explicit = fixture
-                    || CORPUS_EXPLICIT_PROJECTS.contains(&prefix)
-                    || CORPUS_EXPLICIT_PACKAGE_PROJECTS.contains(&prefix);
-                let directory_check = CORPUS_DIRECTORY_CHECKS.contains(&prefix);
-                let project = if directory_check {
-                    let case = case.ok_or_else(|| {
-                        io::Error::other("Corpus directory check requires a case manifest")
-                    })?;
-                    directory_check_project(case, root, &paths)?
-                } else if explicit {
-                    let case = case.ok_or_else(|| {
-                        io::Error::other("Explicit corpus project requires a case manifest")
-                    })?;
-                    if prefix == COMPANION_SCHEMA_PROJECT {
-                        companion_schema_project(Path::new("."), case, root, &paths)?
-                    } else {
-                        explicit_corpus_project(Path::new("."), case, root, &paths, fixture)?
-                    }
-                } else {
-                    Project::discover(root, &[])?
-                };
-                let case = case.filter(|_| {
-                    (CORPUS_MANIFEST_PROJECTS.contains(&prefix) || explicit || directory_check)
-                        && paths.first().is_some_and(|p| *p < "case.toml")
-                        && paths.last().is_some_and(|p| *p > "case.toml")
-                });
+            if let Some(paths) = inputs.projects.remove(prefix) {
+                let (project, case) = inputs.open_project(prefix, &paths)?;
                 write_project_sources(out, &project, &paths, prefix, case)?;
                 emitted_case = case;
                 count += paths.len();
             }
-            continue;
-        }
-        count += 1;
-        if let Some(batch) = observed.remove(path) {
-            out.write_all(&batch)?;
-            continue;
-        }
-        let bytes = fs::read(path)?;
-        match std::str::from_utf8(&bytes) {
-            Ok(text) => module(out, path, text)?,
-            Err(_) => writeln!(out, "fact(invalid_utf8({})).", atom(path))?,
+        } else {
+            write_corpus_source(out, path, observed.remove(path))?;
+            count += 1;
         }
     }
-    if count == 0 || cases == 0 {
-        return Err(io::Error::other(
-            "No corpus inputs: run the oracle from the repository root",
-        ));
-    }
-    writeln!(out, "fact(end_corpus({cases},{count})).")
+    Ok((cases, count))
 }
+
+fn write_corpus_source(out: &mut impl Write, path: &str, batch: Option<Vec<u8>>) -> io::Result<()> {
+    if let Some(batch) = batch {
+        return out.write_all(&batch);
+    }
+    let bytes = fs::read(path)?;
+    match std::str::from_utf8(&bytes) {
+        Ok(text) => module(out, path, text),
+        Err(_) => writeln!(out, "fact(invalid_utf8({})).", atom(path)),
+    }
+}
+
 fn write_case(out: &mut impl Write, path: &str) -> io::Result<()> {
     writeln!(out, "fact(case({})).", atom(path))
 }
