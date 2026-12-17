@@ -1,15 +1,17 @@
 ---
 role: proposal
-update-when: The proposed Int zero-divisor admission, task failure classification, or arithmetic verification boundary changes.
+update-when: The proposed Int zero-divisor admission, task failure propagation, cancellation distinction, or verification boundary changes.
 ---
 
-# Align Integer Zero-Divisor Handling
+# Align Integer Zero-Divisors and Task Failure Propagation
 
 A zero divisor has different consequences depending on whether the programmer
 uses `/` or `%`. A caller can check a `task::join` result and recover from a
 zero divisor in division but not in remainder. Align that boundary for
-ordinary executable `Int` expressions. Do not change `Float` division or
-arithmetic inside contracts, `satisfy`, or schema-specific expressions.
+ordinary executable `Int` expressions, and make task failure propagation
+consistent for panic-like failures generally. Do not change `Float` division
+or arithmetic admission inside contracts, `satisfy`, or schema-specific
+expressions. This proposal adds no public panic operation.
 
 ## Current behavior and decision
 
@@ -21,15 +23,35 @@ as a runtime failure. Both can already produce located diagnostics at the
 program entry boundary.
 
 Reject either operator when its `Int` divisor is a constant expression that
-evaluates to zero. For a zero that is only known at runtime, recommend
-propagating a located runtime failure for both operators, including through
-`task::join`. Keep the two failure identifiers distinct. This preserves the remainder policy and
-avoids treating an arithmetic fault as cancellation or a recoverable task
-outcome. Approval of the join change is still open: existing callers can
-branch on `Err(JoinError)` for a failed division job. An alternative is to
-keep that recovery and convert remainder faults into join errors as well.
-A checker-only change would catch constant zero divisors, but would leave
-dynamic zeros asymmetric. Select the runtime contract before marking this Ready.
+evaluates to zero. For a zero that is only known at runtime, propagate a
+located runtime failure for both operators, including through `task::join`.
+Keep the two failure identifiers distinct. The selected task boundary below
+applies to failures generally, rather than adding an arithmetic-only exception.
+Existing callers that recover from failed division jobs through
+`Err(JoinError)` must change.
+
+## Task failure boundary
+
+`task::join` does not catch panic-like task failures as recoverable join
+results. When it observes an ordinary runtime failure, a contract failure, or
+another non-cancellation host failure from the task, propagate that failure.
+Preserve its original category, available source locations, and cleanup-related
+context. Do not replace it with `Err(JoinError)` or reclassify a contract or host
+failure as an arithmetic failure. Message text does not determine the category.
+This rule also applies when a task fails while joining another failed task.
+
+Normal completion returns `Ok(value)`, including `Ok(Err(error))` when the
+task's value is itself a `Result::Err`. Task cancellation and interruption of
+the join wait retain their existing `Err(JoinError)` outcomes and cancellation
+classification. The existing cooperative cancellation and cleanup rules still
+apply. When join observes a non-cancellation failure, a cancellation request
+alone must not relabel it as cancellation; this does not require a task that
+has already reached a cancellation outcome to execute further user code.
+
+Contract failures currently become join errors, as do host failures outside
+the ordinary runtime-failure class. Their propagation is part of this target,
+not an unspecified follow-up. Typed application errors remain task values;
+callers that need recoverable computation outcomes should return those values.
 
 ## Constant-expression admission
 
@@ -55,7 +77,7 @@ reports the inner zero divisor. A computed invalid shift retains its existing
 runtime failure policy. This proposal does not extend the static rejection
 rules for shifts.
 
-## Planned acceptance for the recommended contract
+## Planned acceptance
 
 | Case | Required observation | Evidence |
 | --- | --- | --- |
@@ -65,7 +87,10 @@ rules for shifts.
 | Zero constant divisor in an unexecuted branch; nested zero division; wrapping arithmetic that yields a zero divisor | Reject the zero constant divisor at its expression span, including nested operations. | Human/JSON checker cases and executable typing fixtures |
 | Direct `Int` computation with a zero divisor known only at evaluation | Raise `runtime.division_by_zero` or `runtime.remainder_by_zero`; retain operation/divisor location and existing unwind and cleanup behavior. | JVM execution and diagnostic cases, including a zero obtained through a binding |
 | Join a job that encounters the same computed zero | Propagate the same runtime failure through `task::join`; do not return `Err(JoinError)`. Joining a normally completed or cancelled job keeps its existing outcome. | JVM task integration with prior output and cleanup controls |
-| `1.0 / 0.0`, and zero in contract and schema arithmetic | No change to their respective static and runtime rules. | Float, contract, and schema controls |
+| Join a job with a contract failure, another ordinary runtime failure such as an invalid shift, or a non-cancellation host failure | Propagate the failure with its original category and available location and cleanup context; do not return a join error. Failure-message spelling cannot change the outcome. | Contract/runtime execution examples and focused JVM host-boundary tests |
+| A task joins a failed child, and its caller joins that task | Preserve the original failure across both joins; preserve cleanup context and do not execute user code following either failed join. | JVM nested-task integration with cleanup and prior-output controls |
+| A task returns an application `Err`, completes normally, is cancelled, or its join wait is interrupted | Preserve `Ok(Err(error))`, `Ok(value)`, and the existing cancellation/interruption join errors, respectively. An observed non-cancellation failure is not relabeled solely because cancellation was requested. | Task outcome and controlled cancellation/interruption integration cases |
+| `1.0 / 0.0`, and zero in contract and schema arithmetic | Preserve arithmetic admission and evaluation rules; failures crossing join follow the task failure boundary above. | Float, contract, and schema controls |
 
 At completion, extend the executable typing model with a constant-integer
 expression judgment and a divisor-admission judgment for `Divide` and
@@ -80,6 +105,21 @@ runtime examples for dynamic failure projection. Update the typing README and
 the current type, execution, effect, and diagnostic specifications with the
 implemented contract.
 
+The task result signature is unchanged; the changed join failure projection
+is a runtime boundary, not a new typing rule. Require independent JVM evidence
+for contract and host failures, nested joins, cancellation/interruption
+controls, and cleanup preservation. Update existing task companions that
+currently expect a contract failure to become a join error. Companion coverage
+does not replace the independently identified host-boundary cases above.
+
+## Readiness and completion
+
+The runtime choice is resolved: panic-like failures propagate through join;
+`JoinError` retains cancellation and wait interruption. The constant-expression
+domain, diagnostics, and acceptance routes above define a Ready implementation
+target. Passing those checks and updating current specifications are completion
+conditions. This proposal does not change current behavior until implemented.
+
 ## Related work
 
 [Veln #1800](https://github.com/oakcask/veln/pull/1800) preserves signed
@@ -88,6 +128,8 @@ This proposal retains that separate boundary rather than applying ordinary
 expression admission to predicates. [Veln #2155](https://github.com/oakcask/veln/pull/2155)
 preserves the arithmetic exception category when folding leaves a located
 division executable. That is evidence that changing join behavior is a
-contract change, not just an emitter correction. Either runtime option must
-continue to agree for folded and dynamic inputs. No new operator spelling or
-formatter rule is needed.
+contract change, not just an emitter correction. The selected propagation
+contract must agree for folded and dynamic inputs. Converting every failure
+to a join error is rejected because it makes panic-like failures recoverable
+task outcomes; a checker-only change would leave dynamic zero divisors
+asymmetric. No new operator spelling or formatter rule is needed.
