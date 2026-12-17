@@ -68,7 +68,7 @@ service returns a typed `JoinFailure` for a propagated worker failure.
 The worker failure remains primary even if a close fails. A returned
 `Err(NetError)` from a close cannot turn the abrupt path into a returned
 `NetworkFailure` or prevent remaining cleanup. An abrupt cleanup failure
-follows the existing [deferred-cleanup failure ordering](../specification/execution.md#deferred-cleanup).
+follows the existing [deferred-cleanup failure ordering](../specification/execution.md#runtime-readiness-and-host-boundaries).
 This does not change the precedence of typed close errors when the service
 returns a result, including when join returns a cancellation error.
 
