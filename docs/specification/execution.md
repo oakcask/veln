@@ -1277,8 +1277,8 @@ install that production client boundary.
   or schema root. Schema predicates evaluate integer bitwise operations with
   signed 64-bit two's-complement behavior. A dynamic shift count outside
   `0..63` stops execution with `runtime.invalid_shift_count`; it does not
-  return a schema validation `Err`. Integer predicate division by a dynamic
-  zero stays inside the schema-validation boundary. It returns
+  return a schema validation `Err`. Integer division by zero during predicate
+  evaluation stays inside the schema-validation boundary. It returns
   `schema.validation_failed` with the supplied offset, the field or schema
   path, and a reason that identifies predicate evaluation failure; no host
   arithmetic exception escapes. Predicate references retain decoded `Int` or

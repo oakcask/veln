@@ -45,6 +45,12 @@ boundary.
 
 ## Analysis gates
 
+A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
+in an ordinary `/` or `%` expression fails semantic analysis, even in a branch
+that will not execute. Both human and JSON output report the divisor as the
+primary location and the operation as related context, as specified in
+[diagnostics](diagnostics-json.md#diagnostic-families).
+
 For an ordinary function with type binders, `check` resolves each binder only
 inside its owning signature, body annotations, and executable contracts, then
 checks the body against that rigid identity. A binder that shadows a visible

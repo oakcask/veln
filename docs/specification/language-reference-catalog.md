@@ -80,7 +80,9 @@ selects executable conditional examples with separate trace support sources. The
 [type rules](types.md#inference-rules), and [execution specification](execution.md)
 own branch typing, selection, no-op fallback, and cleanup behavior. The generated
 catalog and rendered-resource digests include that descriptor text, example,
-and the updated complete grammar.
+and the updated complete grammar. The same topic explains
+[constant integer divisor admission](types.md#constant-integer-divisor-admission)
+and selects a checker example showing rejection at a constant zero divisor.
 The `types-inference-constructors` topic includes the complete generated
 [typing rule view](typing/README.md) as its final `body` entry. Run
 `swipl -q -s docs/specification/typing/typing-executable.pl -- --rules`

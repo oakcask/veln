@@ -212,15 +212,16 @@ case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.
 
-An `Int` division whose divisor is discovered to be zero at runtime uses
-`details.id: "runtime.division_by_zero"`, `operator: "/"`, and numeric
+An ordinary `Int` division whose divisor is discovered to be zero at runtime
+uses `details.id: "runtime.division_by_zero"`, `operator: "/"`, and numeric
 `divisor: 0`. `divisor_span` identifies the original divisor expression and
 `operation_span` identifies the complete division. The primary message is
 `division divisor is zero`; the first related object identifies the operation
 and its span. Captured output includes output produced before the failure and
 from registered cleanup. The checked
 [`integer-division-binding-zero-json`](../../examples/specification/run/integer-division-binding-zero-json/)
-case covers this projection.
+case covers this projection. Division by zero in contract predicate
+arithmetic itself uses the general runtime failure shape instead.
 
 A remainder divisor discovered to be zero at runtime uses
 `details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric

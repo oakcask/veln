@@ -2886,7 +2886,9 @@ type in another package cannot close the annotation or replace the selected
 type or refinement visibility identity.
 Parentheses preserve admission. Collection literals, functions, ordinary
 calls, effect-operation calls, other operators, field access, control flow,
-handlers, and holes are not admitted.
+handlers, and holes are not admitted. The initializer's type check can still
+report operand diagnostics, such as a [constant zero `Int` divisor](#constant-integer-divisor-admission)
+in an unsupported division expression.
 An ordinary call whose callee is not a name path is rejected at the complete
 call expression. An unresolved named call retains ordinary name-resolution
 diagnostics instead of adding an initializer-admission diagnostic.
@@ -4749,7 +4751,13 @@ comparison or equality operand is rejected as an `Int` operand mismatch;
 parentheses can make the intended integer bitwise subexpression explicit. The
 checked
 [`schema-predicate-precedence-diagnostics`](../../examples/specification/check/schema-predicate-precedence-diagnostics/)
-case covers that boundary. Schema predicates do not accept `%`.
+case covers that boundary. Schema predicates do not accept `%`. They do not
+use the [ordinary constant-divisor check](#constant-integer-divisor-admission):
+`value / (1 - 1)` with an `Int` value passes divisor validation. A division
+by zero during predicate evaluation follows the
+[schema execution failure rules](execution.md#schema-execution). The
+[`predicate boundary check`](../../examples/specification/check/integer-zero-divisor-predicate-boundaries/)
+exercises static admission of the computed divisor.
 
 ## References
 

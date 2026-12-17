@@ -180,7 +180,7 @@ context. Direct and mutual recursive source-ADT values retain the constructor
 and payload segments for every visited value occurrence, including repeated
 uses of the same validation shape.
 
-A dynamic integer zero divisor inside a schema predicate stays inside the
+Integer division by zero during schema predicate evaluation stays inside the
 schema-validation result boundary. Explicit validation reports
 `schema.validation_failed` with the supplied offset and field or schema path;
 a generated binary decoder returns its schema predicate division failure as an
@@ -205,16 +205,18 @@ execute. [Run JSON](run-json.md) specifies the JSON projection. When the
 operation occurs in a runtime contract predicate, this runtime failure is
 reported instead of a contract-violation diagnostic.
 
-An `Int` division with a divisor discovered to be zero at runtime fails with
-`runtime.division_by_zero` and the message `division divisor is zero` at the
-divisor-expression location. A shift with a computed count outside `0..63`
-fails with `runtime.invalid_shift_count` at the original count-expression
-location. In both cases, a related note identifies the complete operator
-expression, earlier output is retained, registered cleanup runs, and later
-statements do not execute. The [run JSON contract](run-json.md) owns the
-structured fields for these failures. Ordinary `Int` divisions and remainders
-with [constant zero divisors](types.md#constant-integer-divisor-admission)
-instead fail the static gate.
+An ordinary `Int` division with a divisor discovered to be zero at runtime
+fails with `runtime.division_by_zero` and the message `division divisor is zero`
+at the divisor-expression location. A related note identifies the complete
+operation. A shift with a count discovered to be outside `0..63` at runtime
+fails with `runtime.invalid_shift_count`. If folding reduces the count to an
+out-of-range constant, the diagnostic identifies the original count expression
+and includes the complete shift as related context. In both failures, earlier
+output is retained, registered cleanup runs, and later statements do not
+execute. The [run JSON contract](run-json.md#runtime-failures) owns the
+structured fields. Ordinary `Int` divisions and remainders with
+[constant zero divisors](types.md#constant-integer-divisor-admission) instead
+fail the static gate.
 
 ## Limits
 

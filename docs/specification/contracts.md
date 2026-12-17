@@ -100,16 +100,20 @@ never becomes a contract obligation. The shared source admission and
 diagnostic boundary is specified under
 [Float literals](source-surface.md#float-literals).
 
-Integer remainder uses the same operator contract in predicates as in ordinary
-expressions: `%` has multiply-level precedence and left associativity, and both
-operands and the result are `Int`. A `Float` context does not widen either
-operand or the result. A non-`Int` operand reports `type.mismatch`. A literal
-integer zero divisor reports `type.remainder_by_zero` at the divisor, with the
-operation as related context, and the invalid predicate does not become a
-runtime obligation. A non-`Int` zero such as `0.0` reports only the operand
-`type.mismatch`; it does not also report `type.remainder_by_zero`. The complete
-operator contract is specified in
-[Operators and diagnostics](types.md#operators-and-diagnostics).
+Integer remainder shares the ordinary operator's precedence and typing: `%`
+has multiply-level precedence and left associativity, and both operands and
+the result are `Int`. A `Float` context does not widen either operand or the
+result. A non-`Int` operand, including `0.0`, reports `type.mismatch` rather
+than `type.remainder_by_zero`.
+
+Contract predicates do not use the
+[ordinary constant-divisor check](types.md#constant-integer-divisor-admission).
+A literal integer zero divisor of `%` reports `type.remainder_by_zero` at the
+divisor, with the operation as related context. The invalid predicate does not
+become a runtime obligation. In contrast, `value / 0` and `value % (1 - 1)`
+pass divisor validation for an `Int` value; this does not prove the predicate.
+The [`predicate boundary check`](../../examples/specification/check/integer-zero-divisor-predicate-boundaries/)
+exercises both forms.
 
 Grouping, numeric prefix operators, comparisons, Boolean composition, and pure
 call arguments preserve this typing. They do not reassociate or reject an
@@ -182,7 +186,10 @@ For a nonzero divisor, runtime integer remainder computes `q = trunc(a / b)`
 and `r = a - q * b` over mathematical integers, then returns `r`. Minimum
 `Int` remainder by `-1` is `0`. A computed zero divisor reports
 `runtime.remainder_by_zero` at the divisor instead of reporting a violated
-contract or exposing a host exception.
+contract or exposing a host exception. Integer division by zero in the
+predicate itself also fails at runtime instead of reporting a violated
+contract, but does not use the located `runtime.division_by_zero` diagnostic
+for ordinary expressions. See [run JSON](run-json.md#runtime-failures).
 
 The shared multiply-level precedence and left associativity also determine the
 numeric type of a mixed expression. For example, `1 % 2 / 2` groups as
