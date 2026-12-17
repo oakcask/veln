@@ -22,16 +22,25 @@ pub(super) fn infer_private_match_type(
         | MatchScrutineePatternInference::Ambiguous(_) => None,
     };
     let scrutinee_outcome = context.infer_outcome(scrutinee, scrutinee_expected.as_ref());
-    // Selecting by a rejected scrutinee cannot supply result evidence. A
-    // leading catch-all needs no value to select its arm. Pattern bindings
-    // still withhold rejected values without hiding independent payloads.
-    let rejected_selection = scrutinee_outcome.has_wholly_rejected_value()
-        && arms.first().is_some_and(|arm| {
-            !matches!(
-                arm.pattern.kind,
-                PatternKind::Wildcard | PatternKind::Binding(_)
-            )
-        });
+    // A rejected test prevents selection of a result, even from a later
+    // fallback. An unconditional arm ends the selection tests; bindings
+    // themselves only pass value provenance to the arm that uses them.
+    let rejected_selection = scrutinee_outcome.has_rejected_value()
+        && arms
+            .iter()
+            .take_while(|arm| {
+                !matches!(
+                    arm.pattern.kind,
+                    PatternKind::Wildcard | PatternKind::Binding(_)
+                )
+            })
+            .any(|arm| {
+                pattern_tests_rejected_value(&arm.pattern, &scrutinee_outcome.recovery_only)
+                    || scrutinee_outcome
+                        .selected_constraints
+                        .as_ref()
+                        .is_some_and(|fact| pattern_tests_rejected_value(&arm.pattern, fact))
+            });
     let scrutinee_type = scrutinee_outcome.ty;
     context.bindings.match_refinements.prepare_module_root(
         scrutinee,
@@ -59,6 +68,33 @@ pub(super) fn infer_private_match_type(
         context,
     )
     .with_required_input_refusal(rejected_selection)
+}
+
+fn pattern_tests_rejected_value(
+    pattern: &Pattern,
+    recovery: &crate::semantic_model::ResultRecovery,
+) -> bool {
+    if !recovery.has_recovery()
+        || matches!(
+            pattern.kind,
+            PatternKind::Wildcard | PatternKind::Binding(_)
+        )
+    {
+        return false;
+    }
+    if recovery.is_whole() {
+        return true;
+    }
+    match &pattern.kind {
+        PatternKind::Record(fields) => fields.iter().any(|field| {
+            pattern_tests_rejected_value(&field.pattern, &recovery.field(&field.name))
+        }),
+        PatternKind::Constructor { args, .. } => args.iter().enumerate().any(|(index, arg)| {
+            pattern_tests_rejected_value(arg, &private_payload_constraints(recovery, index))
+        }),
+        // A literal compares the value, not a selection from it.
+        _ => true,
+    }
 }
 
 pub(super) fn infer_private_if_result_type(
@@ -140,6 +176,7 @@ struct ControlFlowResults {
     has_branch_value: bool,
     has_selected_evidence: bool,
     has_rejected_value: bool,
+    has_recovery_only: bool,
     selected_fields: SelectedFieldResults,
 }
 
@@ -159,6 +196,7 @@ impl ControlFlowResults {
             has_branch_value: false,
             has_selected_evidence: false,
             has_rejected_value: false,
+            has_recovery_only: false,
             selected_fields: SelectedFieldResults::default(),
         }
     }
@@ -180,6 +218,7 @@ impl ControlFlowResults {
             .selected_constraints
             .as_ref()
             .is_some_and(|fact| !fact.has_recovery());
+        self.has_recovery_only |= pattern_accepted && outcome.recovery_only.has_recovery();
         self.has_rejected_value |= selected_rejected || outcome.recovery_only.has_recovery();
         if !pattern_accepted
             || (!outcome.may_contribute && !selected_clean)
@@ -222,6 +261,9 @@ impl ControlFlowResults {
             ));
         // An expected/recovery shape alone is not a selected branch result. In
         // particular an all-rejected join must not become successful evidence.
+        if !self.has_branch_value {
+            outcome = outcome.with_rejected_result(self.has_recovery_only);
+        }
         outcome.selected_constraints = if !self.has_branch_value && self.has_rejected_value {
             Some(crate::semantic_model::ResultRecovery::whole(true))
         } else if self.has_selected_evidence && !self.join_failed {
@@ -396,6 +438,7 @@ struct SelectedFieldResults {
     joined: Option<crate::aggregate_type_join::AggregateTypeJoin>,
     failed: bool,
     constraints: crate::semantic_model::ResultRecovery,
+    recovery: crate::semantic_model::ResultRecovery,
 }
 
 impl SelectedFieldResults {
@@ -411,6 +454,7 @@ impl SelectedFieldResults {
             return;
         }
         self.constraints = self.constraints.union(constraints);
+        self.recovery = self.recovery.union(&outcome.recovery_only);
         if self.result.as_ref() == Some(&candidate) {
             return;
         }
@@ -438,6 +482,7 @@ impl SelectedFieldResults {
         }
         let ty = materialize_private_control_flow_result(self.result?, self.joined, false);
         let mut outcome = PrivateExprInference::successful(ty);
+        outcome.recovery_only = self.recovery;
         outcome.selected_constraints = Some(self.constraints);
         Some(outcome)
     }

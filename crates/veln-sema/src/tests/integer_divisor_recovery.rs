@@ -273,62 +273,190 @@ fn rejected_fixed_call_result_cannot_supply_an_annotated_binding_constraint() {
 
 #[test]
 fn required_inputs_control_result_evidence_after_binding() {
-    for (case, initializer) in [
+    let mut mismatches = Vec::new();
+    for (case, annotation, initializer, admitted_type) in [
         (
             "first condition",
-            "if x / {divisor} == 0\n 7\n else\n 8\n end",
+            "Int",
+            "if {op} == 0\n 7\n else\n 8\n end",
+            Type::int(),
         ),
         (
             "later condition",
-            "if false\n 7\n else if x / {divisor} == 0\n 8\n else\n 9\n end",
+            "Int",
+            "if false\n 7\n else if {op} == 0\n 8\n else\n 9\n end",
+            Type::int(),
         ),
         (
             "scalar scrutinee",
-            "match x / {divisor}\n 0 => 7\n _ => 8\n end",
+            "Int",
+            "match {op}\n 0 => 7\n _ => 8\n end",
+            Type::int(),
         ),
         (
             "handler argument",
-            "handle perform Ask::value() with ask(x / {divisor})",
+            "Int",
+            "handle perform Ask::value() with ask({op})",
+            Type::int(),
+        ),
+        (
+            "vector element",
+            "Vec<Int>",
+            "[7, {op}]",
+            Type::vec(Type::int()),
+        ),
+        (
+            "vector element from a match result",
+            "Vec<Int>",
+            "[7, match true\n _ => {op}\n end]",
+            Type::vec(Type::int()),
+        ),
+        (
+            "dictionary value",
+            "Dict<String, Int>",
+            r#"{"value": {op}}"#,
+            Type::dict(Type::string(), Type::int()),
+        ),
+        (
+            "dictionary key",
+            "Dict<Int, String>",
+            r#"{{op}: "value"}"#,
+            Type::dict(Type::int(), Type::string()),
+        ),
+        (
+            "tested record field before fallback",
+            "Int",
+            "begin\n let pair = {bad: {op}, good: 7}\n match pair\n \
+             {bad: 0, good: good} => good\n _ => pair.bad\n end\n end",
+            Type::int(),
+        ),
+        (
+            "tested nested field in a later arm",
+            "Int",
+            "begin\n let pair = {tag: false, nested: {bad: {op}}, good: 7}\n match pair\n \
+             {tag: true, good: good} => good\n {nested: {bad: 0}} => 8\n _ => 9\n end\n end",
+            Type::int(),
+        ),
+        (
+            "tested constructor payload",
+            "Int",
+            "match Box({op}, 7)\n Box(0, good) => good\n _ => 8\n end",
+            Type::int(),
+        ),
+        (
+            "dictionary value with a rejected constructor payload",
+            "Dict<String, Box>",
+            r#"{"value": Box({op}, 7)}"#,
+            Type::dict(Type::string(), Type::named("Box", vec![])),
+        ),
+        (
+            "schema encode argument",
+            "Int",
+            "if (encode Packet from {value: {op}}) == (encode Packet from {value: 7})\n \
+             7\n else\n 8\n end",
+            Type::int(),
         ),
     ] {
-        for (divisor, follow_up, expected) in
-            [("0", "relay(true)", Type::bool()), ("1", "", Type::int())]
-        {
-            let case = format!("{case}, divisor {divisor}");
-            eprintln!("{case}");
-            let initializer = initializer.replace("{divisor}", divisor);
-            let source = format!(
-                "effect Ask\n value() -> Int\nend\n\
-                 handler ask(offset: Int) for Ask\n value() => offset\nend\n\
-                 fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
-                 fn relay(value)\n value\nend\n\
-                 fn caller(x: Int) -> ()\n let value: Int = {initializer}\n \
-                 keep(value)\n relay(value)\n {follow_up}\n ()\nend\n"
-            );
-            let (fixture, diagnostics) = analyze(&source);
-            let relay = fixture.environment.function("relay").unwrap();
-            let caller = fixture.environment.function("caller").unwrap();
-            assert_eq!(
-                relay.params.as_slice(),
-                std::slice::from_ref(&expected),
-                "{case}: {diagnostics:#?}"
-            );
-            assert_eq!(relay.return_type, expected, "{case}");
-            let generic_args = facts(&fixture, "caller")
-                .generic
-                .values()
-                .map(|instance| instance.ordinary_arguments.to_vec())
-                .collect::<Vec<_>>();
-            if divisor == "0" {
-                assert_required_input_divisor_diagnostic(&source, &diagnostics, &case);
-                assert!(generic_args.is_empty(), "{case}: {generic_args:?}");
-                assert!(caller.effects.is_empty(), "{case}: {:?}", caller.effects);
-            } else {
-                assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
-                assert_eq!(generic_args, [vec![Type::int()]], "{case}");
-                assert_eq!(caller.effects, ["net"], "{case}");
+        for operator in ["/", "%"] {
+            for (divisor, follow_up, expected) in [
+                (0, "relay(true)", Type::bool()),
+                (1, "", admitted_type.clone()),
+            ] {
+                let operation = format!("x {operator} {divisor}");
+                let case = format!("{case}, {operation}");
+                eprintln!("{case}");
+                let initializer = initializer.replace("{op}", &operation);
+                let source = format!(
+                    "effect Ask\n value() -> Int\nend\n\
+                     handler ask(offset: Int) for Ask\n value() => offset\nend\n\
+                     schema Packet\n format binary\n value: UInt8\nend\n\
+                     type Box\n Box(bad: Int, good: Int)\n Empty\nend\n\
+                     fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
+                     fn relay(value)\n value\nend\n\
+                     fn caller(x: Int) -> ()\n let value: {annotation} = {initializer}\n \
+                     keep(value)\n relay(value)\n {follow_up}\n ()\nend\n"
+                );
+                let (fixture, diagnostics) = analyze(&source);
+                let relay = fixture.environment.function("relay").unwrap();
+                let caller = fixture.environment.function("caller").unwrap();
+                let generic_args = facts(&fixture, "caller")
+                    .generic
+                    .values()
+                    .map(|instance| instance.ordinary_arguments.to_vec())
+                    .collect::<Vec<_>>();
+                let diagnostic_ids: Vec<_> = diagnostics.iter().map(|d| d.id.as_str()).collect();
+                let (expected_args, expected_effects, expected_diagnostics) = if divisor == 0 {
+                    (vec![], vec![], vec![divisor_diagnostic_id(operator)])
+                } else {
+                    (vec![vec![admitted_type.clone()]], vec!["net"], vec![])
+                };
+                let observed = (
+                    relay.params.iter().map(Type::render).collect::<Vec<_>>(),
+                    relay.return_type.render(),
+                    generic_args
+                        .iter()
+                        .map(|args| args.iter().map(Type::render).collect::<Vec<_>>())
+                        .collect::<Vec<_>>(),
+                    caller
+                        .effects
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>(),
+                    diagnostic_ids,
+                );
+                let expected = (
+                    vec![expected.render()],
+                    expected.render(),
+                    expected_args
+                        .iter()
+                        .map(|args| args.iter().map(Type::render).collect::<Vec<_>>())
+                        .collect::<Vec<_>>(),
+                    expected_effects,
+                    expected_diagnostics,
+                );
+                if observed != expected {
+                    mismatches.push(format!(
+                        "{case}: {source}\nexpected {expected:?}\nobserved {observed:?}"
+                    ));
+                }
             }
         }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
+fn unrelated_rejected_values_do_not_erase_selected_result_evidence() {
+    for (case, initializer) in [
+        (
+            "ignored field",
+            "begin\n let pair = {bad: x / 0, good: 7}\n match pair\n \
+             {bad: _, good: good} => good\n end\n end",
+        ),
+        (
+            "tested independent field",
+            "begin\n let pair = {bad: x / 0, tag: false, good: 7}\n match pair\n \
+             {bad: ignored, tag: true, good: good} => good\n _ => 8\n end\n end",
+        ),
+        (
+            "catch-all before a test of the rejected field",
+            "begin\n let pair = {bad: x / 0, good: 7}\n match pair\n \
+             rest => rest.good\n {bad: 0} => 8\n end\n end",
+        ),
+        (
+            "independent block tail",
+            "begin\n let discarded = x / 0\n 7\n end",
+        ),
+    ] {
+        let source = format!(
+            "fn relay(value)\n value\nend\n\
+             fn caller(x: Int) -> ()\n let selected: Int = {initializer}\n relay(selected)\n ()\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        assert_required_input_divisor_diagnostic(&source, &diagnostics, "/", case);
+        let relay = fixture.environment.function("relay").unwrap();
+        assert_eq!(relay.params, [Type::int()], "{case}");
+        assert_eq!(relay.return_type, Type::int(), "{case}");
     }
 }
 
@@ -337,7 +465,7 @@ fn rejected_condition_blocks_a_direct_call_argument() {
     let source = "fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
                   fn caller(x: Int) -> ()\n keep(if x / 0 == 0\n 7\n else\n 8\n end)\n ()\nend\n";
     let (fixture, diagnostics) = analyze(source);
-    assert_required_input_divisor_diagnostic(source, &diagnostics, "direct argument");
+    assert_required_input_divisor_diagnostic(source, &diagnostics, "/", "direct argument");
     assert!(facts(&fixture, "caller").generic.is_empty());
     assert!(
         fixture
@@ -352,22 +480,24 @@ fn rejected_condition_blocks_a_direct_call_argument() {
 fn assert_required_input_divisor_diagnostic(
     source: &str,
     diagnostics: &[veln_diagnostics::Diagnostic],
+    operator: &str,
     case: &str,
 ) {
     assert_eq!(diagnostics.len(), 1, "{case}: {diagnostics:#?}");
-    assert_eq!(diagnostics[0].id, "type.division_by_zero", "{case}");
-    let operation_start = source.find("x / 0").unwrap();
+    assert_eq!(diagnostics[0].id, divisor_diagnostic_id(operator), "{case}");
+    let operation = format!("x {operator} 0");
+    let operation_end = source.find(&operation).unwrap() + operation.len();
     let divisor = diagnostics[0].span.as_ref().unwrap();
-    assert_eq!(
-        divisor.start.offset,
-        operation_start + "x / ".len(),
-        "{case}"
-    );
-    assert_eq!(
-        divisor.end.offset,
-        operation_start + "x / 0".len(),
-        "{case}"
-    );
+    assert_eq!(divisor.start.offset, operation_end - 1, "{case}");
+    assert_eq!(divisor.end.offset, operation_end, "{case}");
+}
+
+fn divisor_diagnostic_id(operator: &str) -> &'static str {
+    match operator {
+        "/" => "type.division_by_zero",
+        "%" => "type.remainder_by_zero",
+        _ => panic!("unexpected operator: {operator}"),
+    }
 }
 
 #[test]

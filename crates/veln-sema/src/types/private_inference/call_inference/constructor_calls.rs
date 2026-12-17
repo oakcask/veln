@@ -14,9 +14,10 @@ pub(super) fn infer_private_constructor_call(
         *context.failures += 1;
     }
     let mut type_args = ConstructorTypeArgConstraints::new(constructor);
+    let mut recovered_payloads = Vec::new();
     let mut rejected_payloads = Vec::new();
     for (index, arg) in args.iter().enumerate() {
-        let constraints = infer_private_constructor_payload(
+        let facts = infer_private_constructor_payload(
             constructor,
             index,
             arg,
@@ -24,8 +25,13 @@ pub(super) fn infer_private_constructor_call(
             &mut type_args,
             context,
         );
-        if index < constructor.variant.payload_fields.len() && constraints.has_recovery() {
-            rejected_payloads.push((index, constraints));
+        if index < constructor.variant.payload_fields.len() {
+            if facts.recovery.has_recovery() {
+                recovered_payloads.push((index, facts.recovery));
+            }
+            if facts.constraints.has_recovery() {
+                rejected_payloads.push((index, facts.constraints));
+            }
         }
     }
     let inferred_type_args = type_args.finish(expected, constructor);
@@ -36,6 +42,7 @@ pub(super) fn infer_private_constructor_call(
     }
     let ty = adt::refined_constructed_type_from_args(constructor, &inferred_type_args);
     let mut outcome = PrivateExprInference::successful(ty);
+    outcome.recovery_only = private_constructor_constraints(recovered_payloads);
     if !rejected_payloads.is_empty() {
         outcome.selected_constraints = Some(private_constructor_constraints(rejected_payloads));
     }
@@ -49,7 +56,7 @@ fn infer_private_constructor_payload(
     expected: Option<&Type>,
     type_args: &mut ConstructorTypeArgConstraints,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> crate::semantic_model::ResultRecovery {
+) -> PayloadResultFacts {
     let payload_context =
         private_constructor_payload_context(constructor, index, arg, expected, type_args, context);
     let field = payload_context.field;
@@ -58,9 +65,9 @@ fn infer_private_constructor_payload(
         field,
         &payload_context.expected,
     );
-    let (inferred_actual, constraints) = plan.infer(arg, &payload_context.expected, context);
+    let (inferred_actual, facts) = plan.infer(arg, &payload_context.expected, context);
     let Some(inferred_actual) = inferred_actual else {
-        return constraints;
+        return facts;
     };
     if !admitted_payload_accepts_inferred(
         payload_context.admitted_direct.as_ref(),
@@ -68,7 +75,7 @@ fn infer_private_constructor_payload(
         context.adts,
     ) {
         *context.failures += 1;
-        return constraints;
+        return facts;
     }
     if expected.is_some()
         && !context.expected_is_admitted
@@ -80,7 +87,7 @@ fn infer_private_constructor_payload(
         && !unification::is_direct_variant_carrier(&payload_context.expected, &inferred_actual)
     {
         *context.failures += 1;
-        return constraints;
+        return facts;
     }
     let merge_invariant =
         crate::type_relations::is_assignable_nested_with_registry(
@@ -93,7 +100,7 @@ fn infer_private_constructor_payload(
         && !type_args.payload_can_infer_without_context(constructor, index, context.adts)
     {
         *context.failures += 1;
-        return constraints;
+        return facts;
     }
     if field.is_some()
         && type_args
@@ -102,7 +109,7 @@ fn infer_private_constructor_payload(
     {
         *context.failures += 1;
     }
-    constraints
+    facts
 }
 
 struct PrivatePayloadContext<'a> {
@@ -217,6 +224,11 @@ fn admitted_payload_accepts_inferred(
     })
 }
 
+struct PayloadResultFacts {
+    recovery: crate::semantic_model::ResultRecovery,
+    constraints: crate::semantic_model::ResultRecovery,
+}
+
 struct PrivatePayloadInferencePlan {
     widens_aggregate_member: bool,
     direct_joining_parameter: bool,
@@ -247,7 +259,7 @@ impl PrivatePayloadInferencePlan {
         arg: &Expr,
         payload_expected: &Type,
         context: &mut PrivateSignatureInferContext<'_, '_>,
-    ) -> (Option<Type>, crate::semantic_model::ResultRecovery) {
+    ) -> (Option<Type>, PayloadResultFacts) {
         let outcome = if self.direct_joining_parameter
             || payload_expected == &Type::Unknown
             || self.unresolved_concrete_carrier
@@ -262,21 +274,25 @@ impl PrivatePayloadInferencePlan {
         // independently admitted sibling payloads stay eligible for selection.
         let constraints = outcome
             .recovery_only
-            .union(&outcome.selected_constraints.clone().unwrap_or_default());
-        if !outcome.may_contribute || outcome.recovery_only.has_recovery() {
-            return (None, constraints);
+            .union(&outcome.selected_constraints.unwrap_or_default());
+        let facts = PayloadResultFacts {
+            recovery: outcome.recovery_only,
+            constraints,
+        };
+        if !outcome.may_contribute || facts.recovery.is_whole() {
+            return (None, facts);
         }
         // Substitution is a Type-only boundary just like a collection join.
         // Withhold refused leaves, not independently eligible record fields.
         let actual = independent_selected_payload_type(&outcome.ty, &contribution_constraints);
         if actual == Type::Unknown {
-            return (None, constraints);
+            return (None, facts);
         }
         let actual = if self.widens_aggregate_member && !contribution_constraints.has_recovery() {
             inferred_private_aggregate_member_type(actual, payload_expected, context.adts)
         } else {
             actual
         };
-        (Some(actual), constraints)
+        (Some(actual), facts)
     }
 }

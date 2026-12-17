@@ -38,14 +38,6 @@ impl PrivateExprInference {
                 .is_some_and(|fact| fact.has_recovery())
     }
 
-    pub(super) fn has_wholly_rejected_value(&self) -> bool {
-        self.recovery_only.is_whole()
-            || self
-                .selected_constraints
-                .as_ref()
-                .is_some_and(|fact| fact.is_whole())
-    }
-
     // A rejected prerequisite leaves a diagnostic shape, but no usable result
     // paths, even if the body or branches independently supplied clean fields.
     pub(super) fn with_required_input_refusal(self, refused: bool) -> Self {

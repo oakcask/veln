@@ -41,3 +41,40 @@ fn independent() -> ()
 	relay(true)
 	()
 end
+
+schema Packet
+	format binary
+	value: UInt8
+end
+
+fn after_vector_element(x: Int) -> ()
+	let selected: Vec<Int> = [7, x / 0]
+	relay(selected)
+	()
+end
+
+fn after_dictionary_value(x: Int) -> ()
+	let selected: Dict<String, Int> = {"value": x % 0}
+	relay(selected)
+	()
+end
+
+fn after_record_match(x: Int) -> ()
+	let pair = {bad: x / 0, good: 7}
+	let selected: Int = match pair
+		{bad: 0, good: good} => good
+		_ => pair.bad
+	end
+	relay(selected)
+	()
+end
+
+fn after_schema_argument(x: Int) -> ()
+	let selected: Int = if (encode Packet from {value: x % 0}) == (encode Packet from {value: 7})
+		7
+	else
+		8
+	end
+	relay(selected)
+	()
+end

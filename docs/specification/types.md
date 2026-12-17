@@ -1846,16 +1846,21 @@ branches, patterns, and later independent local completion.
 
 If any `if` or `else if` condition depends on a rejected value, no part of
 the conditional's result can constrain an omitted private parameter or
-return type. The same applies when a `match` tests a wholly rejected
-scrutinee or when a handler application has a rejected construction argument.
-A wholly rejected scrutinee has no usable value even before a field or payload
-is selected. A leading wildcard or binding pattern does not test the
-scrutinee; an independent arm result can still supply type evidence, but the
-binding cannot supply the rejected value. When rejection is confined to one
-payload, selecting an independent payload can still supply type evidence.
+return type. A `match` cannot supply result evidence if an arm test needed
+for selection depends on a rejected value. For example, matching `{bad: 0}`
+inspects `.bad`, so a rejected `.bad` prevents even the fallback result from
+supplying evidence. Wildcards and bindings do not test their values. A binding
+retains the refusal of its field or payload when read, but ignoring that value
+or returning an independent field can still supply private type evidence.
+A wholly rejected scrutinee does not supply a record or constructor to inspect.
+
+A rejected construction argument also prevents a handler application from
+supplying result evidence. For `decode`, `encode`, and `validate`, a rejected
+ordinary operand prevents the helper's result from supplying that evidence.
+Neither an annotation nor a subsequent comparison restores the refused value.
 The check in `examples/specification/check/integer-zero-divisor-required-inputs/`
 uses an independent `Bool` call to distinguish valid private parameter evidence
-from `Int` recovery types that depend on rejected inputs.
+from recovery types that depend on rejected inputs.
 
 The [aggregate rules `aggregate_unresolved`, `aggregate_independent` and `member_clean`](typing/README.md#selected-aggregate-callers)
 check selected joint members against an independent caller.
@@ -1863,10 +1868,15 @@ Collections and ADT constructors do not remove the restriction on a selected
 value. For example, `[{bad: renamed}.bad]`, a dictionary key or value containing
 that selection, and `Some({bad: renamed}.bad)` cannot publish its recovery
 callable shape through an omitted private return or parameter. An independent
-string caller may still determine that parameter in either source order.
-Clean selected fields and independently accepted aggregate members remain type
-constraints; a rejected sibling does not invalidate their contribution or
-independent evaluation effects.
+string caller may still determine that parameter in either source order. A
+vector requires every element, and a dictionary requires every key and value.
+If a member is available only as a diagnostic recovery type, the collection
+cannot be used as an accepted argument or determine an omitted private
+signature. When a member lacks a type bound of its own, other members can
+still supply independent bounds and retain their evaluation effects. These
+bounds do not admit the collection expression. A clean record field or
+constructor payload can still supply independent type evidence when selected
+without testing a rejected value.
 
 The same refusal applies when a transported callback is an argument of a later
 explicit generic call: a diagnostic-only callable shape does not justify an

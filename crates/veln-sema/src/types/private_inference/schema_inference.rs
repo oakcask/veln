@@ -120,7 +120,7 @@ fn infer_private_try(
                     context.adts,
                 )
             }),
-            recovery_only: inner_outcome.recovery_only,
+            recovery_only: private_payload_constraints(&inner_outcome.recovery_only, 0),
             selected_constraints: inner_outcome
                 .selected_constraints
                 .as_ref()
@@ -140,8 +140,9 @@ fn infer_schema_call(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let Some(declarations) = context.effect_declarations else {
-        infer_recovery_schema_arguments(args, is_decode, context);
-        return PrivateExprInference::successful(Type::Unknown);
+        let refused = infer_recovery_schema_arguments(args, is_decode, context);
+        return PrivateExprInference::successful(Type::Unknown)
+            .with_required_input_refusal(refused);
     };
     // Resolve the declaration independently of the surrounding expected type.
     // In particular, validate returns a refined record but accepts its erased
@@ -149,6 +150,7 @@ fn infer_schema_call(
     let signature = declarations.functions.schema_helper(schema, helper);
     context.bindings.begin_inference_transaction();
     let mut accepted = signature.is_some_and(|signature| signature.params.len() == args.len());
+    let mut rejected_argument = false;
     for (index, arg) in args.iter().enumerate() {
         let param = signature.and_then(|signature| signature.params.get(index));
         let outcome = if let Some(param) = param {
@@ -156,23 +158,17 @@ fn infer_schema_call(
         } else {
             context.infer_outcome(arg, None)
         };
+        rejected_argument |= outcome.has_rejected_value();
         accepted &= outcome.accepted && outcome.may_contribute && !outcome.ty.contains_unknown();
     }
-    if accepted {
+    if accepted && !rejected_argument {
         context.bindings.commit_inference_transaction();
         PrivateExprInference::successful(signature.unwrap().return_type.clone())
     } else {
         context.bindings.rollback_inference_transaction();
         *context.failures += 1;
         context.accepted = false;
-        PrivateExprInference {
-            ty: Type::Unknown,
-            may_contribute: false,
-            accepted: false,
-            recovery_only: Default::default(),
-            selected_constraints: None,
-            needs_constructor_context: false,
-        }
+        PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_argument)
     }
 }
 
@@ -182,7 +178,8 @@ fn infer_recovery_schema_arguments(
     args: &[&Expr],
     is_decode: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) {
+) -> bool {
+    let mut rejected_argument = false;
     for (index, arg) in args.iter().enumerate() {
         let expected = if is_decode && index == 0 {
             Some(Type::named("ByteView", Vec::new()))
@@ -191,6 +188,9 @@ fn infer_recovery_schema_arguments(
         } else {
             None
         };
-        context.infer(arg, expected.as_ref());
+        rejected_argument |= context
+            .infer_outcome(arg, expected.as_ref())
+            .has_rejected_value();
     }
+    rejected_argument
 }

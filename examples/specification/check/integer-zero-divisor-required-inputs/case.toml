@@ -1,5 +1,5 @@
-# Only the independent Bool call may constrain relay. The three refused
-# inputs must report their own divisor without a secondary type mismatch.
+# Only the independent Bool call may constrain relay. Each refused input
+# must report its own divisor without a secondary type mismatch.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 3
+length = 7
 
 # Later condition.
 [[json_assert]]
@@ -51,3 +51,55 @@ equals = {"file": "main.veln", "start": {"line": 35, "column": 62, "offset": 474
 [[json_assert]]
 path = "diagnostics.2.related"
 equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 35, "column": 58, "offset": 470}, "end": {"line": 35, "column": 63, "offset": 475}}}]
+
+# Vector element.
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file": "main.veln", "start": {"line": 51, "column": 35, "offset": 667}, "end": {"line": 51, "column": 36, "offset": 668}}
+
+[[json_assert]]
+path = "diagnostics.3.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 51, "column": 31, "offset": 663}, "end": {"line": 51, "column": 36, "offset": 668}}}]
+
+# Dictionary value.
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.4.span"
+equals = {"file": "main.veln", "start": {"line": 57, "column": 50, "offset": 785}, "end": {"line": 57, "column": 51, "offset": 786}}
+
+[[json_assert]]
+path = "diagnostics.4.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 57, "column": 46, "offset": 781}, "end": {"line": 57, "column": 51, "offset": 786}}}]
+
+# Tested record field.
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.5.span"
+equals = {"file": "main.veln", "start": {"line": 63, "column": 23, "offset": 872}, "end": {"line": 63, "column": 24, "offset": 873}}
+
+[[json_assert]]
+path = "diagnostics.5.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 63, "column": 19, "offset": 868}, "end": {"line": 63, "column": 24, "offset": 873}}}]
+
+# Schema encode input.
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.6.span"
+equals = {"file": "main.veln", "start": {"line": 73, "column": 57, "offset": 1089}, "end": {"line": 73, "column": 58, "offset": 1090}}
+
+[[json_assert]]
+path = "diagnostics.6.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 73, "column": 53, "offset": 1085}, "end": {"line": 73, "column": 58, "offset": 1090}}}]
