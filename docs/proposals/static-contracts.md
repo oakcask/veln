@@ -51,7 +51,7 @@ and tool projections are implementation obligations, not additional language
 proposals.
 
 All three proposals remain Design In Progress. Compatibility with the
-predicate's bounded v1 policy and the callable grammar need review. This
+predicate's implementation-first hybrid policy and the callable grammar need review. This
 consumer also needs the P4 dependency-validation contract and P5
 diagnostic/publication schemas below.
 No new backend, general dependent types, ownership system, arithmetic model,
@@ -59,7 +59,7 @@ or SMT dependency is required for this comparison-based slice.
 
 | Gate | Contract needed for Ready selection | Implementation completion evidence |
 | --- | --- | --- |
-| P1: typed logic | The predicate prerequisite's typed grammar, exact mandatory cases, and deterministic work policy. Its planned v1 policy narrows the mandatory domain; isolated model evidence does not establish production integration. | Independent truth/order model and consumer call/return cases with resolved identities and runtime integer meaning. |
+| P1: typed logic | The predicate prerequisite's typed grammar, mandatory proof families, and hybrid-policy invariants. Implement without configured ceilings first; choose local-guarantee boundaries and additional-search thresholds after measuring compilation cost, not before Ready. | Independent truth/order model and consumer call/return cases with resolved identities and runtime integer meaning. |
 | P2: flow facts | The prerequisite's transfer, join, and reachability rules, including result binding, scope exit, records, eager operands, and loop boundaries. | Positive/negative consumer cases with branch, alias, record, and unreachable-path facts. |
 | P3: callable contracts | The callable prerequisite's clause order, nesting, binders, effect rows, canonical form, assignment, contextual, and join rules, plus static-clause declaration grammar. | Grammar and formatter fixtures, type-model checks, and direct, imported, nested, and indirect calls that cannot bypass retained interfaces. |
 | P4: proof trust | A dependency-validation and recursive-component publication model identifying the source snapshot and checked contracts behind a summary, invalidation and recovery transitions, and quarantine of failed declarations. The first slice grants hosts, generated functions, and binary-only packages no new trusted summaries. | Positive/negative body and recursive-component cases, including failure and recovery after a body-only change; no caller reuses an invalidated proof. |
@@ -402,12 +402,15 @@ Planned verification ownership:
   a fresh check, including invalidation and recovery of documentation views.
 
 During implementation, apply the predicate prerequisite's
-[bounded-work acceptance model](typed-predicate-facts.md#planned-acceptance-and-verification)
+[measurement and work-policy acceptance model](typed-predicate-facts.md#planned-acceptance-and-verification)
 to repeated call summaries and consumer programs as well as isolated queries.
 The maintained [isolated model rationale](../reference/source-decisions/predicate-work-policy.md)
-checks synthetic summary/obligation sequences against the prerequisite's
-[planned v1 policy](typed-predicate-facts.md#planned-work-policy). Its evidence
-does not implement this consumer's summary trust or source-verification closure.
+describes the earlier bounded candidate's synthetic summary/obligation sequences.
+Its numeric limits do not constrain the prerequisite's replacement
+[implementation-first hybrid policy](typed-predicate-facts.md#planned-work-policy).
+Measure this consumer's initially unlimited implementation before selecting
+thresholds. The isolated evidence does not implement summary trust or the
+source-verification closure.
 Wall-clock samples are supporting evidence on a controlled runner, not a
 portable acceptance threshold. Run generated/analysis workloads through
 `bash scripts/agent-run` and the repository performance-audit workflow.
@@ -415,7 +418,7 @@ portable acceptance threshold. Run generated/analysis workloads through
 ## Readiness and lifecycle
 
 This proposal stays under Design In Progress until compatibility with the
-predicate's bounded v1 policy and the callable grammar are reviewed and P4–P5
+predicate's implementation-first hybrid policy and the callable grammar are reviewed and P4–P5
 have the dependency-validation transitions and concrete diagnostic/documentation
 schemas identified above.
 The prerequisite contracts must be settled, but their full implementations and
