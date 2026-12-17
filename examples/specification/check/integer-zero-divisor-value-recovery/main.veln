@@ -16,6 +16,12 @@ fn caller(x: Int) -> ()
 	relay(match Box(1 / (1 / 0))
 		Box(value) => value
 	end)
+	let selected: Int = if x / 0 == 0
+		7
+	else
+		8
+	end
+	relay(selected)
 	relay(true)
 	()
 end

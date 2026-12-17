@@ -267,6 +267,71 @@ fn rejected_fixed_call_result_cannot_supply_an_annotated_binding_constraint() {
 }
 
 #[test]
+fn conditional_result_depends_on_admitted_conditions_even_after_binding() {
+    for (case, body, rejected) in [
+        (
+            "direct argument",
+            "keep(if x / 0 == 0\n 7\n else\n 8\n end)\n relay(true)",
+            true,
+        ),
+        (
+            "annotated binding",
+            "let value: Int = if x / 0 == 0\n 7\n else\n 8\n end\n keep(value)\n relay(value)\n relay(true)",
+            true,
+        ),
+        (
+            "admitted condition",
+            "let value: Int = if x / 1 == 0\n 7\n else\n 8\n end\n keep(value)\n relay(value)",
+            false,
+        ),
+    ] {
+        eprintln!("conditional result: {case}");
+        let source = format!(
+            "fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
+             fn relay(value)\n value\nend\n\
+             fn caller(x: Int) -> ()\n {body}\n ()\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let relay = fixture.environment.function("relay").unwrap();
+        let caller = fixture.environment.function("caller").unwrap();
+        let expected = if rejected { Type::bool() } else { Type::int() };
+        assert_eq!(
+            relay.params.as_slice(),
+            std::slice::from_ref(&expected),
+            "{case}"
+        );
+        assert_eq!(relay.return_type, expected, "{case}");
+        let generic_args = facts(&fixture, "caller")
+            .generic
+            .values()
+            .map(|instance| instance.ordinary_arguments.to_vec())
+            .collect::<Vec<_>>();
+        if rejected {
+            assert_eq!(diagnostics.len(), 1, "{case}: {diagnostics:#?}");
+            assert_eq!(diagnostics[0].id, "type.division_by_zero", "{case}");
+            let operation_start = source.find("x / 0").unwrap();
+            let divisor = diagnostics[0].span.as_ref().unwrap();
+            assert_eq!(
+                divisor.start.offset,
+                operation_start + "x / ".len(),
+                "{case}"
+            );
+            assert_eq!(
+                divisor.end.offset,
+                operation_start + "x / 0".len(),
+                "{case}"
+            );
+            assert!(generic_args.is_empty(), "{case}: {generic_args:?}");
+            assert!(caller.effects.is_empty(), "{case}: {:?}", caller.effects);
+        } else {
+            assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
+            assert_eq!(generic_args, [vec![Type::int()]], "{case}");
+            assert_eq!(caller.effects, ["net"], "{case}");
+        }
+    }
+}
+
+#[test]
 fn source_constructor_pattern_preserves_each_divisor_payloads_evidence() {
     for (case, argument, follow_up, expected) in [
         ("rejected payload", "bad", "", Type::Unknown),

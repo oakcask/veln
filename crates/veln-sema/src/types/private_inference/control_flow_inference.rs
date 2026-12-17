@@ -64,11 +64,13 @@ pub(super) fn infer_private_if_result_type(
     } else {
         expected.filter(|expected| !is_incomplete_compiler_covariant(expected))
     };
-    context.infer_expected_outcome(condition, &Type::bool());
+    let rejected_condition = context
+        .infer_expected_outcome(condition, &Type::bool())
+        .has_rejected_value();
     for branch in else_if_branches {
         context.infer_expected_outcome(&branch.condition, &Type::bool());
     }
-    infer_private_control_flow_results(
+    let outcome = infer_private_control_flow_results(
         std::iter::once(then_branch)
             .chain(else_if_branches.iter().map(|branch| &branch.expr))
             .chain(else_branch.as_deref())
@@ -76,7 +78,14 @@ pub(super) fn infer_private_if_result_type(
         None,
         expected,
         context,
-    )
+    );
+    // A conditional cannot select any branch value using a rejected
+    // condition, even if the joined result has a useful recovery shape.
+    if rejected_condition {
+        PrivateExprInference::rejected(outcome.ty).with_rejected_result(true)
+    } else {
+        outcome
+    }
 }
 
 fn infer_private_control_flow_results<'a>(

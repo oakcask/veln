@@ -1,6 +1,7 @@
 use super::*;
 use crate::aggregate_type_join::GenericTypeConstraints;
 use crate::call_resolution::generic;
+use std::collections::HashSet;
 
 impl FunctionChecker<'_> {
     pub(super) fn infer_implicit_generic_call(
@@ -622,6 +623,7 @@ struct OrdinaryArguments {
     deferred_diagnostics: Vec<Vec<Diagnostic>>,
     incomplete: bool,
     rejected_value: bool,
+    rejected_bounds: HashSet<usize>,
 }
 
 impl OrdinaryArguments {
@@ -643,6 +645,7 @@ impl OrdinaryArguments {
             deferred_diagnostics: (0..call.args.len()).map(|_| Vec::new()).collect(),
             incomplete: false,
             rejected_value: false,
+            rejected_bounds: HashSet::new(),
         }
     }
 
@@ -656,9 +659,7 @@ impl OrdinaryArguments {
         adts: &crate::adt::registry::AdtRegistry,
     ) -> bool {
         if rejected_value {
-            // The independent probe saw a shape before the body checker
-            // discovered refusal. Do not let that shape choose retry context.
-            self.constraints.discard_argument_bounds(index);
+            self.rejected_bounds.insert(index);
             self.rejected_value = true;
             return false;
         }

@@ -18,6 +18,12 @@ impl FunctionChecker<'_> {
                     deferred.push(index);
                 }
             }
+            // Probe bounds are provisional. Remove all bounds from refused
+            // arguments in one pass before choosing the next retry context.
+            inference
+                .constraints
+                .discard_argument_bounds(&inference.rejected_bounds);
+            inference.rejected_bounds.clear();
             match inference.constraints.solve(&self.environment.adts) {
                 Ok(next)
                     if self.retry_generic_arguments

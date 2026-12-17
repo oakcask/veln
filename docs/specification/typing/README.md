@@ -2294,8 +2294,10 @@ keeps nested checks from proving the same operand tree repeatedly. For
 example, `x / (1 / (1 - 1))` supplies a refusal witness for the
 inner division, not the outer one. A refusal needs a matching `refused_divisor`
 fact at the right operand in a failed body. Neither a recovered `Int` nor an
-unrelated failure certifies refusal. `Float` division does not use the divisor
-judgement, and predicate arithmetic is outside this comparison.
+unrelated failure certifies refusal. A zero-divisor observation is invalid if
+an operand is known to be non-`Int`, even when the operator was correctly
+refused for an operand type mismatch. `Float` division does not use the
+divisor judgement, and predicate arithmetic is outside this comparison.
 
 ### Pipeline invocations
 

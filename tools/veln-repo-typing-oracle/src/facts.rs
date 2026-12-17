@@ -1,7 +1,8 @@
 mod terms;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs,
+    hash::{Hash, Hasher},
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
     process::Command,
@@ -17,6 +18,7 @@ use veln_sema::typing_oracle::observations::{
     SchemaDirection, SchemaShape, SchemeAliasSource, SourceObservation, observe_prelude_scheme,
     observe_project_sources, observe_source,
 };
+use veln_source::{LineCol, SourceSpan};
 
 fn signature_gap(gap: &EffectSignatureGap) -> &'static str {
     match gap {
@@ -183,8 +185,41 @@ fn selected_patterns<'a>(
     Ok(())
 }
 
+// Index final diagnostics once per body. Use SourceSpan equality, including
+// generated origins, and leave the output order to the expression walk.
+#[derive(PartialEq, Eq)]
+struct OperandSpan<'a>(&'a SourceSpan);
+
+impl Hash for OperandSpan<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        fn coordinates(pos: LineCol) -> (usize, usize, usize) {
+            (pos.line, pos.column, pos.offset)
+        }
+        let span = self.0;
+        span.file.hash(state);
+        coordinates(span.start).hash(state);
+        coordinates(span.end).hash(state);
+        span.original_path().hash(state);
+        span.original_start().map(coordinates).hash(state);
+        span.original_end().map(coordinates).hash(state);
+    }
+}
+
+type IntegerOperandRefusals<'a> = HashSet<(&'static str, OperandSpan<'a>)>;
+
+fn integer_operand_refusals(body: &Body) -> IntegerOperandRefusals<'_> {
+    body.refused_integer_operands
+        .iter()
+        .map(|(reason, span)| (*reason, OperandSpan(span)))
+        .collect()
+}
+
 // Export lexical magnitudes, not the compiler's evaluation of a divisor.
-fn integer_evidence(out: &mut impl Write, e: &Expr, body: &Body) -> io::Result<()> {
+fn integer_evidence(
+    out: &mut impl Write,
+    e: &Expr,
+    refusals: &IntegerOperandRefusals<'_>,
+) -> io::Result<()> {
     if let ExprKind::IntLiteral(text) = &e.kind
         && let Ok(integer) = veln_literals::parse_integer_literal(text)
     {
@@ -196,7 +231,7 @@ fn integer_evidence(out: &mut impl Write, e: &Expr, body: &Body) -> io::Result<(
         )?;
     }
     if let ExprKind::Binary { op, right, .. } = &e.kind {
-        write_refused_integer_operand(out, *op, right, body)?;
+        write_refused_integer_operand(out, *op, right, refusals)?;
     }
     Ok(())
 }
@@ -205,7 +240,7 @@ fn write_refused_integer_operand(
     out: &mut impl Write,
     op: veln_ast::BinaryOp,
     operand: &Expr,
-    body: &Body,
+    refusals: &IntegerOperandRefusals<'_>,
 ) -> io::Result<()> {
     use veln_ast::BinaryOp;
     let reason = match op {
@@ -216,11 +251,7 @@ fn write_refused_integer_operand(
         }
         _ => return Ok(()),
     };
-    if !body
-        .refused_integer_operands
-        .iter()
-        .any(|(tag, span)| *tag == reason && *span == operand.span)
-    {
+    if !refusals.contains(&(reason, OperandSpan(&operand.span))) {
         return Ok(());
     }
     let id = operand.node_id.as_u32();
@@ -236,6 +267,16 @@ fn write_refused_integer_operand(
 }
 
 fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<()> {
+    tree_with_refusals(out, owner, root, b, &integer_operand_refusals(b))
+}
+
+fn tree_with_refusals(
+    out: &mut impl Write,
+    owner: u32,
+    root: &Expr,
+    b: &Body,
+    refusals: &IntegerOperandRefusals<'_>,
+) -> io::Result<()> {
     let mut stack = vec![(root, false)];
     while let Some((e, piped)) = stack.pop() {
         let key = e.node_id;
@@ -279,7 +320,7 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                 ty(annotation)
             )?;
         }
-        integer_evidence(out, e, b)?;
+        integer_evidence(out, e, refusals)?;
         if b.refused_operator_operands.contains(&id) {
             writeln!(out, "fact(refused_operator_operand({id})).")?;
         }
@@ -587,7 +628,13 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
     }
     Ok(())
 }
-fn lines(out: &mut impl Write, owner: u32, body: &[BodyLine], b: &Body) -> io::Result<()> {
+fn lines(
+    out: &mut impl Write,
+    owner: u32,
+    body: &[BodyLine],
+    b: &Body,
+    refusals: &IntegerOperandRefusals<'_>,
+) -> io::Result<()> {
     for line in body {
         let (form, expr) = match &line.kind {
             BodyLineKind::Let {
@@ -635,12 +682,12 @@ fn lines(out: &mut impl Write, owner: u32, body: &[BodyLine], b: &Body) -> io::R
             BodyLineKind::Expr { expr } => ("expr".into(), expr),
             BodyLineKind::Defer { body, .. } => {
                 deferred_roots(out, body)?;
-                lines(out, owner, body, b)?;
+                lines(out, owner, body, b, refusals)?;
                 continue;
             }
         };
         writeln!(out, "fact(root({owner},{form},{})).", expr.node_id.as_u32())?;
-        tree(out, owner, expr, b)?;
+        tree_with_refusals(out, owner, expr, b, refusals)?;
     }
     Ok(())
 }
@@ -854,7 +901,7 @@ fn write_observations(
             }
         }
         binding_declarations(out, id, &b)?;
-        lines(out, id, &f.body, &b)?;
+        lines(out, id, &f.body, &b, &integer_operand_refusals(&b))?;
     }
     let absent = Body::default();
     for value in &m.module_values {

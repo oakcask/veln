@@ -1,5 +1,5 @@
-# Only the invalid divisors are diagnosed: neither transported recovery
-# value conflicts with the Bool parameter determined by the independent call.
+# Rejected results remain ineligible after an annotation or pattern match.
+# Only the independent call determines the private parameter.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 2
+length = 3
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -30,3 +30,17 @@ equals = {"file": "main.veln", "start": {"line": 14, "column": 27, "offset": 149
 [[json_assert]]
 path = "diagnostics.1.span"
 equals = {"file": "main.veln", "start": {"line": 16, "column": 27, "offset": 196}, "end": {"line": 16, "column": 28, "offset": 197}}
+
+# A rejected conditional guard also prevents its annotated result from
+# becoming evidence. Keep the divisor and the operation at their own spans.
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file": "main.veln", "start": {"line": 19, "column": 29, "offset": 256}, "end": {"line": 19, "column": 30, "offset": 257}}
+
+[[json_assert]]
+path = "diagnostics.2.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 19, "column": 25, "offset": 252}, "end": {"line": 19, "column": 30, "offset": 257}}}]

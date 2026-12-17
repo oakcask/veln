@@ -129,8 +129,11 @@ impl GenericTypeConstraints {
         self.parameters.iter().map(|bounds| bounds.solve(adts)).collect()
     }
 
-    pub(crate) fn discard_argument_bounds(&mut self, index: usize) {
-        let retain_bound = |bound: &GenericBound| bound.source() != Some(index);
+    pub(crate) fn discard_argument_bounds(&mut self, arguments: &HashSet<usize>) {
+        if arguments.is_empty() {
+            return;
+        }
+        let retain_bound = |bound: &GenericBound| !arguments.contains(&bound.argument);
         for parameter in &mut self.parameters {
             parameter.lower.retain(retain_bound);
             parameter.upper.retain(retain_bound);

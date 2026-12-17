@@ -4675,12 +4675,14 @@ diagnostic identifiers and the
 for the admission judgement. A recovery result from a rejected operation does
 not admit an enclosing call or supply a constraint for an omitted private
 parameter or result type. A fixed call result or an annotated binding does not
-turn that recovery type into evidence. A constructor pattern preserves the
+turn that recovery type into evidence. If the first condition of an `if`
+depends on a rejected value, the conditional result is recovery only even if
+its branches have usable types. A constructor pattern preserves the
 restriction for the selected payload, without withholding type evidence from
 an independent payload or tail expression. The
 check in `examples/specification/check/integer-zero-divisor-value-recovery/`
 shows that an independent call can determine the private parameter without
-a mismatch from either rejected value. The
+a mismatch from the rejected values. The
 check in `examples/specification/check/integer-zero-divisor-probe-recovery/`
 shows that a rejected argument does not prevent another argument from supplying
 context, even though the enclosing call is not admitted.

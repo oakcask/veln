@@ -6,6 +6,7 @@
 % Only explicit peer witnesses supply context to an omitted call. The
 % ordinary operator judgement still works from completed operand types.
 check_operator(Rules,I,Path,node(F,N,Op,Ids,Expected,Actual,_),Failed,Status) :-
+    check_divisor_operand_types(I,F,Path,Op,Ids),
     ( contextual_operand_refusal(Rules,I,F,Op,Ids,Call,Callee,Arg,Context,Decision) ->
         ( Failed == true, Decision == decision(true,false,[evidence(Arg,rejected)],[]),
           trie_lookup(I,node(Call),value(F,call,Context,none)),
@@ -99,12 +100,20 @@ operator_status(admitted,Path,N,Op,Operands,_,Result,Actual,Status) :-
     ; Actual == Result -> Status = synthesized
     ; mismatch(Path,N,operator_result(Op,Operands,Result,Actual)) ).
 
-operator_gate(Rules,I,F,Path,binary(Op),Operands,[_,Right],Gate) :-
+% A separate operand-type refusal cannot certify a zero-divisor event.
+% Check the event even when operator has no result derivation.
+check_divisor_operand_types(I,F,Path,binary(Op),Ids) :-
+    Ids = [_,Right], modeled_feature(divisor(Op,dynamic)),
+    trie_lookup(I,refused_divisor(Right),Observed), !,
+    findall(T,(member(Id,Ids),operand(I,F,Id,T)),Known),
+    ( member(T,Known), T \== int ->
+        mismatch(Path,Right,non_integer_divisor_refusal(Op,Known,Observed))
+    ; true ).
+check_divisor_operand_types(_,_,_,_,_).
+
+operator_gate(Rules,I,F,Path,binary(Op),[int,int],[_,Right],Gate) :-
     modeled_feature(divisor(Op,dynamic)), !,
-    ( Operands == [int,int] -> divisor_gate(Rules,I,F,Path,Op,Right,Gate)
-    ; trie_lookup(I,refused_divisor(Right),Observed) ->
-        mismatch(Path,Right,non_integer_divisor_refusal(Op,Operands,Observed))
-    ; Gate = admitted ).
+    divisor_gate(Rules,I,F,Path,Op,Right,Gate).
 operator_gate(Rules,I,F,Path,Op,_,Ids,Gate) :- literal_gate(Rules,I,F,Path,Op,Ids,Gate).
 
 divisor_gate(Rules,I,F,Path,Op,Right,Gate) :-

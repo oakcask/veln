@@ -2479,6 +2479,21 @@ test(remainder_rejects_forged_zero_diagnostic,
     memberchk(node(F,_,binary('Remainder'),[_,R],_,_,_),Facts),
     certificate([refused_divisor(R,'Remainder')|Facts],_).
 
+non_integer_divisor_facts(Facts) :-
+    module_facts("pub fn wrong_type() -> Int\n  2 % 0.0\nend\npub fn float_division() -> Float\n  2.0 / 0.0\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+
+test(non_integer_divisor_has_only_the_operand_type_check) :-
+    non_integer_divisor_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")).
+
+test(remainder_operand_type_refusal_does_not_certify_a_zero_divisor,
+     [throws(error(invalid_certificate(test,Right,non_integer_divisor_refusal('Remainder',[int,float],'Remainder')),_))]) :-
+    non_integer_divisor_facts(Facts),
+    memberchk(node(_,_,binary('Remainder'),[_,Right],_,_,_),Facts),
+    assertion(memberchk(refused_operator_operand(Right),Facts)),
+    certificate([refused_divisor(Right,'Remainder')|Facts],_).
+
 test(zero_divisor_requires_its_own_diagnostic,
      [throws(error(invalid_certificate(test,_,missing_divisor_refusal('Divide',value(0))),_))]) :-
     operator_value_facts(Facts), select(refused_divisor(_,'Divide'),Facts,Rest), certificate(Rest,_).
