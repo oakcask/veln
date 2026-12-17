@@ -6,7 +6,6 @@ use crate::source_less_lookup::{
 };
 
 mod byte_signatures;
-mod core_collection_signatures;
 mod core_network_signatures;
 mod core_observation_signatures;
 mod core_signatures;
