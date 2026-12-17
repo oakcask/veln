@@ -177,7 +177,6 @@ pub struct ShardPlan {
     pub shard_count: u64,
     pub measured_seconds: Option<f64>,
     pub required_shards: Option<u64>,
-    pub slowest_seconds: Option<f64>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -313,7 +312,6 @@ pub fn plan_shards(
             shard_count: fallback_shards.min(max_shards),
             measured_seconds: None,
             required_shards: None,
-            slowest_seconds: None,
         };
     }
     let measured_seconds = elapsed_seconds.iter().sum::<f64>();
@@ -326,31 +324,7 @@ pub fn plan_shards(
         shard_count: required_shards.min(max_shards),
         measured_seconds: Some(measured_seconds),
         required_shards: Some(required_shards),
-        slowest_seconds: Some(slowest_seconds),
     }
-}
-
-pub fn render_shard_summary(plan: &ShardPlan, target_seconds: u64, max_shards: u64) -> String {
-    let Some(measured_seconds) = plan.measured_seconds else {
-        return format!(
-            "No complete timing history for this suite was available, so this run uses {} fallback shards. Inspect this run's JUnit reports before changing its budget; a successful main run will provide suite timings for later plans.",
-            plan.shard_count
-        );
-    };
-    let mut summary = format!(
-        "Planned {} shards from {measured_seconds:.1} seconds of prior elapsed time; the slowest prior shard took {:.1} seconds. Scale the prior shard count by the slowest duration / {target_seconds}-second target.",
-        plan.shard_count,
-        plan.slowest_seconds.unwrap_or_default()
-    );
-    if plan
-        .required_shards
-        .is_some_and(|required| required > plan.shard_count)
-    {
-        summary.push_str(&format!(
-            " The shared {max_shards}-shard budget limits this suite to {} shards; inspect its slowest JUnit cases before changing NEXTEST_MAX_SHARDS because the target may not be met.", plan.shard_count
-        ));
-    }
-    summary
 }
 
 fn collect_named_files(path: &Path, name: &str, files: &mut Vec<PathBuf>) -> io::Result<()> {
@@ -409,7 +383,6 @@ mod tests {
                 shard_count: 4,
                 measured_seconds: None,
                 required_shards: None,
-                slowest_seconds: None,
             }
         );
         assert_eq!(
@@ -418,7 +391,6 @@ mod tests {
                 shard_count: 3,
                 measured_seconds: Some(191.0),
                 required_shards: Some(3),
-                slowest_seconds: Some(100.0),
             }
         );
     }
@@ -428,14 +400,12 @@ mod tests {
         let plan = plan_shards(&[1_500.0], 90, 4, 16);
         assert_eq!(plan.shard_count, 16);
         assert_eq!(plan.required_shards, Some(17));
-        assert!(render_shard_summary(&plan, 90, 16).contains("budget limits this suite to 16"));
     }
 
     #[test]
     fn plans_for_the_slowest_shard_instead_of_only_the_average() {
         let plan = plan_shards(&[10.0, 100.0], 90, 4, 16);
         assert_eq!(plan.measured_seconds, Some(110.0));
-        assert_eq!(plan.slowest_seconds, Some(100.0));
         assert_eq!(plan.shard_count, 3);
         let empty = plan_shards(&[0.0], 90, 4, 16);
         assert_eq!(empty.shard_count, 1);

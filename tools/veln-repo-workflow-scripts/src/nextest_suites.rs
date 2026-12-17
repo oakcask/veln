@@ -305,7 +305,10 @@ mod tests {
             .map(|r| format!("{}-{}", r["suite"], r["shard"]))
             .collect();
         assert_eq!(identities.len(), rows.len());
-        assert!(render_suite_shard_summary(&plans, &chosen).contains("packages [veln-sema]"));
+        let summary = render_suite_shard_summary(&plans, &chosen);
+        assert!(summary.contains("packages [veln-sema]"));
+        assert!(summary.contains("4 shard(s), no complete timing history"));
+        assert!(!summary.contains("shared job budget limits partitions"));
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -422,10 +425,15 @@ mod tests {
         );
         assert!(plan_nextest_suites(&root, &chosen, 90, 4, 6).is_err());
         assert!(plan_nextest_suites(&root, &chosen, 90, 4, 257).is_err());
-        assert!(
-            render_suite_shard_summary(&plans, &chosen)
-                .contains("shared job budget limits partitions")
-        );
+        let summary = render_suite_shard_summary(&plans, &chosen);
+        let (toolchain, next_line) = summary
+            .split_once("- toolchain:")
+            .unwrap()
+            .1
+            .split_once('\n')
+            .unwrap();
+        assert!(toolchain.contains("600.0s prior test wall time"));
+        assert!(next_line.starts_with("  The shared job budget limits partitions"));
         fs::remove_dir_all(root).unwrap();
     }
 
