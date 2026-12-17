@@ -144,18 +144,18 @@ fn read_suite_elapsed_seconds(root: &Path, suite: &str) -> io::Result<Vec<f64>> 
     if !root.exists() {
         return Ok(Vec::new());
     }
-    let prefix = format!("nextest-junit-{suite}-");
     let mut times = BTreeMap::new();
     let mut expected_count = None;
     for entry in fs::read_dir(root)? {
         let entry = entry?;
         let name = entry.file_name();
-        let Some(suffix) = name.to_str().and_then(|name| name.strip_prefix(&prefix)) else {
+        let Some((artifact_suite, index, count)) = name.to_str().and_then(shard_artifact_parts)
+        else {
             continue;
         };
-        let Some((index, count)) = suffix.split_once("-of-") else {
-            return Ok(Vec::new());
-        };
+        if artifact_suite != suite {
+            continue;
+        }
         let (Ok(index), Ok(count)) = (index.parse::<u64>(), count.parse::<u64>()) else {
             return Ok(Vec::new());
         };
@@ -172,6 +172,14 @@ fn read_suite_elapsed_seconds(root: &Path, suite: &str) -> io::Result<Vec<f64>> 
         return Ok(Vec::new());
     }
     Ok(times.into_values().collect())
+}
+
+fn shard_artifact_parts(name: &str) -> Option<(&str, &str, &str)> {
+    // Suite names may contain hyphens, including `-of-`. Separate the shard
+    // suffix from the right before comparing the complete suite identity.
+    let (suite_and_index, count) = name.strip_prefix("nextest-junit-")?.rsplit_once("-of-")?;
+    let (suite, index) = suite_and_index.rsplit_once('-')?;
+    Some((suite, index, count))
 }
 
 pub fn render_suite_shard_outputs(plans: &[SuiteShardPlan]) -> String {
@@ -316,6 +324,8 @@ mod tests {
     fn only_complete_matching_history_increases_package_partitions() {
         let root = crate::tests::temporary_directory("package-timings");
         report(&root, "workspace", 1, 1, 900.0);
+        // Another suite with the same prefix must not invalidate this history.
+        report(&root, "package-veln-sema-extra", 1, 1, 900.0);
         report(&root, "package-veln-sema", 1, 2, 10.0);
         let chosen = selection(&["veln-sema"]);
         assert_eq!(
