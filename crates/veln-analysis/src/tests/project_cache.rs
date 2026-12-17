@@ -1,17 +1,20 @@
 use super::*;
 
-#[test]
-fn standard_library_analysis_produces_reusable_ir() {
+fn discover_standard_package(extra_inputs: &[&str]) -> Project {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../veln-stdlib/veln");
-    // Reusable library IR covers the distributed package, not its companion test
-    // suite and private test helpers, which are checked by the stdlib test runner.
     let inputs = veln_stdlib::package_bundle()
         .files
         .iter()
-        .map(|file| PathBuf::from(file.path))
+        .map(|file| file.path)
+        .chain(extra_inputs.iter().copied())
+        .map(PathBuf::from)
         .collect::<Vec<_>>();
-    let project =
-        Project::discover(root, &inputs).expect("standard library should be discoverable");
+    Project::discover(root, &inputs).expect("standard library should be discoverable")
+}
+
+#[test]
+fn standard_library_analysis_produces_reusable_ir() {
+    let project = discover_standard_package(&[]);
     let analysis = analyze_project(project, DoctestMode::Exclude);
 
     assert!(
@@ -24,15 +27,24 @@ fn standard_library_analysis_produces_reusable_ir() {
 
 #[test]
 fn standard_library_companion_analysis_produces_reusable_ir() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../veln-stdlib/veln");
-    let project = Project::discover(root, &[]).expect("standard companions should be discoverable");
+    // Exercise a real companion without rechecking the whole companion suite.
+    // The standard-library CI workflow still analyzes and runs all companions.
+    let project = discover_standard_package(&["num/int.test.veln"]);
     let analysis = analyze_project(project, DoctestMode::Include);
     assert!(
         analysis.checked_diagnostics().is_empty(),
         "{:#?}",
         analysis.checked_diagnostics()
     );
-    assert!(analysis.reusable_standard_ir().is_some());
+    let ir = analysis
+        .reusable_standard_ir()
+        .expect("a standard package with a companion should provide reusable IR");
+    assert!(
+        ir.functions
+            .iter()
+            .any(|function| function.name == "integer_bounds_are_inclusive_signed_endpoints"),
+        "reusable IR omitted the selected standard companion test"
+    );
 }
 
 #[test]
