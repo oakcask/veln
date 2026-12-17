@@ -30,6 +30,14 @@ impl PrivateExprInference {
         self.accepted && self.may_contribute && self.ty != Type::Unknown
     }
 
+    pub(super) fn has_rejected_value(&self) -> bool {
+        self.recovery_only.has_recovery()
+            || self
+                .selected_constraints
+                .as_ref()
+                .is_some_and(|fact| fact.has_recovery())
+    }
+
     pub(super) fn signature_constraint_recovery(&self) -> crate::semantic_model::ResultRecovery {
         self.selected_constraints.clone().unwrap_or_else(|| {
             crate::semantic_model::ResultRecovery::whole(

@@ -170,8 +170,8 @@ check need not infer which headings are normative.
 | types | Representative usage | The example combines multiple judgments, not a separate rule. |
 | types | Ordinary-only selection and pending results | No pending inference state is exported. |
 | types | Nested inference work | Work accounting is not a typing judgment. |
-| types | Executable integer evaluation | The model retains literal types, not evaluated integers. |
-| types | Closed scalar expression folding | Constant folding needs values and operation semantics. |
+| types | Executable integer evaluation | The model evaluates the integer subset for divisor admission, not general runtime execution. |
+| types | Closed scalar expression folding | The model does not compare optimizer or lowering behavior. |
 | types | Schema predicate operators | The model does not evaluate schema predicates. |
 | types | References | Evidence routes are not judgments. |
 | effects | Representative usage | The example combines effect operations and execution. |
@@ -580,7 +580,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 55 reader](typing-facts-v55.pl) reads `typing_facts(55).` followed
+The [version 56 reader](typing-facts-v56.pl) reads `typing_facts(56).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -628,13 +628,14 @@ no spelling, proposed declaration, argument types, or admission result.
 `refused_operator_operand(Node)` identifies an operand with a final type
 mismatch attributable to an operator. It carries no diagnostic text, span,
 expected type, or whole-body outcome. Errors in an operand's own computation
-and operator-specific literal restrictions do not supply this fact.
-`operator_integer_token(Node,Magnitude)` instead records the parsed
-nonnegative integer token in a shift count or remainder divisor. Unary
-negations remain separate nodes. `refused_literal_operand(Node,Reason)`
-records a matching final diagnostic at the right operand, with reason
-`shift_out_of_range` or `zero_divisor`. It does not encode the token or
-replace an operand type refusal.
+and operator-specific value restrictions do not supply this fact.
+`operator_integer_token(Node,Magnitude)` records the parsed nonnegative
+integer token of a literal. Negations remain separate nodes. The fact does
+not contain an evaluated divisor or count. `refused_literal_operand(Node,shift_out_of_range)`
+records a matching final shift diagnostic at the count operand.
+`refused_divisor(Node,Op)` records a matching final zero-divisor diagnostic
+at the right operand for `Divide` or `Remainder`. Neither refusal fact
+replaces operand type evidence or proves the rule's value premise.
 
 A `decision` or `pipeline_decision` has declaration origin `runtime` if the
 compiler selected a qualified source-less standard symbol. Its target is the
@@ -1948,11 +1949,12 @@ lists against the same callback signature.
 For a selected fixed-arity generic call with a complete written ordinary
 list in the compact immutable fragment, a rejected direct non-tail line of
 an ordinary `begin` argument rules out admission. The line may be a statement
-or an initializer. For example, `let value = 2 % 0` rejects the argument even
-if the block's last expression is `1` and the parameter is `Int`. A positive
-or negative integer literal on the right is checked against the operator's
-literal domain; the left operand must be an integer literal. A computed
-right operand does not establish this refusal.
+or an initializer. For example, `let value = 2 % (1 - 1)` rejects the argument
+even if the block's last expression is `1` and the parameter is `Int`.
+The operator witness requires an `Int` literal on the left. On the right
+it checks a literal shift count or a constant integer divisor against the
+corresponding [value rule](#operator-results). It does not use the operation's
+recovered type as evidence.
 
 An unresolved or ambiguous name used directly as a value or ordinary call
 also establishes refusal if name resolution records the failure at that exact
@@ -2263,18 +2265,33 @@ effects, and the call's `Float` expectation. It counts a refusal at the
 operator without checking its recovered result type. Peers that require local
 completion or an inferred generic instance still need independent witnesses.
 
-For a typed `Int` shift count or remainder divisor, the literal-only
-comparison also checks the independently observed integer token. The rules
-`op_shift_left_literal`, `op_shift_right_literal` and
-`op_shift_right_logical_literal` admit counts in `0..63`;
-`op_remainder_literal` admits a nonzero divisor. The checker interprets
-one negation of a shift count and nested negations of a remainder divisor.
-A computed expression stays in the type-only comparison: `2 % (1 - 1)`
-does not receive a compile-time refusal certificate. An invalid literal
-needs its specific diagnostic at the right operand to count as refused;
-a recovered `Int` or an unrelated failure does not establish refusal.
-Missing token evidence does not certify literal admission. These rules do
-not model evaluation or admit operators with incomplete operands.
+For a typed `Int` shift count, `op_shift_left_literal`,
+`op_shift_right_literal`, and `op_shift_right_logical_literal` admit literal
+counts in `0..63`. The comparison uses the observed integer token and
+interprets one literal negation. A computed count remains in the type-only
+comparison; an invalid literal needs its specific diagnostic at the right
+operand to count as refused. Missing token evidence does not certify literal
+admission.
+
+For `Divide` and `Remainder` with completed `Int` operands, the model checks
+`divisor_admission(Op, Expr)` or `divisor_refusal(Op, Expr)` separately from
+`operator`. `constant_int(Expr, Value)` evaluates the divisor from lexical
+integer tokens, prefix operators, and binary operator structure. Parentheses
+do not change the expression term. Its arithmetic follows the
+[executable integer rules](../types.md#executable-integer-evaluation), including
+signed 64-bit wrapping. A dynamic expression, division or remainder by zero,
+or invalid shift inside the divisor has no constant value. Missing evidence
+for an integer token is not the same as an expression with no constant value.
+
+`divisor_zero` refuses a divisor whose constant value is zero.
+`divisor_nonzero` admits a nonzero constant, and `divisor_no_value` admits a
+divisor with no constant value. Admission here means only that the zero-divisor
+check does not reject the enclosing operator. Each nested operation is checked
+separately. For example, `x / (1 / (1 - 1))` supplies a refusal witness for the
+inner division, not the outer one. A refusal needs a matching `refused_divisor`
+fact at the right operand in a failed body. Neither a recovered `Int` nor an
+unrelated failure certifies refusal. `Float` division does not use the divisor
+judgement, and predicate arithmetic is outside this comparison.
 
 ### Pipeline invocations
 

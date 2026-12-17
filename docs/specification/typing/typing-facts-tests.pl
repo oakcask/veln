@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v55.pl').
+:- use_module('typing-facts-v56.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -149,7 +149,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v55,_),_))]) :-
+        throws(error(domain_error(typing_facts_v56,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -190,7 +190,7 @@ test(resolved_handler_clause_observations) :-
     assertion(\+ member(signature(_,_,_,_,_,_),Facts)).
 
 test(nested_annotation_is_corpus_source_data) :-
-    Wire = "typing_facts(55).
+    Wire = "typing_facts(56).
         fact(case(sample)).
         fact(source(test,0)).
         fact(decompose(2,true,wildcard)).
@@ -221,7 +221,7 @@ fn local(value: Int) -> Local<Int>
 end
 ",Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(55).'),
+    with_output_to(string(Wire),(writeln('typing_facts(56).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_source,none,Facts,totals(1,1,_)),close(S)),
@@ -237,7 +237,7 @@ end
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(55).'),
+    with_output_to(string(Wire),(writeln('typing_facts(56).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_source,none,Facts,totals(1,1,_)),close(S)),
@@ -504,7 +504,7 @@ test(module_round_trip) :-
             node(G,C,call,[A,I],int,int,[]), resolved_local_annotation(C,int),
             decision(C,id,some(F),true,true,[evidence(I,accepted)]),
             node(G,A,apply(['Int']),[D],none,none,[]), resolved_type_arguments(A,[int]), instance(A,[int],[],int),
-            node(G,D,name([id]),[],none,none,[]), node(G,I,int,[],int,int,[]),
+            node(G,D,name([id]),[],none,none,[]), node(G,I,int,[],int,int,[]), operator_integer_token(I,1),
             root(G,expr,N), node(G,N,local(L,n),[],int,int,[]),
             signature(H,invalid,[],string,[],true), root(H,expr,R),
             node(H,R,call,[B,J],string,int,[]), decision(R,id,some(F),true,false,[evidence(J,accepted)]),
@@ -525,7 +525,7 @@ test(variadic_recovery_positions) :-
         signature(F,early,[param(_,xs,true,int),param(P,y,false,string)],string,[],true),
         root(F,expr,X), node(F,X,local(P,y),[],string,string,[]),
         signature(G,duplicate,[param(_,a,true,none),param(_,b,true,string)],int,[],true),
-        root(G,expr,Y), node(G,Y,int,[],int,int,[])]).
+        root(G,expr,Y), node(G,Y,int,[],int,int,[]), operator_integer_token(Y,1)]).
 
 :- end_tests(typing_facts).
 
@@ -1187,7 +1187,7 @@ certificate_sources(Sources,Summary) :-
     maplist(certificate_source, Sources, Batches),
     append([[case(sample)]|Batches], Flattened),
     append(Flattened,[end_corpus(1,Count)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(55).'),
+    with_output_to(string(Text), (writeln('typing_facts(56).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -2432,37 +2432,46 @@ test(corrupt_operator_refusal,
     memberchk(node(F,_,binary('Add'),[A,_],_,_,_),Facts),
     certificate([refused_operator_operand(A)|Facts],_).
 
-literal_operator_facts(Facts) :-
-    module_facts("fn small() -> Int\n  2 << 0\nend\nfn large() -> Int\n  2 >>> 64\nend\nfn negative() -> Int\n  2 >> -1\nend\nfn zero() -> Int\n  2 % -0\nend\nfn computed() -> Int\n  2 % (1 - 1)\nend\nfn other_error() -> Bool\n  2 % -1\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+operator_value_facts(Facts) :-
+    module_facts("fn small() -> Int\n  2 << 0\nend\nfn large() -> Int\n  2 >>> 64\nend\nfn negative() -> Int\n  2 >> -1\nend\nfn zero() -> Int\n  2 % -0\nend\nfn computed() -> Int\n  2 / (1 - 1)\nend\nfn nested() -> Int\n  2 / (1 % (1 - 1))\nend\nfn other_error() -> Bool\n  2 % -1\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
 
-test(literal_admission_from_source) :-
-    literal_operator_facts(Facts), certificate(Facts,Summary),
-    assertion(sub_string(Summary,_,_,_,"refused binary: 3")),
-    assertion(sub_string(Summary,_,_,_,"synthesized binary: 4")).
+test(operator_value_admission_from_source) :-
+    operator_value_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 5")),
+    assertion(sub_string(Summary,_,_,_,"synthesized binary: 5")).
 
 test(no_literal_refusal_without_matching_event) :-
-    literal_operator_facts(Facts),
+    operator_value_facts(Facts),
     exclude(is_literal_refusal,Facts,Edited), certificate(Edited,Summary),
-    assertion(sub_string(Summary,_,_,_,"unsupported binary: 3")).
+    assertion(sub_string(Summary,_,_,_,"unsupported binary: 2")).
 
 is_literal_refusal(refused_literal_operand(_,_)).
 
 test(literal_shift_rejects_forged_count,
      [throws(error(invalid_certificate(test,_,literal_operator_refusal('ShiftRightLogical',integer(63),shift_out_of_range)),_))]) :-
-    literal_operator_facts(Facts),
+    operator_value_facts(Facts),
     select(operator_integer_token(R,64),Facts,Rest),
     certificate([operator_integer_token(R,63)|Rest],_).
 
-test(literal_remainder_rejects_forged_diagnostic,
-     [throws(error(invalid_certificate(test,_,literal_operator_refusal('Remainder',integer(-1),zero_divisor)),_))]) :-
-    literal_operator_facts(Facts),
+test(zero_divisor_rejects_wrong_operator,
+     [throws(error(invalid_certificate(test,_,divisor_refusal('Divide',_, 'Remainder')),_))]) :-
+    operator_value_facts(Facts), select(refused_divisor(R,'Divide'),Facts,Rest),
+    certificate([refused_divisor(R,'Remainder')|Rest],_).
+
+test(remainder_rejects_forged_zero_diagnostic,
+     [throws(error(invalid_certificate(test,_,divisor_refusal('Remainder',prefix('Negate',integer(1)),'Remainder')),_))]) :-
+    operator_value_facts(Facts),
     memberchk(signature(F,other_error,_,bool,[],true),Facts),
     memberchk(node(F,_,binary('Remainder'),[_,R],_,_,_),Facts),
-    certificate([refused_literal_operand(R,zero_divisor)|Facts],_).
+    certificate([refused_divisor(R,'Remainder')|Facts],_).
+
+test(zero_divisor_requires_its_own_diagnostic,
+     [throws(error(invalid_certificate(test,_,missing_divisor_refusal('Divide',binary('Subtract',integer(1),integer(1)))),_))]) :-
+    operator_value_facts(Facts), select(refused_divisor(_,'Divide'),Facts,Rest), certificate(Rest,_).
 
 test(corrupt_literal_in_clean_body,
      [throws(error(invalid_certificate(test,_,literal_operator_admission(binary('ShiftLeft'),64)),_))]) :-
-    literal_operator_facts(Facts),
+    operator_value_facts(Facts),
     memberchk(signature(F,small,_,int,[],false),Facts),
     memberchk(node(F,_,binary('ShiftLeft'),[_,R],_,_,_),Facts),
     select(operator_integer_token(R,0),Facts,Rest),

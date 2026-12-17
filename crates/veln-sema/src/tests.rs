@@ -36,6 +36,7 @@ mod generic_inferred_direct_calls;
 mod identifier_casing;
 mod identifier_casing_selection_boundaries;
 mod import_package_identity;
+mod integer_divisor_recovery;
 mod local_inference_callback_expected_types;
 mod lowering_and_pattern_semantics;
 mod module_value_publication;

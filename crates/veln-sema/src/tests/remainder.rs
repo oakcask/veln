@@ -357,21 +357,22 @@ fn remainder_is_int_only_even_in_float_contexts() {
 }
 
 #[test]
-fn literal_zero_remainder_reports_divisor_and_operation() {
-    for divisor in ["0", "(-0)", "0x0", "0b0"] {
+fn constant_zero_remainder_reports_divisor_and_operation() {
+    for divisor in ["0", "(-0)", "0x0", "0b0", "(1 - 1)"] {
         let diagnostics = diagnostics_for(&format!("fn main() -> Int\n  7 % {divisor}\nend\n"));
         let diagnostic = diagnostics
             .iter()
             .find(|diagnostic| diagnostic.id == "type.remainder_by_zero")
-            .expect("literal zero should be rejected");
+            .unwrap_or_else(|| panic!("constant zero should be rejected: {divisor}"));
         assert_eq!(diagnostic.message.as_str(), "remainder divisor is zero");
         assert_eq!(diagnostic.related.len(), 1);
     }
 }
 
 #[test]
-fn computed_zero_remainder_remains_runtime_checked() {
-    let diagnostics = diagnostics_for("fn main() -> Int\n  7 % (1 - 1)\nend\n");
+fn binding_zero_remainder_remains_runtime_checked() {
+    let diagnostics =
+        diagnostics_for("fn main() -> Int\n  let divisor = 1 - 1\n  7 % divisor\nend\n");
     assert!(
         diagnostics
             .iter()

@@ -1,11 +1,11 @@
 use super::*;
 
-pub(super) fn infer_private_prefix_type(
+pub(super) fn infer_private_prefix_outcome(
     op: veln_ast::PrefixOp,
     expr: &Expr,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     let operand_context = match op {
         veln_ast::PrefixOp::Not => Some(Type::bool()),
         veln_ast::PrefixOp::BitwiseNot => Some(Type::int()),
@@ -26,20 +26,16 @@ pub(super) fn infer_private_prefix_type(
         veln_ast::PrefixOp::BitwiseNot => Type::int(),
     };
     reject_private_operator_operand(&outcome, &operand_type, context);
-    operand_type
+    private_scalar_operator_outcome(operand_type, outcome.has_rejected_value())
 }
 
-pub(crate) fn infer_private_binary_type(
+pub(super) fn infer_private_binary_outcome(
     op: veln_ast::BinaryOp,
     left: &Expr,
     right: &Expr,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
-    if op == veln_ast::BinaryOp::PipeGreater {
-        return infer_private_pipeline_outcome(left, right, expected, context).ty;
-    }
-
+) -> PrivateExprInference {
     if matches!(op, veln_ast::BinaryOp::Equal | veln_ast::BinaryOp::NotEqual) {
         let (first, peer) = if private_nullary_equality_candidate(left, context) {
             (right, left)
@@ -61,12 +57,13 @@ pub(crate) fn infer_private_binary_type(
         {
             *context.failures += 1;
         }
-        return Type::bool();
+        return private_scalar_operator_outcome(
+            Type::bool(),
+            left.has_rejected_value() || right.has_rejected_value(),
+        );
     }
 
-    context.accepted &= !(op == veln_ast::BinaryOp::Remainder
-        && crate::operator_rules::is_literal_zero(right))
-        && crate::operator_rules::invalid_literal_shift_count(op, right).is_none();
+    context.accepted &= crate::operator_rules::invalid_literal_shift_count(op, right).is_none();
     let operand_context = private_binary_operand_context(op, left, right, expected, context);
     if let Some(operand) = operand_context {
         infer_private_contextual_binary(op, left, right, &operand, context)
@@ -127,13 +124,22 @@ fn infer_private_contextual_binary(
     right: &Expr,
     operand: &Type,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
+    let mut both_int = true;
+    let mut rejected_value = false;
     for expr in [left, right] {
         let expected = crate::operator_rules::operand_expected_type(expr, Some(operand));
         let outcome = context.infer_outcome(expr, expected);
         reject_private_operator_operand(&outcome, operand, context);
+        both_int &= outcome.ty == Type::int();
+        rejected_value |= outcome.has_rejected_value();
     }
-    private_binary_result_type(op, operand)
+    rejected_value |= both_int
+        && context
+            .numeric_shapes
+            .constant_integers
+            .is_zero_divisor(op, right);
+    private_scalar_operator_outcome(private_binary_result_type(op, operand), rejected_value)
 }
 
 fn infer_private_uncontextualized_binary(
@@ -141,17 +147,36 @@ fn infer_private_uncontextualized_binary(
     left: &Expr,
     right: &Expr,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
-    let left = context.infer_outcome(left, None);
-    let right = context.infer_outcome(right, None);
-    let operand = if left.ty == Type::float() || right.ty == Type::float() {
+) -> PrivateExprInference {
+    let lhs = context.infer_outcome(left, None);
+    let rhs = context.infer_outcome(right, None);
+    let zero_divisor = lhs.ty == Type::int()
+        && rhs.ty == Type::int()
+        && context
+            .numeric_shapes
+            .constant_integers
+            .is_zero_divisor(op, right);
+    let operand = if lhs.ty == Type::float() || rhs.ty == Type::float() {
         Type::float()
     } else {
         Type::int()
     };
-    reject_private_operator_operand(&left, &operand, context);
-    reject_private_operator_operand(&right, &operand, context);
-    private_binary_result_type(op, &operand)
+    reject_private_operator_operand(&lhs, &operand, context);
+    reject_private_operator_operand(&rhs, &operand, context);
+    private_scalar_operator_outcome(
+        private_binary_result_type(op, &operand),
+        zero_divisor || lhs.has_rejected_value() || rhs.has_rejected_value(),
+    )
+}
+
+fn private_scalar_operator_outcome(ty: Type, rejected_value: bool) -> PrivateExprInference {
+    if rejected_value {
+        let mut outcome = PrivateExprInference::rejected(ty);
+        outcome.recovery_only = crate::semantic_model::ResultRecovery::whole(true);
+        outcome
+    } else {
+        PrivateExprInference::successful(ty)
+    }
 }
 
 fn private_binary_result_type(op: veln_ast::BinaryOp, operand: &Type) -> Type {

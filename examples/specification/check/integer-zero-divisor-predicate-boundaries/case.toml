@@ -1,0 +1,34 @@
+# Predicate admission remains separate. The hole in `satisfy` is intentional.
+command = ["check", "--json", "main.veln"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "partial"
+
+[[json_assert]]
+path = "diagnostics"
+length = 1
+
+[[diagnostics]]
+id = "hole.unfilled"
+severity = "hint"
+kind = "hole"
+[diagnostics.span]
+file = "main.veln"
+line = 14
+column = 2
+
+[[json_assert]]
+path = "diagnostics.0.details.constraints.0.validation_status"
+equals = "valid_unknown"
+
+[[json_assert]]
+path = "diagnostics.0.details.constraints.0.repair_status"
+equals = "blocked_until_discharged"

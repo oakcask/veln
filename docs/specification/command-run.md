@@ -197,23 +197,24 @@ known local or peer endpoint, the lifecycle phase, false input, output, and
 ownership commit facts, and the platform cause. A plain `Err` without carried
 diagnostic provenance keeps the ordinary rendered-result behavior.
 
-A computed zero remainder divisor fails with `runtime.remainder_by_zero` and
-the message `remainder divisor is zero` at the divisor location. A related note
-identifies the complete remainder operation. Output produced before the
-failure is retained, and later statements do not execute. The JSON projection
-is specified by [run JSON](run-json.md). When the operation occurs in a
-runtime contract predicate, this runtime failure is reported instead of a
-contract-violation diagnostic.
+A remainder divisor discovered to be zero at runtime fails with
+`runtime.remainder_by_zero` and the message `remainder divisor is zero` at the
+divisor location. A related note identifies the complete remainder operation.
+Output produced before the failure is retained, and later statements do not
+execute. [Run JSON](run-json.md) specifies the JSON projection. When the
+operation occurs in a runtime contract predicate, this runtime failure is
+reported instead of a contract-violation diagnostic.
 
-If constant folding reduces a computed `Int` division divisor to zero,
-execution fails with `runtime.division_by_zero` and the message
-`division divisor is zero` at the original divisor-expression location. If it
-reduces a shift count outside `0..63`, execution fails with
-`runtime.invalid_shift_count` at the original count-expression location. In
-both cases, a related note identifies the complete operator expression,
-output produced before the failure is retained, registered cleanup runs, and
-later statements do not execute. The [run JSON contract](run-json.md) owns the
-structured fields for these failures.
+An `Int` division with a divisor discovered to be zero at runtime fails with
+`runtime.division_by_zero` and the message `division divisor is zero` at the
+divisor-expression location. A shift with a computed count outside `0..63`
+fails with `runtime.invalid_shift_count` at the original count-expression
+location. In both cases, a related note identifies the complete operator
+expression, earlier output is retained, registered cleanup runs, and later
+statements do not execute. The [run JSON contract](run-json.md) owns the
+structured fields for these failures. Ordinary `Int` divisions and remainders
+with [constant zero divisors](types.md#constant-integer-divisor-admission)
+instead fail the static gate.
 
 ## Limits
 

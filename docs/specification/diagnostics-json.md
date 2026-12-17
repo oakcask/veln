@@ -503,7 +503,8 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-admission-p
 examples also corroborate static failures whose recovery types could fit the
 argument:
 
-- A literal zero remainder divisor reports `type.remainder_by_zero` at the divisor.
+- A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission) reports
+  `type.division_by_zero` or `type.remainder_by_zero` at the divisor.
 - An out-of-range literal shift count reports `type.invalid_shift_count` at the count.
 - An incompatible enclosing `Result` error type reports `type.mismatch` at the `?` expression.
 - A malformed wildcard annotation reports `type.invalid_annotation` at the `let` statement.
@@ -1768,19 +1769,30 @@ The checked
 [`Float literal range error JSON`](../../examples/specification/check/float-literal-range-errors-json/)
 case fixes the overflow and underflow details.
 
-A remainder divisor written as an integer zero literal reports one
-`type.remainder_by_zero` diagnostic with kind `type`, message
-`remainder divisor is zero`, and details `operator: "%"` and `divisor: 0`.
-Each such divisor in one predicate reports its own diagnostic. The primary span
-selects that divisor expression. One related entry has `kind: "operation"`,
-message `Remainder operation is here.`, and the span of the remainder operation
-that uses that divisor.
-Decimal-integer, binary, hexadecimal, parenthesized, and negated zero literals
-receive this diagnostic. Computed expressions such as `1 - 1` remain runtime
-checked. A non-`Int` zero such as `0.0` reports only its operand
-`type.mismatch`. The same diagnostic rules apply in function and test contract
-predicates and in hole `satisfy` predicates; schema validation predicates
-reject `%` as unsupported syntax.
+An ordinary `Int` `/` or `%` with a divisor that evaluates to zero under the
+[constant integer admission rule](types.md#constant-integer-divisor-admission)
+reports one error of kind `type` at the divisor expression. The details contain
+`operator` with the operator spelling and numeric `divisor: 0`. One related
+entry has `kind: "operation"` and the span of the complete operation.
+
+| Operator | Diagnostic ID | Primary message | Related message |
+| --- | --- | --- | --- |
+| `/` | `type.division_by_zero` | `division divisor is zero` | `Division operation is here.` |
+| `%` | `type.remainder_by_zero` | `remainder divisor is zero` | `Remainder operation is here.` |
+
+The [`human`](../../examples/specification/check/integer-zero-divisors-human/)
+and [`JSON`](../../examples/specification/check/integer-zero-divisors-json/)
+checks cover the divisor spans and related context for literal and computed
+zeros. This is a static diagnostic, not a runtime failure record.
+
+Function and test contract predicates and hole `satisfy` predicates retain
+`type.remainder_by_zero` for literal zero divisors, with the same diagnostic
+shape. Decimal, binary, hexadecimal, parenthesized, and negated zero literals
+qualify. Computed zeros do not trigger that predicate diagnostic; see
+[contracts](contracts.md#predicate-usage-and-validation) and
+[`satisfy`](holes.md) for their separate arithmetic boundaries. A `%` divisor
+of `0.0` reports only its operand `type.mismatch`. Schema validation
+predicates reject `%` as unsupported syntax.
 
 An invalid remainder operand preserves the diagnostic for the operand itself.
 A missing field in a contract predicate uses `contract.field_missing`; the

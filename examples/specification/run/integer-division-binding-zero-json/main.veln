@@ -2,8 +2,7 @@ pub fn main() -> Int effects [stdio]
 	defer
 		stdio::println("cleanup")
 	end
+	let divisor = 1 - 1
 	stdio::println("before")
-	let value = 7 % (1 - 1)
-	stdio::println("after")
-	value
+	7 / divisor
 end

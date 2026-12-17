@@ -84,7 +84,7 @@ impl<'a> FunctionChecker<'a> {
             veln_ast::PrefixOp::Not => Type::bool(),
             veln_ast::PrefixOp::Negate => {
                 let Some(ty) = self.numeric_operand_type(expected_result, &[expr]) else {
-                    let ty = self.infer_uncontextualized_numeric_operands(&[expr]);
+                    let (ty, _) = self.infer_uncontextualized_numeric_operands(&[expr]);
                     self.retain_float_operator(node_id, &ty);
                     return ty;
                 };
@@ -127,17 +127,16 @@ impl<'a> FunctionChecker<'a> {
             return self.infer_equality(left, right);
         }
 
-        if op == BinaryOp::Remainder {
-            self.report_literal_zero_remainder(left, right);
-        }
-
         self.report_invalid_literal_shift_count(op, right);
 
         let numeric_type = self.binary_numeric_operand_type(op, left, right, expected_result);
         let numeric_type = match numeric_type {
             Some(ty) => ty,
             None if is_ordering_op(op) || float_arithmetic_prelude_name(op).is_some() => {
-                let ty = self.infer_uncontextualized_numeric_operands(&[left, right]);
+                let (ty, both_int) = self.infer_uncontextualized_numeric_operands(&[left, right]);
+                if both_int {
+                    self.check_constant_divisor(node_id, op, left, right);
+                }
                 self.retain_float_operator(node_id, &ty);
                 return binary_operator_types(op, ty).1;
             }
@@ -178,6 +177,9 @@ impl<'a> FunctionChecker<'a> {
             &expected,
             "operator_operand",
         );
+        if actual_left == Type::int() && actual_right == Type::int() {
+            self.check_constant_divisor(node_id, op, left, right);
+        }
         result_type
     }
 
@@ -314,7 +316,7 @@ impl<'a> FunctionChecker<'a> {
         }
     }
 
-    fn infer_uncontextualized_numeric_operands(&mut self, operands: &[&Expr]) -> Type {
+    fn infer_uncontextualized_numeric_operands(&mut self, operands: &[&Expr]) -> (Type, bool) {
         let actuals = operands
             .iter()
             .map(|expr| self.infer_expr(expr, None))
@@ -324,6 +326,7 @@ impl<'a> FunctionChecker<'a> {
         } else {
             Type::int()
         };
+        let mut all_int = true;
         for (expr, actual) in operands.iter().zip(actuals) {
             let expected = ExpectedType {
                 ty: ty.clone(),
@@ -345,8 +348,9 @@ impl<'a> FunctionChecker<'a> {
                 actual
             };
             self.check_assignable(expr, &ty, &actual, &expected, "operator_operand");
+            all_int &= actual == Type::int();
         }
-        ty
+        (ty, all_int)
     }
 
     pub(in crate::analysis::body) fn infer_pipeline(

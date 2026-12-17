@@ -244,21 +244,22 @@ fn excluded_float_and_aggregate_equality_operations_retain_runtime_helpers() {
 }
 
 #[test]
-fn computed_zero_remainder_preserves_output_cleanup_and_source_context() {
+fn binding_zero_remainder_preserves_output_cleanup_and_source_context() {
     let ir = lower_to_ir(concat!(
         "pub fn main() -> Int effects [stdio]\n",
         "  defer\n",
         "    stdio::println(\"cleanup\")\n",
         "  end\n",
         "  stdio::println(\"before\")\n",
-        "  let result = 7 % (1 - 1)\n",
+        "  let divisor = 1 - 1\n",
+        "  let result = 7 % divisor\n",
         "  stdio::println(\"after\")\n",
         "  result\n",
         "end\n",
     ));
     let program = generate_classfiles_with_entry(&ir, "main");
     let Some(output) =
-        run_jvm_program_when_java_is_available("constant-folding-remainder-failure", &program, &[])
+        run_jvm_program_when_java_is_available("binding-remainder-failure", &program, &[])
     else {
         return;
     };
@@ -266,7 +267,7 @@ fn computed_zero_remainder_preserves_output_cleanup_and_source_context() {
     assert!(!output.status.success());
     assert_eq!(String::from_utf8_lossy(&output.stdout), "before\ncleanup\n");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("main.veln:6:"), "{stderr}");
+    assert!(stderr.contains("main.veln:7:"), "{stderr}");
     assert!(
         stderr.contains("error[runtime.remainder_by_zero]"),
         "{stderr}"
@@ -368,29 +369,35 @@ fn dynamic_operand_failures_preserve_call_and_failure_ordering() {
 }
 
 #[test]
-fn computed_division_and_shift_failures_retain_source_context() {
-    for (name, expression, id, message) in [
+fn runtime_division_and_shift_failures_retain_source_context() {
+    for (name, prefix, expression, line, id, message) in [
         (
             "divide",
-            "7 / (1 - 1)",
+            "  let divisor = 1 - 1\n",
+            "7 / divisor",
+            4,
             "runtime.division_by_zero",
             "division divisor is zero",
         ),
         (
             "shift-negative",
+            "",
             "1 << (1 - 2)",
+            3,
             "runtime.invalid_shift_count",
             "invalid shift count -1",
         ),
         (
             "shift-high",
+            "",
             "1 >>> (32 + 32)",
+            3,
             "runtime.invalid_shift_count",
             "invalid shift count 64",
         ),
     ] {
         let ir = lower_to_ir(&format!(
-            "pub fn main() -> Int effects [stdio]\n  stdio::println(\"before\")\n  {expression}\nend\n"
+            "pub fn main() -> Int effects [stdio]\n  stdio::println(\"before\")\n{prefix}  {expression}\nend\n"
         ));
         let program = generate_classfiles_with_entry(&ir, "main");
         let Some(output) = run_jvm_program_when_java_is_available(
@@ -407,7 +414,10 @@ fn computed_division_and_shift_failures_retain_source_context() {
             "{name}"
         );
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("main.veln:3:"), "{name}: {stderr}");
+        assert!(
+            stderr.contains(&format!("main.veln:{line}:")),
+            "{name}: {stderr}"
+        );
         assert!(stderr.contains(&format!("error[{id}]")), "{name}: {stderr}");
         assert!(stderr.contains(message), "{name}: {stderr}");
         assert!(stderr.contains("Operator `"), "{name}: {stderr}");
@@ -415,10 +425,11 @@ fn computed_division_and_shift_failures_retain_source_context() {
 }
 
 #[test]
-fn computed_division_failure_retains_task_join_error_boundary() {
+fn binding_division_failure_retains_task_join_error_boundary() {
     let ir = lower_to_ir(concat!(
         "fn divide() -> Int\n",
-        "  7 / (1 - 1)\n",
+        "  let divisor = 1 - 1\n",
+        "  7 / divisor\n",
         "end\n",
         "pub fn main() -> () effects [concurrency, stdio]\n",
         "  let worker = task::spawn(divide)\n",

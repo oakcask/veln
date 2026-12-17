@@ -212,17 +212,17 @@ case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.
 
-An `Int` division whose closed divisor expression folds to zero uses
+An `Int` division whose divisor is discovered to be zero at runtime uses
 `details.id: "runtime.division_by_zero"`, `operator: "/"`, and numeric
 `divisor: 0`. `divisor_span` identifies the original divisor expression and
 `operation_span` identifies the complete division. The primary message is
 `division divisor is zero`; the first related object identifies the operation
 and its span. Captured output includes output produced before the failure and
 from registered cleanup. The checked
-[`literal-constant-folding-division-failure-json`](../../examples/specification/run/literal-constant-folding-division-failure-json/)
+[`integer-division-binding-zero-json`](../../examples/specification/run/integer-division-binding-zero-json/)
 case covers this projection.
 
-A computed zero remainder divisor uses
+A remainder divisor discovered to be zero at runtime uses
 `details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric
 `divisor: 0`. `divisor_span` identifies the divisor expression and
 `operation_span` identifies the complete operation. The primary message is
@@ -231,8 +231,10 @@ command renders the divisor location and the related operation location
 without exposing a host arithmetic exception. A zero divisor evaluated inside
 a runtime contract predicate uses this same record instead of a contract
 failure record. The checked
-[`literal-constant-folding-remainder-failure-json`](../../examples/specification/run/literal-constant-folding-remainder-failure-json/)
-case covers preservation after folding the divisor child.
+[`integer-remainder-binding-zero-json`](../../examples/specification/run/integer-remainder-binding-zero-json/)
+case covers preservation with a zero read from a binding. An ordinary `Int`
+`/` or `%` rejected for a [constant zero divisor](types.md#constant-integer-divisor-admission)
+uses the static diagnostic envelope instead.
 
 ## Returned result values
 

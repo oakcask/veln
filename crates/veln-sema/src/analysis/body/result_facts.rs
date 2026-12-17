@@ -45,7 +45,7 @@ impl FunctionChecker<'_> {
         // paths to transport. Do not recheck a clean numeric/call tree merely
         // because an unrelated source prefix failed.
         if !self.expression_has_negative_input(expr)
-            && (!failed_producer || !self.expression_can_select_a_scheme(expr))
+            && (!failed_producer || !self.failed_producer_may_have_recovery(expr))
         {
             return EffectExpressionResultFacts::clean();
         }
@@ -78,12 +78,16 @@ impl FunctionChecker<'_> {
     }
 
     // Ordinary constructor/type recovery cannot invent a scheme selection.
-    // Query failed producers only when a real scheme value or written instance
-    // could have supplied negative paths. Invocation names are not value uses.
+    // Query failed producers only when there is a possible scheme selection
+    // or a checked zero divisor. The query tracks which result paths depend on
+    // that failure; an independent field or tail is not itself a rejected value.
     #[inline(never)]
-    fn expression_can_select_a_scheme(&self, expr: &Expr) -> bool {
+    fn failed_producer_may_have_recovery(&self, expr: &Expr) -> bool {
         let mut pending = vec![expr];
         while let Some(value) = pending.pop() {
+            if self.rejected_divisor_results.contains(&value.node_id) {
+                return true;
+            }
             match &value.kind {
                 ExprKind::TypeApply { .. } => return true,
                 ExprKind::Call { callee, args } => {

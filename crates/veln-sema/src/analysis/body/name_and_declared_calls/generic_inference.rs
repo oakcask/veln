@@ -177,6 +177,9 @@ impl FunctionChecker<'_> {
             );
             return (Type::Unknown, None);
         }
+        if inference.rejected_value {
+            self.rejected_call_applications += 1;
+        }
         if allow_pending && let Some(pending) = self.pending_ordinary_instance(&call, &inference) {
             let (params, result) = generic::instantiate(function, &inference.solution);
             let admission = crate::types::admission::admit(
@@ -208,6 +211,7 @@ impl FunctionChecker<'_> {
             let mut constraints = inference.constraints.clone();
             for (index, arg) in call.args.iter().enumerate() {
                 if let Some(template) = inference.templates.get(index)
+                    && !self.expression_value_is_rejected(arg, Some(&params[index]))
                     && let Some(actual) = self.probe_generic_argument(arg, &params[index])
                 {
                     constraints.contribute(template, &actual, Some(index), &self.environment.adts);
@@ -283,15 +287,20 @@ impl FunctionChecker<'_> {
         let checked_before = std::mem::take(&mut self.checked_call_types);
         let actual = self.check_ordinary_argument_type(call, index, parameter, &context);
         let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
+        let rejected_value = self.expression_value_is_rejected(&call.args[index], Some(parameter));
+        inference.rejected_value |= rejected_value;
         let diagnostics = &self.diagnostics[diagnostics_before..];
-        let incomplete = ordinary_argument_is_incomplete(parameter, &actual, diagnostics);
-        inference.contribute_checked_argument(
-            index,
-            &actual,
-            diagnostics,
-            incomplete,
-            &self.environment.adts,
-        );
+        let incomplete =
+            !rejected_value && ordinary_argument_is_incomplete(parameter, &actual, diagnostics);
+        if !rejected_value {
+            inference.contribute_checked_argument(
+                index,
+                &actual,
+                diagnostics,
+                incomplete,
+                &self.environment.adts,
+            );
+        }
         if incomplete {
             self.rollback_binding_inference_transaction();
             inference.deferred_diagnostics[index] = self.diagnostics.split_off(diagnostics_before);
@@ -303,7 +312,8 @@ impl FunctionChecker<'_> {
                 actual,
                 self.diagnostics.len() == diagnostics_before
                     && self.rejected_call_applications == rejected_before
-                    && annotations_accepted,
+                    && annotations_accepted
+                    && !rejected_value,
             ));
         }
         self.finish_ordinary_checked_calls(checked_before, !incomplete);
@@ -433,7 +443,7 @@ impl FunctionChecker<'_> {
         if inference.incomplete || inference.solution.iter().any(Type::contains_unknown) {
             if self.diagnostics.len() != start {
                 self.annotate_inferred_generic_diagnostics(start, function, args, expected);
-            } else {
+            } else if !inference.rejected_value {
                 self.inferred_generic_failure(
                     &expr.span,
                     function,
@@ -442,6 +452,9 @@ impl FunctionChecker<'_> {
                     args,
                     expected,
                 );
+            }
+            if inference.rejected_value {
+                return Type::Unknown;
             }
             // Independent, concrete result fields remain useful to an outer
             // instance even while another binder is waiting for context. This
@@ -654,6 +667,7 @@ struct OrdinaryArguments {
     contexts: Vec<Option<Type>>,
     deferred_diagnostics: Vec<Vec<Diagnostic>>,
     incomplete: bool,
+    rejected_value: bool,
 }
 
 impl OrdinaryArguments {
@@ -674,6 +688,7 @@ impl OrdinaryArguments {
             contexts: vec![None; call.args.len()],
             deferred_diagnostics: (0..call.args.len()).map(|_| Vec::new()).collect(),
             incomplete: false,
+            rejected_value: false,
         }
     }
 

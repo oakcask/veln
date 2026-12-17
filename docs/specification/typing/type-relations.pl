@@ -944,12 +944,36 @@ rule(equality_fields_exact, equality_fields([K-A|As],[K-A|Bs]), [equality_fields
 rule(equality_fields_compatible, equality_fields([K-A|As],[K-B|Bs]),
      [equality_operands(A,B),equality_fields(As,Bs)]).
 
-% An ordinary integer operator's type is independent of its literal-only
-% admission guard. The guard does not evaluate computed expressions.
+% The result rules do not admit an application. Shift counts have a
+% literal-only guard; division and remainder inspect a constant expression.
 rule(op_shift_left_literal, literal_operator_operand('ShiftLeft',N), [shift_count(N)]).
 rule(op_shift_right_literal, literal_operator_operand('ShiftRight',N), [shift_count(N)]).
 rule(op_shift_right_logical_literal, literal_operator_operand('ShiftRightLogical',N), [shift_count(N)]).
-rule(op_remainder_literal, literal_operator_operand('Remainder',N), [nonzero_integer(N)]).
+rule(constant_int_literal, constant_int(integer(N),N), []).
+rule(constant_int_prefix, constant_int(prefix(Op,E),V),
+     [constant_int(E,N),int_prefix_value(Op,N,V)]).
+rule(constant_int_binary, constant_int(binary(Op,A,B),V),
+     [constant_int(A,L),constant_int(B,R),int_binary_value(Op,L,R,V)]).
+rule(int_negate, int_prefix_value('Negate',N,V), [signed64(-N,V)]).
+rule(int_complement, int_prefix_value('BitwiseNot',N,V), [signed64(\N,V)]).
+rule(int_add, int_binary_value('Add',L,R,V), [signed64(L+R,V)]).
+rule(int_subtract, int_binary_value('Subtract',L,R,V), [signed64(L-R,V)]).
+rule(int_multiply, int_binary_value('Multiply',L,R,V), [signed64(L*R,V)]).
+rule(int_divide, int_binary_value('Divide',L,R,V), [nonzero_integer(R),signed64(L//R,V)]).
+rule(int_remainder, int_binary_value('Remainder',L,R,V), [nonzero_integer(R),signed64(L rem R,V)]).
+rule(int_bitwise_and, int_binary_value('BitwiseAnd',L,R,V), [signed64(L /\ R,V)]).
+rule(int_bitwise_or, int_binary_value('BitwiseOr',L,R,V), [signed64(L \/ R,V)]).
+rule(int_bitwise_xor, int_binary_value('BitwiseXor',L,R,V), [signed64(xor(L,R),V)]).
+rule(int_shift_left, int_binary_value('ShiftLeft',L,R,V), [shift_count(R),signed64(L<<R,V)]).
+rule(int_shift_right, int_binary_value('ShiftRight',L,R,V), [shift_count(R),signed64(L>>R,V)]).
+rule(int_shift_right_logical, int_binary_value('ShiftRightLogical',L,R,V),
+     [shift_count(R),signed64((L mod 18446744073709551616)>>R,V)]).
+rule(divisor_divide, divisor_operator('Divide'), []).
+rule(divisor_remainder, divisor_operator('Remainder'), []).
+rule(divisor_nonzero, divisor_admission(Op,E),
+     [divisor_operator(Op),constant_int(E,N),nonzero_integer(N)]).
+rule(divisor_no_value, divisor_admission(Op,E), [divisor_operator(Op),no_constant_int(E)]).
+rule(divisor_zero, divisor_refusal(Op,E), [divisor_operator(Op),constant_int(E,0)]).
 rule(refuse_argument_statement, refused_argument_prefix([refused,_|_]), []).
 rule(refuse_argument_prefix, refused_argument_prefix([unexamined|Lines]),
      [refused_argument_prefix(Lines)]).

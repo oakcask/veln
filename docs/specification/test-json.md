@@ -147,8 +147,10 @@ cases with `failure.kind: "contract"`. The failure details use
 
 A computed zero divisor reached while evaluating a runtime contract predicate
 terminates the case before a contract result exists. A division or remainder
-by a computed zero and a shift by a computed count outside `0..63` also remain
-executable after closed scalar expression folding. The case has
+by a zero discovered at runtime or a shift by a computed count outside `0..63`
+also terminates the case. An ordinary `Int` `/` or `%` with a
+[constant zero divisor](types.md#constant-integer-divisor-admission) instead
+fails the static gate. For the runtime failures, the case has
 `failure.kind: "runtime"`; its message reports the process exit status, and its
 details use the general runtime-failure shape. Unlike `veln run --json`, the
 test JSON boundary does not project `runtime.division_by_zero`,

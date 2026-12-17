@@ -429,6 +429,7 @@ pub struct Body {
     pub operation_selection_failures: HashMap<u32, &'static str>,
     pub refused_operator_operands: BTreeSet<u32>,
     /// Value-specific diagnostics retained at the final operand span.
+    pub refused_divisors: Vec<(veln_ast::BinaryOp, veln_source::SourceSpan)>,
     pub refused_literal_operands: Vec<(&'static str, veln_source::SourceSpan)>,
     pub refused_pipeline_targets: BTreeSet<u32>,
     /// Final resolver diagnostics restricted to expression names: namespace and failure.

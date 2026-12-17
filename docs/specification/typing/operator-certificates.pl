@@ -1,4 +1,4 @@
-:- module(operator_certificates,[check_operator/6, static_literal_refusal/4]).
+:- module(operator_certificates,[check_operator/6, static_value_refusal/4]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -15,7 +15,7 @@ check_operator(Rules,I,Path,node(F,N,Op,Ids,Expected,Actual,_),Failed,Status) :-
       modeled_feature(operator(Op,Operands,Hint)) ->
         ( once(derive_scoped(Rules,I,operator(Op,Operands,Hint,Result),_)) ->
             ( refused_operand(I,Ids) -> mismatch(Path,N,operator_refusal(Op,Operands))
-            ; literal_gate(Rules,I,F,Path,Op,Ids,Gate),
+            ; operator_gate(Rules,I,F,Path,Op,Operands,Ids,Gate),
               operator_status(Gate,Path,N,Op,Operands,Failed,Result,Actual,Status) )
         ; refused_operand(I,Ids) ->
             ( Failed == true -> Status = refused ; mismatch(Path,N,operator_refusal_in_checked_body(Op)) )
@@ -85,11 +85,11 @@ strict_operand_operator(_,prefix('Negate')).
 strict_operand_operator(Rules,binary(Op)) :-
     member(Family,[arithmetic,ordering,equality]), once(derive(Rules,operator_family(Op,Family),_)).
 
-% The literal restriction is a second judgment. In particular a recovered
-% Int at the operator node is not evidence of literal admission.
+% Value restrictions are checked separately from the result. A recovered
+% Int at the operator node is not evidence of admission.
 operator_status(refused,_,_,_,_,true,_,_,refused) :- !.
 operator_status(refused,Path,N,Op,_,false,_,_,_) :- !,
-    mismatch(Path,N,literal_operator_refusal_in_checked_body(Op)).
+    mismatch(Path,N,operator_value_refusal_in_checked_body(Op)).
 operator_status(gap,_,_,_,_,_,_,_,unsupported) :- !.
 operator_status(invalid(Value),Path,N,Op,_,false,_,_,_) :- !,
     mismatch(Path,N,literal_operator_admission(Op,Value)).
@@ -99,11 +99,43 @@ operator_status(admitted,Path,N,Op,Operands,_,Result,Actual,Status) :-
     ; Actual == Result -> Status = synthesized
     ; mismatch(Path,N,operator_result(Op,Operands,Result,Actual)) ).
 
+operator_gate(Rules,I,F,Path,binary(Op),Operands,[_,Right],Gate) :-
+    modeled_feature(divisor(Op,dynamic)), !,
+    ( Operands == [int,int] -> divisor_gate(Rules,I,F,Path,Op,Right,Gate)
+    ; trie_lookup(I,refused_divisor(Right),Observed) ->
+        mismatch(Path,Right,non_integer_divisor_refusal(Op,Operands,Observed))
+    ; Gate = admitted ).
+operator_gate(Rules,I,F,Path,Op,_,Ids,Gate) :- literal_gate(Rules,I,F,Path,Op,Ids,Gate).
+
+divisor_gate(Rules,I,F,Path,Op,Right,Gate) :-
+    ( integer_expression(I,F,Right,Expr) ->
+        ( trie_lookup(I,refused_divisor(Right),Observed) ->
+            ( Op == Observed, once(derive(Rules,divisor_refusal(Op,Expr),_)) -> Gate = refused
+            ; mismatch(Path,Right,divisor_refusal(Op,Expr,Observed)) )
+        ; once(derive(Rules,divisor_admission(Op,Expr),_)) -> Gate = admitted
+        ; mismatch(Path,Right,missing_divisor_refusal(Op,Expr)) )
+    ; Gate = gap ).
+
+% Read the shape, child identities and tokens, not their inferred types or
+% the compiler's decision. A missing token is not a dynamic witness.
+integer_expression(I,F,Id,E) :-
+    trie_lookup(I,node(Id),value(F,K,_,_)),
+    ( K == missing -> fail
+    ; K == int -> E = integer(N), trie_lookup(I,operator_integer_token(Id),N)
+    ; K = prefix(Op), integer_prefix(Op) ->
+        trie_lookup(I,prefix_operand(Id),Child), integer_expression(I,F,Child,Inner),
+        E = prefix(Op,Inner)
+    ; K = binary(Op), integer_binary(Op) ->
+        trie_lookup(I,numeric_shape_children(Id),[L,R]),
+        integer_expression(I,F,L,Left), integer_expression(I,F,R,Right),
+        E = binary(Op,Left,Right)
+    ; E = dynamic ).
+
 literal_gate(Rules,I,F,Path,binary(Op),[_,Right],Gate) :-
     modeled_feature(literal_operator(Op)), !,
-    literal_value(I,F,Right,Op,[],Value),
+    literal_value(I,F,Right,Value),
     ( trie_lookup(I,refused_literal_operand(Right),Reason) ->
-        ( literal_reason(Op,Reason), Value = integer(N),
+        ( Reason == shift_out_of_range, Value = integer(N),
           \+ derive(Rules,literal_operator_operand(Op,N),_) -> Gate = refused
         ; mismatch(Path,Right,literal_operator_refusal(Op,Value,Reason)) )
     ; Value == missing -> Gate = gap
@@ -111,28 +143,23 @@ literal_gate(Rules,I,F,Path,binary(Op),[_,Right],Gate) :-
     ; Gate = admitted ).
 literal_gate(_,_,_,_,_,_,admitted).
 
-% A written integer operand and a signed integer literal on the right suffice.
-% Do not use a retained synthesized result or a recorded refusal as evidence.
-static_literal_refusal(Rules,I,F,N) :-
+% Independently establish the prefix line's operand kind from a written Int
+% on the left, and the value restriction from its right operand.
+static_value_refusal(Rules,I,F,N) :-
     trie_lookup(I,node(N),value(F,binary(Op),_,_)),
-    modeled_feature(literal_operator(Op)),
     trie_lookup(I,numeric_shape_children(N),[Left,Right]),
     trie_lookup(I,node(Left),value(F,int,_,_)),
-    ( trie_lookup(I,node(Right),value(F,int,_,_))
-    ; trie_lookup(I,negated_operand(Right),Inner), trie_lookup(I,node(Inner),value(F,int,_,_)) ),
-    literal_value(I,F,Right,Op,[],integer(Value)),
-    \+ once(derive(Rules,literal_operator_operand(Op,Value),_)).
+    ( modeled_feature(divisor(Op,dynamic)) ->
+        integer_expression(I,F,Right,E), once(derive(Rules,divisor_refusal(Op,E),_))
+    ; modeled_feature(literal_operator(Op)), literal_value(I,F,Right,integer(Value)),
+      \+ once(derive(Rules,literal_operator_operand(Op,Value),_)) ).
 
-literal_reason('Remainder',zero_divisor).
-literal_reason(Op,shift_out_of_range) :- Op \== 'Remainder'.
-
-literal_value(I,F,Id,Op,Seen,Value) :-
-    ( trie_lookup(I,node(Id),value(F,int,_,_)) ->
+literal_value(I,F,Id,Value) :-
+    ( trie_lookup(I,negated_operand(Id),Child), trie_lookup(I,node(Child),value(F,int,_,_)) ->
+        ( trie_lookup(I,operator_integer_token(Child),N) -> Signed is -N, Value = integer(Signed)
+        ; Value = missing )
+    ; trie_lookup(I,node(Id),value(F,int,_,_)) ->
         ( trie_lookup(I,operator_integer_token(Id),N) -> Value = integer(N) ; Value = missing )
-    ; ( Op == 'Remainder' ; Seen == [] ), \+ memberchk(Id,Seen),
-      trie_lookup(I,negated_operand(Id),Child), trie_lookup(I,node(Id),value(F,_,_,_)) ->
-        literal_value(I,F,Child,Op,[Id|Seen],Inner),
-        ( Inner = integer(N) -> Signed is -N, Value = integer(Signed) ; Value = Inner )
     ; Value = computed ).
 
 refused_operand(I,Ids) :- member(Id,Ids), trie_lookup(I,refused_operator_operand(Id),true).

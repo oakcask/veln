@@ -7,7 +7,7 @@
 :- use_module('handler-certificates.pl').
 :- use_module('fixed-helpers.pl', [check_selected_query/9]).
 :- use_module('schema-certificates.pl',[schema_comparable/3]).
-:- use_module('operator-certificates.pl',[static_literal_refusal/4]).
+:- use_module('operator-certificates.pl',[static_value_refusal/4]).
 :- use_module('selection-boundary.pl').
 :- use_module(library(dcg/basics),[blanks//0]).
 
@@ -38,7 +38,9 @@ index(Index,Path,Fact) :-
         index_handler_node(Index,Fact),
         ( Fact = node(_,_,binary('PipeGreater'),[_,Right],_,_,_) ->
             store(Index,Path,pipeline_rhs(Right),true)
-        ; Fact = node(_,_,prefix('Negate'),[Child],_,_,_) -> store(Index,Path,negated_operand(Id),Child)
+        ; K = prefix(Op), Children = [Child] ->
+            store(Index,Path,prefix_operand(Id),Child),
+            ( Op == 'Negate' -> store(Index,Path,negated_operand(Id),Child) ; true )
         ; ( K = binary(_) ; memberchk(K,[begin,branch,if]) ) ->
             store(Index,Path,numeric_shape_children(Id),Children)
         ; Fact = node(_,_,field(_),[Base],_,_,_) -> store(Index,Path,field_base(Id),Base)
@@ -60,6 +62,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,operator_integer_token(Id),Value)
     ; Fact = refused_literal_operand(Id,Reason) ->
         store(Index,Path,refused_literal_operand(Id),Reason)
+    ; Fact = refused_divisor(Id,Op) ->
+        store(Index,Path,refused_divisor(Id),Op)
     ; Fact = blocked_selection(Id,Namespace,Reason) ->
         store(Index,Path,blocked_selection(Id,Namespace,Reason),true)
     ; Fact = selected_constructor(Id,Owner,Type,Variant) ->
@@ -300,7 +304,7 @@ rejected_argument_block(Rules,I,F,A) :-
     once(derive(Rules,refused_argument_prefix(Witness),_)).
 
 refused_argument_line(Rules,I,F,Line) :-
-    static_literal_refusal(Rules,I,F,Line).
+    static_value_refusal(Rules,I,F,Line).
 refused_argument_line(_,I,F,Line) :-
     trie_lookup(I,node(Line),value(F,K,_,_)),
     ( K == call ->

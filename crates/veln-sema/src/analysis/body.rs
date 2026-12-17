@@ -159,6 +159,8 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     // Collect incomplete argument contexts once before nested completion.
     retry_generic_arguments: bool,
     lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
+    constant_integers: crate::operator_rules::ConstantIntegers,
+    rejected_divisor_results: BTreeSet<NodeId>,
     // Name resolution may already have reported an invalid explicit type, or
     // checked lowering may own an arity diagnostic. Such calls still reject
     // enclosing arguments without emitting another diagnostic here.
@@ -253,7 +255,6 @@ impl FunctionChecker<'_> {
             }
             let literal_reason = match diagnostic.id.as_str() {
                 "type.invalid_shift_count" => Some("shift_out_of_range"),
-                "type.remainder_by_zero" => Some("zero_divisor"),
                 _ => None,
             };
             if let Some(reason) = literal_reason
@@ -261,6 +262,17 @@ impl FunctionChecker<'_> {
                 && let Some(span) = &diagnostic.span
             {
                 body.refused_literal_operands.push((reason, span.clone()));
+            }
+            let divisor = match diagnostic.id.as_str() {
+                "type.division_by_zero" => Some(veln_ast::BinaryOp::Divide),
+                "type.remainder_by_zero" => Some(veln_ast::BinaryOp::Remainder),
+                _ => None,
+            };
+            if let Some(op) = divisor
+                && diagnostic.severity == Severity::Error
+                && let Some(span) = &diagnostic.span
+            {
+                body.refused_divisors.push((op, span.clone()));
             }
             let (constraint, subjects) = match diagnostic.id.as_str() {
                 "type.mismatch" | "type.equality_function_operand" => {
@@ -674,6 +686,8 @@ impl<'a> FunctionChecker<'a> {
             binding_inference_transactions: Vec::new(),
             retry_generic_arguments: true,
             lexical_numeric_shapes: Default::default(),
+            constant_integers: Default::default(),
+            rejected_divisor_results: Default::default(),
             rejected_call_applications: 0,
             value_provenance_required: false,
             cyclic_argument_replay: None,

@@ -255,14 +255,15 @@ argument-evaluation effects, but not the enclosing callee's invocation effects
 or tentative local completion. The
 [`refuse_argument_statement` and `refuse_argument_prefix` checks](typing/README.md#refusal-in-an-argument-block)
 compare the absence of invocation effects when a direct non-tail line has
-a literal-operator refusal or an exact unresolved or ambiguous lookup.
+an operator refusal or an exact unresolved or ambiguous lookup.
 Completing a block-local monotype before its scope ends or using a legal Unit
 deferred computation does not reject the argument; an otherwise valid call still
 contributes its invocation effects.
 
 Static rejection also applies when the expression has the expected type:
-literal zero remainder divisors, out-of-range literal shift counts, and `?`
-with an incompatible enclosing `Result` error type do not certify an argument.
+[constant zero `Int` divisors](types.md#constant-integer-divisor-admission),
+out-of-range literal shift counts, and `?` with an incompatible enclosing
+`Result` error type do not certify an argument.
 Discarding an initializer with a wildcard does not hide an invalid annotation
 or a constructor that needs type context. The producer-admission
 [`JSON`](../../examples/specification/check/generic-joint-public-admission-producers-json/)
@@ -2040,10 +2041,10 @@ normally. Cancellation, interruption, contract failure, and another
 non-runtime task failure return `Err(JoinError)`. An ordinary runtime failure
 from the task crosses the join boundary as that runtime failure instead of
 becoming a join error. Failure message text does not change this
-classification. An `Int` division-by-zero failure is a host arithmetic failure
-at this boundary and returns `Err(JoinError)`, including when closed scalar
-folding leaves a located division operation executable. Remainder-by-zero and
-invalid-shift failures use the ordinary runtime-failure boundary.
+classification. An `Int` division-by-zero failure discovered at runtime is a
+host arithmetic failure at this boundary and returns `Err(JoinError)`, even
+when it carries source locations. Remainder-by-zero and invalid-shift failures
+use the ordinary runtime-failure boundary.
 
 `task::join_error_is_cancelled` takes the `JoinError` value, not the task
 handle. It returns `true` for a cancelled join outcome and `false` for other

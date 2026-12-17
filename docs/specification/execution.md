@@ -765,15 +765,13 @@ admitting them again as source literals. Focused IR and emitted-method evidence 
 and
 [`constant_folding.rs`](../../crates/veln-backend-jvm/src/tests/constant_folding.rs).
 
-If a computed zero divisor or invalid computed shift count prevents folding,
-the residual operation executes after any earlier output and unwinds registered
-cleanup on failure. Run JSON retains the computed operand span and complete
-operation span, and reports the operation as related context. The checked
-[`division`](../../examples/specification/run/literal-constant-folding-division-failure-json/),
-[`remainder`](../../examples/specification/run/literal-constant-folding-remainder-failure-json/),
-and
-[`shift`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
-cases cover these projections and preserved output and cleanup.
+[Constant zero `Int` divisors](types.md#constant-integer-divisor-admission)
+are rejected before folding. A zero divisor discovered at runtime, such as a
+zero read from a binding, still fails during execution. A computed invalid
+shift count can fold to a scalar while the failing shift remains executable.
+Both kinds of runtime failure preserve earlier output and unwind registered
+cleanup. [Run JSON](run-json.md#runtime-failures) specifies the operand span,
+operation span, and related context.
 
 An accepted module immutable value declaration reaches checked core and typed
 IR. Both representations retain its package, module, and name identity, its
@@ -1021,9 +1019,9 @@ identifies the complete operation in a related note. Earlier output remains
 observable. The [operator specification](types.md#operators-and-diagnostics)
 defines the signed result, and [run JSON](run-json.md) defines the structured
 failure projection. The same runtime behavior applies when `%` is evaluated
-inside a runtime-required `require`, `ensure`, or `invariant` predicate. A
-literal zero divisor is rejected during analysis instead, as specified by
-[contracts](contracts.md#predicate-usage-and-validation).
+inside a runtime-required `require`, `ensure`, or `invariant` predicate.
+Predicates retain their [literal-zero remainder check](contracts.md#predicate-usage-and-validation),
+separate from [ordinary expression admission](types.md#constant-integer-divisor-admission).
 
 ## Cleanup limits
 

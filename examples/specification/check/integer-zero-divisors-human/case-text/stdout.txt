@@ -1,0 +1,4 @@
+main.veln:2:10: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:2:2: Division operation is here.
+main.veln:6:15: error[type.remainder_by_zero]: remainder divisor is zero
+  note: main.veln:6:11: Remainder operation is here.

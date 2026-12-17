@@ -1,4 +1,4 @@
-:- module(type_terms, [type_term/1, core_term/1, modeled_feature/1, modeled_type/1, builtin_labels/1, scoped_comparable/3, variant_base/2]).
+:- module(type_terms, [type_term/1, core_term/1, modeled_feature/1, modeled_type/1, builtin_labels/1, scoped_comparable/3, variant_base/2, integer_prefix/1, integer_binary/1]).
 :- use_module(library(ordsets)).
 
 % Shape checks for resolved, ground inputs. A well-formed representation
@@ -67,7 +67,10 @@ modeled_feature(target(selected_variant(V))) :- atom(V).
 modeled_feature(target(variant(B,V))) :- atom(B), atom(V).
 modeled_feature(literal(Form)) :- primitive(Form).
 modeled_feature(literal_operator(Op)) :-
-    memberchk(Op,['ShiftLeft','ShiftRight','ShiftRightLogical','Remainder']).
+    memberchk(Op,['ShiftLeft','ShiftRight','ShiftRightLogical']).
+modeled_feature(divisor(Op,E)) :-
+    memberchk(Op,['Divide','Remainder']), integer_expression(E).
+modeled_feature(integer_expression(E)) :- integer_expression(E).
 modeled_feature(operator(Op,As,Hint)) :-
     memberchk(Hint,[ordinary,float]), operator_arity(Op,N), length(As,N), maplist(type_term,As).
 modeled_feature(wrapper_result(T)) :- ( T == none -> true ; primitive(T) ).
@@ -273,3 +276,16 @@ operator_arity(binary(Op),2) :-
     memberchk(Op,['Add','Subtract','Multiply','Divide','Less','LessEqual','Greater','GreaterEqual',
                   'BitwiseOr','BitwiseXor','BitwiseAnd','ShiftLeft','ShiftRight','ShiftRightLogical','Remainder',
                   'Or','And','Equal','NotEqual']).
+
+% Parentheses are transparent in the expression tree. Excluded source forms
+% have the opaque dynamic shape; missing or invalid syntax is not evidence.
+integer_expression(dynamic).
+integer_expression(integer(N)) :- integer(N), between(0,9223372036854775807,N).
+integer_expression(prefix(Op,E)) :- integer_prefix(Op), integer_expression(E).
+integer_expression(binary(Op,A,B)) :-
+    integer_binary(Op), integer_expression(A), integer_expression(B).
+
+integer_prefix(Op) :- memberchk(Op,['Negate','BitwiseNot']).
+integer_binary(Op) :-
+    memberchk(Op,['Add','Subtract','Multiply','Divide','Remainder',
+                  'BitwiseAnd','BitwiseOr','BitwiseXor','ShiftLeft','ShiftRight','ShiftRightLogical']).

@@ -18,7 +18,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v55.pl').
+:- use_module('typing-facts-v56.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -46,7 +46,8 @@ generate_programs(Observer,Depth,Seed) :-
     length(Literals,3),
     check_operator_programs(Observer,Rules),
     check_literal_operators(Observer,Rules),
-    check_literal_argument_blocks(Observer,Rules),
+    check_constant_divisors(Observer,Rules),
+    check_operator_argument_blocks(Observer,Rules),
     check_selection_argument_blocks(Observer,Rules),
     check_annotation_argument_blocks(Observer,Rules),
     check_pipeline_programs(Observer,Rules),
@@ -936,14 +937,31 @@ check_literal_operators(Observer,Rules) :-
 literal_operator_probe(Op,Token,N,Infix) :-
     member(Op-Infix,['ShiftLeft'-"<<",'ShiftRight'-">>",'ShiftRightLogical'-">>>"]),
     member(Token-N,["-1"-(-1),"0b0"-0,"0x3f"-63,"64"-64]).
-literal_operator_probe('Remainder',Token,N,"%") :-
-    member(Token-N,["-1"-(-1),"-0"-0,"0x0"-0,"0b1"-1]).
+check_constant_divisors(Observer,Rules) :-
+    forall((member(Op-Infix,['Divide'-"/",'Remainder'-"%"]), divisor_probe(Text,Expr)),
+        ( ( once(derive(Rules,divisor_admission(Op,Expr),_)) ->
+              Failed = false, Status = synthesized
+          ; once(derive(Rules,divisor_refusal(Op,Expr),_)), Failed = true, Status = refused ),
+          format(string(Source), 'fn sample(x: Int) -> Int~n	let divisor = 1 - 1~n	x ~s ~s~nend~n',
+                 [Infix,Text]),
+          ( observe(Observer,Source,Failed,Facts), memberchk(root(F,expr,N),Facts),
+            Node = node(F,N,binary(Op),_,_,_,_), memberchk(Node,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_operator(Rules,I,generated,Node,Failed,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_divisor_mismatch(Op,Text,Status),_)) ) )).
 
-check_literal_argument_blocks(Observer,Rules) :-
-    forall((member(Op-Token-Value-Infix,['Remainder'-"0"-0-"%",'Remainder'-"1"-1-"%",
-                                        'ShiftLeft'-"64"-64-"<<",'ShiftLeft'-"63"-63-"<<"]),
+divisor_probe("0x0",integer(0)).
+divisor_probe("(1 - 1)",binary('Subtract',integer(1),integer(1))).
+divisor_probe("(~0 >>> 63)",binary('ShiftRightLogical',prefix('BitwiseNot',integer(0)),integer(63))).
+divisor_probe("(4611686018427387904 * 4)",binary('Multiply',integer(4611686018427387904),integer(4))).
+divisor_probe("divisor",dynamic).
+divisor_probe("(1 << 63 + 1)",binary('ShiftLeft',integer(1),binary('Add',integer(63),integer(1)))).
+
+check_operator_argument_blocks(Observer,Rules) :-
+    forall((operator_argument_probe(Op,Token,Goal,Infix),
             member(Target-Prefix,["consume"-"","forward"-"\t\t1\n"])),
-        ( ( outcome(Rules,literal_operator_operand(Op,Value),rejected) ->
+        ( ( outcome(Rules,Goal,rejected) ->
               Rejected = true, Admission = false, Status = refused,
               ( Prefix == "" -> Lines = [refused,unexamined]
               ; Lines = [unexamined,refused,unexamined] ),
@@ -961,6 +979,12 @@ check_literal_argument_blocks(Observer,Rules) :-
                    check_call(Rules,I,generated,body(F,int,Rejected,_),Call,Status) ),
                  trie_destroy(I)) -> true
           ; throw(error(generated_argument_block_mismatch(Op,Token,Target),_)) ) )).
+
+operator_argument_probe(Op,Text,divisor_admission(Op,E),Infix) :-
+    member(Op-Infix,['Divide'-"/",'Remainder'-"%"]),
+    member(Text-E,["(1 - 1)"-binary('Subtract',integer(1),integer(1)),"1"-integer(1)]).
+operator_argument_probe('ShiftLeft',Text,literal_operator_operand('ShiftLeft',N),"<<") :-
+    member(Text-N,["64"-64,"63"-63]).
 
 check_selection_argument_blocks(Observer,Rules) :-
     % Pair unresolved and ambiguous uses with a selected counterpart in the

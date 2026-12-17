@@ -16,10 +16,10 @@ also states it.
 
 ## Ready
 
-- [Integer Zero-Divisors and Task Failure Propagation](integer-zero-divisors.md):
-  reject constant-zero integer divisors and propagate panic-like task failures,
-  including contract and host failures, through joins; retain cancellation and
-  wait interruption as join errors.
+- [Propagate Task Failures Through Join](integer-zero-divisors.md): propagate
+  non-cancellation task failures through joins, preserve cancellation and wait
+  interruption as join errors, and ensure HTTP/2 callers clean up after
+  propagated worker failures.
 - [Never Results and Process Termination](process-exit-divergence.md): add the
   `Never` bottom type and retain non-returning results through process exits,
   wrappers, function values, inference, and published interfaces, without

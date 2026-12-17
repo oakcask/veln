@@ -5,8 +5,7 @@ mod function_values;
 mod operators;
 
 use function_values::infer_private_signature_name_type;
-pub(crate) use operators::infer_private_binary_type;
-use operators::infer_private_prefix_type;
+use operators::{infer_private_binary_outcome, infer_private_prefix_outcome};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn infer_private_signature_expr_type(
@@ -148,17 +147,15 @@ fn infer_private_expr_with_context(
         | ExprKind::FieldAccess { .. }
         | ExprKind::Try { .. } => infer_private_schema_type(expr, expected, context)
             .expect("schema expression dispatch must match its inference family"),
-        ExprKind::Prefix { op, expr } => PrivateExprInference::successful(
-            infer_private_prefix_type(*op, expr, expected, context),
-        ),
+        ExprKind::Prefix { op, expr } => infer_private_prefix_outcome(*op, expr, expected, context),
         ExprKind::Binary {
             op: veln_ast::BinaryOp::PipeGreater,
             left,
             right,
         } => operators::infer_private_pipeline_outcome(left, right, expected, context),
-        ExprKind::Binary { op, left, right } => PrivateExprInference::successful(
-            infer_private_binary_type(*op, left, right, expected, context),
-        ),
+        ExprKind::Binary { op, left, right } => {
+            infer_private_binary_outcome(*op, left, right, expected, context)
+        }
         _ => unreachable!("leaf expressions return before delegated inference"),
     }
 }

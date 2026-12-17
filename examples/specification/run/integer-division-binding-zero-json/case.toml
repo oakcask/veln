@@ -1,5 +1,5 @@
-# Integration contract: `run --json` projects a residual computed-zero remainder
-# after folding its divisor, including source context, prior output, and cleanup.
+# Integration contract: `run --json` projects a binding-sourced zero in
+# division, including source context, prior output, and cleanup.
 command = ["run", "--json", "main", "main.veln"]
 exit = 1
 
@@ -8,18 +8,14 @@ jdk = true
 
 [stdout]
 format = "json"
-contains = ["\"id\":\"runtime.remainder_by_zero\"", "\"operator\":\"%\"", "\"divisor\":0", "\"divisor_span\"", "\"operation_span\""]
+contains = ["\"id\":\"runtime.division_by_zero\"", "\"operator\":\"/\"", "\"divisor\":0", "\"divisor_span\"", "\"operation_span\""]
 
 [stderr]
 format = "empty"
 
 [[json_assert]]
-path = "status"
-equals = "failed"
-
-[[json_assert]]
 path = "error.message"
-equals = "remainder divisor is zero"
+equals = "division divisor is zero"
 
 [[json_assert]]
 path = "error.related.0.kind"
@@ -27,23 +23,23 @@ equals = "operation"
 
 [[json_assert]]
 path = "error.details.divisor_span.start.line"
-equals = 6
+equals = 7
 
 [[json_assert]]
 path = "error.details.divisor_span.start.column"
-equals = 18
+equals = 6
 
 [[json_assert]]
 path = "error.details.divisor_span.end.column"
-equals = 25
+equals = 13
 
 [[json_assert]]
 path = "error.details.operation_span.start.column"
-equals = 14
+equals = 2
 
 [[json_assert]]
 path = "error.details.operation_span.end.column"
-equals = 25
+equals = 13
 
 [[json_assert]]
 path = "stdout"

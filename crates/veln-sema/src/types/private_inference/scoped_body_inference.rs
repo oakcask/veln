@@ -494,8 +494,8 @@ fn infer_private_let_initializer(
             } else {
                 context.bindings.rollback_inference_transaction();
             }
-            // The written local type is independent signature evidence;
-            // initializer refusal still rejects the enclosing computation.
+            // Keep the written type separate from any value whose
+            // initializer was established to be recovery only.
             let selected = if expression_outcome::annotated_payload_carrier(&annotation_type) {
                 actual.selected_constraints
             } else {
@@ -505,7 +505,7 @@ fn infer_private_let_initializer(
                 annotation_type,
                 may_contribute,
                 accepted,
-                Default::default(),
+                actual.recovery_only,
                 selected,
             )
         }

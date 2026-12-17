@@ -1,5 +1,7 @@
 use super::*;
-use crate::operator_rules::{invalid_literal_shift_count, is_literal_zero, shift_operator_text};
+use crate::operator_rules::{
+    divisor_operator_text, invalid_literal_shift_count, shift_operator_text,
+};
 
 impl<'a> FunctionChecker<'a> {
     pub(super) fn report_incompatible_equality_operand(
@@ -42,26 +44,47 @@ impl<'a> FunctionChecker<'a> {
         ));
     }
 
-    pub(super) fn report_literal_zero_remainder(&mut self, left: &Expr, right: &Expr) {
-        if !is_literal_zero(right) {
+    pub(super) fn check_constant_divisor(
+        &mut self,
+        node_id: NodeId,
+        op: BinaryOp,
+        left: &Expr,
+        right: &Expr,
+    ) {
+        if !self.constant_integers.is_zero_divisor(op, right) {
             return;
         }
+        self.rejected_divisor_results.insert(node_id);
+        let (id, message, note) = match op {
+            BinaryOp::Divide => (
+                "type.division_by_zero",
+                "division divisor is zero",
+                "Division operation is here.",
+            ),
+            BinaryOp::Remainder => (
+                "type.remainder_by_zero",
+                "remainder divisor is zero",
+                "Remainder operation is here.",
+            ),
+            _ => unreachable!("only division and remainder have divisors"),
+        };
+        let operator = divisor_operator_text(op).expect("divisor operator should have text");
         let mut operation_span = left.span.clone();
         operation_span.end = right.span.end;
         let mut diagnostic = Diagnostic::new(
-            "type.remainder_by_zero",
+            id,
             Severity::Error,
             DiagnosticKind::Type,
-            "remainder divisor is zero",
+            message,
             Some(right.span.clone()),
             JsonValue::object([
-                ("operator", JsonValue::string("%")),
+                ("operator", JsonValue::string(operator)),
                 ("divisor", JsonValue::Number(0)),
             ]),
         );
         diagnostic.related.push(JsonValue::object([
             ("kind", JsonValue::string("operation")),
-            ("message", JsonValue::string("Remainder operation is here.")),
+            ("message", JsonValue::string(note)),
             ("span", span_json(&operation_span)),
         ]));
         self.diagnostics.push(diagnostic);
