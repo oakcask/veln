@@ -102,32 +102,10 @@ pub fn select_packages(
     };
     let mut reasons = BTreeMap::new();
     for path in changes {
-        // Documentation prose is not a Rust build or test input. Keep executable
-        // specifications and fixtures under docs/ on the shared-input fallback.
-        if path.starts_with("docs/") && path.ends_with(".md") {
-            continue;
-        }
-        if Path::new(path)
-            .file_name()
-            .is_some_and(|name| name == "Cargo.toml")
-            || matches!(path.as_str(), "Cargo.lock" | "rust-toolchain.toml")
-            || is_rust_test_ci_input(path)
-            || path.starts_with(".config/")
-            || path.starts_with("scripts/")
-            || path.starts_with("workflow-scripts/")
-        {
-            return full(&format!("shared build or CI input changed: {path}"));
-        }
-        // Other workflows and actions validate their own consumers. Their changes
-        // do not add Rust package tests or suppress source changes in the same diff.
-        if path.starts_with(".github/") {
-            continue;
-        }
-        // Shared examples and syntax fixtures are consumed by several crates through
-        // filesystem reads and include_str!, outside Cargo's dependency graph.
-        if path.starts_with("examples/") || path.starts_with("docs/") || path.starts_with("tests/")
-        {
-            return full(&format!("shared specification or fixture changed: {path}"));
+        match rust_input_scope(path) {
+            RustInputScope::Ignored => continue,
+            RustInputScope::Workspace(reason) => return full(&format!("{reason}: {path}")),
+            RustInputScope::Package => {}
         }
         let owner = packages
             .iter()
@@ -164,6 +142,47 @@ pub fn select_packages(
         reasons,
         full_reason: None,
     }
+}
+
+enum RustInputScope {
+    Ignored,
+    Workspace(&'static str),
+    Package,
+}
+
+fn rust_input_scope(path: &str) -> RustInputScope {
+    use RustInputScope::*;
+
+    // A GitHub-owned file is a Rust CI input only if the Rust workflow consumes
+    // it, regardless of its basename (for example, a helper's Cargo.toml).
+    if path.starts_with(".github/") {
+        return if is_rust_test_ci_input(path) {
+            Workspace("shared build or CI input changed")
+        } else {
+            Ignored
+        };
+    }
+    if Path::new(path)
+        .file_name()
+        .is_some_and(|name| name == "Cargo.toml")
+        || matches!(path, "Cargo.lock" | "rust-toolchain.toml")
+        || [".config/", "scripts/", "workflow-scripts/"]
+            .iter()
+            .any(|directory| path.starts_with(directory))
+    {
+        return Workspace("shared build or CI input changed");
+    }
+    // Shared examples and executable specs are inputs outside Cargo's graph.
+    if path.starts_with("docs/") && path.ends_with(".md") {
+        return Ignored;
+    }
+    if ["examples/", "docs/", "tests/"]
+        .iter()
+        .any(|directory| path.starts_with(directory))
+    {
+        return Workspace("shared specification or fixture changed");
+    }
+    Package
 }
 
 fn is_rust_test_ci_input(path: &str) -> bool {
@@ -269,6 +288,14 @@ mod tests {
                 vec!["veln-repo-workflow-scripts"],
             ),
             (
+                "Cargo manifest owned by an unrelated action does not expand Rust scope",
+                vec![
+                    ".github/actions/nextest-other/helper/Cargo.toml",
+                    "crates/front/src/lib.rs",
+                ],
+                vec!["cli", "front"],
+            ),
+            (
                 "unrelated action sharing a Rust action prefix",
                 vec![".github/actions/nextest-other/action.yaml"],
                 vec![],
@@ -363,6 +390,7 @@ mod tests {
             ".github/actions/setup-jdk/action.yaml",
             ".github/actions/cached-cargo-tool/action.yaml",
             ".github/actions/nextest/helper.sh",
+            ".github/actions/nextest/helper/Cargo.toml",
             "workflow-scripts/run-nextest.sh",
             "tools/veln-repo-workflow-scripts/Cargo.toml",
             "scripts/ci-run",
