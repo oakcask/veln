@@ -62,6 +62,8 @@ A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
 blocks `run` when its enclosing declaration is reachable from the entry.
 A branch that will not execute within a reachable function is still checked.
 A divisor error in an unreachable function does not block the selected entry.
+In JSON mode a blocking divisor error uses the
+[static diagnostic envelope](run-json.md#static-diagnostic-gate).
 
 A module immutable value declaration in the selected analysis is semantically
 checked before backend launch. Invalid finite-data initializers, annotation

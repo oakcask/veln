@@ -1246,12 +1246,18 @@ can supply the element type for `[]` even if the first argument is
 the call or commit an instance. The recovery case in
 `examples/specification/check/integer-zero-divisor-probe-recovery/`
 observes the inner divisor error without an extra argument type mismatch.
-A comparison of refused results does not contribute `Bool` as a bound either.
-In `examples/specification/check/integer-zero-divisor-dependent-calls/`,
-the independent `Int` argument supplies the element type for `[]`, but the
-comparison cannot admit the call. A clean selected field or block tail can
-still supply a bound when an unselected field or earlier statement reports a
-divisor error. That error still rejects the invocation.
+
+A comparison that requires a refused result does not contribute `Bool`
+as a bound. If `bad(n)` has a refused result and `n` is `Int`, then in
+`take(bad(n) == bad(n), n, [])` only `n` supplies a bound for `T`. The
+argument `[]` can be checked as `Vec<Int>`, but the invocation is still
+rejected. A clean selected field or block tail can itself supply a bound
+when an unselected field or earlier statement reports a divisor error.
+That error still rejects the invocation. The check in
+`examples/specification/check/integer-zero-divisor-dependent-calls/`
+observes the refusal without a derived type mismatch. The semantic tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
+also check the contextual vector type and the absence of a committed instance.
 
 | Available information for a binder | Selection and validation |
 | --- | --- |
@@ -1886,10 +1892,18 @@ type of `bad`'s parameter, but it admits neither call and supplies no type
 constraint for `relay`'s parameter. Calling the producer through a local
 alias or saving the call's result in an annotated binding does not restore
 that result as evidence for `relay`. An independent `relay(true)` can
-determine `Bool` in either call order. A wrapper returning `bad(x) + 1`
-still depends on the refused result and cannot publish `Int` as its omitted
-return type. These limits apply to the refused result, not to an independently
-usable tail in a body with a rejected earlier statement.
+determine `Bool` in either call order.
+
+The same restriction holds through multiple private calls, regardless of
+where the callee is declared. A wrapper returning `bad(x) + 1` cannot infer
+an omitted `Int` return from the operator when its operand is a refused
+result. A branch returning `Some(bad(x) + 1)` likewise cannot supply an
+item type to a `None` on the other branch. If the wrapper instead calls
+`bad(x)` in a statement and returns an independent `1`, the tail can still
+supply `Int` for inference. It does not clear the error in `bad`. The semantic
+regressions in
+`crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
+check both outcomes, with a nonzero divisor as a control.
 
 The [aggregate rules `aggregate_unresolved`, `aggregate_independent` and `member_clean`](typing/README.md#selected-aggregate-callers)
 check selected joint members against an independent caller.

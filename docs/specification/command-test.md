@@ -89,12 +89,13 @@ assertion. Runtime expectation matching and output comparison are independent.
 
 ## Gates and failures
 
-Static diagnostics block the suite before Java execution. Selected cases become
-blocked with reason `static_gate` in JSON. This includes a
+Static diagnostics block the suite before Java execution. This includes a
 [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
 in the selected source or in a generated executable doctest. In a
 [`veln fail` example](#executable-doctests), the same error satisfies the
-expected static failure instead of blocking the suite.
+expected static failure instead of blocking the suite. See the
+[test JSON static gate](test-json.md#static-gate) for the blocked case record
+and diagnostic placement.
 
 The [runnable-entry effect gate](effects.md#effect-labels) checks each selected
 test's own retained effects. A retained user-defined effect blocks that case

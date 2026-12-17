@@ -525,7 +525,12 @@ followed by `?` when the encoder's operand was rejected. Under the
 cause a mismatch with an independently inferred parameter type. The
 checks in `examples/specification/check/integer-zero-divisor-value-recovery/`
 and `examples/specification/check/integer-zero-divisor-required-inputs/`
-corroborate these diagnostic boundaries.
+corroborate these diagnostic boundaries. If an omitted private return
+or a comparison depends on the refused result, it cannot create a new type
+conflict with independent argument evidence. The check in
+`examples/specification/check/integer-zero-divisor-dependent-calls/`
+observes only the original divisor diagnostics when private and ordinary
+generic calls use those results.
 
 Semantic annotation failures retain their original diagnostics even when the
 annotation parses and its recovered type or the block tail fits the argument.

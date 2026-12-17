@@ -68,7 +68,8 @@ errors. Diagnostics are written to stderr and the command exits unsuccessfully.
 Errors in excluded companions or excluded sources do not block the selected
 document. A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
 in a checked function body blocks generation even though the body itself is
-not rendered.
+not rendered. The command does not analyze generated doctest sources; use
+[`veln test`](command-test.md#executable-doctests) to check those examples.
 
 A selected module immutable value declaration is checked using the shared
 finite-data initializer, annotation, imported lookup, package-aware visibility,

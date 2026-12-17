@@ -9,11 +9,9 @@ specification-coverage: usage=#usage; behavior=#returned-result-values; limits=#
 
 `veln run --json` selects and executes one entry. When the invocation reaches
 run-report construction, it emits one run JSON document. An analysis failure
-instead emits the shared diagnostic envelope. This includes a
-[constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
-rejected by the [selected entry’s analysis](command-run.md#analysis-and-execution-gates),
-not a zero discovered at runtime. A command failure before either envelope,
-including a JVM classfile generation failure, emits no JSON.
+instead emits the [shared diagnostic envelope](#static-diagnostic-gate).
+A command failure before either envelope, including a JVM classfile
+generation failure, emits no JSON.
 
 ## Usage
 
@@ -90,6 +88,12 @@ shared diagnostic envelope with `schema_version: 1`, `status: "error"`,
 `diagnostics`, and `summary`; this pre-execution envelope has no captured
 program `stdout` or `stderr` fields. Any CLI diagnostic rendering on stderr is
 separate from the JSON contract.
+
+A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
+that fails the [entry's analysis gate](command-run.md#analysis-and-execution-gates)
+uses this envelope, not a runtime failure record. The example in
+`examples/specification/run/integer-division-constant-zero-json/`
+checks the diagnostic and the absence of run-report fields.
 
 Variant-refinement diagnostics use this gate even when recovery retains the
 referenced type or constructor identity. The shared envelope preserves the

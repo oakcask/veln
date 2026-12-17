@@ -95,11 +95,6 @@ Source `test` declarations use `case.kind: "test"` and a `source.node_id`
 prefix of `test`. Ordinary functions use the `fn` prefix in other diagnostic
 contexts but are not selected as test cases.
 
-If a [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
-fails the [static gate](command-test.md#gates-and-failures), the diagnostic
-appears in the top-level `diagnostics` array. The selected cases have
-`status: "blocked"`, `reason: "static_gate"`, and `failure: null`.
-
 Executable doctests extracted from documentation comments use
 `case.kind: "doctest"`. Their generated test names are `doctest_N` within one
 command result. Their source file in diagnostics is a generated
@@ -320,9 +315,11 @@ If a parse error prevents a test declaration from being parsed, no case is
 invented for that broken declaration. Parse-clean selected cases from other
 files may still be discovered before the static gate blocks execution.
 
-When other semantic diagnostics block execution, every discovered selected
-case is also reported with `status: "blocked"` and `reason: "static_gate"`,
-including cases from other selected test files.
+When semantic diagnostics block execution, every discovered selected case has
+`status: "blocked"`, `reason: "static_gate"`, and `failure: null`, including
+cases from other selected test files. This is the same record for
+[constant integer divisor errors](command-test.md#gates-and-failures): the
+divisor diagnostic is run-level, not a case runtime failure.
 
 ## References
 

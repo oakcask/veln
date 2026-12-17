@@ -213,7 +213,11 @@ its own constraint.
 
 Check remaining pipeline invocations outside the direct call domain. Retain the [operator refusal evidence boundary](../specification/typing/README.md#operator-results)
 when extending to operands whose type is missing. Keep missing body or
-operand observations separate from independently diagnosed refusals.
+operand observations separate from independently diagnosed refusals. Extend
+comparison beyond the local divisor judgement to omitted private returns
+and ordinary generic bounds that depend on a refused divisor result.
+Distinguish a dependent operator result from an independent tail or argument
+without using a recovered type as evidence of admission.
 
 ### Remaining generated schema calls
 
