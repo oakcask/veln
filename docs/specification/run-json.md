@@ -212,15 +212,18 @@ case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.
 
-An ordinary `Int` division with a zero divisor read from a binding uses the
-general runtime failure shape. Its `error.kind` is `"runtime"`, the message
-is `java.lang.ArithmeticException: / by zero` on the JVM, and `details`
-contains only `phase: "runtime"`. The division contributes no related
-operation note. Captured output includes output produced before the failure
-and from registered cleanup, but not from later statements. The checked
+An ordinary `Int` division that evaluates its divisor to zero at runtime
+uses the general runtime failure shape. Its `error.kind` is `"runtime"` and
+`details` contains only `phase: "runtime"`. The division contributes neither
+a divisor span nor a related operation note. The usual message selection
+applies: when the first nonempty captured stderr line is
+`java.lang.ArithmeticException: / by zero`, that line supplies the message.
+Captured output includes output produced before the failure and from
+registered cleanup, but not from later statements. The checked
 [`integer-division-binding-zero-json`](../../examples/specification/run/integer-division-binding-zero-json/)
-case covers this projection. Division by zero during contract predicate
-arithmetic also uses the general runtime failure shape.
+case demonstrates this with a divisor read from a binding. Division by zero
+during contract predicate arithmetic also uses the general runtime failure
+shape.
 
 A remainder divisor discovered to be zero at runtime uses
 `details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric

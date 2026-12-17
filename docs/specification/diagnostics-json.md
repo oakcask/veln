@@ -3034,8 +3034,9 @@ Advisory hole diagnostic fields, candidate eligibility, type-match ranking,
 and `satisfy` behavior are specified by [holes.md](holes.md). Candidate
 application-policy fields are specified by
 [repair-candidates.md](repair-candidates.md).
-[Run JSON](run-json.md#runtime-failures) specifies runtime projections, including
-located zero-divisor failures and invalid shift counts.
+[Run JSON](run-json.md#runtime-failures) distinguishes the general runtime
+failure for division by zero from located remainder-by-zero and invalid-shift
+failures.
 
 ## Limits
 

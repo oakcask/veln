@@ -20,12 +20,12 @@ no public panic operation.
 
 ## Located runtime division failure
 
-A zero divisor read from a binding currently produces a
-[general JVM arithmetic failure](../specification/run-json.md#runtime-failures)
-for `/`, while `%` already reports a located remainder failure. For ordinary
-`Int` division by a zero known only at runtime, report
-`runtime.division_by_zero` at the divisor expression and identify the complete
-operation in a related note. Retain prior output and registered cleanup.
+Ordinary `Int` division by a zero discovered at runtime currently produces a
+[general JVM arithmetic failure](../specification/run-json.md#runtime-failures),
+while `%` already reports a located remainder failure. Report
+`runtime.division_by_zero` for such a division at the divisor expression and
+identify the complete operation in a related note. Retain prior output and
+registered cleanup.
 Keep the remainder identifier separate and its existing location behavior.
 
 ## Task failure boundary

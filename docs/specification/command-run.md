@@ -205,10 +205,10 @@ execute. [Run JSON](run-json.md) specifies the JSON projection. When the
 operation occurs in a runtime contract predicate, this runtime failure is
 reported instead of a contract-violation diagnostic.
 
-An ordinary `Int` division with a zero divisor read from a binding fails with
-a JVM arithmetic exception. This failure does not report a Veln diagnostic
-identifier, divisor location, or related operation note. A shift with a count
-discovered to be outside `0..63` at runtime fails with
+If an ordinary `Int` division evaluates its divisor to zero at runtime,
+it fails with a JVM arithmetic exception. Unlike remainder, it does not report
+a Veln diagnostic identifier, divisor location, or related operation note.
+A shift with a count discovered to be outside `0..63` at runtime fails with
 `runtime.invalid_shift_count`. If folding reduces the count to an out-of-range
 constant, the diagnostic identifies the original count expression and includes
 the complete shift as related context. In both failures, earlier output is
