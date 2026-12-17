@@ -25,6 +25,8 @@ fn java_method_name_helpers_map_builtin_surface_names() {
     }
 
     for (surface, method) in [
+        ("numeric_int_to_float", "numericIntToFloat"),
+        ("numeric_float_to_int", "numericFloatToInt"),
         ("float_negate", "floatNegate"),
         ("float_add", "floatAdd"),
         ("float_subtract", "floatSubtract"),

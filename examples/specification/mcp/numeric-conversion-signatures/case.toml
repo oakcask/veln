@@ -1,0 +1,18 @@
+# MCP publication contract: an external consumer sees the imported conversion
+# declarations' monomorphic types in signature help, without executing them.
+command = ["mcp"]
+stdin_file = "case-text/requests.jsonl"
+exit = 0
+
+[stderr]
+format = "empty"
+
+[[mcp_assert]]
+id = 2
+path = "/result/structuredContent/signature/label"
+equals = "fn from_int(value: Int) -> Float"
+
+[[mcp_assert]]
+id = 3
+path = "/result/structuredContent/signature/label"
+equals = "fn from_float(value: Float) -> Option<Int>"

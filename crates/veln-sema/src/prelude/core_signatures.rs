@@ -6,6 +6,7 @@ use super::core_observation_signatures::{
     core_observation_export_signature, core_production_metric_index_signature,
 };
 use super::source_signatures::compiler_adapter_callback_signature;
+use super::surface_signatures::numeric_conversion_signature;
 use crate::adt::type_operations as adt;
 use crate::source_less_lookup::{
     compiler_adapter_symbol_in_package, prelude_builtin_module, prelude_symbol, standard_module,
@@ -88,6 +89,10 @@ fn core_compiler_adapter_signature(
         .or_else(|| core_net_system_signature(descriptor.name, &expected.direct))
         .or_else(|| core_filesystem_signature(descriptor.name, &expected.direct))
         .or_else(|| core_prelude_float_signature(descriptor.name))
+        .or_else(|| {
+            let (params, result) = numeric_conversion_signature(descriptor.name)?;
+            Some((params.iter().map(core_type).collect(), core_type(&result)))
+        })
         .or_else(|| core_prelude_byte_signature(descriptor.name))
         .or_else(|| core_prelude_string_signature(descriptor.name))
         .or_else(|| core_prelude_vec_signature(descriptor.name, &expected))

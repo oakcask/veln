@@ -1,5 +1,7 @@
 let float_infinity_bridge: Float = 0.0
+
 let float_neg_infinity_bridge: Float = 0.0
+
 let float_nan_bridge: Float = 0.0
 
 ## The most negative finite `Float`, with binary64 bits `ffefffffffffffff`.
@@ -29,3 +31,9 @@ pub let neg_infinity: Float = float_neg_infinity_bridge
 ## A quiet NaN. Its sign and payload are unspecified, and it reads without an
 ## effect.
 pub let nan: Float = float_nan_bridge
+
+## Converts an `Int` to the nearest `Float`, breaking ties toward an even
+## significand. An integer that is not exactly representable loses precision.
+pub fn from_int(value: Int) -> Float
+	prelude_builtin::numeric_int_to_float(value)
+end

@@ -5,3 +5,9 @@ pub let min: Int = int_min_bridge
 
 ## The inclusive upper bound of `Int`, equal to 9223372036854775807.
 pub let max: Int = 9223372036854775807
+
+## Truncates a finite `Float` toward zero. Returns `None` if the result is out
+## of range or the input is infinite or NaN.
+pub fn from_float(value: Float) -> Option<Int>
+	prelude_builtin::numeric_float_to_int(value)
+end

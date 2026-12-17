@@ -1,0 +1,18 @@
+# Compiler integration: the exported std modules supply ordinary calls and
+# function values that type-check under the required pure consumer signatures.
+command = ["check", "--json", "main.veln"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "ok"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

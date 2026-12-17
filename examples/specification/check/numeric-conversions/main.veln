@@ -1,0 +1,18 @@
+use num::int from "std"
+use num::float from "std"
+
+pub fn widen(value: Int) -> Float
+	float::from_int(value)
+end
+
+pub fn truncate(value: Float) -> Option<Int>
+	int::from_float(value)
+end
+
+pub fn widening_function() -> fn(Int) -> Float
+	float::from_int
+end
+
+pub fn truncating_function() -> fn(Float) -> Option<Int>
+	int::from_float
+end

@@ -19,7 +19,8 @@ pub(super) const fn source_prelude_symbol_descriptor(
 }
 
 pub(crate) fn private_compiler_adapter_name(name: &str) -> bool {
-    name.starts_with("observation_")
+    matches!(name, "numeric_int_to_float" | "numeric_float_to_int")
+        || name.starts_with("observation_")
         || name.starts_with("production_metric_index_")
         || name.starts_with("net_system_")
         || name.starts_with("io_provider_")

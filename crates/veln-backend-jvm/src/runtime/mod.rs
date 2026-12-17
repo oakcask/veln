@@ -83,6 +83,8 @@ runtime_method_table!(prelude_method, "vecLen", {
     "io_read_exact" => "ioReadExact",
     "io_write_all" => "ioWriteAll",
     "io_copy" => "ioCopy",
+    "numeric_int_to_float" => "numericIntToFloat",
+    "numeric_float_to_int" => "numericFloatToInt",
     "float_negate" => "floatNegate",
     "float_add" => "floatAdd",
     "float_subtract" => "floatSubtract",

@@ -190,6 +190,8 @@ pub(crate) const FLOAT_COMPATIBILITY_PRELUDE_SYMBOLS: &[StandardSymbolDescriptor
 pub(crate) const SELF_HOSTING_CANDIDATE_PRELUDE_SYMBOLS: &[StandardSymbolDescriptor] = &[];
 
 compiler_adapter_symbol_set! {
+    "numeric_int_to_float",
+    "numeric_float_to_int",
     "observation_json_line",
     "observation_export_write",
     "observation_export_permit_create",
