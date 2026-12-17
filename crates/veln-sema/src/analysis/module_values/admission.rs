@@ -6,7 +6,7 @@ use veln_diagnostics::{Diagnostic, DiagnosticKind, JsonValue, Severity};
 use super::{Dependency, DependencyCollector};
 use crate::adt::registry::ConstructorLookup;
 use crate::adt::{descriptors::AdtConstructor, type_operations as adt};
-use crate::diagnostics::span_json;
+use crate::diagnostics::{constructor_arity_mismatch, span_json};
 use crate::semantic_model::Type;
 use crate::types::{ModuleValueIdentity, ModuleValueIndex, ModuleValueLookup, TypeEnvironment};
 
@@ -122,11 +122,11 @@ fn check_admitted_call(
         &scope.resolution_uses,
         expected,
     ) {
-        found @ ConstructorCall::Found { .. } => {
-            check_constructor_arguments(expr, args, scope, expected, found, diagnostics)
+        ConstructorLookup::Found(constructor) => {
+            check_constructor_arguments(expr, args, scope, expected, constructor, diagnostics)
         }
-        ConstructorCall::Ambiguous => check_admitted_arguments(args, scope, diagnostics),
-        ConstructorCall::Missing => {
+        ConstructorLookup::Ambiguous => check_admitted_arguments(args, scope, diagnostics),
+        ConstructorLookup::Missing => {
             let Some(segments) = callee.callee_name_path() else {
                 diagnostics.push(unsupported_diagnostic(expr, scope.declaration));
                 return;
@@ -169,26 +169,11 @@ fn check_constructor_arguments(
     args: &[Expr],
     scope: &AdmissionScope<'_>,
     expected: Option<&Type>,
-    found: ConstructorCall<'_>,
+    constructor: AdtConstructor<'_>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let ConstructorCall::Found {
-        constructor,
-        diagnostic_name,
-        reason,
-    } = found
-    else {
-        unreachable!("constructor argument checking requires a resolved constructor");
-    };
-    let expected_count = constructor.variant.payload_fields.len();
-    if args.len() != expected_count {
-        diagnostics.push(constructor_arity_diagnostic(
-            expr,
-            expected_count,
-            args.len(),
-            diagnostic_name,
-            reason,
-        ));
+    if let Some(mismatch) = constructor_arity_mismatch(expr, constructor, args.len()) {
+        diagnostics.push(mismatch.diagnostic);
     }
     for (index, arg) in args.iter().enumerate() {
         let payload_expected = expected
@@ -393,25 +378,15 @@ fn known_function(
     }
 }
 
-enum ConstructorCall<'a> {
-    Found {
-        constructor: AdtConstructor<'a>,
-        diagnostic_name: String,
-        reason: &'static str,
-    },
-    Ambiguous,
-    Missing,
-}
-
 fn constructor_call<'a>(
     environment: &'a TypeEnvironment,
     callee: &Expr,
     current_module: Option<&str>,
     resolution_uses: &[veln_ast::UseDecl],
     expected: Option<&Type>,
-) -> ConstructorCall<'a> {
+) -> ConstructorLookup<'a> {
     let Some((segments, _)) = callee.callee_name_path_and_type_args() else {
-        return ConstructorCall::Missing;
+        return ConstructorLookup::Missing;
     };
     let contextual = (segments.len() == 1)
         .then_some(expected)
@@ -429,59 +404,11 @@ fn constructor_call<'a>(
                 resolution_uses,
             )
         });
-    match contextual.map(ConstructorLookup::Found).unwrap_or_else(|| {
+    contextual.map(ConstructorLookup::Found).unwrap_or_else(|| {
         environment
             .adts
             .constructor(segments, current_module, resolution_uses)
-    }) {
-        ConstructorLookup::Found(constructor) => ConstructorCall::Found {
-            constructor,
-            diagnostic_name: constructor.descriptor.diagnostic_name.clone(),
-            reason: match constructor.descriptor.type_name.as_str() {
-                "Option" => "option_constructor_arity_mismatch",
-                "Result" => "result_constructor_arity_mismatch",
-                _ => "constructor_arity_mismatch",
-            },
-        },
-        ConstructorLookup::Ambiguous => ConstructorCall::Ambiguous,
-        ConstructorLookup::Missing => ConstructorCall::Missing,
-    }
-}
-
-fn constructor_arity_diagnostic(
-    expr: &Expr,
-    expected_count: usize,
-    actual_count: usize,
-    diagnostic_name: String,
-    reason: &'static str,
-) -> Diagnostic {
-    Diagnostic::new(
-        format!("core.{reason}"),
-        Severity::Error,
-        DiagnosticKind::Type,
-        format!(
-            "{diagnostic_name} constructor expects {expected_count} argument, but got {actual_count}"
-        ),
-        Some(expr.span.clone()),
-        JsonValue::object([
-            ("phase", JsonValue::string("core_lowering")),
-            ("node_id", JsonValue::string(expr.node_id.display("expr"))),
-            ("reason", JsonValue::string(reason)),
-            (
-                "facts",
-                JsonValue::object([
-                    (
-                        "expected_argument_count",
-                        JsonValue::Number(expected_count as i64),
-                    ),
-                    (
-                        "actual_argument_count",
-                        JsonValue::Number(actual_count as i64),
-                    ),
-                ]),
-            ),
-        ]),
-    )
+    })
 }
 
 fn unsupported_diagnostic(expr: &Expr, declaration: &veln_ast::ModuleValueDecl) -> Diagnostic {

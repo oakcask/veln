@@ -1,4 +1,5 @@
 use super::super::*;
+use veln_diagnostics::JsonValue;
 
 #[test]
 fn constructor_arity_and_unresolved_names_keep_their_existing_diagnostics() {
@@ -18,12 +19,36 @@ fn constructor_arity_and_unresolved_names_keep_their_existing_diagnostics() {
 
     let diagnostics = analyze_surface_module(&module);
 
-    assert!(
-        diagnostics.iter().any(|diagnostic| {
-            diagnostic.id == "core.constructor_arity_mismatch"
-                && diagnostic.message == "state constructor expects 1 argument, but got 0"
-        }),
-        "{diagnostics:#?}"
+    let mut arity = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.id == "core.constructor_arity_mismatch");
+    let mismatch = arity
+        .next()
+        .expect("module initializer arity must be diagnosed");
+    assert!(arity.next().is_none(), "{diagnostics:#?}");
+    let initializer = &module.module_values[0].initializer;
+    assert_eq!(mismatch.span.as_ref(), Some(&initializer.span));
+    assert_eq!(
+        mismatch.message,
+        "state constructor expects 1 argument, but got 0"
+    );
+    assert_eq!(
+        mismatch.details,
+        JsonValue::object([
+            ("phase", JsonValue::string("core_lowering")),
+            (
+                "node_id",
+                JsonValue::string(initializer.node_id.display("expr"))
+            ),
+            ("reason", JsonValue::string("constructor_arity_mismatch")),
+            (
+                "facts",
+                JsonValue::object([
+                    ("expected_argument_count", JsonValue::Number(1)),
+                    ("actual_argument_count", JsonValue::Number(0)),
+                ]),
+            ),
+        ])
     );
     assert!(diagnostics.iter().any(|diagnostic| {
         diagnostic.id == "name.unresolved"

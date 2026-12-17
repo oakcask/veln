@@ -536,14 +536,6 @@ fn render_core_type(ty: &CoreType) -> String {
     }
 }
 
-fn constructor_arity_reason(constructor: AdtConstructor) -> &'static str {
-    match constructor.descriptor.type_name.as_str() {
-        "Option" => "option_constructor_arity_mismatch",
-        "Result" => "result_constructor_arity_mismatch",
-        _ => "constructor_arity_mismatch",
-    }
-}
-
 fn core_nullary_constructor_kind(constructor: AdtConstructor) -> CoreExprKind {
     match constructor.variant.kind {
         AdtVariantKind::OptionNone => CoreExprKind::OptionNone,

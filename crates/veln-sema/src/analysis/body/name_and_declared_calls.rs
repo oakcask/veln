@@ -1,4 +1,5 @@
 use super::*;
+use crate::diagnostics::constructor_arity_mismatch;
 use crate::semantic_model::TypeArgs;
 use crate::types::ModuleValueLookup;
 
@@ -292,13 +293,8 @@ impl<'a> FunctionChecker<'a> {
                 self.function.module_name.as_deref(),
                 self.function.package_name.as_deref(),
             )?;
-        if args.len() != constructor.variant.payload_fields.len() {
-            self.diagnostics
-                .push(quarantined_constructor_arity_diagnostic(
-                    expr,
-                    constructor,
-                    args.len(),
-                ));
+        if let Some(mismatch) = constructor_arity_mismatch(expr, constructor, args.len()) {
+            self.diagnostics.push(mismatch.diagnostic);
         }
         Some(self.infer_adt_constructor(expr, args, expected, constructor))
     }

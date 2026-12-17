@@ -554,47 +554,6 @@ fn match_pattern_coverage(
     }
 }
 
-fn quarantined_constructor_arity_diagnostic(
-    expr: &Expr,
-    constructor: AdtConstructor<'_>,
-    actual_count: usize,
-) -> Diagnostic {
-    let expected_count = constructor.variant.payload_fields.len();
-    let reason = match constructor.descriptor.type_name.as_str() {
-        "Option" => "option_constructor_arity_mismatch",
-        "Result" => "result_constructor_arity_mismatch",
-        _ => "constructor_arity_mismatch",
-    };
-    Diagnostic::new(
-        format!("core.{reason}"),
-        Severity::Error,
-        DiagnosticKind::Type,
-        format!(
-            "{} constructor expects {expected_count} argument, but got {actual_count}",
-            constructor.descriptor.diagnostic_name
-        ),
-        Some(expr.span.clone()),
-        JsonValue::object([
-            ("phase", JsonValue::string("core_lowering")),
-            ("node_id", JsonValue::string(expr.node_id.display("expr"))),
-            ("reason", JsonValue::string(reason)),
-            (
-                "facts",
-                JsonValue::object([
-                    (
-                        "expected_argument_count",
-                        JsonValue::Number(expected_count as i64),
-                    ),
-                    (
-                        "actual_argument_count",
-                        JsonValue::Number(actual_count as i64),
-                    ),
-                ]),
-            ),
-        ]),
-    )
-}
-
 fn declaration_types_are_quarantined(
     function: &Function,
     environment: &TypeEnvironment,
