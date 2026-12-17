@@ -77,31 +77,45 @@ pub(in super::super) fn infer_private_ordinary_instance(
     if owns_shapes {
         context.independent_shapes = None;
     }
-    let progress = if let Some(mut progress) = instance
-        && *context.failures == before
-    {
-        if let Some(signatures) = context.signatures_by_path {
-            signatures.explicit_calls.restrict_recursive_progress(
-                context.bindings.caller(),
-                signature,
-                &mut progress,
-            );
-        }
-        if progress.is_complete() && (retry || local_completion.iter().any(|needed| *needed)) {
-            context.bindings.commit_inference_transaction();
-        } else {
-            context.bindings.rollback_inference_transaction();
-        }
-        Some(progress)
-    } else {
-        context.bindings.rollback_inference_transaction();
-        *context.failures += 1;
-        None
-    };
+    let progress = finish_private_ordinary_instance(
+        instance.filter(|_| *context.failures == before),
+        signature,
+        retry,
+        &local_completion,
+        context,
+    );
     (
         progress,
         rejected_arguments.into_iter().any(|rejected| rejected),
     )
+}
+
+// Only the completed instance may publish local binding completions.
+fn finish_private_ordinary_instance(
+    instance: Option<crate::call_resolution::generic::InstanceProgress>,
+    signature: &FunctionSignature,
+    retry: bool,
+    local_completion: &[bool],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<crate::call_resolution::generic::InstanceProgress> {
+    let Some(mut progress) = instance else {
+        context.bindings.rollback_inference_transaction();
+        *context.failures += 1;
+        return None;
+    };
+    if let Some(signatures) = context.signatures_by_path {
+        signatures.explicit_calls.restrict_recursive_progress(
+            context.bindings.caller(),
+            signature,
+            &mut progress,
+        );
+    }
+    if progress.is_complete() && (retry || local_completion.iter().any(|needed| *needed)) {
+        context.bindings.commit_inference_transaction();
+    } else {
+        context.bindings.rollback_inference_transaction();
+    }
+    Some(progress)
 }
 
 // A probe owns its tentative binding completion and failure state. Keep this

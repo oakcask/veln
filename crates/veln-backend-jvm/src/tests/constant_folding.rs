@@ -417,23 +417,7 @@ fn residual_zero_division_ir_preserves_output_cleanup_and_source_context() {
         "  value\n",
         "end\n",
     );
-    let mut ir = lower_to_ir(source);
-    let IrStmtKind::Let { value, .. } = &mut ir.functions[0].body[3].kind else {
-        panic!("fixture should bind the quotient");
-    };
-    let IrExprKind::Binary {
-        op: BinaryOp::Divide,
-        right,
-        ..
-    } = &mut value.kind
-    else {
-        panic!("fixture should retain the division");
-    };
-    assert_eq!(right.kind, IrExprKind::IntConstant(1));
-    // Exercise the residual folded-child IR boundary without admitting a
-    // source expression with a constant zero divisor.
-    right.kind = IrExprKind::IntConstant(0);
-
+    let ir = residual_zero_division_fixture(source);
     let program = generate_classfiles_with_entry(&ir, "main");
     let trace_root = temp_dir("residual-zero-division-trace");
     let trace_path = trace_root.join("runtime-errors.tsv");
@@ -467,6 +451,27 @@ fn residual_zero_division_ir_preserves_output_cleanup_and_source_context() {
         format!("\t7\t19\t{divisor_start}\t7\t26\t{end}\t7\t15\t{operation_start}\t7\t26\t{end}");
     let trace = trace.expect("division runtime trace");
     assert!(trace.trim_end().ends_with(&expected_coordinates), "{trace}");
+}
+
+fn residual_zero_division_fixture(source: &str) -> TypedProgram {
+    let mut ir = lower_to_ir(source);
+    let IrStmtKind::Let { value, .. } = &mut ir.functions[0].body[3].kind else {
+        panic!("fixture should bind the quotient");
+    };
+    let IrExprKind::Binary {
+        op: BinaryOp::Divide,
+        right,
+        ..
+    } = &mut value.kind
+    else {
+        panic!("fixture should retain the division");
+    };
+    assert_eq!(right.kind, IrExprKind::IntConstant(1));
+    // Exercise the residual folded-child IR boundary without admitting a
+    // source expression with a constant zero divisor.
+    right.kind = IrExprKind::IntConstant(0);
+
+    ir
 }
 
 #[test]

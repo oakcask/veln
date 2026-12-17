@@ -225,15 +225,11 @@ impl FunctionChecker<'_> {
         let checked_before = std::mem::take(&mut self.checked_call_types);
         let actual = self.check_ordinary_argument_type(call, index, parameter, &context);
         let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
-        let rejected_value = self.diagnostics[diagnostics_before..]
-            .iter()
-            .any(|diagnostic| {
-                matches!(
-                    diagnostic.id.as_str(),
-                    "type.division_by_zero" | "type.remainder_by_zero"
-                )
-            })
-            || self.expression_value_is_rejected(&call.args[index], Some(parameter));
+        let rejected_value = self.ordinary_argument_value_is_rejected(
+            &call.args[index],
+            parameter,
+            diagnostics_before,
+        );
         let incomplete = inference.contribute_checked_argument(
             index,
             &actual,
@@ -259,6 +255,23 @@ impl FunctionChecker<'_> {
         }
         self.finish_ordinary_checked_calls(checked_before, !incomplete);
         incomplete
+    }
+
+    fn ordinary_argument_value_is_rejected(
+        &self,
+        arg: &Expr,
+        parameter: &Type,
+        diagnostics_before: usize,
+    ) -> bool {
+        self.diagnostics[diagnostics_before..]
+            .iter()
+            .any(|diagnostic| {
+                matches!(
+                    diagnostic.id.as_str(),
+                    "type.division_by_zero" | "type.remainder_by_zero"
+                )
+            })
+            || self.expression_value_is_rejected(arg, Some(parameter))
     }
 
     fn check_ordinary_argument_type(

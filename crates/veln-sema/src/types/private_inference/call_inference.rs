@@ -582,48 +582,80 @@ fn infer_private_monomorphic_arguments(
 ) -> bool {
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
-    let mut accepted =
-        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
-    if !accepted {
+    let arity_matches = private_arity_matches(params, variadic, args);
+    if !arity_matches {
         *context.failures += 1;
     }
-    let mut rejected_argument_value = false;
-    let mut comparisons = Vec::with_capacity(args.len());
-    for (index, arg) in args.iter().enumerate() {
-        let outcome = if let Some(param) = params.get(index).or(variadic) {
-            context.infer_expected_outcome(arg, param)
-        } else {
-            context.infer_outcome(arg, None)
-        };
-        rejected_argument_value |= outcome.has_rejected_value();
-        accepted &= outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown;
-        if let Some(param) = params.get(index).or(variadic) {
-            comparisons.push((param, outcome.ty));
-        }
-    }
+    let arguments = check_fixed_private_arguments(params, variadic, None, args, context);
+    let accepted = arity_matches && arguments.complete && *context.failures == failures;
     // A refusal already diagnosed by name/type-application validation may not
     // increment this query's failure counter. It still rejects the whole call
     // and cannot complete a preceding operand's scratch monotype.
     let admission = crate::types::admission::admit(
-        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len()),
-        accepted && *context.failures == failures,
-        comparisons
-            .iter()
-            .map(|(expected, actual)| (*expected, actual)),
+        arity_matches,
+        accepted,
+        arguments.types(),
         &Default::default(),
         context.adts,
     );
     #[cfg(test)]
-    crate::types::admission::assert_agreement(
-        "private monomorphic",
-        accepted && *context.failures == failures,
-        &admission,
-    );
+    crate::types::admission::assert_agreement("private monomorphic", accepted, &admission);
     if admission.is_some() {
         context.bindings.commit_inference_transaction();
     } else {
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
     }
-    rejected_argument_value
+    arguments.rejected_value
+}
+
+fn private_arity_matches(params: &[Type], variadic: Option<&Type>, args: &[Expr]) -> bool {
+    args.len() >= params.len() && (variadic.is_some() || args.len() == params.len())
+}
+
+struct FixedPrivateArguments<'a> {
+    comparisons: Vec<(&'a Type, Type)>,
+    complete: bool,
+    rejected_value: bool,
+}
+
+impl FixedPrivateArguments<'_> {
+    fn types(&self) -> impl Iterator<Item = (&Type, &Type)> {
+        self.comparisons
+            .iter()
+            .map(|(param, actual)| (*param, actual))
+    }
+}
+
+// Monomorphic and row-bound calls both retain value rejection independently
+// of whether argument types fully establish admission. Keep the original
+// parameter for comparison after any call-bound row has been substituted.
+fn check_fixed_private_arguments<'a>(
+    params: &'a [Type],
+    variadic: Option<&'a Type>,
+    row: Option<&str>,
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> FixedPrivateArguments<'a> {
+    let mut checked = FixedPrivateArguments {
+        comparisons: Vec::with_capacity(args.len()),
+        complete: true,
+        rejected_value: false,
+    };
+    for (index, arg) in args.iter().enumerate() {
+        let Some(param) = params.get(index).or(variadic) else {
+            checked.rejected_value |= context.infer_outcome(arg, None).has_rejected_value();
+            continue;
+        };
+        let outcome = if let Some(row) = row {
+            let masked = crate::effect_rows::mask_call_bound_effect_row(param, row);
+            context.infer_expected_outcome(arg, &masked)
+        } else {
+            context.infer_expected_outcome(arg, param)
+        };
+        checked.rejected_value |= outcome.has_rejected_value();
+        checked.complete &= outcome.is_complete_argument();
+        checked.comparisons.push((param, outcome.ty));
+    }
+    checked
 }
