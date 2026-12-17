@@ -292,8 +292,10 @@ defines the child-handler restoration and cancellation behavior.
 
 Parse and semantic diagnostics in the selected test analysis set block the
 suite before Java compilation or execution. The top-level status is `blocked`,
-and diagnostics are reported in the run-level `diagnostics` array. Source
-identifier casing diagnostics outside the selected test analysis set are not
+and diagnostics are reported in the run-level `diagnostics` array. Diagnostics
+that satisfy a [`veln fail` example](command-test.md#executable-doctests) are
+not reported in that array and do not block the suite. Source identifier
+casing diagnostics outside the selected test analysis set are not
 reported by that invocation and do not block the selected suite.
 Source-path-derived module identity casing follows the same gate; a blocking
 gate does not launch Java.

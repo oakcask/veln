@@ -92,8 +92,11 @@ assertion. Runtime expectation matching and output comparison are independent.
 Static diagnostics block the suite before Java execution. Selected cases become
 blocked with reason `static_gate` in JSON. This includes a
 [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
-in any function, test, or generated doctest checked by the suite. The
-[runnable-entry effect gate](effects.md#effect-labels) checks each selected
+in the selected source or in a generated executable doctest. In a
+[`veln fail` example](#executable-doctests), the same error satisfies the
+expected static failure instead of blocking the suite.
+
+The [runnable-entry effect gate](effects.md#effect-labels) checks each selected
 test's own retained effects. A retained user-defined effect blocks that case
 before JVM execution; effects on another imported declaration cannot replace
 those of the test. Reachable `begin` and `defer` forms

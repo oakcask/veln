@@ -1811,10 +1811,8 @@ an omitted private result or the parameter in `relay(record.good)` as `String`;
 selecting `.bad` cannot determine `Int`. Direct projection and a selected local
 such as `let selected = record.good; relay(selected)` supply the same
 independent constraint. This does not admit the rejected field or an enclosing
-joint invocation that evaluates it. A `match` arm that returns a binding of the
-rejected scrutinee retains the same restriction, whereas an independent string
-literal can still supply a result type. The original unresolved-type diagnostic
-remains in either case.
+joint invocation that evaluates it. The original unresolved-type diagnostic
+remains even when a clean selection supplies type evidence.
 
 The [`joint_unresolved` and `joint_witness` rules](typing/README.md#selected-joint-wrappers)
 check which callers can constrain a wrapper returning a selected joint value.
@@ -1845,6 +1843,19 @@ examples observe the original rejection without a derived `String` mismatch.
 The [`selected-field semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/selected_field_constraints.rs)
 also inspect producer and relay signatures with no independent caller, mixed
 branches, patterns, and later independent local completion.
+
+If any `if` or `else if` condition depends on a rejected value, no part of
+the conditional's result can constrain an omitted private parameter or
+return type. The same applies when a `match` tests a wholly rejected
+scrutinee or when a handler application has a rejected construction argument.
+A wholly rejected scrutinee has no usable value even before a field or payload
+is selected. A leading wildcard or binding pattern does not test the
+scrutinee; an independent arm result can still supply type evidence, but the
+binding cannot supply the rejected value. When rejection is confined to one
+payload, selecting an independent payload can still supply type evidence.
+The check in `examples/specification/check/integer-zero-divisor-required-inputs/`
+uses an independent `Bool` call to distinguish valid private parameter evidence
+from `Int` recovery types that depend on rejected inputs.
 
 The [aggregate rules `aggregate_unresolved`, `aggregate_independent` and `member_clean`](typing/README.md#selected-aggregate-callers)
 check selected joint members against an independent caller.
@@ -4672,27 +4683,16 @@ the complete operation appears in a related note. See
 [Check JSON And Diagnostics](diagnostics-json.md#diagnostic-families) for the
 diagnostic identifiers and the
 [`divisor_nonzero`, `divisor_no_value`, and `divisor_zero` rules](typing/README.md#operator-results)
-for the admission judgement. A recovery result from a rejected operation does
-not admit an enclosing call or supply a constraint for an omitted private
-parameter or result type. A fixed call result or an annotated binding does not
-turn that recovery type into evidence. If an `if` or `else if` condition
-depends on a rejected value, the conditional result is recovery only even if
-its branches have usable types. The same holds when a `match` tests a wholly
-rejected scrutinee or a handler application takes a rejected construction
-argument. A leading catch-all arm does not need to test the scrutinee, but its
-binding cannot supply the rejected value. A constructor pattern preserves the
-restriction for the selected payload without withholding type evidence from
-an independent payload. An unrelated failure before a block's tail does not
-by itself make the tail's value recovery only. The
-check in `examples/specification/check/integer-zero-divisor-value-recovery/`
-shows that an independent call can determine the private parameter without
-a mismatch from the rejected values. The
-[required-inputs example](../../examples/specification/check/integer-zero-divisor-required-inputs/)
-checks the same distinction when the rejected value is needed for selection
-or handler construction. The
-check in `examples/specification/check/integer-zero-divisor-probe-recovery/`
-shows that a rejected argument does not prevent another argument from supplying
-context, even though the enclosing call is not admitted.
+for the admission judgement. A recovery result from the rejected operation
+does not admit an enclosing call. It also cannot supply a constraint for an
+omitted private parameter or result type, even when carried through a fixed
+call result or an annotated binding. The [inference rules](#inference-rules)
+distinguish a result that depends on the rejected value from independently
+usable evidence. For example, another argument can still supply context for
+checking a generic call even though the rejected divisor prevents admission.
+The checks in `examples/specification/check/integer-zero-divisor-value-recovery/`
+and `examples/specification/check/integer-zero-divisor-probe-recovery/`
+exercise these distinctions.
 
 This rule does not change `Float` division. A non-`Int` remainder operand,
 such as `0.0` on the right of `%`, reports `type.mismatch`, not a zero-divisor

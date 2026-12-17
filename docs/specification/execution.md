@@ -765,7 +765,8 @@ admitting them again as source literals. Focused IR and emitted-method evidence 
 and
 [`constant_folding.rs`](../../crates/veln-backend-jvm/src/tests/constant_folding.rs).
 
-[Constant zero `Int` divisors](types.md#constant-integer-divisor-admission)
+In ordinary executable expressions,
+[constant zero `Int` divisors](types.md#constant-integer-divisor-admission)
 are rejected before folding. A zero divisor discovered at runtime, such as a
 zero read from a binding, still fails during execution. A computed invalid
 shift count can fold to a scalar while the failing shift remains executable.
