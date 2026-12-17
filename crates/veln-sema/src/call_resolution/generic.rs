@@ -264,6 +264,7 @@ pub(crate) fn call_origin(function: &FunctionSignature) -> CallOrigin {
         declaration_span: Some(declaration.span.clone()),
         symbol: declaration.name.clone(),
         effects: function.effects.clone(),
+        refused_divisor_return: function.refused_divisor_return,
         schema_encode: false,
     }
 }

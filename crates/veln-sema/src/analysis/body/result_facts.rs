@@ -75,10 +75,11 @@ impl FunctionChecker<'_> {
                 &self.bindings[index],
             );
         }
-        // Declaration signatures carry no selected result-path provenance.
-        // Callee/instance errors are checked independently by infer_expr.
+        // An ordinary nullary declaration has no argument provenance. A
+        // refused omitted return is the exception: there is no admitted value.
         if let ExprKind::Call { callee, args } = &expr.kind
             && args.is_empty()
+            && !self.rejected_divisor_results.contains(&expr.node_id)
             && let ExprKind::NamePath { segments, .. } = &callee.kind
             && !matches!(segments.as_slice(), [name] if self.visible_binding_index(name).is_some())
         {

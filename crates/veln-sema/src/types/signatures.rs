@@ -207,6 +207,9 @@ pub(crate) struct FunctionSignature {
     pub(crate) params: TypeArgs,
     pub(crate) variadic: Option<Type>,
     pub(crate) return_type: Type,
+    // The omitted result depends on a refused constant integer divisor. Its
+    // diagnostic shape is not a contextual hole that a call site can solve.
+    pub(crate) refused_divisor_return: bool,
     pub(crate) effects: Vec<String>,
     pub(crate) callsite: bool,
     pub(crate) node_id: NodeId,

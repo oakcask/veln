@@ -235,7 +235,7 @@ fn infer_private_value_type(
             ..
         } => infer_private_effect_operation(effect, operation, args, context),
         ExprKind::Handle { body, entries } => {
-            let mut rejected_argument = false;
+            let mut rejected_argument = ValueRefusal::None;
             for entry in entries {
                 if let Some(declarations) = context.effect_declarations {
                     let handler = crate::types::expression_effects::handler_for_path_in_owner(
@@ -254,7 +254,7 @@ fn infer_private_value_type(
                     rejected_argument |= rejected;
                 } else {
                     for arg in &entry.args {
-                        rejected_argument |= context.infer_outcome(arg, None).has_rejected_value();
+                        rejected_argument |= context.infer_outcome(arg, None).value_refusal();
                     }
                 }
             }
@@ -276,9 +276,9 @@ fn infer_private_effect_operation(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let Some(operations) = context.effect_declarations else {
-        let mut rejected_argument_value = false;
+        let mut rejected_argument_value = ValueRefusal::None;
         for arg in args {
-            rejected_argument_value |= context.infer_outcome(arg, None).has_rejected_value();
+            rejected_argument_value |= context.infer_outcome(arg, None).value_refusal();
         }
         return PrivateExprInference::successful(Type::Unknown)
             .with_rejected_result(rejected_argument_value);
@@ -320,10 +320,10 @@ fn infer_private_declared_arguments(
     params: Option<&[Type]>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> (bool, bool) {
+) -> (bool, ValueRefusal) {
     context.bindings.begin_inference_transaction();
     let mut accepted = params.is_some_and(|params| params.len() == args.len());
-    let mut rejected_argument_value = false;
+    let mut rejected_argument_value = ValueRefusal::None;
     for (index, arg) in args.iter().enumerate() {
         let param = params.and_then(|params| params.get(index));
         let outcome = if let Some(param) = param {
@@ -331,7 +331,7 @@ fn infer_private_declared_arguments(
         } else {
             context.infer_outcome(arg, None)
         };
-        rejected_argument_value |= outcome.has_rejected_value();
+        rejected_argument_value |= outcome.value_refusal();
         accepted &= outcome.accepted && outcome.may_contribute && !outcome.ty.contains_unknown();
     }
     if accepted {

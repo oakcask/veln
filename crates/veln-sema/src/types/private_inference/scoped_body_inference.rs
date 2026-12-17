@@ -155,13 +155,13 @@ fn constructor_tail_can_use_expected(
     )
 }
 
-pub(crate) fn infer_private_function_tail_type(
+pub(super) fn infer_private_function_tail_evidence(
     function: &veln_ast::Function,
     uses: &[UseDecl],
     signatures_by_path: &FunctionSignatureMap,
     returns_by_path: &BTreeMap<FunctionKey, Type>,
     adts: &AdtRegistry,
-) -> Type {
+) -> (Type, ValueRefusal) {
     #[cfg(test)]
     private_inference_counters::record_body_return_scan();
 
@@ -184,16 +184,13 @@ pub(crate) fn infer_private_function_tail_type(
     // A selected rejected value cannot determine the private return either.
     // Do not substitute body-wide admission here: independent clean tails can
     // still contribute despite a rejected statement elsewhere in the body.
-    if !outcome.recovery_only.has_recovery()
-        && outcome
-            .selected_constraints
-            .as_ref()
-            .is_none_or(|fact| !fact.has_recovery())
-    {
+    let refusal = outcome.value_refusal();
+    let ty = if refusal == ValueRefusal::None {
         outcome.ty
     } else {
         Type::Unknown
-    }
+    };
+    (ty, refusal)
 }
 
 #[allow(clippy::too_many_arguments)]

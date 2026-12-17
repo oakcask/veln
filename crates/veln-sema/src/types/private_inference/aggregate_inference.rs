@@ -16,7 +16,7 @@ pub(super) fn infer_private_list_type(
     let partial_context = take_partial_aggregate_context(&mut item_type);
     let mut joined_items = None;
     let mut has_independent_item = false;
-    let mut rejected_member = false;
+    let mut rejected_member = ValueRefusal::None;
     for item in items {
         has_independent_item |= infer_private_aggregate_component(
             item,
@@ -62,7 +62,7 @@ pub(super) fn infer_private_dict_type(
     let partial_key_context = take_partial_aggregate_context(&mut key_type);
     let partial_value_context = take_partial_aggregate_context(&mut value_type);
     let mut has_independent_component = false;
-    let mut rejected_member = false;
+    let mut rejected_member = ValueRefusal::None;
     for entry in entries {
         has_independent_component |= infer_private_aggregate_component(
             &entry.key,
@@ -140,7 +140,7 @@ fn infer_private_aggregate_component(
     component_type: &mut Type,
     joined_components: &mut Option<crate::aggregate_type_join::AggregateTypeJoin>,
     partial_context: Option<&Type>,
-    rejected_member: &mut bool,
+    rejected_member: &mut ValueRefusal,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> bool {
     context.bindings.begin_inference_transaction();
@@ -162,7 +162,7 @@ fn infer_private_aggregate_component(
     // A member whose value is only diagnostic recovery cannot construct a
     // collection. This is stronger than a selection that supplies no bound
     // of its own: other members can still supply independent type bounds.
-    *rejected_member |= actual.recovery_only.has_recovery();
+    *rejected_member |= actual.recovery_only.refusal();
     if !actual.may_contribute || actual.recovery_only.has_recovery() {
         context.bindings.rollback_inference_transaction();
         return false;

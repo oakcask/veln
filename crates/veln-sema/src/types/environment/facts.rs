@@ -344,6 +344,7 @@ fn invalid_function_recovery_signature(
     let (params, variadic) = function_signature_params(function);
     let mut signature = FunctionSignature {
         alias_declaration: None,
+        refused_divisor_return: false,
         lowering: crate::types::signatures::FunctionLowering::Declared,
         name: name.clone(),
         target_name: name.clone(),
@@ -389,6 +390,7 @@ fn invalid_alias_recovery_signature(
     )?;
     Some(FunctionSignature {
         alias_declaration: None,
+        refused_divisor_return: false,
         lowering: crate::types::signatures::FunctionLowering::Declared,
         name: name.clone(),
         target_name: target.target_name.clone(),

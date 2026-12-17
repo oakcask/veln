@@ -177,6 +177,7 @@ pub(crate) struct CallOrigin {
     pub(crate) declaration_span: Option<SourceSpan>,
     pub(crate) symbol: String,
     pub(crate) effects: Vec<String>,
+    pub(crate) refused_divisor_return: bool,
     pub(crate) schema_encode: bool,
 }
 

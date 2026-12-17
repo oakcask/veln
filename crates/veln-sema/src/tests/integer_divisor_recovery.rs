@@ -163,6 +163,119 @@ fn static_divisor_rejection_follows_private_tail_values_not_body_admission() {
 }
 
 #[test]
+fn only_independent_calls_constrain_a_private_divisor_producer_and_consumer() {
+    let mut mismatches = Vec::new();
+    for (case, param, operator, divisor, independent_first, refused) in [
+        (
+            "late computed division, first",
+            "x",
+            "/",
+            "(1 - 1)",
+            false,
+            true,
+        ),
+        (
+            "late computed division, last",
+            "x",
+            "/",
+            "(1 - 1)",
+            true,
+            true,
+        ),
+        ("late literal division", "x", "/", "0", false, true),
+        ("late computed remainder", "x", "%", "(1 - 1)", false, true),
+        ("late literal remainder", "x", "%", "0", true, true),
+        (
+            "known dividend, literal remainder",
+            "x: Int",
+            "%",
+            "0",
+            false,
+            true,
+        ),
+        (
+            "known dividend, computed division",
+            "x: Int",
+            "/",
+            "(1 - 1)",
+            true,
+            true,
+        ),
+        ("nonzero division", "x", "/", "(2 - 1)", false, false),
+        ("nonzero remainder", "x", "%", "(2 - 1)", false, false),
+    ] {
+        eprintln!("{case}");
+        let producer_call = "relay(bad(x))";
+        let independent_call = "relay(true)";
+        let calls = match (refused, independent_first) {
+            (false, _) => producer_call.into(),
+            (true, true) => format!("{independent_call}\n {producer_call}"),
+            (true, false) => format!("{producer_call}\n {independent_call}"),
+        };
+        let source = format!(
+            "fn bad({param})\n x {operator} {divisor}\nend\n\
+             fn relay(value)\n value\nend\n\
+             pub fn demo(x: Int) -> ()\n {calls}\n ()\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let bad = fixture.environment.function("bad").unwrap();
+        let relay = fixture.environment.function("relay").unwrap();
+        let relay_type = if refused { Type::bool() } else { Type::int() };
+        let actual = (
+            bad.params.as_slice(),
+            &bad.return_type,
+            relay.params.as_slice(),
+            &relay.return_type,
+            diagnostics
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>(),
+        );
+        let bad_type = if refused { Type::Unknown } else { Type::int() };
+        let expected_ids = if refused {
+            vec![divisor_diagnostic_id(operator)]
+        } else {
+            vec![]
+        };
+        let bad_param = Type::int();
+        let expected = (
+            std::slice::from_ref(&bad_param),
+            &bad_type,
+            std::slice::from_ref(&relay_type),
+            &relay_type,
+            expected_ids,
+        );
+        if actual != expected {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected {expected:?}\nobserved {actual:?}\n{diagnostics:#?}"
+            ));
+        }
+        #[cfg(feature = "typing-oracle")]
+        {
+            let bodies = crate::typing_oracle::observations::observe(&fixture);
+            let body = &bodies[2];
+            let mut decisions = body
+                .decisions
+                .values()
+                .map(|decision| (decision.target.as_str(), decision.admitted))
+                .collect::<Vec<_>>();
+            decisions.sort_unstable();
+            let expected = if refused {
+                vec![("bad", false), ("relay", false), ("relay", true)]
+            } else {
+                vec![("bad", true), ("relay", true)]
+            };
+            if decisions != expected {
+                mismatches.push(format!(
+                    "{case}: {source}\nexpected {expected:?}\nobserved {decisions:?}"
+                ));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
 fn rejected_fixed_call_result_cannot_supply_an_annotated_binding_constraint() {
     for (case, call, divisor, independent, expected) in [
         (
@@ -280,8 +393,12 @@ fn required_inputs_control_result_evidence_after_binding() {
                 let operation = format!("x {operator} {divisor}");
                 let case = format!("{case}, {operation}");
                 eprintln!("{case}");
+                let private_producer = initializer.contains("produce");
                 let initializer = initializer.replace("{op}", &operation);
-                let source = required_input_source(annotation, &initializer, follow_up);
+                let mut source = required_input_source(annotation, &initializer, follow_up);
+                if private_producer {
+                    source = format!("fn produce(x: Int)\n {operation}\nend\n{source}");
+                }
                 let expected = if divisor == 0 {
                     RequiredInputEvidence::refused(operator)
                 } else {
@@ -299,7 +416,7 @@ fn required_inputs_control_result_evidence_after_binding() {
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
 
-fn required_input_cases() -> [(&'static str, &'static str, &'static str, Type); 13] {
+fn required_input_cases() -> [(&'static str, &'static str, &'static str, Type); 17] {
     [
         (
             "first condition",
@@ -382,10 +499,39 @@ fn required_input_cases() -> [(&'static str, &'static str, &'static str, Type); 
              7\n else\n 8\n end",
             Type::int(),
         ),
+        (
+            "schema encode argument through Result propagation",
+            "ByteChunk",
+            "(encode Packet from {value: {op}})?",
+            Type::named("ByteChunk", vec![]),
+        ),
+        (
+            "annotated result of an omitted private return",
+            "Int",
+            "produce(x)",
+            Type::int(),
+        ),
+        (
+            "locally aliased callable with an omitted private return",
+            "Int",
+            "begin\n let alias = produce\n alias(x)\n end",
+            Type::int(),
+        ),
+        (
+            "schema Result propagation with an omitted private return",
+            "ByteChunk",
+            "(encode Packet from {value: produce(x)})?",
+            Type::named("ByteChunk", vec![]),
+        ),
     ]
 }
 
 fn required_input_source(annotation: &str, initializer: &str, follow_up: &str) -> String {
+    let (result_type, tail) = if annotation == "ByteChunk" {
+        ("Result<(), EncodeError>", "Ok(())")
+    } else {
+        ("()", "()")
+    };
     format!(
         "effect Ask\n value() -> Int\nend\n\
          handler ask(offset: Int) for Ask\n value() => offset\nend\n\
@@ -393,8 +539,8 @@ fn required_input_source(annotation: &str, initializer: &str, follow_up: &str) -
          type Box\n Box(bad: Int, good: Int)\n Empty\nend\n\
          fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
          fn relay(value)\n value\nend\n\
-         fn caller(x: Int) -> ()\n let value: {annotation} = {initializer}\n \
-         keep(value)\n relay(value)\n {follow_up}\n ()\nend\n"
+         fn caller(x: Int) -> {result_type}\n let value: {annotation} = {initializer}\n \
+         keep(value)\n relay(value)\n {follow_up}\n {tail}\nend\n"
     )
 }
 

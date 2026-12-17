@@ -420,10 +420,12 @@ pub(crate) fn update_private_signature_return(
     let Some(signature) = private_signature_mut(functions, key) else {
         return;
     };
-    if private_signature_contribution_has_foreign_type_parameter(
-        &inferred,
-        &signature.type_parameters,
-    ) {
+    if signature.refused_divisor_return
+        || private_signature_contribution_has_foreign_type_parameter(
+            &inferred,
+            &signature.type_parameters,
+        )
+    {
         return;
     }
     update_unknown_private_signature_type(&mut signature.return_type, inferred, changed);
@@ -443,6 +445,9 @@ fn update_private_signature_return_from_function_value(
         &inferred,
         &signature.type_parameters,
     ) {
+        return;
+    }
+    if signature.refused_divisor_return {
         return;
     }
     if matches!(signature.return_type, Type::VariantRefinement { .. })

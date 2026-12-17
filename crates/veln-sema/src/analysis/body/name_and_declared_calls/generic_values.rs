@@ -96,6 +96,11 @@ impl FunctionChecker<'_> {
                 declaration.package_name.as_deref(),
             );
         }
+        if function.refused_divisor_return {
+            self.rejected_divisor_results.insert(expr.node_id);
+            self.rejected_call_applications += 1;
+            return function.ty();
+        }
         let joint_scheme = !function.type_parameters.is_empty()
             && generic::in_local_scheme_scope(function, self.environment)
             && !generic::in_direct_scope(function, self.environment);

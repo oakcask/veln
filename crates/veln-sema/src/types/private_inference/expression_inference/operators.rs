@@ -26,7 +26,7 @@ pub(super) fn infer_private_prefix_outcome(
         veln_ast::PrefixOp::BitwiseNot => Type::int(),
     };
     reject_private_operator_operand(&outcome, &operand_type, context);
-    private_scalar_operator_outcome(operand_type, outcome.has_rejected_value())
+    private_scalar_operator_outcome(operand_type, outcome.value_refusal())
 }
 
 pub(super) fn infer_private_binary_outcome(
@@ -59,7 +59,7 @@ pub(super) fn infer_private_binary_outcome(
         }
         return private_scalar_operator_outcome(
             Type::bool(),
-            left.has_rejected_value() || right.has_rejected_value(),
+            left.value_refusal() | right.value_refusal(),
         );
     }
 
@@ -125,21 +125,21 @@ fn infer_private_contextual_binary(
     operand: &Type,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    let mut both_int = true;
-    let mut rejected_value = false;
-    for expr in [left, right] {
+    let mut refusal = ValueRefusal::None;
+    let mut dividend_can_be_int = false;
+    for (index, expr) in [left, right].into_iter().enumerate() {
         let expected = crate::operator_rules::operand_expected_type(expr, Some(operand));
         let outcome = context.infer_outcome(expr, expected);
         reject_private_operator_operand(&outcome, operand, context);
-        both_int &= outcome.ty == Type::int();
-        rejected_value |= outcome.has_rejected_value();
+        if index == 0 {
+            dividend_can_be_int = private_dividend_can_be_int(&outcome.ty);
+        }
+        refusal |= outcome.value_refusal();
     }
-    rejected_value |= both_int
-        && context
-            .numeric_shapes
-            .constant_integers
-            .is_zero_divisor(op, right);
-    private_scalar_operator_outcome(private_binary_result_type(op, operand), rejected_value)
+    if dividend_can_be_int {
+        refusal |= private_divisor_refusal(op, operand, right, context);
+    }
+    private_scalar_operator_outcome(private_binary_result_type(op, operand), refusal)
 }
 
 fn infer_private_uncontextualized_binary(
@@ -150,12 +150,7 @@ fn infer_private_uncontextualized_binary(
 ) -> PrivateExprInference {
     let lhs = context.infer_outcome(left, None);
     let rhs = context.infer_outcome(right, None);
-    let zero_divisor = lhs.ty == Type::int()
-        && rhs.ty == Type::int()
-        && context
-            .numeric_shapes
-            .constant_integers
-            .is_zero_divisor(op, right);
+    let dividend_can_be_int = private_dividend_can_be_int(&lhs.ty);
     let operand = if lhs.ty == Type::float() || rhs.ty == Type::float() {
         Type::float()
     } else {
@@ -163,17 +158,42 @@ fn infer_private_uncontextualized_binary(
     };
     reject_private_operator_operand(&lhs, &operand, context);
     reject_private_operator_operand(&rhs, &operand, context);
-    private_scalar_operator_outcome(
-        private_binary_result_type(op, &operand),
-        zero_divisor || lhs.has_rejected_value() || rhs.has_rejected_value(),
-    )
+    let mut refusal = lhs.value_refusal() | rhs.value_refusal();
+    if dividend_can_be_int {
+        refusal |= private_divisor_refusal(op, &operand, right, context);
+    }
+    private_scalar_operator_outcome(private_binary_result_type(op, &operand), refusal)
 }
 
-fn private_scalar_operator_outcome(ty: Type, rejected_value: bool) -> PrivateExprInference {
-    if rejected_value {
-        let mut outcome = PrivateExprInference::rejected(ty);
-        outcome.recovery_only = crate::semantic_model::ResultRecovery::whole(true);
-        outcome
+fn private_dividend_can_be_int(ty: &Type) -> bool {
+    *ty == Type::int() || *ty == Type::Unknown
+}
+
+fn private_divisor_refusal(
+    op: veln_ast::BinaryOp,
+    operand: &Type,
+    right: &Expr,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> ValueRefusal {
+    // The source evaluation proves the divisor is an integer constant. An
+    // unresolved dividend can give the operation a diagnostic Int shape, but
+    // cannot prove this result eligible for a private signature. The body
+    // checker alone emits the diagnostic after both operand types resolve.
+    if *operand == Type::int()
+        && context
+            .numeric_shapes
+            .constant_integers
+            .is_zero_divisor(op, right)
+    {
+        ValueRefusal::ZeroDivisor
+    } else {
+        ValueRefusal::None
+    }
+}
+
+fn private_scalar_operator_outcome(ty: Type, refusal: ValueRefusal) -> PrivateExprInference {
+    if refusal != ValueRefusal::None {
+        PrivateExprInference::rejected(ty).with_rejected_result(refusal)
     } else {
         PrivateExprInference::successful(ty)
     }

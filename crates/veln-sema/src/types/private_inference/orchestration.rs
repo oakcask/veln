@@ -34,14 +34,19 @@ pub(crate) fn infer_private_function_body_return_types(
                 function.module_name.clone(),
                 name.clone(),
             );
-            let inferred = infer_private_function_tail_type(
+            let (inferred, refusal) = infer_private_function_tail_evidence(
                 function,
                 &uses,
                 &signatures_by_path,
                 &returns_by_path,
                 adts,
             );
-            if inferred == Type::Unknown {
+            let refused_divisor_return = refusal == ValueRefusal::ZeroDivisor;
+            if inferred == Type::Unknown
+                && signatures_by_path.get(&key).is_some_and(|signature| {
+                    signature.refused_divisor_return == refused_divisor_return
+                })
+            {
                 continue;
             }
             let Some(signature) = functions.iter_mut().find(|signature| {
@@ -51,7 +56,11 @@ pub(crate) fn infer_private_function_body_return_types(
             }) else {
                 continue;
             };
-            if signature.return_type == inferred {
+            if signature.refused_divisor_return != refused_divisor_return {
+                signature.refused_divisor_return = refused_divisor_return;
+                changed = true;
+            }
+            if inferred == Type::Unknown || signature.return_type == inferred {
                 continue;
             }
             if !signature.return_type.contains_unknown() {
@@ -276,8 +285,9 @@ pub(crate) fn omitted_private_returns_requiring_prelude_pass(
         .filter_map(|function| {
             let key = private_function_key(function)?;
             let signature = signature_for_key(functions, &key)?;
-            (signature.return_type.contains_unknown()
-                || private_tail_can_use_expected(function, &signature.return_type, uses, adts))
+            (!signature.refused_divisor_return
+                && (signature.return_type.contains_unknown()
+                    || private_tail_can_use_expected(function, &signature.return_type, uses, adts)))
             .then_some(key)
         })
         .collect()

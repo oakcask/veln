@@ -668,6 +668,69 @@ mod tests {
         assert!(!details.contains("\"actual_count\""));
     }
 
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn run_json_report_projects_located_division_trace() {
+        #[cfg(unix)]
+        use std::os::unix::process::ExitStatusExt;
+        #[cfg(windows)]
+        use std::os::windows::process::ExitStatusExt;
+        use std::process::Output;
+        use veln_diagnostics::parse_json_value;
+
+        // A residual IR operation can emit this record. Binding-sourced division
+        // does not produce one, and a constant-zero source divisor is rejected.
+        let traces = RunJsonTraces {
+            contract_error: String::new(),
+            result_error: String::new(),
+            transport_error: String::new(),
+            cleanup_error: String::new(),
+            runtime_error: format!(
+                "operator\t{}\t{}\t{}\t0\t{}\t6\t6\t108\t6\t13\t115\t6\t2\t104\t6\t13\t115\n",
+                trace_hex("runtime.division_by_zero"),
+                trace_hex("division divisor is zero"),
+                trace_hex("/"),
+                trace_hex("main.veln"),
+            ),
+        };
+        let result = JvmRunResult::Ran(Output {
+            #[cfg(unix)]
+            status: ExitStatus::from_raw(1 << 8),
+            #[cfg(windows)]
+            status: ExitStatus::from_raw(1),
+            stdout: b"before\ncleanup\n".to_vec(),
+            stderr: b"main.veln:6:6: error[runtime.division_by_zero]: division divisor is zero\n  note: main.veln:6:2: Operator `/` is here.\n".to_vec(),
+        });
+        let json = RunJsonReport::from_run_result(result, &traces).to_json();
+        let actual = parse_json_value(&json).expect("run report should be valid JSON");
+        let expected = parse_json_value(
+            r#"{
+                "schema_version": "veln-run-json/v0",
+                "command": "run",
+                "status": "failed",
+                "exit_code": 1,
+                "stdout": "before\ncleanup\n",
+                "stderr": "main.veln:6:6: error[runtime.division_by_zero]: division divisor is zero\n  note: main.veln:6:2: Operator `/` is here.\n",
+                "error": {
+                    "kind": "runtime",
+                    "message": "division divisor is zero",
+                    "details": {
+                        "phase": "runtime",
+                        "id": "runtime.division_by_zero",
+                        "operator": "/",
+                        "divisor": 0,
+                        "divisor_span": {"file": "main.veln", "start": {"line": 6, "column": 6, "offset": 108}, "end": {"line": 6, "column": 13, "offset": 115}},
+                        "operation_span": {"file": "main.veln", "start": {"line": 6, "column": 2, "offset": 104}, "end": {"line": 6, "column": 13, "offset": 115}}
+                    },
+                    "related": [{"kind": "operation", "message": "Operator `/` is here.", "span": {"file": "main.veln", "start": {"line": 6, "column": 2, "offset": 104}, "end": {"line": 6, "column": 13, "offset": 115}}}]
+                }
+            }"#,
+        )
+        .expect("expected report should be valid JSON");
+
+        assert_eq!(actual, expected);
+    }
+
     #[cfg(unix)]
     #[test]
     fn runtime_error_message_prefers_structured_trace_over_stderr() {

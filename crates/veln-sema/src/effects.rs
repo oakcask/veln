@@ -97,6 +97,7 @@ fn call_origin(symbol: &StandardSymbolDescriptor, callee: &Expr) -> Option<CallO
         declaration_span: None,
         symbol: format!("{module}::{}", symbol.name),
         effects: effect_strings(symbol),
+        refused_divisor_return: false,
         schema_encode: false,
     })
 }
@@ -203,6 +204,7 @@ pub(crate) fn prelude_effect_origin(segments: &[String], callee: &Expr) -> Optio
         declaration_span: None,
         symbol,
         effects: effects.iter().map(|effect| (*effect).to_string()).collect(),
+        refused_divisor_return: false,
         schema_encode: false,
     })
 }

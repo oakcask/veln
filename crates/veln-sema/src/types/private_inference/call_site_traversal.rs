@@ -227,7 +227,7 @@ pub(crate) fn collect_private_callback_let_bindings(
     let mut recovery_only = crate::semantic_model::ResultRecovery::default();
     let mut selected_constraints = None;
     let ty = if let Some(ty) = annotation_type {
-        if initializer_may_carry_recovery(expression, bindings)
+        if initializer_may_carry_recovery(expression, bindings, context)
             || expression_outcome::annotated_payload_carrier(
                 &ty,
                 context.current_module,
@@ -290,7 +290,11 @@ pub(crate) fn collect_private_callback_let_bindings(
 // An annotation determines a type, but does not prove that computing the
 // initializer produced an admitted value. Avoid a second inference traversal
 // of annotated initializers that have no possible zero-divisor provenance.
-fn initializer_may_carry_recovery(expr: &Expr, bindings: &PrivateBindings) -> bool {
+fn initializer_may_carry_recovery(
+    expr: &Expr,
+    bindings: &PrivateBindings,
+    context: &PrivateCallbackBindingContext<'_, '_>,
+) -> bool {
     let mut pending = vec![expr];
     let mut constants = crate::operator_rules::ConstantIntegers::default();
     while let Some(expr) = pending.pop() {
@@ -298,16 +302,34 @@ fn initializer_may_carry_recovery(expr: &Expr, bindings: &PrivateBindings) -> bo
             ExprKind::Binary { op, right, .. } if constants.is_zero_divisor(*op, right) => {
                 return true;
             }
-            ExprKind::NamePath { segments, .. }
+            ExprKind::NamePath { segments, .. } => {
                 if let [name] = segments.as_slice()
                     && let Some(index) = bindings.visible_index(name)
-                    && (bindings[index].private_recovery_only.has_recovery()
-                        || bindings[index]
+                {
+                    let local = &bindings[index];
+                    if local.private_recovery_only.has_recovery()
+                        || local
                             .private_selected_constraints
                             .as_ref()
-                            .is_some_and(|fact| fact.has_recovery())) =>
-            {
-                return true;
+                            .is_some_and(|fact| fact.has_recovery())
+                    {
+                        return true;
+                    }
+                } else if context
+                    .signatures_by_path
+                    .and_then(|signatures| {
+                        private_call_site_declared_signature(
+                            segments,
+                            context.current_module,
+                            context.current_package,
+                            context.uses,
+                            signatures,
+                        )
+                    })
+                    .is_some_and(|signature| signature.refused_divisor_return)
+                {
+                    return true;
+                }
             }
             _ => expr.for_each_child(&mut |child| pending.push(child)),
         }

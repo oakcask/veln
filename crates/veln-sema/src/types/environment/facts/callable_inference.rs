@@ -13,6 +13,7 @@ struct PrivateTypeSeed {
     params: TypeArgs,
     variadic: Option<Type>,
     result: Type,
+    refused_divisor_return: bool,
 }
 
 impl PrivateTypeSeed {
@@ -22,6 +23,7 @@ impl PrivateTypeSeed {
             params: signature.params.clone(),
             variadic: signature.variadic.clone(),
             result: signature.return_type.clone(),
+            refused_divisor_return: signature.refused_divisor_return,
         }
     }
 
@@ -30,6 +32,7 @@ impl PrivateTypeSeed {
         self.params == signature.params
             && self.variadic == signature.variadic
             && self.result == signature.return_type
+            && self.refused_divisor_return == signature.refused_divisor_return
     }
 
     fn restore(&self, functions: &mut [FunctionSignature]) {
@@ -37,6 +40,7 @@ impl PrivateTypeSeed {
         signature.params = self.params.clone();
         signature.variadic = self.variadic.clone();
         signature.return_type = self.result.clone();
+        signature.refused_divisor_return = self.refused_divisor_return;
     }
 }
 

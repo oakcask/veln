@@ -32,7 +32,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (
     Option<crate::call_resolution::generic::InstanceProgress>,
-    bool,
+    ValueRefusal,
 ) {
     // Even a shape query must be able to complete a referenced lexical
     // monotype from sibling bounds. This permission belongs to this call,
@@ -56,7 +56,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
     let before = *context.failures;
     context.bindings.begin_inference_transaction();
     let adts = context.adts;
-    let mut rejected_arguments = vec![false; args.len()];
+    let mut rejected_arguments = vec![ValueRefusal::None; args.len()];
     let instance = (args.len() == signature.params.len())
         .then(|| {
             crate::call_resolution::generic::infer_instance_with_local_completion(
@@ -86,7 +86,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
     );
     (
         progress,
-        rejected_arguments.into_iter().any(|rejected| rejected),
+        rejected_arguments.into_iter().max().unwrap_or_default(),
     )
 }
 
@@ -127,7 +127,7 @@ fn infer_private_instance_argument(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (
     Option<crate::call_resolution::generic::InstanceArgument>,
-    bool,
+    ValueRefusal,
 ) {
     // A local-completion retry may revisit this argument under a new bound,
     // but does not grant independent descendants a fresh contextual budget.
@@ -156,12 +156,13 @@ fn infer_private_instance_argument(
     // A partial selection can also describe a contextual hole in a record:
     // keep its independent fields available for the next query. Recovery-only
     // evidence, or refusal of the whole selected value, is not a bound.
-    let rejected_value = outcome.recovery_only.has_recovery()
-        || outcome
+    let rejected_value = outcome.recovery_only.refusal()
+        | outcome
             .selected_constraints
             .as_ref()
-            .is_some_and(|fact| fact.is_whole());
-    let argument = (outcome.may_contribute && !rejected_value).then_some(
+            .filter(|fact| fact.is_whole())
+            .map_or(ValueRefusal::None, |fact| fact.refusal());
+    let argument = (outcome.may_contribute && rejected_value == ValueRefusal::None).then_some(
         crate::call_resolution::generic::InstanceArgument {
             ty: outcome.ty,
             accepted: outcome.accepted,

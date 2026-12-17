@@ -36,6 +36,7 @@ pub(super) fn format_neutral_schema_decode_function_signature_for_schema(
     )?);
     Some(FunctionSignature {
         alias_declaration: None,
+        refused_divisor_return: false,
         lowering: crate::types::signatures::FunctionLowering::Declared,
         name: schema_decode_function_name(schema_name),
         target_name: format!(

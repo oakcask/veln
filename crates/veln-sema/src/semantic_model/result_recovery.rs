@@ -9,21 +9,72 @@ pub(crate) struct ResultRecovery(Option<Arc<RecoveryNode>>);
 
 #[derive(Debug)]
 enum RecoveryNode {
-    Whole,
-    Fields(BTreeMap<String, ResultRecovery>),
+    Whole(ValueRefusal),
+    Fields(ValueRefusal, BTreeMap<String, ResultRecovery>),
+}
+
+/// A zero-divisor result is not an open contextual hole: a caller's expected
+/// type cannot resolve it. Ordinary recovery can still accept independent
+/// context (for example, for a wrapper around an uncommitted generic call).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum ValueRefusal {
+    #[default]
+    None,
+    Recovery,
+    ZeroDivisor,
+}
+
+impl std::ops::BitOrAssign for ValueRefusal {
+    fn bitor_assign(&mut self, other: Self) {
+        *self = (*self).max(other);
+    }
+}
+
+impl std::ops::BitOr for ValueRefusal {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        self.max(other)
+    }
+}
+
+impl From<bool> for ValueRefusal {
+    fn from(rejected: bool) -> Self {
+        if rejected { Self::Recovery } else { Self::None }
+    }
 }
 
 impl ResultRecovery {
-    pub(crate) fn whole(rejected: bool) -> Self {
-        static WHOLE: OnceLock<Arc<RecoveryNode>> = OnceLock::new();
-        Self(rejected.then(|| WHOLE.get_or_init(|| Arc::new(RecoveryNode::Whole)).clone()))
+    pub(crate) fn whole(refusal: impl Into<ValueRefusal>) -> Self {
+        static RECOVERY: OnceLock<Arc<RecoveryNode>> = OnceLock::new();
+        static ZERO_DIVISOR: OnceLock<Arc<RecoveryNode>> = OnceLock::new();
+        let refusal = refusal.into();
+        let shared = match refusal {
+            ValueRefusal::None => return Self::default(),
+            ValueRefusal::Recovery => &RECOVERY,
+            ValueRefusal::ZeroDivisor => &ZERO_DIVISOR,
+        };
+        Self(Some(
+            shared
+                .get_or_init(|| Arc::new(RecoveryNode::Whole(refusal)))
+                .clone(),
+        ))
+    }
+
+    pub(crate) fn refusal(&self) -> ValueRefusal {
+        match self.0.as_deref() {
+            None => ValueRefusal::None,
+            Some(RecoveryNode::Whole(refusal) | RecoveryNode::Fields(refusal, _)) => *refusal,
+        }
     }
 
     pub(crate) fn record(fields: Vec<(String, Self)>) -> Self {
         if fields.is_empty() {
             Self::default()
         } else {
+            let refusal = fields.iter().map(|(_, fact)| fact.refusal()).max().unwrap();
             Self(Some(Arc::new(RecoveryNode::Fields(
+                refusal,
                 fields.into_iter().collect(),
             ))))
         }
@@ -34,7 +85,7 @@ impl ResultRecovery {
     }
 
     pub(crate) fn is_whole(&self) -> bool {
-        matches!(self.0.as_deref(), Some(RecoveryNode::Whole))
+        matches!(self.0.as_deref(), Some(RecoveryNode::Whole(_)))
     }
 
     // A join with no independently admitted whole value must retain every
@@ -43,8 +94,10 @@ impl ResultRecovery {
         match (self.0.as_deref(), other.0.as_deref()) {
             (None, _) => other.clone(),
             (_, None) => self.clone(),
-            (Some(RecoveryNode::Whole), _) | (_, Some(RecoveryNode::Whole)) => Self::whole(true),
-            (Some(RecoveryNode::Fields(left)), Some(RecoveryNode::Fields(right))) => {
+            (Some(RecoveryNode::Whole(_)), _) | (_, Some(RecoveryNode::Whole(_))) => {
+                Self::whole(self.refusal() | other.refusal())
+            }
+            (Some(RecoveryNode::Fields(_, left)), Some(RecoveryNode::Fields(_, right))) => {
                 let mut fields = left.clone();
                 for (name, fact) in right {
                     let entry = fields.entry(name.clone()).or_default();
@@ -57,8 +110,8 @@ impl ResultRecovery {
 
     pub(crate) fn field(&self, name: &str) -> Self {
         match self.0.as_deref() {
-            Some(RecoveryNode::Whole) => self.clone(),
-            Some(RecoveryNode::Fields(fields)) => fields.get(name).cloned().unwrap_or_default(),
+            Some(RecoveryNode::Whole(_)) => self.clone(),
+            Some(RecoveryNode::Fields(_, fields)) => fields.get(name).cloned().unwrap_or_default(),
             None => Self::default(),
         }
     }

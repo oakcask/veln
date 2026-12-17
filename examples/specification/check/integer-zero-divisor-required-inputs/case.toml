@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 7
+length = 8
 
 # Later condition.
 [[json_assert]]
@@ -103,3 +103,16 @@ equals = {"file": "main.veln", "start": {"line": 73, "column": 57, "offset": 108
 [[json_assert]]
 path = "diagnostics.6.related"
 equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 73, "column": 53, "offset": 1085}, "end": {"line": 73, "column": 58, "offset": 1090}}}]
+
+# A schema encode input propagated through postfix `?`.
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.7.span"
+equals = {"file": "main.veln", "start": {"line": 83, "column": 59, "offset": 1286}, "end": {"line": 83, "column": 60, "offset": 1287}}
+
+[[json_assert]]
+path = "diagnostics.7.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 83, "column": 55, "offset": 1282}, "end": {"line": 83, "column": 60, "offset": 1287}}}]

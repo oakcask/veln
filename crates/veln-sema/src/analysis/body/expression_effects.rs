@@ -428,6 +428,7 @@ impl<'a> FunctionChecker<'a> {
             declaration_span: Some(operation.name_span.clone()),
             symbol: format!("{effect_name}::{operation_name}"),
             effects: vec![effect_name.clone()],
+            refused_divisor_return: false,
             schema_encode: false,
         };
         if args.len() != operation.params.len() {
@@ -560,6 +561,7 @@ impl<'a> FunctionChecker<'a> {
                         declaration_span: None,
                         symbol: handler.qualified_name.clone(),
                         effects: handler.effects.clone(),
+                        refused_divisor_return: false,
                         schema_encode: false,
                     },
                 );

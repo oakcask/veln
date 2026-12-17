@@ -25,3 +25,14 @@ fn caller(x: Int) -> ()
 	relay(true)
 	()
 end
+
+fn late_dividend(x)
+	x / (1 - 1)
+end
+
+fn late_caller(x: Int) -> ()
+	relay(late_dividend(x))
+	let refused: Int = late_dividend(x)
+	relay(refused)
+	()
+end

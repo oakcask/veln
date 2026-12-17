@@ -125,7 +125,7 @@ impl FunctionChecker<'_> {
         }
         let admission = crate::types::admission::admit(
             valid_arity,
-            inferred.iter().all(|(_, _, _, valid)| *valid),
+            !origin.refused_divisor_return && inferred.iter().all(|(_, _, _, valid)| *valid),
             inferred
                 .iter()
                 .map(|(_, expected, actual, _)| (&expected.ty, actual)),
@@ -135,7 +135,7 @@ impl FunctionChecker<'_> {
         #[cfg(test)]
         crate::types::admission::assert_agreement(
             "body",
-            valid_arity && valid_arguments,
+            valid_arity && valid_arguments && !origin.refused_divisor_return,
             &admission,
         );
         #[cfg(feature = "typing-oracle")]

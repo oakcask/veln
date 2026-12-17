@@ -194,6 +194,10 @@ fn private_function_value_type(
     let Some(signatures) = signatures else {
         return PrivateExprInference::successful(Type::Unknown);
     };
+    if function.refused_divisor_return {
+        return PrivateExprInference::rejected(function.ty())
+            .with_rejected_result(ValueRefusal::ZeroDivisor);
+    }
     if signatures.explicit_calls.supports_inference(function) {
         return crate::call_resolution::generic::function_value_evidence(
             function,

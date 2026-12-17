@@ -47,6 +47,7 @@ impl FunctionChecker<'_> {
             body.resolved_local_annotations.insert(expr.node_id, ty);
         }
         let initializer_diagnostic_count = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
         let (actual, pending_generic_call) = if single_binding && annotation.is_none() {
             self.infer_unannotated_local_initializer(expr)
                 .unwrap_or_else(|| (self.infer_expr(expr, expected.as_ref()), None))
@@ -69,8 +70,9 @@ impl FunctionChecker<'_> {
             self.check_assignable(expr, &expected.ty, &actual, expected, "assignable");
         }
         let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
-        let initializer_failed =
-            self.diagnostics.len() != initializer_diagnostic_count || !annotations_accepted;
+        let initializer_failed = self.diagnostics.len() != initializer_diagnostic_count
+            || self.rejected_call_applications != rejected_before
+            || !annotations_accepted;
         let binding_type = expected
             .as_ref()
             .map_or_else(|| actual.clone(), |expected| expected.ty.clone());

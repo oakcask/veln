@@ -25,22 +25,27 @@ pub(super) fn infer_private_match_type(
     // A rejected test prevents selection of a result, even from a later
     // fallback. An unconditional arm ends the selection tests; bindings
     // themselves only pass value provenance to the arm that uses them.
-    let rejected_selection = scrutinee_outcome.has_rejected_value()
-        && arms
-            .iter()
+    let rejected_selection = if scrutinee_outcome.has_rejected_value() {
+        arms.iter()
             .take_while(|arm| {
                 !matches!(
                     arm.pattern.kind,
                     PatternKind::Wildcard | PatternKind::Binding(_)
                 )
             })
-            .any(|arm| {
-                pattern_tests_rejected_value(&arm.pattern, &scrutinee_outcome.recovery_only)
-                    || scrutinee_outcome
+            .fold(ValueRefusal::None, |refusal, arm| {
+                refusal
+                    | pattern_value_refusal(&arm.pattern, &scrutinee_outcome.recovery_only)
+                    | scrutinee_outcome
                         .selected_constraints
                         .as_ref()
-                        .is_some_and(|fact| pattern_tests_rejected_value(&arm.pattern, fact))
-            });
+                        .map_or(ValueRefusal::None, |fact| {
+                            pattern_value_refusal(&arm.pattern, fact)
+                        })
+            })
+    } else {
+        ValueRefusal::None
+    };
     let scrutinee_type = scrutinee_outcome.ty;
     context.bindings.match_refinements.prepare_module_root(
         scrutinee,
@@ -70,30 +75,35 @@ pub(super) fn infer_private_match_type(
     .with_required_input_refusal(rejected_selection)
 }
 
-fn pattern_tests_rejected_value(
+fn pattern_value_refusal(
     pattern: &Pattern,
     recovery: &crate::semantic_model::ResultRecovery,
-) -> bool {
+) -> ValueRefusal {
     if !recovery.has_recovery()
         || matches!(
             pattern.kind,
             PatternKind::Wildcard | PatternKind::Binding(_)
         )
     {
-        return false;
+        return ValueRefusal::None;
     }
     if recovery.is_whole() {
-        return true;
+        return recovery.refusal();
     }
     match &pattern.kind {
-        PatternKind::Record(fields) => fields.iter().any(|field| {
-            pattern_tests_rejected_value(&field.pattern, &recovery.field(&field.name))
+        PatternKind::Record(fields) => fields.iter().fold(ValueRefusal::None, |refusal, field| {
+            refusal | pattern_value_refusal(&field.pattern, &recovery.field(&field.name))
         }),
-        PatternKind::Constructor { args, .. } => args.iter().enumerate().any(|(index, arg)| {
-            pattern_tests_rejected_value(arg, &private_payload_constraints(recovery, index))
-        }),
+        PatternKind::Constructor { args, .. } => {
+            args.iter()
+                .enumerate()
+                .fold(ValueRefusal::None, |refusal, (index, arg)| {
+                    refusal
+                        | pattern_value_refusal(arg, &private_payload_constraints(recovery, index))
+                })
+        }
         // A literal compares the value, not a selection from it.
-        _ => true,
+        _ => recovery.refusal(),
     }
 }
 
@@ -111,13 +121,13 @@ pub(super) fn infer_private_if_result_type(
     } else {
         expected.filter(|expected| !is_incomplete_compiler_covariant(expected))
     };
-    let mut rejected_condition = false;
+    let mut rejected_condition = ValueRefusal::None;
     for guard in
         std::iter::once(condition).chain(else_if_branches.iter().map(|branch| &branch.condition))
     {
         rejected_condition |= context
             .infer_expected_outcome(guard, &Type::bool())
-            .has_rejected_value();
+            .value_refusal();
     }
     infer_private_control_flow_results(
         std::iter::once(then_branch)
@@ -175,8 +185,8 @@ struct ControlFlowResults {
     join_failed: bool,
     has_branch_value: bool,
     has_selected_evidence: bool,
-    has_rejected_value: bool,
-    has_recovery_only: bool,
+    value_refusal: ValueRefusal,
+    recovery_only: ValueRefusal,
     selected_fields: SelectedFieldResults,
 }
 
@@ -195,8 +205,8 @@ impl ControlFlowResults {
             join_failed: false,
             has_branch_value: false,
             has_selected_evidence: false,
-            has_rejected_value: false,
-            has_recovery_only: false,
+            value_refusal: ValueRefusal::None,
+            recovery_only: ValueRefusal::None,
             selected_fields: SelectedFieldResults::default(),
         }
     }
@@ -218,8 +228,10 @@ impl ControlFlowResults {
             .selected_constraints
             .as_ref()
             .is_some_and(|fact| !fact.has_recovery());
-        self.has_recovery_only |= pattern_accepted && outcome.recovery_only.has_recovery();
-        self.has_rejected_value |= selected_rejected || outcome.recovery_only.has_recovery();
+        if pattern_accepted {
+            self.recovery_only |= outcome.recovery_only.refusal();
+        }
+        self.value_refusal |= outcome.value_refusal();
         if !pattern_accepted
             || (!outcome.may_contribute && !selected_clean)
             || outcome.recovery_only.has_recovery()
@@ -262,15 +274,18 @@ impl ControlFlowResults {
         // An expected/recovery shape alone is not a selected branch result. In
         // particular an all-rejected join must not become successful evidence.
         if !self.has_branch_value {
-            outcome = outcome.with_rejected_result(self.has_recovery_only);
+            outcome = outcome.with_rejected_result(self.recovery_only);
         }
-        outcome.selected_constraints = if !self.has_branch_value && self.has_rejected_value {
-            Some(crate::semantic_model::ResultRecovery::whole(true))
-        } else if self.has_selected_evidence && !self.join_failed {
-            Some(crate::semantic_model::ResultRecovery::default())
-        } else {
-            None
-        };
+        outcome.selected_constraints =
+            if !self.has_branch_value && self.value_refusal != ValueRefusal::None {
+                Some(crate::semantic_model::ResultRecovery::whole(
+                    self.value_refusal,
+                ))
+            } else if self.has_selected_evidence && !self.join_failed {
+                Some(crate::semantic_model::ResultRecovery::default())
+            } else {
+                None
+            };
         outcome
     }
 }

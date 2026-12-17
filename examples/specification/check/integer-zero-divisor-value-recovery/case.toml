@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 3
+length = 4
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -44,3 +44,16 @@ equals = {"file": "main.veln", "start": {"line": 19, "column": 29, "offset": 256
 [[json_assert]]
 path = "diagnostics.2.related"
 equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 19, "column": 25, "offset": 252}, "end": {"line": 19, "column": 30, "offset": 257}}}]
+
+# A dividend parameter inferred from an independent argument.
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file": "main.veln", "start": {"line": 30, "column": 6, "offset": 346}, "end": {"line": 30, "column": 13, "offset": 353}}
+
+[[json_assert]]
+path = "diagnostics.3.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 30, "column": 2, "offset": 342}, "end": {"line": 30, "column": 13, "offset": 353}}}]

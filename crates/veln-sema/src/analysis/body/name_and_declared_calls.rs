@@ -140,11 +140,22 @@ impl<'a> FunctionChecker<'a> {
             declaration_span: None,
             symbol: name.clone(),
             effects,
+            refused_divisor_return: binding.private_recovery_only.refusal()
+                == crate::semantic_model::ValueRefusal::ZeroDivisor
+                || binding
+                    .private_selected_constraints
+                    .as_ref()
+                    .is_some_and(|fact| {
+                        fact.refusal() == crate::semantic_model::ValueRefusal::ZeroDivisor
+                    }),
             schema_encode: binding.schema_encode_callable,
         };
         if crate::types::EffectExpressionResultFacts::for_local(Type::Unknown, binding)
             .rejects_value()
         {
+            if origin.refused_divisor_return {
+                self.rejected_divisor_results.insert(expr.node_id);
+            }
             // A saved recovery callback still supplies independently known
             // parameter context, but cannot certify invocation or completion.
             self.check_recovery_local_arguments(
@@ -383,6 +394,9 @@ impl<'a> FunctionChecker<'a> {
         let (params, return_type) = conflict.map_or((params, return_type), |(params, result)| {
             (TypeArgs::from(params), result)
         });
+        if origin.refused_divisor_return {
+            self.rejected_divisor_results.insert(expr.node_id);
+        }
         let written_arguments = self.declared_call_type_arguments(callee);
         let annotations_accepted = written_arguments.is_ok();
         #[cfg(feature = "typing-oracle")]

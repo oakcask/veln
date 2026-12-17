@@ -306,6 +306,7 @@ fn type_binding_call_signature(
             declaration_span: None,
             symbol: name.clone(),
             effects,
+            refused_divisor_return: false,
             schema_encode: binding.schema_encode_callable,
         },
     })
@@ -560,6 +561,7 @@ fn function_type_call_signature(
             declaration_span: Some(function.span.clone()),
             symbol,
             effects: function.effects.clone(),
+            refused_divisor_return: function.refused_divisor_return,
             schema_encode: function
                 .target_name
                 .starts_with(SCHEMA_NEUTRAL_ENCODE_TARGET_PREFIX),

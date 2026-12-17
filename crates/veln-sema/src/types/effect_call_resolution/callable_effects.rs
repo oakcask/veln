@@ -13,6 +13,17 @@ pub(in crate::types) fn instantiate_call_effect_rows(
     expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
 ) -> Option<(Vec<String>, EffectCallContext)> {
+    if signature.refused_divisor_return {
+        return Some((
+            Vec::new(),
+            independent_argument_context(
+                &signature.params,
+                signature.variadic.as_ref(),
+                None,
+                args.len(),
+            ),
+        ));
+    }
     if !signature.type_parameters.is_empty() {
         // Keeping a scheme does not admit omitted joint calls. Do not let
         // recovery of an ordinary inference failure bypass this scope gate.

@@ -35,22 +35,28 @@ pub(super) fn infer_private_signature_call_outcome(
         context.bindings.record_defer_reference(callee);
         return infer_private_constructor_call(constructor, args, expected, context);
     }
-    let instance_result = matches!(callee.kind, ExprKind::TypeApply { .. })
-        || callee.callee_name_path().is_some_and(|path| {
-            matches!(path, [name] if context.bindings.visible_index(name)
-                .is_some_and(|index| context.bindings[index].private_recovery_only.has_recovery()))
-        });
-    let rejected_selection = callee.callee_name_path().is_some_and(|path| {
-        matches!(path, [name] if context.bindings.visible_index(name).is_some_and(|index| {
-            context.bindings[index].private_selected_constraints.as_ref().is_some_and(|fact| fact.has_recovery())
-        }))
+    let lexical_binding = callee.callee_name_path().and_then(|path| {
+        let [name] = path else { return None };
+        Some(&context.bindings[context.bindings.visible_index(name)?])
+    });
+    let lexical_refusal = lexical_binding.map_or(ValueRefusal::None, |binding| {
+        binding.private_recovery_only.refusal()
+    });
+    let instance_refusal =
+        lexical_refusal | ValueRefusal::from(matches!(callee.kind, ExprKind::TypeApply { .. }));
+    let rejected_selection = lexical_binding.and_then(|binding| {
+        binding
+            .private_selected_constraints
+            .as_ref()
+            .filter(|fact| fact.has_recovery())
+            .cloned()
     });
     let mut outcome = infer_private_non_constructor_call(callee, args, expected, context);
-    if instance_result && !context.accepted {
-        outcome.recovery_only = crate::semantic_model::ResultRecovery::whole(true);
+    if !context.accepted {
+        outcome = outcome.with_rejected_result(instance_refusal);
     }
     outcome.selected_constraints =
-        rejected_selection.then(|| crate::semantic_model::ResultRecovery::whole(true));
+        rejected_selection.map(|fact| crate::semantic_model::ResultRecovery::whole(fact.refusal()));
     outcome
 }
 
@@ -63,8 +69,10 @@ fn infer_private_non_constructor_call(
     context.bindings.record_defer_reference(callee);
     if matches!(callee.kind, ExprKind::TypeApply { .. }) {
         return infer_private_explicit_call(callee, args, context)
-            .or_else(|| infer_private_compiler_known_call(callee, args, expected, context))
-            .map(PrivateExprInference::successful)
+            .or_else(|| {
+                infer_private_compiler_known_call(callee, args, expected, context)
+                    .map(PrivateExprInference::successful)
+            })
             .unwrap_or_else(|| {
                 context.accepted = false;
                 PrivateExprInference::successful(Type::Unknown)
@@ -259,6 +267,21 @@ fn infer_private_known_signature_call(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
+    if signature.refused_divisor_return {
+        // Arguments are still checked independently, but a refused result
+        // cannot complete locals or serve as evidence for an enclosing call.
+        context.bindings.begin_inference_transaction();
+        infer_private_monomorphic_arguments(
+            &signature.params,
+            signature.variadic.as_ref(),
+            args,
+            context,
+        );
+        context.bindings.rollback_inference_transaction();
+        context.accepted = false;
+        return PrivateExprInference::rejected(signature.return_type)
+            .with_rejected_result(ValueRefusal::ZeroDivisor);
+    }
     // Ordinary type inference deliberately excludes joint type/row binders.
     if signature.type_parameters.is_empty()
         && let Some(row) = call_bound_effect_row(
@@ -393,7 +416,7 @@ fn infer_private_explicit_call(
     callee: &Expr,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<Type> {
+) -> Option<PrivateExprInference> {
     let Some(instance) = private_explicit_call_type(callee, context).map(|i| i.into_owned()) else {
         return infer_private_explicit_recovery(callee, args, context);
     };
@@ -404,25 +427,30 @@ fn infer_private_explicit_call(
         .numeric_shape_only
         .then(|| instance.result.as_type().clone());
     if !instance.recursive_instance_accepted {
-        infer_rejected_explicit_arguments(args, None, context);
-        return Some(independent_result.unwrap_or(Type::Unknown));
+        let refusal = infer_rejected_explicit_arguments(args, None, context);
+        return Some(
+            PrivateExprInference::successful(independent_result.unwrap_or(Type::Unknown))
+                .with_rejected_result(refusal),
+        );
     }
-    let result = if let Some(row) = &instance.call_bound_row {
-        let result =
-            infer_private_row_call(&instance.params, None, &instance.result, row, args, context).ty;
-        independent_result.unwrap_or(result)
+    let mut outcome = if let Some(row) = &instance.call_bound_row {
+        infer_private_row_call(&instance.params, None, &instance.result, row, args, context)
     } else {
-        infer_private_monomorphic_arguments(&instance.params, None, args, context);
-        instance.result.as_type().clone()
+        let refusal = infer_private_monomorphic_arguments(&instance.params, None, args, context);
+        PrivateExprInference::successful(instance.result.as_type().clone())
+            .with_rejected_result(refusal)
     };
-    Some(result)
+    if let Some(independent_result) = independent_result {
+        outcome.ty = independent_result;
+    }
+    Some(outcome)
 }
 
 fn infer_private_explicit_recovery(
     callee: &Expr,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<Type> {
+) -> Option<PrivateExprInference> {
     let segments = callee.callee_name_path()?;
     let signature = if let [name] = segments
         && let Some(index) = context.bindings.visible_index(name)
@@ -460,25 +488,32 @@ fn infer_private_explicit_recovery(
         });
     // Target, annotation and recursive rejection precede parameter checking.
     // Otherwise retain written parameter context, but never its completion.
-    infer_rejected_explicit_arguments(
+    let refusal = infer_rejected_explicit_arguments(
         args,
         recovered.as_ref().map(|(params, _)| params.as_slice()),
         context,
     );
-    Some(recovered.map_or(Type::Unknown, |(_, result)| result))
+    Some(
+        PrivateExprInference::successful(recovered.map_or(Type::Unknown, |(_, result)| result))
+            .with_rejected_result(refusal),
+    )
 }
 
 fn infer_rejected_explicit_arguments(
     args: &[Expr],
     params: Option<&[Type]>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) {
+) -> ValueRefusal {
     context.bindings.begin_inference_transaction();
+    let mut refusal = ValueRefusal::None;
     for (index, arg) in args.iter().enumerate() {
-        context.infer_outcome(arg, params.and_then(|params| params.get(index)));
+        refusal |= context
+            .infer_outcome(arg, params.and_then(|params| params.get(index)))
+            .value_refusal();
     }
     context.bindings.rollback_inference_transaction();
     context.accepted = false;
+    refusal
 }
 
 // Fixed results can supply numeric context without probing argument trees.
@@ -579,7 +614,7 @@ fn infer_private_monomorphic_arguments(
     variadic: Option<&Type>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> bool {
+) -> ValueRefusal {
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
     let arity_matches = private_arity_matches(params, variadic, args);
@@ -616,7 +651,7 @@ fn private_arity_matches(params: &[Type], variadic: Option<&Type>, args: &[Expr]
 struct FixedPrivateArguments<'a> {
     comparisons: Vec<(&'a Type, Type)>,
     complete: bool,
-    rejected_value: bool,
+    rejected_value: ValueRefusal,
 }
 
 impl FixedPrivateArguments<'_> {
@@ -640,11 +675,11 @@ fn check_fixed_private_arguments<'a>(
     let mut checked = FixedPrivateArguments {
         comparisons: Vec::with_capacity(args.len()),
         complete: true,
-        rejected_value: false,
+        rejected_value: ValueRefusal::None,
     };
     for (index, arg) in args.iter().enumerate() {
         let Some(param) = params.get(index).or(variadic) else {
-            checked.rejected_value |= context.infer_outcome(arg, None).has_rejected_value();
+            checked.rejected_value |= context.infer_outcome(arg, None).value_refusal();
             continue;
         };
         let outcome = if let Some(row) = row {
@@ -653,7 +688,7 @@ fn check_fixed_private_arguments<'a>(
         } else {
             context.infer_expected_outcome(arg, param)
         };
-        checked.rejected_value |= outcome.has_rejected_value();
+        checked.rejected_value |= outcome.value_refusal();
         checked.complete &= outcome.is_complete_argument();
         checked.comparisons.push((param, outcome.ty));
     }

@@ -107,9 +107,9 @@ fn infer_private_try(
         expected_error.clone().unwrap_or(Type::Unknown),
     );
     let inner_outcome = context.infer_outcome(inner, Some(&inner_expected));
-    let inner_type = inner_outcome.ty;
+    let inner_type = &inner_outcome.ty;
     context.accepted &= !context.in_defer;
-    match adt::propagation_result_parts(&inner_type) {
+    match adt::propagation_result_parts(inner_type) {
         Some((value, error)) => PrivateExprInference {
             ty: value.clone(),
             may_contribute: true,
@@ -127,8 +127,12 @@ fn infer_private_try(
                 .map(|constraints| private_payload_constraints(constraints, 0)),
             needs_constructor_context: false,
         },
-        None if inner_type == Type::Unknown => PrivateExprInference::successful(Type::Unknown),
-        None => PrivateExprInference::rejected(Type::Unknown),
+        // Without a Result shape there is no payload to project. Keep the
+        // unresolved shape and, independently, any refused input provenance.
+        None if *inner_type == Type::Unknown => PrivateExprInference::successful(Type::Unknown)
+            .with_required_input_refusal(inner_outcome.value_refusal()),
+        None => PrivateExprInference::rejected(Type::Unknown)
+            .with_rejected_result(inner_outcome.value_refusal()),
     }
 }
 
@@ -150,7 +154,7 @@ fn infer_schema_call(
     let signature = declarations.functions.schema_helper(schema, helper);
     context.bindings.begin_inference_transaction();
     let mut accepted = signature.is_some_and(|signature| signature.params.len() == args.len());
-    let mut rejected_argument = false;
+    let mut rejected_argument = ValueRefusal::None;
     for (index, arg) in args.iter().enumerate() {
         let param = signature.and_then(|signature| signature.params.get(index));
         let outcome = if let Some(param) = param {
@@ -158,10 +162,10 @@ fn infer_schema_call(
         } else {
             context.infer_outcome(arg, None)
         };
-        rejected_argument |= outcome.has_rejected_value();
+        rejected_argument |= outcome.value_refusal();
         accepted &= outcome.accepted && outcome.may_contribute && !outcome.ty.contains_unknown();
     }
-    if accepted && !rejected_argument {
+    if accepted && rejected_argument == ValueRefusal::None {
         context.bindings.commit_inference_transaction();
         PrivateExprInference::successful(signature.unwrap().return_type.clone())
     } else {
@@ -178,8 +182,8 @@ fn infer_recovery_schema_arguments(
     args: &[&Expr],
     is_decode: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> bool {
-    let mut rejected_argument = false;
+) -> ValueRefusal {
+    let mut rejected_argument = ValueRefusal::None;
     for (index, arg) in args.iter().enumerate() {
         let expected = if is_decode && index == 0 {
             Some(Type::named("ByteView", Vec::new()))
@@ -190,7 +194,7 @@ fn infer_recovery_schema_arguments(
         };
         rejected_argument |= context
             .infer_outcome(arg, expected.as_ref())
-            .has_rejected_value();
+            .value_refusal();
     }
     rejected_argument
 }

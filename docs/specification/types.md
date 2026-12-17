@@ -1868,7 +1868,10 @@ A wholly rejected scrutinee does not supply a record or constructor to inspect.
 A rejected construction argument also prevents a handler application from
 supplying result evidence. For `decode`, `encode`, and `validate`, a rejected
 ordinary operand prevents the helper's result from supplying that evidence.
-Neither an annotation nor a subsequent comparison restores the refused value.
+Postfix `?` does not restore a refused input: if an ordinary operand to
+`encode` was rejected, a subsequent `?` cannot supply its success payload as
+type evidence. Neither an annotation nor a subsequent comparison restores the
+refused value.
 
 The [aggregate rules `aggregate_unresolved`, `aggregate_independent` and `member_clean`](typing/README.md#selected-aggregate-callers)
 check selected joint members against an independent caller.
@@ -4709,7 +4712,12 @@ diagnostic identifiers and the
 for the admission judgement. A recovery result from the rejected operation
 does not admit an enclosing call. It also cannot supply a constraint for an
 omitted private parameter or result type, even when carried through a fixed
-call result or an annotated binding. The [inference rules](#inference-rules)
+call result or an annotated binding. If an omitted result depends on the
+refused operation, a call site's expected type cannot complete it. For example,
+for `bad(x)` whose body is `x / (1 - 1)`, a call `relay(bad(42))` can determine
+`bad`'s parameter as `Int` but cannot constrain `relay`'s parameter or admit that
+invocation. An independent `relay(true)` can determine `Bool` regardless of call
+order. The [inference rules](#inference-rules)
 distinguish a result that depends on the rejected value from independently
 usable evidence. For example, another argument can still supply context for
 checking a generic call even though the rejected divisor prevents admission.

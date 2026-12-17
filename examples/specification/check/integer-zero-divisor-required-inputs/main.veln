@@ -78,3 +78,9 @@ fn after_schema_argument(x: Int) -> ()
 	relay(selected)
 	()
 end
+
+fn after_schema_try(x: Int) -> Result<(), EncodeError>
+	let encoded: ByteChunk = (encode Packet from {value: x % 0})?
+	relay(encoded)
+	Ok(())
+end
