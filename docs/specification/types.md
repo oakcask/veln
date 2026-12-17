@@ -4564,7 +4564,10 @@ arithmetic result expectation can supply context when the operands do not yet
 establish a numeric type. Neither changes a known operand type. A mixed
 expression such as `1 + 2.0` reports `type.mismatch` at the incompatible
 operand; assigning `7 / 2` or `-1` to `Float` reports `type.mismatch` at the
-whole value expression. See [`op_arithmetic`, `op_negate`, and `op_ordering`](typing/README.md#operator-results).
+whole value expression. To change the type of a numeric value, use an
+[explicit standard-library conversion](standard-library-numeric-constants.md#usage)
+before or after the operation. See
+[`op_arithmetic`, `op_negate`, and `op_ordering`](typing/README.md#operator-results).
 
 Nested negation and arithmetic preserve the checked type through core, typed
 IR, and execution. A deferred operand reads its captured binding; a later

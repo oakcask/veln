@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#usage; behavior=#behavior; limits=#limits
-update-when: The exported std numeric constants or conversion signatures, binary64 semantics, or compiler-private boundaries change.
+update-when: The exported std::num::int or std::num::float names, constant values, conversion signatures or outcomes, or compiler-private boundaries change.
 ---
 
 # Standard-library Numeric Constants and Conversions
@@ -110,7 +110,7 @@ numeric outcomes. The [`numeric-conversions`](../../examples/specification/check
 and [`numeric-conversions-rejected`](../../examples/specification/check/numeric-conversions-rejected/case.toml)
 cases check import, ordinary function typing, and name visibility. The
 [`numeric-conversion-signatures`](../../examples/specification/mcp/numeric-conversion-signatures/case.toml)
-MCP case checks publication to an importing consumer. The
+MCP case checks the signature labels shown to an importing consumer. The
 [ordinary typing judgments](typing/README.md) also check the resolved
 [accepted calls and references](typing/typing-fixtures/expressions/accepted/numeric-conversions.pl),
 [rejected expressions](typing/typing-fixtures/expressions/rejected/numeric-conversions.pl),

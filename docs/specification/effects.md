@@ -61,7 +61,9 @@ declaration that names any other effect reports `effect.unknown` at the
 unknown effect label. The checker currently infers `stdio`, `fs`,
 `net`, `time`, `process`, and `concurrency` from compiler-known calls. The
 other labels are reserved coarse-grained public boundary labels for source
-compatibility.
+compatibility. The [explicit numeric conversions](standard-library-numeric-constants.md)
+are pure: their invocation contributes no effect labels. Evaluation of a
+conversion argument still contributes any effects required by that argument.
 
 An accepted explicit or inferred ordinary-type instance retains
 the declaration's concrete effects after parameter substitution. Private
@@ -537,8 +539,8 @@ invocation's effects. The
 also check widening, independent effects, collateral recovery, and local
 completion in both declaration orders.
 
-Legal operator widening and supported refined or inline `Result` propagation
-retain the enclosing invocation's effects. Semantic annotation rejection and
+Admitted same-type numeric arithmetic and supported refined or inline `Result`
+propagation retain the enclosing invocation's effects. Semantic annotation rejection and
 violations of an outer deferred computation's restrictions do not retain those
 effects or provisional local completion. They still retain independent
 argument-evaluation effects and effects from a later valid call. The

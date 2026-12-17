@@ -1292,7 +1292,11 @@ The checked
 [`variance-presentation`](../../examples/specification/mcp/variance-presentation/)
 transcript pins the structured signature label and parameter array for
 covariant, contravariant, invariant, and irrelevant source ADTs plus function
-input and result types. The checked
+input and result types. The
+`examples/specification/mcp/numeric-conversion-signatures/case.toml` transcript
+checks that signature help shows the declared monomorphic types for both
+imported standard numeric conversions, including the `Option<Int>` result of
+`int::from_float`. The checked
 [`variance-failure-workspace-nonpublication`](../../examples/specification/mcp/variance-failure-workspace-nonpublication/)
 transcript checks that a first rejected workspace analysis returns its variance
 diagnostic without publishing the rejected definition, completion item, or

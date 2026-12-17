@@ -72,7 +72,10 @@ diagnostics. The catalog binds to the same-capture manifest bytes, exports only
 the public API of manifest-listed modules, publishes a closed package metadata
 allowlist, and excludes private implementation details, raw manifests,
 dependencies, local paths, URLs, tool metadata, unknown manifest fields, and
-environment-derived values.
+environment-derived values. For example, the embedded `std` package catalog
+includes the [numeric conversions](standard-library-numeric-constants.md) as
+function declarations in the exported `num::float` and `num::int` modules. The
+private compiler adapters they call are not declaration resources.
 
 Catalog identity uses canonical result bytes and a `doc-digest`. Successful
 resources use stable `veln-doc:` URIs for index, module, declaration, and
