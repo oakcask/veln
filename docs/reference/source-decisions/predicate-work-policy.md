@@ -6,8 +6,12 @@ update-when: The isolated predicate model, order oracle, work-policy version, in
 
 # Predicate Work Policy Rationale
 
-The maintained isolated model in `tools/veln-repo-predicate-model/` supports a
-bounded comparison policy, not a production verification feature.
+The maintained isolated model in `tools/veln-repo-predicate-model/` measures a
+bounded comparison candidate, not a production verification feature. Its
+numeric limits and recommendation below describe that candidate. The active
+proposal instead selects an initially unlimited implementation, followed by
+measurement and a hybrid local-guarantee/additional-search policy; these
+candidate limits are not requirements for that implementation.
 [Typed Predicate Logic and Flow Facts](../../proposals/typed-predicate-facts.md#planned-work-policy)
 owns the planned language decision. Current executable-contract classification
 remains in [Contracts](../../specification/contracts.md#static-classification).

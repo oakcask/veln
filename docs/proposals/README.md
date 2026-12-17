@@ -95,11 +95,11 @@ also states it.
   Deterministic waits, rendezvous preservation, and migration audits are
   implementation acceptance.
 - [Typed Predicate Logic and Flow Facts](typed-predicate-facts.md): review the
-  size-conditioned v1 mandatory guarantee against transfer and consumer
+  implementation-first hybrid proof policy against transfer and consumer
   contracts before promotion; full sema/consumer acceptance is delivery work.
 - [Contract-bearing Callable Types](contract-bearing-callable-types.md):
   settle clause ordering, nesting, effect-row placement, canonical source,
-  and compatibility with the predicate prerequisite's bounded v1 policy.
+  and compatibility with the predicate prerequisite's hybrid policy.
   Grammar prototypes and passing type/consumer tests are not Ready prerequisites.
 - [Static Contracts for Composable Calls](static-contracts.md): resolve the
   predicate and callable contracts, source-dependency/recursive-summary

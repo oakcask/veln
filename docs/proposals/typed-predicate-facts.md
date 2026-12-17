@@ -1,6 +1,6 @@
 ---
 role: proposal
-update-when: The typed predicate grammar, scalar value identities, flow-fact transfer, reachability, bounded entailment outcomes, prerequisite proof-model acceptance evidence, or readiness classification changes.
+update-when: The typed predicate grammar, scalar value identities, flow-fact transfer, reachability, entailment outcomes, implementation-first measurement and hybrid work policy, or readiness classification changes.
 ---
 
 # Typed Predicate Logic and Flow Facts
@@ -72,15 +72,15 @@ values have fresh identities. Two calls with identical spelling do not acquire
 an equality fact. Boolean aliases retain a relation to their originating
 admitted condition until scope ends.
 
-The mandatory proof fragment includes literal comparison, Boolean identities,
+The mandatory proof families include literal comparison, Boolean identities,
 copy equality, equality substitution, order transitivity, weakening strict
-bounds to inclusive bounds, and complementary branch conditions. The checker
-need not decide every Boolean formula. More complex supported formulas can
-produce an unknown proof result; bounded search must never accept them by
-default. These mandatory families are guaranteed only within the precise
-[planned v1 domain](#planned-work-policy), not at arbitrary formula or unit
-size. The [isolated model and rationale](../reference/source-decisions/predicate-work-policy.md)
-support that narrowing; they are not a production predicate implementation.
+bounds to inclusive bounds, and complementary branch conditions. Implement
+without configured proof-work or proof-input ceilings first, then measure
+compilation cost before selecting thresholds. The eventual hybrid policy
+separates locally guaranteed obligations from shared additional search; see
+[Planned work policy](#planned-work-policy). The initial implementation does
+not promise practical completion for arbitrarily large formulas. Incomplete
+search never supplies proof authority.
 
 | Program event | Facts available afterward |
 | --- | --- |
@@ -202,7 +202,7 @@ For path facts `F` and obligation `P`, use the following decision model:
 | On a reachable path, `F` implies `P` | Proven | The consumer may rely on `P` at that program point. |
 | On a reachable path, `F` implies `not P` | Refuted | Every permitted execution violates the obligation. |
 | Neither implication is established | Unknown | Do not claim either universal satisfaction or universal violation. |
-| Deterministic work limit is exhausted before establishing an outcome | Unknown with budget reason | Never treat incomplete search as proof. |
+| After measured limits are adopted, additional-search budget is exhausted before establishing an outcome | Unknown with budget reason | Applies outside the local guarantee only; never treat incomplete search as proof. |
 | A predicate has invalid syntax, names, types, or unsupported logic | Invalid or unsupported | Do not add assumptions, including on a proved unreachable path. |
 
 A single violating assignment is insufficient for a universally refuted
@@ -230,7 +230,9 @@ These are planned model and sema cases, not passing tests:
 | Literal order, alias substitution, transitivity, strict-to-inclusive weakening, and minimum/maximum signed `Int` values | Establish the mandatory comparison cases using the independent order model. |
 | Arithmetic directly in a predicate versus guarding a saved arithmetic result | Reject the former as unsupported; allow facts about the latter's evaluated value. |
 | A backedge with a newly evaluated binding or call result | Do not carry an earlier iteration's local facts to the new value. |
-| The same bounded query with cold/warm analysis and declaration order reversed | Preserve the logical outcome at the declared work policy; do not let cached authority or declaration order create proofs. |
+| The same query with cold/warm analysis and declaration order reversed | Preserve the logical outcome at the declared work policy; do not let cached authority or declaration order create proofs. |
+| After threshold selection, add independent obligations around a locally guaranteed query | Preserve its guaranteed outcome even when additional-search work exhausts its shared budget. |
+| After threshold selection, exhaust additional-search budget on a query outside the local guarantee | Report budget unknown without granting proof authority or consuming the local guarantee. |
 
 Use an independent truth/order model for `Bool` and signed 64-bit comparisons,
 and focused `veln-sema` transfer tests for identity, scope, record, branch, and
@@ -239,77 +241,52 @@ publication cases. Its eager-evaluation cases must observe skipped, duplicated,
 or reordered operands, rather than checking only the final Boolean value.
 
 The maintained [isolated model rationale](../reference/source-decisions/predicate-work-policy.md)
-and `tools/veln-repo-predicate-model/` provide decision evidence for the v1 work policy below. Its independent
-truth/order oracle and bounded measurements do not satisfy the planned sema
-transfer or consumer acceptance cases. No production verifier is a readiness
-prerequisite.
+and `tools/veln-repo-predicate-model/` describe a previously measured bounded
+candidate. Its oracle and measurements remain comparative evidence; its
+numeric ceilings and mandatory-domain limits are not requirements for the
+new implementation. They do not establish sema transfer or consumer acceptance.
 
-During implementation, evaluate long Boolean formulas, deep aliases/record
-paths, and repeated queries at doubled sizes against a contract-free control.
-Record retained facts and proof steps and verify the selected non-exponential
-work bound or deterministic unknown cutoff in sema and consuming features.
-Use `bash scripts/agent-run` and the repository performance-audit workflow for
-generated analysis workloads. Passing these full transfer and consumer cases
-is implementation completion evidence, not required to select this proposal.
+During implementation, measure the initially unlimited verifier on increasing
+numbers of independent obligations, increasingly complex individual formulas,
+deep aliases/record paths, dependency summaries, and recursive components.
+Use doubled sizes and a contract-free control. Record compile time, peak
+memory, proof steps, retained facts, workload identity, and cold/warm behavior.
+Distinguish input preparation and fact transfer from logical search. Compare
+repeated controlled samples and report noise before choosing thresholds.
+Run generated analysis workloads through `bash scripts/agent-run` and the
+repository performance-audit workflow. External run containment may stop an
+experiment; that stop is an incomplete measurement, not a semantic proof result.
 
 ## Planned work policy
 
-Use the following v1 decision for future production integration. This is not
-current compiler behavior. The [policy rationale](../reference/source-decisions/predicate-work-policy.md)
-explains the candidate's search limitation, independent oracle, and measured
-basis. An unbounded guarantee for the mandatory families is deliberately not
-retained.
+Implement first without configured proof-work, retention, formula-size,
+path-depth, or obligation-count ceilings introduced by this feature. Existing
+compiler limits remain outside this change. Measure compilation-time and
+memory growth before choosing local-guarantee boundaries or additional-search
+thresholds. Do not adopt the isolated model's numeric limits as defaults.
+This is an implementation and measurement sequence, not a promise to ship an
+unlimited verifier as the final resource policy.
 
-| Concern | Planned v1 contract |
+The target is a hybrid policy:
+
+| Concern | Planned contract |
 | --- | --- |
-| Accounting scope | One complete source-verification closure for the requested check, including dependency bodies, call-summary obligations and all recursive-component members. Splitting work into calls, modules or components does not reset the unit meter. |
-| Schedule | Canonical stable resolved obligation identities, independent of declaration order, cache warmth and task scheduling. |
-| Work unit | One valuation start, formula-node evaluation, bit-carry visit, constraint insertion or constraint-edge relaxation. Input construction has separate finite caps. |
-| Default ceiling | 65,536 logical steps and 1,024 simultaneously retained logical proof slots for the whole unit. No hidden per-query allowance. |
-| Retention | Count live comparison/Boolean atoms, assigned bits, integer vertices, distances and constraint edges. Release query scratch on success or failure. Persistent proof facts, if introduced by integration, must also be charged; the isolated model retains none. |
-| Cache and summary reuse | No unverified summary is authority. Each obligation occurrence pays the canonical uncached logical cost, including reuse of a verified summary. The isolated v1 candidate caches allocation capacity only. |
-| Exhaustion | If no outcome is established within the remaining step or retention allowance, return `Unknown` with the corresponding budget reason. Exhausting an allowance exactly when an outcome is established preserves that outcome. Later queries get no fresh budget. |
-| Versioning | Bind policy version, limits, input envelope and canonical accounting to validation results. Any change that can alter an outcome, including a search optimization or new cache charge, needs an explicit policy-version change and revalidation. Never reuse authority from an incompatible policy. |
+| Local guarantee | Define a per-obligation supported domain from the measured implementation. Obligations within it must be decided independently of the number or search cost of unrelated obligations. |
+| Additional search | Obligations outside the local guarantee may use a shared deterministic search budget across the source-verification closure, including dependency summaries and recursive components. Exhaustion yields budget unknown only for unfinished additional search. |
+| Independence | Additional search cannot consume the work needed to fulfill a local guarantee. Adding independent obligations cannot remove that guarantee. |
+| Whole-check interruption | Cancellation or process resource exhaustion stops the check without publishing success or new proof authority. It is distinct from a completed obligation reporting unknown. |
+| Measurements and accounting | Observe total compilation cost as well as per-obligation search and retention. Select cost accounting, input boundaries, scheduling, and cache treatment from those measurements before publishing finite limits. |
+| Summary trust | No unverified summary supplies facts, with or without limits or cached results. |
+| Versioning | Record the adopted policy, guaranteed domain, thresholds, and accounting with validation results. Revalidate when a policy change can alter an outcome; incompatible cached authority cannot be reused. |
 
-### Exact mandatory domain
-
-The comparison and Boolean families named above are mandatory when **all** of
-these bounds hold for the complete unit after substitution and equality
-lowering:
-
-- At most 32 obligations. No additional persistent proof state.
-- At most four distinct atoms per obligation, counting stable Boolean paths
-  and primitive strict/inclusive integer comparisons. Integer equality is two
-  inclusive comparisons; disequality is their negation.
-- At most four integer paths per obligation. Paths have at most eight fields.
-- At most 32 formula nodes per obligation, combining facts and goal. A literal,
-  Boolean equality, comparison, negation, conjunction or disjunction is one
-  node; its children are counted separately. Boolean equality here compares
-  scalar Boolean operands; equivalence with a condition uses Boolean formulas.
-- Inputs have resolved immutable, consistently typed identities. No arithmetic
-  terms, arbitrary calls, or assumptions from unverified promises.
-
-All Boolean combinations within that domain are decidable by the candidate.
-The conservative bound is 1,744 steps per obligation, 55,808 for 32 obligations,
-and 30 simultaneous proof slots. The model tests check that derivation and the
-mandatory families against independently prepared results and a separate
-truth/order oracle. This is a size-conditioned guarantee, not a promise that
-a query remains mandatory after arbitrarily many other obligations are added.
-
-Outside that mandatory domain, admitted comparisons may still succeed, but
-`Unknown` is permitted. The experimental envelope is at most 256 obligations,
-65,536 total input units, 4,096 combined formula nodes per obligation, nesting
-128, 128 atoms and 128 integer paths per obligation, and 128 fields per path.
-One input unit is a formula node or one path occurrence plus its field count.
-A production input exceeding those limits must not gain proof authority;
-report an input-limit unknown separately from a malformed predicate. The
-isolated model reports a construction error for that out-of-envelope input.
-
-This policy has a visible cost for static consumers: additional aliases,
-Boolean identities, or obligations can turn a formerly proven check into a
-budget unknown and therefore rejection, rather than runtime fallback. The
-consumer must identify the exhausted unit and reason. No new diagnostic or
-static rejection is introduced for current executable contracts by this model.
+The measured results must justify the selected boundaries and expose the
+tradeoff between guaranteed coverage and total compilation cost. Record
+representative successful, mixed-input unknown, and expensive cases, plus
+independence and exhaustion acceptance cases. Numerical thresholds are an
+implementation follow-up after measurement, not a pre-Ready requirement.
+Consumer diagnostics for finite-budget exhaustion are implemented when that
+policy is adopted. Existing executable contracts gain no new static rejection
+or loss of runtime fallback from this work.
 
 ## Related work and alternatives
 
@@ -327,13 +304,14 @@ source comparisons do not demonstrate their implementation.
 
 ## Readiness and lifecycle
 
-The bounded work-policy decision is incorporated above. Remain Design In
-Progress pending a separate readiness review of this narrowed guarantee
-against the full predicate/transfer contract and consuming interfaces. Model
-completion alone does not promote this proposal. The grammar, value-identity,
-and flow-transfer acceptance cases above remain implementation obligations;
-a complete sema prototype is not a Ready prerequisite. Consumers must not
-publish unvalidated facts while their proof implementation is incomplete.
+The implementation-first measurement sequence and hybrid-policy invariants
+above replace the previous fixed v1 limits. Review compatibility with the
+predicate/transfer contract and consuming interfaces before promotion.
+Neither an unlimited verifier, measurements, nor selected numeric thresholds
+are prerequisites for Ready. They are implementation work under the agreed
+sequence. The grammar, value-identity, and flow-transfer cases remain
+completion requirements. Consumers must not publish unvalidated facts while
+the proof implementation is incomplete.
 During implementation, promote the checked behavior into the matching current
 contract/type specifications and executable consumer evidence. Remove completed
 scope and this catalog entry when no active scope remains, and update consumer
