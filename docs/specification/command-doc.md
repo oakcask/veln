@@ -66,7 +66,9 @@ The command writes no document when any selected source has parse diagnostics,
 manifest validation errors, or semantic diagnostics such as source-path casing
 errors. Diagnostics are written to stderr and the command exits unsuccessfully.
 Errors in excluded companions or excluded sources do not block the selected
-document.
+document. A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
+in a checked function body blocks generation even though the body itself is
+not rendered.
 
 A selected module immutable value declaration is checked using the shared
 finite-data initializer, annotation, imported lookup, package-aware visibility,

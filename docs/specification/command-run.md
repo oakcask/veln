@@ -58,6 +58,11 @@ from the selected whole-project analysis before entry selection and does not
 generate an artifact or launch Java, even when the rejected declaration is
 unreachable from the entry.
 
+A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
+blocks `run` when its enclosing declaration is reachable from the entry.
+A branch that will not execute within a reachable function is still checked.
+A divisor error in an unreachable function does not block the selected entry.
+
 A module immutable value declaration in the selected analysis is semantically
 checked before backend launch. Invalid finite-data initializers, annotation
 mismatches, public visibility failures, imported lookup failures, and
@@ -214,9 +219,6 @@ constant, the diagnostic identifies the original count expression and includes
 the complete shift as related context. In both failures, earlier output is
 retained, registered cleanup runs, and later statements do not execute. The
 [run JSON contract](run-json.md#runtime-failures) defines their report shapes.
-Ordinary `Int` divisions and remainders with
-[constant zero divisors](types.md#constant-integer-divisor-admission) instead
-fail the static gate.
 
 ## Limits
 

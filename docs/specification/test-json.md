@@ -95,6 +95,11 @@ Source `test` declarations use `case.kind: "test"` and a `source.node_id`
 prefix of `test`. Ordinary functions use the `fn` prefix in other diagnostic
 contexts but are not selected as test cases.
 
+If a [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
+fails the [static gate](command-test.md#gates-and-failures), the diagnostic
+appears in the top-level `diagnostics` array. The selected cases have
+`status: "blocked"`, `reason: "static_gate"`, and `failure: null`.
+
 Executable doctests extracted from documentation comments use
 `case.kind: "doctest"`. Their generated test names are `doctest_N` within one
 command result. Their source file in diagnostics is a generated
@@ -145,15 +150,12 @@ cases with `failure.kind: "contract"`. The failure details use
 - `node_id`: the contract node identifier
 - `span`: the source span for the failed clause
 
-A computed zero divisor reached while evaluating a runtime contract predicate
-terminates the case before a contract result exists. A division or remainder
-by a zero discovered at runtime or a shift by a computed count outside `0..63`
-also terminates the case. An ordinary `Int` `/` or `%` with a
-[constant zero divisor](types.md#constant-integer-divisor-admission) instead
-fails the static gate. For the runtime failures, the case has
-`failure.kind: "runtime"`; its message reports the process exit status, and its
-details use the general runtime-failure shape. Unlike `veln run --json`, the
-test JSON boundary does not project `runtime.remainder_by_zero` or
+Integer division or remainder by a zero discovered at runtime, including
+during a runtime contract predicate, terminates the case with
+`failure.kind: "runtime"`. A shift by a computed count outside `0..63` has
+the same failure kind. The failure message reports the process exit status,
+and its details use the general runtime-failure shape. Unlike `veln run --json`,
+`veln test --json` does not project `runtime.remainder_by_zero` or
 `runtime.invalid_shift_count` detail records.
 
 Tests or doctests that return `Err(value)` are reported as failed cases with

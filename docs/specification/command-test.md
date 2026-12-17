@@ -90,7 +90,9 @@ assertion. Runtime expectation matching and output comparison are independent.
 ## Gates and failures
 
 Static diagnostics block the suite before Java execution. Selected cases become
-blocked with reason `static_gate` in JSON. The
+blocked with reason `static_gate` in JSON. This includes a
+[constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
+in any function, test, or generated doctest checked by the suite. The
 [runnable-entry effect gate](effects.md#effect-labels) checks each selected
 test's own retained effects. A retained user-defined effect blocks that case
 before JVM execution; effects on another imported declaration cannot replace
@@ -115,17 +117,15 @@ sources before the static gate blocks their cases. The virtual-source boundary
 is specified by
 [Call-site Declarations](call-site-declarations.md#declaration-behavior).
 Runtime contract failures use contract failure details; returned `Err(value)`
-uses result failure details. A computed zero divisor inside a runtime contract
-predicate terminates the selected case as a general runtime failure rather than
-as a contract failure. Closed scalar expressions use the shared
-[typed-IR folding boundary](types.md#closed-scalar-expression-folding).
-Ordinary division or remainder by a zero discovered at runtime, or a shift by
-a computed count outside `0..63`, terminates the selected case as a general
-runtime failure. A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
-in an ordinary expression instead fails the static gate. The test command does
-not project the structured
-`runtime.remainder_by_zero` or `runtime.invalid_shift_count` records provided
-by `run --json`.
+uses result failure details. In ordinary expressions and runtime contract
+predicates, integer division or remainder by a zero discovered at runtime
+terminates the selected case as a general runtime failure, not a contract
+failure. `Float` division by zero does not fail the case by itself; it can
+produce a [non-finite value](types.md#operators-and-diagnostics). Closed scalar
+expressions use the shared
+[typed-IR folding boundary](types.md#closed-scalar-expression-folding). A shift
+by a computed count outside `0..63` also terminates the case as a general
+runtime failure. See [Test JSON](test-json.md#cases) for the failure projection.
 A runtime expectation passes only when the actual structured failure matches.
 A different failure or successful execution fails with
 `reason: "expected_runtime_failure"`. Missing Java is a case error with

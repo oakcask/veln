@@ -9,8 +9,11 @@ specification-coverage: usage=#usage; behavior=#returned-result-values; limits=#
 
 `veln run --json` selects and executes one entry. When the invocation reaches
 run-report construction, it emits one run JSON document. An analysis failure
-instead emits the shared diagnostic envelope. A command failure before either
-envelope, including a JVM classfile generation failure, emits no JSON.
+instead emits the shared diagnostic envelope. This includes a
+[constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
+rejected by the [selected entry’s analysis](command-run.md#analysis-and-execution-gates),
+not a zero discovered at runtime. A command failure before either envelope,
+including a JVM classfile generation failure, emits no JSON.
 
 ## Usage
 
@@ -235,9 +238,7 @@ without exposing a host arithmetic exception. A zero divisor evaluated inside
 a runtime contract predicate uses this same record instead of a contract
 failure record. The checked
 [`integer-remainder-binding-zero-json`](../../examples/specification/run/integer-remainder-binding-zero-json/)
-case covers preservation with a zero read from a binding. An ordinary `Int`
-`/` or `%` rejected for a [constant zero divisor](types.md#constant-integer-divisor-admission)
-uses the static diagnostic envelope instead.
+case covers preservation with a zero read from a binding.
 
 ## Returned result values
 
