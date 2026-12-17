@@ -70,9 +70,9 @@ test from_int_rounds_to_nearest_even_and_preserves_exact_values() -> Result<(), 
 end
 
 test from_int_zero_has_positive_sign() -> Result<(), String>
+	# Equality alone does not distinguish the two zero signs.
 	let zero = float::from_int(0)
-		# Equality alone does not distinguish the two zero signs.
-if zero == 0.0 and 1.0 / zero == float::infinity
+	if zero == 0.0 and 1.0 / zero == float::infinity
 		Ok(())
 	else
 		Err("converting integer zero should yield positive Float zero")
