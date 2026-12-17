@@ -7,8 +7,8 @@ fn refused_probe_bound_does_not_block_healthy_argument_context() {
         "../../../../../examples/specification/check/integer-zero-divisor-probe-recovery/main.veln"
     );
     let (fixture, diagnostics) = analyze(source);
-    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
-    assert_eq!(diagnostics[0].id, "type.division_by_zero");
+    assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
+    assert!(diagnostics.iter().all(|d| d.id == "type.division_by_zero"));
     assert!(facts(&fixture, "example").generic.is_empty());
     let control = &facts(&fixture, "control").generic;
     assert_eq!(control.len(), 1);

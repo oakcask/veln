@@ -293,6 +293,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             numeric_shapes: Default::default(),
             effect_declarations: self.effect_declarations,
             accepted: true,
+            divisor_refused: false,
             in_defer: self.in_defer,
             numeric_shape_only: true,
         };
@@ -398,6 +399,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             }
             let failures = *self.failures;
             let accepted = self.accepted;
+            let divisor_refused = self.divisor_refused;
             let shapes = (!self.numeric_shape_only)
                 .then(|| self.independent_shapes.replace(Default::default()));
             let numeric_shape_only = std::mem::replace(&mut self.numeric_shape_only, true);
@@ -410,6 +412,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             }
             *self.failures = failures;
             self.accepted = accepted;
+            self.divisor_refused = divisor_refused;
             query.retain(expr, self, &outcome.ty);
             Some(outcome.ty)
         })

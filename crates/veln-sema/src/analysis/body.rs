@@ -194,7 +194,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
 #[derive(Default)]
 struct DivisorAdmission {
     constants: crate::operator_rules::ConstantIntegers,
-    rejected_results: BTreeSet<NodeId>,
+    rejected_results: result_facts::CheckedDivisorResults,
     probe_candidates: HashMap<NodeId, bool>,
 }
 

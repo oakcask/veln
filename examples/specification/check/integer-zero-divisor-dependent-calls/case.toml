@@ -1,5 +1,5 @@
-# The two refused results must not constrain a private parameter or an
-# ordinary generic instance. Report the original divisor errors only.
+# Refused results, including a recursive result with no independent seed,
+# must not constrain a private parameter or a generic instance.
 command = ["check", "--json", "main.veln"]
 exit = 1
 

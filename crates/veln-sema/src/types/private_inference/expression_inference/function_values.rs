@@ -62,6 +62,7 @@ pub(super) fn infer_private_signature_name_type(
             ty,
             may_contribute: true,
             accepted: true,
+            divisor_refused: false,
             recovery_only: Default::default(),
             selected_constraints: None,
             needs_constructor_context,
@@ -194,9 +195,9 @@ fn private_function_value_type(
     let Some(signatures) = signatures else {
         return PrivateExprInference::successful(Type::Unknown);
     };
-    if function.refused_divisor_return {
-        return PrivateExprInference::rejected(function.ty())
-            .with_rejected_result(ValueRefusal::ZeroDivisor);
+    let refusal = signatures.result_refusal(function);
+    if refusal != ValueRefusal::None {
+        return PrivateExprInference::rejected(function.ty()).with_rejected_result(refusal);
     }
     if signatures.explicit_calls.supports_inference(function) {
         return crate::call_resolution::generic::function_value_evidence(
@@ -215,6 +216,7 @@ fn private_function_value_type(
             accepted: evidence.selected,
             recovery_only: Default::default(),
             selected_constraints: None,
+            divisor_refused: false,
             needs_constructor_context: false,
         })
         .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown));
@@ -240,6 +242,7 @@ fn private_function_value_type(
         recovery_only: Default::default(),
         selected_constraints: (!accepted)
             .then(|| crate::semantic_model::ResultRecovery::whole(true)),
+        divisor_refused: false,
         needs_constructor_context: false,
     }
 }

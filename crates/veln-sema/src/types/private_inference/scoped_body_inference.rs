@@ -224,6 +224,7 @@ pub(super) fn infer_private_body_type(
         numeric_shape_only: false,
         effect_declarations: None,
         accepted: true,
+        divisor_refused: false,
         in_defer: false,
     };
     infer_private_body_lines(body, expected, &mut context)

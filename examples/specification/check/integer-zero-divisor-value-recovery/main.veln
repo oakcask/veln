@@ -36,3 +36,27 @@ fn late_caller(x: Int) -> ()
 	relay(refused)
 	()
 end
+
+fn entry(value: Int) -> Int
+	value
+end
+
+fn refused_spawn(x: Int)
+	task::spawn_with<Int, Int>(entry, x / 0)
+end
+
+pub fn refused_spawn_caller(x: Int) -> Int effects [concurrency]
+	refused_spawn(x)
+end
+
+fn admitted_spawn(x: Int)
+	task::spawn_with<Int, Int>(entry, x / 1)
+end
+
+pub fn admitted_spawn_caller(x: Int) -> Task<Int> effects [concurrency]
+	admitted_spawn(x)
+end
+
+pub fn mismatched_spawn_caller(x: Int) -> Int effects [concurrency]
+	admitted_spawn(x)
+end

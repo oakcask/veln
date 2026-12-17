@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 4
+length = 6
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -57,3 +57,30 @@ equals = {"file": "main.veln", "start": {"line": 30, "column": 6, "offset": 346}
 [[json_assert]]
 path = "diagnostics.3.related"
 equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 30, "column": 2, "offset": 342}, "end": {"line": 30, "column": 13, "offset": 353}}}]
+
+# Compiler admission of an explicitly typed host call: the refused argument
+# reports only the divisor. The matching nonzero control is clean, while the
+# nonzero caller that requires Int still sees the actual Task<Int> result.
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.4.span"
+equals = {"file": "main.veln", "start": {"line": 45, "column": 40, "offset": 579}, "end": {"line": 45, "column": 41, "offset": 580}}
+
+[[json_assert]]
+path = "diagnostics.4.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 45, "column": 36, "offset": 575}, "end": {"line": 45, "column": 41, "offset": 580}}}]
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.5.message"
+equals = "expected `Int`, but found `Task<Int>`"
+
+[[json_assert]]
+path = "diagnostics.5.span"
+equals = {"file": "main.veln", "start": {"line": 61, "column": 2, "offset": 913}, "end": {"line": 61, "column": 19, "offset": 930}}

@@ -84,6 +84,37 @@ fn recursive_begin_return_inference_stops_at_recursive_type_growth() {
 }
 
 #[test]
+fn reverse_order_divisor_return_replay_checks_each_body_a_bounded_number_of_times() {
+    fn work(wrappers: usize) -> usize {
+        // A declaration-order replay sees each caller before the callee that
+        // invalidates its result. Keep this chain in reverse dependency order.
+        let mut text = String::new();
+        for index in (1..=wrappers).rev() {
+            text.push_str(&format!(
+                "fn wrap_{index}(x: Int)\n wrap_{}(x) + 1\nend\n",
+                index - 1,
+            ));
+        }
+        text.push_str("fn wrap_0(x: Int)\n x / 0\nend\n");
+        let source = SourceFile::new("main.veln", text);
+        let parsed = parse(&source);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let module = lower_surface_ast(&parsed.tree);
+        private_inference_counters::reset();
+        let diagnostics = analyze_surface_module(&module);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+        assert_eq!(diagnostics[0].id, "type.division_by_zero");
+        private_inference_counters::snapshot().body_return_scans
+    }
+
+    let (small, large) = (work(32), work(64));
+    assert!(
+        small > 0 && large <= 2 * small,
+        "32 wrappers: {small}; 64 wrappers: {large}"
+    );
+}
+
+#[test]
 fn fully_annotated_private_modules_skip_private_inference_preparation() {
     private_inference_counters::reset();
     let module = merged_modules(

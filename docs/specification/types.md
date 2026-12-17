@@ -1253,9 +1253,12 @@ as a bound. If `bad(n)` has a refused result and `n` is `Int`, then in
 argument `[]` can be checked as `Vec<Int>`, but the invocation is still
 rejected. A clean selected field or block tail can itself supply a bound
 when an unselected field or earlier statement reports a divisor error.
-That error still rejects the invocation. The check in
-`examples/specification/check/integer-zero-divisor-dependent-calls/`
-observes the refusal without a derived type mismatch. The semantic tests in
+That error still rejects the invocation. An independent `if` or `match` branch can likewise supply the argument's
+shape without admitting its evaluation. In `fixed(if ... end) == n`, the
+comparison cannot contribute `Bool` if a divisor error in the `if` makes
+`fixed` reject the argument. The check in
+`examples/specification/check/integer-zero-divisor-probe-recovery/`
+observes this refusal without a derived type mismatch. The semantic tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
 also check the contextual vector type and the absence of a committed instance.
 
@@ -1903,7 +1906,12 @@ item type to a `None` on the other branch. If the wrapper instead calls
 supply `Int` for inference. It does not clear the error in `bad`. The semantic
 regressions in
 `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
-check both outcomes, with a nonzero divisor as a control.
+check both outcomes, with a nonzero divisor as a control. A recursive call
+cannot stand in for the lost evidence: if no independent branch remains,
+the omitted result stays unresolved. An independent branch in the recursive
+group can still establish a result. An explicitly typed compiler-known call
+such as `task::spawn_with<Int, Int>(entry, x / 0)` also supplies no result
+evidence; writing type arguments does not admit its rejected operand.
 
 The [aggregate rules `aggregate_unresolved`, `aggregate_independent` and `member_clean`](typing/README.md#selected-aggregate-callers)
 check selected joint members against an independent caller.

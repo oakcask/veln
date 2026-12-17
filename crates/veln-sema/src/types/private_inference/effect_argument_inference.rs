@@ -29,6 +29,7 @@ impl CheckedEffectArgumentTypes {
         let mut signatures = FunctionSignatureMap {
             effect_observations: None,
             body_return_reads: None,
+            withheld_body_returns: Default::default(),
             cyclic_effect_arguments: explicit_calls.cyclic_effect_arguments.clone(),
             explicit_calls: explicit_calls.clone(),
             signatures: Default::default(),
@@ -359,6 +360,7 @@ pub(crate) fn infer_numeric_operand_shape(
         numeric_shape_only: true,
         effect_declarations: effect_declarations.as_ref(),
         accepted: true,
+        divisor_refused: false,
         in_defer: effect_declarations.is_some_and(|d| d.in_defer),
     };
     // Detached stable leaves need no cross-query validity key or root cache.
@@ -464,6 +466,7 @@ pub(crate) fn infer_checked_effect_call_instance(
         numeric_shape_only: false,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
+        divisor_refused: false,
         in_defer: effect_declarations.in_defer,
     };
     call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context).0
@@ -506,6 +509,7 @@ pub(crate) fn infer_checked_effect_call_arguments(
         numeric_shape_only: false,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
+        divisor_refused: false,
         in_defer: effect_declarations.in_defer,
     };
     checked_argument_evidence(params, variadic, row, args, &mut context)

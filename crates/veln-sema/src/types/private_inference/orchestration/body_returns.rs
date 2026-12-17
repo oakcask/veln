@@ -168,24 +168,118 @@ impl<'a> BodyReturnPass<'a> {
         state: &mut BodyReturnState,
     ) {
         let BodyReturnState { dependents, replay } = state;
-        let mut pending = BTreeSet::new();
+        let mut invalidated = Vec::new();
         for (index, refusal_changed) in changes {
             snapshot.refresh(index, &functions[index], aliases);
             if refusal_changed {
-                pending.extend(dependents.get(&index).into_iter().flatten().copied());
+                invalidated.push(index);
             }
         }
-        while let Some(index) = pending.pop_first() {
+        let affected =
+            withdraw_dependent_returns(invalidated, functions, snapshot, aliases, dependents);
+        let ranks = return_replay_ranks(&affected, dependents);
+        let queue_key = |index| (ranks.get(&index).copied().unwrap_or(usize::MAX), index);
+        let mut pending = affected.into_iter().map(queue_key).collect::<BTreeSet<_>>();
+        while let Some((_, index)) = pending.pop_first() {
             if replay.unstable.contains(&index) {
                 continue;
             }
             let (inferred, refusal) = self.infer(index, snapshot, dependents);
+            let had_result = functions[index].return_type != Type::Unknown;
             if replay.update(index, &mut functions[index], inferred, refusal, dependents) {
-                snapshot.refresh(index, &functions[index], aliases);
-                pending.extend(dependents.get(&index).into_iter().flatten().copied());
+                let signature = &functions[index];
+                if signature.return_type != Type::Unknown {
+                    snapshot
+                        .signatures
+                        .withheld_body_returns
+                        .remove(&signature_key(signature));
+                }
+                snapshot.refresh(index, signature, aliases);
+                if had_result && signature.return_type == Type::Unknown {
+                    pending.extend(
+                        withdraw_dependent_returns(
+                            vec![index],
+                            functions,
+                            snapshot,
+                            aliases,
+                            dependents,
+                        )
+                        .into_iter()
+                        .map(queue_key),
+                    );
+                } else {
+                    pending.extend(
+                        dependents
+                            .get(&index)
+                            .into_iter()
+                            .flatten()
+                            .copied()
+                            .map(queue_key),
+                    );
+                }
             }
         }
     }
+}
+
+// Withdraw the affected provisional evidence before reading any body. A cycle
+// may otherwise re-establish the same type from its own old result even after
+// losing its only seed. Keep refusal flags: they record why an unknown result
+// is not a contextual hole. Replay can clear them using new independent
+// evidence. Declarations outside the reverse dependency closure stay intact.
+fn withdraw_dependent_returns(
+    mut roots: Vec<usize>,
+    functions: &mut [FunctionSignature],
+    snapshot: &mut BodyReturnSnapshot,
+    aliases: &BTreeMap<usize, Vec<FunctionKey>>,
+    dependents: &BTreeMap<usize, BTreeSet<usize>>,
+) -> BTreeSet<usize> {
+    let mut pending = BTreeSet::new();
+    while let Some(root) = roots.pop() {
+        for &index in dependents.get(&root).into_iter().flatten() {
+            if !pending.insert(index) {
+                continue;
+            }
+            roots.push(index);
+            let signature = &mut functions[index];
+            snapshot
+                .signatures
+                .withheld_body_returns
+                .insert(signature_key(signature));
+            if signature.return_type != Type::Unknown {
+                signature.return_type = Type::Unknown;
+                snapshot.refresh(index, signature, aliases);
+            }
+        }
+    }
+    pending
+}
+
+// Process dependencies before callers. With a reverse-ordered chain of
+// declarations, source order could repeatedly rebuild then withdraw the same
+// suffix. Iterate within recursive components using the replay work queue.
+fn return_replay_ranks(
+    affected: &BTreeSet<usize>,
+    dependents: &BTreeMap<usize, BTreeSet<usize>>,
+) -> BTreeMap<usize, usize> {
+    let indices = affected.iter().copied().collect::<Vec<_>>();
+    let edges = indices
+        .iter()
+        .map(|index| {
+            dependents
+                .get(index)
+                .into_iter()
+                .flatten()
+                .filter_map(|dependent| indices.binary_search(dependent).ok())
+                .collect()
+        })
+        .collect::<Vec<_>>();
+    crate::graph::strongly_connected_index_components(&edges)
+        .into_iter()
+        .enumerate()
+        .flat_map(|(rank, component)| component.into_iter().map(move |i| (i, rank)))
+        .map(|(i, rank)| (indices[i], rank))
+        .collect()
 }
 
 struct BodyReturnSnapshot {

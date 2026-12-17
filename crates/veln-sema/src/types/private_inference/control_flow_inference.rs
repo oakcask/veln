@@ -243,8 +243,11 @@ impl ControlFlowResults {
             return false;
         }
         let branch_accepted = outcome.accepted && outcome.may_contribute;
-        self.has_branch_value = true;
-        self.has_selected_evidence |= selected_clean;
+        // An unresolved branch (for example, a recursive call whose result
+        // was withdrawn) cannot replace the evidence from a refused branch.
+        let has_type_evidence = outcome.ty != Type::Unknown;
+        self.has_branch_value |= has_type_evidence;
+        self.has_selected_evidence |= has_type_evidence && selected_clean;
         if !merge_private_control_flow_result(
             &mut self.result,
             &mut self.joined_result,

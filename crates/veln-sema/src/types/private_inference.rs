@@ -70,12 +70,32 @@ type ArcEffectArgumentObservations =
 pub(crate) struct FunctionSignatureMap {
     signatures: BTreeMap<FunctionKey, FunctionSignature>,
     body_return_reads: Option<BodyReturnReads>,
+    // Only body-return replay withholds unproved results. A withheld read
+    // cannot synthesize a value, but is not itself a divisor error.
+    withheld_body_returns: BTreeSet<FunctionKey>,
     effect_observations: Option<ArcEffectArgumentObservations>,
     cyclic_effect_arguments: std::sync::Arc<super::call_query_facts::CyclicEffectArguments>,
     explicit_calls: std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 }
 
 impl FunctionSignatureMap {
+    fn result_refusal(&self, signature: &FunctionSignature) -> ValueRefusal {
+        let declaration = signature.declaration();
+        if declaration.refused_divisor_return {
+            ValueRefusal::ZeroDivisor
+        } else if !self.withheld_body_returns.is_empty()
+            && self.withheld_body_returns.contains(&(
+                declaration.package_name.clone(),
+                declaration.module_name.clone(),
+                declaration.name.clone(),
+            ))
+        {
+            ValueRefusal::Recovery
+        } else {
+            ValueRefusal::None
+        }
+    }
+
     // Call-site constraints retain written variant subsets, even when they
     // cover a single-constructor ADT. Resolving labels must not widen those
     // expected types into the base ADT during private signature recovery.

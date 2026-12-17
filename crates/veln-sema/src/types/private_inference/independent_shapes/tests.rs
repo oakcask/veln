@@ -106,6 +106,7 @@ fn with_query(
         numeric_shapes: Default::default(),
         effect_declarations: None,
         accepted: true,
+        divisor_refused: false,
         in_defer: false,
     };
     check(expr, &mut context);

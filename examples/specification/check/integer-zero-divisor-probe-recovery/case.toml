@@ -11,7 +11,7 @@ format = "empty"
 # make the empty list ambiguous. The healthy control call reports no errors.
 [[json_assert]]
 path = "diagnostics"
-length = 1
+length = 2
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -24,3 +24,18 @@ equals = {"file": "main.veln", "start": {"line": 10, "column": 16, "offset": 117
 [[json_assert]]
 path = "diagnostics.0.related"
 equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 10, "column": 12, "offset": 113}, "end": {"line": 10, "column": 17, "offset": 118}}}]
+
+# An independent if or match branch can type the argument to fixed, but the
+# rejected call result must not supply Bool to take. Only the causal divisor
+# is reported, and both nonzero controls remain diagnostic-free.
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file": "main.veln", "start": {"line": 18, "column": 6, "offset": 236}, "end": {"line": 18, "column": 7, "offset": 237}}
+
+[[json_assert]]
+path = "diagnostics.1.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 18, "column": 2, "offset": 232}, "end": {"line": 18, "column": 7, "offset": 237}}}]

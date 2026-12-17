@@ -69,10 +69,7 @@ fn infer_private_non_constructor_call(
     context.bindings.record_defer_reference(callee);
     if matches!(callee.kind, ExprKind::TypeApply { .. }) {
         return infer_private_explicit_call(callee, args, context)
-            .or_else(|| {
-                infer_private_compiler_known_call(callee, args, expected, context)
-                    .map(PrivateExprInference::successful)
-            })
+            .or_else(|| infer_private_compiler_known_call(callee, args, expected, context))
             .unwrap_or_else(|| {
                 context.accepted = false;
                 PrivateExprInference::successful(Type::Unknown)
@@ -125,7 +122,7 @@ fn infer_private_compiler_known_call(
     args: &[Expr],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<Type> {
+) -> Option<PrivateExprInference> {
     let segments = callee.callee_name_path()?;
     if matches!(segments, [name] if context.bindings.visible_index(name).is_some())
         || private_declared_call_signature(segments, context).is_some()
@@ -156,14 +153,14 @@ fn infer_private_compiler_known_call(
             ),
         )
     });
-    infer_private_monomorphic_arguments(&signature.params, None, args, context);
+    let refusal = infer_private_monomorphic_arguments(&signature.params, None, args, context);
     if annotations_accepted && context.accepted {
         context.bindings.commit_inference_transaction();
     } else {
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
     }
-    Some(signature.return_type)
+    Some(PrivateExprInference::successful(signature.return_type).with_rejected_result(refusal))
 }
 
 // Keep lexical callable cloning out of the recursive declared-call frame.
@@ -228,7 +225,7 @@ fn infer_private_lexical_call(
         context.bindings.begin_inference_transaction();
         *context.failures += 1;
         let refusal = args.iter().fold(ValueRefusal::None, |refusal, arg| {
-            refusal | context.infer_outcome(arg, None).value_refusal()
+            refusal | context.infer_outcome(arg, None).argument_refusal()
         });
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
@@ -269,7 +266,17 @@ fn infer_private_known_signature_call(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    if signature.refused_divisor_return {
+    let refusal = context.signatures_by_path.map_or_else(
+        || {
+            if signature.refused_divisor_return {
+                ValueRefusal::ZeroDivisor
+            } else {
+                ValueRefusal::None
+            }
+        },
+        |signatures| signatures.result_refusal(&signature),
+    );
+    if refusal != ValueRefusal::None {
         // Arguments are still checked independently, but a refused result
         // cannot complete locals or serve as evidence for an enclosing call.
         context.bindings.begin_inference_transaction();
@@ -281,8 +288,7 @@ fn infer_private_known_signature_call(
         );
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
-        return PrivateExprInference::rejected(signature.return_type)
-            .with_rejected_result(ValueRefusal::ZeroDivisor);
+        return PrivateExprInference::rejected(signature.return_type).with_rejected_result(refusal);
     }
     // Ordinary type inference deliberately excludes joint type/row binders.
     if signature.type_parameters.is_empty()
@@ -681,7 +687,7 @@ fn check_fixed_private_arguments<'a>(
     };
     for (index, arg) in args.iter().enumerate() {
         let Some(param) = params.get(index).or(variadic) else {
-            checked.rejected_value |= context.infer_outcome(arg, None).value_refusal();
+            checked.rejected_value |= context.infer_outcome(arg, None).argument_refusal();
             continue;
         };
         let outcome = if let Some(row) = row {
@@ -690,7 +696,7 @@ fn check_fixed_private_arguments<'a>(
         } else {
             context.infer_expected_outcome(arg, param)
         };
-        checked.rejected_value |= outcome.value_refusal();
+        checked.rejected_value |= outcome.argument_refusal();
         checked.complete &= outcome.is_complete_argument();
         checked.comparisons.push((param, outcome.ty));
     }

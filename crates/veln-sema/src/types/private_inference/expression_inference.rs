@@ -99,6 +99,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         independent_shapes: None,
         numeric_shapes: Default::default(),
         accepted: true,
+        divisor_refused: false,
         in_defer: effect_declarations.is_some_and(|declarations| declarations.in_defer),
         numeric_shape_only,
         effect_declarations,
@@ -309,6 +310,7 @@ fn infer_private_effect_operation(
         accepted,
         recovery_only: Default::default(),
         selected_constraints: None,
+        divisor_refused: false,
         needs_constructor_context: false,
     }
     .with_rejected_result(rejected_argument_value)
@@ -364,6 +366,9 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(super) numeric_shapes: independent_shapes::NumericShapes,
     pub(crate) effect_declarations: Option<&'a EffectArgumentDeclarations<'a>>,
     pub(super) accepted: bool,
+    // Like `accepted`, this describes the computations within the current
+    // query, not whether their result paths provide independent evidence.
+    pub(super) divisor_refused: bool,
     pub(super) in_defer: bool,
     pub(super) numeric_shape_only: bool,
 }
@@ -487,6 +492,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         let failure_count = *self.failures;
         let previous_admitted = std::mem::replace(&mut self.expected_is_admitted, admitted);
         let previous_accepted = std::mem::replace(&mut self.accepted, true);
+        let previous_divisor_refused = std::mem::take(&mut self.divisor_refused);
         // Nested expressions stay in the caller's rigid binder scope. Clearing
         // this context turns a legal fn(T) annotation into a different nominal
         // T and makes read-only admission disagree with body checking.
@@ -505,6 +511,8 @@ impl PrivateSignatureInferContext<'_, '_> {
             && (defer_constructor || !outcome.needs_constructor_context);
         outcome.may_contribute &= *self.failures == failure_count;
         outcome.retain_selected_constraints(expr);
+        outcome.divisor_refused |=
+            self.divisor_refused || outcome.value_refusal() == ValueRefusal::ZeroDivisor;
         if *self.failures == failure_count
             && let Some(shape) = shape
         {
@@ -512,6 +520,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         }
         self.expected_is_admitted = previous_admitted;
         self.accepted = previous_accepted && outcome.accepted;
+        self.divisor_refused = previous_divisor_refused || outcome.divisor_refused;
         if let Some(previous) = previous_lexical {
             self.numeric_shapes.lexical = *previous;
         }

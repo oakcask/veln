@@ -2591,6 +2591,12 @@ This checks positive scalar constraints, not completeness of inference or the
 absence of every invalid constraint. It takes local call admission as input,
 not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
+The comparison does not establish compiler admission for a fixed call with a
+rejected `if` or `match` argument, or for explicit compiler-known calls such
+as `task::spawn_with`. It also does not prove that compiler replay withdraws
+an earlier provisional type from a recursive group. Semantic tests with
+typing observations in `crates/veln-sema/src/tests/integer_divisor_recovery.rs`
+check those boundaries separately.
 The comparison does not classify unresolved type names from spelling alone.
 Selection paths are bounded to eight steps; other composite signatures, heterogeneous
 joins and contextual back-propagation beyond [closed wrappers](#closed-private-wrappers)

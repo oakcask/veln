@@ -136,10 +136,12 @@ fn infer_private_instance_argument(
     let previous = std::mem::replace(&mut context.retry_generic_arguments, nested_retry);
     let before = *context.failures;
     let accepted = std::mem::replace(&mut context.accepted, true);
+    let saved_divisor_refused = std::mem::take(&mut context.divisor_refused);
     context.bindings.begin_inference_transaction();
     let outcome = context.infer_outcome(arg, (param != &Type::Unknown).then_some(param));
     context.retry_generic_arguments = previous;
     context.accepted = accepted;
+    context.divisor_refused = saved_divisor_refused;
     // Accepted independent evidence may include a concrete same-scope use
     // (for example, an annotated read in a sibling block). Keep those writes
     // in the enclosing call's journal even for a no-retry probe. Discarding
@@ -168,5 +170,12 @@ fn infer_private_instance_argument(
             accepted: outcome.accepted,
         },
     );
-    (argument, rejected_value)
+    // An independent bound from a refused argument may still contextualize
+    // its siblings. The enclosing invocation itself cannot donate a result.
+    let call_refusal = if outcome.divisor_refused {
+        ValueRefusal::ZeroDivisor
+    } else {
+        rejected_value
+    };
+    (argument, call_refusal)
 }

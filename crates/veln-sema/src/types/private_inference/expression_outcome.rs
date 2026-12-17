@@ -7,6 +7,9 @@ pub(super) struct PrivateExprInference {
     // Independent of recovery shape and constraint contribution. Failed probes
     // may supply useful bounds without proving an invocation was selected.
     pub(super) accepted: bool,
+    // Admission can fail even when a clean branch, field or tail still
+    // supplies the expression's selected type.
+    pub(super) divisor_refused: bool,
     // A rejected producer's result shape is diagnostic context, not an
     // omitted-signature contribution. This is separate from whole-expression
     // admission: aggregates can retain earlier accepted members after an error.
@@ -28,6 +31,14 @@ impl PrivateExprInference {
     // for a call argument. Shared row queries require all three facts.
     pub(super) fn is_complete_argument(&self) -> bool {
         self.accepted && self.may_contribute && self.ty != Type::Unknown
+    }
+
+    pub(super) fn argument_refusal(&self) -> ValueRefusal {
+        if self.divisor_refused {
+            ValueRefusal::ZeroDivisor
+        } else {
+            self.value_refusal()
+        }
     }
 
     pub(super) fn has_rejected_value(&self) -> bool {
@@ -103,6 +114,7 @@ impl PrivateExprInference {
             ty,
             may_contribute: false,
             accepted: false,
+            divisor_refused: false,
             recovery_only: Default::default(),
             selected_constraints: None,
             needs_constructor_context: false,
@@ -114,6 +126,7 @@ impl PrivateExprInference {
             ty,
             may_contribute: true,
             accepted: true,
+            divisor_refused: false,
             recovery_only: Default::default(),
             selected_constraints: None,
             needs_constructor_context: false,

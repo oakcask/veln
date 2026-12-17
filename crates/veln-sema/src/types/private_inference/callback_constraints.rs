@@ -161,6 +161,7 @@ pub(crate) fn collect_private_prelude_callback_call_constraints(
             numeric_shape_only: false,
             effect_declarations: None,
             accepted: true,
+            divisor_refused: false,
             in_defer: false,
         },
         context.function_by_path,

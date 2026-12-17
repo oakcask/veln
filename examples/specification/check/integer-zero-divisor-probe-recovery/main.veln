@@ -13,3 +13,42 @@ end
 fn control() -> ()
 	take(true, perform Supply::get(), [])
 end
+
+fn bad(x: Int)
+	x / 0
+end
+
+fn good(x: Int)
+	x / 1
+end
+
+fn fixed(value: Int) -> Int
+	value
+end
+
+pub fn branch_argument(flag: Bool, x: Int) -> ()
+	take(fixed(if flag
+		bad(x)
+	else
+		x
+	end) == x, x, [])
+end
+
+pub fn match_argument(flag: Bool, x: Int) -> ()
+	take(fixed(match flag
+		true => bad(x)
+		_ => x
+	end) == x, x, [])
+end
+
+pub fn admitted_branch_arguments(flag: Bool, x: Int) -> ()
+	take(fixed(if flag
+		good(x)
+	else
+		x
+	end) == x, true, [])
+	take(fixed(match flag
+		true => good(x)
+		_ => x
+	end) == x, true, [])
+end

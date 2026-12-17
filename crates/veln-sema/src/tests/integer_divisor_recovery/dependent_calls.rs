@@ -40,6 +40,48 @@ fn private_wrappers_do_not_publish_a_provisional_refused_result() {
             true,
         ),
         (
+            "self-recursive branch loses its only seed",
+            "fn bad(x: Int)\n x / 0\nend\nfn wrapper(flag: Bool, x: Int)\n if flag\n bad(x) + 1\n else\n wrapper(flag, x)\n end\nend\n",
+            "relay(wrapper(flag, x))\n relay(true)",
+            true,
+            false,
+        ),
+        (
+            "fixed call cannot recreate a withdrawn recursive result",
+            "fn bad(x: Int)\n x / 0\nend\nfn fixed(x: Int) -> Int\n x\nend\nfn wrapper(flag: Bool, x: Int)\n if flag\n bad(x) + 1\n else\n fixed(wrapper(flag, x))\n end\nend\n",
+            "relay(wrapper(flag, x))\n relay(true)",
+            true,
+            false,
+        ),
+        (
+            "mutually recursive branches lose their only seed",
+            "fn wrapper(flag: Bool, x: Int)\n if flag\n bad(x) + 1\n else\n next(flag, x)\n end\nend\nfn next(flag: Bool, x: Int)\n wrapper(flag, x)\nend\nfn bad(x: Int)\n x % 0\nend\n",
+            "relay(wrapper(flag, x))\n relay(true)",
+            true,
+            false,
+        ),
+        (
+            "recursive branch retains an admitted seed",
+            "fn bad(x: Int)\n x / 1\nend\nfn wrapper(flag: Bool, x: Int)\n if flag\n bad(x) + 1\n else\n wrapper(flag, x)\n end\nend\n",
+            "relay(wrapper(flag, x))",
+            false,
+            false,
+        ),
+        (
+            "independent branch retains its type after refusal",
+            "fn bad(x: Int)\n x / 0\nend\nfn wrapper(flag: Bool, x: Int)\n if flag\n bad(x) + 1\n else\n x\n end\nend\n",
+            "relay(wrapper(flag, x))",
+            true,
+            true,
+        ),
+        (
+            "recursive component retains a different seed after refusal",
+            "fn bad(x: Int)\n x / 0\nend\nfn wrapper(flag: Bool, x: Int)\n if flag\n bad(x) + 1\n else\n next(flag, x)\n end\nend\nfn next(flag: Bool, x: Int)\n if flag\n wrapper(flag, x)\n else\n x\n end\nend\n",
+            "relay(wrapper(flag, x))",
+            true,
+            true,
+        ),
+        (
             "callback parameter resolved by caller",
             "fn bad(x: Int)\n x / 0\nend\nfn callback(n: Int) -> Int\n n\nend\nfn wrapper(f, x: Int)\n f(bad(x)) + 1\nend\n",
             "relay(wrapper(callback, x))\n relay(true)",
@@ -50,7 +92,7 @@ fn private_wrappers_do_not_publish_a_provisional_refused_result() {
         eprintln!("{case}");
         let source = format!(
             "{declarations}fn relay(value)\n value\nend\n\
-             pub fn demo(x: Int) -> ()\n {calls}\n ()\nend\n"
+             pub fn demo(flag: Bool, x: Int) -> ()\n {calls}\n ()\nend\n"
         );
         let (fixture, diagnostics) = analyze(&source);
         let wrapper = fixture.environment.function("wrapper").unwrap();
@@ -61,10 +103,17 @@ fn private_wrappers_do_not_publish_a_provisional_refused_result() {
         } else {
             (Type::int(), Type::int())
         };
-        let expected_diagnostics = if refused {
-            vec!["type.division_by_zero"]
-        } else {
-            vec![]
+        let expected_diagnostics = match case {
+            // Unlike wrapper's arithmetic, the peer's bare call has no
+            // diagnostic result shape and reports its missing return type.
+            "mutually recursive branches lose their only seed" => {
+                vec![
+                    "type.private_inference_incomplete",
+                    "type.remainder_by_zero",
+                ]
+            }
+            _ if refused => vec!["type.division_by_zero"],
+            _ => vec![],
         };
         let expected = (
             wrapper_result,
@@ -84,6 +133,14 @@ fn private_wrappers_do_not_publish_a_provisional_refused_result() {
         if expected != actual {
             mismatches.push(format!(
                 "{case}: {source}\nexpected {expected:?}\nactual {actual:?}\n{diagnostics:#?}"
+            ));
+        }
+        if let Some(peer) = fixture.environment.function("next")
+            && peer.return_type != expected.0
+        {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected peer result {:?}\nactual {:?}",
+                expected.0, peer.return_type,
             ));
         }
         #[cfg(feature = "typing-oracle")]

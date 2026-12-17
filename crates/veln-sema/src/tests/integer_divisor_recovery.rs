@@ -434,6 +434,196 @@ fn divisor_diagnostic_id(operator: &str) -> &'static str {
 }
 
 #[test]
+fn rejected_branch_argument_cannot_supply_a_fixed_call_result_to_generic_inference() {
+    let mut mismatches = Vec::new();
+    for (branch, argument, cases) in [
+        ("direct", "bad(x)", &[(0, "x", Type::int(), false)][..]),
+        (
+            "if",
+            "if flag\n bad(x)\n else\n x\n end",
+            &[
+                (0, "x", Type::int(), false),
+                (1, "true", Type::bool(), true),
+            ],
+        ),
+        (
+            "match",
+            "match flag\n true => bad(x)\n _ => x\n end",
+            &[
+                (0, "x", Type::int(), false),
+                (1, "true", Type::bool(), true),
+            ],
+        ),
+    ] {
+        for (divisor, second, item, admitted) in cases {
+            let case = format!("{branch}, divisor {divisor}");
+            eprintln!("{case}");
+            let source = format!(
+                "fn bad(x: Int)\n x / {divisor}\nend\n\
+                 fn fixed(value: Int) -> Int\n value\nend\n\
+                 fn take<T>(first: T, second: T, rest: Vec<T>) -> ()\n ()\nend\n\
+                 pub fn demo(flag: Bool, x: Int) -> ()\n take(fixed({argument}) == x, {second}, [])\nend\n"
+            );
+            let (fixture, diagnostics) = analyze(&source);
+            let expected = (
+                if *admitted {
+                    vec![]
+                } else {
+                    vec!["type.division_by_zero"]
+                },
+                if *admitted {
+                    vec![("take", vec![item.clone()])]
+                } else {
+                    vec![]
+                },
+            );
+            let observed = (
+                diagnostics
+                    .iter()
+                    .map(|d| d.id.as_str())
+                    .collect::<Vec<_>>(),
+                facts(&fixture, "demo")
+                    .generic
+                    .values()
+                    .map(|instance| {
+                        (
+                            instance.target_name.as_str(),
+                            instance.ordinary_arguments.as_slice().to_vec(),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            );
+            if observed != expected {
+                mismatches.push(format!(
+                    "{case}: {source}\nexpected diagnostics and instances {expected:?}\nobserved {observed:?}\n{diagnostics:#?}"
+                ));
+            }
+            #[cfg(feature = "typing-oracle")]
+            {
+                let bodies = crate::typing_oracle::observations::observe(&fixture);
+                let demo = bodies.last().unwrap();
+                let mut decisions = demo
+                    .decisions
+                    .values()
+                    .map(|d| (d.target.as_str(), d.admitted))
+                    .collect::<Vec<_>>();
+                decisions.sort_unstable();
+                let vector = demo
+                    .decisions
+                    .values()
+                    .find(|d| d.target == "take")
+                    .and_then(|d| d.arguments.get(2))
+                    .and_then(|arg| demo.expressions.get(&arg.0))
+                    .and_then(|expr| expr.synthesized.as_ref())
+                    .map(|ty| ty.display_name());
+                let expected = (
+                    vec![
+                        ("bad", *admitted),
+                        ("fixed", *admitted),
+                        ("take", *admitted),
+                    ],
+                    Some(Type::vec(item.clone()).render()),
+                );
+                let observed = (decisions, vector);
+                if observed != expected {
+                    mismatches.push(format!(
+                        "{case}: {source}\nexpected call decisions and vector type {expected:?}\nobserved {observed:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
+fn explicit_compiler_known_divisor_refusal_blocks_private_return_completion() {
+    let mut mismatches = Vec::new();
+    for (case, operation, expected_result, wrapper_result, diagnostic) in [
+        (
+            "zero division",
+            "x / 0",
+            "Int",
+            Type::Unknown.render(),
+            Some("type.division_by_zero"),
+        ),
+        (
+            "zero remainder",
+            "x % 0",
+            "Int",
+            Type::Unknown.render(),
+            Some("type.remainder_by_zero"),
+        ),
+        (
+            "nonzero with matching expectation",
+            "x / 1",
+            "Task<Int>",
+            "Task<Int>".into(),
+            None,
+        ),
+        (
+            "nonzero with mismatched expectation",
+            "x / 1",
+            "Int",
+            "Task<Int>".into(),
+            Some("type.mismatch"),
+        ),
+    ] {
+        eprintln!("{case}");
+        let source = format!(
+            "fn entry(value: Int) -> Int\n value\nend\n\
+             fn wrapper(x: Int)\n task::spawn_with<Int, Int>(entry, {operation})\nend\n\
+             pub fn demo(x: Int) -> {expected_result} effects [concurrency]\n wrapper(x)\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let wrapper = fixture.environment.function("wrapper").unwrap();
+        let observed = (
+            wrapper.params.as_slice(),
+            wrapper.return_type.render(),
+            diagnostics
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>(),
+        );
+        let expected = (
+            &[Type::int()][..],
+            wrapper_result,
+            diagnostic.into_iter().collect(),
+        );
+        if observed != expected {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected private signature and diagnostics {expected:?}\nobserved {observed:?}\n{diagnostics:#?}"
+            ));
+        }
+        #[cfg(feature = "typing-oracle")]
+        {
+            let bodies = crate::typing_oracle::observations::observe(&fixture);
+            let decision = |index: usize, target: &str| {
+                bodies[index]
+                    .decisions
+                    .values()
+                    .find(|d| d.target == target)
+                    .map(|d| d.admitted)
+            };
+            let observed = (decision(1, "task::spawn_with"), decision(2, "wrapper"));
+            // An incompatible caller result annotation does not reject a
+            // nonzero invocation with valid arguments.
+            let admitted = !matches!(
+                diagnostic,
+                Some("type.division_by_zero" | "type.remainder_by_zero")
+            );
+            let expected = (Some(admitted), Some(admitted));
+            if observed != expected {
+                mismatches.push(format!(
+                    "{case}: {source}\nexpected spawn and wrapper admission {expected:?}\nobserved {observed:?}"
+                ));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
 fn source_constructor_pattern_preserves_each_divisor_payloads_evidence() {
     for (case, argument, follow_up, expected) in [
         ("rejected payload", "bad", "", Type::Unknown),

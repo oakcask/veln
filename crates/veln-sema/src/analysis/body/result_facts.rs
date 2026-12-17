@@ -1,5 +1,54 @@
+use std::cell::RefCell;
+
 use super::*;
 use crate::types::EffectExpressionResultFacts;
+
+#[derive(Default)]
+pub(super) struct CheckedDivisorResults {
+    nodes: BTreeSet<NodeId>,
+    // Only misses are cached, and only for this insertion-only set's size.
+    // A replay can record a refusal in a previously clean subtree.
+    misses: RefCell<HashMap<NodeId, usize>>,
+}
+
+impl CheckedDivisorResults {
+    pub(super) fn insert(&mut self, node: NodeId) {
+        self.nodes.insert(node);
+    }
+
+    pub(super) fn contains(&self, node: &NodeId) -> bool {
+        self.nodes.contains(node)
+    }
+
+    fn subtree_contains_rejection(&self, expr: &Expr) -> bool {
+        if self.nodes.is_empty() {
+            return false;
+        }
+        let generation = self.nodes.len();
+        let mut misses = self.misses.borrow_mut();
+        if misses.get(&expr.node_id) == Some(&generation) {
+            return false;
+        }
+        let mut pending = vec![(expr, false)];
+        while let Some((value, visited_children)) = pending.pop() {
+            if visited_children {
+                // Every child was either a known miss or checked by this walk.
+                misses.insert(value.node_id, generation);
+                continue;
+            }
+            if self.contains(&value.node_id) {
+                return true;
+            }
+            pending.push((value, true));
+            value.for_each_child(&mut |child| {
+                if misses.get(&child.node_id) != Some(&generation) {
+                    pending.push((child, false));
+                }
+            });
+        }
+        false
+    }
+}
 
 impl FunctionChecker<'_> {
     // Keep result-fact and scratch-binding payloads off recursive call frames.
@@ -27,9 +76,14 @@ impl FunctionChecker<'_> {
 
     #[inline(never)]
     fn expression_has_negative_input(&self, expr: &Expr) -> bool {
-        if !self.value_provenance_required && self.divisor_admission.rejected_results.is_empty() {
-            return false;
+        if !self.value_provenance_required {
+            return self
+                .divisor_admission
+                .rejected_results
+                .subtree_contains_rejection(expr);
         }
+        // Visible bindings can change with scope or rollback. Do not reuse a
+        // node-only answer to this lexical query.
         let mut pending = vec![expr];
         while let Some(value) = pending.pop() {
             if self
@@ -39,8 +93,7 @@ impl FunctionChecker<'_> {
             {
                 return true;
             }
-            if self.value_provenance_required
-                && let ExprKind::NamePath { segments, .. } = &value.kind
+            if let ExprKind::NamePath { segments, .. } = &value.kind
                 && let [name] = segments.as_slice()
                 && let Some(index) = self.visible_binding_index(name)
                 && EffectExpressionResultFacts::for_local(Type::Unknown, &self.bindings[index])
@@ -231,6 +284,41 @@ impl FunctionChecker<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checked_divisor_subtree_misses_do_not_hide_new_refusals() {
+        let source = veln_source::SourceFile::new(
+            "main.veln",
+            "fn probe(x: Int) -> Int\n x % 0\n outer(inner(x / 0))\nend\n",
+        );
+        let parsed = veln_syntax::parse(&source);
+        assert!(parsed.diagnostics.is_empty());
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let body = &module.functions[0].body;
+        let BodyLineKind::Expr { expr: prefix } = &body[0].kind else {
+            panic!("expected independent divisor expression");
+        };
+        let BodyLineKind::Expr { expr: outer } = &body[1].kind else {
+            panic!("expected outer call");
+        };
+        let ExprKind::Call { args, .. } = &outer.kind else {
+            panic!("expected outer call arguments");
+        };
+        let inner = &args[0];
+        let ExprKind::Call { args, .. } = &inner.kind else {
+            panic!("expected inner call arguments");
+        };
+        let divisor = &args[0];
+        let mut checked = CheckedDivisorResults::default();
+        checked.insert(prefix.node_id);
+        assert!(!checked.subtree_contains_rejection(outer));
+        assert!(checked.misses.borrow().contains_key(&inner.node_id));
+        assert!(!checked.subtree_contains_rejection(inner));
+
+        checked.insert(divisor.node_id);
+        assert!(checked.subtree_contains_rejection(inner));
+        assert!(checked.subtree_contains_rejection(outer));
+    }
 
     #[test]
     fn saved_payload_body_facts_and_effects_share_argument_admission() {
