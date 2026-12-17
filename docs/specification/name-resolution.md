@@ -1231,6 +1231,9 @@ not become fallback targets.
 
 - Name and import analysis: `crates/veln-analysis/src/surface/` and
   `crates/veln-sema/src/name_recovery.rs`.
+- Public numeric conversion imports and unavailable names:
+  `examples/specification/check/numeric-conversions/case.toml` and
+  `examples/specification/check/numeric-conversions-rejected/case.toml`.
 - Unqualified ADT import lookup:
   `crates/veln-sema/src/adt/tests/variant_lookup.rs`.
 - Owner-scoped annotation lookup scaling:

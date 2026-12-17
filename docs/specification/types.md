@@ -4501,7 +4501,7 @@ name, with the base expression reported as related context.
 
 ## Operators and diagnostics
 
-Implemented operator typing (see the
+Implemented operator typing for ordinary expressions (see the
 [operator result rules `op_arithmetic`, `op_ordering`, `op_integer`, `op_boolean`, `op_equality`, `op_not`, `op_complement`, and `op_negate`](typing/README.md#operator-results)):
 
 - `not` expects `Bool` and returns `Bool`.
@@ -4558,8 +4558,8 @@ generic operand still reports `type.generic_ambiguity` rather than receiving
 an `Int` default. Completed generic operands retain their inferred numeric
 type as specified by [inferred direct calls](#inferred-generic-direct-calls).
 
-Numeric operators never convert an operand or result between `Int` and
-`Float`. A known operand type can supply context for an unresolved peer; an
+Ordinary numeric operators never convert an operand or result between `Int`
+and `Float`. A known operand type can supply context for an unresolved peer; an
 arithmetic result expectation can supply context when the operands do not yet
 establish a numeric type. Neither changes a known operand type. A mixed
 expression such as `1 + 2.0` reports `type.mismatch` at the incompatible
@@ -4568,6 +4568,7 @@ whole value expression. To change the type of a numeric value, use an
 [explicit standard-library conversion](standard-library-numeric-constants.md#usage)
 before or after the operation. See
 [`op_arithmetic`, `op_negate`, and `op_ordering`](typing/README.md#operator-results).
+Contract predicates use [separate numeric rules](contracts.md#predicate-usage-and-validation).
 
 Nested negation and arithmetic preserve the checked type through core, typed
 IR, and execution. A deferred operand reads its captured binding; a later

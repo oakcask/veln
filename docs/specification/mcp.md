@@ -116,6 +116,10 @@ dependency selectors, environment values, or other data excluded from the
 package-documentation catalog. Successful standard-library
 package-documentation does not publish a separate status resource.
 
+To find the [explicit numeric conversions](standard-library-numeric-constants.md),
+read the `std` documentation index and follow its `num::float` or `num::int`
+module link. The module lists its public conversion as a function declaration.
+
 `resources/templates/list` accepts omitted parameters or request metadata and
 rejects cursor, unknown field, `null`, or non-object parameters with JSON-RPC
 invalid params. It advertises the canonical package-documentation module and
@@ -1295,8 +1299,8 @@ covariant, contravariant, invariant, and irrelevant source ADTs plus function
 input and result types. The
 `examples/specification/mcp/numeric-conversion-signatures/case.toml` transcript
 checks that signature help shows the declared monomorphic types for both
-imported standard numeric conversions, including the `Option<Int>` result of
-`int::from_float`. The checked
+[imported standard numeric conversions](standard-library-numeric-constants.md#usage),
+including the `Option<Int>` result of `int::from_float`. The checked
 [`variance-failure-workspace-nonpublication`](../../examples/specification/mcp/variance-failure-workspace-nonpublication/)
 transcript checks that a first rejected workspace analysis returns its variance
 diagnostic without publishing the rejected definition, completion item, or

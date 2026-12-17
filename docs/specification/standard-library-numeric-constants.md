@@ -56,9 +56,10 @@ Each conversion belongs to the module of its destination type:
 Convert operands before an operation to use floating-point arithmetic. For
 example, `7 / 2` produces the `Int` `3`, while
 `float::from_int(7) / float::from_int(2)` produces the `Float` `3.5`.
-Converting the integer quotient afterward produces `3.0`. Use `Some` and
-`None` to distinguish a successful conversion to `Int` from a value with no
-usable integer result.
+Converting the integer quotient afterward produces `3.0`. Match the result of
+`int::from_float` to use the integer in `Some` or handle `None`: for example,
+`int::from_float(-3.9)` returns `Some(-3)`, but
+`int::from_float(float::infinity)` returns `None`.
 
 ## Behavior
 
@@ -97,8 +98,10 @@ contract.
 
 The conversions have no aliases in the prelude or in the source type's module.
 They use ordinary calls and function values and do not add implicit
-conversions to assignments or operators. Their behavior does not depend on
-the backend, and the implementation primitives are not public source names.
+conversions to ordinary assignments or
+[operators](types.md#operators-and-diagnostics). Their behavior does not depend
+on the backend, and the implementation primitives are
+[private compiler adapters](source-less-lookup.md#lookup-consumers).
 The modules do not define approximate comparison, classification, parsing,
 formatting, or arithmetic helpers.
 

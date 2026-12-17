@@ -734,13 +734,15 @@ evidence covers that agreement together with exponent notation, integer and
 addition token boundaries, finite-subnormal values, and positive- and
 negative-zero execution.
 
-Numeric operators preserve the selected `Int` or `Float` mode through checked
-core, typed IR, and JVM execution. They do not convert operands: `7 / 2`
+Ordinary numeric operators preserve the selected `Int` or `Float` mode through
+checked core, typed IR, and JVM execution. They do not convert operands: `7 / 2`
 evaluates to `3`, and `-(-7.0) / 2.0` evaluates to `3.5`. The
 [`lexical numeric-mode example`](../../examples/specification/run/lexical-numeric-mode/)
 checks both modes. When a computation starts with values of different numeric
 types, use the [standard-library conversions](standard-library-numeric-constants.md)
-to choose where rounding or checked truncation takes place.
+to choose where rounding or checked truncation takes place. On the JVM, these
+calls need no effect handler, and a failed conversion to `Int` returns `None`
+rather than raising a runtime error.
 
 Scalar `Float` comparisons at execution follow the
 [operator contract](types.md#operators-and-diagnostics), including its
