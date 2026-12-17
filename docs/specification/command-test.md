@@ -124,8 +124,8 @@ a computed count outside `0..63`, terminates the selected case as a general
 runtime failure. A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
 in an ordinary expression instead fails the static gate. The test command does
 not project the structured
-`runtime.division_by_zero`, `runtime.remainder_by_zero`, or
-`runtime.invalid_shift_count` records provided by `run --json`.
+`runtime.remainder_by_zero` or `runtime.invalid_shift_count` records provided
+by `run --json`.
 A runtime expectation passes only when the actual structured failure matches.
 A different failure or successful execution fails with
 `reason: "expected_runtime_failure"`. Missing Java is a case error with

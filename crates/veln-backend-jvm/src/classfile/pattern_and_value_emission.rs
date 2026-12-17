@@ -10,13 +10,17 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
     ) {
         self.emit_expr(code, left);
         self.emit_expr(code, right);
+        if op == BinaryOp::Remainder {
+            Self::emit_operator_spans(code, left, right);
+            code.invokestatic(
+                &self.program.options.runtime_class,
+                "remainder",
+                "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/String;IIIIIIIIIIII)Ljava/lang/Object;",
+            );
+            return;
+        }
         let located_method = match (op, &right.kind) {
-            (BinaryOp::Remainder, _) => Some("remainder"),
-            // Closed zero divisors are rejected before lowering. Keep the
-            // located ArithmeticException for zero discovered during execution.
-            (BinaryOp::Divide, _) if left.ty == CoreType::int() && right.ty == CoreType::int() => {
-                Some("divideLocated")
-            }
+            (BinaryOp::Divide, IrExprKind::IntConstant(0)) => Some("divideLocated"),
             (BinaryOp::ShiftLeft, IrExprKind::IntConstant(count)) if !(0..64).contains(count) => {
                 Some("shiftLeftLocated")
             }

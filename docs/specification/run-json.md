@@ -71,7 +71,7 @@ Other non-zero Java exits have `error.kind: "runtime"` and
 `details.phase: "runtime"`.
 
 Every structured `error` includes a `related` array. A zero-divisor remainder
-failure and a located division or shift failure include an `operation` note
+failure and a located shift failure include an `operation` note
 with the complete operator-expression span.
 A cleanup failure attached
 to an existing primary failure contributes one object with
@@ -212,16 +212,15 @@ case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.
 
-An ordinary `Int` division whose divisor is discovered to be zero at runtime
-uses `details.id: "runtime.division_by_zero"`, `operator: "/"`, and numeric
-`divisor: 0`. `divisor_span` identifies the original divisor expression and
-`operation_span` identifies the complete division. The primary message is
-`division divisor is zero`; the first related object identifies the operation
-and its span. Captured output includes output produced before the failure and
-from registered cleanup. The checked
+An ordinary `Int` division with a zero divisor read from a binding uses the
+general runtime failure shape. Its `error.kind` is `"runtime"`, the message
+is `java.lang.ArithmeticException: / by zero` on the JVM, and `details`
+contains only `phase: "runtime"`. The division contributes no related
+operation note. Captured output includes output produced before the failure
+and from registered cleanup, but not from later statements. The checked
 [`integer-division-binding-zero-json`](../../examples/specification/run/integer-division-binding-zero-json/)
-case covers this projection. Division by zero in contract predicate
-arithmetic itself uses the general runtime failure shape instead.
+case covers this projection. Division by zero during contract predicate
+arithmetic also uses the general runtime failure shape.
 
 A remainder divisor discovered to be zero at runtime uses
 `details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric

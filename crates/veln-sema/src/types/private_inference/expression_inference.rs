@@ -272,10 +272,12 @@ fn infer_private_effect_operation(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let Some(operations) = context.effect_declarations else {
+        let mut rejected_argument_value = false;
         for arg in args {
-            context.infer(arg, None);
+            rejected_argument_value |= context.infer_outcome(arg, None).has_rejected_value();
         }
-        return PrivateExprInference::successful(Type::Unknown);
+        return PrivateExprInference::successful(Type::Unknown)
+            .with_rejected_result(rejected_argument_value);
     };
     let signature = crate::types::effect_inference::user_effect_signature_for_path(
         effect,
@@ -291,7 +293,7 @@ fn infer_private_effect_operation(
             .iter()
             .find(|candidate| candidate.name == operation)
     });
-    let accepted =
+    let (accepted, rejected_argument_value) =
         infer_private_declared_arguments(signature.map(|s| s.params.as_slice()), args, context);
     PrivateExprInference {
         ty: if accepted {
@@ -305,6 +307,7 @@ fn infer_private_effect_operation(
         selected_constraints: None,
         needs_constructor_context: false,
     }
+    .with_rejected_result(rejected_argument_value)
 }
 
 // Known operation and handler parameters share argument admission and the same
@@ -313,9 +316,10 @@ fn infer_private_declared_arguments(
     params: Option<&[Type]>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> bool {
+) -> (bool, bool) {
     context.bindings.begin_inference_transaction();
     let mut accepted = params.is_some_and(|params| params.len() == args.len());
+    let mut rejected_argument_value = false;
     for (index, arg) in args.iter().enumerate() {
         let param = params.and_then(|params| params.get(index));
         let outcome = if let Some(param) = param {
@@ -323,17 +327,17 @@ fn infer_private_declared_arguments(
         } else {
             context.infer_outcome(arg, None)
         };
+        rejected_argument_value |= outcome.has_rejected_value();
         accepted &= outcome.accepted && outcome.may_contribute && !outcome.ty.contains_unknown();
     }
     if accepted {
         context.bindings.commit_inference_transaction();
-        true
     } else {
         context.bindings.rollback_inference_transaction();
         *context.failures += 1;
         context.accepted = false;
-        false
     }
+    (accepted, rejected_argument_value)
 }
 
 pub(crate) fn item_type_unknown_as_none(ty: &Type) -> Option<&Type> {

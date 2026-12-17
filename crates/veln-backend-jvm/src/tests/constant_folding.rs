@@ -1,4 +1,5 @@
 use super::*;
+use veln_ast::BinaryOp;
 
 #[test]
 fn folded_scalars_execute_with_full_width_integer_results() {
@@ -244,6 +245,40 @@ fn excluded_float_and_aggregate_equality_operations_retain_runtime_helpers() {
 }
 
 #[test]
+fn nonzero_division_uses_compact_bytecode_for_literal_and_folded_divisors() {
+    if Command::new("javap").arg("-version").output().is_err() {
+        return;
+    }
+    let ir = lower_to_ir(concat!(
+        "pub fn divide(x: Int) -> Int\n",
+        "  let _ = x / 1\n",
+        "  x / (2 - 1)\n",
+        "end\n",
+        "pub fn main() -> Int\n",
+        "  divide(7)\n",
+        "end\n",
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let root = temp_dir("compact-division-javap");
+    write_jvm_program(&root, &program);
+    let instructions = javap_instructions(&root, "VelnProgram");
+    let _ = fs::remove_dir_all(&root);
+
+    assert_eq!(
+        instructions
+            .matches("VelnRuntime.divide:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
+            .count(),
+        2,
+        "{instructions}"
+    );
+    assert!(!instructions.contains("divideLocated"), "{instructions}");
+    assert!(
+        !instructions.contains("// String main.veln"),
+        "{instructions}"
+    );
+}
+
+#[test]
 fn binding_zero_remainder_preserves_output_cleanup_and_source_context() {
     let ir = lower_to_ir(concat!(
         "pub fn main() -> Int effects [stdio]\n",
@@ -369,35 +404,89 @@ fn dynamic_operand_failures_preserve_call_and_failure_ordering() {
 }
 
 #[test]
-fn runtime_division_and_shift_failures_retain_source_context() {
-    for (name, prefix, expression, line, id, message) in [
-        (
-            "divide",
-            "  let divisor = 1 - 1\n",
-            "7 / divisor",
-            4,
-            "runtime.division_by_zero",
-            "division divisor is zero",
-        ),
+fn residual_zero_division_ir_preserves_output_cleanup_and_source_context() {
+    let source = concat!(
+        "pub fn main() -> Int effects [stdio]\n",
+        "  defer\n",
+        "    stdio::println(\"cleanup\")\n",
+        "  end\n",
+        "  stdio::println(\"before\")\n",
+        "  let x = 7\n",
+        "  let value = x / (2 - 1)\n",
+        "  stdio::println(\"after\")\n",
+        "  value\n",
+        "end\n",
+    );
+    let mut ir = lower_to_ir(source);
+    let IrStmtKind::Let { value, .. } = &mut ir.functions[0].body[3].kind else {
+        panic!("fixture should bind the quotient");
+    };
+    let IrExprKind::Binary {
+        op: BinaryOp::Divide,
+        right,
+        ..
+    } = &mut value.kind
+    else {
+        panic!("fixture should retain the division");
+    };
+    assert_eq!(right.kind, IrExprKind::IntConstant(1));
+    // Exercise the residual folded-child IR boundary without admitting a
+    // source expression with a constant zero divisor.
+    right.kind = IrExprKind::IntConstant(0);
+
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let trace_root = temp_dir("residual-zero-division-trace");
+    let trace_path = trace_root.join("runtime-errors.tsv");
+    let output = run_jvm_program_with_env_when_java_is_available(
+        "residual-zero-division",
+        &program,
+        &[(
+            "VELN_RUNTIME_ERRORS",
+            trace_path.to_str().expect("UTF-8 trace path"),
+        )],
+        &[],
+    );
+    let trace = fs::read_to_string(&trace_path);
+    let _ = fs::remove_dir_all(&trace_root);
+    let Some(output) = output else {
+        return;
+    };
+    assert!(!output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "before\ncleanup\n");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let expected_lines = [
+        "main.veln:7:19: error[runtime.division_by_zero]: division divisor is zero",
+        "  note: main.veln:7:15: Operator `/` is here.",
+    ];
+    assert_eq!(stderr.lines().collect::<Vec<_>>(), expected_lines);
+
+    let divisor_start = source.find("(2 - 1)").expect("divisor source offset");
+    let operation_start = source.find("x / (2 - 1)").expect("operation source offset");
+    let end = divisor_start + "(2 - 1)".len();
+    let expected_coordinates =
+        format!("\t7\t19\t{divisor_start}\t7\t26\t{end}\t7\t15\t{operation_start}\t7\t26\t{end}");
+    let trace = trace.expect("division runtime trace");
+    assert!(trace.trim_end().ends_with(&expected_coordinates), "{trace}");
+}
+
+#[test]
+fn computed_shift_failures_retain_source_context() {
+    for (name, expression, id, message) in [
         (
             "shift-negative",
-            "",
             "1 << (1 - 2)",
-            3,
             "runtime.invalid_shift_count",
             "invalid shift count -1",
         ),
         (
             "shift-high",
-            "",
             "1 >>> (32 + 32)",
-            3,
             "runtime.invalid_shift_count",
             "invalid shift count 64",
         ),
     ] {
         let ir = lower_to_ir(&format!(
-            "pub fn main() -> Int effects [stdio]\n  stdio::println(\"before\")\n{prefix}  {expression}\nend\n"
+            "pub fn main() -> Int effects [stdio]\n  stdio::println(\"before\")\n  {expression}\nend\n"
         ));
         let program = generate_classfiles_with_entry(&ir, "main");
         let Some(output) = run_jvm_program_when_java_is_available(
@@ -414,10 +503,7 @@ fn runtime_division_and_shift_failures_retain_source_context() {
             "{name}"
         );
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            stderr.contains(&format!("main.veln:{line}:")),
-            "{name}: {stderr}"
-        );
+        assert!(stderr.contains("main.veln:3:"), "{name}: {stderr}");
         assert!(stderr.contains(&format!("error[{id}]")), "{name}: {stderr}");
         assert!(stderr.contains(message), "{name}: {stderr}");
         assert!(stderr.contains("Operator `"), "{name}: {stderr}");

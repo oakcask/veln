@@ -38,6 +38,13 @@ impl PrivateExprInference {
                 .is_some_and(|fact| fact.has_recovery())
     }
 
+    pub(super) fn with_rejected_result(mut self, rejected: bool) -> Self {
+        if rejected {
+            self.recovery_only = crate::semantic_model::ResultRecovery::whole(true);
+        }
+        self
+    }
+
     pub(super) fn signature_constraint_recovery(&self) -> crate::semantic_model::ResultRecovery {
         self.selected_constraints.clone().unwrap_or_else(|| {
             crate::semantic_model::ResultRecovery::whole(
@@ -96,12 +103,24 @@ impl PrivateExprInference {
     }
 }
 
-// A builtin annotation determines the carrier shape, not whether a
-// selected payload is independent evidence for an omitted signature.
-pub(super) fn annotated_payload_carrier(ty: &Type) -> bool {
+// An ADT annotation determines the carrier shape, not whether a payload is
+// independent evidence for an omitted signature.
+pub(super) fn annotated_payload_carrier(
+    ty: &Type,
+    current_module: Option<&str>,
+    adts: &AdtRegistry,
+) -> bool {
     adt::propagation_result_parts(ty).is_some()
         || adt::option_part(ty).is_some()
         || adt::list_part(ty).is_some()
+        || adts
+            .descriptor_for_type_prefer_module(ty, current_module)
+            .is_some_and(|descriptor| {
+                descriptor.variants.iter().any(|variant| {
+                    variant.kind == crate::adt::descriptors::AdtVariantKind::Source
+                        && !variant.payload_fields.is_empty()
+                })
+            })
 }
 
 // Constructor selectors use decimal ordinals in the same sparse path tree as

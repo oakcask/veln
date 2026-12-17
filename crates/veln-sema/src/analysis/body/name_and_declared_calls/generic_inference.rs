@@ -225,7 +225,15 @@ impl FunctionChecker<'_> {
         let checked_before = std::mem::take(&mut self.checked_call_types);
         let actual = self.check_ordinary_argument_type(call, index, parameter, &context);
         let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
-        let rejected_value = self.expression_value_is_rejected(&call.args[index], Some(parameter));
+        let rejected_value = self.diagnostics[diagnostics_before..]
+            .iter()
+            .any(|diagnostic| {
+                matches!(
+                    diagnostic.id.as_str(),
+                    "type.division_by_zero" | "type.remainder_by_zero"
+                )
+            })
+            || self.expression_value_is_rejected(&call.args[index], Some(parameter));
         let incomplete = inference.contribute_checked_argument(
             index,
             &actual,
@@ -635,6 +643,9 @@ impl OrdinaryArguments {
         adts: &crate::adt::registry::AdtRegistry,
     ) -> bool {
         if rejected_value {
+            // The independent probe saw a shape before the body checker
+            // discovered refusal. Do not let that shape choose retry context.
+            self.constraints.discard_argument_bounds(index);
             self.rejected_value = true;
             return false;
         }

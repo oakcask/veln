@@ -1,0 +1,32 @@
+# Only the invalid divisors are diagnosed: neither transported recovery
+# value conflicts with the Bool parameter determined by the independent call.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 2
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.division_by_zero"
+
+# Distinguish the divisor in the argument to fixed from the inner divisor in
+# the constructor payload: duplicated diagnostics at either site do not pass.
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 14, "column": 27, "offset": 149}, "end": {"line": 14, "column": 34, "offset": 156}}
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file": "main.veln", "start": {"line": 16, "column": 27, "offset": 196}, "end": {"line": 16, "column": 28, "offset": 197}}

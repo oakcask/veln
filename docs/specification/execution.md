@@ -770,8 +770,9 @@ are rejected before folding. A zero divisor discovered at runtime, such as a
 zero read from a binding, still fails during execution. A computed invalid
 shift count can fold to a scalar while the failing shift remains executable.
 Both kinds of runtime failure preserve earlier output and unwind registered
-cleanup. [Run JSON](run-json.md#runtime-failures) specifies the operand span,
-operation span, and related context.
+cleanup. The [run JSON contract](run-json.md#runtime-failures) distinguishes
+an unlocated division failure from a located remainder or folded-count shift
+failure.
 
 An accepted module immutable value declaration reaches checked core and typed
 IR. Both representations retain its package, module, and name identity, its

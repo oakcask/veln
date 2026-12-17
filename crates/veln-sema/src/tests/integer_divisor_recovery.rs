@@ -156,3 +156,163 @@ fn static_divisor_rejection_follows_private_tail_values_not_body_admission() {
         );
     }
 }
+
+#[test]
+fn rejected_fixed_call_result_cannot_supply_an_annotated_binding_constraint() {
+    for (case, call, divisor, independent, expected) in [
+        (
+            "declared callee",
+            "fixed(x / (1 - 1))",
+            true,
+            "relay(true)",
+            Type::bool(),
+        ),
+        (
+            "lexical callee",
+            "local_fixed(x / (1 - 1))",
+            true,
+            "relay(true)",
+            Type::bool(),
+        ),
+        (
+            "ordinary inferred callee",
+            "generic(true, x / (1 - 1))",
+            true,
+            "relay(true)",
+            Type::bool(),
+        ),
+        (
+            "explicit callee",
+            "generic<Bool>(true, x / (1 - 1))",
+            true,
+            "relay(true)",
+            Type::bool(),
+        ),
+        (
+            "row callee",
+            "row(callback, x / (1 - 1))",
+            true,
+            "relay(true)",
+            Type::bool(),
+        ),
+        (
+            "effect operation",
+            "perform Supply::produce(x / (1 - 1))",
+            true,
+            "relay(true)",
+            Type::bool(),
+        ),
+        (
+            "rejected result only",
+            "fixed(x / (1 - 1))",
+            true,
+            "",
+            Type::Unknown,
+        ),
+        (
+            "admitted fixed result",
+            "fixed(x / (2 - 1))",
+            false,
+            "",
+            Type::int(),
+        ),
+    ] {
+        let source = format!(
+            "effect Supply\n produce(value: Int) -> Int\nend\n\
+             fn fixed(value: Int) -> Int\n value\nend\n\
+             fn generic<T>(tag: T, value: Int) -> Int\n value\nend\n\
+             fn row<effect E>(callback: fn() -> Int effects [...E], value: Int) -> Int effects [...E]\n value\nend\n\
+             fn callback() -> Int effects [fs]\n 1\nend\n\
+             fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
+             fn relay(value)\n value\nend\n\
+             fn caller(x: Int) -> ()\n let local_fixed: fn(Int) -> Int = fixed\n\
+             let bad: Int = {call}\n keep(bad)\n relay(bad)\n {independent}\n ()\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let relay = fixture.environment.function("relay").unwrap();
+        let caller = fixture.environment.function("caller").unwrap();
+        assert_eq!(
+            relay.params.as_slice(),
+            std::slice::from_ref(&expected),
+            "{case}: {diagnostics:#?}"
+        );
+        assert_eq!(relay.return_type, expected, "{case}: {diagnostics:#?}");
+        let instances = &facts(&fixture, "caller").generic;
+        if divisor {
+            assert_eq!(
+                instances.len(),
+                0,
+                "{case}: unexpected generic call instances"
+            );
+            assert!(
+                !caller.effects.iter().any(|effect| effect == "net"),
+                "{case}: {:?}",
+                caller.effects
+            );
+            assert_divisor_without_mismatch(&diagnostics, case);
+        } else {
+            assert_eq!(
+                instances.len(),
+                1,
+                "{case}: expected one generic call instance"
+            );
+            assert_eq!(
+                instances.values().next().unwrap().ordinary_arguments,
+                [Type::int()]
+            );
+            assert_eq!(caller.effects, ["net"], "{case}");
+            assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
+        }
+    }
+}
+
+#[test]
+fn source_constructor_pattern_preserves_each_divisor_payloads_evidence() {
+    for (case, argument, follow_up, expected) in [
+        ("rejected payload", "bad", "", Type::Unknown),
+        ("independent later call", "bad", "relay(true)", Type::bool()),
+        ("independent payload", "good", "", Type::bool()),
+    ] {
+        for saved in [false, true] {
+            let (prefix, suffix) = if saved {
+                (
+                    "begin\n let box_value: Box = Box(1 / (1 / 0), true)\n match box_value",
+                    "\n end",
+                )
+            } else {
+                ("match Box(1 / (1 / 0), true)", "")
+            };
+            let source = format!(
+                "type Box\n Box(bad: Int, good: Bool)\nend\n\
+                 fn relay(value)\n value\nend\n\
+                 fn caller() -> ()\n relay({prefix}\n\
+                 Box(bad, good) => {argument}\n end{suffix})\n {follow_up}\n ()\nend\n"
+            );
+            let case = format!("{case}, saved: {saved}");
+            let (fixture, diagnostics) = analyze(&source);
+            let relay = fixture.environment.function("relay").unwrap();
+            assert_eq!(
+                relay.params.as_slice(),
+                std::slice::from_ref(&expected),
+                "{case}: {diagnostics:#?}"
+            );
+            assert_eq!(relay.return_type, expected, "{case}: {diagnostics:#?}");
+            assert_divisor_without_mismatch(&diagnostics, &case);
+        }
+    }
+}
+
+fn assert_divisor_without_mismatch(diagnostics: &[super::Diagnostic], case: &str) {
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|d| d.id == "type.division_by_zero")
+            .count(),
+        1,
+        "{case}: {diagnostics:#?}"
+    );
+    assert!(
+        diagnostics.iter().all(|d| d.id != "type.mismatch"),
+        "{case}: {diagnostics:#?}"
+    );
+}

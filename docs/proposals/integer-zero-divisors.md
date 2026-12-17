@@ -1,6 +1,6 @@
 ---
 role: proposal
-update-when: The proposed failure propagation through task::join, caller ownership cleanup, cancellation distinction, or verification boundary changes.
+update-when: The proposed runtime division diagnostic, failure propagation through task::join, caller ownership cleanup, cancellation distinction, or verification boundary changes.
 ---
 
 # Propagate Task Failures Through Join
@@ -17,6 +17,16 @@ through `Err(JoinError)` must change.
 This work does not change [constant integer divisor admission](../specification/types.md#constant-integer-divisor-admission),
 `Float` division, or arithmetic in contracts, `satisfy`, or schemas. It adds
 no public panic operation.
+
+## Located runtime division failure
+
+A zero divisor read from a binding currently produces a
+[general JVM arithmetic failure](../specification/run-json.md#runtime-failures)
+for `/`, while `%` already reports a located remainder failure. For ordinary
+`Int` division by a zero known only at runtime, report
+`runtime.division_by_zero` at the divisor expression and identify the complete
+operation in a related note. Retain prior output and registered cleanup.
+Keep the remainder identifier separate and its existing location behavior.
 
 ## Task failure boundary
 
@@ -64,10 +74,11 @@ returns a result, including when join returns a cancellation error.
 
 | Case | Required observation | Evidence |
 | --- | --- | --- |
+| Evaluate an ordinary `Int` division by a zero read from a binding | Report `runtime.division_by_zero` at the divisor expression with the operation as related context, retain earlier and cleanup output, and do not run later statements. | Update the existing binding-sourced division CLI case and add human diagnostic coverage |
 | Join a job that divides or takes the remainder by a zero read from a binding | Propagate the original located `runtime.division_by_zero` or `runtime.remainder_by_zero` through `task::join`; do not return `Err(JoinError)`. Joining a normally completed or cancelled job keeps its existing outcome. | JVM task integration with prior output and cleanup controls |
 | Join a job with a contract failure, another ordinary runtime failure such as an invalid shift, or a non-cancellation host failure | Propagate the failure with its original category and available location and cleanup context; do not return a join error. Failure-message spelling cannot change the outcome. | Contract/runtime execution examples and focused JVM host-boundary tests |
 | A task joins a failed child, and its caller joins that task | Preserve the original failure across both joins; preserve cleanup context and do not execute user code following either failed join. | JVM nested-task integration with cleanup and prior-output controls |
-| An HTTP/2 server worker fails a contract after accepting a stream | Observe the original contract failure at command exit. The owning provider observes one stream close followed by one listener close, with no later accept. Repeat with a stream close that returns `Err(NetError)`; the listener close still runs and the contract failure stays primary. | Migrate the [`existing HTTP/2 JVM join case`](../../examples/specification/run/http2-service-join-failure-json/case.toml) to assert the abrupt diagnostic and scoped fake provider trace |
+| An HTTP/2 server worker fails a contract after accepting a stream | Observe the original contract failure at command exit. The owning provider observes one stream close followed by one listener close, with no later accept. Repeat with a stream close that returns `Err(NetError)`; the listener close still runs and the contract failure stays primary. | Migrate the existing `http2-service-join-failure-json` case to assert the abrupt diagnostic and scoped fake provider trace |
 | An HTTP/2 client worker fails abruptly with a stream retained from an earlier request | The owning provider observes one close for that stream and no later request or reconnect; the worker failure stays primary even if close returns `Err(NetError)`. A returned task outcome still uses the existing typed error contract. | JVM join integration with scoped fake provider, a reused stream, and a pending later request |
 | A task returns an application `Err`, completes normally, is cancelled, or its join wait is interrupted | Preserve `Ok(Err(error))`, `Ok(value)`, and the existing cancellation/interruption join errors, respectively. An observed non-cancellation failure is not relabeled solely because cancellation was requested. | Task outcome and controlled cancellation/interruption integration cases |
 
@@ -85,9 +96,10 @@ HTTP/2, and diagnostic specifications with the resulting runtime boundary.
 ## Readiness and completion
 
 The choice is resolved: non-cancellation failures propagate through join;
-`JoinError` retains cancellation and wait interruption. The propagation and
-caller cleanup boundaries above are Ready. Passing their acceptance checks
-and updating current specifications are completion conditions.
+`JoinError` retains cancellation and wait interruption. The runtime division
+diagnostic, propagation, and caller cleanup changes above are Ready. Passing
+their acceptance checks and updating current specifications are completion
+conditions.
 
 ## Related work
 

@@ -15,6 +15,16 @@ impl FunctionChecker<'_> {
                 .rejects_value()
     }
 
+    // A fully refused lexical value still has a diagnostic shape, but a
+    // comparison against that shape would report a second failure. Partial
+    // aggregate recovery does not erase independent shape checks.
+    pub(super) fn expression_value_is_wholly_rejected(&self, expr: &Expr, expected: &Type) -> bool {
+        self.expression_has_negative_input(expr)
+            && self
+                .expression_result_facts(expr, Some(expected), true)
+                .rejects_whole_value()
+    }
+
     #[inline(never)]
     fn expression_has_negative_input(&self, expr: &Expr) -> bool {
         if !self.value_provenance_required {

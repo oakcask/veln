@@ -205,16 +205,16 @@ execute. [Run JSON](run-json.md) specifies the JSON projection. When the
 operation occurs in a runtime contract predicate, this runtime failure is
 reported instead of a contract-violation diagnostic.
 
-An ordinary `Int` division with a divisor discovered to be zero at runtime
-fails with `runtime.division_by_zero` and the message `division divisor is zero`
-at the divisor-expression location. A related note identifies the complete
-operation. A shift with a count discovered to be outside `0..63` at runtime
-fails with `runtime.invalid_shift_count`. If folding reduces the count to an
-out-of-range constant, the diagnostic identifies the original count expression
-and includes the complete shift as related context. In both failures, earlier
-output is retained, registered cleanup runs, and later statements do not
-execute. The [run JSON contract](run-json.md#runtime-failures) owns the
-structured fields. Ordinary `Int` divisions and remainders with
+An ordinary `Int` division with a zero divisor read from a binding fails with
+a JVM arithmetic exception. This failure does not report a Veln diagnostic
+identifier, divisor location, or related operation note. A shift with a count
+discovered to be outside `0..63` at runtime fails with
+`runtime.invalid_shift_count`. If folding reduces the count to an out-of-range
+constant, the diagnostic identifies the original count expression and includes
+the complete shift as related context. In both failures, earlier output is
+retained, registered cleanup runs, and later statements do not execute. The
+[run JSON contract](run-json.md#runtime-failures) defines their report shapes.
+Ordinary `Int` divisions and remainders with
 [constant zero divisors](types.md#constant-integer-divisor-admission) instead
 fail the static gate.
 

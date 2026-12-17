@@ -1,4 +1,4 @@
-:- module(operator_certificates,[check_operator/6, static_value_refusal/4]).
+:- module(operator_certificates,[check_operator/6, static_value_refusal/5]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -108,28 +108,47 @@ operator_gate(Rules,I,F,Path,binary(Op),Operands,[_,Right],Gate) :-
 operator_gate(Rules,I,F,Path,Op,_,Ids,Gate) :- literal_gate(Rules,I,F,Path,Op,Ids,Gate).
 
 divisor_gate(Rules,I,F,Path,Op,Right,Gate) :-
-    ( integer_expression(I,F,Right,Expr) ->
-        ( trie_lookup(I,refused_divisor(Right),Observed) ->
-            ( Op == Observed, once(derive(Rules,divisor_refusal(Op,Expr),_)) -> Gate = refused
-            ; mismatch(Path,Right,divisor_refusal(Op,Expr,Observed)) )
-        ; once(derive(Rules,divisor_admission(Op,Expr),_)) -> Gate = admitted
-        ; mismatch(Path,Right,missing_divisor_refusal(Op,Expr)) )
-    ; Gate = gap ).
+    Ref = source_integer(F,Right),
+    integer_evaluation(Rules,I,Path,Ref,Evaluation),
+    ( Evaluation == missing -> Gate = gap
+    ; trie_lookup(I,refused_divisor(Right),Observed) ->
+        ( Op == Observed, once(derive_scoped(Rules,I,divisor_refusal(Op,Ref),_)) -> Gate = refused
+        ; mismatch(Path,Right,divisor_refusal(Op,Evaluation,Observed)) )
+    ; once(derive_scoped(Rules,I,divisor_admission(Op,Ref),_)) -> Gate = admitted
+    ; mismatch(Path,Right,missing_divisor_refusal(Op,Evaluation)) ).
 
-% Read the shape, child identities and tokens, not their inferred types or
-% the compiler's decision. A missing token is not a dynamic witness.
-integer_expression(I,F,Id,E) :-
-    trie_lookup(I,node(Id),value(F,K,_,_)),
-    ( K == missing -> fail
-    ; K == int -> E = integer(N), trie_lookup(I,operator_integer_token(Id),N)
-    ; K = prefix(Op), integer_prefix(Op) ->
-        trie_lookup(I,prefix_operand(Id),Child), integer_expression(I,F,Child,Inner),
-        E = prefix(Op,Inner)
-    ; K = binary(Op), integer_binary(Op) ->
-        trie_lookup(I,numeric_shape_children(Id),[L,R]),
-        integer_expression(I,F,L,Left), integer_expression(I,F,R,Right),
-        E = binary(Op,Left,Right)
-    ; E = dynamic ).
+% The source index owns the cache. A node holds only a signed value or a
+% status, never a subtree or a proof tree. Child results are scoped inputs to
+% the same rules used by the ground fixtures, so each proof is one node deep.
+integer_evaluation(Rules,I,Path,Ref,Evaluation) :-
+    ( trie_lookup(I,integer_evaluation(Ref),Cached) ->
+        ( Cached == checking ->
+            Ref = source_integer(_,Id), mismatch(Path,Id,cyclic_integer_expression)
+        ; Evaluation = Cached )
+    ; trie_insert(I,integer_evaluation(Ref),checking),
+      integer_node(Rules,I,Path,Ref,Evaluation),
+      trie_update(I,integer_evaluation(Ref),Evaluation) ).
+
+% Read shapes, child identities and tokens, not inferred types or refusal
+% observations. Incomplete evidence is not proof of an unevaluable expression.
+integer_node(Rules,I,Path,source_integer(F,Id),Evaluation) :-
+    ( trie_lookup(I,node(Id),value(F,K,_,_)),
+      integer_shape(I,F,Id,K,Expr,Children) ->
+        maplist(integer_evaluation(Rules,I,Path),Children,Inputs),
+        ( memberchk(missing,Inputs) -> Evaluation = missing
+        ; once(derive_scoped(Rules,I,constant_int(Expr,N),_)) -> Evaluation = value(N)
+        ; Evaluation = no_value )
+    ; Evaluation = missing ).
+
+integer_shape(_,_,_,missing,_,_) :- !, fail.
+integer_shape(I,_,Id,int,integer(N),[]) :- !,
+    trie_lookup(I,operator_integer_token(Id),N).
+integer_shape(I,F,Id,prefix(Op),prefix(Op,Ref),[Ref]) :- integer_prefix(Op), !,
+    trie_lookup(I,prefix_operand(Id),Child), Ref = source_integer(F,Child).
+integer_shape(I,F,Id,binary(Op),binary(Op,L,R),[L,R]) :- integer_binary(Op), !,
+    trie_lookup(I,numeric_shape_children(Id),[Left,Right]),
+    L = source_integer(F,Left), R = source_integer(F,Right).
+integer_shape(_,_,_,_,dynamic,[]).
 
 literal_gate(Rules,I,F,Path,binary(Op),[_,Right],Gate) :-
     modeled_feature(literal_operator(Op)), !,
@@ -145,12 +164,14 @@ literal_gate(_,_,_,_,_,_,admitted).
 
 % Independently establish the prefix line's operand kind from a written Int
 % on the left, and the value restriction from its right operand.
-static_value_refusal(Rules,I,F,N) :-
+static_value_refusal(Rules,I,Path,F,N) :-
     trie_lookup(I,node(N),value(F,binary(Op),_,_)),
     trie_lookup(I,numeric_shape_children(N),[Left,Right]),
     trie_lookup(I,node(Left),value(F,int,_,_)),
     ( modeled_feature(divisor(Op,dynamic)) ->
-        integer_expression(I,F,Right,E), once(derive(Rules,divisor_refusal(Op,E),_))
+        Ref = source_integer(F,Right),
+        integer_evaluation(Rules,I,Path,Ref,Evaluation), Evaluation == value(0),
+        once(derive_scoped(Rules,I,divisor_refusal(Op,Ref),_))
     ; modeled_feature(literal_operator(Op)), literal_value(I,F,Right,integer(Value)),
       \+ once(derive(Rules,literal_operator_operand(Op,Value),_)) ).
 

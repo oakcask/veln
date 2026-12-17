@@ -188,8 +188,8 @@ and `r = a - q * b` over mathematical integers, then returns `r`. Minimum
 `runtime.remainder_by_zero` at the divisor instead of reporting a violated
 contract or exposing a host exception. Integer division by zero in the
 predicate itself also fails at runtime instead of reporting a violated
-contract, but does not use the located `runtime.division_by_zero` diagnostic
-for ordinary expressions. See [run JSON](run-json.md#runtime-failures).
+contract. It uses the general runtime failure shape described in
+[run JSON](run-json.md#runtime-failures).
 
 The shared multiply-level precedence and left associativity also determine the
 numeric type of a mixed expression. For example, `1 % 2 / 2` groups as

@@ -496,7 +496,16 @@ fn infer_private_let_initializer(
             }
             // Keep the written type separate from any value whose
             // initializer was established to be recovery only.
-            let selected = if expression_outcome::annotated_payload_carrier(&annotation_type) {
+            let selected = if actual
+                .selected_constraints
+                .as_ref()
+                .is_some_and(|fact| fact.is_whole())
+                || (actual.selected_constraints.is_some()
+                    && expression_outcome::annotated_payload_carrier(
+                        &annotation_type,
+                        context.current_module,
+                        context.adts,
+                    )) {
                 actual.selected_constraints
             } else {
                 None

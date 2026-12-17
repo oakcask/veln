@@ -29,6 +29,15 @@ derive_scoped(Rules, Scope, Goal, Proof) :-
 % arithmetic keeps intermediate precision until the rule truncates to 64 bits.
 prove(_, _, signed64(Expression,N), input) :- !,
     N is ((Expression + 9223372036854775808) mod 18446744073709551616) - 9223372036854775808.
+% Certificate-local references supply previously proved child values. They
+% are not expression terms in the ground fixture domain. Missing evidence
+% cannot prove either a value or its absence.
+prove(_, Scope, constant_int(Ref,N), input) :-
+    nonvar(Ref), Ref = source_integer(_,_), !,
+    ground(Ref), Scope \== none, trie_lookup(Scope,integer_evaluation(Ref),value(N)).
+prove(_, Scope, no_constant_int(Ref), input) :-
+    nonvar(Ref), Ref = source_integer(_,_), !,
+    ground(Ref), Scope \== none, trie_lookup(Scope,integer_evaluation(Ref),no_value).
 prove(Rules, Scope, no_constant_int(E), input) :- !,
     ground(E), \+ prove(Rules,Scope,constant_int(E,_),_).
 prove(_, _, shift_count(N), input) :- !, between(0,63,N).

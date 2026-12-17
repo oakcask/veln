@@ -4,5 +4,7 @@ pub fn main() -> Int effects [stdio]
 	end
 	let divisor = 1 - 1
 	stdio::println("before")
-	7 / divisor
+	let value = 7 / divisor
+	stdio::println("after")
+	value
 end

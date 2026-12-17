@@ -2440,6 +2440,20 @@ test(operator_value_admission_from_source) :-
     assertion(sub_string(Summary,_,_,_,"refused binary: 5")),
     assertion(sub_string(Summary,_,_,_,"synthesized binary: 5")).
 
+% Use an inference bound rather than a wall-clock deadline to catch suffix
+% reproving independently of the oracle process or runner speed.
+test(nested_divisor_certificate_work) :-
+    Depth = 256,
+    length(Opens,Depth), maplist(=("1 / ("),Opens),
+    length(Closes,Depth), maplist(=(")"),Closes),
+    append([["pub fn nested() -> Int\n  "],Opens,["1"],Closes,
+            ["\nend\npub fn good() -> Int\n  1\nend\npub fn bad() -> Int\n  false\nend\n"]],Parts),
+    atomics_to_string(Parts,Source), module_facts(Source,Facts),
+    call_with_inference_limit(certificate(Facts,Summary),500000,Result),
+    assertion(Result \== inference_limit_exceeded),
+    format(string(Count), 'synthesized binary: ~d', [Depth]),
+    assertion(sub_string(Summary,_,_,_,Count)).
+
 test(no_literal_refusal_without_matching_event) :-
     operator_value_facts(Facts),
     exclude(is_literal_refusal,Facts,Edited), certificate(Edited,Summary),
@@ -2459,15 +2473,24 @@ test(zero_divisor_rejects_wrong_operator,
     certificate([refused_divisor(R,'Remainder')|Rest],_).
 
 test(remainder_rejects_forged_zero_diagnostic,
-     [throws(error(invalid_certificate(test,_,divisor_refusal('Remainder',prefix('Negate',integer(1)),'Remainder')),_))]) :-
+     [throws(error(invalid_certificate(test,_,divisor_refusal('Remainder',value(-1),'Remainder')),_))]) :-
     operator_value_facts(Facts),
     memberchk(signature(F,other_error,_,bool,[],true),Facts),
     memberchk(node(F,_,binary('Remainder'),[_,R],_,_,_),Facts),
     certificate([refused_divisor(R,'Remainder')|Facts],_).
 
 test(zero_divisor_requires_its_own_diagnostic,
-     [throws(error(invalid_certificate(test,_,missing_divisor_refusal('Divide',binary('Subtract',integer(1),integer(1)))),_))]) :-
+     [throws(error(invalid_certificate(test,_,missing_divisor_refusal('Divide',value(0))),_))]) :-
     operator_value_facts(Facts), select(refused_divisor(_,'Divide'),Facts,Rest), certificate(Rest,_).
+
+test(missing_divisor_token_is_not_a_value_or_dynamic_evidence) :-
+    operator_value_facts(Facts),
+    memberchk(signature(F,computed,_,int,[],true),Facts),
+    memberchk(node(F,_,binary('Subtract'),[_,R],_,_,_),Facts),
+    selectchk(operator_integer_token(R,1),Facts,Rest), certificate(Rest,Summary),
+    assertion(sub_string(Summary,_,_,_,"unsupported binary: 1")),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 4")),
+    assertion(sub_string(Summary,_,_,_,"synthesized binary: 5")).
 
 test(corrupt_literal_in_clean_body,
      [throws(error(invalid_certificate(test,_,literal_operator_admission(binary('ShiftLeft'),64)),_))]) :-

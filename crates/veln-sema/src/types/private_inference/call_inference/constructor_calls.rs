@@ -58,12 +58,7 @@ fn infer_private_constructor_payload(
         field,
         &payload_context.expected,
     );
-    let (inferred_actual, constraints) = plan.infer(
-        arg,
-        &payload_context.expected,
-        constructor.variant.kind != crate::adt::descriptors::AdtVariantKind::Source,
-        context,
-    );
+    let (inferred_actual, constraints) = plan.infer(arg, &payload_context.expected, context);
     let Some(inferred_actual) = inferred_actual else {
         return constraints;
     };
@@ -251,7 +246,6 @@ impl PrivatePayloadInferencePlan {
         &self,
         arg: &Expr,
         payload_expected: &Type,
-        builtin_payload: bool,
         context: &mut PrivateSignatureInferContext<'_, '_>,
     ) -> (Option<Type>, crate::semantic_model::ResultRecovery) {
         let outcome = if self.direct_joining_parameter
@@ -263,16 +257,12 @@ impl PrivatePayloadInferencePlan {
             context.infer_nested_expected_outcome(arg, payload_expected)
         };
         let contribution_constraints = outcome.signature_constraint_recovery();
-        // Only value-dependent negative evidence is transported. Ordinary
-        // rejected computations still retain the constructor's independently
-        // inferred declaration/member recovery, as before.
-        let constraints = if builtin_payload && outcome.recovery_only.has_recovery() {
-            // A refused producer can have exactly the written payload type.
-            // Preserve its provenance for a pattern binding or `?`.
-            outcome.recovery_only.clone()
-        } else {
-            outcome.selected_constraints.clone().unwrap_or_default()
-        };
+        // A declared payload type can retain the recovery shape of a refused
+        // producer. Transport only value-dependent negative evidence by path;
+        // independently admitted sibling payloads stay eligible for selection.
+        let constraints = outcome
+            .recovery_only
+            .union(&outcome.selected_constraints.clone().unwrap_or_default());
         if !outcome.may_contribute || outcome.recovery_only.has_recovery() {
             return (None, constraints);
         }

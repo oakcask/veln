@@ -1,0 +1,26 @@
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+# A nested zero divisor cannot conflict with the independent Bool argument or
+# make the empty list ambiguous. The healthy control call reports no errors.
+[[json_assert]]
+path = "diagnostics"
+length = 1
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 10, "column": 16, "offset": 117}, "end": {"line": 10, "column": 17, "offset": 118}}
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 10, "column": 12, "offset": 113}, "end": {"line": 10, "column": 17, "offset": 118}}}]

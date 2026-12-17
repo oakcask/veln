@@ -14,19 +14,21 @@ pub(super) fn infer_private_row_call(
     row: &str,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     let before = *context.failures;
     context.bindings.begin_inference_transaction();
     let mut accepted =
         args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
+    let mut rejected_argument_value = false;
     let mut comparisons = Vec::with_capacity(args.len());
     for (index, arg) in args.iter().enumerate() {
         let Some(param) = params.get(index).or(variadic) else {
-            context.infer_outcome(arg, None);
+            rejected_argument_value |= context.infer_outcome(arg, None).has_rejected_value();
             continue;
         };
         let masked = mask_call_bound_effect_row(param, row);
         let outcome = context.infer_expected_outcome(arg, &masked);
+        rejected_argument_value |= outcome.has_rejected_value();
         accepted &= outcome.is_complete_argument();
         comparisons.push((param, outcome.ty));
     }
@@ -52,7 +54,12 @@ pub(super) fn infer_private_row_call(
             && substituted_arguments_are_assignable(&comparisons, &substitutions, context.adts);
         crate::types::admission::assert_agreement("private row query", accepted, &admission);
     }
-    finish_row_call_inference(return_type, admission.as_ref(), context)
+    PrivateExprInference::successful(finish_row_call_inference(
+        return_type,
+        admission.as_ref(),
+        context,
+    ))
+    .with_rejected_result(rejected_argument_value)
 }
 
 // Commit completion and the instantiated result together, or roll both back.

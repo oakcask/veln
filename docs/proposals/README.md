@@ -16,10 +16,10 @@ also states it.
 
 ## Ready
 
-- [Propagate Task Failures Through Join](integer-zero-divisors.md): propagate
-  non-cancellation task failures through joins, preserve cancellation and wait
-  interruption as join errors, and ensure HTTP/2 callers clean up after
-  propagated worker failures.
+- [Propagate Task Failures Through Join](integer-zero-divisors.md): report
+  located runtime `Int` division failures, propagate non-cancellation task
+  failures through joins, preserve cancellation and wait interruption as join
+  errors, and ensure HTTP/2 callers clean up after propagated worker failures.
 - [Never Results and Process Termination](process-exit-divergence.md): add the
   `Never` bottom type and retain non-returning results through process exits,
   wrappers, function values, inference, and published interfaces, without

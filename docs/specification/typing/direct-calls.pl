@@ -7,7 +7,7 @@
 :- use_module('handler-certificates.pl').
 :- use_module('fixed-helpers.pl', [check_selected_query/9]).
 :- use_module('schema-certificates.pl',[schema_comparable/3]).
-:- use_module('operator-certificates.pl',[static_value_refusal/4]).
+:- use_module('operator-certificates.pl',[static_value_refusal/5]).
 :- use_module('selection-boundary.pl').
 :- use_module(library(dcg/basics),[blanks//0]).
 
@@ -285,27 +285,27 @@ check_argument_block_refusal(Rules,I,Path,body(F,_,Failed,_),node(F,N,call,[C|Id
     decision_name(I,some(D),Symbol,H),
     trie_lookup(I,signature(D),signature(H,Params,_,_)),
     same_length(Params,Ids), maplist(fixed_template,Params,_), maplist(explicit,Texts,_),
-    once((member(A,Ids), rejected_argument_block(Rules,I,F,A))),
+    once((member(A,Ids), rejected_argument_block(Rules,I,Path,F,A))),
     scheme_target(Rules,I,Path,F,Leaf,D,H),
     ( trie_lookup(I,instance(C),_) -> Committed = true ; Committed = false ),
     ( Failed == true, Arity == true, Admitted == false, Effects == [], Committed == false,
       nth0(J,Ids,A), nth0(J,Evidence,evidence(A,rejected)) -> true
     ; invalid(Path,N,argument_block_refusal(A,Failed,Arity,Admitted,Effects,Committed,Evidence)) ).
 
-rejected_argument_block(Rules,I,F,A) :-
+rejected_argument_block(Rules,I,Path,F,A) :-
     trie_lookup(I,node(A),value(F,begin,_,_)),
     trie_lookup(I,numeric_shape_children(A),Lines),
     length(Lines,Count), Count =< 32,
     append(Before,[Line,Next|After],Lines),
     \+ trie_lookup(I,defer_line(Line),true),
-    refused_argument_line(Rules,I,F,Line),
+    refused_argument_line(Rules,I,Path,F,Line),
     same_length(Before,Unchecked), maplist(=(unexamined),Unchecked),
     append(Unchecked,[refused,Next|After],Witness),
     once(derive(Rules,refused_argument_prefix(Witness),_)).
 
-refused_argument_line(Rules,I,F,Line) :-
-    static_value_refusal(Rules,I,F,Line).
-refused_argument_line(_,I,F,Line) :-
+refused_argument_line(Rules,I,Path,F,Line) :-
+    static_value_refusal(Rules,I,Path,F,Line).
+refused_argument_line(_,I,_,F,Line) :-
     trie_lookup(I,node(Line),value(F,K,_,_)),
     ( K == call ->
         \+ trie_lookup(I,pipeline_rhs(Line),true),
@@ -315,7 +315,7 @@ refused_argument_line(_,I,F,Line) :-
 % Read the type constructor and its written ordinary arguments, not any
 % type recovered for the initializer. Only compiler-owned unqualified
 % constructors and lists of primitive arguments are in this comparison.
-refused_argument_line(Rules,I,F,Line) :-
+refused_argument_line(Rules,I,_,F,Line) :-
     trie_lookup(I,written_local_annotation(Line),Text),
     trie_lookup(I,decompose(Line),let(true,_)),
     trie_lookup(I,node(Line),value(F,_,_,_)),

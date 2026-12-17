@@ -227,8 +227,12 @@ pub(crate) fn collect_private_callback_let_bindings(
     let mut recovery_only = crate::semantic_model::ResultRecovery::default();
     let mut selected_constraints = None;
     let ty = if let Some(ty) = annotation_type {
-        if expression_outcome::annotated_payload_carrier(&ty)
-            || initializer_may_carry_recovery(expression, bindings)
+        if initializer_may_carry_recovery(expression, bindings)
+            || expression_outcome::annotated_payload_carrier(
+                &ty,
+                context.current_module,
+                context.adts,
+            )
         {
             // Read result provenance without committing any contextual
             // completions back into the caller's bindings.
@@ -297,7 +301,11 @@ fn initializer_may_carry_recovery(expr: &Expr, bindings: &PrivateBindings) -> bo
             ExprKind::NamePath { segments, .. }
                 if let [name] = segments.as_slice()
                     && let Some(index) = bindings.visible_index(name)
-                    && bindings[index].private_recovery_only.has_recovery() =>
+                    && (bindings[index].private_recovery_only.has_recovery()
+                        || bindings[index]
+                            .private_selected_constraints
+                            .as_ref()
+                            .is_some_and(|fact| fact.has_recovery())) =>
             {
                 return true;
             }

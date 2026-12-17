@@ -153,8 +153,8 @@ also terminates the case. An ordinary `Int` `/` or `%` with a
 fails the static gate. For the runtime failures, the case has
 `failure.kind: "runtime"`; its message reports the process exit status, and its
 details use the general runtime-failure shape. Unlike `veln run --json`, the
-test JSON boundary does not project `runtime.division_by_zero`,
-`runtime.remainder_by_zero`, or `runtime.invalid_shift_count` detail records.
+test JSON boundary does not project `runtime.remainder_by_zero` or
+`runtime.invalid_shift_count` detail records.
 
 Tests or doctests that return `Err(value)` are reported as failed cases with
 `failure.kind: "result"`. The failure details use `kind: "result"` and

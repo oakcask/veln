@@ -2281,13 +2281,17 @@ do not change the expression term. Its arithmetic follows the
 [executable integer rules](../types.md#executable-integer-evaluation), including
 signed 64-bit wrapping. A dynamic expression, division or remainder by zero,
 or invalid shift inside the divisor has no constant value. Missing evidence
-for an integer token is not the same as an expression with no constant value.
+for a required node, child link, or integer token leaves the comparison
+unsupported; it does not certify an expression with no constant value.
 
 `divisor_zero` refuses a divisor whose constant value is zero.
 `divisor_nonzero` admits a nonzero constant, and `divisor_no_value` admits a
 divisor with no constant value. Admission here means only that the zero-divisor
 check does not reject the enclosing operator. Each nested operation is checked
-separately. For example, `x / (1 / (1 - 1))` supplies a refusal witness for the
+separately. A source certificate shares the model evaluation for each node
+within that source, passing only a value or status to the parent proof. This
+keeps nested checks from proving the same operand tree repeatedly. For
+example, `x / (1 / (1 - 1))` supplies a refusal witness for the
 inner division, not the outer one. A refusal needs a matching `refused_divisor`
 fact at the right operand in a failed body. Neither a recovered `Int` nor an
 unrelated failure certifies refusal. `Float` division does not use the divisor
