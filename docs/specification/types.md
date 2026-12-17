@@ -1868,10 +1868,21 @@ A wholly rejected scrutinee does not supply a record or constructor to inspect.
 A rejected construction argument also prevents a handler application from
 supplying result evidence. For `decode`, `encode`, and `validate`, a rejected
 ordinary operand prevents the helper's result from supplying that evidence.
-Postfix `?` does not restore a refused input: if an ordinary operand to
-`encode` was rejected, a subsequent `?` cannot supply its success payload as
-type evidence. Neither an annotation nor a subsequent comparison restores the
-refused value.
+[Result propagation](#result-propagation), an annotation, or a subsequent
+comparison does not restore the refused value.
+
+An omitted private return that depends on a
+[constant zero `Int` divisor](#constant-integer-divisor-admission) cannot be
+inferred from the rejected operation or completed by a caller's expected
+result type. For example, suppose `bad(x)` returns `x / (1 - 1)` and `relay`
+returns its input. If `n` has type `Int`, `relay(bad(n))` can determine the
+type of `bad`'s parameter, but it admits neither call and supplies no type
+constraint for `relay`'s parameter. Calling the producer through a local
+alias or saving the call's result in an annotated binding does not restore
+that result as evidence for `relay`. An independent `relay(true)` can
+determine `Bool` in either call order. These limits apply to the refused
+result, not to an independently usable tail in a body with a rejected earlier
+statement.
 
 The [aggregate rules `aggregate_unresolved`, `aggregate_independent` and `member_clean`](typing/README.md#selected-aggregate-callers)
 check selected joint members against an independent caller.
@@ -3118,7 +3129,9 @@ Ok(renamed<Int, Missing>(42))`, the written type determines the shape of `r`
 and `r?` has type `Int`. It does not make the refused payload a constraint on
 an omitted private parameter in `relay(r?)`. An independent `relay("valid")`
 can still determine `String` in either order. A clean `Ok(42)` can supply
-`Int`; an error payload never supplies success evidence.
+`Int`; an error payload never supplies success evidence. Likewise,
+if `encode` requires a rejected operand, applying `?` to its result cannot
+supply success evidence even when an annotation names the encoded value's type.
 
 The operator accepts the base `Result<T, E>`, either singleton refinement
 `Result<T, E>::Ok` or `Result<T, E>::Err`, and the complete refinement union.
@@ -4709,20 +4722,14 @@ the complete operation appears in a related note. See
 [Check JSON And Diagnostics](diagnostics-json.md#diagnostic-families) for the
 diagnostic identifiers and the
 [`divisor_nonzero`, `divisor_no_value`, and `divisor_zero` rules](typing/README.md#operator-results)
-for the admission judgement. A recovery result from the rejected operation
-does not admit an enclosing call. It also cannot supply a constraint for an
-omitted private parameter or result type, even when carried through a fixed
-call result or an annotated binding. If an omitted result depends on the
-refused operation, a call site's expected type cannot complete it. For example,
-for `bad(x)` whose body is `x / (1 - 1)`, a call `relay(bad(42))` can determine
-`bad`'s parameter as `Int` but cannot constrain `relay`'s parameter or admit that
-invocation. An independent `relay(true)` can determine `Bool` regardless of call
-order. The [inference rules](#inference-rules)
-distinguish a result that depends on the rejected value from independently
-usable evidence. For example, another argument can still supply context for
-checking a generic call even though the rejected divisor prevents admission.
-The check in `examples/specification/check/integer-zero-divisor-value-recovery/`
-exercises rejected values transported through bindings and private calls.
+for the admission judgement. The [inference rules](#inference-rules)
+exclude a provisional `Int` result from private signature constraints even
+while the dividend's type is unresolved. This does not establish the divisor
+diagnostic: that diagnostic still requires both operands to resolve to `Int`.
+Other arguments can supply independent context for checking a generic call
+without admitting the rejected invocation. The check in
+`examples/specification/check/integer-zero-divisor-value-recovery/` exercises
+rejected values transported through bindings and private calls.
 
 This rule does not change `Float` division. A non-`Int` remainder operand,
 such as `0.0` on the right of `%`, reports `type.mismatch`, not a zero-divisor

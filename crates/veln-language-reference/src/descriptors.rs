@@ -482,6 +482,7 @@ pub(crate) fn topic_descriptors() -> Vec<Descriptor> {
             keywords: &["contracts", "require", "ensure", "invariant", "predicates"],
             body: &[
                 "The topic selects contract grammar and a checked predicate-call example.",
+                "Contract and hole `satisfy` predicates do not use the ordinary constant-zero divisor check. With `value: Int`, `value % 0` is rejected, but `value % (1 - 1)` passes divisor validation without proving the predicate.",
                 "Contract details remain specified by the current contract specification page and checked examples.",
             ],
             related: &["types-inference-constructors", "holes", "schemas"],

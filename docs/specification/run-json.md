@@ -73,9 +73,9 @@ defines the materialization and classfile-limit boundary.
 Other non-zero Java exits have `error.kind: "runtime"` and
 `details.phase: "runtime"`.
 
-Every structured `error` includes a `related` array. A zero-divisor remainder
-failure and a located shift failure include an `operation` note
-with the complete operator-expression span.
+Every structured `error` includes a `related` array. A located division,
+remainder, or shift failure includes an `operation` note with the complete
+operator-expression span.
 A cleanup failure attached
 to an existing primary failure contributes one object with
 `kind: "cleanup_failure"` and its runtime `message`. Objects retain cleanup
@@ -239,6 +239,14 @@ a runtime contract predicate uses this same record instead of a contract
 failure record. The checked
 [`integer-remainder-binding-zero-json`](../../examples/specification/run/integer-remainder-binding-zero-json/)
 case covers preservation with a zero read from a binding.
+
+At the [residual typed-IR boundary](execution.md#runtime-readiness-and-host-boundaries),
+if the JVM supplies a located `runtime.division_by_zero` trace, the report
+projects the same divisor and operation fields with `operator: "/"` and the
+message `division divisor is zero`. The report test in
+`crates/veln-cli/src/commands/run_report.rs` checks this trace independently
+of source execution. This projection does not apply to binding-sourced
+division or to source rejected before JVM launch.
 
 ## Returned result values
 

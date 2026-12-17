@@ -2303,7 +2303,7 @@ syntax evidence cannot establish refusal. `Float` division does not use the
 divisor judgement, and predicate arithmetic is outside this comparison.
 This proof starts from completed operand types; it does not certify the order
 in which private function slots are inferred or an expected result can be
-used. The [private divisor recovery tests](../../../crates/veln-sema/src/tests/integer_divisor_recovery.rs)
+used. The tests in `crates/veln-sema/src/tests/integer_divisor_recovery.rs`
 check those inference boundaries, including the independent call that sets a
 parameter without admitting the refused result.
 

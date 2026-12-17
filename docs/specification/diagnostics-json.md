@@ -518,11 +518,14 @@ complete it with a different type and require that later callee's effects.
 
 A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
 remains an error at the divisor even when an annotation supplies the expected
-type of a result that depends on it. Under the
+type of a result that depends on it. This includes saving a private call's
+refused result in an annotated local or annotating the result of `encode`
+followed by `?` when the encoder's operand was rejected. Under the
 [private inference rules](types.md#inference-rules), the recovery type does not
-cause a mismatch with an independently inferred parameter type. The check in
-`examples/specification/check/integer-zero-divisor-required-inputs/` corroborates
-this boundary for both operators.
+cause a mismatch with an independently inferred parameter type. The
+checks in `examples/specification/check/integer-zero-divisor-value-recovery/`
+and `examples/specification/check/integer-zero-divisor-required-inputs/`
+corroborate these diagnostic boundaries.
 
 Semantic annotation failures retain their original diagnostics even when the
 annotation parses and its recovered type or the block tail fits the argument.
@@ -3042,8 +3045,7 @@ and `satisfy` behavior are specified by [holes.md](holes.md). Candidate
 application-policy fields are specified by
 [repair-candidates.md](repair-candidates.md).
 [Run JSON](run-json.md#runtime-failures) distinguishes the general runtime
-failure for division by zero from located remainder-by-zero and invalid-shift
-failures.
+failure for binding-sourced division by zero from located arithmetic traces.
 
 ## Limits
 

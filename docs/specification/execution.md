@@ -773,7 +773,11 @@ shift count can fold to a scalar while the failing shift remains executable.
 Both kinds of runtime failure preserve earlier output and unwind registered
 cleanup. The [run JSON contract](run-json.md#runtime-failures) distinguishes
 an unlocated division failure from a located remainder or folded-count shift
-failure.
+failure. At the lower-level JVM boundary, a residual typed-IR division with
+an immediate zero divisor retains the divisor span and the operation span
+in a `runtime.division_by_zero` trace. The backend regression injects that IR
+after source checking; it does not admit a constant-zero source divisor or
+change the failure produced by division by a zero read from a binding.
 
 An accepted module immutable value declaration reaches checked core and typed
 IR. Both representations retain its package, module, and name identity, its
