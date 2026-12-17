@@ -361,60 +361,60 @@ impl PrivateSignatureInferContext<'_, '_> {
             operands
         };
         crate::operator_rules::numeric_operand_type(expected, operands, |expr| {
-            if ordered
-                && let Some(ty) = self
-                    .numeric_shapes
-                    .lexical
-                    .shape_in_source_order(expr, |leaf| self.numeric_leaf_shape(leaf, false))
-            {
-                return Some(ty);
-            }
-            // Every structural operand uses lexical inference, including its
-            // source-order prefix admission. Memoize only this disposable
-            // query's result shape, keyed by the referenced lexical inputs.
-            // Re-entering an operand with Float context still performs a real
-            // admission/completion check; it never consumes this shape cache.
-            if let Some(ty) = self.fixed_numeric_operand_type(expr) {
-                return Some(ty);
-            }
-            if let Some(ty) = self
+            Some(self.numeric_operand_shape(expr, ordered))
+        })
+    }
+
+    fn numeric_operand_shape(&mut self, expr: &Expr, ordered: bool) -> Type {
+        if ordered
+            && let Some(ty) = self
                 .numeric_shapes
                 .lexical
-                .shape_with_stable_leaves(expr, |leaf| self.stable_numeric_leaf_shape(leaf))
-            {
-                return Some(ty);
-            }
-            if let Some(ty) =
+                .shape_in_source_order(expr, |leaf| self.numeric_leaf_shape(leaf, false))
+        {
+            return ty;
+        }
+        self.fixed_numeric_operand_type(expr)
+            .or_else(|| {
+                self.numeric_shapes
+                    .lexical
+                    .shape_with_stable_leaves(expr, |leaf| self.stable_numeric_leaf_shape(leaf))
+            })
+            .or_else(|| {
                 self.numeric_shapes
                     .syntax
                     .shape(expr, self.current_module, self.current_package)
-            {
-                return Some(ty);
-            }
-            #[cfg(test)]
-            crate::operator_rules::record_numeric_shape_work();
-            let query = independent_shapes::prepare_numeric(expr, self);
-            if let Some(ty) = query.cached() {
-                return Some(ty);
-            }
-            let failures = *self.failures;
-            let accepted = self.accepted;
-            let divisor_refused = self.divisor_refused;
-            let shapes = (!self.numeric_shape_only)
-                .then(|| self.independent_shapes.replace(Default::default()));
-            let numeric_shape_only = std::mem::replace(&mut self.numeric_shape_only, true);
-            self.bindings.begin_inference_transaction();
-            let outcome = self.infer_outcome(expr, None);
-            self.bindings.rollback_inference_transaction();
-            self.numeric_shape_only = numeric_shape_only;
-            if let Some(shapes) = shapes {
-                self.independent_shapes = shapes;
-            }
-            *self.failures = failures;
-            self.accepted = accepted;
-            self.divisor_refused = divisor_refused;
-            query.retain(expr, self, &outcome.ty);
-            Some(outcome.ty)
-        })
+            })
+            .unwrap_or_else(|| self.probe_numeric_operand_shape(expr))
+    }
+
+    // The fallback needs lexical inference, but only its result shape is
+    // cached for the referenced lexical inputs. Real checking still visits
+    // the operand again; a probe cannot admit it or publish type completion.
+    fn probe_numeric_operand_shape(&mut self, expr: &Expr) -> Type {
+        #[cfg(test)]
+        crate::operator_rules::record_numeric_shape_work();
+        let query = independent_shapes::prepare_numeric(expr, self);
+        if let Some(ty) = query.cached() {
+            return ty;
+        }
+        let failures = *self.failures;
+        let accepted = self.accepted;
+        let divisor_refused = self.divisor_refused;
+        let shapes =
+            (!self.numeric_shape_only).then(|| self.independent_shapes.replace(Default::default()));
+        let numeric_shape_only = std::mem::replace(&mut self.numeric_shape_only, true);
+        self.bindings.begin_inference_transaction();
+        let outcome = self.infer_outcome(expr, None);
+        self.bindings.rollback_inference_transaction();
+        self.numeric_shape_only = numeric_shape_only;
+        if let Some(shapes) = shapes {
+            self.independent_shapes = shapes;
+        }
+        *self.failures = failures;
+        self.accepted = accepted;
+        self.divisor_refused = divisor_refused;
+        query.retain(expr, self, &outcome.ty);
+        outcome.ty
     }
 }

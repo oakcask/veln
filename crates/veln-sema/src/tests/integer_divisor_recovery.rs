@@ -465,87 +465,97 @@ fn rejected_branch_argument_cannot_supply_a_fixed_call_result_to_generic_inferen
                  pub fn demo(flag: Bool, x: Int) -> ()\n take(fixed({argument}) == x, {second}, [])\nend\n"
             );
             let (fixture, diagnostics) = analyze(&source);
-            let expected = (
-                if *admitted {
-                    vec![]
-                } else {
-                    vec!["type.division_by_zero"]
-                },
-                if *admitted {
-                    vec![("take", vec![item.clone()])]
-                } else {
-                    vec![]
-                },
-            );
-            let observed = (
-                diagnostics
-                    .iter()
-                    .map(|d| d.id.as_str())
-                    .collect::<Vec<_>>(),
-                facts(&fixture, "demo")
-                    .generic
-                    .values()
-                    .map(|instance| {
-                        (
-                            instance.target_name.as_str(),
-                            instance.ordinary_arguments.as_slice().to_vec(),
-                        )
-                    })
-                    .collect::<Vec<_>>(),
-            );
-            if observed != expected {
-                mismatches.push(format!(
-                    "{case}: {source}\nexpected diagnostics and instances {expected:?}\nobserved {observed:?}\n{diagnostics:#?}"
-                ));
+            if let Some(mismatch) =
+                fixed_call_publication_mismatch(&fixture, &diagnostics, item, *admitted)
+            {
+                mismatches.push(format!("{case}: {source}\n{mismatch}"));
             }
             #[cfg(feature = "typing-oracle")]
+            if let Some(mismatch) = fixed_call_argument_evidence_mismatch(&fixture, item, *admitted)
             {
-                let bodies = crate::typing_oracle::observations::observe(&fixture);
-                let demo = bodies.last().unwrap();
-                let mut decisions = demo
-                    .decisions
-                    .values()
-                    .map(|d| (d.target.as_str(), d.admitted))
-                    .collect::<Vec<_>>();
-                decisions.sort_unstable();
-                let vector = demo
-                    .decisions
-                    .values()
-                    .find(|d| d.target == "take")
-                    .and_then(|d| d.arguments.get(2))
-                    .and_then(|arg| demo.expressions.get(&arg.0))
-                    .and_then(|expr| expr.synthesized.as_ref())
-                    .map(|ty| ty.display_name());
-                let expected = (
-                    vec![
-                        ("bad", *admitted),
-                        ("fixed", *admitted),
-                        ("take", *admitted),
-                    ],
-                    Some(Type::vec(item.clone()).render()),
-                );
-                let observed = (decisions, vector);
-                if observed != expected {
-                    mismatches.push(format!(
-                        "{case}: {source}\nexpected call decisions and vector type {expected:?}\nobserved {observed:?}"
-                    ));
-                }
+                mismatches.push(format!("{case}: {source}\n{mismatch}"));
             }
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
 
+fn diagnostic_ids(diagnostics: &[Diagnostic]) -> Vec<&str> {
+    diagnostics.iter().map(|d| d.id.as_str()).collect()
+}
+
+fn fixed_call_publication_mismatch(
+    fixture: &Fixture,
+    diagnostics: &[Diagnostic],
+    item: &Type,
+    admitted: bool,
+) -> Option<String> {
+    let expected = if admitted {
+        (vec![], vec![("take", vec![item.clone()])])
+    } else {
+        (vec!["type.division_by_zero"], vec![])
+    };
+    let observed = (
+        diagnostic_ids(diagnostics),
+        facts(fixture, "demo")
+            .generic
+            .values()
+            .map(|instance| {
+                (
+                    instance.target_name.as_str(),
+                    instance.ordinary_arguments.as_slice().to_vec(),
+                )
+            })
+            .collect::<Vec<_>>(),
+    );
+    (observed != expected).then(|| {
+        format!("expected diagnostics and instances {expected:?}\nobserved {observed:?}\n{diagnostics:#?}")
+    })
+}
+
+#[cfg(feature = "typing-oracle")]
+fn fixed_call_argument_evidence_mismatch(
+    fixture: &Fixture,
+    item: &Type,
+    admitted: bool,
+) -> Option<String> {
+    let bodies = crate::typing_oracle::observations::observe(fixture);
+    let demo = bodies.last().unwrap();
+    let mut decisions = demo
+        .decisions
+        .values()
+        .map(|d| (d.target.as_str(), d.admitted))
+        .collect::<Vec<_>>();
+    decisions.sort_unstable();
+    let vector = demo
+        .decisions
+        .values()
+        .find(|d| d.target == "take")
+        .and_then(|d| d.arguments.get(2))
+        .and_then(|arg| demo.expressions.get(&arg.0))
+        .and_then(|expr| expr.synthesized.as_ref())
+        .map(|ty| ty.display_name());
+    let expected = (
+        vec![("bad", admitted), ("fixed", admitted), ("take", admitted)],
+        Some(Type::vec(item.clone()).render()),
+    );
+    let observed = (decisions, vector);
+    (observed != expected).then(|| {
+        format!("expected call decisions and vector type {expected:?}\nobserved {observed:?}")
+    })
+}
+
 #[test]
 fn explicit_compiler_known_divisor_refusal_blocks_private_return_completion() {
     let mut mismatches = Vec::new();
-    for (case, operation, expected_result, wrapper_result, diagnostic) in [
+    for (case, operation, expected_result, wrapper_result, diagnostic, _admitted) in [
         (
             "zero division",
             "x / 0",
             "Int",
             Type::Unknown.render(),
             Some("type.division_by_zero"),
+            false,
         ),
         (
             "zero remainder",
@@ -553,6 +563,7 @@ fn explicit_compiler_known_divisor_refusal_blocks_private_return_completion() {
             "Int",
             Type::Unknown.render(),
             Some("type.remainder_by_zero"),
+            false,
         ),
         (
             "nonzero with matching expectation",
@@ -560,13 +571,16 @@ fn explicit_compiler_known_divisor_refusal_blocks_private_return_completion() {
             "Task<Int>",
             "Task<Int>".into(),
             None,
+            true,
         ),
+        // A mismatched result annotation does not reject valid call arguments.
         (
             "nonzero with mismatched expectation",
             "x / 1",
             "Int",
             "Task<Int>".into(),
             Some("type.mismatch"),
+            true,
         ),
     ] {
         eprintln!("{case}");
@@ -576,51 +590,56 @@ fn explicit_compiler_known_divisor_refusal_blocks_private_return_completion() {
              pub fn demo(x: Int) -> {expected_result} effects [concurrency]\n wrapper(x)\nend\n"
         );
         let (fixture, diagnostics) = analyze(&source);
-        let wrapper = fixture.environment.function("wrapper").unwrap();
-        let observed = (
-            wrapper.params.as_slice(),
-            wrapper.return_type.render(),
-            diagnostics
-                .iter()
-                .map(|d| d.id.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let expected = (
-            &[Type::int()][..],
-            wrapper_result,
-            diagnostic.into_iter().collect(),
-        );
-        if observed != expected {
-            mismatches.push(format!(
-                "{case}: {source}\nexpected private signature and diagnostics {expected:?}\nobserved {observed:?}\n{diagnostics:#?}"
-            ));
+        if let Some(mismatch) =
+            spawn_wrapper_publication_mismatch(&fixture, &diagnostics, wrapper_result, diagnostic)
+        {
+            mismatches.push(format!("{case}: {source}\n{mismatch}"));
         }
         #[cfg(feature = "typing-oracle")]
-        {
-            let bodies = crate::typing_oracle::observations::observe(&fixture);
-            let decision = |index: usize, target: &str| {
-                bodies[index]
-                    .decisions
-                    .values()
-                    .find(|d| d.target == target)
-                    .map(|d| d.admitted)
-            };
-            let observed = (decision(1, "task::spawn_with"), decision(2, "wrapper"));
-            // An incompatible caller result annotation does not reject a
-            // nonzero invocation with valid arguments.
-            let admitted = !matches!(
-                diagnostic,
-                Some("type.division_by_zero" | "type.remainder_by_zero")
-            );
-            let expected = (Some(admitted), Some(admitted));
-            if observed != expected {
-                mismatches.push(format!(
-                    "{case}: {source}\nexpected spawn and wrapper admission {expected:?}\nobserved {observed:?}"
-                ));
-            }
+        if let Some(mismatch) = spawn_wrapper_admission_mismatch(&fixture, _admitted) {
+            mismatches.push(format!("{case}: {source}\n{mismatch}"));
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn spawn_wrapper_publication_mismatch(
+    fixture: &Fixture,
+    diagnostics: &[Diagnostic],
+    wrapper_result: String,
+    diagnostic: Option<&str>,
+) -> Option<String> {
+    let wrapper = fixture.environment.function("wrapper").unwrap();
+    let observed = (
+        wrapper.params.as_slice(),
+        wrapper.return_type.render(),
+        diagnostic_ids(diagnostics),
+    );
+    let expected = (
+        &[Type::int()][..],
+        wrapper_result,
+        diagnostic.into_iter().collect::<Vec<_>>(),
+    );
+    (observed != expected).then(|| {
+        format!("expected private signature and diagnostics {expected:?}\nobserved {observed:?}\n{diagnostics:#?}")
+    })
+}
+
+#[cfg(feature = "typing-oracle")]
+fn spawn_wrapper_admission_mismatch(fixture: &Fixture, admitted: bool) -> Option<String> {
+    let bodies = crate::typing_oracle::observations::observe(fixture);
+    let decision = |index: usize, target: &str| {
+        bodies[index]
+            .decisions
+            .values()
+            .find(|d| d.target == target)
+            .map(|d| d.admitted)
+    };
+    let observed = (decision(1, "task::spawn_with"), decision(2, "wrapper"));
+    let expected = (Some(admitted), Some(admitted));
+    (observed != expected).then(|| {
+        format!("expected spawn and wrapper admission {expected:?}\nobserved {observed:?}")
+    })
 }
 
 #[test]

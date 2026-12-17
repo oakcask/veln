@@ -168,13 +168,7 @@ impl<'a> BodyReturnPass<'a> {
         state: &mut BodyReturnState,
     ) {
         let BodyReturnState { dependents, replay } = state;
-        let mut invalidated = Vec::new();
-        for (index, refusal_changed) in changes {
-            snapshot.refresh(index, &functions[index], aliases);
-            if refusal_changed {
-                invalidated.push(index);
-            }
-        }
+        let invalidated = snapshot.apply_round(changes, functions, aliases);
         let affected =
             withdraw_dependent_returns(invalidated, functions, snapshot, aliases, dependents);
         let ranks = return_replay_ranks(&affected, dependents);
@@ -188,13 +182,7 @@ impl<'a> BodyReturnPass<'a> {
             let had_result = functions[index].return_type != Type::Unknown;
             if replay.update(index, &mut functions[index], inferred, refusal, dependents) {
                 let signature = &functions[index];
-                if signature.return_type != Type::Unknown {
-                    snapshot
-                        .signatures
-                        .withheld_body_returns
-                        .remove(&signature_key(signature));
-                }
-                snapshot.refresh(index, signature, aliases);
+                snapshot.apply_replayed_return(index, signature, aliases);
                 if had_result && signature.return_type == Type::Unknown {
                     pending.extend(
                         withdraw_dependent_returns(
@@ -300,6 +288,36 @@ impl BodyReturnSnapshot {
             signatures,
             returns: returns_by_path(functions),
         }
+    }
+
+    fn apply_round(
+        &mut self,
+        changes: Vec<(usize, bool)>,
+        functions: &[FunctionSignature],
+        aliases: &BTreeMap<usize, Vec<FunctionKey>>,
+    ) -> Vec<usize> {
+        let mut invalidated = Vec::new();
+        for (index, refusal_changed) in changes {
+            self.refresh(index, &functions[index], aliases);
+            if refusal_changed {
+                invalidated.push(index);
+            }
+        }
+        invalidated
+    }
+
+    fn apply_replayed_return(
+        &mut self,
+        index: usize,
+        signature: &FunctionSignature,
+        aliases: &BTreeMap<usize, Vec<FunctionKey>>,
+    ) {
+        if signature.return_type != Type::Unknown {
+            self.signatures
+                .withheld_body_returns
+                .remove(&signature_key(signature));
+        }
+        self.refresh(index, signature, aliases);
     }
 
     fn refresh(

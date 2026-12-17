@@ -3,90 +3,96 @@ use super::*;
 #[test]
 fn private_wrappers_do_not_publish_a_provisional_refused_result() {
     let mut mismatches = Vec::new();
-    for (case, declarations, calls, refused, independent_tail) in [
+    let division_by_zero = &["type.division_by_zero"][..];
+    for (case, declarations, calls, wrapper_refused, expected_diagnostics) in [
         (
             "refused call first",
             "fn bad(x: Int)\n x / 0\nend\nfn wrapper(x: Int)\n bad(x) + 1\nend\n",
             "relay(wrapper(x))\n relay(true)",
             true,
-            false,
+            division_by_zero,
         ),
         (
             "refused call last",
             "fn bad(x: Int)\n x / 0\nend\nfn wrapper(x: Int)\n bad(x) + 1\nend\n",
             "relay(true)\n relay(wrapper(x))",
             true,
-            false,
+            division_by_zero,
         ),
         (
             "forward dependency through two wrappers",
             "fn wrapper(x: Int)\n middle(x) + 1\nend\nfn middle(x: Int)\n bad(x) + 1\nend\nfn bad(x: Int)\n x / 0\nend\n",
             "relay(wrapper(x))\n relay(true)",
             true,
-            false,
+            division_by_zero,
         ),
         (
             "nonzero divisor",
             "fn bad(x: Int)\n x / (2 - 1)\nend\nfn wrapper(x: Int)\n bad(x) + 1\nend\n",
             "relay(wrapper(x))",
             false,
-            false,
+            &[],
         ),
         (
             "independent tail",
             "fn bad(x: Int)\n x / 0\nend\nfn wrapper(x: Int)\n bad(x)\n 1\nend\n",
             "relay(wrapper(x))",
-            true,
-            true,
+            false,
+            division_by_zero,
         ),
         (
             "self-recursive branch loses its only seed",
             "fn bad(x: Int)\n x / 0\nend\nfn wrapper(flag: Bool, x: Int)\n if flag\n bad(x) + 1\n else\n wrapper(flag, x)\n end\nend\n",
             "relay(wrapper(flag, x))\n relay(true)",
             true,
-            false,
+            division_by_zero,
         ),
         (
             "fixed call cannot recreate a withdrawn recursive result",
             "fn bad(x: Int)\n x / 0\nend\nfn fixed(x: Int) -> Int\n x\nend\nfn wrapper(flag: Bool, x: Int)\n if flag\n bad(x) + 1\n else\n fixed(wrapper(flag, x))\n end\nend\n",
             "relay(wrapper(flag, x))\n relay(true)",
             true,
-            false,
+            division_by_zero,
         ),
+        // The peer's bare call has no diagnostic result shape, unlike the
+        // wrapper's arithmetic, so it also reports its missing return type.
         (
             "mutually recursive branches lose their only seed",
             "fn wrapper(flag: Bool, x: Int)\n if flag\n bad(x) + 1\n else\n next(flag, x)\n end\nend\nfn next(flag: Bool, x: Int)\n wrapper(flag, x)\nend\nfn bad(x: Int)\n x % 0\nend\n",
             "relay(wrapper(flag, x))\n relay(true)",
             true,
-            false,
+            &[
+                "type.private_inference_incomplete",
+                "type.remainder_by_zero",
+            ],
         ),
         (
             "recursive branch retains an admitted seed",
             "fn bad(x: Int)\n x / 1\nend\nfn wrapper(flag: Bool, x: Int)\n if flag\n bad(x) + 1\n else\n wrapper(flag, x)\n end\nend\n",
             "relay(wrapper(flag, x))",
             false,
-            false,
+            &[],
         ),
         (
             "independent branch retains its type after refusal",
             "fn bad(x: Int)\n x / 0\nend\nfn wrapper(flag: Bool, x: Int)\n if flag\n bad(x) + 1\n else\n x\n end\nend\n",
             "relay(wrapper(flag, x))",
-            true,
-            true,
+            false,
+            division_by_zero,
         ),
         (
             "recursive component retains a different seed after refusal",
             "fn bad(x: Int)\n x / 0\nend\nfn wrapper(flag: Bool, x: Int)\n if flag\n bad(x) + 1\n else\n next(flag, x)\n end\nend\nfn next(flag: Bool, x: Int)\n if flag\n wrapper(flag, x)\n else\n x\n end\nend\n",
             "relay(wrapper(flag, x))",
-            true,
-            true,
+            false,
+            division_by_zero,
         ),
         (
             "callback parameter resolved by caller",
             "fn bad(x: Int)\n x / 0\nend\nfn callback(n: Int) -> Int\n n\nend\nfn wrapper(f, x: Int)\n f(bad(x)) + 1\nend\n",
             "relay(wrapper(callback, x))\n relay(true)",
             true,
-            false,
+            division_by_zero,
         ),
     ] {
         eprintln!("{case}");
@@ -95,52 +101,26 @@ fn private_wrappers_do_not_publish_a_provisional_refused_result() {
              pub fn demo(flag: Bool, x: Int) -> ()\n {calls}\n ()\nend\n"
         );
         let (fixture, diagnostics) = analyze(&source);
-        let wrapper = fixture.environment.function("wrapper").unwrap();
-        let relay = fixture.environment.function("relay").unwrap();
-        let wrapper_refused = refused && !independent_tail;
         let (wrapper_result, relay_type) = if wrapper_refused {
             (Type::Unknown, Type::bool())
         } else {
             (Type::int(), Type::int())
         };
-        let expected_diagnostics = match case {
-            // Unlike wrapper's arithmetic, the peer's bare call has no
-            // diagnostic result shape and reports its missing return type.
-            "mutually recursive branches lose their only seed" => {
-                vec![
-                    "type.private_inference_incomplete",
-                    "type.remainder_by_zero",
-                ]
-            }
-            _ if refused => vec!["type.division_by_zero"],
-            _ => vec![],
-        };
-        let expected = (
-            wrapper_result,
-            vec![relay_type.clone()],
-            relay_type,
+        if let Some(mismatch) = wrapper_relay_publication_mismatch(
+            &fixture,
+            &diagnostics,
+            &wrapper_result,
+            &relay_type,
             expected_diagnostics,
-        );
-        let actual = (
-            wrapper.return_type.clone(),
-            relay.params.as_slice().to_vec(),
-            relay.return_type.clone(),
-            diagnostics
-                .iter()
-                .map(|d| d.id.as_str())
-                .collect::<Vec<_>>(),
-        );
-        if expected != actual {
-            mismatches.push(format!(
-                "{case}: {source}\nexpected {expected:?}\nactual {actual:?}\n{diagnostics:#?}"
-            ));
+        ) {
+            mismatches.push(format!("{case}: {source}\n{mismatch}"));
         }
         if let Some(peer) = fixture.environment.function("next")
-            && peer.return_type != expected.0
+            && peer.return_type != wrapper_result
         {
             mismatches.push(format!(
                 "{case}: {source}\nexpected peer result {:?}\nactual {:?}",
-                expected.0, peer.return_type,
+                wrapper_result, peer.return_type,
             ));
         }
         #[cfg(feature = "typing-oracle")]
@@ -152,6 +132,33 @@ fn private_wrappers_do_not_publish_a_provisional_refused_result() {
         ));
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn wrapper_relay_publication_mismatch(
+    fixture: &Fixture,
+    diagnostics: &[Diagnostic],
+    wrapper_result: &Type,
+    relay_type: &Type,
+    expected_diagnostics: &[&str],
+) -> Option<String> {
+    let wrapper = fixture.environment.function("wrapper").unwrap();
+    let relay = fixture.environment.function("relay").unwrap();
+    let expected = (
+        wrapper_result,
+        std::slice::from_ref(relay_type),
+        relay_type,
+        expected_diagnostics,
+    );
+    let ids = diagnostic_ids(diagnostics);
+    let observed = (
+        &wrapper.return_type,
+        relay.params.as_slice(),
+        &relay.return_type,
+        ids.as_slice(),
+    );
+    (observed != expected).then(|| {
+        format!("expected wrapper and relay publication {expected:?}\nobserved {observed:?}\n{diagnostics:#?}")
+    })
 }
 
 #[cfg(feature = "typing-oracle")]
