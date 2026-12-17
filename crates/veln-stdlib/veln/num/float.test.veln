@@ -1,4 +1,5 @@
 use num::float from "std"
+use num::int from "std"
 
 fn forwarded_max() -> Float
 	float::max
@@ -22,10 +23,80 @@ end
 
 test float_constants_forward_through_values_and_records() -> Result<(), String>
 	let smallest: Float = float::min_positive
-	let values: { finite: Float, special: Float } = { finite: smallest, special: float::infinity }
+	let values: { finite : Float, special : Float } = { finite: smallest, special: float::infinity }
 	if values.finite == float::min_positive and values.special == float::infinity
 		Ok(())
 	else
 		Err("standard Float constants did not preserve scalar data")
+	end
+end
+
+type RoundingCase
+	RoundingCase(expectation: String, input: Int, expected: Float)
+end
+
+fn record_rounding_failure(failures: String, row: RoundingCase) -> String
+	match row
+		RoundingCase(expectation, input, expected) => begin
+			let actual = float::from_int(input)
+			if actual == expected
+				failures
+			else
+				begin
+					# There is no Float renderer; report the observed relation instead.
+					let observed = if actual < expected
+						", got a smaller value"
+					else if actual > expected
+						", got a larger value"
+					else
+						", got NaN"
+					end
+					let failure = string::concat(expectation, string::concat(" for input ", int_to_string(input)))
+					string::concat(failures, string::concat("\n", string::concat(failure, observed)))
+				end
+			end
+		end
+	end
+end
+
+test from_int_rounds_to_nearest_even_and_preserves_exact_values() -> Result<(), String>
+	let cases = [RoundingCase("exact value below 2^53: expected 0x1.fffffffffffffp52", 9007199254740991, 0x1.fffffffffffffp52), RoundingCase("positive tie, even lower neighbor: expected 0x1p53", 9007199254740993, 0x1p53), RoundingCase("positive tie, even upper neighbor: expected 0x1.0000000000002p53", 9007199254740995, 0x1.0000000000002p53), RoundingCase("negative tie, even upper neighbor: expected -0x1p53", -9007199254740993, -0x1p53), RoundingCase("negative tie, even lower neighbor: expected -0x1.0000000000002p53", -9007199254740995, -0x1.0000000000002p53), RoundingCase("minimum Int: expected -0x1p63", int::min, -0x1p63), RoundingCase("maximum Int: expected 0x1p63", int::max, 0x1p63)]
+	let failures = vec_fold(cases, "", record_rounding_failure)
+	if failures == ""
+		Ok(())
+	else
+		Err(failures)
+	end
+end
+
+test from_int_zero_has_positive_sign() -> Result<(), String>
+	# Equality alone does not distinguish the two zero signs.
+	let zero = float::from_int(0)
+	if zero == 0.0 and 1.0 / zero == float::infinity
+		Ok(())
+	else
+		Err("converting integer zero should yield positive Float zero")
+	end
+end
+
+test converting_before_division_preserves_the_fraction() -> Result<(), String>
+	let quotient = 7 / 2
+	let converted_before = float::from_int(7) / float::from_int(2)
+	let converted_after = float::from_int(quotient)
+	if quotient == 3 and converted_before == 3.5 and converted_after == 3.0
+		Ok(())
+	else
+		Err("7 / 2 should yield 3, conversion before division 3.5, and conversion after division 3.0")
+	end
+end
+
+test from_int_combines_an_integer_count_with_a_float_rate() -> Result<(), String>
+	let count: Int = 3
+	let rate: Float = 0.25
+	let total = float::from_int(count) * rate
+	if total == 0.75 and count == 3
+		Ok(())
+	else
+		Err("integer count 3 at Float rate 0.25 should yield 0.75 and preserve the count")
 	end
 end

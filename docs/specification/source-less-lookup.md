@@ -128,7 +128,8 @@ including `io_provider_state` and `io_provider_state_update`, and the
 module and its companion tests use the same qualified-only route. Bare prelude
 lookup does not publish those names. The same boundary covers the bounded
 `io_provider_dispatch1` through `io_provider_dispatch3` adapters used only by
-the standard filesystem and byte facades.
+the standard filesystem and byte facades, and the `numeric_int_to_float` and
+`numeric_float_to_int` adapters used by the standard numeric modules.
 These routes keep private adapters out of the public prelude surface while
 allowing embedded standard-package source to resolve the reserved qualified
 route. Publishing a qualified key does not grant every package access to it.
@@ -136,9 +137,11 @@ Private compiler-adapter lookup admits the descriptor only when the calling
 declaration belongs to the embedded standard package. Application source
 cannot resolve the exact qualified spelling, and casing recovery does not use
 an unavailable private descriptor as a corrected target.
-Public `net::...` and `observe::...` declarations remain separate from these
-source-less routes: application source imports their modules from `std`, and
-the public operations retain their declared nominal effects.
+Public declarations remain separate from these source-less routes. Application
+source imports `net` and `observe` from `std` and uses their declared nominal
+effects. It imports `num::float` and `num::int` from `std` for the
+[pure numeric conversions](standard-library-numeric-constants.md), without
+access to their private adapters.
 
 ## Limits
 
@@ -156,3 +159,5 @@ provider details; they never masquerade as source `name.invalid_case` errors.
 - Application-package rejection for exact and invalid-cased private filesystem
   adapters:
   `examples/specification/check/filesystem-io-private-adapters/`.
+- Application-package rejection for exact private numeric conversion adapter
+  names: `examples/specification/check/numeric-conversions-rejected/case.toml`.

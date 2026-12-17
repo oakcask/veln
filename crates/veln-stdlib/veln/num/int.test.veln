@@ -1,4 +1,5 @@
 use num::int from "std"
+use num::float from "std"
 
 test integer_bounds_are_inclusive_signed_endpoints() -> Result<(), String>
 	if int::min + 1 == -9223372036854775807 and int::max - 1 == 9223372036854775806 and int::min < int::max
@@ -10,10 +11,48 @@ end
 
 test integer_bounds_forward_through_values_and_records() -> Result<(), String>
 	let lower: Int = int::min
-	let bounds: { min: Int, max: Int } = { min: lower, max: int::max }
+	let bounds: { min : Int, max : Int } = { min: lower, max: int::max }
 	if bounds.min == int::min and bounds.max == int::max
 		Ok(())
 	else
 		Err("standard integer bounds did not preserve scalar data")
+	end
+end
+
+type TruncationCase
+	TruncationCase(input_name: String, input: Float, expected: Option<Int>)
+end
+
+fn optional_int_text(value: Option<Int>) -> String
+	match value
+		Some(integer) => string::concat("Some(", string::concat(int_to_string(integer), ")"))
+		None => "None"
+	end
+end
+
+fn record_truncation_failure(failures: String, row: TruncationCase) -> String
+	match row
+		TruncationCase(input_name, input, expected) => begin
+			let actual = int::from_float(input)
+			if actual == expected
+				failures
+			else
+				begin
+					let expectation = string::concat(input_name, string::concat(": expected ", optional_int_text(expected)))
+					let observation = string::concat(", got ", optional_int_text(actual))
+					string::concat(failures, string::concat("\n", string::concat(expectation, observation)))
+				end
+			end
+		end
+	end
+end
+
+test from_float_truncates_toward_zero_and_rejects_invalid_inputs() -> Result<(), String>
+	let cases = [TruncationCase("positive fraction 3.9", 3.9, Some(3)), TruncationCase("negative fraction -3.9", -3.9, Some(-3)), TruncationCase("positive zero 0.0", 0.0, Some(0)), TruncationCase("negative zero -0.0", -0.0, Some(0)), TruncationCase("smallest positive subnormal 0x0.0000000000001p-1022", 0x0.0000000000001p-1022, Some(0)), TruncationCase("smallest subnormal magnitude, negative -0x0.0000000000001p-1022", -0x0.0000000000001p-1022, Some(0)), TruncationCase("immediately below -2^63", -0x1.0000000000001p63, None), TruncationCase("inclusive lower bound -2^63", -0x1p63, Some(int::min)), TruncationCase("immediately above -2^63", -0x1.fffffffffffffp62, Some(-9223372036854774784)), TruncationCase("immediately below 2^63", 0x1.fffffffffffffp62, Some(9223372036854774784)), TruncationCase("exclusive upper bound 2^63", 0x1p63, None), TruncationCase("positive infinity", float::infinity, None), TruncationCase("negative infinity", float::neg_infinity, None), TruncationCase("NaN", float::nan, None)]
+	let failures = vec_fold(cases, "", record_truncation_failure)
+	if failures == ""
+		Ok(())
+	else
+		Err(failures)
 	end
 end

@@ -1,0 +1,31 @@
+use num::int from "std"
+use num::float from "std"
+
+fn widen_wrong_argument(value: Float) -> Float
+	float::from_int(value)
+end
+
+fn truncate_wrong_argument(value: Int) -> Option<Int>
+	int::from_float(value)
+end
+
+fn discard_checked_result(value: Float) -> Int
+	let whole: Int = int::from_float(value)
+	whole
+end
+
+fn source_owned_widening() -> fn(Int) -> Float
+	int::to_float
+end
+
+fn source_owned_truncation() -> fn(Float) -> Option<Int>
+	float::trunc_to_int
+end
+
+fn private_widening(value: Int) -> Float
+	prelude_builtin::numeric_int_to_float(value)
+end
+
+fn private_truncation(value: Float) -> Option<Int>
+	prelude_builtin::numeric_float_to_int(value)
+end

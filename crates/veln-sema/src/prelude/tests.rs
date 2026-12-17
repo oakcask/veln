@@ -367,6 +367,43 @@ fn private_filesystem_adapters_require_standard_package_provenance() {
 }
 
 #[test]
+fn numeric_conversion_adapters_are_available_only_to_standard_package_source() {
+    for (name, param, result) in [
+        ("numeric_int_to_float", Type::int(), Type::float()),
+        (
+            "numeric_float_to_int",
+            Type::float(),
+            adt::option_type(Type::int()),
+        ),
+    ] {
+        let segments = ["prelude_builtin".to_string(), name.to_string()];
+        assert!(prelude_signature(name, None).is_none(), "{name}");
+        assert!(core_prelude_signature(name, None, None).is_none(), "{name}");
+        for package in [None, Some("app"), Some(veln_stdlib::PACKAGE_NAME)] {
+            let allowed = package == Some(veln_stdlib::PACKAGE_NAME);
+            let surface = qualified_prelude_builtin_signature_with_input_in_package(
+                &segments, None, None, package,
+            );
+            assert_eq!(
+                surface,
+                allowed.then(|| (name.to_string(), vec![param.clone()], result.clone())),
+                "surface: {name} in {package:?}"
+            );
+            let core = qualified_core_prelude_builtin_signature(&segments, None, package, None);
+            assert_eq!(
+                core,
+                allowed.then(|| (
+                    veln_core::CoreCallTarget::PreludeBuiltin(name.to_string()),
+                    vec![core_type(&param)],
+                    core_type(&result),
+                )),
+                "Core: {name} in {package:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn filesystem_adapter_contract_does_not_follow_the_callers_expected_type() {
     let segments = vec![
         "prelude_builtin".to_string(),

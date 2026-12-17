@@ -34,8 +34,8 @@ subset.
 The descriptor-backed subset covers stdio effect metadata, concurrency effect
 metadata, minimal `fs`, `time`, and `process` intrinsics, observation-export
 adapters, private network host adapters, private filesystem IO adapters,
-private production metric-index adapters, and opaque network and filesystem IO
-resource type identities.
+private production metric-index adapters, private numeric conversion adapters,
+and opaque network and filesystem IO resource type identities.
 The private filesystem IO adapter surface and its runtime-readiness boundary
 are specified by
 [Standard-library filesystem and byte IO](standard-library-filesystem-io.md).
@@ -51,6 +51,14 @@ filesystem result containing a mutable-filesystem token. It backs the
 `fs::system_handler()` clause and is not a bare or application-callable helper.
 The filesystem and byte IO specification owns its JVM runtime readiness and
 rooted-host limits.
+
+The private `numeric_int_to_float` and `numeric_float_to_int` adapters have
+fixed signatures with no effects. They are available only to embedded
+standard-package source, through the reserved `prelude_builtin` route. The
+public conversions are ordinary declarations in the exported numeric modules,
+not prelude helpers. The [numeric module specification](standard-library-numeric-constants.md)
+owns their public signatures and rounding and truncation rules.
+
 Public network operations are ordinary declarations in the exported
 `std::net` module, not compiler-known descriptors. The resource descriptors
 have no constructors and allow exported standard-package aliases to name host

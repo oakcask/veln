@@ -1,0 +1,82 @@
+# Compiler integration: resolved conversions retain ordinary argument and
+# assignment checks. Source-owned, private, and unimported names stay unresolved.
+command = ["check", "--json", "main.veln", "no_imports.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 9
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `Float`"
+[diagnostics.span]
+file = "main.veln"
+line = 5
+column = 18
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Float`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 9
+column = 18
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `Option<Int>`"
+[diagnostics.span]
+file = "main.veln"
+line = 13
+column = 19
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved value `int::to_float`"
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved value `float::trunc_to_int`"
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved call_target `prelude_builtin::numeric_int_to_float`"
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved call_target `prelude_builtin::numeric_float_to_int`"
+
+[[json_assert]]
+path = "diagnostics.0.details.constraint"
+equals = "call_argument"
+
+[[json_assert]]
+path = "diagnostics.1.details.constraint"
+equals = "call_argument"
+
+[[json_assert]]
+path = "diagnostics.2.details.constraint"
+equals = "assignable"
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved call_target `from_int`"
+[diagnostics.span]
+file = "no_imports.veln"
+line = 2
+column = 2
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved call_target `from_float`"
+[diagnostics.span]
+file = "no_imports.veln"
+line = 6
+column = 2

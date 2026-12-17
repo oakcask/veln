@@ -15,6 +15,7 @@ pub(super) fn surface_prelude_signature(
         .or_else(|| prelude_net_system_signature(descriptor.name, expected))
         .or_else(|| prelude_filesystem_signature(descriptor.name, &expected.direct))
         .or_else(|| prelude_float_signature(descriptor.name))
+        .or_else(|| numeric_conversion_signature(descriptor.name))
         .or_else(|| prelude_byte_signature(descriptor.name))
         .or_else(|| prelude_string_signature(descriptor.name))
         .or_else(|| prelude_vec_signature(descriptor.name, expected))
@@ -93,6 +94,14 @@ fn prelude_net_system_signature(
         _ => return None,
     };
     Some((vec![Type::Unknown; arity], expected.direct.clone()))
+}
+
+pub(super) fn numeric_conversion_signature(name: &str) -> Option<(Vec<Type>, Type)> {
+    match name {
+        "numeric_int_to_float" => Some((vec![Type::int()], Type::float())),
+        "numeric_float_to_int" => Some((vec![Type::float()], adt::option_type(Type::int()))),
+        _ => None,
+    }
 }
 
 fn prelude_float_signature(name: &str) -> Option<(Vec<Type>, Type)> {

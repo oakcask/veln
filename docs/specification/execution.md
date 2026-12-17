@@ -377,12 +377,11 @@ arguments, with results discarded through private wrappers. The corresponding
 [`check example`](../../examples/specification/check/generic-joint-public-admission-recovery-json/)
 requires their inferred invocation effects at the public boundary.
 The [`context-admission JVM example`](../../examples/specification/run/generic-joint-public-admission-contexts/)
-also checks accepted numeric widening, refined and inline `Result` propagation,
+also checks same-type Float arithmetic, refined and inline `Result` propagation,
 and legal deferred calls through the same shared body. Argument and body markers
 detect replay or omission independently of the returned values.
-An explicit `Int` instance used as a `Float` operator operand still calls the
-same owning body with its `Int` parameter and result representation. Numeric
-widening occurs at the operator boundary, not by selecting a `Float` instance.
+An explicit `Float` instance used as a `Float` operator operand calls the same
+owning body with its checked parameter and result representation.
 The [`numeric-operand JVM example`](../../examples/specification/run/generic-joint-public-numeric-operand-calls/)
 observes single, left-to-right evaluation through public and transparent local
 aliases for arithmetic, comparison, and unary negation.
@@ -735,13 +734,15 @@ evidence covers that agreement together with exponent notation, integer and
 addition token boundaries, finite-subnormal values, and positive- and
 negative-zero execution.
 
-Numeric operators preserve the selected `Int` or `Float` mode through checked
-core and typed IR. Mixed arithmetic widens an `Int` value at the numeric call
-boundary without changing the source local's type. With `small = 2` and
-`large = 1.5`, `-small * large / 2` therefore evaluates to `-1.5`, while
-`small` remains usable as an `Int`. The
+Ordinary numeric operators preserve the selected `Int` or `Float` mode through
+checked core, typed IR, and JVM execution. They do not convert operands: `7 / 2`
+evaluates to `3`, and `-(-7.0) / 2.0` evaluates to `3.5`. The
 [`lexical numeric-mode example`](../../examples/specification/run/lexical-numeric-mode/)
-checks the result and the unchanged local through JVM execution.
+checks both modes. When a computation starts with values of different numeric
+types, use the [standard-library conversions](standard-library-numeric-constants.md)
+to choose where rounding or checked truncation takes place. On the JVM, these
+calls need no effect handler, and a failed conversion to `Int` returns `None`
+rather than raising a runtime error.
 
 Scalar `Float` comparisons at execution follow the
 [operator contract](types.md#operators-and-diagnostics), including its

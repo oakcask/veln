@@ -37,7 +37,7 @@ the check and reports the file, line, input and both outcomes.
 
 ## Mechanized core
 
-Use the [pinned Lean release](../../../lean-toolchain) and SWI-Prolog. From
+Use the Lean release pinned in `lean-toolchain` and SWI-Prolog. From
 `docs/specification/typing/proofs`, run each comparison with pipeline
 failure propagation enabled:
 
@@ -463,9 +463,9 @@ inference examples that run `check .` or `run main .` on an implicit project.
 Each case keeps its own project: even human and JSON variants of the same case
 do not share declarations. Allowlisted package examples that select their
 own `veln.toml` root also use project observations for root-package files.
-This includes the [order desk backend](../../../examples/order_desk/README.md)
-and the [distributed KVS package](../../../examples/distributed_kvs/README.md),
-whose entry points run from their respective package roots.
+This includes the order desk backend (`examples/order_desk/README.md`) and the
+distributed KVS package (`examples/distributed_kvs/README.md`), whose entry
+points run from their respective package roots.
 Their dependencies supply resolved declarations, but tracked `vendor/`
 sources and other unselected case sources still use standalone observations.
 For selected explicit-file cases the command's input list, not directory
@@ -499,7 +499,7 @@ and prelude admission JSON checks share the implicit project selected by
 A qualified call such as `library::touch()` can use its selected signature
 and row; an ambiguous bare `clash()` still has no selected declaration.
 The local source import, module import and implicit prelude qualified checks
-likewise select the files named by `check`, including nested `foo/bar.veln` in
+likewise select the files named by `check`, including the nested source file in
 the local source case. The HPACK fixture runs that explicitly select local
 codec modules observe those files in one project; an import such as
 `decode_header_block` then refers to the declaration in `hpack_fixture.veln`.
@@ -1899,7 +1899,8 @@ A nested explicit joint identity producing a different primitive cannot
 meet that expectation. `recover_parameter` requires the retained context,
 recovery evidence at the consumer and empty invocation rows at both calls.
 Neither application may commit. The inner argument still has its own context
-and admission. In the [unresolved consumer example](../../../examples/specification/check/generic-joint-public-unresolved-consumer-json/),
+and admission. In
+`examples/specification/check/generic-joint-public-unresolved-consumer-json/case.toml`,
 `String` reaches the inner `Int` call and `fs` survives on the evaluated
 argument. [Leaking either invocation effect](typing-fixtures/expressions/rejected/ordered.pl)
 fails this check. This is an additional obligation, not a full certificate
@@ -2409,11 +2410,11 @@ A missing decision does not justify success or rejection.
 For a local invocation, `target_local` requires a single name matching the
 selected binding. Use the `local_target` key to look up its signature in the
 caller's binding map, never a same-named function. The decision must have no
-selected declaration. For example, a parameter of type `fn(Int, ...String)
--> Int effects [fs]` accepts `(1)` and `(1, "ok")`, but not `()` or
-`(1, 2)`. Only the accepted invocations contribute `fs`. A missing binding,
-pending initializer, specialized local instance or unclosed row does not
-establish this signature. See the [target fixtures](typing-fixtures/expressions/rejected/targets.pl).
+selected declaration. For example, a parameter of type
+`fn(Int, ...String) -> Int effects [fs]` accepts `(1)` and `(1, "ok")`, but
+not `()` or `(1, 2)`. Only the accepted invocations contribute `fs`. A missing
+binding, pending initializer, specialized local instance or unclosed row does
+not establish this signature. See the [target fixtures](typing-fixtures/expressions/rejected/targets.pl).
 
 The arity flag must agree with the argument count, excluding the callee.
 A fixed-arity call requires exactly one argument per parameter. With a
@@ -2478,6 +2479,15 @@ directions. It does not infer the provenance of the arguments or check
 that the enclosing body accepts the result. The summary counts admitted
 and refused calls separately from leaf checks. Unavailable results and
 out-of-domain arguments do not count as checked calls.
+
+The [standard numeric conversions](../standard-library-numeric-constants.md)
+use these ordinary fixed-call rules. With the declarations already resolved,
+`float::from_int` requires an `Int` argument and `int::from_float` requires a
+`Float` argument. The second call's result is `Option<Int>`, not assignable to
+`Int`. The [accepted](typing-fixtures/expressions/accepted/numeric-conversions.pl)
+and [rejected](typing-fixtures/expressions/rejected/numeric-conversions.pl)
+fixtures exercise ordinary call, reference, and result checking; they do not
+resolve the imports or evaluate the conversions.
 
 `synth_direct` uses an empty row. With `direct(Id,Params,Result,Row)`,
 [`synth_direct_effects`](typing-fixtures/expressions/accepted/invocation-effects.pl)
@@ -2835,8 +2845,8 @@ multi-effect annotations remain outside this comparison.
 evidence, a committed identity instance and the primitive wrapper result.
 A different label prevents commitment and the identity invocation contributes
 no effects. `publish_incomplete` then leaves the result unresolved unless
-`publish_independent` has an independent written caller annotation. In the
-[publication example](../../../examples/specification/check/generic-joint-public-private-effect-publication-json/),
+`publish_independent` has an independent written caller annotation. In
+`examples/specification/check/generic-joint-public-private-effect-publication-json/case.toml`,
 that annotation supplies `String`, not the attempted `Int`. The inner
 callback invocation still reports `Other`; the outer call cannot add
 `stdio`. The comparison checks the two invocation rows separately, not
@@ -2853,7 +2863,7 @@ explicit joint call without a committed instance. The declaration identity,
 not the spelling of an alias, determines whether the scheme binds both
 ordinary types and a row. The selected path must agree across alternatives.
 
-In the [selected transport example](../../../examples/specification/check/generic-joint-public-selected-transport-json/),
+In `examples/specification/check/generic-joint-public-selected-transport-json/case.toml`,
 the independent string and the clean field supply the same context for the
 blocked wrappers. `joint_witness` checks that this context reaches the
 parameter and every blocked result. With neither independent source,
@@ -2909,7 +2919,8 @@ identify the variant and its concrete callable type. The original reference,
 not the annotation, distinguishes a matching monomorphic declaration from
 an uncommitted joint generic. `saved_clean` retains the former's row;
 `saved_refused` gives the latter an empty **invocation** row. Neither rule
-adds initializer evaluation to the call. In the [saved payload example](../../../examples/specification/check/generic-joint-public-concrete-payload-locals-json/),
+adds initializer evaluation to the call. In
+`examples/specification/check/generic-joint-public-concrete-payload-locals-json/case.toml`,
 `fs` belongs to the initializer, `db` belongs to the clean call and the
 rejected call does not contribute `net`. This additional check does not
 count as a complete expression certificate or prove a private result.

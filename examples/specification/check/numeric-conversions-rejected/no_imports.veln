@@ -1,0 +1,7 @@
+fn unimported_widening(value: Int) -> Float
+	from_int(value)
+end
+
+fn unimported_truncation(value: Float) -> Option<Int>
+	from_float(value)
+end

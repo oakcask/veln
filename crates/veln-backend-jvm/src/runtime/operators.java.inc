@@ -1,3 +1,17 @@
+    public static Object numericIntToFloat(Object value) {
+        return Double.valueOf((double) asLong(value));
+    }
+
+    public static Object numericFloatToInt(Object value) {
+        double input = asDouble(value);
+        // The upper bound is exclusive. No binary64 value lies between the
+        // lower bound and the next smaller integer. NaN fails this test too.
+        if (input >= -0x1p63 && input < 0x1p63) {
+            return some(Long.valueOf((long) input));
+        }
+        return none();
+    }
+
     public static Object floatNegate(Object value) {
         return Double.valueOf(-asDouble(value));
     }

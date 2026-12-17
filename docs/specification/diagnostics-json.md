@@ -73,6 +73,13 @@ contract. The checked
 `examples/specification/check/cancellation-token-authority-json/` examples fix
 the primary span and diagnostic projection.
 
+The [explicit numeric conversions](standard-library-numeric-constants.md) use
+ordinary call and assignment diagnostics. Passing a `Float` to
+`float::from_int` or an `Int` to `int::from_float` reports `type.mismatch` at
+the argument with `constraint: "call_argument"`. Assigning the checked
+`Option<Int>` result of `int::from_float` to an `Int` binding reports
+`type.mismatch` at the initializer with `constraint: "assignable"`.
+
 A function type binder that shadows a visible type reports
 `name.type_parameter_shadow` at the binder. Its details identify the
 `name_resolution` phase, `function_type_parameter` boundary, binder `name`,
@@ -765,8 +772,8 @@ or nested registration retains its primary span and repair hint in related
 notes, without an extra mismatch merely because the block tail has a usable
 type. The rejected invocation contributes no missing-public-effect diagnostic
 and commits no provisional local completion. Independent argument effects and
-a later valid call remain observable. Conversely, legal numeric operand
-widening and refined or inline `Result` propagation retain the accepted
+a later valid call remain observable. Conversely, admitted same-type numeric
+arithmetic and refined or inline `Result` propagation retain the accepted
 invocation's public-effect requirements. Through a private wrapper, any
 `effect.missing_public` spans the public caller and relates the wrapper call. The
 context-admission
@@ -775,8 +782,8 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-admission-c
 examples corroborate these outcomes for declaration, public-alias, and local-alias
 calls; the JSON example also checks the schema-only annotation failure.
 
-A numeric operand context can reject an omitted ordinary generic call before
-operator widening applies. For `identity<T>(value: T) -> T`, the operand call
+A numeric operand context can reject an omitted ordinary generic call during
+argument checking. For `identity<T>(value: T) -> T`, the operand call
 in `identity(1) + 1.0` reports `type.mismatch` at `1`, with expected `Float`,
 actual `Int`, and `constraint: "call_argument"`. Related notes identify the
 original type binder, the contributing argument, and the expected result
@@ -786,8 +793,8 @@ rejected call with an independently known `Float` shape can still give the
 sibling operand the same context; an incompatible sibling call reports its own
 argument mismatch. No extra operator-result mismatch replaces these failures.
 
-A valid fixed explicit `Int` instance, including one returned from a `begin`
-block, instead widens at the numeric operator without a mismatch. Under the
+A valid fixed explicit `Float` instance, including one returned from a `begin`
+block, is accepted alongside a `Float` operand without a mismatch. Under the
 [effect rules](effects.md#effect-labels), its invocation effects can require
 `effect.missing_public`; a rejected contextual invocation and its rejected
 consumer do not. Independent argument evaluation and later valid calls retain

@@ -1,0 +1,10 @@
+use num::float from "std"
+use num::int from "std"
+
+pub fn widen(value: Int) -> Float
+	float::from_int(value)
+end
+
+pub fn truncate(value: Float) -> Option<Int>
+	int::from_float(value)
+end
