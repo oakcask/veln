@@ -1442,7 +1442,11 @@ have types.
 The comparison does not cover unresolved or noncompact written type
 arguments, conflicting result contexts, incomplete jobs, nominal or open
 job rows, pipelines, deferred bodies, or effects that an enclosing handler
-or argument transaction can remove. It does not evaluate task creation or the job.
+or argument transaction can remove. It does not independently derive refusal
+when an explicit `task::spawn_with` context expression has a zero divisor.
+The semantic tests in `crates/veln-sema/src/tests/integer_divisor_recovery.rs`
+check that the invocation is rejected and supplies no omitted return type.
+The comparison does not evaluate task creation or the job.
 
 ### Task join invocations
 
@@ -2515,7 +2519,9 @@ completed operand types and lexical divisor evidence can independently prove
 at the call, regardless of any recovered result type. The proof does not use
 the diagnostic observation or the reported argument evidence. This comparison
 does not derive general rejection provenance through blocks, bindings, or
-other wrappers, and does not check that the enclosing body accepts the result.
+other wrappers, such as a refused `if` or `match` argument with an independent
+branch that supplies a type. It does not check that the enclosing body accepts
+the result.
 In particular, these rules do not derive private signature evidence through
 collections, match tests, or schema helpers that require a refused input. See the
 [type inference rules](../types.md#inference-rules) for that compiler boundary
@@ -2591,12 +2597,12 @@ This checks positive scalar constraints, not completeness of inference or the
 absence of every invalid constraint. It takes local call admission as input,
 not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
-The comparison does not establish compiler admission for a fixed call with a
-rejected `if` or `match` argument, or for explicit compiler-known calls such
-as `task::spawn_with`. It also does not prove that compiler replay withdraws
-an earlier provisional type from a recursive group. Semantic tests with
-typing observations in `crates/veln-sema/src/tests/integer_divisor_recovery.rs`
-check those boundaries separately.
+The comparison does not prove that the compiler withholds an earlier
+provisional result from a recursive group that loses its only independent
+witness. The semantic tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
+check that boundary separately, including a group that still has an
+independent branch.
 The comparison does not classify unresolved type names from spelling alone.
 Selection paths are bounded to eight steps; other composite signatures, heterogeneous
 joins and contextual back-propagation beyond [closed wrappers](#closed-private-wrappers)

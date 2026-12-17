@@ -268,8 +268,11 @@ a refused input, such as a vector with a refused element, in an annotated local
 does not restore the invocation effects of a call that uses it. When a private
 function's omitted return depends on a refused divisor result, calling it
 directly or through a local alias does not contribute its invocation effects.
-The [type inference rules](types.md#inference-rules) distinguish the refused
-result from independent selections. Independently evaluated arguments still
+If one branch of an `if` or `match` argument depends on a refused divisor
+result, an independent branch can still supply the argument's type for
+checking. This does not restore the callee's invocation effects. The
+[type inference rules](types.md#inferred-generic-direct-calls) distinguish
+such type evidence from admission. Independently evaluated arguments still
 contribute their own effects.
 Discarding an initializer with a wildcard does not hide an invalid annotation
 or a constructor that needs type context. The producer-admission
@@ -2030,8 +2033,12 @@ optional second explicit type argument fixes the context parameter type for
 `task::spawn_with<T, C>(job, context)`.
 The [`task_spawn_explicit_item`, `task_spawn_with_explicit_item`, and `task_spawn_with_explicit_context` rules](typing/README.md#task-creation-invocations)
 compare those slots for compact primitive and immutable written types with
-complete jobs and closed builtin rows. The context value may be an anonymous
-record or any existing named type accepted by the handler. Numbered
+complete jobs and closed builtin rows. Written type arguments do not admit a
+rejected context expression. For example, if `x` is `Int`,
+`task::spawn_with<Int, Int>(job, x / 0)` contributes no task invocation effects
+and [no result evidence for an omitted return](types.md#inference-rules).
+The context value may be an anonymous record or any existing named type
+accepted by the job. Numbered
 multi-argument task spawn calls are not standard task operations; callers
 carry multiple values through one context argument. Arguments are frozen
 before crossing into the task, and the result value is frozen before it

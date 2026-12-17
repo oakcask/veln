@@ -1800,6 +1800,17 @@ and [`JSON`](../../examples/specification/check/integer-zero-divisors-json/)
 checks cover the divisor spans and related context for literal and computed
 zeros. This is a static diagnostic, not a runtime failure record.
 
+A type available only for recovery does not establish an additional mismatch
+at a dependent call. For example, a comparison using the result of a fixed
+call rejected because of a divisor error in its `if` or `match` argument
+cannot supply a conflicting `Bool` bound to a generic call. The
+check in `examples/specification/check/integer-zero-divisor-probe-recovery/`
+reports the original divisor error without that derived mismatch.
+Independent mismatches are still reported. The check in
+`examples/specification/check/integer-zero-divisor-value-recovery/`
+reports a mismatch when an admitted `task::spawn_with` result has type
+`Task<Int>` but the caller expects `Int`.
+
 Function and test contract predicates and hole `satisfy` predicates retain
 `type.remainder_by_zero` for literal zero divisors, with the same diagnostic
 shape. Decimal, binary, hexadecimal, parenthesized, and negated zero literals

@@ -1253,14 +1253,18 @@ as a bound. If `bad(n)` has a refused result and `n` is `Int`, then in
 argument `[]` can be checked as `Vec<Int>`, but the invocation is still
 rejected. A clean selected field or block tail can itself supply a bound
 when an unselected field or earlier statement reports a divisor error.
-That error still rejects the invocation. An independent `if` or `match` branch can likewise supply the argument's
-shape without admitting its evaluation. In `fixed(if ... end) == n`, the
-comparison cannot contribute `Bool` if a divisor error in the `if` makes
-`fixed` reject the argument. The check in
+That error still rejects the invocation. An independent `if` branch or
+`match` arm can likewise supply a type for checking an argument without
+admitting its evaluation. For example, if `fixed` has signature
+`fn(Int) -> Int`, one branch of an argument can supply `Int` even when another
+branch depends on `bad(n)`. The call to `fixed` is still rejected, so comparing
+its result with `n` does not supply a `Bool` bound to `take`. In that call to
+`take`, an independent `Int` argument can still provide `Vec<Int>` context
+for `[]`, but no instance is committed. The check in
 `examples/specification/check/integer-zero-divisor-probe-recovery/`
-observes this refusal without a derived type mismatch. The semantic tests in
-`crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
-also check the contextual vector type and the absence of a committed instance.
+observes the divisor error without a derived type mismatch. The semantic tests
+in `crates/veln-sema/src/tests/integer_divisor_recovery.rs` also check the
+contextual vector type and the absence of a committed instance.
 
 | Available information for a binder | Selection and validation |
 | --- | --- |
@@ -1906,12 +1910,24 @@ item type to a `None` on the other branch. If the wrapper instead calls
 supply `Int` for inference. It does not clear the error in `bad`. The semantic
 regressions in
 `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
-check both outcomes, with a nonzero divisor as a control. A recursive call
-cannot stand in for the lost evidence: if no independent branch remains,
-the omitted result stays unresolved. An independent branch in the recursive
-group can still establish a result. An explicitly typed compiler-known call
-such as `task::spawn_with<Int, Int>(entry, x / 0)` also supplies no result
-evidence; writing type arguments does not admit its rejected operand.
+check both outcomes, with a nonzero divisor as a control.
+
+A recursive call cannot establish an omitted return using only the group's
+own provisional result types. For example, if one branch returns `bad(x) + 1`
+and the other calls the same function recursively, the omitted result remains
+unresolved. Passing the recursive call to a function with a written return
+type does not supply new evidence if the call still needs the unresolved
+argument. A branch in the same recursive group that supplies `x: Int`
+independently can establish `Int` without clearing the divisor error.
+
+An explicitly typed compiler-known call such as
+`task::spawn_with<Int, Int>(entry, x / 0)` does not establish `Task<Int>` as
+an omitted return. Explicit type arguments determine the context for checking
+operands, but they do not admit the rejected operand. With a compatible `entry`
+and `x / 1` instead, the invocation supplies `Task<Int>`; a caller expecting
+`Int` then reports a result mismatch. The check in
+`examples/specification/check/integer-zero-divisor-value-recovery/`
+distinguishes these outcomes.
 
 The [aggregate rules `aggregate_unresolved`, `aggregate_independent` and `member_clean`](typing/README.md#selected-aggregate-callers)
 check selected joint members against an independent caller.

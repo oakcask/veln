@@ -648,15 +648,16 @@ source code at the explicit operation or compatibility helper boundary.
 They report `schema.validation_failed` with field path, predicate, decoded
 values, and structured byte preview fields when validation fails. The same
 helpers evaluate predicate operators with ordinary expression precedence and
-evaluate a schema-level `validate` predicate after all fields are decoded. A
-predicate evaluation failure, including division by a dynamic zero divisor,
-returns an ordinary `Err(String)` instead of the structured validation
-diagnostic or a JVM exception. The matching compatibility encoders check
-supported field-local predicates against the supplied values before returning
-bytes. A false predicate returns a structured `schema.validation_failed`
-encode error, and a predicate evaluation failure returns a structured
-`codec.metadata` encode error. Predicate operand and operator limits are
-specified under [operators and diagnostics](types.md#operators-and-diagnostics).
+evaluate a schema-level `validate` predicate after all fields are decoded.
+If predicate evaluation fails, for example because an evaluated `Int` divisor
+is zero, the decoder returns an ordinary `Err(String)` rather than a structured
+validation diagnostic or a JVM exception. The matching compatibility encoders
+check supported field-local predicates against the supplied values
+before returning bytes. A false predicate returns a structured
+`schema.validation_failed` encode error, and a predicate evaluation failure
+returns a structured `codec.metadata` encode error. The
+[schema predicate rules](types.md#schema-predicate-operators) define which
+operators and operands are admitted, including constant divisor expressions.
 
 Generated `byte_decode_<schema>` and `byte_encode_<schema>` helpers for
 format-neutral composition retain checked `Int` and `Bool` predicate operands.
