@@ -503,8 +503,7 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-admission-p
 examples also corroborate static failures whose recovery types could fit the
 argument:
 
-- A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission) reports
-  `type.division_by_zero` or `type.remainder_by_zero` at the divisor.
+- A literal zero remainder divisor reports `type.remainder_by_zero` at the divisor.
 - An out-of-range literal shift count reports `type.invalid_shift_count` at the count.
 - An incompatible enclosing `Result` error type reports `type.mismatch` at the `?` expression.
 - A malformed wildcard annotation reports `type.invalid_annotation` at the `let` statement.
@@ -516,6 +515,14 @@ require public effects, with the private-wrapper call in related context.
 Argument admission does not reissue these diagnostics. A rejected enclosing
 call does not complete an outer local; a later valid instance can
 complete it with a different type and require that later callee's effects.
+
+A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
+remains an error at the divisor even when an annotation supplies the expected
+type of a result that depends on it. Under the
+[private inference rules](types.md#inference-rules), the recovery type does not
+cause a mismatch with an independently inferred parameter type. The check in
+`examples/specification/check/integer-zero-divisor-required-inputs/` corroborates
+this boundary for both operators.
 
 Semantic annotation failures retain their original diagnostics even when the
 annotation parses and its recovered type or the block tail fits the argument.

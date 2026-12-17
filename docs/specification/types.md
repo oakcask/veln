@@ -1238,6 +1238,14 @@ no bound. Rigid enclosing parameters compare by declaration identity.
 The complete set of independently available contributions constrains one
 instance, including contributions that arrive after an initially unresolved
 prefix. Reordering independent contributions does not change the selected type.
+A diagnostic recovery type from a rejected argument does not supply a bound
+for completing other arguments. For example, in a call to
+`take<T>(first: T, second: T, rest: Vec<T>)`, a second argument of type `Bool`
+can supply the element type for `[]` even if the first argument is
+`1 / (1 / 0)`. This context checks the remaining arguments; it does not admit
+the call or commit an instance. The recovery case in
+`examples/specification/check/integer-zero-divisor-probe-recovery/`
+observes the inner divisor error without an extra argument type mismatch.
 
 | Available information for a binder | Selection and validation |
 | --- | --- |
@@ -1849,18 +1857,18 @@ the conditional's result can constrain an omitted private parameter or
 return type. A `match` cannot supply result evidence if an arm test needed
 for selection depends on a rejected value. For example, matching `{bad: 0}`
 inspects `.bad`, so a rejected `.bad` prevents even the fallback result from
-supplying evidence. Wildcards and bindings do not test their values. A binding
-retains the refusal of its field or payload when read, but ignoring that value
-or returning an independent field can still supply private type evidence.
+supplying evidence. This also applies to a nested field or constructor payload
+tested by a later arm. A top-level wildcard or binding arm ends the selection
+tests; a pattern after that catch-all cannot make the result depend on a
+rejected value. Wildcards and bindings within a pattern do not test their
+fields or payloads. Reading a bound value retains its refusal, but selecting
+an independent field or payload can still supply private type evidence.
 A wholly rejected scrutinee does not supply a record or constructor to inspect.
 
 A rejected construction argument also prevents a handler application from
 supplying result evidence. For `decode`, `encode`, and `validate`, a rejected
 ordinary operand prevents the helper's result from supplying that evidence.
 Neither an annotation nor a subsequent comparison restores the refused value.
-The check in `examples/specification/check/integer-zero-divisor-required-inputs/`
-uses an independent `Bool` call to distinguish valid private parameter evidence
-from recovery types that depend on rejected inputs.
 
 The [aggregate rules `aggregate_unresolved`, `aggregate_independent` and `member_clean`](typing/README.md#selected-aggregate-callers)
 check selected joint members against an independent caller.
@@ -1876,7 +1884,12 @@ signature. When a member lacks a type bound of its own, other members can
 still supply independent bounds and retain their evaluation effects. These
 bounds do not admit the collection expression. A clean record field or
 constructor payload can still supply independent type evidence when selected
-without testing a rejected value.
+without testing a rejected value. In the check at
+`examples/specification/check/integer-zero-divisor-required-inputs/`, only the
+independent `Bool` call constrains the omitted private parameter. The compiler
+regressions in `crates/veln-sema/src/tests/integer_divisor_recovery.rs` compare
+the inferred signature, committed generic instances, and invocation effects
+with otherwise equivalent nonzero divisors.
 
 The same refusal applies when a transported callback is an argument of a later
 explicit generic call: a diagnostic-only callable shape does not justify an
@@ -4700,9 +4713,8 @@ call result or an annotated binding. The [inference rules](#inference-rules)
 distinguish a result that depends on the rejected value from independently
 usable evidence. For example, another argument can still supply context for
 checking a generic call even though the rejected divisor prevents admission.
-The checks in `examples/specification/check/integer-zero-divisor-value-recovery/`
-and `examples/specification/check/integer-zero-divisor-probe-recovery/`
-exercise these distinctions.
+The check in `examples/specification/check/integer-zero-divisor-value-recovery/`
+exercises rejected values transported through bindings and private calls.
 
 This rule does not change `Float` division. A non-`Int` remainder operand,
 such as `0.0` on the right of `%`, reports `type.mismatch`, not a zero-divisor

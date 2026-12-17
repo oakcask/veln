@@ -2508,6 +2508,10 @@ at the call, regardless of any recovered result type. The proof does not use
 the diagnostic observation or the reported argument evidence. This comparison
 does not derive general rejection provenance through blocks, bindings, or
 other wrappers, and does not check that the enclosing body accepts the result.
+In particular, these rules do not derive private signature evidence through
+collections, match tests, or schema helpers that require a refused input. See the
+[type inference rules](../types.md#inference-rules) for that compiler boundary
+and its separate regression evidence.
 The summary counts admitted
 and refused calls separately from leaf checks. Unavailable results and
 out-of-domain arguments do not count as checked calls.

@@ -35,9 +35,9 @@ invariant during context-free inference.
 reuse the same structural constraint traversal. A `Dict<K, V>` parameter
 therefore preserves the incoming polarity for both `K` and `V`, rather than
 introducing a key-specific equality constraint. Pending local initializers
-retain those bounds for validation against a later concrete completion context
-under the same type rules. This extends the consumers of the existing metadata;
-it does not change dictionary assignment or runtime semantics.
+retain bounds from usable arguments for validation against a later concrete
+completion context under the same type rules. This extends the consumers of
+the existing metadata without changing dictionary assignment or runtime semantics.
 
 Source-ADT composition requires checked metadata with the constructor's
 declared arity. For another source declaration, owner-aware lookup must resolve

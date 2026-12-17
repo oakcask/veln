@@ -263,7 +263,12 @@ contributes its invocation effects.
 Static rejection also applies when the expression has the expected type:
 [constant zero `Int` divisors](types.md#constant-integer-divisor-admission),
 out-of-range literal shift counts, and `?` with an incompatible enclosing
-`Result` error type do not certify an argument.
+`Result` error type do not certify an argument. Saving a result that requires
+a refused input, such as a vector with a refused element, in an annotated local
+does not restore the invocation effects of a call that uses it. The
+[type inference rules](types.md#inference-rules) distinguish the refused result
+from independent selections. Independently evaluated arguments still contribute
+their own effects.
 Discarding an initializer with a wildcard does not hide an invalid annotation
 or a constructor that needs type context. The producer-admission
 [`JSON`](../../examples/specification/check/generic-joint-public-admission-producers-json/)
