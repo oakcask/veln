@@ -27,12 +27,16 @@ impl FunctionChecker<'_> {
 
     #[inline(never)]
     fn expression_has_negative_input(&self, expr: &Expr) -> bool {
-        if !self.value_provenance_required && self.rejected_divisor_results.is_empty() {
+        if !self.value_provenance_required && self.divisor_admission.rejected_results.is_empty() {
             return false;
         }
         let mut pending = vec![expr];
         while let Some(value) = pending.pop() {
-            if self.rejected_divisor_results.contains(&value.node_id) {
+            if self
+                .divisor_admission
+                .rejected_results
+                .contains(&value.node_id)
+            {
                 return true;
             }
             if self.value_provenance_required
@@ -69,7 +73,11 @@ impl FunctionChecker<'_> {
         // Overlapping generic probes share the same iterative traversal.
         let mut pending = vec![(expr, false)];
         while let Some((value, visited)) = pending.pop() {
-            if self.divisor_probe_candidates.contains_key(&value.node_id) {
+            if self
+                .divisor_admission
+                .probe_candidates
+                .contains_key(&value.node_id)
+            {
                 continue;
             }
             if !visited {
@@ -79,7 +87,7 @@ impl FunctionChecker<'_> {
             }
             let direct = match &value.kind {
                 ExprKind::Binary { op, right, .. } => {
-                    self.constant_integers.is_zero_divisor(*op, right)
+                    self.divisor_admission.constants.is_zero_divisor(*op, right)
                 }
                 ExprKind::NamePath { segments, .. } => segments
                     .last()
@@ -89,17 +97,18 @@ impl FunctionChecker<'_> {
             let candidate = direct
                 || value
                     .try_for_each_child(&mut |child| {
-                        if self.divisor_probe_candidates[&child.node_id] {
+                        if self.divisor_admission.probe_candidates[&child.node_id] {
                             std::ops::ControlFlow::Break(())
                         } else {
                             std::ops::ControlFlow::Continue(())
                         }
                     })
                     .is_break();
-            self.divisor_probe_candidates
+            self.divisor_admission
+                .probe_candidates
                 .insert(value.node_id, candidate);
         }
-        self.divisor_probe_candidates[&expr.node_id]
+        self.divisor_admission.probe_candidates[&expr.node_id]
     }
 
     pub(super) fn expression_result_facts(
@@ -136,7 +145,10 @@ impl FunctionChecker<'_> {
         // refused omitted return is the exception: there is no admitted value.
         if let ExprKind::Call { callee, args } = &expr.kind
             && args.is_empty()
-            && !self.rejected_divisor_results.contains(&expr.node_id)
+            && !self
+                .divisor_admission
+                .rejected_results
+                .contains(&expr.node_id)
             && let ExprKind::NamePath { segments, .. } = &callee.kind
             && !matches!(segments.as_slice(), [name] if self.visible_binding_index(name).is_some())
         {
@@ -153,7 +165,11 @@ impl FunctionChecker<'_> {
     fn failed_producer_may_have_recovery(&self, expr: &Expr) -> bool {
         let mut pending = vec![expr];
         while let Some(value) = pending.pop() {
-            if self.rejected_divisor_results.contains(&value.node_id) {
+            if self
+                .divisor_admission
+                .rejected_results
+                .contains(&value.node_id)
+            {
                 return true;
             }
             match &value.kind {

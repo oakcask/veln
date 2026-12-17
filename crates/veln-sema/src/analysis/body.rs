@@ -145,9 +145,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     // Collect incomplete argument contexts once before nested completion.
     retry_generic_arguments: bool,
     lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
-    constant_integers: crate::operator_rules::ConstantIntegers,
-    rejected_divisor_results: BTreeSet<NodeId>,
-    divisor_probe_candidates: std::collections::HashMap<NodeId, bool>,
+    divisor_admission: DivisorAdmission,
     // Name resolution may already have reported an invalid explicit type, or
     // checked lowering may own an arity diagnostic. Such calls still reject
     // enclosing arguments without emitting another diagnostic here.
@@ -191,6 +189,13 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     defer_blocks: Vec<SourceSpan>,
     refined_match_domains: adt_and_match::RefinedMatchDomainCache,
     variant_diagnostics: &'a mut VariantDiagnosticInterner,
+}
+
+#[derive(Default)]
+struct DivisorAdmission {
+    constants: crate::operator_rules::ConstantIntegers,
+    rejected_results: BTreeSet<NodeId>,
+    probe_candidates: HashMap<NodeId, bool>,
 }
 
 struct TransparentAliasGroup {
@@ -541,9 +546,7 @@ impl<'a> FunctionChecker<'a> {
             binding_inference_transactions: Vec::new(),
             retry_generic_arguments: true,
             lexical_numeric_shapes: Default::default(),
-            constant_integers: Default::default(),
-            rejected_divisor_results: Default::default(),
-            divisor_probe_candidates: Default::default(),
+            divisor_admission: Default::default(),
             rejected_call_applications: 0,
             value_provenance_required: false,
             cyclic_argument_replay: None,

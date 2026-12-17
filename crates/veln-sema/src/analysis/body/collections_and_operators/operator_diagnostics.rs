@@ -50,10 +50,10 @@ impl<'a> FunctionChecker<'a> {
         left: &Expr,
         right: &Expr,
     ) {
-        if !self.constant_integers.is_zero_divisor(op, right) {
+        if !self.divisor_admission.constants.is_zero_divisor(op, right) {
             return;
         }
-        self.rejected_divisor_results.insert(node_id);
+        self.divisor_admission.rejected_results.insert(node_id);
         let mut operation_span = left.span.clone();
         operation_span.end = right.span.end;
         self.diagnostics.push(zero_divisor_diagnostic(

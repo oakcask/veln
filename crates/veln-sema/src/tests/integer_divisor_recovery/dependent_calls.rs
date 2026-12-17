@@ -87,23 +87,33 @@ fn private_wrappers_do_not_publish_a_provisional_refused_result() {
             ));
         }
         #[cfg(feature = "typing-oracle")]
-        {
-            let mut expected = vec![
-                ("relay".into(), !wrapper_refused),
-                ("wrapper".into(), !wrapper_refused),
-            ];
-            if wrapper_refused {
-                expected.insert(1, ("relay".into(), true));
-            }
-            let actual = observe_demo_call_decisions(&fixture);
-            if actual != expected {
-                mismatches.push(format!(
-                    "{case}: {source}\nexpected calls {expected:?}\nactual calls {actual:?}"
-                ));
-            }
-        }
+        mismatches.extend(wrapper_call_decision_mismatch(
+            case,
+            &source,
+            &fixture,
+            wrapper_refused,
+        ));
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[cfg(feature = "typing-oracle")]
+fn wrapper_call_decision_mismatch(
+    case: &str,
+    source: &str,
+    fixture: &Fixture,
+    wrapper_refused: bool,
+) -> Option<String> {
+    let mut expected = vec![
+        ("relay".into(), !wrapper_refused),
+        ("wrapper".into(), !wrapper_refused),
+    ];
+    if wrapper_refused {
+        expected.insert(1, ("relay".into(), true));
+    }
+    let actual = observe_demo_call_decisions(fixture);
+    (actual != expected)
+        .then(|| format!("{case}: {source}\nexpected calls {expected:?}\nactual calls {actual:?}"))
 }
 
 #[test]
@@ -175,68 +185,105 @@ fn comparisons_constrain_generic_arguments_only_with_admitted_operands() {
         ),
     ] {
         eprintln!("{case}");
-        let (second_param, second_arg) = second.map_or_else(
-            || ("", String::new()),
-            |arg| ("second: T, ", format!("{arg}, ")),
-        );
-        let source = format!(
-            "fn bad(x: Int)\n x / ({divisor})\nend\nfn take<T>(first: T, {second_param}rest: Vec<T>) -> ()\n ()\nend\n\
-             pub fn demo(n: Int) -> ()\n take({first}, {second_arg}[])\nend\n"
-        );
+        let source = generic_argument_source(divisor, first, second);
         let (fixture, diagnostics) = analyze(&source);
-        let expected = (
-            diagnostic.into_iter().collect::<Vec<_>>(),
-            instance.into_iter().map(|ty| vec![ty]).collect::<Vec<_>>(),
-        );
-        let observed = (
-            diagnostics
-                .iter()
-                .map(|d| d.id.as_str())
-                .collect::<Vec<_>>(),
-            facts(&fixture, "demo")
-                .generic
-                .values()
-                .map(|i| i.ordinary_arguments.as_slice().to_vec())
-                .collect::<Vec<_>>(),
-        );
-        // Genuine disagreement can also leave the empty literal without a context.
-        if (evidence.is_some() && observed != expected)
-            || (evidence.is_none()
-                && (!observed.0.contains(&"type.mismatch") || !observed.1.is_empty()))
-        {
-            mismatches.push(format!(
-                "{case}: {source}\nexpected {expected:?}\nactual {observed:?}\n{diagnostics:#?}"
-            ));
+        if let Some(mismatch) = generic_argument_publication_mismatch(
+            &fixture,
+            &diagnostics,
+            diagnostic,
+            instance,
+            evidence.is_some(),
+        ) {
+            mismatches.push(format!("{case}: {source}\n{mismatch}"));
         }
         #[cfg(feature = "typing-oracle")]
         if let Some((vector_type, admitted)) = evidence {
-            let bodies = crate::typing_oracle::observations::observe(&fixture);
-            let body = &bodies[2];
-            let decision = body
-                .decisions
-                .values()
-                .find(|decision| decision.target == "take");
-            let actual = decision.and_then(|d| {
-                let (first, rest) = (d.arguments.first()?, d.arguments.last()?);
-                let rest_type = body
-                    .expressions
-                    .get(&rest.0)?
-                    .synthesized
-                    .as_ref()?
-                    .display_name();
-                Some((
-                    rest_type,
-                    d.admitted,
-                    first.1 == crate::typing_oracle::observations::Evidence::Accepted,
-                ))
-            });
-            let expected = Some((vector_type.to_owned(), admitted, admitted));
-            if actual != expected {
-                mismatches.push(format!("{case}: {source}\nexpected argument evidence {expected:?}\nactual {actual:?}\n{decision:?}"));
-            }
+            mismatches.extend(take_argument_evidence_mismatch(
+                case,
+                &source,
+                &fixture,
+                vector_type,
+                admitted,
+            ));
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn generic_argument_source(divisor: &str, first: &str, second: Option<&str>) -> String {
+    let (second_param, second_arg) = second.map_or_else(
+        || ("", String::new()),
+        |arg| ("second: T, ", format!("{arg}, ")),
+    );
+    format!(
+        "fn bad(x: Int)\n x / ({divisor})\nend\nfn take<T>(first: T, {second_param}rest: Vec<T>) -> ()\n ()\nend\n\
+         pub fn demo(n: Int) -> ()\n take({first}, {second_arg}[])\nend\n"
+    )
+}
+
+fn generic_argument_publication_mismatch(
+    fixture: &Fixture,
+    diagnostics: &[Diagnostic],
+    diagnostic: Option<&str>,
+    instance: Option<Type>,
+    exact_diagnostics: bool,
+) -> Option<String> {
+    let expected = (
+        diagnostic.into_iter().collect::<Vec<_>>(),
+        instance.into_iter().map(|ty| vec![ty]).collect::<Vec<_>>(),
+    );
+    let observed = (
+        diagnostics
+            .iter()
+            .map(|d| d.id.as_str())
+            .collect::<Vec<_>>(),
+        facts(fixture, "demo")
+            .generic
+            .values()
+            .map(|i| i.ordinary_arguments.as_slice().to_vec())
+            .collect::<Vec<_>>(),
+    );
+    // Genuine disagreement can also leave the empty literal without a context.
+    let matches = if exact_diagnostics {
+        observed == expected
+    } else {
+        observed.0.contains(&"type.mismatch") && observed.1.is_empty()
+    };
+    (!matches).then(|| format!("expected {expected:?}\nactual {observed:?}\n{diagnostics:#?}"))
+}
+
+#[cfg(feature = "typing-oracle")]
+fn take_argument_evidence_mismatch(
+    case: &str,
+    source: &str,
+    fixture: &Fixture,
+    vector_type: &str,
+    admitted: bool,
+) -> Option<String> {
+    use crate::typing_oracle::observations::{Evidence, observe};
+
+    let bodies = observe(fixture);
+    let body = &bodies[2];
+    let decision = body
+        .decisions
+        .values()
+        .find(|decision| decision.target == "take");
+    let actual = decision.and_then(|d| {
+        let (first, rest) = (d.arguments.first()?, d.arguments.last()?);
+        let rest_type = body
+            .expressions
+            .get(&rest.0)?
+            .synthesized
+            .as_ref()?
+            .display_name();
+        Some((rest_type, d.admitted, first.1 == Evidence::Accepted))
+    });
+    let expected = Some((vector_type.to_owned(), admitted, admitted));
+    (actual != expected).then(|| {
+        format!(
+            "{case}: {source}\nexpected argument evidence {expected:?}\nactual {actual:?}\n{decision:?}"
+        )
+    })
 }
 
 #[test]

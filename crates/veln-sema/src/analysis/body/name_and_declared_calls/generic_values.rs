@@ -102,7 +102,7 @@ impl FunctionChecker<'_> {
         #[cfg(feature = "typing-oracle")]
         self.observe_declared_function_value(function, expr);
         if function.refused_divisor_return {
-            self.rejected_divisor_results.insert(expr.node_id);
+            self.divisor_admission.rejected_results.insert(expr.node_id);
             self.rejected_call_applications += 1;
             return function.ty();
         }

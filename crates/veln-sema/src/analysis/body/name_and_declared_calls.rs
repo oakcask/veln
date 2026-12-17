@@ -220,7 +220,7 @@ impl<'a> FunctionChecker<'a> {
 
     fn record_refused_call_result(&mut self, expr: &Expr, origin: &CallOrigin) {
         if origin.refused_divisor_return {
-            self.rejected_divisor_results.insert(expr.node_id);
+            self.divisor_admission.rejected_results.insert(expr.node_id);
         }
     }
 

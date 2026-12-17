@@ -44,78 +44,133 @@ pub(crate) fn infer_private_function_body_return_types(
     explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     state: &mut BodyReturnState,
 ) {
-    if omitted_private_return_functions(module).next().is_none() {
+    let Some(pass) = BodyReturnPass::new(module, functions, adts) else {
         return;
-    }
-    let indices = functions
-        .iter()
-        .enumerate()
-        .rev()
-        .map(|(index, signature)| (signature_key(signature), index))
-        .collect::<BTreeMap<_, _>>();
-    let omitted = omitted_private_return_functions(module)
-        .filter_map(|function| {
-            let key = private_function_key(function)?;
-            Some((*indices.get(&key)?, function))
-        })
-        .collect::<BTreeMap<_, _>>();
-    let reads = BodyReturnReads {
-        omitted: Arc::new(
-            omitted
-                .keys()
-                .map(|&index| (signature_key(&functions[index]), index))
-                .collect(),
-        ),
-        current: Default::default(),
     };
-    let uses = normal_use_decls(module);
-    let BodyReturnState { dependents, replay } = state;
     let mut aliases = None;
     loop {
-        let unresolved = omitted
+        let unresolved = pass.unresolved(functions, &state.replay);
+        if unresolved.is_empty() {
+            break;
+        }
+        let mut snapshot = BodyReturnSnapshot::new(module, functions, explicit_calls, &pass.reads);
+        let changes = pass.infer_round(unresolved, functions, &snapshot, &mut state.dependents);
+        if changes.is_empty() {
+            break;
+        }
+        if changes.iter().any(|&(_, refusal_changed)| refusal_changed) {
+            let aliases =
+                aliases.get_or_insert_with(|| return_aliases(&pass.indices, &snapshot.signatures));
+            pass.settle_refusals(changes, functions, &mut snapshot, aliases, state);
+        }
+    }
+}
+
+struct BodyReturnPass<'a> {
+    indices: BTreeMap<FunctionKey, usize>,
+    omitted: BTreeMap<usize, &'a Function>,
+    uses: Vec<veln_ast::UseDecl>,
+    adts: &'a AdtRegistry,
+    reads: BodyReturnReads,
+}
+
+impl<'a> BodyReturnPass<'a> {
+    fn new(
+        module: &'a SurfaceModule,
+        functions: &[FunctionSignature],
+        adts: &'a AdtRegistry,
+    ) -> Option<Self> {
+        let mut declarations = omitted_private_return_functions(module).peekable();
+        declarations.peek()?;
+        let indices = functions
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(index, signature)| (signature_key(signature), index))
+            .collect::<BTreeMap<_, _>>();
+        let omitted = declarations
+            .filter_map(|function| {
+                let key = private_function_key(function)?;
+                Some((*indices.get(&key)?, function))
+            })
+            .collect::<BTreeMap<_, _>>();
+        let reads = BodyReturnReads {
+            omitted: Arc::new(
+                omitted
+                    .keys()
+                    .map(|&index| (signature_key(&functions[index]), index))
+                    .collect(),
+            ),
+            current: Default::default(),
+        };
+        Some(Self {
+            indices,
+            omitted,
+            uses: normal_use_decls(module),
+            adts,
+            reads,
+        })
+    }
+
+    fn unresolved(&self, functions: &[FunctionSignature], replay: &ReturnReplay) -> Vec<usize> {
+        self.omitted
             .keys()
             .copied()
             .filter(|&index| {
                 functions[index].return_type.contains_unknown() && !replay.unstable.contains(&index)
             })
-            .collect::<Vec<_>>();
-        if unresolved.is_empty() {
-            break;
-        }
-        let mut signatures = signatures_by_path_with_aliases(module, functions, explicit_calls);
-        signatures.body_return_reads = Some(reads.clone());
-        let mut returns = returns_by_path(functions);
-        let mut changes = Vec::new();
-        for index in unresolved {
-            let (inferred, refusal) = infer_private_function_tail_evidence(
-                omitted[&index],
-                &uses,
-                &signatures,
-                &returns,
-                adts,
-            );
-            reads.finish(index, dependents);
-            let Some(refusal_changed) =
-                update_private_body_return(&mut functions[index], inferred, refusal, false)
-            else {
-                continue;
-            };
-            changes.push((index, refusal_changed));
-        }
-        if changes.is_empty() {
-            break;
-        }
-        if !changes.iter().any(|&(_, refusal_changed)| refusal_changed) {
-            continue;
-        }
-        // Settle zero-divisor changes before call-site inference can read a
-        // provisional scalar result. Keep the ordinary snapshot rounds, but
-        // replay newly affected bodies from a worklist instead of cloning the
-        // snapshot or scanning every omitted return for each hop.
-        let aliases = aliases.get_or_insert_with(|| return_aliases(&indices, &signatures));
+            .collect()
+    }
+
+    fn infer(
+        &self,
+        index: usize,
+        snapshot: &BodyReturnSnapshot,
+        dependents: &mut BTreeMap<usize, BTreeSet<usize>>,
+    ) -> (Type, ValueRefusal) {
+        let evidence = infer_private_function_tail_evidence(
+            self.omitted[&index],
+            &self.uses,
+            &snapshot.signatures,
+            &snapshot.returns,
+            self.adts,
+        );
+        self.reads.finish(index, dependents);
+        evidence
+    }
+
+    fn infer_round(
+        &self,
+        unresolved: Vec<usize>,
+        functions: &mut [FunctionSignature],
+        snapshot: &BodyReturnSnapshot,
+        dependents: &mut BTreeMap<usize, BTreeSet<usize>>,
+    ) -> Vec<(usize, bool)> {
+        unresolved
+            .into_iter()
+            .filter_map(|index| {
+                let (inferred, refusal) = self.infer(index, snapshot, dependents);
+                let refusal_changed =
+                    update_private_body_return(&mut functions[index], inferred, refusal, false)?;
+                Some((index, refusal_changed))
+            })
+            .collect()
+    }
+
+    // Settle divisor refusals before call-site inference can read provisional
+    // results. Replay only affected bodies, patching the snapshot in place.
+    fn settle_refusals(
+        &self,
+        changes: Vec<(usize, bool)>,
+        functions: &mut [FunctionSignature],
+        snapshot: &mut BodyReturnSnapshot,
+        aliases: &BTreeMap<usize, Vec<FunctionKey>>,
+        state: &mut BodyReturnState,
+    ) {
+        let BodyReturnState { dependents, replay } = state;
         let mut pending = BTreeSet::new();
         for (index, refusal_changed) in changes {
-            refresh_snapshot(index, functions, &mut signatures, &mut returns, aliases);
+            snapshot.refresh(index, &functions[index], aliases);
             if refusal_changed {
                 pending.extend(dependents.get(&index).into_iter().flatten().copied());
             }
@@ -124,17 +179,52 @@ pub(crate) fn infer_private_function_body_return_types(
             if replay.unstable.contains(&index) {
                 continue;
             }
-            let (inferred, refusal) = infer_private_function_tail_evidence(
-                omitted[&index],
-                &uses,
-                &signatures,
-                &returns,
-                adts,
-            );
-            reads.finish(index, dependents);
+            let (inferred, refusal) = self.infer(index, snapshot, dependents);
             if replay.update(index, &mut functions[index], inferred, refusal, dependents) {
-                refresh_snapshot(index, functions, &mut signatures, &mut returns, aliases);
+                snapshot.refresh(index, &functions[index], aliases);
                 pending.extend(dependents.get(&index).into_iter().flatten().copied());
+            }
+        }
+    }
+}
+
+struct BodyReturnSnapshot {
+    signatures: FunctionSignatureMap,
+    returns: FunctionReturnMap,
+}
+
+impl BodyReturnSnapshot {
+    fn new(
+        module: &SurfaceModule,
+        functions: &[FunctionSignature],
+        explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+        reads: &BodyReturnReads,
+    ) -> Self {
+        let mut signatures = signatures_by_path_with_aliases(module, functions, explicit_calls);
+        signatures.body_return_reads = Some(reads.clone());
+        Self {
+            signatures,
+            returns: returns_by_path(functions),
+        }
+    }
+
+    fn refresh(
+        &mut self,
+        index: usize,
+        signature: &FunctionSignature,
+        aliases: &BTreeMap<usize, Vec<FunctionKey>>,
+    ) {
+        let key = signature_key(signature);
+        self.returns
+            .insert(key.clone(), signature.return_type.clone());
+        self.signatures.insert(key, signature.clone());
+        if let Some(keys) = aliases.get(&index) {
+            let terminal = Arc::new(signature.clone());
+            for key in keys {
+                let alias = self.signatures.get_mut(key).unwrap();
+                alias.alias_declaration = Some(terminal.clone());
+                alias.return_type = signature.return_type.clone();
+                alias.refused_divisor_return = signature.refused_divisor_return;
             }
         }
     }
@@ -247,26 +337,4 @@ fn return_aliases(
         }
     }
     aliases
-}
-
-fn refresh_snapshot(
-    index: usize,
-    functions: &[FunctionSignature],
-    signatures: &mut FunctionSignatureMap,
-    returns: &mut FunctionReturnMap,
-    aliases: &BTreeMap<usize, Vec<FunctionKey>>,
-) {
-    let signature = &functions[index];
-    let key = signature_key(signature);
-    returns.insert(key.clone(), signature.return_type.clone());
-    signatures.insert(key, signature.clone());
-    if let Some(keys) = aliases.get(&index) {
-        let terminal = Arc::new(signature.clone());
-        for key in keys {
-            let alias = signatures.get_mut(key).unwrap();
-            alias.alias_declaration = Some(terminal.clone());
-            alias.return_type = signature.return_type.clone();
-            alias.refused_divisor_return = signature.refused_divisor_return;
-        }
-    }
 }
