@@ -1,4 +1,4 @@
-:- module(operator_certificates,[check_operator/6, static_value_refusal/5]).
+:- module(operator_certificates,[check_operator/6, check_divisor_observations/4, direct_divisor_refusal/5, static_value_refusal/5]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -6,7 +6,6 @@
 % Only explicit peer witnesses supply context to an omitted call. The
 % ordinary operator judgement still works from completed operand types.
 check_operator(Rules,I,Path,node(F,N,Op,Ids,Expected,Actual,_),Failed,Status) :-
-    check_divisor_operand_types(I,F,Path,Op,Ids),
     ( contextual_operand_refusal(Rules,I,F,Op,Ids,Call,Callee,Arg,Context,Decision) ->
         ( Failed == true, Decision == decision(true,false,[evidence(Arg,rejected)],[]),
           trie_lookup(I,node(Call),value(F,call,Context,none)),
@@ -100,16 +99,42 @@ operator_status(admitted,Path,N,Op,Operands,_,Result,Actual,Status) :-
     ; Actual == Result -> Status = synthesized
     ; mismatch(Path,N,operator_result(Op,Operands,Result,Actual)) ).
 
-% A separate operand-type refusal cannot certify a zero-divisor event.
-% Check the event even when operator has no result derivation.
-check_divisor_operand_types(I,F,Path,binary(Op),Ids) :-
-    Ids = [_,Right], modeled_feature(divisor(Op,dynamic)),
-    trie_lookup(I,refused_divisor(Right),Observed), !,
-    findall(T,(member(Id,Ids),operand(I,F,Id,T)),Known),
+% A diagnostic observation is independently falsifiable even if the
+% operator has no result derivation. Visit the observation, not just the
+% operator, so a fact attached to the wrong node cannot go unchecked.
+check_divisor_observations(Rules,I,Path,Facts) :-
+    forall(member(refused_divisor(Right,Observed),Facts),
+           check_divisor_observation(Rules,I,Path,Right,Observed)).
+
+check_divisor_observation(Rules,I,Path,Right,Observed) :-
+    ( trie_lookup(I,divisor_parent(Right),parent(F,Op,Left)),
+      trie_lookup(I,node(Right),value(F,_,_,_)) -> true
+    ; mismatch(Path,Right,divisor_not_right_operand(Observed)) ),
+    ( Op == Observed -> true
+    ; mismatch(Path,Right,divisor_operator_mismatch(Op,Observed)) ),
+    findall(T,(member(Id,[Left,Right]),operand(I,F,Id,T)),Known),
     ( member(T,Known), T \== int ->
         mismatch(Path,Right,non_integer_divisor_refusal(Op,Known,Observed))
+    ; true ),
+    Ref = source_integer(F,Right), integer_evaluation(Rules,I,Path,Ref,Evaluation),
+    ( Evaluation \== missing, once(derive_scoped(Rules,I,divisor_admission(Op,Ref),_)) ->
+        mismatch(Path,Right,divisor_refusal(Op,Evaluation,Observed))
     ; true ).
-check_divisor_operand_types(_,_,_,_,_).
+
+% For a directly supplied argument, require both operand types and the
+% independent divisor proof. Neither the operator's result nor its reported
+% diagnostic is a premise for the call's refusal.
+direct_divisor_refusal(Rules,I,Path,F,N) :-
+    trie_lookup(I,node(N),value(F,binary(Op),_,_)),
+    modeled_feature(divisor(Op,dynamic)),
+    trie_lookup(I,numeric_shape_children(N),[Left,Right]),
+    operand(I,F,Left,int), operand(I,F,Right,int),
+    constant_zero_refusal(Rules,I,Path,F,Op,Right).
+
+constant_zero_refusal(Rules,I,Path,F,Op,Right) :-
+    Ref = source_integer(F,Right),
+    integer_evaluation(Rules,I,Path,Ref,Evaluation), Evaluation == value(0),
+    once(derive_scoped(Rules,I,divisor_refusal(Op,Ref),_)).
 
 operator_gate(Rules,I,F,Path,binary(Op),[int,int],[_,Right],Gate) :-
     modeled_feature(divisor(Op,dynamic)), !,
@@ -178,9 +203,7 @@ static_value_refusal(Rules,I,Path,F,N) :-
     trie_lookup(I,numeric_shape_children(N),[Left,Right]),
     trie_lookup(I,node(Left),value(F,int,_,_)),
     ( modeled_feature(divisor(Op,dynamic)) ->
-        Ref = source_integer(F,Right),
-        integer_evaluation(Rules,I,Path,Ref,Evaluation), Evaluation == value(0),
-        once(derive_scoped(Rules,I,divisor_refusal(Op,Ref),_))
+        constant_zero_refusal(Rules,I,Path,F,Op,Right)
     ; modeled_feature(literal_operator(Op)), literal_value(I,F,Right,integer(Value)),
       \+ once(derive(Rules,literal_operator_operand(Op,Value),_)) ).
 

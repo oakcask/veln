@@ -2468,7 +2468,7 @@ test(literal_shift_rejects_forged_count,
     certificate([operator_integer_token(R,63)|Rest],_).
 
 test(zero_divisor_rejects_wrong_operator,
-     [throws(error(invalid_certificate(test,_,divisor_refusal('Divide',_, 'Remainder')),_))]) :-
+     [throws(error(invalid_certificate(test,_,divisor_operator_mismatch('Divide','Remainder')),_))]) :-
     operator_value_facts(Facts), select(refused_divisor(R,'Divide'),Facts,Rest),
     certificate([refused_divisor(R,'Remainder')|Rest],_).
 
@@ -2493,6 +2493,49 @@ test(remainder_operand_type_refusal_does_not_certify_a_zero_divisor,
     memberchk(node(_,_,binary('Remainder'),[_,Right],_,_,_),Facts),
     assertion(memberchk(refused_operator_operand(Right),Facts)),
     certificate([refused_divisor(Right,'Remainder')|Facts],_).
+
+test(divisor_observation_requires_matching_position_operator_and_value,
+     [forall(member(row(Expr,Child,Op,Reason),[
+         row("missing / 1",right,'Divide',divisor_refusal('Divide',value(1),'Divide')),
+         row("2 / 1",left,'Divide',divisor_not_right_operand('Divide')),
+         row("2 + 1",right,'Divide',divisor_not_right_operand('Divide')),
+         row("missing / 0",right,'Remainder',divisor_operator_mismatch('Divide','Remainder'))
+     ]))]) :-
+    format(string(Source), 'pub fn f() -> Int~n  ~s~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n', [Expr]),
+    module_facts(Source,Facts), certificate(Facts,_),
+    memberchk(signature(F,f,_,_,_,_),Facts),
+    memberchk(node(F,_,binary(_),[Left,Right],_,_,_),Facts),
+    ( Child == left -> Target = Left ; Target = Right ),
+    catch(certificate([refused_divisor(Target,Op)|Facts],_),
+          error(invalid_certificate(test,Id,Detail),_), true),
+    assertion(Id-Detail == Target-Reason).
+
+fixed_divisor_argument_facts(Expr,Facts,Call,Arg) :-
+    format(string(Source), 'fn keep(value: Int) -> Int~n  value~nend~npub fn f(x: Int) -> Int~n  keep(~s)~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n', [Expr]),
+    module_facts(Source,Facts), memberchk(signature(F,f,_,_,_,_),Facts),
+    memberchk(node(F,Call,call,[_,Arg],_,_,_),Facts).
+
+test(fixed_call_cannot_admit_statically_refused_divisor_argument,
+     [forall(member(Expr,["2 / (1 - 1)","x % (1 - 1)"]))]) :-
+    fixed_divisor_argument_facts(Expr,Facts,Call,Arg),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"refused call: 1")),
+    once(select(decision(Call,keep,D,true,false,[evidence(Arg,rejected)]),Facts,
+                decision(Call,keep,D,true,true,[evidence(Arg,accepted)]),Edited)),
+    assert_fixed_divisor_argument_mismatch(Edited,Call,Arg),
+    % The call check can disprove the decision even without the diagnostic
+    % observation. It must not leave this to the child operator's certificate.
+    memberchk(node(_,Arg,binary(Op),[_,Right],_,_,_),Facts),
+    selectchk(refused_divisor(Right,Op),Edited,WithoutDiagnostic),
+    assert_fixed_divisor_argument_mismatch(WithoutDiagnostic,Call,Arg).
+
+assert_fixed_divisor_argument_mismatch(Facts,Call,Arg) :-
+    catch(certificate(Facts,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Call-divisor_argument_refusal(Arg,accepted,true)).
+
+test(fixed_call_accepts_nonzero_or_dynamic_divisor_argument,
+     [forall(member(Expr,["2 / (2 - 1)","2 / x"]))]) :-
+    fixed_divisor_argument_facts(Expr,Facts,_,_), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 1")).
 
 test(zero_divisor_requires_its_own_diagnostic,
      [throws(error(invalid_certificate(test,_,missing_divisor_refusal('Divide',value(0))),_))]) :-

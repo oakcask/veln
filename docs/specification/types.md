@@ -4675,14 +4675,21 @@ diagnostic identifiers and the
 for the admission judgement. A recovery result from a rejected operation does
 not admit an enclosing call or supply a constraint for an omitted private
 parameter or result type. A fixed call result or an annotated binding does not
-turn that recovery type into evidence. If the first condition of an `if`
+turn that recovery type into evidence. If an `if` or `else if` condition
 depends on a rejected value, the conditional result is recovery only even if
-its branches have usable types. A constructor pattern preserves the
-restriction for the selected payload, without withholding type evidence from
-an independent payload or tail expression. The
+its branches have usable types. The same holds when a `match` tests a wholly
+rejected scrutinee or a handler application takes a rejected construction
+argument. A leading catch-all arm does not need to test the scrutinee, but its
+binding cannot supply the rejected value. A constructor pattern preserves the
+restriction for the selected payload without withholding type evidence from
+an independent payload. An unrelated failure before a block's tail does not
+by itself make the tail's value recovery only. The
 check in `examples/specification/check/integer-zero-divisor-value-recovery/`
 shows that an independent call can determine the private parameter without
 a mismatch from the rejected values. The
+[required-inputs example](../../examples/specification/check/integer-zero-divisor-required-inputs/)
+checks the same distinction when the rejected value is needed for selection
+or handler construction. The
 check in `examples/specification/check/integer-zero-divisor-probe-recovery/`
 shows that a rejected argument does not prevent another argument from supplying
 context, even though the enclosing call is not admitted.

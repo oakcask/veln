@@ -44,6 +44,7 @@ leaf(local(T),bound(key,T),local(key)) :- modeled_feature(literal(T)).
 check_source(Rules,Model,source(Path,Facts),Counts,Counts) :-
     setup_call_cleanup(trie_new(Index),
         ( index_calls(Index,Path,Facts),
+          check_divisor_observations(Rules,Index,Path,Facts),
           index_hole_roots(Index,Facts),
           index_delayed_vectors(Index,Facts),
           index_vector_rollbacks(Rules,Index,Path,Facts),

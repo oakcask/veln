@@ -235,6 +235,7 @@ fn infer_private_value_type(
             ..
         } => infer_private_effect_operation(effect, operation, args, context),
         ExprKind::Handle { body, entries } => {
+            let mut rejected_argument = false;
             for entry in entries {
                 if let Some(declarations) = context.effect_declarations {
                     let handler = crate::types::expression_effects::handler_for_path_in_owner(
@@ -245,18 +246,21 @@ fn infer_private_value_type(
                         declarations.handlers,
                         declarations.companion_access_targets,
                     );
-                    infer_private_declared_arguments(
+                    let (_, rejected) = infer_private_declared_arguments(
                         handler.map(|h| h.params.as_slice()),
                         &entry.args,
                         context,
                     );
+                    rejected_argument |= rejected;
                 } else {
                     for arg in &entry.args {
-                        context.infer(arg, None);
+                        rejected_argument |= context.infer_outcome(arg, None).has_rejected_value();
                     }
                 }
             }
-            context.infer_outcome(body, expected)
+            context
+                .infer_outcome(body, expected)
+                .with_required_input_refusal(rejected_argument)
         }
         _ => unreachable!("expression dispatched to its inference family"),
     }

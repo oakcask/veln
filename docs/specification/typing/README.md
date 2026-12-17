@@ -2294,9 +2294,12 @@ keeps nested checks from proving the same operand tree repeatedly. For
 example, `x / (1 / (1 - 1))` supplies a refusal witness for the
 inner division, not the outer one. A refusal needs a matching `refused_divisor`
 fact at the right operand in a failed body. Neither a recovered `Int` nor an
-unrelated failure certifies refusal. A zero-divisor observation is invalid if
-an operand is known to be non-`Int`, even when the operator was correctly
-refused for an operand type mismatch. `Float` division does not use the
+unrelated failure certifies refusal. The checker validates each `refused_divisor`
+observation separately from result derivation. The observation must name the
+right operand of the matching operator in the same body. A known non-`Int`
+operand or a divisor proved nonzero or without a constant value disproves the
+observation, even if the other operand's type is unavailable. Missing type or
+syntax evidence cannot establish refusal. `Float` division does not use the
 divisor judgement, and predicate arithmetic is outside this comparison.
 
 ### Pipeline invocations
@@ -2498,8 +2501,14 @@ same element type for the next argument. `rest_empty` ends the tail.
 A missing fixed argument, excess fixed-arity argument, invalid provenance
 or [incompatible element](typing-fixtures/expressions/rejected/variadic-calls.pl)
 prevents admission. The checker compares this local decision in both
-directions. It does not infer the provenance of the arguments or check
-that the enclosing body accepts the result. The summary counts admitted
+directions. For a fixed direct call with a `/` or `%` expression as an argument,
+completed operand types and lexical divisor evidence can independently prove
+`divisor_refusal`. Such a proof requires rejection at that argument slot and
+at the call, regardless of any recovered result type. The proof does not use
+the diagnostic observation or the reported argument evidence. This comparison
+does not derive general rejection provenance through blocks, bindings, or
+other wrappers, and does not check that the enclosing body accepts the result.
+The summary counts admitted
 and refused calls separately from leaf checks. Unavailable results and
 out-of-domain arguments do not count as checked calls.
 

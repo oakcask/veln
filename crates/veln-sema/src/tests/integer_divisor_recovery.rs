@@ -130,6 +130,11 @@ fn static_divisor_rejection_follows_private_tail_values_not_body_admission() {
             Type::Unknown,
         ),
         (
+            "independent catch-all result",
+            "match x / (1 - 1)\n _ => true\n end",
+            Type::bool(),
+        ),
+        (
             "independent tail",
             "let _bad = x / (1 - 1)\n true",
             Type::bool(),
@@ -267,58 +272,84 @@ fn rejected_fixed_call_result_cannot_supply_an_annotated_binding_constraint() {
 }
 
 #[test]
-fn conditional_result_depends_on_admitted_conditions_even_after_binding() {
-    for (case, body, rejected) in [
+fn required_inputs_control_result_evidence_after_binding() {
+    for (case, initializer) in [
         (
-            "direct argument",
-            "keep(if x / 0 == 0\n 7\n else\n 8\n end)\n relay(true)",
-            true,
+            "first condition",
+            "if x / {divisor} == 0\n 7\n else\n 8\n end",
         ),
         (
-            "annotated binding",
-            "let value: Int = if x / 0 == 0\n 7\n else\n 8\n end\n keep(value)\n relay(value)\n relay(true)",
-            true,
+            "later condition",
+            "if false\n 7\n else if x / {divisor} == 0\n 8\n else\n 9\n end",
         ),
         (
-            "admitted condition",
-            "let value: Int = if x / 1 == 0\n 7\n else\n 8\n end\n keep(value)\n relay(value)",
-            false,
+            "scalar scrutinee",
+            "match x / {divisor}\n 0 => 7\n _ => 8\n end",
+        ),
+        (
+            "handler argument",
+            "handle perform Ask::value() with ask(x / {divisor})",
         ),
     ] {
-        eprintln!("conditional result: {case}");
-        let source = format!(
-            "fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
-             fn relay(value)\n value\nend\n\
-             fn caller(x: Int) -> ()\n {body}\n ()\nend\n"
-        );
-        let (fixture, diagnostics) = analyze(&source);
-        let relay = fixture.environment.function("relay").unwrap();
-        let caller = fixture.environment.function("caller").unwrap();
-        let expected = if rejected { Type::bool() } else { Type::int() };
-        assert_eq!(
-            relay.params.as_slice(),
-            std::slice::from_ref(&expected),
-            "{case}"
-        );
-        assert_eq!(relay.return_type, expected, "{case}");
-        let generic_args = facts(&fixture, "caller")
-            .generic
-            .values()
-            .map(|instance| instance.ordinary_arguments.to_vec())
-            .collect::<Vec<_>>();
-        if rejected {
-            assert_conditional_divisor_diagnostic(&source, &diagnostics, case);
-            assert!(generic_args.is_empty(), "{case}: {generic_args:?}");
-            assert!(caller.effects.is_empty(), "{case}: {:?}", caller.effects);
-        } else {
-            assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
-            assert_eq!(generic_args, [vec![Type::int()]], "{case}");
-            assert_eq!(caller.effects, ["net"], "{case}");
+        for (divisor, follow_up, expected) in
+            [("0", "relay(true)", Type::bool()), ("1", "", Type::int())]
+        {
+            let case = format!("{case}, divisor {divisor}");
+            eprintln!("{case}");
+            let initializer = initializer.replace("{divisor}", divisor);
+            let source = format!(
+                "effect Ask\n value() -> Int\nend\n\
+                 handler ask(offset: Int) for Ask\n value() => offset\nend\n\
+                 fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
+                 fn relay(value)\n value\nend\n\
+                 fn caller(x: Int) -> ()\n let value: Int = {initializer}\n \
+                 keep(value)\n relay(value)\n {follow_up}\n ()\nend\n"
+            );
+            let (fixture, diagnostics) = analyze(&source);
+            let relay = fixture.environment.function("relay").unwrap();
+            let caller = fixture.environment.function("caller").unwrap();
+            assert_eq!(
+                relay.params.as_slice(),
+                std::slice::from_ref(&expected),
+                "{case}: {diagnostics:#?}"
+            );
+            assert_eq!(relay.return_type, expected, "{case}");
+            let generic_args = facts(&fixture, "caller")
+                .generic
+                .values()
+                .map(|instance| instance.ordinary_arguments.to_vec())
+                .collect::<Vec<_>>();
+            if divisor == "0" {
+                assert_required_input_divisor_diagnostic(&source, &diagnostics, &case);
+                assert!(generic_args.is_empty(), "{case}: {generic_args:?}");
+                assert!(caller.effects.is_empty(), "{case}: {:?}", caller.effects);
+            } else {
+                assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
+                assert_eq!(generic_args, [vec![Type::int()]], "{case}");
+                assert_eq!(caller.effects, ["net"], "{case}");
+            }
         }
     }
 }
 
-fn assert_conditional_divisor_diagnostic(
+#[test]
+fn rejected_condition_blocks_a_direct_call_argument() {
+    let source = "fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
+                  fn caller(x: Int) -> ()\n keep(if x / 0 == 0\n 7\n else\n 8\n end)\n ()\nend\n";
+    let (fixture, diagnostics) = analyze(source);
+    assert_required_input_divisor_diagnostic(source, &diagnostics, "direct argument");
+    assert!(facts(&fixture, "caller").generic.is_empty());
+    assert!(
+        fixture
+            .environment
+            .function("caller")
+            .unwrap()
+            .effects
+            .is_empty()
+    );
+}
+
+fn assert_required_input_divisor_diagnostic(
     source: &str,
     diagnostics: &[veln_diagnostics::Diagnostic],
     case: &str,

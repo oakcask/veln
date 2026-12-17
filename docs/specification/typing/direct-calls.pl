@@ -7,7 +7,7 @@
 :- use_module('handler-certificates.pl').
 :- use_module('fixed-helpers.pl', [check_selected_query/9]).
 :- use_module('schema-certificates.pl',[schema_comparable/3]).
-:- use_module('operator-certificates.pl',[static_value_refusal/5]).
+:- use_module('operator-certificates.pl',[direct_divisor_refusal/5, static_value_refusal/5]).
 :- use_module('selection-boundary.pl').
 :- use_module(library(dcg/basics),[blanks//0]).
 
@@ -42,7 +42,9 @@ index(Index,Path,Fact) :-
             store(Index,Path,prefix_operand(Id),Child),
             ( Op == 'Negate' -> store(Index,Path,negated_operand(Id),Child) ; true )
         ; ( K = binary(_) ; memberchk(K,[begin,branch,if]) ) ->
-            store(Index,Path,numeric_shape_children(Id),Children)
+            store(Index,Path,numeric_shape_children(Id),Children),
+            ( K = binary(Op), Children = [Left,Right], modeled_feature(divisor(Op,dynamic)) ->
+                store(Index,Path,divisor_parent(Right),parent(F,Op,Left)) ; true )
         ; Fact = node(_,_,field(_),[Base],_,_,_) -> store(Index,Path,field_base(Id),Base)
         ; Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child), trie_update(Index,applied_by(Child),Id)
         ; Fact = node(_,_,call,[C|Args],_,_,Labels) ->
@@ -224,6 +226,7 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
         ( Count == Arity -> true ; invalid(Path,Id,arity(Count,Arity)) ),
         ( arguments(Index,F,Ids,Ps,Evidence,Mode,Args) -> true
         ; invalid(Path,Id,arguments(Name,Ids,Ps,Evidence)) ),
+        check_fixed_divisor_arguments(Rules,Index,Path,F,Id,Mode,Admitted,Evidence),
         ( Actual == none -> Status = missing
         ; \+ complete(Actual,Result) -> invalid(Path,Id,result(Result,Actual))
         ; maplist(argument,Args,As), invocation_inputs(Index,Key,Ps,Result,As),
@@ -240,6 +243,17 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
           ; invalid(Path,Id,direct_effects(Expected,Observed)) )
         ; Status = unsupported )
     ; Status = unsupported ).
+
+% This comparison covers only direct arguments of a fixed call. It does
+% not derive value provenance through blocks, bindings or enclosing operators.
+check_fixed_divisor_arguments(Rules,I,Path,F,N,fixed,Admitted,Evidence) :-
+    trie_lookup(I,node(N),value(F,call,_,_)), !,
+    forall(member(evidence(Arg,S),Evidence),
+           ( direct_divisor_refusal(Rules,I,Path,F,Arg) ->
+               ( S == rejected, Admitted == false -> true
+               ; invalid(Path,N,divisor_argument_refusal(Arg,S,Admitted)) )
+           ; true )).
+check_fixed_divisor_arguments(_,_,_,_,_,_,_,_).
 
 % A selected source signature fixes value arity before substitution or row
 % solving. The result, instance and invocation effects are observations,
