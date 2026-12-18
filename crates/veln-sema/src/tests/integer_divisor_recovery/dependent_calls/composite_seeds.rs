@@ -341,35 +341,31 @@ fn rechecking_withdraws_a_refused_pending_call_seed() {
                 "{case}"
             );
             assert_eq!(caller.effects, caller_effects, "{case}");
-            let instance_arguments = |function| {
-                facts(&fixture, function)
-                    .generic
-                    .values()
-                    .map(|instance| instance.ordinary_arguments.as_slice().to_vec())
-                    .collect::<Vec<_>>()
+            assert_published_int_instances(&fixture, "caller", usize::from(!refused), &case);
+            let wrapper_instances = if refused {
+                0
+            } else {
+                successful_wrapper_instances
             };
-            assert_eq!(
-                instance_arguments("caller"),
-                vec![vec![Type::int()]; usize::from(!refused)],
-                "{case}"
-            );
-            assert_eq!(
-                instance_arguments("wrapper"),
-                vec![
-                    vec![Type::int()];
-                    if refused {
-                        0
-                    } else {
-                        successful_wrapper_instances
-                    }
-                ],
-                "{case}"
-            );
+            assert_published_int_instances(&fixture, "wrapper", wrapper_instances, &case);
             assert_rechecked_diagnostics(&diagnostics, refused, &case);
             #[cfg(feature = "typing-oracle")]
             assert_rechecked_call_decisions(&fixture, refused, &case);
         }
     }
+}
+
+fn assert_published_int_instances(fixture: &Fixture, function: &str, count: usize, case: &str) {
+    let arguments = facts(fixture, function)
+        .generic
+        .values()
+        .map(|instance| instance.ordinary_arguments.as_slice().to_vec())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        arguments,
+        vec![vec![Type::int()]; count],
+        "{case}: {function}"
+    );
 }
 
 fn assert_rechecked_diagnostics(diagnostics: &[Diagnostic], refused: bool, case: &str) {
