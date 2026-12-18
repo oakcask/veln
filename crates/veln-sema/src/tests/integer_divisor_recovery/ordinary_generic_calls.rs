@@ -237,6 +237,18 @@ end
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
 
+fn generic_call_observations<'a>(
+    fixture: &'a Fixture,
+    diagnostics: &'a [Diagnostic],
+    caller: &str,
+) -> (Vec<&'a str>, Vec<&'a str>, Vec<&'a str>) {
+    (
+        sorted(diagnostic_ids(diagnostics)),
+        sorted(generic_targets(fixture, caller)),
+        sorted(effects(fixture, caller)),
+    )
+}
+
 #[test]
 fn ordinary_generic_arity_does_not_hide_a_required_divisor_refusal() {
     let mut mismatches = Vec::new();
@@ -277,12 +289,9 @@ fn ordinary_generic_arity_does_not_hide_a_required_divisor_refusal() {
                     if admitted { vec!["id"] } else { vec![] },
                     if admitted { vec!["fs", "net"] } else { vec![] },
                 );
-                let observed = (
-                    signature.return_type.clone(),
-                    sorted(diagnostic_ids(&diagnostics)),
-                    sorted(generic_targets(&fixture, "producer")),
-                    sorted(effects(&fixture, "producer")),
-                );
+                let (ids, targets, effects) =
+                    generic_call_observations(&fixture, &diagnostics, "producer");
+                let observed = (signature.return_type.clone(), ids, targets, effects);
                 if observed != expected {
                     mismatches.push(format!(
                         "{case}: expected {expected:?}, got {observed:?}\n{source}"
@@ -348,13 +357,8 @@ fn wrong_arity_does_not_publish_required_arguments_local_completions() {
                 vec!["net"]
             },
         );
-        let observed = (
-            &signature.return_type,
-            completed,
-            sorted(diagnostic_ids(&diagnostics)),
-            sorted(generic_targets(&fixture, "wrapper")),
-            sorted(effects(&fixture, "wrapper")),
-        );
+        let (ids, targets, effects) = generic_call_observations(&fixture, &diagnostics, "wrapper");
+        let observed = (&signature.return_type, completed, ids, targets, effects);
         if observed != expected {
             mismatches.push(format!(
                 "{case}: expected {expected:?}, got {observed:?}\n{source}"

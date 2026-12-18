@@ -150,6 +150,38 @@ impl AggregateInputs {
         }
     }
 
+    fn observe_component_type(
+        &mut self,
+        actual: PrivateExprInference,
+        expected: Option<&Type>,
+        adts: &AdtRegistry,
+    ) -> Option<Type> {
+        // A collection requires each member's evaluation, independently of
+        // any selected type that can still support the component join.
+        self.evaluations.observe_evaluation(&actual);
+        self.refused_member |= if actual.divisor_refused {
+            ValueRefusal::ZeroDivisor
+        } else {
+            actual.recovery_only.refusal()
+        };
+        if !actual.may_contribute || actual.recovery_only.has_recovery() {
+            return None;
+        }
+        // Preserve clean record siblings, but remove refused shapes before
+        // they can become bounds in the Type-only join.
+        let constraints = actual.signature_constraint_recovery();
+        let actual = independent_selected_field_type(&actual.ty, &constraints);
+        if actual == Type::Unknown {
+            return None;
+        }
+        Some(match expected {
+            Some(expected) if !constraints.has_recovery() => {
+                inferred_private_aggregate_member_type(actual, expected, adts)
+            }
+            _ => actual,
+        })
+    }
+
     fn finish(
         self,
         outcome: PrivateExprInference,
@@ -188,31 +220,13 @@ fn infer_private_aggregate_component(
     } else {
         context.infer_outcome(expr, item_type_unknown_as_none(&inferred_context))
     };
-    // The collection requires each member's evaluation, even when the
-    // member has an independent tail or selected type for its component join.
-    members.evaluations.observe_evaluation(&actual);
-    members.refused_member |= if actual.divisor_refused {
-        ValueRefusal::ZeroDivisor
-    } else {
-        actual.recovery_only.refusal()
-    };
-    if !actual.may_contribute || actual.recovery_only.has_recovery() {
+    let Some(actual) = members.observe_component_type(
+        actual,
+        has_context.then_some(&*component_type),
+        context.adts,
+    ) else {
         context.bindings.rollback_inference_transaction();
         return false;
-    }
-    // A selected rejected leaf is not an independent join bound. Preserve
-    // clean record siblings, but remove the refused shapes before the
-    // Type-only join can publish them through a collection result.
-    let constraints = actual.signature_constraint_recovery();
-    let actual = independent_selected_field_type(&actual.ty, &constraints);
-    if actual == Type::Unknown {
-        context.bindings.rollback_inference_transaction();
-        return false;
-    }
-    let actual = if has_context && !constraints.has_recovery() {
-        inferred_private_aggregate_member_type(actual, component_type, context.adts)
-    } else {
-        actual
     };
     initialize_private_aggregate_join(has_context, component_type, joined_components, context.adts);
     let joined = !has_context

@@ -141,58 +141,21 @@ impl FunctionChecker<'_> {
                 true
             }
             PatternKind::Constructor { name, args, .. } => {
-                if invalid_qualified_constructor_pattern(name) {
-                    return false;
-                }
-                let module = self.function.module_name.as_deref();
-                let Some(descriptor) = self
-                    .environment
-                    .adts
-                    .descriptor_for_type_prefer_module(ty, module)
+                let Some(constructor) = self.select_pattern_constructor(name, args.len(), ty)
                 else {
                     return false;
                 };
-                let Some(constructor) = self.environment.adts.constructor_for_descriptor(
-                    name,
-                    descriptor,
-                    module,
-                    &self.resolution_uses,
-                ) else {
-                    return false;
-                };
-                !self.environment.adts.descriptor_is_quarantined(descriptor)
-                    && args.len() == constructor.variant.payload_fields.len()
-                    && !matches!(ty, Type::VariantRefinement { variants, .. }
-                        if !variants.contains(&constructor.variant.name))
-                    && args.iter().enumerate().all(|(index, child)| {
-                        adt::payload_type(ty, constructor, index).is_some_and(|payload| {
-                            self.constructor_selection_is_valid(
-                                child, &payload, in_let, names, binding,
-                            )
-                        })
+                args.iter().enumerate().all(|(index, child)| {
+                    adt::payload_type(ty, constructor, index).is_some_and(|payload| {
+                        self.constructor_selection_is_valid(child, &payload, in_let, names, binding)
                     })
+                })
             }
             PatternKind::Record(fields) => {
                 let Type::Record(expected) = ty else {
                     return false;
                 };
-                let mut by_name = HashMap::with_capacity(expected.len());
-                for (name, ty) in expected {
-                    by_name.entry(name.as_str()).or_insert(ty);
-                }
-                let mut seen = HashSet::new();
-                fields.iter().all(|field| {
-                    seen.insert(field.name.as_str())
-                        && by_name.get(field.name.as_str()).is_some_and(|ty| {
-                            self.constructor_selection_is_valid(
-                                &field.pattern,
-                                ty,
-                                in_let,
-                                names,
-                                binding,
-                            )
-                        })
-                })
+                self.record_selection_is_valid(fields, expected, in_let, names, binding)
             }
             PatternKind::Wildcard => true,
             _ => {
@@ -201,6 +164,54 @@ impl FunctionChecker<'_> {
                         == Some(true)
             }
         }
+    }
+
+    fn select_pattern_constructor(
+        &self,
+        name: &[String],
+        arity: usize,
+        ty: &Type,
+    ) -> Option<AdtConstructor<'_>> {
+        if invalid_qualified_constructor_pattern(name) {
+            return None;
+        }
+        let module = self.function.module_name.as_deref();
+        let descriptor = self
+            .environment
+            .adts
+            .descriptor_for_type_prefer_module(ty, module)?;
+        let constructor = self.environment.adts.constructor_for_descriptor(
+            name,
+            descriptor,
+            module,
+            &self.resolution_uses,
+        )?;
+        (!self.environment.adts.descriptor_is_quarantined(descriptor)
+            && arity == constructor.variant.payload_fields.len()
+            && !matches!(ty, Type::VariantRefinement { variants, .. }
+                if !variants.contains(&constructor.variant.name)))
+        .then_some(constructor)
+    }
+
+    fn record_selection_is_valid<'p>(
+        &self,
+        fields: &'p [veln_ast::PatternField],
+        expected: &[(String, Type)],
+        in_let: bool,
+        names: &mut HashSet<&'p str>,
+        binding: &mut impl FnMut(&Pattern, &str, &Type),
+    ) -> bool {
+        let mut by_name = HashMap::with_capacity(expected.len());
+        for (name, ty) in expected {
+            by_name.entry(name.as_str()).or_insert(ty);
+        }
+        let mut seen = HashSet::new();
+        fields.iter().all(|field| {
+            seen.insert(field.name.as_str())
+                && by_name.get(field.name.as_str()).is_some_and(|ty| {
+                    self.constructor_selection_is_valid(&field.pattern, ty, in_let, names, binding)
+                })
+        })
     }
 
     fn bind_known_constructor_payloads(

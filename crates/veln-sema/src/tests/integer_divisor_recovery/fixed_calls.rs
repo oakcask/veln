@@ -345,13 +345,9 @@ fn refused_local_callable_does_not_complete_its_arguments() {
             );
             let (fixture, diagnostics) = analyze(&source);
             let wrapper = fixture.environment.function("wrapper").unwrap();
-            let completed = (facts(&fixture, "wrapper").completed_locals.values())
-                .filter(|ty| ty.as_type().vec_part().is_some())
-                .map(|ty| ty.as_type().clone())
-                .collect::<Vec<_>>();
             let observed = (
                 &wrapper.return_type,
-                completed,
+                completed_vector_locals(&fixture, "wrapper"),
                 wrapper
                     .effects
                     .iter()
@@ -385,4 +381,13 @@ fn refused_local_callable_does_not_complete_its_arguments() {
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn completed_vector_locals(fixture: &Fixture, caller: &str) -> Vec<Type> {
+    facts(fixture, caller)
+        .completed_locals
+        .values()
+        .filter(|ty| ty.as_type().vec_part().is_some())
+        .map(|ty| ty.as_type().clone())
+        .collect()
 }

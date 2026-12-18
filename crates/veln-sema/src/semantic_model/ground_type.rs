@@ -84,6 +84,11 @@ fn ground_types_work<'a>(
 ) -> Option<usize> {
     let mut pending = types.into_iter().collect::<Vec<_>>();
     let mut seen_arguments = std::collections::HashSet::new();
+    let mut enqueue_arguments = |pending: &mut Vec<&'a Type>, args: &'a TypeArgs| {
+        if seen_arguments.insert(std::ptr::from_ref(&**args)) {
+            pending.extend(args.iter());
+        }
+    };
     let mut visits = 0;
     while let Some(node) = pending.pop() {
         visits += 1;
@@ -95,18 +100,14 @@ fn ground_types_work<'a>(
                 if args.is_empty() && is_parameter(identity) {
                     return None;
                 }
-                if seen_arguments.insert(std::ptr::from_ref(&**args)) {
-                    pending.extend(args.iter());
-                }
+                enqueue_arguments(&mut pending, args);
             }
             Type::VariantRefinement {
                 args,
                 unresolved_alternatives,
                 ..
             } => {
-                if seen_arguments.insert(std::ptr::from_ref(&**args)) {
-                    pending.extend(args.iter());
-                }
+                enqueue_arguments(&mut pending, args);
                 for (_, alternatives, _) in unresolved_alternatives {
                     pending.extend(alternatives);
                 }
@@ -118,9 +119,7 @@ fn ground_types_work<'a>(
                 return_type,
                 ..
             } => {
-                if seen_arguments.insert(std::ptr::from_ref(&**params)) {
-                    pending.extend(params.iter());
-                }
+                enqueue_arguments(&mut pending, params);
                 pending.extend(variadic.as_deref());
                 pending.push(return_type);
             }

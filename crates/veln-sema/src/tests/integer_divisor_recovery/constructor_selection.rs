@@ -67,48 +67,58 @@ fn compound_payload_evidence_does_not_publish_failed_constructor_selections() {
                     producer.return_type
                 ));
             }
-            for caller in ["producer", "consumer"] {
-                let checked = facts(&fixture, caller);
-                let mut instances = checked
-                    .generic
-                    .values()
-                    .map(|instance| instance.target_name.as_str())
-                    .collect::<Vec<_>>();
-                instances.sort_unstable();
-                let mut effects = fixture
-                    .environment
-                    .function(caller)
-                    .unwrap()
-                    .effects
-                    .clone();
-                effects.sort_unstable();
-                let mut expected_instances = Vec::new();
-                let mut expected_effects = Vec::new();
-                if admitted {
-                    expected_instances.push("fixed");
-                    if case == "call result" {
-                        expected_effects.push("fs");
-                    }
-                    expected_effects.push("net");
-                    if caller == "consumer" {
-                        expected_instances.push("keep");
-                        expected_effects.push("time");
-                    }
-                }
-                let expected_bindings = usize::from(admitted);
-                if instances != expected_instances
-                    || effects != expected_effects
-                    || checked.pattern_bindings.len() != expected_bindings
-                {
-                    mismatches.push(format!(
-                        "{label}, {caller}: expected {expected_instances:?}, {expected_effects:?}, and {expected_bindings} checked pattern bindings; got {instances:?}, {effects:?}, and {:?}",
-                        checked.pattern_bindings
-                    ));
-                }
-            }
+            check_constructor_publication(&fixture, &label, case, admitted, &mut mismatches);
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn check_constructor_publication(
+    fixture: &Fixture,
+    label: &str,
+    case: &str,
+    admitted: bool,
+    mismatches: &mut Vec<String>,
+) {
+    for caller in ["producer", "consumer"] {
+        let checked = facts(fixture, caller);
+        let mut instances = checked
+            .generic
+            .values()
+            .map(|instance| instance.target_name.as_str())
+            .collect::<Vec<_>>();
+        instances.sort_unstable();
+        let mut effects = fixture
+            .environment
+            .function(caller)
+            .unwrap()
+            .effects
+            .clone();
+        effects.sort_unstable();
+        let mut expected_instances = Vec::new();
+        let mut expected_effects = Vec::new();
+        if admitted {
+            expected_instances.push("fixed");
+            if case == "call result" {
+                expected_effects.push("fs");
+            }
+            expected_effects.push("net");
+            if caller == "consumer" {
+                expected_instances.push("keep");
+                expected_effects.push("time");
+            }
+        }
+        let expected_bindings = usize::from(admitted);
+        if instances != expected_instances
+            || effects != expected_effects
+            || checked.pattern_bindings.len() != expected_bindings
+        {
+            mismatches.push(format!(
+                "{label}, {caller}: expected {expected_instances:?}, {expected_effects:?}, and {expected_bindings} checked pattern bindings; got {instances:?}, {effects:?}, and {:?}",
+                checked.pattern_bindings
+            ));
+        }
+    }
 }
 
 #[test]

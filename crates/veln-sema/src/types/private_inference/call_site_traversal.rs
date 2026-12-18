@@ -225,46 +225,52 @@ pub(crate) fn collect_private_callback_let_bindings(
             )
         })
         .flatten();
-    let mut recovery_only = crate::semantic_model::ResultRecovery::default();
-    let mut selected_constraints = None;
-    let mut selection_prefix_refusal = crate::semantic_model::ResultRecovery::default();
-    let ty = if let Some(ty) = annotation_type {
-        if let Some(outcome) =
-            probe_annotated_callback_initializer(expression, &ty, context, bindings)
-        {
-            selection_prefix_refusal = outcome.selection_prefix_for_binding();
-            selected_constraints = outcome.selected_constraints;
-            recovery_only = outcome.recovery_only;
-        }
-        ty
+    let (written_or_alias, outcome) = if let Some(ty) = annotation_type {
+        let outcome = probe_annotated_callback_initializer(expression, &ty, context, bindings);
+        (Some(ty), outcome)
     } else if let Some(scheme) = &scheme {
-        scheme.ty()
+        (Some(scheme.ty()), None)
     } else {
-        let outcome = infer_callback_initializer(expression, None, context, bindings);
-        selection_prefix_refusal = outcome.selection_prefix_for_binding();
-        selected_constraints = outcome.selected_constraints;
-        recovery_only = outcome.recovery_only;
-        outcome.ty
+        (
+            None,
+            Some(infer_callback_initializer(
+                expression, None, context, bindings,
+            )),
+        )
     };
+    let ty = written_or_alias
+        .as_ref()
+        .or_else(|| outcome.as_ref().map(|outcome| &outcome.ty))
+        .unwrap_or(&Type::Unknown);
     let count = bindings.len();
-    collect_let_pattern_bindings(pattern, &ty, initializer_private_function, bindings);
-    let new_bindings = &mut bindings[count..];
-    apply_result_recovery_to_pattern(pattern, Some(&ty), &recovery_only, new_bindings);
-    apply_selected_constraints_to_pattern(
-        pattern,
-        Some(&ty),
-        selected_constraints.as_ref(),
-        new_bindings,
-    );
-    apply_selection_prefix_refusal_to_pattern(
-        pattern,
-        Some(&ty),
-        &selection_prefix_refusal,
-        new_bindings,
-    );
+    collect_let_pattern_bindings(pattern, ty, initializer_private_function, bindings);
+    if let Some(outcome) = &outcome {
+        apply_callback_initializer_provenance(pattern, ty, outcome, &mut bindings[count..]);
+    }
     if let Some(binding) = bindings.get_mut(count) {
         binding.generic_scheme = scheme;
     }
+}
+
+fn apply_callback_initializer_provenance(
+    pattern: &Pattern,
+    ty: &Type,
+    outcome: &PrivateExprInference,
+    bindings: &mut [Binding],
+) {
+    apply_result_recovery_to_pattern(pattern, Some(ty), &outcome.recovery_only, bindings);
+    apply_selected_constraints_to_pattern(
+        pattern,
+        Some(ty),
+        outcome.selected_constraints.as_ref(),
+        bindings,
+    );
+    apply_selection_prefix_refusal_to_pattern(
+        pattern,
+        Some(ty),
+        &outcome.selection_prefix_for_binding(),
+        bindings,
+    );
 }
 
 fn probe_annotated_callback_initializer(
