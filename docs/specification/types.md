@@ -4908,12 +4908,14 @@ The written result type supplies `Int`; it does not admit the call. A local
 alias can preserve that type, including one bound by reading or destructuring
 a field of a written record type. For example, if `r` is declared as
 `{f: fn(Int) -> Int}`, then `let f = r.f` supplies the dividend type for
-`f(1) / 0`. Calling a function bound by an invalid constructor pattern does
-not establish its result type for this diagnostic. A pipeline to a resolved
-function with a fixed written result also supplies that result type: `(1 |> plus(2)) / 0` reports a zero divisor
-when `plus` takes two `Int` arguments and returns `Int`. If the selected
-callable instead returns `Bool`, the checker reports an operand type mismatch,
-not a zero-divisor diagnostic.
+`f(1) / 0`. A call through a local uses the evidence for that callable's
+result type, not a function type supplied only for recovery. For example,
+if `Hold` has one `fn() -> Int` payload, `Hold(f) => f() / 0` can report the
+zero divisor, but `Hold(f, _) => f() / 0` does not. A pipeline to a resolved
+function with a fixed written result also supplies that result type:
+`(1 |> plus(2)) / 0` reports a zero divisor when `plus` takes two `Int`
+arguments and returns `Int`. If the selected callable instead returns `Bool`,
+the checker reports an operand type mismatch, not a zero-divisor diagnostic.
 
 A refused call to a resolved ordinary-only generic function can supply its
 written result type for this diagnostic if the value argument count is
@@ -4925,15 +4927,23 @@ that supplies the first argument, or when the failed call is the tail of a
 `begin` block. A handler expression preserves this evidence from its body.
 Evidence from a fixed written result follows the selected path: if `fixed`
 instead returns `{n: Int}`, `fixed(true, false).n / 0` reports both errors.
+With a nonzero divisor the argument mismatch remains. The written type does
+not admit the call, publish its instance or invocation effects, or make its
+tentative constraints available to inference.
+
 If the written result is instead an ADT `Box` with a constructor `Box(Int)`,
 `match fixed(true, false)` can supply `Int` for `Box(n) => n / 0`, even
-when the failed scrutinee has no ordinary result type. The constructor must
-match the written owner, a possible tag, and the declared payload count.
-A wrong value argument count or a written result that depends on a type
-parameter cannot establish that type through this path. With a nonzero
-divisor the argument mismatch remains.
-The written type does not admit the call, publish its instance or invocation
-effects, or make its tentative constraints available to inference.
+when the failed scrutinee has no ordinary result type. This diagnostic-only
+selection requires the written owner, a possible tag, the declared payload
+count, and a valid pattern; for example, repeated bindings in `Pair(n, n)`
+do not establish an operand type. A wrong value argument count or a written
+result that depends on a type parameter cannot supply this selection. The
+selection supplies neither an ordinary type for the pattern binding nor a
+value that can constrain an omitted private return. An ADT known only this
+way does not supply a nominal type to a branch join or supply payload evidence
+for a different tag. For example, a written `Result<Int, String>::Err`
+recovered from an outer constructor does not establish `Int` for an `Ok(n)`
+arm just because a sibling branch has a recovery-only `Ok` value.
 
 For `?`, the operand's independently established `Result` success type
 supplies the corresponding type of the propagated value. For example,

@@ -856,9 +856,12 @@ observable socket operations rather than ambient fake selectors.
 
 ## Source-Error Guard
 
-Specification examples reject unexpected source diagnostics unless the manifest
-sets `source_errors = "expected"` or the harness recognizes the command as
-expecting a source error. A nonzero expected exit is sufficient for `check`,
+The source-error guard covers specification examples that invoke `check`,
+`doc`, `fmt`, `lsp`, `metrics`, `repair`, `run`, or `test`. It does not run for
+other commands, such as `mcp`. For a covered command the guard rejects
+unexpected source errors unless the manifest sets `source_errors = "expected"`
+or the harness recognizes the command as expecting a source error. A nonzero
+expected exit is sufficient for `check`,
 `doc`, `fmt`, and `repair`. For `run`, the implicit exception requires both a
 nonzero expected exit and a stderr substring expectation containing
 `runnable entry retains user-defined effect` or
@@ -884,12 +887,14 @@ selected file before execution. Each repeated invocation writes a distinct
 artifact path, so one run or copied project cannot satisfy another run's
 guard.
 
-Cases with `source_errors = "expected"` keep the independent guard. The guard
-requires at least one source error in the copied project and rejects a stale
-marker even if the invocation meets its output expectations. For example,
-`examples/specification/run/integer-unreachable-divisor-json/` passes because
-its divisor errors occur outside the selected entry. `doc`, `fmt`,
-`lsp`, `metrics`, and `repair` use the independent guard when the guard applies.
+For covered commands a case with `source_errors = "expected"` uses the
+independent guard. That guard requires at least one source error in the copied
+project and rejects a stale marker even if the invocation meets its output
+expectations. For example, the
+[`unreachable divisor case`](../../examples/specification/run/integer-unreachable-divisor-json/)
+passes because the copied project contains a divisor error even though the
+selected entry does not reach it. `doc`, `fmt`, `lsp`, `metrics`, and `repair`
+use the independent guard when the guard applies.
 
 ## Analysis Cost Evidence
 
@@ -919,7 +924,7 @@ These observations are local review evidence, not CI failure thresholds.
 ## Toolchain Analysis Benchmark
 
 Use `scripts/benchmark-toolchain-analysis compare BASELINE_BINARY NEW_BINARY`
-when reviewing the bounded toolchain-analysis proposal's controlled benchmark.
+to compare toolchain analysis costs across revisions under the same workloads.
 The command expects prebuilt CLI binaries. It does not build either binary
 during measured runs.
 

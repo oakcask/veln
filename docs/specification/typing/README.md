@@ -2406,13 +2406,15 @@ v56 divisor certificate cannot use the generic declaration's fixed written
 result as evidence of `Int`. This leaves a join of failed generic calls and a
 field or constructor payload selected from a failed generic call's fixed
 result outside the proof. The
-`examples/specification/check/integer-zero-divisor-fixed-generic-calls/`
-check distinguishes those selections from inputs without a fixed result.
-The certificate also does not establish that the failed generic call withheld
+[`fixed generic call check`](../../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
+compares valid payload projections with wrong owners, impossible tags, wrong
+arities, duplicate bindings, and results that depend on ordinary type
+arguments. The certificate does not establish that diagnostic-only pattern
+selection withholds checked bindings or that the failed generic call withholds
 its instance, invocation effects, and tentative constraints. The semantic
 tests in
-`crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls.rs`
-check the withheld facts.
+[`ordinary_generic_calls.rs`](../../../crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls.rs)
+check those boundaries.
 
 The divisor certificate does not reconstruct independent operand types
 through the success projection of `?`. When the proof needs that projection,
@@ -2426,10 +2428,12 @@ If the proof cannot resolve a pattern's payload path, it may leave the
 projection unsupported rather than prove that a divisor diagnostic is absent.
 The `examples/specification/check/integer-zero-divisor-constructor-provenance/`
 check distinguishes contextual and independent payload types through `?`.
-The `examples/specification/check/integer-zero-divisor-pattern-selection/`
-check compares the complete diagnostic sets for invalid patterns and valid
-patterns with failed inputs. These are direct CLI checks, not coverage of a
-new model rule or observation field.
+The [`pattern selection check`](../../../examples/specification/check/integer-zero-divisor-pattern-selection/)
+compares the complete diagnostic sets for invalid patterns and valid patterns
+with failed inputs. It also distinguishes calls through valid callable
+payload bindings from calls through recovery bindings of malformed patterns.
+These are direct CLI checks, not coverage of a new model rule or observation
+field.
 
 The missing-observation check runs only when both reported operand types are
 `Int` and the operator typing rule applies. It then requires an observation at

@@ -1829,8 +1829,9 @@ type despite the mismatch. A pattern with an incompatible owner, impossible
 variant, or wrong payload count can recover bindings without reporting a zero
 divisor at their uses. For example, matching a `Box` value with `Box(n, _)`
 reports the pattern error but does not report `type.division_by_zero` for
-`n / 0`. A type argument supplied only by context likewise does not establish
-`Int` through a valid pattern. The
+`n / 0`. The exclusion also applies when the operand invokes a callable
+obtained from an invalid pattern. A type argument supplied only by context
+likewise does not establish `Int` through a valid pattern. The
 `examples/specification/check/integer-zero-divisor-pattern-selection/`
 and `examples/specification/check/integer-zero-divisor-constructor-provenance/`
 checks verify both which diagnostics are emitted and their spans.
@@ -1842,7 +1843,12 @@ errors but not a zero divisor: the first field supplies only a recovery type.
 A failed ordinary generic invocation can report an argument error and a
 zero-divisor error if its fixed written result establishes `Int`. Selecting
 a record field or a `Result` success value can preserve this evidence, even
-when all arms fail and the ordinary join has no established result type.
+when all arms fail and the ordinary join has no established result type. A
+matching constructor pattern can also select an `Int` payload from a failed
+call's fixed written ADT result. The
+[`fixed generic call check`](../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
+verifies that the original call diagnostic remains, whether or not the pattern
+establishes the operand type for a divisor diagnostic.
 An error-type mismatch at `?` also does not erase independent evidence from
 its success type. In contrast, `Err` does not establish `Int` just because
 context supplies that success type. Reading an unannotated local or alias
