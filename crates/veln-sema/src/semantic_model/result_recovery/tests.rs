@@ -1,4 +1,5 @@
 use super::fields::take_field_work;
+use super::{ResultRecovery, ValueRefusal};
 use std::fmt::Write;
 use std::time::Instant;
 use veln_ast::lower_surface_ast;
@@ -184,9 +185,14 @@ end
 
 #[test]
 fn divisor_projection_shares_mixed_children_without_owning_inputs() {
-    use super::{ResultRecovery, ValueRefusal};
-    use std::sync::Arc;
+    let depth = 14;
+    let (root, pure) = shared_mixed_tree(depth);
+    let projected = measure_projection(&root, depth);
+    assert_projected_paths(&root, &projected, &pure, depth);
+    assert_projection_lifetime(root, projected);
+}
 
+fn shared_mixed_tree(depth: usize) -> (ResultRecovery, ResultRecovery) {
     let zero = ResultRecovery::whole(ValueRefusal::ZeroDivisor);
     let pure = ResultRecovery::record(vec![("value".into(), zero.clone())]);
     let ordinary = ResultRecovery::whole(ValueRefusal::Recovery);
@@ -195,13 +201,16 @@ fn divisor_projection_shares_mixed_children_without_owning_inputs() {
         ("ordinary".into(), ordinary),
     ]);
     // Pair(zero, ordinary), then Branch(previous, previous) at every level.
-    let depth = 14;
     let root = (0..depth).fold(mixed, |previous, _| {
         ResultRecovery::record(vec![
             ("left".into(), previous.clone()),
             ("right".into(), previous),
         ])
     });
+    (root, pure)
+}
+
+fn measure_projection(root: &ResultRecovery, depth: usize) -> ResultRecovery {
     take_field_work();
     let projected = root.only_divisor_refusals();
     let visits = take_field_work();
@@ -216,7 +225,15 @@ fn divisor_projection_shares_mixed_children_without_owning_inputs() {
     );
     assert!(root.only_divisor_refusals().shares_root(&projected));
     assert_eq!(take_field_work(), 0, "a live input reuses its projection");
+    projected
+}
 
+fn assert_projected_paths(
+    root: &ResultRecovery,
+    projected: &ResultRecovery,
+    pure: &ResultRecovery,
+    depth: usize,
+) {
     let mut original_leaf = root.clone();
     let mut projected_leaf = projected.clone();
     for _ in 0..depth {
@@ -230,7 +247,11 @@ fn divisor_projection_shares_mixed_children_without_owning_inputs() {
         ValueRefusal::Recovery
     );
     assert!(!projected_leaf.field("ordinary").has_recovery());
-    assert!(projected_leaf.field("zero").shares_root(&pure));
+    assert!(projected_leaf.field("zero").shares_root(pure));
+}
+
+fn assert_projection_lifetime(root: ResultRecovery, projected: ResultRecovery) {
+    use std::sync::Arc;
 
     let input = Arc::downgrade(root.0.as_ref().unwrap());
     let output = Arc::downgrade(projected.0.as_ref().unwrap());

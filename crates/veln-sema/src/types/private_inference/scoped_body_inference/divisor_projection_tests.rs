@@ -25,7 +25,7 @@ fn shared_constructor_branches_preserve_mixed_refusals_with_linear_work() {
     }
 }
 
-fn measure_shared_tree(depth: usize, mixed: bool, branch: bool) -> (usize, usize) {
+fn shared_tree_source(depth: usize, mixed: bool, branch: bool) -> SourceFile {
     let other = if mixed { "unconstrained<Int>()" } else { "1" };
     let mut text = format!(
         "fn unconstrained<T, U>() -> Int\n  1\nend\n\
@@ -49,13 +49,16 @@ fn measure_shared_tree(depth: usize, mixed: bool, branch: bool) -> (usize, usize
     } else {
         writeln!(text, "  a_{depth}\nend").unwrap();
     }
-    let parsed = veln_syntax::parse(&SourceFile::new("main.veln", text));
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = veln_ast::lower_surface_ast(&parsed.tree);
-    let environment = TypeEnvironment::from_module(&module);
-    let function = &module.functions[1];
+    SourceFile::new("main.veln", text)
+}
+
+fn assert_body_diagnostics(
+    function: &veln_ast::Function,
+    environment: &TypeEnvironment,
+    mixed: bool,
+) {
     let diagnostics =
-        crate::analysis::check_function_body(function, &environment, &mut Default::default());
+        crate::analysis::check_function_body(function, environment, &mut Default::default());
     let mut ids: Vec<&str> = diagnostics.iter().map(|d| d.id.as_ref()).collect();
     ids.sort_unstable();
     let expected: &[_] = if mixed {
@@ -64,7 +67,15 @@ fn measure_shared_tree(depth: usize, mixed: bool, branch: bool) -> (usize, usize
         &["type.remainder_by_zero"]
     };
     assert_eq!(ids, expected, "{diagnostics:?}");
+}
 
+fn measure_shared_tree(depth: usize, mixed: bool, branch: bool) -> (usize, usize) {
+    let parsed = veln_syntax::parse(&shared_tree_source(depth, mixed, branch));
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let module = veln_ast::lower_surface_ast(&parsed.tree);
+    let environment = TypeEnvironment::from_module(&module);
+    let function = &module.functions[1];
+    assert_body_diagnostics(function, &environment, mixed);
     let mut signatures = FunctionSignatureMap::default();
     let generic = environment.function("unconstrained").unwrap().clone();
     signatures
@@ -87,7 +98,13 @@ fn measure_shared_tree(depth: usize, mixed: bool, branch: bool) -> (usize, usize
         &mut 0,
     );
     let visits = take_field_work();
-    let retained = ResultRecovery::count_nodes(
+    let retained = retained_nodes(&bindings, &result);
+    assert_selected_refusals(result, depth, mixed);
+    (visits, retained)
+}
+
+fn retained_nodes(bindings: &PrivateBindings, result: &PrivateExprInference) -> usize {
+    ResultRecovery::count_nodes(
         bindings
             .iter()
             .flat_map(|binding| {
@@ -100,7 +117,10 @@ fn measure_shared_tree(depth: usize, mixed: bool, branch: bool) -> (usize, usize
             })
             .chain([&result.recovery_only, &result.selection_prefix_refusal])
             .chain(result.selected_constraints.iter()),
-    );
+    )
+}
+
+fn assert_selected_refusals(result: PrivateExprInference, depth: usize, mixed: bool) {
     assert!(!result.accepted);
     assert_eq!(result.argument_refusal(), ValueRefusal::ZeroDivisor);
     let mut evidence = result
@@ -111,5 +131,4 @@ fn measure_shared_tree(depth: usize, mixed: bool, branch: bool) -> (usize, usize
     }
     assert_eq!(evidence.field("0").refusal(), ValueRefusal::ZeroDivisor);
     assert_eq!(evidence.field("1").refusal(), ValueRefusal::from(mixed));
-    (visits, retained)
 }
