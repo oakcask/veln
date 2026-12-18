@@ -26,6 +26,7 @@ for package in "${selected_packages[@]}"; do
 done
 
 build_environment=()
+build_config=()
 case "$suite" in
   package-*)
     if [ "$suite" != "package-$packages" ]; then
@@ -34,8 +35,12 @@ case "$suite" in
     fi
     if [ "$packages" = veln-sema ]; then
       # Override ci-run's Cargo jobserver limit inside the guard. Nextest's
-      # --jobs controls test execution, not LLVM code generation.
-      build_environment=(env CARGO_BUILD_JOBS=1)
+      # --jobs controls test execution, not LLVM code generation. The
+      # shard starts with no reusable incremental build artifacts.
+      build_environment=(env CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0)
+      # Keep the large semantic test binary inside the cold-build budget
+      # without changing optimization for its dependencies or other suites.
+      build_config=(--config profile.test.package.veln-sema.opt-level=0)
     fi
     ;;
   toolchain)
@@ -75,4 +80,4 @@ case "$coverage" in
 esac
 
 # A selected maintenance package can have no tests; its build must still pass.
-exec bash scripts/ci-run "${build_environment[@]}" "${command[@]}" --locked "${scope[@]}" --no-tests pass "$@"
+exec bash scripts/ci-run "${build_environment[@]}" "${command[@]}" "${build_config[@]}" --locked "${scope[@]}" --no-tests pass "$@"

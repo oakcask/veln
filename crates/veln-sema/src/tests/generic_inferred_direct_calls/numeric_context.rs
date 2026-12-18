@@ -174,32 +174,42 @@ fn structural_numeric_queries_do_not_complete_unconstrained_calls_or_fix_written
 
 #[test]
 fn structural_numeric_queries_have_bounded_analysis_work() {
-    let measurements = [16, 32, 64, 128].map(|depth| {
-        let mut expr = "begin\n let {x: x} = {x: 1.5}\n x\nend".to_string();
-        for _ in 0..depth {
-            expr = format!("identity({expr}) + 0.0");
-        }
-        let parsed = parse(&SourceFile::new(
-            "main.veln",
-            format!("{IDENTITY}fn caller() -> ()\n let value = {expr}\n ()\nend\n"),
-        ));
-        assert!(parsed.diagnostics.is_empty());
-        let module = lower_surface_ast(&parsed.tree);
-        crate::aggregate_type_join::reset_work();
-        crate::aggregate_type_join::reset_bounded_frames();
-        let started = std::time::Instant::now();
-        let (diagnostics, clones) =
-            crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
-        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-        let work = clones
-            + crate::aggregate_type_join::take_work()
-            + crate::aggregate_type_join::take_bounded_frames();
-        eprintln!(
-            "structural numeric depth={depth}: analyze={:?}, work={work}",
-            started.elapsed()
-        );
-        work
-    });
+    // Measure analysis work, not the default libtest stack size. Unoptimized
+    // builds use larger frames for these deliberately deep source expressions.
+    let measurements = std::thread::Builder::new()
+        .stack_size(4 * 1024 * 1024)
+        .spawn(|| {
+            [16, 32, 64, 128].map(|depth| {
+                let mut expr = "begin\n let {x: x} = {x: 1.5}\n x\nend".to_string();
+                for _ in 0..depth {
+                    expr = format!("identity({expr}) + 0.0");
+                }
+                let parsed = parse(&SourceFile::new(
+                    "main.veln",
+                    format!("{IDENTITY}fn caller() -> ()\n let value = {expr}\n ()\nend\n"),
+                ));
+                assert!(parsed.diagnostics.is_empty());
+                let module = lower_surface_ast(&parsed.tree);
+                crate::aggregate_type_join::reset_work();
+                crate::aggregate_type_join::reset_bounded_frames();
+                let started = std::time::Instant::now();
+                let (diagnostics, clones) = crate::semantic_model::measure_type_clone_nodes(|| {
+                    analyze_surface_module(&module)
+                });
+                assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+                let work = clones
+                    + crate::aggregate_type_join::take_work()
+                    + crate::aggregate_type_join::take_bounded_frames();
+                eprintln!(
+                    "structural numeric depth={depth}: analyze={:?}, work={work}",
+                    started.elapsed()
+                );
+                work
+            })
+        })
+        .expect("structural numeric measurement worker should start")
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
     for pair in measurements.windows(2) {
         // Repeated read-only numeric queries revisit descendants, but must not
         // introduce speculative full-body rechecking at each enclosing call.
