@@ -520,25 +520,42 @@ fn private_return_seeds_recheck_pending_arguments_inside_selected_values() {
             &["type.division_by_zero"],
         ),
     ] {
-        eprintln!("{case}");
-        let source = format!("fn id<T>(x: T) -> T\n x\nend\nfn f()\n {body}\nend\n");
-        let (fixture, diagnostics) = analyze(&source);
-        if let Some(mismatch) = private_return_seed_publication_mismatch(
-            &fixture,
-            &diagnostics,
+        mismatches.extend(private_return_seed_case_mismatches(
+            case,
+            body,
             &result,
             instance,
             expected_ids,
-        ) {
-            mismatches.push(format!("{case}: {source}\n{mismatch}"));
-        }
-        #[cfg(feature = "typing-oracle")]
-        if let Some(mismatch) = private_return_seed_admission_mismatch(&fixture, instance.is_some())
-        {
-            mismatches.push(format!("{case}: {source}\n{mismatch}"));
-        }
+        ));
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn private_return_seed_case_mismatches(
+    case: &str,
+    body: &str,
+    result: &Type,
+    instance: Option<&str>,
+    expected_ids: &[&str],
+) -> Vec<String> {
+    eprintln!("{case}");
+    let source = format!("fn id<T>(x: T) -> T\n x\nend\nfn f()\n {body}\nend\n");
+    let (fixture, diagnostics) = analyze(&source);
+    [
+        private_return_seed_publication_mismatch(
+            &fixture,
+            &diagnostics,
+            result,
+            instance,
+            expected_ids,
+        ),
+        #[cfg(feature = "typing-oracle")]
+        private_return_seed_admission_mismatch(&fixture, instance.is_some()),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|mismatch| format!("{case}: {source}\n{mismatch}"))
+    .collect()
 }
 
 fn private_return_seed_publication_mismatch(
