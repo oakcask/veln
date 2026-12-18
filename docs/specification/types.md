@@ -4904,10 +4904,17 @@ fail checking. This evidence follows a selected field of the success value:
 constructor whose success type is `Int` only because it recovered with
 its expected type does not supply `Int`: `Ok(true)? / 0` and
 `(true |> Ok())? / 0` report the payload type mismatch, not a zero divisor.
+A bare `Err` can get its success type from context but cannot establish that
+success type for a joined branch. With `Ok(true)` and `Err("x")` as the arms
+of an `if` used in `(if … end)? / 0`, neither arm establishes `Int`, so only
+the payload mismatch is reported. A sibling `Ok(42)` or a value with a written
+`Result<Int, …>` type establishes `Int`, so both diagnostics are reported.
+
 Neither type evidence nor contextual recovery admits a failed value as a call
-argument or a private result constraint. The checked example in
-`examples/specification/check/integer-zero-divisor-propagation/` exercises
-these distinctions.
+argument or a private result constraint. The checked examples
+[`integer-zero-divisor-propagation`](../../examples/specification/check/integer-zero-divisor-propagation/)
+and [`integer-zero-divisor-branch-propagation`](../../examples/specification/check/integer-zero-divisor-branch-propagation/)
+exercise these distinctions.
 
 The checks in `examples/specification/check/integer-zero-divisor-operand-types/`
 and `examples/specification/check/integer-zero-divisor-operand-paths/`

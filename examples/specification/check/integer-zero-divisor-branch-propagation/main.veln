@@ -1,0 +1,81 @@
+pub fn contextual_division(flag: Bool) -> Result<Int, String>
+	(if flag
+		Ok(true)
+	else
+		Err("x")
+	end)? / 0
+	Ok(1)
+end
+
+pub fn contextual_division_reversed(flag: Bool) -> Result<Int, String>
+	(if flag
+		Err("x")
+	else
+		Ok(true)
+	end)? / 0
+	Ok(1)
+end
+
+pub fn contextual_remainder(flag: Bool) -> Result<Int, String>
+	(if flag
+		Ok(true)
+	else
+		Err("x")
+	end)? % 0
+	Ok(1)
+end
+
+pub fn contextual_remainder_reversed(flag: Bool) -> Result<Int, String>
+	(if flag
+		Err("x")
+	else
+		Ok(true)
+	end)? % 0
+	Ok(1)
+end
+
+pub fn nonzero_control(flag: Bool) -> Result<Int, String>
+	(if flag
+		Ok(true)
+	else
+		Err("x")
+	end)? / 1
+	Ok(1)
+end
+
+pub fn neither_arm_establishes_int(flag: Bool) -> Result<Int, String>
+	(if flag
+		Ok(true)
+	else
+		Ok(false)
+	end)? / 0
+	Ok(1)
+end
+
+pub fn one_arm_establishes_int(flag: Bool) -> Result<Int, String>
+	(if flag
+		Ok(true)
+	else
+		Ok(42)
+	end)? / 0
+	Ok(1)
+end
+
+pub fn well_typed_branches(flag: Bool) -> Result<Int, String>
+	(if flag
+		Err("x")
+	else
+		Ok(42)
+	end)? % 0
+	Ok(1)
+end
+
+pub fn written_success_type(flag: Bool) -> Result<Int, String>
+	let failed: Result<Int, String> = Err("x")
+	(if flag
+		Ok(true)
+	else
+		failed
+	end)? / 0
+	Ok(1)
+end

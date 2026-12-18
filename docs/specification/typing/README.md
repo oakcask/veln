@@ -2405,9 +2405,12 @@ reconstruct independent operand types through the success projection of `?`.
 When the proof needs that projection, it does not certify the presence or
 absence of a divisor refusal, or the non-admission of a consuming call based
 on that refusal. The separate [postfix projection comparison](#postfix-projection)
-checks types without reconstructing the origin of the success type. The checked
-example in `examples/specification/check/integer-zero-divisor-propagation/`
-covers this boundary through CLI diagnostics.
+checks types without reconstructing the origin of the success type. It does not
+distinguish a contextual success type from independent success evidence at a
+branch join. The checked examples
+[`integer-zero-divisor-propagation`](../../../examples/specification/check/integer-zero-divisor-propagation/)
+and [`integer-zero-divisor-branch-propagation`](../../../examples/specification/check/integer-zero-divisor-branch-propagation/)
+cover these distinctions through CLI diagnostics.
 
 The missing-observation check runs when both reported operand types are `Int`
 and the operator typing rule applies. It then requires an observation at the divisor if independent evidence proves

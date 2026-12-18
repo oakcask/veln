@@ -49,15 +49,7 @@ impl<'a> FunctionChecker<'a> {
             );
         }
         let inferred = adt::refined_constructed_type_from_args(constructor, type_args);
-        self.retain_constructor_divisor_evidence(
-            expr.node_id,
-            &inferred,
-            is_ok,
-            self.diagnostics.len() != diagnostic_count
-                || self.rejected_call_applications != rejected_before
-                || args.len() != constructor.variant.payload_fields.len(),
-            &success_evidence,
-        );
+        self.retain_constructor_divisor_evidence(expr.node_id, &inferred, &success_evidence);
         self.retain_expression_type(expr, &inferred, diagnostic_count, rejected_before);
         inferred
     }
@@ -112,22 +104,17 @@ impl<'a> FunctionChecker<'a> {
         &mut self,
         node: NodeId,
         inferred: &Type,
-        is_ok: bool,
-        refused: bool,
         payload: &IntBranchEvidence,
     ) {
         let Some((success, _)) = adt::propagation_result_parts(inferred) else {
             return;
         };
-        // A failed constructor can borrow the expected type arguments for
-        // recovery. Only the original Ok payload can establish the success
-        // type in that case. An admitted Err can still use normal context.
-        let evidence = &mut self.divisor_admission.operand_types;
-        if is_ok || refused {
-            evidence.record_result_success(node, success, payload);
-        } else {
-            evidence.record_expression_recovery(node, Default::default());
-        }
+        // Only the Ok payload can establish the success type of a bare
+        // constructor. Err can use the expected success type to type-check,
+        // but contributes no independent success evidence to a branch join.
+        self.divisor_admission
+            .operand_types
+            .record_result_success(node, success, payload);
     }
 
     fn infer_constructor_type_args(

@@ -1,0 +1,123 @@
+# A bare Err can be typed from context but cannot establish Int for `?`.
+# Contrast both arm orders with an Int success payload and a written
+# Result type, which support a divisor diagnostic despite a sibling mismatch.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 12
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 3
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 14
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 21
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 32
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 39
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.5.span.start.line"
+equals = 48
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.6.span.start.line"
+equals = 50
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.7.span.start.line"
+equals = 57
+
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.8.span"
+equals = {"file": "main.veln", "start": {"line": 60, "column": 10, "offset": 874}, "end": {"line": 60, "column": 11, "offset": 875}}
+
+[[json_assert]]
+path = "diagnostics.8.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 56, "column": 2, "offset": 830}, "end": {"line": 60, "column": 11, "offset": 875}}}]
+
+[[json_assert]]
+path = "diagnostics.9.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.9.span"
+equals = {"file": "main.veln", "start": {"line": 69, "column": 10, "offset": 995}, "end": {"line": 69, "column": 11, "offset": 996}}
+
+[[json_assert]]
+path = "diagnostics.9.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 65, "column": 2, "offset": 951}, "end": {"line": 69, "column": 11, "offset": 996}}}]
+
+[[json_assert]]
+path = "diagnostics.10.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.10.span.start.line"
+equals = 76
+
+[[json_assert]]
+path = "diagnostics.11.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.11.span"
+equals = {"file": "main.veln", "start": {"line": 79, "column": 10, "offset": 1161}, "end": {"line": 79, "column": 11, "offset": 1162}}
+
+[[json_assert]]
+path = "diagnostics.11.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 75, "column": 2, "offset": 1117}, "end": {"line": 79, "column": 11, "offset": 1162}}}]
