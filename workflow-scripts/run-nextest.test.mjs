@@ -21,7 +21,8 @@ function runSuite(args, status = 0) {
 }
 
 for (const [suite, packages, scope] of [
-  ["package-veln-sema", "veln-sema", ["-p", "veln-sema"]],
+  ["package-veln-sema", "veln-sema", ["-p", "veln-sema", "--jobs", "1"]],
+  ["package-veln-cli", "veln-cli", ["-p", "veln-cli"]],
   ["toolchain", "veln-cli", ["-p", "veln-cli", "--test", "toolchain_harness"]],
   ["repository-example", "veln-repo-fuzz veln-repo-workflow-scripts", ["-p", "veln-repo-fuzz", "-p", "veln-repo-workflow-scripts"]],
   ["group-foundation-example", "veln-ast veln-source", ["-p", "veln-ast", "-p", "veln-source"]],
@@ -30,7 +31,7 @@ for (const [suite, packages, scope] of [
     ["true", ["cargo", "llvm-cov", "--no-report", "nextest"]],
     ["false", ["cargo", "nextest", "run"]],
   ]) {
-    test(`${suite} selects the ${coverage === "true" ? "coverage" : "plain"} nextest command and Cargo targets`, () => {
+    test(`${suite} selects the ${coverage === "true" ? "coverage" : "plain"} nextest command and Cargo build options`, () => {
       const result = runSuite([suite, coverage, packages, ...testArgs]);
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(result.stdout.split("\0").slice(0, -1), [

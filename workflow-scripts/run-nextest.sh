@@ -31,6 +31,11 @@ case "$suite" in
       printf 'A package suite must select exactly its named package so timing history describes the same build scope.\n' >&2
       exit 64
     fi
+    if [ "$packages" = veln-sema ]; then
+      # Keep concurrent LLVM code generation for the semantic test crate
+      # within the CI memory guard without changing its test profile.
+      scope+=(--jobs 1)
+    fi
     ;;
   toolchain)
     if [ "$packages" != veln-cli ]; then
