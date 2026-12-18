@@ -1387,9 +1387,9 @@ recovery, and retained instance types through checked core and typed IR.
 The [effect rules](effects.md#effect-labels) own argument invocation effects
 and the distinction between those effects and the performed nominal effect.
 
-Schema expressions also contribute their declared result types while sibling
-arguments complete monomorphic locals. For a binary `Packet` schema with
-`length: UInt8`, `noisy(xs, encode Packet from {length: 1})` selects
+Admitted schema expressions contribute their declared result types while
+sibling arguments complete monomorphic locals. For a binary `Packet` schema
+with `length: UInt8`, `noisy(xs, encode Packet from {length: 1})` selects
 `T = Result<ByteChunk, EncodeError>` for
 `noisy<T>(xs: Vec<Int>, value: T) -> T` after `let xs = []`.
 `decode` and format-neutral `validate` likewise supply their declared results,
@@ -1886,14 +1886,16 @@ A wholly rejected scrutinee does not supply a record or constructor to inspect.
 
 A rejected construction argument also prevents a handler application from
 supplying result evidence. For `decode`, `encode`, and `validate`, a rejected
-ordinary operand prevents the helper's result from supplying that evidence.
-For example, `encode Packet from` followed by a block that evaluates `x / 0`
-and then returns `{value: x}` has an independent record type at its operand
-tail. The rejected statement still prevents `encode` from supplying a result
-type to an omitted private return. A rejected branch in an operand has the
-same effect even if another branch supplies a type. The check in
-`examples/specification/check/integer-zero-divisor-schema-operands/` contrasts
-a refused wrapper with one that has a usable result.
+ordinary operand (including an offset where present) prevents the helper's
+result from supplying that evidence. For example, `encode Packet from`
+followed by a block that evaluates `x / 0` and then returns `{value: x}` has
+an independent record type at its operand tail. The refused statement still
+prevents `encode` from supplying a result type to an omitted private return.
+The same rule applies when an operand has a refused branch and an independent
+branch that supplies a type. In
+`examples/specification/check/integer-zero-divisor-schema-operands/`,
+replacing the divisor with `1` makes the wrapper's inferred result available
+for comparison with its caller's written return type.
 [Result propagation](#result-propagation), an annotation, or a subsequent
 comparison does not restore the refused value.
 
@@ -1911,10 +1913,8 @@ scope ends a use of the original binding still carries the refusal.
 A rejected read in a non-tail statement or in one branch of an argument
 prevents the invocation from being admitted. An independent tail or branch
 can still supply type evidence; it cannot certify the argument's evaluation.
-The rejected call contributes no invocation effects, but independent effects
-of evaluating its arguments remain. The check in
-`examples/specification/check/integer-zero-divisor-lexical-arguments/` observes
-that invocation boundary.
+See the [effect rules](effects.md#effect-labels) for which effects remain
+when an argument is refused.
 An independent `relay(true)` can determine `Bool` in either call order.
 
 The same restriction holds through multiple private calls, regardless of
@@ -1940,14 +1940,13 @@ cannot establish `f`'s omitted return on its own. But if `f` returns
 `true or identity<Bool>(f())`, the Boolean operator supplies independent
 `Bool` evidence while the call waits for its recursive argument. Placing
 `not` around the argument preserves the dependency on its operand. An explicit
-call with a call-bound effect row likewise waits before admitting the instance
-and committing the row. A waiting call is not admitted until the argument
-resolves and passes the parameter check.
-If a waiting argument resolves to an incompatible type, the provisional
-result does not supply a return type to callers. A refused argument also
-cannot supply this evidence. The check in
+call with a call-bound effect row likewise waits before admitting the
+instance. After the argument resolves, the call must pass both parameter
+and row compatibility checks before it commits an instance and any inferred
+row. If an argument is refused or resolves incompatibly, the provisional
+result does not supply a return type to callers. The check at
 `examples/specification/check/integer-zero-divisor-admission/` exercises the
-accepted Boolean result. The semantic tests in
+accepted Boolean results. Semantic regressions in
 `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs` also
 cover the unresolved and incompatible cases.
 

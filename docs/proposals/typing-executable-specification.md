@@ -217,7 +217,12 @@ operand observations separate from independently diagnosed refusals. Extend
 comparison beyond the local divisor judgement to omitted private returns
 and ordinary generic bounds that depend on a refused divisor result.
 Distinguish a dependent operator result from an independent tail or argument
-without using a recovered type as evidence of admission.
+without using a recovered type as evidence of admission. Extend the
+[fixed-call comparison](../specification/typing/README.md#direct-calls)
+from local divisor proofs to reads of refused initializers. In a block or
+branch argument, derive evaluation refusal separately from any independent
+selected type. Apply the same distinction to a schema operand before using
+the helper's result as evidence of an omitted return.
 
 ### Remaining generated schema calls
 

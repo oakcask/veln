@@ -2526,18 +2526,16 @@ at the call, regardless of any recovered result type. The proof does not use
 the diagnostic observation or the reported argument evidence. This comparison
 does not derive rejection from a read of an earlier refused initializer.
 It does not prove that a non-tail read or one refused branch rejects a whole
-argument whose selected type is independently supported. The
-regressions in `crates/veln-sema/src/tests/integer_divisor_recovery/fixed_calls.rs`
-check the slot, the invocation, the instance, and the independent argument
-and invocation effects separately. These rules do not derive private
-signature evidence through collections, match tests, or schema helpers that
-require a refused input. The
-regressions in `crates/veln-sema/src/tests/integer_divisor_recovery/required_inputs.rs`
-check unpublished private results, including when a schema operand has an
-independent tail or branch.
-The summary counts admitted
-and refused calls separately from leaf checks. Unavailable results and
-out-of-domain arguments do not count as checked calls.
+argument whose selected type is independently supported. Regressions in
+`crates/veln-sema/src/tests/integer_divisor_recovery/fixed_calls.rs`
+check the slot, invocation, instance, and effects separately. These rules do
+not derive private signature evidence through collections, match tests, or
+schema helpers that require a refused input. Regressions in
+`crates/veln-sema/src/tests/integer_divisor_recovery/required_inputs.rs`
+check that boundary, including when a schema operand has an independent tail
+or branch but prevents publication of the private result.
+The summary counts admitted and refused calls separately from leaf checks.
+Unavailable results and out-of-domain arguments do not count as checked calls.
 
 The [standard numeric conversions](../standard-library-numeric-constants.md)
 use these ordinary fixed-call rules. With the declarations already resolved,
@@ -2610,9 +2608,11 @@ The comparison does not check provisional recursive results. In particular,
 it does not prove that independent scalar evidence can seed an omitted
 return while an explicit generic call waits for a recursive argument, or
 that a later incompatible argument invalidates that seed. This includes
-waiting through a unary operand or a call with a call-bound effect row. The semantic tests
-in `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs` check
-these boundaries. The tests in
+waiting through a unary operand or an explicit call with a call-bound effect
+row. Regressions in
+`crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs` check
+both compatible and incompatible arguments, including whether an instance and
+its invocation effects are retained. The tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
 separately check recursive branches that lose or retain independent evidence
 when a divisor is refused.

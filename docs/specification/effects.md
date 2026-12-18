@@ -268,12 +268,18 @@ a refused input, such as a vector with a refused element, in an annotated local
 does not restore the invocation effects of a call that uses it. When a private
 function's omitted return depends on a refused divisor result, calling it
 directly or through a local alias does not contribute its invocation effects.
-If one branch of an `if` or `match` argument depends on a refused divisor
-result, an independent branch can still supply the argument's type for
-checking. This does not restore the callee's invocation effects. The
+If a discarded statement or one branch of an argument depends on a refused
+divisor result, the argument is not admitted. This includes reading a binding
+that carries the refusal, even if the read reports no additional diagnostic.
+An independent tail or branch can still supply the argument's type for
+checking, but the callee contributes no invocation effects. This applies to
+monomorphic calls and to explicit or inferred generic calls. Independent
+argument-evaluation effects still contribute. The
 [type inference rules](types.md#inferred-generic-direct-calls) distinguish
-such type evidence from admission. Independently evaluated arguments still
-contribute their own effects.
+such type evidence from admission. The check at
+`examples/specification/check/integer-zero-divisor-lexical-arguments/`
+reports the divisor error without requiring the refused call's declared
+`stdio` effect.
 Discarding an initializer with a wildcard does not hide an invalid annotation
 or a constructor that needs type context. The producer-admission
 [`JSON`](../../examples/specification/check/generic-joint-public-admission-producers-json/)
@@ -966,8 +972,8 @@ both failures at the divisor without a derived mismatch at the caller.
 
 ### Schema expressions
 
-Schema expressions supply their declared result types during the same
-completion. For a binary `Packet` schema with `length: UInt8`,
+Admitted schema expressions supply their declared result types during the
+same completion. For a binary `Packet` schema with `length: UInt8`,
 `noisy(xs, encode Packet from {length: 1})` selects
 `T = Result<ByteChunk, EncodeError>` after `let xs = []`. The accepted call
 requires `noisy`'s invocation effects whether or not `xs` has an annotation.
@@ -975,9 +981,11 @@ requires `noisy`'s invocation effects whether or not `xs` has an annotation.
 under the same rule, including inside a block or aggregate argument. Direct,
 explicit, and monomorphic calls follow the same rule as local alias calls.
 Schema references retain their normal owner, import, and visibility boundaries.
-An invalid schema input or an incompatible later argument adds no rejected
-callee effects and commits no tentative local completion; independently
-evaluated arguments retain their effects. The schema-argument
+A schema operand must pass the [required-input rule](types.md#inference-rules);
+a clean tail or branch does not restore a refused operand. An invalid schema
+input or an incompatible later argument adds no rejected callee effects and
+commits no tentative local completion. Independently evaluated arguments
+retain their effects. The schema-argument
 [`human`](../../examples/specification/check/generic-schema-argument-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-schema-argument-effects-json/)
 examples check the missing public effect and wrapper-call provenance. The
