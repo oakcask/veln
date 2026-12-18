@@ -1,4 +1,4 @@
-use super::{RecoveryNode, ResultRecovery};
+use super::{RecoveryNode, ResultRecovery, ValueRefusal, fields::RecoveryFields};
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
@@ -45,7 +45,17 @@ impl RecoveryJoins {
         else {
             return ResultRecovery::whole(left.refusal() | right.refusal());
         };
-        let (pa, pb) = (Arc::as_ptr(a), Arc::as_ptr(b));
+        self.union_fields([a, b], *ar | *br, af, bf)
+    }
+
+    fn union_fields(
+        &mut self,
+        inputs: [&Arc<RecoveryNode>; 2],
+        refusal: ValueRefusal,
+        left: &RecoveryFields,
+        right: &RecoveryFields,
+    ) -> ResultRecovery {
+        let (pa, pb) = (Arc::as_ptr(inputs[0]), Arc::as_ptr(inputs[1]));
         let key = if pa < pb { (pa, pb) } else { (pb, pa) };
         if let Some(result) = self.pairs.get(&key).and_then(|hit| hit.result.upgrade()) {
             return ResultRecovery(Some(result));
@@ -58,13 +68,13 @@ impl RecoveryJoins {
             self.pairs.retain(|_, entry| entry.is_live());
             self.sweep_at = self.pairs.len().saturating_mul(2).max(64);
         }
-        let mut fields = af.clone();
-        fields.union_assign(bf, self);
-        let result = Arc::new(RecoveryNode::Fields(*ar | *br, fields));
+        let mut fields = left.clone();
+        fields.union_assign(right, self);
+        let result = Arc::new(RecoveryNode::Fields(refusal, fields));
         self.pairs.insert(
             key,
             Joined {
-                inputs: [Arc::downgrade(a), Arc::downgrade(b)],
+                inputs: inputs.map(Arc::downgrade),
                 result: Arc::downgrade(&result),
             },
         );
@@ -75,7 +85,6 @@ impl RecoveryJoins {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::semantic_model::ValueRefusal;
 
     #[test]
     fn join_cache_shares_live_results_without_owning_values() {

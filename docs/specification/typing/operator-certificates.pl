@@ -350,7 +350,7 @@ numeric_type_inputs(I,Id,binary(Op),[L,R]) :-
 numeric_type_inputs(I,Id,prefix(Op),[Child]) :-
     integer_prefix(Op), trie_lookup(I,prefix_operand(Id),Child).
 
-both_int(_,_,_,_,[],established).
+both_int(_,_,_,_,[],established) :- !.
 both_int(Rules,I,Path,F,[Id|Ids],Evidence) :-
     int_evidence(Rules,I,Path,F,Id,[],Here),
     ( Here = blocked(_) -> Evidence = Here

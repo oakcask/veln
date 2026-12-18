@@ -18,7 +18,7 @@ index_calls(Index,Path,Facts) :-
 
 % Duplicate labels have their own diagnostic; type recovery selects the
 % first occurrence in the written literal.
-index_literal_fields(_,_,[],[]).
+index_literal_fields(_,_,[],[]) :- !.
 index_literal_fields(I,N,[Label|Labels],[Child|Children]) :-
     Slot = literal_field(N,Label),
     ( trie_lookup(I,Slot,_) -> true ; trie_insert(I,Slot,child(Child)) ),
