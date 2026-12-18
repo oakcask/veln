@@ -200,19 +200,20 @@ pub(crate) fn collect_private_callback_let_bindings(
     context: &PrivateCallbackBindingContext<'_, '_>,
     bindings: &mut PrivateBindings,
 ) {
-    let initializer_private_function = (annotation_type.is_none()
-        && matches!(pattern.kind, PatternKind::Binding(_)))
-    .then(|| {
-        private_expr_reference_target(
-            expression,
-            context.current_module,
-            context.current_package,
-            context.function_by_path,
-            bindings,
-        )
-    })
-    .flatten();
-    let scheme = (annotation_type.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
+    let can_preserve_alias =
+        annotation_type.is_none() && matches!(pattern.kind, PatternKind::Binding(_));
+    let initializer_private_function = can_preserve_alias
+        .then(|| {
+            private_expr_reference_target(
+                expression,
+                context.current_module,
+                context.current_package,
+                context.function_by_path,
+                bindings,
+            )
+        })
+        .flatten();
+    let scheme = can_preserve_alias
         .then(|| {
             private_transparent_generic_scheme(
                 expression,
@@ -228,29 +229,9 @@ pub(crate) fn collect_private_callback_let_bindings(
     let mut selected_constraints = None;
     let mut selection_prefix_refusal = crate::semantic_model::ResultRecovery::default();
     let ty = if let Some(ty) = annotation_type {
-        if initializer_may_carry_recovery(expression, bindings, context)
-            || expression_outcome::annotated_payload_carrier(
-                &ty,
-                context.current_module,
-                context.adts,
-            )
+        if let Some(outcome) =
+            probe_annotated_callback_initializer(expression, &ty, context, bindings)
         {
-            // Read result provenance without committing any contextual
-            // completions back into the caller's bindings.
-            bindings.begin_inference_transaction();
-            let outcome = infer_private_signature_expr_type_with_failures(
-                expression,
-                Some(&ty),
-                context.current_module,
-                context.current_package,
-                context.uses,
-                bindings,
-                context.signatures_by_path,
-                context.returns_by_path,
-                context.adts,
-                &mut 0,
-            );
-            bindings.rollback_inference_transaction();
             selection_prefix_refusal = outcome.selection_prefix_for_binding();
             selected_constraints = outcome.selected_constraints;
             recovery_only = outcome.recovery_only;
@@ -259,19 +240,7 @@ pub(crate) fn collect_private_callback_let_bindings(
     } else if let Some(scheme) = &scheme {
         scheme.ty()
     } else {
-        let mut failures = 0;
-        let outcome = infer_private_signature_expr_type_with_failures(
-            expression,
-            None,
-            context.current_module,
-            context.current_package,
-            context.uses,
-            bindings,
-            context.signatures_by_path,
-            context.returns_by_path,
-            context.adts,
-            &mut failures,
-        );
+        let outcome = infer_callback_initializer(expression, None, context, bindings);
         selection_prefix_refusal = outcome.selection_prefix_for_binding();
         selected_constraints = outcome.selected_constraints;
         recovery_only = outcome.recovery_only;
@@ -279,20 +248,51 @@ pub(crate) fn collect_private_callback_let_bindings(
     };
     let count = bindings.len();
     collect_let_pattern_bindings(pattern, &ty, initializer_private_function, bindings);
-    apply_result_recovery_to_pattern(pattern, &recovery_only, &mut bindings[count..]);
-    apply_selected_constraints_to_pattern(
-        pattern,
-        selected_constraints.as_ref(),
-        &mut bindings[count..],
-    );
-    apply_selection_prefix_refusal_to_pattern(
-        pattern,
-        &selection_prefix_refusal,
-        &mut bindings[count..],
-    );
+    let new_bindings = &mut bindings[count..];
+    apply_result_recovery_to_pattern(pattern, &recovery_only, new_bindings);
+    apply_selected_constraints_to_pattern(pattern, selected_constraints.as_ref(), new_bindings);
+    apply_selection_prefix_refusal_to_pattern(pattern, &selection_prefix_refusal, new_bindings);
     if let Some(binding) = bindings.get_mut(count) {
         binding.generic_scheme = scheme;
     }
+}
+
+fn probe_annotated_callback_initializer(
+    expression: &Expr,
+    ty: &Type,
+    context: &PrivateCallbackBindingContext<'_, '_>,
+    bindings: &mut PrivateBindings,
+) -> Option<PrivateExprInference> {
+    if !initializer_may_carry_recovery(expression, bindings, context)
+        && !expression_outcome::annotated_payload_carrier(ty, context.current_module, context.adts)
+    {
+        return None;
+    }
+    // Read result provenance without committing any contextual completions.
+    bindings.begin_inference_transaction();
+    let outcome = infer_callback_initializer(expression, Some(ty), context, bindings);
+    bindings.rollback_inference_transaction();
+    Some(outcome)
+}
+
+fn infer_callback_initializer(
+    expression: &Expr,
+    expected: Option<&Type>,
+    context: &PrivateCallbackBindingContext<'_, '_>,
+    bindings: &mut PrivateBindings,
+) -> PrivateExprInference {
+    infer_private_signature_expr_type_with_failures(
+        expression,
+        expected,
+        context.current_module,
+        context.current_package,
+        context.uses,
+        bindings,
+        context.signatures_by_path,
+        context.returns_by_path,
+        context.adts,
+        &mut 0,
+    )
 }
 
 // An annotation determines a type, but does not prove that computing the

@@ -198,25 +198,34 @@ fn refused_handler_preserves_contextual_argument_effects() {
             mismatches.push(format!("{case}: expected published instances {expected_instances:?}, got {instances:?}\n{source}"));
         }
         #[cfg(feature = "typing-oracle")]
-        {
-            let bodies = crate::typing_oracle::observations::observe(&fixture);
-            let helper = &bodies[1];
-            let entries = handler_entry_admissions(helper);
-            let noisy = helper
-                .decisions
-                .iter()
-                .find(|(_, call)| call.target == "noisy");
-            let argument = noisy.map(|(id, call)| (call.admitted, helper.effects.get(id)));
-            let expected = ["stdio".to_owned()];
-            if entries != [(0, Some(admitted))]
-                || argument.map(|(admitted, effects)| (admitted, effects.map(Vec::as_slice)))
-                    != Some((true, Some(expected.as_slice())))
-            {
-                mismatches.push(format!("{case}: expected handler admission {admitted} and admitted noisy call with [stdio], got {entries:?} and {argument:?}\n{source}"));
-            }
-        }
+        check_contextual_handler_admission(&fixture, case, &source, admitted, &mut mismatches);
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[cfg(feature = "typing-oracle")]
+fn check_contextual_handler_admission(
+    fixture: &super::Fixture,
+    case: &str,
+    source: &str,
+    admitted: bool,
+    mismatches: &mut Vec<String>,
+) {
+    let bodies = crate::typing_oracle::observations::observe(fixture);
+    let helper = &bodies[1];
+    let entries = handler_entry_admissions(helper);
+    let noisy = helper
+        .decisions
+        .iter()
+        .find(|(_, call)| call.target == "noisy");
+    let argument = noisy.map(|(id, call)| (call.admitted, helper.effects.get(id)));
+    let expected = ["stdio".to_owned()];
+    if entries != [(0, Some(admitted))]
+        || argument.map(|(admitted, effects)| (admitted, effects.map(Vec::as_slice)))
+            != Some((true, Some(expected.as_slice())))
+    {
+        mismatches.push(format!("{case}: expected handler admission {admitted} and admitted noisy call with [stdio], got {entries:?} and {argument:?}\n{source}"));
+    }
 }
 
 #[test]
