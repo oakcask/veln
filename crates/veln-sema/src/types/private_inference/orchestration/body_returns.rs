@@ -270,6 +270,16 @@ impl<'a> BodyReturnPass<'a> {
                 }
             }
         }
+        self.wake_waiting_callers(functions, snapshot, ready, dependents);
+    }
+
+    fn wake_waiting_callers(
+        &self,
+        functions: &[FunctionSignature],
+        snapshot: &mut BodyReturnSnapshot,
+        ready: &mut BTreeSet<usize>,
+        dependents: &BTreeMap<usize, BTreeSet<usize>>,
+    ) {
         // A caller that saw a withheld result may now see a normal wait.
         // Clearing withholding has no effect if the result is still refused.
         for key in std::mem::take(&mut snapshot.signatures.withheld_body_returns) {

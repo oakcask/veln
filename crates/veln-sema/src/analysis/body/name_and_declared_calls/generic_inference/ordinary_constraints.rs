@@ -1,4 +1,5 @@
 use super::*;
+use crate::aggregate_type_join::GenericConstraintFailure;
 
 impl FunctionChecker<'_> {
     pub(super) fn solve_ordinary_arguments(
@@ -26,28 +27,13 @@ impl FunctionChecker<'_> {
                 .discard_argument_bounds(&inference.rejected_bounds);
             inference.rejected_bounds.clear();
             let solved = inference.constraints.solve(&self.environment.adts);
-            if inference.refused_argument && !deferred.is_empty() && self.retry_generic_arguments {
-                let context = match &solved {
-                    Ok(next)
-                        if *next != inference.solution && self.has_argument_binding_writes() =>
-                    {
-                        Some(next.clone())
-                    }
-                    Err(_) => Some(
-                        inference
-                            .constraints
-                            .solve_independent(&self.environment.adts),
-                    ),
-                    _ => None,
-                };
-                if let Some(context) = context {
-                    self.recheck_refused_ordinary_arguments(call, inference, context, checkpoint);
-                    if let Err(failure) = solved {
-                        self.report_ordinary_constraint_failure(call, failure);
-                        return false;
-                    }
-                    return true;
+            if let Some(context) = self.ordered_argument_recovery(inference, &deferred, &solved) {
+                self.recheck_refused_ordinary_arguments(call, inference, context, checkpoint);
+                if let Err(failure) = solved {
+                    self.report_ordinary_constraint_failure(call, failure);
+                    return false;
                 }
+                return true;
             }
             match solved {
                 Ok(next)
@@ -70,6 +56,28 @@ impl FunctionChecker<'_> {
                     return false;
                 }
             }
+        }
+    }
+
+    fn ordered_argument_recovery(
+        &self,
+        inference: &OrdinaryArguments,
+        deferred: &[usize],
+        solved: &Result<Vec<Type>, GenericConstraintFailure>,
+    ) -> Option<Vec<Type>> {
+        if !inference.refused_argument || deferred.is_empty() || !self.retry_generic_arguments {
+            return None;
+        }
+        match solved {
+            Ok(next) if *next != inference.solution && self.has_argument_binding_writes() => {
+                Some(next.clone())
+            }
+            Err(_) => Some(
+                inference
+                    .constraints
+                    .solve_independent(&self.environment.adts),
+            ),
+            _ => None,
         }
     }
 
