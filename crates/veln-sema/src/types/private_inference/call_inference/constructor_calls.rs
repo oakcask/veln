@@ -38,11 +38,12 @@ pub(super) fn infer_private_constructor_call(
     } else {
         context.bindings.rollback_inference_transaction();
     }
+    let ty = adt::refined_constructed_type_from_args(constructor, &inferred_type_args);
     let independent_result = evaluations.can_wait(context)
         && !payloads.refused_input
         && payloads.independent_pending_payload
-        && payloads.witnesses_type_args(constructor, &inferred_type_args, context.adts);
-    let ty = adt::refined_constructed_type_from_args(constructor, &inferred_type_args);
+        && !ty.contains_unknown()
+        && payloads.witnesses_type_args(constructor, &inferred_type_args, &ty, context.adts);
     evaluations.defer_result(payloads.finish(ty), independent_result, context)
 }
 
@@ -82,22 +83,32 @@ impl ConstructorPayloadFacts {
         &self,
         constructor: AdtConstructor<'_>,
         inferred: &[Type],
+        result: &Type,
         adts: &AdtRegistry,
     ) -> bool {
         if inferred.is_empty() {
             return true;
         }
-        if inferred.iter().any(Type::contains_unknown) {
-            return false;
-        }
-        // Neither a fallback ADT argument nor a payload type filled in or
-        // widened by context can prove an argument of the constructed type.
+        // Solve without fallback first: context must not supply any missing
+        // argument. The fully independent construction need not be identical
+        // to the contextual result, but it must be assignable to that result.
         let mut bounds = ConstructorTypeArgConstraints::new(constructor);
-        self.independent_bounds.iter().all(|(index, ty)| {
-            bounds
+        for (index, ty) in &self.independent_bounds {
+            if bounds
                 .contribute_payload(constructor, *index, ty, None, adts)
-                .is_ok()
-        }) && bounds.finish(None, constructor) == inferred
+                .is_err()
+            {
+                return false;
+            }
+        }
+        let independent = bounds.finish(None, constructor);
+        !independent.iter().any(Type::contains_unknown)
+            && (independent == inferred
+                || crate::type_relations::is_assignable_with_registry(
+                    result,
+                    &adt::refined_constructed_type_from_args(constructor, &independent),
+                    adts,
+                ))
     }
 
     fn finish(self, ty: Type) -> PrivateExprInference {

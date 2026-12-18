@@ -83,6 +83,13 @@ fn pending_composites_seed_rechecking_only_with_independent_types() {
             true,
         ),
         (
+            "a contextually widened constructor has independent arguments",
+            "Box<{x: Int}>",
+            "fixed(Box({x: if base\n 1\n else\n f(true)\n end, y: true}))",
+            Type::int(),
+            false,
+        ),
+        (
             "a sibling constructor payload independently supplies the type argument",
             "Tagged<Int>",
             "fixed(Tagged(if base\n 1\n else\n f(true)\n end, [1]))",
@@ -193,6 +200,7 @@ fn pending_composites_seed_rechecking_only_with_independent_types() {
              fn empty<T>() -> Vec<T>\n []\nend\nfn identity<T>(x: T) -> T\n x\nend\n\
              fn collect<T>(value: Int) -> Vec<T>\n []\nend\n\
              type Tagged<T>\n Tagged(Int, Vec<T>)\nend\n\
+             type Box<T>\n Box(T)\nend\n\
              fn f(base: Bool)\n {body}\nend\n\
              pub fn caller(base: Bool) -> ()\n f(base)\n ()\nend\n"
         );
@@ -214,6 +222,48 @@ fn pending_composites_seed_rechecking_only_with_independent_types() {
 }
 
 #[test]
+fn deferred_evaluation_composes_with_pending_local_reads() {
+    let mut mismatches = Vec::new();
+    for (case, deferred, result, failure) in [
+        ("admitted", "()", Type::int(), None),
+        (
+            "pending with a unit tail",
+            "\n f(true)\n ()\n end",
+            Type::int(),
+            None,
+        ),
+        ("non-unit", "1", Type::Unknown, Some("defer.non_unit")),
+        (
+            "refused before a unit tail",
+            "\n 1 / 0\n ()\n end",
+            Type::Unknown,
+            Some("type.division_by_zero"),
+        ),
+    ] {
+        let source = format!(
+            "fn f(base: Bool)\n let seed = if base\n 1\n else\n f(true)\n end\n\
+             defer {deferred}\n seed\nend\n\
+             pub fn caller() -> ()\n f(true)\n ()\nend\n"
+        );
+        eprintln!("{case}");
+        let (fixture, diagnostics) = analyze(&source);
+        let inferred = &fixture.environment.function("f").unwrap().return_type;
+        if inferred != &result
+            || failure.map_or_else(
+                || !diagnostics.is_empty(),
+                |id| !diagnostics.iter().any(|d| d.id == id),
+            )
+        {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected {result:?}, diagnostic: {failure:?}\n\
+                 observed {inferred:?}\n{diagnostics:#?}"
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
 fn rechecking_withdraws_a_refused_pending_call_seed() {
     let seed = "if flag\n n\n else\n if flag\n wrapper(true, n)\n else\n bad(n)\n end\n end";
     for (path, param, body, successful_wrapper_effects, successful_wrapper_instances) in [
@@ -224,6 +274,13 @@ fn rechecking_withdraws_a_refused_pending_call_seed() {
             format!("let seed = {seed}\n fixed(Some(identity<Int>(identity(seed))))"),
             &["fs", "net"][..],
             2,
+        ),
+        (
+            "construction widened by parameter context",
+            "Box<{x: Int}>",
+            format!("fixed(Box({{x: {seed}, y: true}}))"),
+            &["fs"][..],
+            0,
         ),
     ] {
         for (divisor, refused, independent_caller, wrapper_result, relay_result, caller_effects) in [
@@ -250,6 +307,7 @@ fn rechecking_withdraws_a_refused_pending_call_seed() {
             let source = format!(
                 "fn fixed(value: {param}) -> Int effects [fs]\n 1\nend\n\
                  fn identity<T>(n: T) -> T effects [net]\n n\nend\n\
+                 type Box<T>\n Box(T)\nend\n\
                  fn wrapper(flag: Bool, n: Int)\n {body}\nend\n\
                  fn bad(n: Int)\n n / ({divisor})\nend\n\
                  fn independent() -> () effects [time]\n ()\nend\n\

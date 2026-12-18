@@ -335,12 +335,12 @@ fn infer_private_statement(
             context.bindings.prepare_defer_body(body);
             context.bindings.begin_defer_capture();
             let in_defer = std::mem::replace(&mut context.in_defer, true);
-            context.accepted &= !in_defer;
-            let expected_is_admitted = context.expected_is_admitted;
-            context.expected_is_admitted = false;
-            // Like the body checker, infer the deferred result without an
-            // expected type, then require Unit. Child rejection already lives
-            // in the context and must survive the statement's recovery shape.
+            let expected_is_admitted = std::mem::replace(&mut context.expected_is_admitted, false);
+            // Earlier statements can be pending without rejecting this defer.
+            // Check its body locally, then combine evaluation with the prefix.
+            let prefix_accepted = std::mem::replace(&mut context.accepted, true);
+            let prefix_refused = std::mem::take(&mut context.divisor_refused);
+            // Like the body checker, infer without context, then require Unit.
             let deferred = context.infer_body_outcome(body, None);
             context.bindings.end_defer_capture();
             let compatible = deferred.ty == Type::Unknown
@@ -349,12 +349,16 @@ fn infer_private_statement(
                     &deferred.ty,
                     context.adts,
                 );
-            context.accepted &= compatible;
+            let valid = !in_defer && compatible;
+            let accepted = valid && deferred.accepted;
+            context.accepted = prefix_accepted && accepted;
+            context.divisor_refused = prefix_refused || deferred.divisor_refused;
             context.expected_is_admitted = expected_is_admitted;
             context.in_defer = in_defer;
             (
                 PrivateExprInference {
-                    accepted: !in_defer && compatible && deferred.accepted,
+                    accepted,
+                    awaiting_private_return: valid && deferred.awaiting_private_return,
                     divisor_refused: deferred.divisor_refused,
                     ..PrivateExprInference::successful(Type::unit())
                 },

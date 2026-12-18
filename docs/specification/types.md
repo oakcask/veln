@@ -2038,7 +2038,10 @@ scrutinee cannot. An expected type alone is not a seed either. The provisional
 return allows rechecking; it does not admit evaluation of the selection.
 Saving a pending result in a local binding preserves independent type evidence
 on a later read, but the read still waits for the initializer. An annotation
-cannot supply evidence missing from the pending initializer.
+cannot supply evidence missing from the pending initializer. A compatible
+`defer` between the initializer and the read does not erase that evidence.
+If its body also waits for a recursive result, the deferred evaluation still
+needs rechecking. A rejected deferred body cannot count as an admitted input.
 
 A fixed-signature call or an ordinary generic call can use its result as a
 provisional type when a waiting argument has independent type evidence and
@@ -2054,8 +2057,11 @@ result.
 A constructor can carry a pending payload's independent type evidence into
 its result if all type arguments are determined by the payloads. A sibling
 payload can supply the needed bound; a type argument inferred only from the
-expected ADT type cannot. An incompatible payload prevents the constructor
-from seeding the return. These provisional types do not admit the evaluation
+expected ADT type cannot. If context changes the constructed type, the
+independently determined type must be assignable to it. For example, the
+independent `Box<{x: Int, y: Bool}>` can support a contextual
+`Box<{x: Int}>` when `Box` is covariant. An incompatible payload prevents
+the constructor from seeding the return. These provisional types do not admit the evaluation
 or publish an instance, invocation effects, or argument constraints.
 
 A vector can use an independently typed member to seed its element type,
