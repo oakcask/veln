@@ -50,6 +50,20 @@ impl PrivateExprInference {
         self.awaiting_private_return &= !self.divisor_refused;
     }
 
+    // A computation can discard a refused input and still select a clean
+    // type (for example, a catch-all match with no value test). Preserve the
+    // evaluation dependency when no more precise path accounts for it.
+    pub(super) fn selection_prefix_for_binding(&self) -> crate::semantic_model::ResultRecovery {
+        if self.divisor_refused
+            && !self.selection_prefix_refusal.has_recovery()
+            && !self.has_rejected_value()
+        {
+            crate::semantic_model::ResultRecovery::whole(ValueRefusal::ZeroDivisor)
+        } else {
+            self.selection_prefix_refusal.clone()
+        }
+    }
+
     pub(super) fn argument_refusal(&self) -> ValueRefusal {
         if self.divisor_refused {
             ValueRefusal::ZeroDivisor

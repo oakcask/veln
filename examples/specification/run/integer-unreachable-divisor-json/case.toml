@@ -1,0 +1,27 @@
+# Whole-project checking finds the two errors in invalid, but run selects main
+# and must not diagnose divisor errors in the unreachable function. Printing
+# only confirms that the selected entry ran.
+command = ["run", "--json", "main", "main.veln"]
+source_errors = "expected"
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "passed"
+
+[[json_assert]]
+path = "diagnostics"
+missing = true
+
+[[json_assert]]
+path = "stdout"
+equals_file = "case-text/stdout.txt"

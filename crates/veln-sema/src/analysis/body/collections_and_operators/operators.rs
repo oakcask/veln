@@ -127,6 +127,7 @@ impl<'a> FunctionChecker<'a> {
             return self.infer_equality(left, right);
         }
 
+        self.report_initializer_literal_zero_remainder(op, left, right);
         self.report_invalid_literal_shift_count(op, right);
 
         let numeric_type = self.binary_numeric_operand_type(op, left, right, expected_result);

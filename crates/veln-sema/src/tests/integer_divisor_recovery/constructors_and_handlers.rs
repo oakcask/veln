@@ -1,4 +1,4 @@
-use super::{Diagnostic, Fixture, Type, analyze, diagnostic_ids};
+use super::{Diagnostic, Fixture, Type, analyze, diagnostic_ids, facts};
 
 #[test]
 fn constructor_completion_requires_payload_evaluation() {
@@ -132,6 +132,91 @@ fn handler_admission(fixture: &super::Fixture) -> Option<bool> {
         HandlerEntryObservation::Selected(entry) => Some(entry.admitted),
         _ => None,
     }
+}
+
+#[test]
+fn refused_handler_preserves_contextual_argument_effects() {
+    let mut mismatches = Vec::new();
+    for (case, argument, divisor, body, effects) in [
+        ("inferred, refused", "noisy([])", 0, "1", &["stdio"][..]),
+        (
+            "explicit, refused",
+            "noisy<Int>([])",
+            0,
+            "1",
+            &["stdio"][..],
+        ),
+        ("inferred, admitted", "noisy([])", 1, "1", &["stdio"][..]),
+        (
+            "block, refused without discharging the body",
+            "begin\n noisy([])\n end",
+            0,
+            "perform Ask::value()",
+            &["Ask", "stdio"][..],
+        ),
+    ] {
+        eprintln!("{case}");
+        let source = format!(
+            "effect Ask\n value() -> Int\nend\n\
+             handler answer(xs: Vec<Int>, n: Int) for Ask\n value() => n\nend\n\
+             fn noisy<T>(xs: Vec<T>) -> Vec<T> effects [stdio]\n xs\nend\n\
+             fn helper() -> Int\n handle {body} with answer({argument}, 1 / {divisor})\nend\n\
+             pub fn main() -> Int\n helper()\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let admitted = divisor != 0;
+        let mut actual_effects = fixture
+            .environment
+            .function("helper")
+            .unwrap()
+            .effects
+            .clone();
+        actual_effects.sort();
+        let mut expected_ids = vec!["effect.missing_public"; effects.len()];
+        if !admitted {
+            expected_ids.push("type.division_by_zero");
+        }
+        let mut ids = diagnostic_ids(&diagnostics);
+        ids.sort_unstable();
+        if actual_effects != effects || ids != expected_ids {
+            mismatches.push(format!("{case}: expected {effects:?} and {expected_ids:?}, got {actual_effects:?} and {diagnostics:#?}\n{source}"));
+        }
+
+        // The argument is independently admitted, but the enclosing construction
+        // publishes its contextual instance to Core only if the entry is admitted.
+        let expected_instances = if admitted {
+            vec![vec![Type::int()]]
+        } else {
+            vec![]
+        };
+        let instances: Vec<_> = facts(&fixture, "helper")
+            .generic
+            .values()
+            .map(|instance| instance.ordinary_arguments.to_vec())
+            .collect();
+        if instances != expected_instances {
+            mismatches.push(format!("{case}: expected published instances {expected_instances:?}, got {instances:?}\n{source}"));
+        }
+        #[cfg(feature = "typing-oracle")]
+        {
+            let bodies = crate::typing_oracle::observations::observe(&fixture);
+            let helper = &bodies[1];
+            let entries = handler_entry_admissions(helper);
+            let noisy = helper
+                .decisions
+                .iter()
+                .find(|(_, call)| call.target == "noisy");
+            let argument = noisy.map(|(id, call)| (call.admitted, helper.effects.get(id)));
+            let expected = ["stdio".to_owned()];
+            if entries != [(0, Some(admitted))]
+                || argument.map(|(admitted, effects)| (admitted, effects.map(Vec::as_slice)))
+                    != Some((true, Some(expected.as_slice())))
+            {
+                mismatches.push(format!("{case}: expected handler admission {admitted} and admitted noisy call with [stdio], got {entries:?} and {argument:?}\n{source}"));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
 
 #[test]

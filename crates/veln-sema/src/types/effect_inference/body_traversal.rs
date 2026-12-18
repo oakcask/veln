@@ -365,8 +365,15 @@ fn visit_handler_effect_regions(
 ) {
     let handled_effect_count = handled_effects.len();
     for entry in entries {
+        let handler = expression_effects::handler_for_path_in_owner(
+            &entry.handler,
+            context.uses,
+            current_module,
+            current_package,
+            context.handlers,
+            context.companion_effect_access_targets,
+        );
         let expr_context = context.expression_context(current_module, current_package, bindings);
-        let handler = handler_for_path(&entry.handler, &expr_context);
         let check =
             handler.map(|handler| check_effect_handler_arguments(handler, entry, &expr_context));
         let handled_effect = handler
@@ -374,6 +381,7 @@ fn visit_handler_effect_regions(
                 track_handled_effects && check.as_ref().is_some_and(|check| !check.refused_divisor)
             })
             .map(|h| h.effect.clone());
+        let effect_params = check.as_ref().map_or(&[][..], |check| check.effect_params);
         let call = check.and_then(|check| check.call);
         bindings.begin_inference_transaction();
         if let Some(call) = &call {
@@ -383,7 +391,7 @@ fn visit_handler_effect_regions(
             visit_nested_effect_regions(
                 arg,
                 region_nodes,
-                call.as_ref().and_then(|call| call.params().get(index)),
+                effect_params.get(index),
                 current_module,
                 current_package,
                 context,

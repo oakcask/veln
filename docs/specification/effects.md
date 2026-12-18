@@ -968,7 +968,10 @@ a clean block tail or another branch can still supply type context. The
 operation or construction is nevertheless refused. A later handler entry
 can complete a local that the refused construction tried to complete. This
 also applies when the earlier entry used the local in a nested block.
-Independent argument evaluation effects remain required, and the recovered
+Independent argument evaluation effects remain required. For example, if a
+later construction argument has a refused divisor, a generic call in an
+earlier argument can still use its declared parameter context and require its
+effects. That context does not admit the construction itself. The recovered
 type cannot supply [an omitted private return](types.md#inference-rules) that
 depends on that invocation. A public caller must declare any retained effect
 that remains after the [ordered effect calculation](#ordered-handler-applications).

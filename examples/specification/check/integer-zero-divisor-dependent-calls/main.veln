@@ -60,3 +60,19 @@ end
 pub fn admitted_match(x: Int) -> Bool
 	matched_control(x)
 end
+
+fn keep(x: Int) -> Int
+	x
+end
+
+fn saved(x: Int)
+	let value = begin
+		x / 0
+		x
+	end
+	keep(value)
+end
+
+pub fn refused_saved(x: Int) -> Bool
+	saved(x)
+end

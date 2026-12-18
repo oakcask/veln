@@ -24,3 +24,19 @@ end
 pub fn argument_effect(x: Int) -> Int
 	handle x with answer(x / 0, perform Input::read())
 end
+
+handler boxed_answer(xs: Vec<Int>, input: Int) for Ask
+	value() => input
+end
+
+fn noisy<T>(xs: Vec<T>) -> Vec<T> effects [stdio]
+	xs
+end
+
+fn helper() -> Int
+	handle 1 with boxed_answer(noisy([]), 1 / 0)
+end
+
+pub fn contextual_argument_effect() -> Int
+	helper()
+end

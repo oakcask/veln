@@ -12,6 +12,7 @@ pub(crate) struct PrivateMatchScope {
     bool_coverage: Option<u8>,
     recovery: crate::semantic_model::ResultRecovery,
     selected_constraints: Option<crate::semantic_model::ResultRecovery>,
+    selection_prefix_refusal: crate::semantic_model::ResultRecovery,
 }
 
 struct MatchPatternContext<'a> {
@@ -61,6 +62,7 @@ impl PrivateMatchScope {
             bool_coverage,
             recovery: Default::default(),
             selected_constraints: None,
+            selection_prefix_refusal: Default::default(),
         }
     }
 
@@ -68,9 +70,11 @@ impl PrivateMatchScope {
         mut self,
         recovery: crate::semantic_model::ResultRecovery,
         selected_constraints: Option<crate::semantic_model::ResultRecovery>,
+        selection_prefix_refusal: crate::semantic_model::ResultRecovery,
     ) -> Self {
         self.recovery = recovery;
         self.selected_constraints = selected_constraints;
+        self.selection_prefix_refusal = selection_prefix_refusal;
         self
     }
 
@@ -147,6 +151,11 @@ impl PrivateMatchScope {
         apply_selected_constraints_to_pattern(
             pattern,
             self.selected_constraints.as_ref(),
+            &mut bindings[binding_count..],
+        );
+        apply_selection_prefix_refusal_to_pattern(
+            pattern,
+            &self.selection_prefix_refusal,
             &mut bindings[binding_count..],
         );
         if accepted {

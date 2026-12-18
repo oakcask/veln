@@ -122,11 +122,7 @@ impl FunctionChecker<'_> {
     }
 
     pub(super) fn binding_has_recovery(binding: &Binding) -> bool {
-        binding.private_recovery_only.has_recovery()
-            || binding
-                .private_selected_constraints
-                .as_ref()
-                .is_some_and(|facts| facts.has_recovery())
+        binding.argument_refusal() != crate::semantic_model::ValueRefusal::None
     }
 
     #[inline(never)]
@@ -203,7 +199,8 @@ impl FunctionChecker<'_> {
             }
             let direct = match &value.kind {
                 ExprKind::Binary { op, right, .. } => {
-                    self.divisor_admission.constants.is_zero_divisor(*op, right)
+                    !self.is_module_value_initializer
+                        && self.divisor_admission.constants.is_zero_divisor(*op, right)
                 }
                 ExprKind::NamePath { segments, .. } => segments
                     .last()

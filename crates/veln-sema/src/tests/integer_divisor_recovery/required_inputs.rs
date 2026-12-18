@@ -574,29 +574,145 @@ fn private_match_result_requires_a_testable_scrutinee() {
             &["type.mismatch"],
         ),
     ] {
+        for (transport, setup, input) in [
+            ("direct", String::new(), scrutinee),
+            ("saved", format!("let value = {scrutinee}\n "), "value"),
+        ] {
+            eprintln!("{case}: {transport}");
+            let source = format!(
+                "fn producer(x: Int)\n {setup}match {input}\n \
+                 {pattern} => 1\n _ => 2\n end\nend\n\
+                 pub fn demo(x: Int) -> Bool\n producer(x)\nend\n"
+            );
+            let (fixture, diagnostics) = analyze(&source);
+            let producer = fixture.environment.function("producer").unwrap();
+            let ids = super::diagnostic_ids(&diagnostics);
+            if (&producer.return_type, ids.as_slice()) != (&result, expected_ids) {
+                mismatches.push(format!(
+                    "{case}: {transport}: {source}\nexpected {result:?}, {expected_ids:?}\nobserved {:?}, {ids:?}\n{diagnostics:#?}",
+                    producer.return_type,
+                ));
+            }
+            #[cfg(feature = "typing-oracle")]
+            {
+                let observed = super::observe_demo_call_decisions(&fixture);
+                let expected = vec![("producer".into(), result != Type::Unknown)];
+                if observed != expected {
+                    mismatches.push(format!(
+                        "{case}: {transport}: {source}\nexpected call decisions {expected:?}\nobserved {observed:?}",
+                    ));
+                }
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
+fn bound_block_prefix_controls_dependent_call_admission() {
+    let mut mismatches = Vec::new();
+    let block = "begin\n x / DIVISOR\n x\n end";
+    for (case, parameter, pattern, initializer, divisor, admitted) in [
+        ("refused fixed call", "x: Int", "value", block, 0, false),
+        ("admitted fixed call", "x: Int", "value", block, 1, true),
+        (
+            "refused generic call",
+            "x: T",
+            "value: Int",
+            block,
+            0,
+            false,
+        ),
+        (
+            "admitted generic call",
+            "x: T",
+            "value: Int",
+            block,
+            1,
+            true,
+        ),
+        (
+            "refused prefix through destructuring",
+            "x: T",
+            "{field: value}",
+            "begin\n x / DIVISOR\n {field: x}\n end",
+            0,
+            false,
+        ),
+        (
+            "refused evaluation before a catch-all selection",
+            "x: Int",
+            "value",
+            "match begin\n x / DIVISOR\n x\n end\n _ => x\n end",
+            0,
+            false,
+        ),
+    ] {
         eprintln!("{case}");
+        let initializer = initializer.replace("DIVISOR", &divisor.to_string());
+        let generic = if parameter == "x: T" { "<T>" } else { "" };
+        let (result_type, application) = if generic.is_empty() {
+            ("Int", "")
+        } else {
+            ("T", "<Int>")
+        };
         let source = format!(
-            "fn producer(x: Int)\n match {scrutinee}\n \
-             {pattern} => 1\n _ => 2\n end\nend\n\
+            "fn keep{generic}({parameter}) -> {result_type}\n x\nend\n\
+             fn producer(x: Int)\n let {pattern} = {initializer}\n keep{application}(value)\nend\n\
              pub fn demo(x: Int) -> Bool\n producer(x)\nend\n"
         );
         let (fixture, diagnostics) = analyze(&source);
         let producer = fixture.environment.function("producer").unwrap();
-        let ids = super::diagnostic_ids(&diagnostics);
-        if (producer.return_type.clone(), ids.as_slice()) != (result.clone(), expected_ids) {
+        let observed = (
+            producer.return_type.clone(),
+            producer.refused_divisor_return,
+            matches!(
+                crate::types::FunctionPublication::from(producer),
+                crate::types::FunctionPublication::Accepted(_)
+            ),
+            super::facts(&fixture, "producer")
+                .generic
+                .values()
+                .map(|instance| instance.ordinary_arguments.to_vec())
+                .collect::<Vec<_>>(),
+            super::diagnostic_ids(&diagnostics),
+        );
+        let expected = if admitted {
+            (
+                Type::int(),
+                false,
+                true,
+                if generic.is_empty() {
+                    vec![]
+                } else {
+                    vec![vec![Type::int()]]
+                },
+                vec!["type.mismatch"],
+            )
+        } else {
+            (
+                Type::Unknown,
+                true,
+                false,
+                vec![],
+                vec!["type.division_by_zero"],
+            )
+        };
+        if observed != expected {
             mismatches.push(format!(
-                "{case}: {source}\nexpected {result:?}, {expected_ids:?}\nobserved {:?}, {ids:?}\n{diagnostics:#?}",
-                producer.return_type,
+                "{case}: {source}\nexpected {expected:?}\nobserved {observed:?}\n{diagnostics:#?}"
             ));
         }
         #[cfg(feature = "typing-oracle")]
         {
-            let observed = super::observe_demo_call_decisions(&fixture);
-            let expected = vec![("producer".into(), result != Type::Unknown)];
-            if observed != expected {
-                mismatches.push(format!(
-                    "{case}: {source}\nexpected call decisions {expected:?}\nobserved {observed:?}",
-                ));
+            let bodies = crate::typing_oracle::observations::observe(&fixture);
+            for (owner, callee) in [("producer", "keep"), ("demo", "producer")] {
+                let calls = super::call_decisions(&fixture, &bodies, owner);
+                if calls != [(callee.to_owned(), admitted)] {
+                    mismatches.push(format!(
+                        "{case}: {owner} should observe {callee} with admission {admitted}, observed {calls:?}"
+                    ));
+                }
             }
         }
     }

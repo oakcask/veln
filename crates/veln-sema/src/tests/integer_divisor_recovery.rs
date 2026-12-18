@@ -304,10 +304,19 @@ impl PrivateDivisorEvidence {
 #[cfg(feature = "typing-oracle")]
 fn observe_demo_call_decisions(fixture: &Fixture) -> Vec<(String, bool)> {
     let bodies = crate::typing_oracle::observations::observe(fixture);
+    call_decisions(fixture, &bodies, "demo")
+}
+
+#[cfg(feature = "typing-oracle")]
+fn call_decisions(
+    fixture: &Fixture,
+    bodies: &[crate::typing_oracle::observations::Body],
+    name: &str,
+) -> Vec<(String, bool)> {
     let index = fixture
         .functions
         .iter()
-        .position(|f| f.name.as_deref() == Some("demo"))
+        .position(|f| f.name.as_deref() == Some(name))
         .unwrap();
     let mut decisions = bodies[index]
         .decisions

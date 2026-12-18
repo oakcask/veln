@@ -1795,8 +1795,8 @@ The checked
 [`Float literal range error JSON`](../../examples/specification/check/float-literal-range-errors-json/)
 case fixes the overflow and underflow details.
 
-An ordinary `Int` `/` or `%` with a divisor that evaluates to zero under the
-[constant integer admission rule](types.md#constant-integer-divisor-admission)
+An ordinary executable `Int` `/` or `%` with a divisor that evaluates to zero
+under the [constant integer admission rule](types.md#constant-integer-divisor-admission)
 reports one error of kind `type` at the divisor expression. The details contain
 `operator` with the operator spelling and numeric `divisor: 0`. One related
 entry has `kind: "operation"` and the span of the complete operation.
@@ -1825,7 +1825,12 @@ from a `match` cannot cause a caller result mismatch if a literal test requires
 a scrutinee block with a discarded divisor error. The
 [`dependent-call check`](../../examples/specification/check/integer-zero-divisor-dependent-calls/)
 reports the divisor error in that case and a result mismatch in the nonzero
-control.
+control. It also checks that saving a block's result and passing it to a call
+does not hide a refused evaluation before the block's tail.
+
+A [module immutable value initializer](types.md#module-immutable-value-initializers)
+retains the literal integer `%` check, but does not apply executable divisor
+admission to its unsupported arithmetic expressions.
 
 Function and test contract predicates and hole `satisfy` predicates retain
 `type.remainder_by_zero` for literal zero divisors, with the same diagnostic

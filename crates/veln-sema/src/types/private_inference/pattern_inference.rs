@@ -258,6 +258,18 @@ pub(super) fn apply_selected_constraints_to_pattern(
     }
 }
 
+pub(super) fn apply_selection_prefix_refusal_to_pattern(
+    pattern: &Pattern,
+    refusal: &crate::semantic_model::ResultRecovery,
+    bindings: &mut [Binding],
+) {
+    if refusal.has_recovery() {
+        apply_private_result_fact_to_pattern(pattern, refusal, bindings, |binding, fact| {
+            binding.selection_prefix_refusal = fact.clone();
+        });
+    }
+}
+
 fn apply_private_result_fact_to_pattern(
     pattern: &Pattern,
     fact: &crate::semantic_model::ResultRecovery,

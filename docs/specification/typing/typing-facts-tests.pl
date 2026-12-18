@@ -2500,20 +2500,43 @@ test(remainder_rejects_forged_zero_diagnostic,
     memberchk(node(F,_,binary('Remainder'),[_,R],_,_,_),Facts),
     certificate([refused_divisor(R,'Remainder')|Facts],_).
 
-non_integer_divisor_facts(Facts) :-
-    module_facts("pub fn wrong_type() -> Int\n  2 % 0.0\nend\npub fn float_division() -> Float\n  2.0 / 0.0\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+non_integer_divisor_facts(Body,Facts) :-
+    format(string(Source), 'pub fn wrong_type() -> Int~n  ~s~nend~npub fn float_division() -> Float~n  2.0 / 0.0~nend~nfn good_root() -> Int~n  1~nend~nfn bad_root() -> Int~n  false~nend~n', [Body]),
+    module_facts(Source,Facts).
 
 test(non_integer_divisor_has_only_the_operand_type_check) :-
-    non_integer_divisor_facts(Facts), certificate(Facts,Summary),
+    non_integer_divisor_facts("2 % 0.0",Facts), certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")).
 
 test(remainder_operand_type_refusal_does_not_certify_a_zero_divisor,
      [throws(error(invalid_certificate(test,Right,non_integer_divisor_refusal('Remainder',[int,float],'Remainder')),_))]) :-
-    non_integer_divisor_facts(Facts),
+    non_integer_divisor_facts("2 % 0.0",Facts),
     memberchk(node(_,_,binary('Remainder'),[_,Right],_,_,_),Facts),
     assertion(memberchk(refused_operator_operand(Right),Facts)),
     certificate([refused_divisor(Right,'Remainder')|Facts],_).
+
+test(divisor_observation_conflicts_with_own_operand_refusal) :-
+    non_integer_divisor_facts("2.0 % 0",Facts),
+    memberchk(signature(F,wrong_type,_,int,[],true),Facts),
+    memberchk(node(F,_,binary('Remainder'),[Left,Right],_,_,_),Facts),
+    assertion(memberchk(refused_operator_operand(Left),Facts)),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
+    selectchk(node(F,Left,float,[],int,float,[]),Facts,
+              node(F,Left,float,[],int,none,[]),MissingType),
+    certificate(MissingType,Partial), assertion(sub_string(Partial,_,_,_,"unsupported binary: 1")),
+    catch(certificate([refused_divisor(Right,'Remainder')|MissingType],_),
+          error(invalid_certificate(test,Id,Detail),_), true),
+    assertion(Id-Detail == Right-conflicting_divisor_operand_refusal('Remainder')).
+
+test(divisor_observation_allows_another_operator_refusal_in_same_body) :-
+    non_integer_divisor_facts("2.0 % 0\n  2 / 0",Facts),
+    memberchk(signature(F,wrong_type,_,int,[],true),Facts),
+    memberchk(node(F,_,binary('Remainder'),[Left,_],_,_,_),Facts),
+    memberchk(node(F,_,binary('Divide'),[_,Right],_,_,_),Facts),
+    assertion(memberchk(refused_operator_operand(Left),Facts)),
+    assertion(memberchk(refused_divisor(Right,'Divide'),Facts)),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"refused binary: 2")).
 
 test(divisor_observation_requires_matching_position_operator_and_value,
      [forall(member(row(Expr,Child,Op,Reason),[
@@ -2537,17 +2560,12 @@ divisor_body_facts(Kind,Facts,F,Failed,Checked) :-
         Failed = handler_clause(F,'Sample',value,[],int,true),
         Checked = handler_clause(F,'Sample',value,[],int,false),
         memberchk(Failed,Observed), Facts = Observed
-    ; Function = signature(F,f,[],int,[],true),
-      ( Kind == module_initializer ->
-          % The initializer grammar does not admit this body. Exercise the
-          % certificate's owner lookup with a synthetic initializer header.
-          Failed = module_initializer(F,int,true), Checked = module_initializer(F,int,false),
-          selectchk(Function,Observed,Failed,Facts)
-      ; Failed = Function, Checked = signature(F,f,[],int,[],false),
-        memberchk(Failed,Observed), Facts = Observed ) ).
+    ; Failed = signature(F,f,[],int,[],true),
+      Checked = signature(F,f,[],int,[],false),
+      memberchk(Failed,Observed), Facts = Observed ).
 
 test(divisor_observation_requires_failed_owning_body,
-     [forall(member(Kind,[function,handler_clause,module_initializer]))]) :-
+     [forall(member(Kind,[function,handler_clause]))]) :-
     divisor_body_facts(Kind,Facts,F,Failed,Checked),
     certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"refused binary: 2")),
     memberchk(node(F,_,binary(Op),[Left,Right],int,int,[]),Facts),
@@ -2559,6 +2577,13 @@ test(divisor_observation_requires_failed_owning_body,
     selectchk(Failed,MissingType,Checked,Inconsistent),
     catch(certificate(Inconsistent,_),error(invalid_certificate(test,Id,Detail),_),true),
     assertion(Id-Detail == Right-divisor_refusal_in_checked_body(Op)).
+
+test(executable_divisor_refusal_cannot_belong_to_a_module_initializer) :-
+    divisor_body_facts(function,Facts,F,Failed,_),
+    memberchk(node(F,_,binary('Divide'),[_,Right],_,_,_),Facts),
+    selectchk(Failed,Facts,module_initializer(F,int,true),WrongOwner),
+    catch(certificate(WrongOwner,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-divisor_refusal_in_module_initializer('Divide')).
 
 fixed_divisor_argument_facts(Expr,Facts,Call,Arg) :-
     format(string(Source), 'fn keep(value: Int) -> Int~n  value~nend~npub fn f(x: Int) -> Int~n  keep(~s)~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n', [Expr]),

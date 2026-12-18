@@ -1,0 +1,81 @@
+# An unused module initializer remains in run's static gate. Its diagnostic
+# set follows the initializer rules, not executable divisor admission.
+command = ["run", "--json", "main", "main.veln"]
+source_errors = "expected"
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "diagnostics"
+length = 8
+
+[[json_assert]]
+path = "stdout"
+missing = true
+
+[[diagnostics]]
+id = "value.module_initializer_unsupported"
+
+[diagnostics.span]
+line = 1
+column = 20
+
+[[diagnostics]]
+id = "value.module_initializer_unsupported"
+
+[diagnostics.span]
+line = 2
+column = 22
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+
+[diagnostics.span]
+line = 2
+column = 22
+
+[[diagnostics]]
+id = "value.module_initializer_unsupported"
+
+[diagnostics.span]
+line = 3
+column = 20
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+
+[diagnostics.span]
+line = 3
+column = 24
+
+[[diagnostics]]
+id = "value.module_initializer_unsupported"
+
+[diagnostics.span]
+line = 4
+column = 18
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+
+[diagnostics.span]
+line = 4
+column = 24
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `Float`"
+
+[diagnostics.span]
+line = 4
+column = 18

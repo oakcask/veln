@@ -133,10 +133,8 @@ fn private_local_value_type(
     }
     let recovery = bindings[index].private_recovery_only.clone();
     let selected_constraints = bindings[index].private_selected_constraints.clone();
-    let accepted = !recovery.has_recovery()
-        && selected_constraints
-            .as_ref()
-            .is_none_or(|fact| !fact.has_recovery());
+    let selection_prefix_refusal = bindings[index].selection_prefix_refusal.clone();
+    let accepted = bindings[index].argument_refusal() == ValueRefusal::None;
     let ty = infer_private_local_name_type(
         index,
         expected,
@@ -148,6 +146,7 @@ fn private_local_value_type(
     outcome.accepted = accepted;
     outcome.selected_constraints = selected_constraints.or_else(|| Some(recovery.clone()));
     outcome.recovery_only = recovery;
+    outcome.selection_prefix_refusal = selection_prefix_refusal;
     outcome
 }
 

@@ -235,6 +235,9 @@ pub(crate) struct Binding {
     // Selected-value signature eligibility survives local transport separately
     // from diagnostic recovery. None leaves ordinary local inference unchanged.
     pub(crate) private_selected_constraints: Option<super::ResultRecovery>,
+    // Evaluation required before selecting this value. Keep it separate from
+    // selected type evidence, and retain sparse paths through destructuring.
+    pub(crate) selection_prefix_refusal: super::ResultRecovery,
     // A scratch binding whose initializer needs the private return fixed point.
     pub(crate) awaiting_private_return: bool,
 }
@@ -275,6 +278,7 @@ impl Clone for Binding {
             is_diagnosed_unknown: self.is_diagnosed_unknown,
             private_recovery_only: self.private_recovery_only.clone(),
             private_selected_constraints: self.private_selected_constraints.clone(),
+            selection_prefix_refusal: self.selection_prefix_refusal.clone(),
             awaiting_private_return: self.awaiting_private_return,
         }
     }
@@ -302,6 +306,15 @@ pub(crate) fn max_scoped_binding_count() -> usize {
 }
 
 impl Binding {
+    pub(crate) fn argument_refusal(&self) -> super::ValueRefusal {
+        self.selection_prefix_refusal.refusal()
+            | self.private_recovery_only.refusal()
+            | self
+                .private_selected_constraints
+                .as_ref()
+                .map_or(super::ValueRefusal::None, super::ResultRecovery::refusal)
+    }
+
     pub(crate) fn new(name: String, ty: Type) -> Self {
         Self {
             identity: Default::default(),
@@ -320,6 +333,7 @@ impl Binding {
             is_diagnosed_unknown: false,
             private_recovery_only: Default::default(),
             private_selected_constraints: None,
+            selection_prefix_refusal: Default::default(),
             awaiting_private_return: false,
         }
     }
@@ -342,6 +356,7 @@ impl Binding {
             is_diagnosed_unknown: false,
             private_recovery_only: Default::default(),
             private_selected_constraints: None,
+            selection_prefix_refusal: Default::default(),
             awaiting_private_return: false,
         }
     }
@@ -364,6 +379,7 @@ impl Binding {
             is_diagnosed_unknown: false,
             private_recovery_only: Default::default(),
             private_selected_constraints: None,
+            selection_prefix_refusal: Default::default(),
             awaiting_private_return: false,
         }
     }
@@ -386,6 +402,7 @@ impl Binding {
             is_diagnosed_unknown: true,
             private_recovery_only: Default::default(),
             private_selected_constraints: None,
+            selection_prefix_refusal: Default::default(),
             awaiting_private_return: false,
         }
     }

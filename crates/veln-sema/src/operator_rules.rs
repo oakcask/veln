@@ -49,6 +49,23 @@ pub(crate) fn divisor_operator_text(op: BinaryOp) -> Option<&'static str> {
     }
 }
 
+// The initializer type check retains the pre-existing syntax-only remainder
+// check, including negated integer literals, without evaluating arithmetic.
+pub(crate) fn is_literal_zero_remainder(op: BinaryOp, mut divisor: &Expr) -> bool {
+    if op != BinaryOp::Remainder {
+        return false;
+    }
+    while let ExprKind::Prefix {
+        op: veln_ast::PrefixOp::Negate,
+        expr,
+    } = &divisor.kind
+    {
+        divisor = expr;
+    }
+    matches!(&divisor.kind, ExprKind::IntLiteral(text)
+        if veln_literals::parse_integer_literal(text).is_ok_and(|literal| literal.value == 0))
+}
+
 // Outside source-ordered regions, a conclusive small peer can avoid
 // reopening a growing generic operand in every nested operator.
 pub(crate) fn numeric_query_order<'a>(

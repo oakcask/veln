@@ -42,6 +42,7 @@ pub(crate) struct PrivateBindings {
     // Caller scope survives lexical subsets; it is not the invoked scheme owner.
     caller: Option<FunctionKey>,
     caller_type_parameters: Option<std::rc::Rc<TypeParameterIdentityContext<'static>>>,
+    pub(crate) is_module_value_initializer: bool,
     pub(super) return_context: Option<std::sync::Arc<PrivateReturnContext>>,
     pub(in crate::types) match_refinements: MatchRefinements,
     values: Vec<Binding>,
@@ -150,6 +151,7 @@ impl PrivateBindings {
             type_write_revision: 0,
             caller: None,
             caller_type_parameters: None,
+            is_module_value_initializer: false,
             return_context: None,
             match_refinements: MatchRefinements::from_bindings(&values),
             defer_captures: DeferCaptures::default(),
@@ -458,6 +460,7 @@ pub(crate) fn capture_private_bindings<'e>(
     captured.return_context = bindings.return_context.clone();
     captured.caller = bindings.caller.clone();
     captured.caller_type_parameters = bindings.caller_type_parameters.clone();
+    captured.is_module_value_initializer = bindings.is_module_value_initializer;
     bindings
         .match_refinements
         .capture_into(&indices, &mut captured.match_refinements);

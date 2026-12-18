@@ -2331,11 +2331,12 @@ inner division, not the outer one. A refusal needs a matching `refused_divisor`
 fact at the right operand in a failed body. Neither a recovered `Int` nor an
 unrelated failure certifies refusal. The checker validates each `refused_divisor`
 observation separately from result derivation. The observation must name the
-right operand of the matching operator in a failed function body, handler
-clause, or initializer. The owner failure is required even when operand type
-facts are missing. A known non-`Int`
-operand or a divisor proved nonzero or without a constant value disproves the
-observation, even if the other operand's type is unavailable. Missing type or
+right operand of the matching operator in a failed function body or handler
+clause. Module initializers do not supply executable divisor observations.
+The owner failure is required even when operand type facts are missing. An
+operand type refusal on that same operator contradicts divisor refusal, even
+with missing type facts. A known non-`Int` operand or a divisor proved
+nonzero or without a constant value also disproves the observation. Missing type or
 syntax evidence cannot establish refusal. `Float` division does not use the
 divisor judgement, and predicate arithmetic is outside this comparison.
 

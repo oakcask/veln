@@ -1,6 +1,6 @@
 # Compiler/CLI contract: a refused construction supplies no handler effects.
-# The admitted control and the independent argument evaluation retain distinct
-# effect provenance in the human diagnostic notes.
+# The admitted control and independent argument evaluations (including a
+# context-selected generic call) retain distinct effect provenance.
 command = ["check", "main.veln"]
 exit = 1
 

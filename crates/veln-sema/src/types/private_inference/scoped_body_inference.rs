@@ -468,6 +468,11 @@ fn bind_private_let_pattern(
         initializer.selected_constraints.as_ref(),
         bindings,
     );
+    apply_selection_prefix_refusal_to_pattern(
+        pattern,
+        &initializer.selection_prefix_for_binding(),
+        bindings,
+    );
     let awaiting_private_return = pattern_accepted && initializer.awaiting_private_return;
     if awaiting_private_return {
         for binding in bindings {

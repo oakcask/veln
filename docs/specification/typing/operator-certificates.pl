@@ -112,9 +112,17 @@ check_divisor_observation(Rules,I,Path,Right,Observed) :-
     ; mismatch(Path,Right,divisor_not_right_operand(Observed)) ),
     ( Op == Observed -> true
     ; mismatch(Path,Right,divisor_operator_mismatch(Op,Observed)) ),
+    ( trie_lookup(I,module_initializer(F),true) ->
+        mismatch(Path,Right,divisor_refusal_in_module_initializer(Op))
+    ; true ),
     findall(T,(member(Id,[Left,Right]),operand(I,F,Id,T)),Known),
     ( member(T,Known), T \== int ->
         mismatch(Path,Right,non_integer_divisor_refusal(Op,Known,Observed))
+    ; true ),
+    % An operand type refusal contradicts Int admission for this operator
+    % even when a synthesized operand type is missing.
+    ( refused_operand(I,[Left,Right]) ->
+        mismatch(Path,Right,conflicting_divisor_operand_refusal(Op))
     ; true ),
     Ref = source_integer(F,Right), integer_evaluation(Rules,I,Path,Ref,Evaluation),
     ( Evaluation \== missing, once(derive_scoped(Rules,I,divisor_admission(Op,Ref),_)) ->

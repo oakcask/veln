@@ -581,6 +581,7 @@ impl<'data> ExprEffectCollector<'_, 'data, '_> {
         let check = handler.map(|handler| check_effect_handler_arguments(handler, entry, &context));
         let handler =
             handler.filter(|_| check.as_ref().is_some_and(|check| !check.refused_divisor));
+        let effect_params = check.as_ref().map_or(&[][..], |check| check.effect_params);
         let call = check.and_then(|check| check.call);
         if let Some(call) = &call
             && call.bindings().is_some()
@@ -601,7 +602,7 @@ impl<'data> ExprEffectCollector<'_, 'data, '_> {
             inferred: self.inferred,
         };
         for (index, arg) in entry.args.iter().enumerate() {
-            collector.collect(arg, call.as_ref().and_then(|call| call.params().get(index)));
+            collector.collect(arg, effect_params.get(index));
         }
         handler
     }

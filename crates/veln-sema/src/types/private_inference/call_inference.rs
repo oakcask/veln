@@ -47,7 +47,7 @@ pub(super) fn infer_private_signature_call_outcome(
         Some(&context.bindings[context.bindings.visible_index(name)?])
     });
     let lexical_refusal = lexical_binding.map_or(ValueRefusal::None, |binding| {
-        binding.private_recovery_only.refusal()
+        binding.private_recovery_only.refusal() | binding.selection_prefix_refusal.refusal()
     });
     let rejected_selection = lexical_binding.and_then(|binding| {
         binding
@@ -134,11 +134,7 @@ fn infer_private_binding_call(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let binding = &context.bindings[index];
-    context.accepted &= !binding.private_recovery_only.has_recovery()
-        && binding
-            .private_selected_constraints
-            .as_ref()
-            .is_none_or(|fact| !fact.has_recovery());
+    context.accepted &= binding.argument_refusal() == ValueRefusal::None;
     if let Some(scheme) = binding.generic_scheme.clone() {
         if !context
             .signatures_by_path

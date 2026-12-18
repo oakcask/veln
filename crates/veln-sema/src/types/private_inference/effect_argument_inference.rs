@@ -57,6 +57,7 @@ pub(crate) fn infer_checked_effect_argument_type(
 pub(crate) struct EffectExpressionResultFacts {
     pub(crate) ty: Type,
     argument_refusal: ValueRefusal,
+    selection_prefix_refusal: crate::semantic_model::ResultRecovery,
     recovery: crate::semantic_model::ResultRecovery,
     selected_constraints: Option<crate::semantic_model::ResultRecovery>,
 }
@@ -66,6 +67,7 @@ impl EffectExpressionResultFacts {
         Self {
             ty: Type::Unknown,
             argument_refusal: ValueRefusal::None,
+            selection_prefix_refusal: Default::default(),
             recovery: Default::default(),
             selected_constraints: None,
         }
@@ -75,6 +77,7 @@ impl EffectExpressionResultFacts {
         super::expression_inference::infer_private_leaf_type(expr).map(|ty| Self {
             ty,
             argument_refusal: ValueRefusal::None,
+            selection_prefix_refusal: Default::default(),
             recovery: Default::default(),
             selected_constraints: None,
         })
@@ -83,11 +86,8 @@ impl EffectExpressionResultFacts {
     pub(crate) fn for_local(ty: Type, binding: &Binding) -> Self {
         Self {
             ty,
-            argument_refusal: binding.private_recovery_only.refusal()
-                | binding
-                    .private_selected_constraints
-                    .as_ref()
-                    .map_or(ValueRefusal::None, |fact| fact.refusal()),
+            argument_refusal: binding.argument_refusal(),
+            selection_prefix_refusal: binding.selection_prefix_refusal.clone(),
             recovery: binding.private_recovery_only.clone(),
             selected_constraints: binding.private_selected_constraints.clone(),
         }
@@ -126,10 +126,19 @@ impl EffectExpressionResultFacts {
             self.selected_constraints.as_ref(),
             bindings,
         );
+        apply_selection_prefix_refusal_to_pattern(
+            pattern,
+            &self.selection_prefix_refusal,
+            bindings,
+        );
     }
 
     pub(crate) fn with_match_scope(self, scope: PrivateMatchScope) -> PrivateMatchScope {
-        scope.with_result_facts(self.recovery, self.selected_constraints)
+        scope.with_result_facts(
+            self.recovery,
+            self.selected_constraints,
+            self.selection_prefix_refusal,
+        )
     }
 }
 
@@ -186,6 +195,7 @@ pub(crate) fn infer_effect_expression_result_facts(
     );
     EffectExpressionResultFacts {
         argument_refusal: outcome.argument_refusal(),
+        selection_prefix_refusal: outcome.selection_prefix_for_binding(),
         ty: outcome.ty,
         recovery: outcome.recovery_only,
         selected_constraints: outcome.selected_constraints,

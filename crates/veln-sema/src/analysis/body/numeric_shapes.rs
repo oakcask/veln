@@ -176,6 +176,7 @@ impl FunctionChecker<'_> {
                 .collect(),
             captures,
         );
+        bindings.is_module_value_initializer = self.is_module_value_initializer;
         self.capture_numeric_shape_places(expr, &indices, &mut bindings);
         bindings
     }

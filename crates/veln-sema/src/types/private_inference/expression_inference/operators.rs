@@ -78,7 +78,9 @@ pub(super) fn infer_private_binary_outcome(
         );
     }
 
-    context.accepted &= crate::operator_rules::invalid_literal_shift_count(op, right).is_none();
+    context.accepted &= crate::operator_rules::invalid_literal_shift_count(op, right).is_none()
+        && !(context.bindings.is_module_value_initializer
+            && crate::operator_rules::is_literal_zero_remainder(op, right));
     let operand_context = private_binary_operand_context(op, left, right, expected, context);
     if let Some(operand) = operand_context {
         infer_private_contextual_binary(op, left, right, &operand, context)
@@ -210,7 +212,8 @@ fn private_divisor_refusal(
     // unresolved dividend can give the operation a diagnostic Int shape, but
     // cannot prove this result eligible for a private signature. The body
     // checker alone emits the diagnostic after both operand types resolve.
-    if *operand == Type::int()
+    if !context.bindings.is_module_value_initializer
+        && *operand == Type::int()
         && context
             .numeric_shapes
             .constant_integers

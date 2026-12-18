@@ -50,10 +50,29 @@ impl<'a> FunctionChecker<'a> {
         left: &Expr,
         right: &Expr,
     ) {
-        if !self.divisor_admission.constants.is_zero_divisor(op, right) {
+        if self.is_module_value_initializer
+            || !self.divisor_admission.constants.is_zero_divisor(op, right)
+        {
             return;
         }
         self.divisor_admission.rejected_results.insert(node_id);
+        self.report_zero_divisor(op, left, right);
+    }
+
+    pub(super) fn report_initializer_literal_zero_remainder(
+        &mut self,
+        op: BinaryOp,
+        left: &Expr,
+        right: &Expr,
+    ) {
+        if self.is_module_value_initializer
+            && crate::operator_rules::is_literal_zero_remainder(op, right)
+        {
+            self.report_zero_divisor(op, left, right);
+        }
+    }
+
+    fn report_zero_divisor(&mut self, op: BinaryOp, left: &Expr, right: &Expr) {
         let mut operation_span = left.span.clone();
         operation_span.end = right.span.end;
         self.diagnostics.push(zero_divisor_diagnostic(

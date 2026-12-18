@@ -27,6 +27,7 @@ pub(super) fn infer_private_match_type(
     if scrutinee_outcome.awaiting_private_return {
         selection.observe(&scrutinee_outcome);
     }
+    let selection_prefix_refusal = scrutinee_outcome.selection_prefix_for_binding();
     let scrutinee_type = scrutinee_outcome.ty;
     context.bindings.match_refinements.prepare_module_root(
         scrutinee,
@@ -46,6 +47,7 @@ pub(super) fn infer_private_match_type(
     .with_result_facts(
         scrutinee_outcome.recovery_only,
         scrutinee_outcome.selected_constraints,
+        selection_prefix_refusal,
     );
     let result = infer_private_control_flow_results(
         arms.iter().map(|arm| (&arm.expr, Some(&arm.pattern))),

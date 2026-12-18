@@ -1,0 +1,8 @@
+fn invalid() -> Int
+	1 / 0
+	1 % (1 - 1)
+end
+
+pub fn main() -> () effects [stdio]
+	stdio::println("entry executed")
+end

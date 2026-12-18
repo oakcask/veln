@@ -69,11 +69,7 @@ fn effect_callee_binding<'a>(
 }
 
 fn effect_binding_is_rejected(binding: &Binding) -> bool {
-    binding.private_recovery_only.has_recovery()
-        || binding
-            .private_selected_constraints
-            .as_ref()
-            .is_some_and(|fact| fact.has_recovery())
+    binding.argument_refusal() != crate::semantic_model::ValueRefusal::None
 }
 
 struct EffectCallableType<'a> {
@@ -167,19 +163,20 @@ pub(super) fn effect_operation_for_path<'a>(
     .find(|candidate| candidate.name == operation)
 }
 
-pub(super) struct HandlerArgumentCheck {
+pub(super) struct HandlerArgumentCheck<'a> {
     pub(super) call: Option<EffectCallContext>,
     pub(super) refused_divisor: bool,
+    pub(super) effect_params: &'a [Type],
 }
 
 // Admission controls contextual completion. Effect recovery uses the resolved
 // declaration even after an ordinary argument error, but not when construction
 // requires a refused divisor input. Both traversals make this distinction.
-pub(super) fn check_effect_handler_arguments(
-    handler: &HandlerSignature,
+pub(super) fn check_effect_handler_arguments<'a>(
+    handler: &'a HandlerSignature,
     entry: &veln_ast::HandlerApplication,
     context: &ExprEffectContext<'_>,
-) -> HandlerArgumentCheck {
+) -> HandlerArgumentCheck<'a> {
     let call =
         effect_argument_types::checked_declared_arguments(&handler.params, &entry.args, context);
     let refused_divisor = call.is_none()
@@ -211,9 +208,18 @@ pub(super) fn check_effect_handler_arguments(
                 companion_access_targets: context.companion_effect_access_targets,
             },
         );
+    // A divisor refusal disables the handler, not independent argument
+    // evaluation. Its declared contexts need no additional admission query.
+    // Keep the existing context-free recovery for ordinary argument errors.
+    let effect_params = if call.is_some() || refused_divisor {
+        handler.params.as_slice()
+    } else {
+        &[]
+    };
     HandlerArgumentCheck {
         call,
         refused_divisor,
+        effect_params,
     }
 }
 

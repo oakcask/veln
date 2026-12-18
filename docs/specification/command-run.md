@@ -66,9 +66,15 @@ In JSON mode a blocking divisor error uses the
 [static diagnostic envelope](run-json.md#static-diagnostic-gate).
 
 A module immutable value declaration in the selected analysis is semantically
-checked before backend launch. Invalid finite-data initializers, annotation
-mismatches, public visibility failures, imported lookup failures, and
-dependency cycles across package sources report their semantic diagnostics.
+checked before backend launch, even if no reachable function references it.
+Invalid finite-data initializers, annotation mismatches, public visibility
+failures, imported lookup failures, and dependency cycles across package
+sources report their semantic diagnostics. An unsupported initializer does
+not use executable divisor admission. It retains the
+[initializer's type checks](types.md#module-immutable-value-initializers),
+including the zero-divisor diagnostic for a literal integer zero in `%`.
+The example in `examples/specification/run/module-value-divisor-boundary-json/`
+checks the static diagnostic envelope for an unused declaration.
 Imported lookup retains package-aware declaration identity. A valid initializer
 supplies immutable finite data to the selected program without running user
 code during initialization.

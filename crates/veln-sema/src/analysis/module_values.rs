@@ -533,7 +533,7 @@ fn append_module_value_diagnostics(
         "module_value_type",
     ));
     let mut checker =
-        FunctionChecker::for_synthetic_declaration(&synthetic, environment, variant_diagnostics);
+        FunctionChecker::for_module_value_initializer(&synthetic, environment, variant_diagnostics);
     checker.check_body();
     diagnostics.append(&mut checker.diagnostics);
     diagnostics.extend(super::check_public_module_value_refinement_visibility(
@@ -613,7 +613,8 @@ pub(crate) fn observe_initializer(
         return None;
     }
     let synthetic = synthetic_module_value_function(value, index);
-    let mut checker = FunctionChecker::for_synthetic_declaration(&synthetic, environment, interner);
+    let mut checker =
+        FunctionChecker::for_module_value_initializer(&synthetic, environment, interner);
     checker.start_observation(observations);
     checker.check_body();
     let body = checker.finish_observation();

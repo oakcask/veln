@@ -206,14 +206,8 @@ impl<'a> FunctionChecker<'a> {
             declaration_span: None,
             symbol: name.to_owned(),
             effects,
-            refused_divisor_return: binding.private_recovery_only.refusal()
-                == crate::semantic_model::ValueRefusal::ZeroDivisor
-                || binding
-                    .private_selected_constraints
-                    .as_ref()
-                    .is_some_and(|fact| {
-                        fact.refusal() == crate::semantic_model::ValueRefusal::ZeroDivisor
-                    }),
+            refused_divisor_return: binding.argument_refusal()
+                == crate::semantic_model::ValueRefusal::ZeroDivisor,
             schema_encode: binding.schema_encode_callable,
         }
     }

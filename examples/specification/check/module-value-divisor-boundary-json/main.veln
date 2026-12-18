@@ -1,0 +1,8 @@
+let divided: Int = 1 / 0
+let computed: Bool = 1 % (1 - 1)
+let literal: Int = 1 % 0
+let mixed: Int = 2.0 % 0
+
+pub fn main() -> Int
+	1
+end

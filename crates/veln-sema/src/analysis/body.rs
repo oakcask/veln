@@ -145,6 +145,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     // Collect incomplete argument contexts once before nested completion.
     retry_generic_arguments: bool,
     lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
+    is_module_value_initializer: bool,
     divisor_admission: DivisorAdmission,
     // Name resolution may already have reported an invalid explicit type, or
     // checked lowering may own an arity diagnostic. Such calls still reject
@@ -520,6 +521,17 @@ impl<'a> FunctionChecker<'a> {
         )
     }
 
+    pub(super) fn for_module_value_initializer(
+        function: &'a Function,
+        environment: &'a TypeEnvironment,
+        variant_diagnostics: &'a mut VariantDiagnosticInterner,
+    ) -> Self {
+        let mut checker =
+            Self::for_synthetic_declaration(function, environment, variant_diagnostics);
+        checker.is_module_value_initializer = true;
+        checker
+    }
+
     fn new(
         function: &'a Function,
         environment: &'a TypeEnvironment,
@@ -548,6 +560,7 @@ impl<'a> FunctionChecker<'a> {
             binding_inference_transactions: Vec::new(),
             retry_generic_arguments: true,
             lexical_numeric_shapes: Default::default(),
+            is_module_value_initializer: false,
             divisor_admission: Default::default(),
             rejected_call_applications: 0,
             unresolved_call_results: 0,

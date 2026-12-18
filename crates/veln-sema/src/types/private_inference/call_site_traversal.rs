@@ -226,6 +226,7 @@ pub(crate) fn collect_private_callback_let_bindings(
         .flatten();
     let mut recovery_only = crate::semantic_model::ResultRecovery::default();
     let mut selected_constraints = None;
+    let mut selection_prefix_refusal = crate::semantic_model::ResultRecovery::default();
     let ty = if let Some(ty) = annotation_type {
         if initializer_may_carry_recovery(expression, bindings, context)
             || expression_outcome::annotated_payload_carrier(
@@ -250,6 +251,7 @@ pub(crate) fn collect_private_callback_let_bindings(
                 &mut 0,
             );
             bindings.rollback_inference_transaction();
+            selection_prefix_refusal = outcome.selection_prefix_for_binding();
             selected_constraints = outcome.selected_constraints;
             recovery_only = outcome.recovery_only;
         }
@@ -270,6 +272,7 @@ pub(crate) fn collect_private_callback_let_bindings(
             context.adts,
             &mut failures,
         );
+        selection_prefix_refusal = outcome.selection_prefix_for_binding();
         selected_constraints = outcome.selected_constraints;
         recovery_only = outcome.recovery_only;
         outcome.ty
@@ -280,6 +283,11 @@ pub(crate) fn collect_private_callback_let_bindings(
     apply_selected_constraints_to_pattern(
         pattern,
         selected_constraints.as_ref(),
+        &mut bindings[count..],
+    );
+    apply_selection_prefix_refusal_to_pattern(
+        pattern,
+        &selection_prefix_refusal,
         &mut bindings[count..],
     );
     if let Some(binding) = bindings.get_mut(count) {
@@ -307,12 +315,7 @@ fn initializer_may_carry_recovery(
                     && let Some(index) = bindings.visible_index(name)
                 {
                     let local = &bindings[index];
-                    if local.private_recovery_only.has_recovery()
-                        || local
-                            .private_selected_constraints
-                            .as_ref()
-                            .is_some_and(|fact| fact.has_recovery())
-                    {
+                    if local.argument_refusal() != ValueRefusal::None {
                         return true;
                     }
                 } else if context

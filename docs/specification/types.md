@@ -1893,10 +1893,16 @@ fields or payloads. Reading a bound value retains its refusal, but selecting
 an independent field or payload can still supply private type evidence.
 A wholly rejected scrutinee does not supply a record or constructor to inspect.
 A divisor refusal in an earlier statement of the scrutinee block prevents a
-value test even if the tail has the shape the pattern requires. A refusal in
-a statement inside a field's initializer prevents a test of that field, but
-does not prevent a test of a different field. For example, `{ignored: _, value: 0}` can test `value` if
-only `ignored` has a refused initializer. It cannot do so if the record is
+value test even if the tail has the shape the pattern requires. Saving the
+block's result in a local binding preserves that prerequisite: a later value
+test or a call that consumes the saved result cannot use its recovered type
+as evidence that the evaluation was admitted. The check in
+`examples/specification/check/integer-zero-divisor-dependent-calls/`
+verifies that the refused evaluation does not cause a derived return mismatch.
+A refusal in a statement inside a field's initializer prevents a test of that
+field, but does not prevent a test of a different field. For example,
+`{ignored: _, value: 0}` can test `value` if only `ignored` has a refused
+initializer. It cannot do so if the record is
 the tail of a block with a refused earlier statement, or if a refused
 statement is in the initializer of `value` itself. In either failing test,
 that `match` cannot supply a result for an omitted private return. The
@@ -3056,9 +3062,14 @@ type in another package cannot close the annotation or replace the selected
 type or refinement visibility identity.
 Parentheses preserve admission. Collection literals, functions, ordinary
 calls, effect-operation calls, other operators, field access, control flow,
-handlers, and holes are not admitted. The initializer's type check can still
-report operand diagnostics, such as a [constant zero `Int` divisor](#constant-integer-divisor-admission)
-in an unsupported division expression.
+handlers, and holes are not admitted. An unsupported arithmetic expression
+can still produce annotation or operand diagnostics. The initializer's type
+check reports `type.remainder_by_zero` for a literal integer zero divisor of
+`%`, including a negated zero, but does not apply
+[constant integer divisor admission](#constant-integer-divisor-admission).
+Neither `1 / 0` nor `1 % (1 - 1)` adds a zero-divisor diagnostic in an initializer.
+The check in `examples/specification/check/module-value-divisor-boundary-json/`
+shows this distinction.
 An ordinary call whose callee is not a name path is rejected at the complete
 call expression. An unresolved named call retains ordinary name-resolution
 diagnostics instead of adding an initializer-admission diagnostic.
