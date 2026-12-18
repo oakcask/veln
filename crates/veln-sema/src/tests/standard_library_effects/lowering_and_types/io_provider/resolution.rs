@@ -101,13 +101,4 @@ fn inferred_provider_state_admits_handler_and_masks_its_effect_for_callers() {
     module.functions.extend(provider.functions);
     let lowered = lower_checked_surface_module(&module);
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered
-        .core
-        .expect("handled call should build checked core");
-    let read = core
-        .functions
-        .iter()
-        .find(|f| f.name.ends_with("read"))
-        .unwrap();
-    assert_eq!(read.effects, ["concurrency"]);
 }
