@@ -2412,14 +2412,18 @@ arities, duplicate bindings, and results that depend on ordinary type
 arguments. The `examples/specification/check/integer-zero-divisor-compound-payloads/` check
 compares direct destructuring with later field selection, local invocation,
 and `?`. Before checking an `Int` projection from a constructor arm, the
-certificate checks for repeated names and checks sibling subpatterns against
-payloads it can independently reconstruct from the written scrutinee type.
-The certificate does not establish that diagnostic-only pattern
-selection withholds checked bindings or that the failed generic call withholds
-its instance, invocation effects, and tentative constraints. The semantic
-tests in `crates/veln-sema/src/tests/integer_divisor_recovery/`
-check those boundaries, including the distinction between successful type
-evidence and rejected evaluation in [private inference](../types.md#constant-integer-divisor-admission).
+certificate checks the entire constructor arm for repeated binding names.
+When it can reconstruct the payload types from a written scrutinee type,
+it also looks for incompatible literals and for absent or repeated labels
+in nested record patterns. It uses these contradictions to reject a divisor
+observation, not to check general pattern admission. An unreconstructed type
+or path is not proof that the arm is invalid. The certificate does not
+establish that diagnostic-only pattern selection withholds checked bindings
+or that a failed generic call withholds its instance, invocation effects,
+and tentative constraints. The semantic tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/` check those boundaries.
+See [private inference](../types.md#inference-rules) for the distinction
+between independent type evidence and rejected evaluation.
 
 The divisor certificate does not reconstruct independent operand types
 through the success projection of `?`. When the proof needs that projection,
@@ -2687,9 +2691,15 @@ observations alone are not enough. The proof requires rejection at that
 argument slot and at the call, regardless of any recovered result type. It
 does not use the diagnostic observation or the reported argument evidence.
 This comparison does not derive rejection from a read of an earlier refused
-initializer.
-It does not prove that a non-tail read or one refused branch rejects a whole
-argument whose selected type is independently supported. Regressions in
+initializer. Its arity check does not derive whether the refusal was in a
+required or a surplus argument of an inferred generic call, or what that
+means for an enclosing private result. The
+[`private publication check`](../../../examples/specification/check/integer-zero-divisor-private-recovery-publication/)
+checks the distinction at the CLI boundary.
+
+The fixed-call certificate also does not prove that a non-tail read or one
+refused branch rejects a whole argument with an independently supported
+selected type. Regressions in
 `crates/veln-sema/src/tests/integer_divisor_recovery/fixed_calls.rs`
 check the slot, invocation, instance, and effects separately. These rules do
 not derive private signature evidence through collections, match tests, or
@@ -2802,7 +2812,11 @@ independently typed dictionary contribution in that column; it remains record
 syntax without that context. Empty members do not contribute types. A column
 containing only empty members, or one with incompatible complete members,
 does not establish an omitted result. A failed body supplies no positive proof
-from this fragment.
+from this fragment. In particular, the certificate does not check whether
+a refused prefix in a member block prevents publication of the collection
+type despite an independent tail. The [`private publication check`](../../../examples/specification/check/integer-zero-divisor-private-recovery-publication/)
+compares a member block with a refused prefix against an independently typed
+block returned directly.
 
 `synth_vector` and `synth_dictionary` fold ordinary contributions. For a
 local source variant column, `source_union` instead checks against the

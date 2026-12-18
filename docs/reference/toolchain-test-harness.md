@@ -876,16 +876,16 @@ can fix the source or mark the error as intentional.
 For normal `check`, `run`, and `test` cases, the harness does not run an
 independent whole-project analysis before the CLI invocation. It asks the real
 command process to write a harness-owned source diagnostic artifact for the
-copied project and run. The artifact is internal test evidence; it does not
-change stdout, stderr, exit status, JSON output, generated files, or command
-semantics.
+copied project and run. The artifact is separate from the command's human
+or JSON output.
 
-The artifact contains checked diagnostics for the copied project root, not only
-for the command-selected source inputs. This preserves the source-error guard
-for explicit-input `run` and `test` cases that otherwise analyze only a
-selected file before execution. Each repeated invocation writes a distinct
-artifact path, so one run or copied project cannot satisfy another run's
-guard.
+In artifact mode these commands analyze the copied project as a whole,
+including doctests, rather than restricting analysis to explicit source
+inputs. This can expose diagnostics outside the selected files and change
+the command's exit status. The mode does not change which entry `run`
+requests or which targets select `test` cases. Each repeated invocation
+writes a distinct artifact path, so one run or copied project cannot
+satisfy another run's guard.
 
 For covered commands a case with `source_errors = "expected"` uses the
 independent guard. That guard requires at least one source error in the copied

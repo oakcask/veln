@@ -1825,13 +1825,14 @@ independent result establishes `Int`, both the divisor and the unrelated
 error can be reported. For example, with `type Box` declaring `Box(Int)`,
 `let Box(n) = Box(true)` reports a payload `type.mismatch`, and `n / 0`
 still reports `type.division_by_zero`. The declaration fixes the payload
-type despite the mismatch. A pattern with an incompatible owner, impossible
-variant, or wrong payload count can recover bindings without reporting a zero
-divisor at their uses. For example, matching a `Box` value with `Box(n, _)`
-reports the pattern error but does not report `type.division_by_zero` for
-`n / 0`. The exclusion also applies when the operand invokes a callable
-obtained from an invalid pattern. A type argument supplied only by context
-likewise does not establish `Int` through a valid pattern. The
+type despite the mismatch. If a constructor pattern is invalid, its recovery
+bindings do not establish `Int` for the divisor check. This includes errors
+in a sibling payload pattern. For example, if `Pair` carries `Int` and
+`{n: Int}`, `Pair(n, {n: true}) => n / 0` reports a pattern type mismatch
+but does not report `type.division_by_zero` for `n / 0`. The exclusion also
+applies when the operand invokes a callable obtained from an invalid pattern. A type
+argument supplied only by context likewise does not establish `Int` through
+a valid pattern. The
 `examples/specification/check/integer-zero-divisor-pattern-selection/`
 and `examples/specification/check/integer-zero-divisor-constructor-provenance/`
 checks verify both which diagnostics are emitted and their spans.
@@ -1844,11 +1845,14 @@ A failed ordinary generic invocation can report an argument error and a
 zero-divisor error if its fixed written result establishes `Int`. Selecting
 a record field or a `Result` success value can preserve this evidence, even
 when all arms fail and the ordinary join has no established result type. A
-matching constructor pattern can also select an `Int` payload from a failed
-call's fixed written ADT result. The
-[`fixed generic call check`](../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
-verifies that the original call diagnostic remains, whether or not the pattern
-establishes the operand type for a divisor diagnostic.
+matching constructor pattern can also select a fixed payload from a failed
+call's written ADT result. An `Int` selected through a field, local callable
+result, or `?` from that payload can trigger the divisor diagnostic without
+admitting the scrutinee or the pattern binding. The
+[`fixed generic call`](../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
+and [`compound payload`](../../examples/specification/check/integer-zero-divisor-compound-payloads/)
+checks verify that the original call diagnostic remains whether or not the
+pattern establishes the operand type for a divisor diagnostic.
 An error-type mismatch at `?` also does not erase independent evidence from
 its success type. In contrast, `Err` does not establish `Int` just because
 context supplies that success type. Reading an unannotated local or alias
@@ -1872,7 +1876,14 @@ a scrutinee block with a discarded divisor error. The
 [`dependent-call check`](../../examples/specification/check/integer-zero-divisor-dependent-calls/)
 reports the divisor error in that case and a result mismatch in the nonzero
 control. It also checks that saving a block's result and passing it to a call
-does not hide a refused evaluation before the block's tail.
+does not hide a refused evaluation before the block's tail. A wrong-arity
+inferred generic call reports both the arity error and any divisor error
+in its supplied arguments. The
+[`private publication check`](../../examples/specification/check/integer-zero-divisor-private-recovery-publication/)
+contrasts refusal of a required argument, which withholds dependent result
+evidence from private inference, with refusal confined to a surplus argument,
+which can leave an independent caller result mismatch visible. See
+[private inference](types.md#inference-rules) for the publication boundary.
 
 A [module immutable value initializer](types.md#module-immutable-value-initializers)
 can report `type.remainder_by_zero` with the same span, details, and related

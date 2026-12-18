@@ -1907,9 +1907,12 @@ tests; a pattern after that catch-all cannot make the result depend on a
 rejected value. Wildcards and bindings within a pattern do not test their
 fields or payloads. Reading a bound value retains its refusal, but selecting
 an independent field or payload can still supply private type evidence.
-A wholly rejected scrutinee does not supply a record or constructor to inspect.
-A catch-all can supply an independent result type without testing the scrutinee,
-but using that result as a call argument still requires scrutinee evaluation.
+A field named by a pattern but absent from a known record reports a missing
+field; it does not select a value or inherit refusal from a present sibling.
+This does not clear a refusal of the whole scrutinee. A wholly rejected
+scrutinee does not supply a record or constructor to inspect. A catch-all can
+supply an independent result type without testing the scrutinee, but using
+that result as a call argument still requires scrutinee evaluation.
 
 A divisor refusal in a block prefix prevents a value test of the block's
 result, including a test of any field in a record tail. Saving the result in
@@ -1963,6 +1966,33 @@ can still supply type evidence; it cannot certify the argument's evaluation.
 See the [effect rules](effects.md#effect-labels) for which effects remain
 when an argument is refused.
 An independent `relay(true)` can determine `Bool` in either call order.
+
+If reading a local callable requires a refused divisor evaluation in its
+initializer, the call is rejected. The written callable type can still guide
+checking, but the invocation cannot complete another binding or contribute
+its invocation effects. For example, after `let xs = []`, suppose `f` is
+annotated `fn(Vec<Int>) -> Int` and initialized by `make(x / 0)` with `x: Int`.
+The rejected `f(xs)` leaves `xs` available for an independent call that
+completes it as `Vec<Bool>`.
+
+A vector or dictionary requires evaluation of every element, key, and value.
+An independent block tail in one of these positions can guide component
+checking but cannot make the collection supply an omitted return type if
+an earlier statement in that block contains a refused divisor. The same
+tail can supply the return type when the block itself is returned. In both
+cases the divisor error still stands.
+
+A wrong value argument count prevents an inferred ordinary generic call
+from committing an instance or completing locals. A divisor refusal in a
+supplied required argument also prevents an enclosing invocation from
+supplying an omitted private return type. For example, given `id<T>(n: T) -> T`
+and `fixed(n: Int) -> Int`, `fixed(id(x / 0, x))` cannot supply an omitted
+return. In `fixed(id(x, x / 0))` the refusal is confined to a surplus argument
+and does not withdraw the enclosing call's independent written result for
+inference. Both forms still report the arity and divisor errors. The
+[`private publication check`](../../examples/specification/check/integer-zero-divisor-private-recovery-publication/)
+contrasts these caller diagnostics and checks the local callable and
+collection boundaries above.
 
 Constructor payloads can provide types to one another during checking, but
 that context cannot complete a local outside the construction if any payload
@@ -4879,9 +4909,9 @@ destructured fields. For a constructor pattern in a `let` or `match`, the
 input's nominal type must be independently established. The constructor
 must belong to that type, its tag must be possible, and the pattern must
 have the declared number of payloads. The whole constructor pattern must
-fit: invalid or duplicate bindings, missing or duplicate record fields in
-nested patterns, and incompatible literal patterns cannot supply operand
-type evidence. If selection fails, its recovery bindings do not establish
+fit: invalid or duplicate bindings, a nested record pattern that names an
+absent field or repeats a label, and incompatible literal patterns invalidate
+selection even for a different payload. If selection fails, its recovery bindings do not establish
 `Int` for this check. A later match does not turn an ADT type obtained only
 through such a binding into evidence for a fixed payload.
 
@@ -4975,16 +5005,10 @@ if the `Err` arm returns the unannotated local. A sibling `Ok(42)` or a local
 annotated with `Result<Int, String>` independently establishes the success
 type, so in those cases both diagnostics are reported.
 
-Neither type evidence nor contextual recovery admits a failed value as a call
-argument or a private result constraint. A call through a refused local
-callable cannot complete an argument binding even when the written parameter
-type is known. A wrong value argument count cannot hide a divisor refusal in
-a supplied required argument; surplus arguments are still checked for their
-own errors. A vector or dictionary requires evaluation of each member. If a
-member is a block whose prefix contains a refused divisor, its independent
-tail can still guide checking, but the collection does not supply an omitted
-return type. The same tail can supply that type when returned as a block
-rather than consumed as a collection member.
+Neither operand type evidence nor contextual recovery admits a failed value
+as a call argument or a private result constraint. See the
+[private inference rules](#inference-rules) for recovery at invocation and
+collection boundaries.
 
 The checks in
 `examples/specification/check/integer-zero-divisor-operand-types/`,
@@ -4998,10 +5022,9 @@ checks distinguish independent payload types from contextual types and
 invalid selections. The
 `examples/specification/check/integer-zero-divisor-constructor-arity/`
 shows that a fixed payload type does not admit a malformed construction.
-The `examples/specification/check/integer-zero-divisor-compound-payloads/`
-and `examples/specification/check/integer-zero-divisor-private-recovery-publication/`
-checks distinguish diagnostic-only selection from usable result types and
-local completions. The check in
+The [`compound payload check`](../../examples/specification/check/integer-zero-divisor-compound-payloads/)
+contrasts fixed payload projections with invalid patterns and type-dependent
+written results. The check in
 `examples/specification/check/integer-zero-divisors-human/` also verifies
 human messages for the zero divisor and the related operation.
 
@@ -5174,6 +5197,10 @@ exercises static admission of the computed divisor.
   bound the same counts by chain depth at 256, 512, and 1024 levels, separately
   in private inference and function-body checking. They compare one refused
   chain, a join of distinct refused chains, and a nonzero-divisor control.
+  A separate check in the same test file varies missing pattern fields from
+  one to 64 at each of two fixed recovery-join depths. It verifies that the
+  field errors increase without increasing recovery field visits or deferred
+  join work, while the pattern still selects a present sibling field.
 - Numeric shape-discovery scaling:
   [`numeric-context tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context.rs)
   check non-generic addition chains with literal operands, repeated references
