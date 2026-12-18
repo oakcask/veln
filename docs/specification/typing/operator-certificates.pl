@@ -1,4 +1,4 @@
-:- module(operator_certificates,[check_operator/6, check_divisor_observations/4, direct_divisor_refusal/5, static_value_refusal/5]).
+:- module(operator_certificates,[check_operator/6, check_divisor_observations/4, direct_divisor_refusal/5, static_value_refusal/5, integer_evaluation/5]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -119,7 +119,11 @@ check_divisor_observation(Rules,I,Path,Right,Observed) :-
     Ref = source_integer(F,Right), integer_evaluation(Rules,I,Path,Ref,Evaluation),
     ( Evaluation \== missing, once(derive_scoped(Rules,I,divisor_admission(Op,Ref),_)) ->
         mismatch(Path,Right,divisor_refusal(Op,Evaluation,Observed))
-    ; true ).
+    ; true ),
+    ( trie_lookup(I,body_failure(F),Failed) ->
+        ( Failed == true -> true
+        ; mismatch(Path,Right,divisor_refusal_in_checked_body(Op)) )
+    ; mismatch(Path,Right,divisor_refusal_without_body(Op,F)) ).
 
 % For a directly supplied argument, require both operand types and the
 % independent divisor proof. Neither the operator's result nor its reported

@@ -76,6 +76,22 @@ impl FunctionChecker<'_> {
         }
     }
 
+    pub(super) fn argument_has_refused_divisor(
+        &self,
+        expr: &Expr,
+        expected: Option<&Type>,
+    ) -> bool {
+        // Checked nodes include direct divisions and calls to a declaration
+        // with a refused return. Transported locals need their value facts.
+        self.divisor_admission
+            .rejected_results
+            .subtree_contains_rejection(expr)
+            || (self.expression_has_negative_input(expr)
+                && self
+                    .query_recovery_facts(expr, expected)
+                    .refuses_divisor_input())
+    }
+
     // A fully refused lexical value still has a diagnostic shape, but a
     // comparison against that shape would report a second failure. Partial
     // aggregate recovery does not erase independent shape checks.

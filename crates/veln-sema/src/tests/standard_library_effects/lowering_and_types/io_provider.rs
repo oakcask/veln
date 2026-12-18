@@ -426,15 +426,9 @@ fn io_provider_atomic_state_uses_lowered_field_and_control_flow_types() {
 #[test]
 fn io_provider_update_result_controls_handler_eligibility() {
     let mut mismatches = Vec::new();
-    for (case, result_type, result, expected_effects, admitted) in [
-        ("matching callback result", "Int", "value", &[][..], true),
-        (
-            "mismatched callback result",
-            "Bool",
-            "true",
-            &["std::io_provider::Ask"][..],
-            false,
-        ),
+    for (case, result_type, result, admitted) in [
+        ("matching callback result", "Int", "value", true),
+        ("mismatched callback result", "Bool", "true", false),
     ] {
         eprintln!("{case}");
         let source = SourceFile::new(
@@ -465,20 +459,23 @@ fn io_provider_update_result_controls_handler_eligibility() {
                 .effects
                 .clone();
             actual.sort();
-            // The helper has no new effect from specialization. The public
-            // entry points also carry their written concurrency row.
-            let mut expected = expected_effects.to_vec();
-            if function != "helper" {
-                expected.insert(0, "concurrency");
-            }
+            // An ordinary type mismatch does not admit the entry. The
+            // resolved handler still supplies the effect recovery mask.
+            let expected: &[&str] = if function == "helper" {
+                &[]
+            } else {
+                &["concurrency"]
+            };
             if actual != expected {
                 mismatches.push(format!(
                     "{case}: {function} expected {expected:?}, got {actual:?}\n{diagnostics:#?}"
                 ));
             }
         }
-        if admitted && !diagnostics.is_empty() {
-            mismatches.push(format!("{case}: expected no diagnostics\n{diagnostics:#?}"));
+        let expected: &[&str] = if admitted { &[] } else { &["type.mismatch"; 2] };
+        let actual: Vec<_> = diagnostics.iter().map(|d| d.id.as_str()).collect();
+        if actual != expected {
+            mismatches.push(format!("{case}: expected {expected:?}\n{diagnostics:#?}"));
         }
         #[cfg(feature = "typing-oracle")]
         {

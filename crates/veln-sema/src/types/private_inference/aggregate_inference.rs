@@ -16,7 +16,7 @@ pub(super) fn infer_private_list_type(
     let partial_context = take_partial_aggregate_context(&mut item_type);
     let mut joined_items = None;
     let mut has_independent_item = false;
-    let mut rejected_member = ValueRefusal::None;
+    let mut members = AggregateInputs::new(context);
     for item in items {
         has_independent_item |= infer_private_aggregate_component(
             item,
@@ -24,26 +24,27 @@ pub(super) fn infer_private_list_type(
             &mut item_type,
             &mut joined_items,
             partial_context.as_ref(),
-            &mut rejected_member,
+            &mut members,
             context,
         );
     }
     let Some(item_type) =
         resolved_aggregate_component(item_type, joined_items, partial_context, items.is_empty())
     else {
-        return PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_member);
+        return members.finish(PrivateExprInference::rejected(Type::Unknown), context);
     };
-    PrivateExprInference {
+    let outcome = PrivateExprInference {
         ty: Type::vec(item_type),
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
         recovery_only: Default::default(),
         selected_constraints: has_independent_item.then(Default::default),
         divisor_refused: false,
+        selection_prefix_refusal: Default::default(),
         awaiting_private_return: false,
         needs_constructor_context: false,
-    }
-    .with_required_input_refusal(rejected_member)
+    };
+    members.finish(outcome, context)
 }
 
 pub(super) fn infer_private_dict_type(
@@ -64,7 +65,7 @@ pub(super) fn infer_private_dict_type(
     let partial_key_context = take_partial_aggregate_context(&mut key_type);
     let partial_value_context = take_partial_aggregate_context(&mut value_type);
     let mut has_independent_component = false;
-    let mut rejected_member = ValueRefusal::None;
+    let mut members = AggregateInputs::new(context);
     for entry in entries {
         has_independent_component |= infer_private_aggregate_component(
             &entry.key,
@@ -72,7 +73,7 @@ pub(super) fn infer_private_dict_type(
             &mut key_type,
             &mut joined_keys,
             partial_key_context.as_ref(),
-            &mut rejected_member,
+            &mut members,
             context,
         );
         has_independent_component |= infer_private_aggregate_component(
@@ -81,7 +82,7 @@ pub(super) fn infer_private_dict_type(
             &mut value_type,
             &mut joined_values,
             partial_value_context.as_ref(),
-            &mut rejected_member,
+            &mut members,
             context,
         );
     }
@@ -91,7 +92,7 @@ pub(super) fn infer_private_dict_type(
         partial_key_context,
         entries.is_empty(),
     ) else {
-        return PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_member);
+        return members.finish(PrivateExprInference::rejected(Type::Unknown), context);
     };
     let Some(value_type) = resolved_aggregate_component(
         value_type,
@@ -99,19 +100,20 @@ pub(super) fn infer_private_dict_type(
         partial_value_context,
         entries.is_empty(),
     ) else {
-        return PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_member);
+        return members.finish(PrivateExprInference::rejected(Type::Unknown), context);
     };
-    PrivateExprInference {
+    let outcome = PrivateExprInference {
         ty: Type::dict(key_type, value_type),
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
         recovery_only: Default::default(),
         selected_constraints: has_independent_component.then(Default::default),
         divisor_refused: false,
+        selection_prefix_refusal: Default::default(),
         awaiting_private_return: false,
         needs_constructor_context: false,
-    }
-    .with_required_input_refusal(rejected_member)
+    };
+    members.finish(outcome, context)
 }
 
 fn resolved_aggregate_component(
@@ -138,13 +140,41 @@ fn take_partial_aggregate_context(ty: &mut Type) -> Option<Type> {
     }
 }
 
+// Collection construction needs every member evaluation, but its type join
+// can still retain independent bounds after a member is refused.
+struct AggregateInputs {
+    evaluations: RequiredInputs,
+    refused_member: ValueRefusal,
+}
+
+impl AggregateInputs {
+    fn new(context: &PrivateSignatureInferContext<'_, '_>) -> Self {
+        Self {
+            evaluations: RequiredInputs::new(context),
+            refused_member: ValueRefusal::None,
+        }
+    }
+
+    fn finish(
+        self,
+        outcome: PrivateExprInference,
+        context: &PrivateSignatureInferContext<'_, '_>,
+    ) -> PrivateExprInference {
+        if self.refused_member != ValueRefusal::None {
+            outcome.with_required_input_refusal(self.refused_member)
+        } else {
+            self.evaluations.defer_result(outcome, false, context)
+        }
+    }
+}
+
 fn infer_private_aggregate_component(
     expr: &Expr,
     has_context: bool,
     component_type: &mut Type,
     joined_components: &mut Option<crate::aggregate_type_join::AggregateTypeJoin>,
     partial_context: Option<&Type>,
-    rejected_member: &mut ValueRefusal,
+    members: &mut AggregateInputs,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> bool {
     context.bindings.begin_inference_transaction();
@@ -166,7 +196,8 @@ fn infer_private_aggregate_component(
     // A member whose value is only diagnostic recovery cannot construct a
     // collection. This is stronger than a selection that supplies no bound
     // of its own: other members can still supply independent type bounds.
-    *rejected_member |= actual.recovery_only.refusal();
+    members.evaluations.observe_evaluation(&actual);
+    members.refused_member |= actual.recovery_only.refusal();
     if !actual.may_contribute || actual.recovery_only.has_recovery() {
         context.bindings.rollback_inference_transaction();
         return false;
@@ -286,6 +317,8 @@ pub(super) fn infer_private_record_type(
     context.accepted &= unique;
     let mut rejected_constraints = Vec::new();
     let mut recovered_fields = Vec::new();
+    let mut refused_prefixes = Vec::new();
+    let mut evaluations = RequiredInputs::new(context);
     let ty = Type::Record(
         fields
             .iter()
@@ -293,6 +326,7 @@ pub(super) fn infer_private_record_type(
                 let field_expected =
                     expected.and_then(|expected| expected.record_field(&field.name));
                 let outcome = infer_private_record_field(field, field_expected, context);
+                evaluations.observe_evaluation(&outcome);
                 let constraints = outcome.signature_constraint_recovery();
                 if constraints.has_recovery() {
                     rejected_constraints.push((field.name.clone(), constraints));
@@ -300,11 +334,20 @@ pub(super) fn infer_private_record_type(
                 if outcome.recovery_only.has_recovery() {
                     recovered_fields.push((field.name.clone(), outcome.recovery_only));
                 }
+                if outcome.selection_prefix_refusal.has_recovery() {
+                    refused_prefixes.push((field.name.clone(), outcome.selection_prefix_refusal));
+                }
                 (field.name.clone(), outcome.ty)
             })
             .collect(),
     );
-    record_inference_outcome(ty, unique, recovered_fields, rejected_constraints)
+    let mut outcome = record_inference_outcome(ty, unique, recovered_fields, rejected_constraints);
+    outcome.selection_prefix_refusal =
+        crate::semantic_model::ResultRecovery::record(refused_prefixes);
+    if unique {
+        outcome = evaluations.defer_result(outcome, false, context);
+    }
+    outcome
 }
 
 fn record_inference_outcome(

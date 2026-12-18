@@ -167,16 +167,54 @@ pub(super) fn effect_operation_for_path<'a>(
     .find(|candidate| candidate.name == operation)
 }
 
-// Handler construction uses declared parameters, not the handled body's type.
-// Export context only after all arguments pass the shared admission boundary.
-// Resolving a name alone doesn't install a handler. Both effect traversals
-// check construction using the bindings at this entry, before later completions.
-pub(super) fn admit_effect_handler_arguments(
+pub(super) struct HandlerArgumentCheck {
+    pub(super) call: Option<EffectCallContext>,
+    pub(super) refused_divisor: bool,
+}
+
+// Admission controls contextual completion. Effect recovery uses the resolved
+// declaration even after an ordinary argument error, but not when construction
+// requires a refused divisor input. Both traversals make this distinction.
+pub(super) fn check_effect_handler_arguments(
     handler: &HandlerSignature,
     entry: &veln_ast::HandlerApplication,
     context: &ExprEffectContext<'_>,
-) -> Option<EffectCallContext> {
-    effect_argument_types::checked_declared_arguments(&handler.params, &entry.args, context)
+) -> HandlerArgumentCheck {
+    let call =
+        effect_argument_types::checked_declared_arguments(&handler.params, &entry.args, context);
+    let refused_divisor = call.is_none()
+        && !entry.args.is_empty()
+        && infer_effect_handler_divisor_refusal(
+            &handler.params,
+            &entry.args,
+            context.current_module,
+            context.current_package,
+            context.uses,
+            context.bindings,
+            context.argument_types.get_or_init(|| {
+                CheckedEffectArgumentTypes::new(
+                    context
+                        .functions
+                        .iter()
+                        .map(crate::types::FunctionPublication::from),
+                    context.explicit_calls,
+                )
+            }),
+            context.adts,
+            context.retry_generic_arguments,
+            EffectArgumentDeclarations {
+                in_defer: context.in_defer,
+                value_environment: context.value_environment,
+                functions: EffectFunctionResolver::new(context),
+                effects: context.user_effects,
+                handlers: context.handlers,
+                companion_access_targets: context.companion_effect_access_targets,
+            },
+        );
+    HandlerArgumentCheck {
+        call,
+        refused_divisor,
+    }
 }
 
 pub(super) fn effect_perform_context(

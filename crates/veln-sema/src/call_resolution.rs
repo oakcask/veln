@@ -181,16 +181,8 @@ fn type_effect_call_signature(
             origin,
         });
     }
-    if let Some(origin) = concurrency_origin(segments, callee) {
-        let (params, return_type) =
-            concurrency_signature(segments, expected, handle_type, None, None)?;
-        let effects = concurrency_call_effects(segments, handle_type)?;
-        return Some(TypeCallSignature {
-            params: params.into(),
-            variadic: None,
-            return_type,
-            origin: CallOrigin { effects, ..origin },
-        });
+    if let Some(signature) = inferred_concurrency_signature(callee, expected, handle_type) {
+        return Some(signature);
     }
     if let Some(origin) = standard_library_origin(segments, callee) {
         let (params, return_type) = standard_library_signature(segments)?;
@@ -202,6 +194,23 @@ fn type_effect_call_signature(
         });
     }
     None
+}
+
+pub(crate) fn inferred_concurrency_signature(
+    callee: &Expr,
+    expected: Option<&Type>,
+    handle_type: Option<&Type>,
+) -> Option<TypeCallSignature> {
+    let segments = callee.callee_name_path()?;
+    let origin = concurrency_origin(segments, callee)?;
+    let (params, return_type) = concurrency_signature(segments, expected, handle_type, None, None)?;
+    let effects = concurrency_call_effects(segments, handle_type)?;
+    Some(TypeCallSignature {
+        params: params.into(),
+        variadic: None,
+        return_type,
+        origin: CallOrigin { effects, ..origin },
+    })
 }
 
 fn type_applied_call_signature(

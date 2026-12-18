@@ -948,8 +948,8 @@ or a pre-annotated local. An accepted construction can complete a shared
 monomorphic local for sibling arguments, subsequent handler entries, and the
 handled body. A rejected construction exports no tentative completion or
 contextual instance; independently evaluated argument effects remain required.
-Only an admitted construction takes part in
-[ordered handler effect discharge](#ordered-handler-applications).
+The [ordered effect calculation](#ordered-handler-applications) distinguishes
+construction admission from recovery after construction errors.
 Handler owner, import, visibility, and companion access rules still apply.
 The handler is not yet active while evaluating its own construction arguments,
 so it does not discharge their effects. The handler-context
@@ -965,8 +965,10 @@ An argument to `perform` or to a handler construction must be admitted,
 not just have the expected parameter type. If an earlier statement or one
 branch of the argument contains a [refused integer divisor](types.md#constant-integer-divisor-admission),
 a clean block tail or another branch can still supply type context. The
-operation or construction is nevertheless refused. Independent argument
-evaluation effects remain required, and the recovered type cannot supply
+operation or construction is nevertheless refused. A later handler entry
+can complete a local that the refused construction tried to complete. This
+also applies when the earlier entry used the local in a nested block.
+Independent argument evaluation effects remain required, and the recovered type cannot supply
 [an omitted private return](types.md#inference-rules) that depends on that
 invocation. The check in
 `examples/specification/check/integer-zero-divisor-effect-arguments/` observes
@@ -974,7 +976,10 @@ both failures at the divisor without a derived mismatch at the caller. In a
 public caller, an independent construction argument effect still needs to be
 declared if no admitted handler discharges it. The human check in
 `examples/specification/check/integer-zero-divisor-handler-effects-human/`
-shows the difference and identifies the argument effect's origin.
+shows the difference and identifies the argument effect's origin. The
+check at `examples/specification/check/integer-zero-divisor-handler-completion/`
+observes completion by the second handler and retention of the independent
+argument effect in its private caller.
 
 A function type annotation does not admit a local callable whose initializer
 was refused. For example, if `make` returns `fn(Int) -> Int`, then
@@ -1338,14 +1343,18 @@ and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-
 examples check this rejection without exporting a contextual instance.
 
 For a list, let `A_i` be the effects retained from entry `i`'s context
-arguments. If the construction is admitted, `M_i` contains its handled effect
-and `D_i` contains its handler declaration effects. Otherwise both sets are
-empty, even if the handler declaration is known. Starting with the body
-effects `R_(n+1)`, the remaining effects are `R_1`, where
-`R_i = A_i union (R_(i+1) minus M_i) union D_i`. A refused construction thus
-neither adds declaration effects nor discharges effects from later entries
-or the body. An earlier admitted entry can still discharge effects in a
-refused entry's arguments. No entry discharges its own argument effects.
+arguments. For a resolved handler, `M_i` contains its handled effect and
+`D_i` contains its handler declaration effects. Both sets are empty if
+handler lookup fails or a required construction input is refused because of
+a constant zero divisor. Other argument errors, such as a wrong argument
+count or an incompatible type, still use the resolved declaration for
+effect recovery. This does not admit the construction or publish tentative
+local types.
+
+Starting with the body effects `R_(n+1)`, the remaining effects are `R_1`,
+where `R_i = A_i union (R_(i+1) minus M_i) union D_i`. An earlier entry can
+still discharge matching effects in a refused entry's arguments. No entry
+discharges its own argument effects.
 For an already admitted call or `perform` within the handled body, only the
 body-removal part applies to that invocation's contribution. This includes
 an invocation in the scrutinee or arm body of a `match` inside a resolved

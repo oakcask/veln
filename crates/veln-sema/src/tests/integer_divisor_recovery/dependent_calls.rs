@@ -430,3 +430,140 @@ fn private_branch_cannot_supply_an_argument_from_a_refused_alternative() {
     );
     assert_divisor_without_mismatch(&diagnostics, "partial result from independent branch");
 }
+
+#[test]
+fn private_return_seeds_recheck_pending_arguments_inside_selected_values() {
+    let mut mismatches = Vec::new();
+    for (case, body, result, instance, expected_ids) in [
+        (
+            "conditional value branch",
+            "true or id<Bool>(if true\n f()\n else\n false\n end)",
+            Type::bool(),
+            Some("Bool"),
+            &[][..],
+        ),
+        (
+            "match value arm",
+            "true or id<Bool>(match true\n true => f()\n false => false\n end)",
+            Type::bool(),
+            Some("Bool"),
+            &[],
+        ),
+        (
+            "match tests a pending record field",
+            "true or id<Bool>(match {field: f()}\n {field: false} => false\n _ => true\n end)",
+            Type::bool(),
+            Some("Bool"),
+            &[],
+        ),
+        (
+            "projected record field",
+            "true or id<Bool>({field: f()}.field)",
+            Type::bool(),
+            Some("Bool"),
+            &[],
+        ),
+        (
+            "selected field seeds a pending sibling",
+            "{pending: id<Bool>(f()), independent: true}.independent",
+            Type::bool(),
+            Some("Bool"),
+            &[],
+        ),
+        (
+            "selected field seed fails the sibling recheck",
+            "{pending: id<Int>(f()), independent: true}.independent",
+            Type::Unknown,
+            None,
+            &[],
+        ),
+        (
+            "vector member",
+            "true or id<Vec<Bool>>([f()]) == [true]",
+            Type::bool(),
+            Some("Vec<Bool>"),
+            &[],
+        ),
+        (
+            "dictionary value",
+            "true or id<Dict<String, Bool>>({\"field\": f()}) == {\"field\": true}",
+            Type::bool(),
+            Some("Dict<String, Bool>"),
+            &[],
+        ),
+        (
+            "constructor payload",
+            "true or id<Option<Bool>>(Some(f())) == Some(false)",
+            Type::bool(),
+            Some("Option<Bool>"),
+            &[],
+        ),
+        (
+            "context without an independent seed",
+            "id<Bool>(if true\n f()\n else\n f()\n end)",
+            Type::Unknown,
+            None,
+            &[],
+        ),
+        (
+            "pending vector member fails the recheck",
+            "true or id<Vec<Int>>([f()]) == [1]",
+            Type::Unknown,
+            None,
+            &[],
+        ),
+        (
+            "pending payload cannot defer a refused operand evaluation",
+            "true or id<Option<Bool>>(Some(begin\n 1 / 0\n f()\n end)) == Some(false)",
+            Type::Unknown,
+            None,
+            &["type.division_by_zero"],
+        ),
+    ] {
+        eprintln!("{case}");
+        let source = format!("fn id<T>(x: T) -> T\n x\nend\nfn f()\n {body}\nend\n");
+        let (fixture, diagnostics) = analyze(&source);
+        let signature = fixture.environment.function("f").unwrap();
+        let observed_instances = facts(&fixture, "f")
+            .generic
+            .values()
+            .map(|instance| {
+                (
+                    instance.ordinary_arguments[0].render(),
+                    instance.result.as_type().render(),
+                )
+            })
+            .collect::<Vec<_>>();
+        let expected_instances = instance
+            .into_iter()
+            .map(|arg| (arg.into(), arg.into()))
+            .collect::<Vec<_>>();
+        let ids = diagnostic_ids(&diagnostics);
+        if signature.return_type != result
+            || ids != expected_ids
+            || observed_instances != expected_instances
+        {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected {result:?}, {expected_ids:?}, {expected_instances:?}\nobserved {:?}, {ids:?}, {observed_instances:?}\n{diagnostics:#?}",
+                signature.return_type,
+            ));
+        }
+        #[cfg(feature = "typing-oracle")]
+        {
+            let observations = crate::typing_oracle::observations::observe(&fixture);
+            let observed = observations[1]
+                .decisions
+                .values()
+                .filter(|decision| decision.target == "id")
+                .map(|decision| decision.admitted)
+                .collect::<Vec<_>>();
+            let expected = [instance.is_some()];
+            if observed != expected {
+                mismatches.push(format!(
+                    "{case}: {source}\nexpected id admission {expected:?}\nobserved {observed:?}"
+                ));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}

@@ -2111,9 +2111,11 @@ parameter types with its construction arguments, including wrong arity and
 incompatible types. `handle_preserves_result` preserves the independently
 derived body type. `handler_row_entry` removes the selected nominal effect
 from the inner row before adding this entry's argument and declaration
-rows. `handler_row_body` starts the fold at the body. The removal mask and
-declaration row are empty for a refused entry in the
-[static effect calculation](../effects.md#ordered-handler-applications).
+rows. `handler_row_body` starts the fold at the body. The
+[static effect calculation](../effects.md#ordered-handler-applications) uses
+an empty mask and declaration row for a divisor-related refusal. For ordinary
+arity or type errors, it uses the resolved declaration for recovery without
+admitting the entry.
 Entry order is written outermost-first. The finite mask columns are local to
 each comparison and use the already resolved effect identities.
 
@@ -2162,22 +2164,28 @@ accepted ordinary call argument outside handlers, the comparison keeps the
 inner row. These enclosing contexts require a successfully checked body and
 exclude deferred computations.
 
-When a construction is refused, the local certificate checks admission,
-not the failed expression's recovered type or row. This includes a direct
-argument call through an [annotated local callable with a refused initializer](#constant-integer-divisors).
-The comparison checks that neither the call nor the handler entry is admitted;
-it does not derive the failed application's retained row from that refusal.
-A separate [generated comparison](#generated-comparisons) checks the enclosing function
-signature in both orders of a two-entry list. If a construction with pure
-arguments is refused for a wrong type or arity, that entry must not mask an
-effect required by the other handler. This comparison does not test retaining
-effectful arguments or ignoring a nonempty declaration row on a refused
-entry. The [effect checks](../effects.md#refused-effect-arguments) exercise
-those outcomes. The handler and operation certificates do not derive refusal
-from a zero divisor in an argument with an independent block tail or branch.
-Unsupported subtrees and other enclosing effect contexts, including
-pipelines and rejected invocations, remain unchecked here. This does not
-model handler execution or clause dispatch.
+For a modeled refused construction, the local certificate compares the
+retained row independently of the recovery result type. It can derive a
+divisor refusal in an integer expression, including in a supported block
+or conditional with an independent result. It uses the derived refusal to
+select the mask and declaration row, not the observed construction decision.
+An ordinary type or arity error still uses the resolved declaration for the
+mask and declaration row. Unsupported subtrees do not count as checked.
+
+The [generated comparison](#generated-comparisons) checks per-node residual
+rows and an enclosing private function's inferred row without supplying a
+written effect row. A mutation that drops a retained effect must fail the row
+comparison. The generated controls cover argument evaluation, application
+order, and a handler declaration that contributes an effect even with a pure
+handled body. Separate observations check local completion and entry admission
+when a refused construction has a nested argument with a shared local.
+
+A call through an [annotated local callable with a refused initializer](#constant-integer-divisors)
+has a separate admission check. That check does not derive the retained row.
+The operation certificate does not derive divisor refusal through a block
+with an independent tail or from a refused branch. Complex combinations of
+these shapes, pipelines, and rejected invocations remain outside the handler
+row comparison. These checks do not model execution or clause dispatch.
 
 ## Hole context and recovery
 
@@ -2319,7 +2327,9 @@ inner division, not the outer one. A refusal needs a matching `refused_divisor`
 fact at the right operand in a failed body. Neither a recovered `Int` nor an
 unrelated failure certifies refusal. The checker validates each `refused_divisor`
 observation separately from result derivation. The observation must name the
-right operand of the matching operator in the same body. A known non-`Int`
+right operand of the matching operator in a failed function body, handler
+clause, or initializer. The owner failure is required even when operand type
+facts are missing. A known non-`Int`
 operand or a divisor proved nonzero or without a constant value disproves the
 observation, even if the other operand's type is unavailable. Missing type or
 syntax evidence cannot establish refusal. `Float` division does not use the
@@ -2693,13 +2703,14 @@ For example, branches that bind `value` to `Ready` and `Closed` and return
 using the recorded local, branch or slot type. Annotated locals, longer branch
 bodies, other aggregate shapes and match patterns need separate witnesses.
 
-A literal pattern requires the scrutinee to be evaluated before an arm's
+A value test requires the scrutinee to be evaluated before an arm's
 result can contribute. The private result comparison for a direct `match`
 tail detects a discarded division or remainder with a provably zero `Int`
-divisor in a scrutinee block. Its arm types cannot support a published
-result, even when the block's own tail has a type. The check stops looking
-for literal tests at the first wildcard or binding arm; it does not infer
-arbitrary constructor or field selection from a failed evaluation.
+divisor in a scrutinee block. A literal, constructor, or record with a tested
+field cannot use arm types to justify a published result after this prefix
+fails, even when the tested field is independent of a refused sibling. The
+check stops at the first wildcard or binding arm. It neither tests wildcard
+fields nor derives arbitrary field or payload values from a failed block.
 
 ### Private vector contributed bounds
 

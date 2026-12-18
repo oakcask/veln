@@ -367,10 +367,15 @@ fn visit_handler_effect_regions(
     for entry in entries {
         let expr_context = context.expression_context(current_module, current_package, bindings);
         let handler = handler_for_path(&entry.handler, &expr_context);
-        let call = handler.and_then(|h| admit_effect_handler_arguments(h, entry, &expr_context));
+        let check =
+            handler.map(|handler| check_effect_handler_arguments(handler, entry, &expr_context));
         let handled_effect = handler
-            .filter(|_| track_handled_effects && call.is_some())
+            .filter(|_| {
+                track_handled_effects && check.as_ref().is_some_and(|check| !check.refused_divisor)
+            })
             .map(|h| h.effect.clone());
+        let call = check.and_then(|check| check.call);
+        bindings.begin_inference_transaction();
         if let Some(call) = &call {
             call.complete_bindings(bindings);
         }
@@ -388,6 +393,14 @@ fn visit_handler_effect_regions(
                 visit,
                 lexical,
             );
+        }
+        if call.is_some() {
+            bindings.commit_inference_transaction();
+        } else {
+            // Nested argument regions may complete an outer local. The
+            // rejected construction cannot publish that completion to a
+            // following handler entry (irrespective of effect recovery).
+            bindings.rollback_inference_transaction();
         }
         if let Some(effect) = handled_effect {
             #[cfg(test)]

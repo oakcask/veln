@@ -51,7 +51,7 @@ fn private_function_may_omit_boundary_annotations_when_inference_is_complete() {
 }
 
 #[test]
-fn recursive_begin_return_inference_stops_at_recursive_type_growth() {
+fn unseeded_recursive_vector_returns_do_not_start_type_growth() {
     private_inference_counters::reset();
     let source = SourceFile::new(
         "main.veln",
@@ -80,7 +80,9 @@ fn recursive_begin_return_inference_stops_at_recursive_type_growth() {
         diagnostic.id == "type.private_inference_incomplete"
             && diagnostic.message.contains("return type")
     }));
-    assert_eq!(counters.body_return_scans, 6, "{counters:#?}");
+    // Neither vector has an element independent of the cycle. No tentative
+    // vector result is available to trigger a third scan of either body.
+    assert_eq!(counters.body_return_scans, 4, "{counters:#?}");
 }
 
 #[test]

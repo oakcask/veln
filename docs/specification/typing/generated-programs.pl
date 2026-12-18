@@ -99,6 +99,9 @@ generate_programs(Observer,Depth,Seed) :-
     check_perform_programs(Observer,Rules),
     check_handled_match_programs(Observer,Rules),
     check_handler_programs(Observer,Rules),
+    check_divisor_handler_programs(Observer,Rules),
+    check_inferred_handler_call_programs(Observer,Rules),
+    check_handler_vector_rollback_programs(Observer,Rules),
     check_construction_operation_programs(Observer,Rules),
     check_clause_programs(Observer,Rules),
     check_clause_pattern_programs(Observer,Rules),
@@ -1149,28 +1152,153 @@ check_perform_programs(Observer,Rules) :-
             memberchk(node(_,N,perform(_,sample),_,_,Result,['Supply']),Facts) -> true
           ; throw(error(generated_perform_mismatch(Ts,Source),_)) ) )).
 
+% Legacy recovery keeps the selected mask and declaration even when
+% a pure construction argument has the wrong type or arity.
 check_handler_programs(Observer,Rules) :-
-    ForRequest = entry([no,yes],[no,no],[yes,no]),
-    forall(member(Ts-Arg,[[int]-"42",[bool]-"false",[]-""]),
+    ForSupply = entry([yes,no,no],[no,no,no],[no,no,yes]),
+    ForRequest = entry([no,yes,no],[no,no,no],[yes,no,no]),
+    forall((member(Ts-Arg,[[int]-"42",[bool]-"false",[]-""]),
+            member(Order,[supply_first,request_first])),
         ( maplist(pure_argument,Ts,As),
-          % A refused construction has no handled mask or declaration row.
-          % These generated construction arguments are pure in either case.
-          ( once(derive(Rules,handler_arguments([int],As),_)) ->
-              Failed = false, Status = admitted, ForSupply = entry([yes,no],[no,no],[no,no])
-          ; Failed = true, Status = refused, ForSupply = entry([no,no],[no,no],[no,no]) ),
-          forall(member(Pairs,[[ForSupply-supply,ForRequest-request],[ForRequest-request,ForSupply-supply]]),
-            ( pairs_keys_values(Pairs,Steps,Written),
-              once(derive(Rules,handle_result(Steps,body(int,[no,yes]),T,[Supply,no]),_)),
-              ( Supply == yes -> Effect = " effects [Supply]", Expected = ['Supply']
-              ; Effect = "", Expected = [] ),
-              maplist(handler_source_entry(Arg),Written,Applications), atomic_list_concat(Applications,',\n\t\t',List),
-              format(string(Source),'effect Supply~n\tvalue() -> Int~nend~n~neffect Request~n\tvalue() -> Int~nend~n~nhandler supply(x: Int) for Supply~n\tvalue() => x~nend~n~nhandler request() for Request effects [Supply]~n\tvalue() => perform Supply::value()~nend~n~nfn sample() -> Int~s~n\thandle perform Request::value() with~n\t\t~w~n\tend~nend~n',[Effect,List]),
-              ( observe(Observer,Source,Failed,Facts), memberchk(signature(F,sample,[],T,Expected,Failed),Facts),
-                Node = node(F,_,handle(2),_,_,T,_), memberchk(Node,Facts),
-                setup_call_cleanup(trie_new(I),
-                    ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,Failed,Status) ),
-                    trie_destroy(I)) -> true
-              ; throw(error(generated_handler_mismatch(Ts,Written,Source),_)) ) )) )).
+          ( once(derive(Rules,handler_arguments([int],As),_)) -> Failed = false, Status = admitted
+          ; Failed = true, Status = refused ),
+          format(atom(Supply),'supply(~s)',[Arg]),
+          handler_order(Order,Supply-ForSupply,'request()'-ForRequest,Written,Steps),
+          once(derive(Rules,handle_result(Steps,body(int,[no,yes,no]),T,Remaining),_)),
+          retained_labels(['Supply','Request','Audit'],Remaining,Expected),
+          format(string(Source),'effect Supply~n\tvalue() -> Int~nend~n~neffect Request~n\tvalue() -> Int~nend~n~neffect Audit~n\tvalue() -> Int~nend~n~nhandler supply(x: Int) for Supply effects [Audit]~n\tvalue() => perform Audit::value()~nend~n~nhandler request() for Request effects [Supply]~n\tvalue() => perform Supply::value()~nend~n~nfn sample() -> Int~n\thandle perform Request::value() with~n\t\t~w~n\tend~nend~n',[Written]),
+          checked_handler_program(Observer,Rules,Source,Failed,Status,T,Expected,Facts),
+          ( Order == request_first -> missing_handler_effect(Rules,Facts,handle(2),'Supply',T,Expected,Failed)
+          ; true ) )).
+
+% The first argument's rejected evaluation does not mask Supply or add
+% Audit. The other argument's Request is removed only by an earlier entry.
+% The nonzero control preserves the usual declaration row.
+check_divisor_handler_programs(Observer,Rules) :-
+    ForRequest = entry([no,yes,no],[no,no,no],[no,no,no]),
+    forall((member(Op-Symbol-Shape,['Divide'-"/"-block,'Remainder'-"%"-direct]),
+            member(N,[0,1]), member(Order,[supply_first,request_first])),
+        ( Rhs is 1-N, Divisor = binary('Subtract',integer(1),integer(Rhs)),
+          format(string(Expr),'8 ~s (1 - ~d)',[Symbol,Rhs]),
+          ( Shape == block -> format(string(Arg),'begin~n\t\t\t~s~n\t\t\t42~n\t\tend',[Expr])
+          ; Arg = Expr ),
+          ( once(derive(Rules,divisor_refusal(Op,Divisor),_)) ->
+              Failed = true, Status = refused,
+              ForSupply = entry([no,no,no],[no,yes,no],[no,no,no])
+          ; once(derive(Rules,divisor_admission(Op,Divisor),_)), Failed = false, Status = admitted,
+            ForSupply = entry([yes,no,no],[no,yes,no],[no,no,yes]) ),
+          format(atom(Supply),'supply(~s, perform Request::value())',[Arg]),
+          handler_order(Order,Supply-ForSupply,'request()'-ForRequest,Written,Steps),
+          once(derive(Rules,handle_result(Steps,body(int,[yes,no,no]),T,Remaining),_)),
+          retained_labels(['Supply','Request','Audit'],Remaining,Expected),
+          format(string(Source),'effect Supply~n\tvalue() -> Int~nend~n~neffect Request~n\tvalue() -> Int~nend~n~neffect Audit~n\tvalue() -> Int~nend~n~nhandler supply(x: Int, seed: Int) for Supply effects [Audit]~n\tvalue() => perform Audit::value()~nend~n~nhandler request() for Request~n\tvalue() => 17~nend~n~nfn sample() -> Int~n\thandle perform Supply::value() with~n\t\t~w~n\tend~nend~n',[Written]),
+          checked_handler_program(Observer,Rules,Source,Failed,Status,T,Expected,Facts),
+          ( Failed == true ->
+              missing_handler_effect(Rules,Facts,perform(['Supply'],value),'Supply',T,Expected,Failed),
+              ( Order == supply_first ->
+                  missing_handler_effect(Rules,Facts,perform(['Request'],value),'Request',T,Expected,Failed)
+              ; true )
+          ; true ) )).
+
+% The call proof and row fold are separate obligations: checking the runtime
+% call alone would not show that effect inference used its completed result.
+check_inferred_handler_call_programs(Observer,Rules) :-
+    forall((member(Kind,[spawn_with,recv]),
+            member(BodyText-Ask,["perform Ask::value()"-yes,"1"-no])),
+        ( inferred_handler_call(Rules,Kind,Name,Parameter,Arg,TypeText,T),
+          once(derive(Rules,handler_arguments([T],[arg(T,accepted)]),_)),
+          Step = entry([yes,no,no],[no,yes,no],[no,no,yes]),
+          once(derive(Rules,handle_result([Step],body(int,[Ask,no,no]),int,Bits),_)),
+          retained_labels(['Ask',concurrency,stdio],Bits,Expected),
+          format(string(Source),'effect Ask~n\tvalue() -> Int~nend~n~nhandler answer(value: ~s) for Ask effects [stdio]~n\tvalue() => begin~n\t\tstdio::println("handler")~n\t\t1~n\tend~nend~n~nfn job(x: Int) -> Int~n\tx~nend~n~nfn sample(~s) -> Int~n\thandle ~s with answer(~s)~nend~n',[TypeText,Parameter,BodyText,Arg]),
+          ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,_,int,Expected,false),Facts),
+            memberchk(root(F,expr,H),Facts), memberchk(node(F,H,handle(1),[B,C],_,int,[stdio]),Facts),
+            memberchk(handler_entry(H,0,answer,'Ask',[Param],[stdio],[C],true),Facts), observed_type(Param,T),
+            ( Ask == yes -> Form = perform(['Ask'],value) ; Form = int ),
+            memberchk(node(F,B,Form,[],_,int,[]),Facts),
+            memberchk(decision(C,Name,runtime,true,true,_),Facts),
+            Call = node(F,C,call,_,_,_,[concurrency]), memberchk(Call,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts), check_call(Rules,I,generated,body(F,int,false,none),Call,admitted) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_inferred_handler_call_mismatch(Kind,Ask,Source),_)) ) )).
+
+inferred_handler_call(Rules,spawn_with,'task::spawn_with',"","task::spawn_with(job, 1)","Task<Int>",T) :-
+    once(derive(Rules,task_creation_signature(spawn_with,fn([int],none,int,row([],[])),_,T),_)).
+inferred_handler_call(Rules,recv,'channel::recv',"input: Receiver<Int>","channel::recv(input)","Option<Int>",T) :-
+    Receiver = adt(owner(resolved,'Receiver'),'Receiver',[int]),
+    once(derive(Rules,recv_signature(from_receiver,Receiver,Receiver,T),_)).
+
+% Handler argument transactions with contextual Vec completion are not part
+% of check_handle's tree fragment. Compare selected facts here, using the
+% written contexts, independently of the observed types at either read.
+check_handler_vector_rollback_programs(Observer,Rules) :-
+    Ints = adt(builtin,'Vec',[int]), Strings = adt(builtin,'Vec',[string]),
+    once(derive(Rules,delayed_vector_context(Ints),_)),
+    once(derive(Rules,delayed_vector_context(Strings),_)),
+    forall((member(Op-Symbol,['Divide'-"/",'Remainder'-"%"]), between(0,1,N)),
+        ( ( once(derive(Rules,divisor_refusal(Op,integer(N)),_)) ->
+                Refused = rejected, First = false, Read = Strings, Foo = no
+          ; once(derive(Rules,divisor_admission(Op,integer(N)),_)),
+            Refused = accepted, First = true, Read = Ints, Foo = yes ),
+          outcome(Rules,handler_arguments([int,int],[arg(int,accepted),arg(int,Refused)]),Refused),
+          ( once(derive(Rules,handler_arguments([Strings],[arg(Read,accepted)]),_)) -> Second = true
+          ; Second = false ),
+          Steps = [entry([Foo,no,no],[no,no,yes],[no,no,no]),entry([no,yes,no],[no,no,no],[no,no,no])],
+          once(derive(Rules,handle_result(Steps,body(int,[yes,yes,no]),int,Bits),_)),
+          retained_labels(['Foo','Bar','Seed'],Bits,Expected),
+          ( Foo == yes -> FooRow = [] ; FooRow = ['Foo'] ),
+          format(string(Source),'effect Foo~n\tvalue() -> Int~nend~n~neffect Bar~n\tvalue() -> Int~nend~n~neffect Seed~n\tvalue() -> Int~nend~n~nhandler foo(first: Int, second: Int) for Foo~n\tvalue() => first~nend~n~nhandler bar(values: Vec<String>) for Bar~n\tvalue() => 1~nend~n~nfn use_ints(xs: Vec<Int>) -> Int~n\t1~nend~n~nfn sample(x: Int) -> Int~n\tlet xs = []~n\thandle~n\t\tperform Foo::value()~n\t\tperform Bar::value()~n\twith~n\t\tfoo(begin~n\t\t\tperform Seed::value()~n\t\t\tuse_ints(xs)~n\t\tend, x ~s ~d),~n\t\tbar(xs)~n\tend~nend~n',[Symbol,N]),
+          ( observe(Observer,Source,true,Facts), memberchk(signature(F,sample,_,int,Actual,true),Facts), sort(Actual,Expected),
+            memberchk(root(F,let(binding(Key,xs),none),V),Facts), memberchk(node(F,V,vec,[],none,none,[]),Facts),
+            memberchk(root(F,expr,H),Facts), memberchk(node(F,H,handle(2),[B,A,D,L],_,int,[]),Facts),
+            memberchk(handler_entry(H,0,foo,'Foo',_,[],[A,D],First),Facts),
+            memberchk(handler_entry(H,1,bar,'Bar',_,[],[L],Second),Facts),
+            memberchk(node(F,B,begin,[P,Q],_,int,[]),Facts),
+            memberchk(node(F,P,perform(['Foo'],value),[],_,int,FooRow),Facts),
+            memberchk(node(F,Q,perform(['Bar'],value),[],_,int,[]),Facts),
+            memberchk(node(F,A,begin,[E,C],_,int,[]),Facts),
+            memberchk(node(F,E,perform(['Seed'],value),[],_,int,['Seed']),Facts),
+            memberchk(decision(C,use_ints,some(_),true,true,[evidence(R,accepted)]),Facts),
+            memberchk(node(F,R,local(Key,xs),[],_,FirstType,[]),Facts), observed_type(FirstType,Ints),
+            memberchk(node(F,L,local(Key,xs),[],_,SecondType,[]),Facts), observed_type(SecondType,Read) -> true
+          ; throw(error(generated_handler_vector_rollback_mismatch(Op,N,Source),_)) ) )).
+
+handler_order(Order,S-R,T-Q,Written,Steps) :-
+    ( Order == supply_first -> Names = [S,T], Steps = [R,Q]
+    ; Order == request_first, Names = [T,S], Steps = [Q,R] ),
+    atomic_list_concat(Names,',\n\t\t',Written).
+
+retained_labels(Universe,Bits,Effects) :-
+    findall(Label,(nth0(Pos,Bits,yes),nth0(Pos,Universe,Label)),Labels), sort(Labels,Effects).
+
+checked_handler_program(Observer,Rules,Source,Failed,Status,T,Expected,Facts) :-
+    ( observe(Observer,Source,Failed,Facts),
+      memberchk(signature(F,sample,Params,T,Actual,Failed),Facts),
+      check_generated_handle(Rules,Facts,F,Params,Failed,Status),
+      sort(Actual,Expected) -> true
+    ; throw(error(generated_handler_mismatch(Status,Expected,Source),_)) ).
+
+check_generated_handle(Rules,Facts,F,Params,Failed,Status) :-
+    memberchk(root(F,expr,N),Facts),
+    Node = node(F,N,handle(_),_,_,_,_), memberchk(Node,Facts),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,generated,Facts), index_parameter_roots(I,F,Params),
+          check_handle(Rules,I,generated,Node,Failed,Status) ),
+        trie_destroy(I)).
+
+% Alter only the claimed expression row, leaving the function signature
+% alone. Neither a skipped check nor an unrelated mismatch kills this mutant.
+missing_handler_effect(Rules,Facts,Kind,Label,T,Expected,Failed) :-
+    memberchk(signature(F,sample,Params,T,Expected,Failed),Facts),
+    delete(Expected,Label,Smaller), Expected \== Smaller,
+    once(( member(node(F,N,Kind,Ids,E,A,Effects),Facts),
+           selectchk(Label,Effects,Missing) )),
+    selectchk(node(F,N,Kind,Ids,E,A,Effects),Facts,
+              node(F,N,Kind,Ids,E,A,Missing),Broken),
+    ( catch((check_generated_handle(Rules,Broken,F,Params,Failed,_),fail),
+            error(invalid_certificate(generated,_,handler_result(T,Expected,Smaller)),_),true) -> true
+    ; throw(error(generated_handler_mutation_survived(Kind,Label,Expected),_)) ).
 
 check_handled_match_programs(Observer,Rules) :-
     forall(member(A-B,["Ask::value()"-"Log::value()","Log::value()"-"Ask::value()"]),
@@ -1292,9 +1420,6 @@ check_handler_nullary_programs(Observer,Rules) :-
 
 branch_operation(ask,"Ask::value()",[yes,no,no]).
 branch_operation(log,"Log::count()",[no,no,yes]).
-
-handler_source_entry(Arg,supply,Text) :- format(atom(Text),'supply(~s)',[Arg]).
-handler_source_entry(_,request,'request()').
 
 check_arm_read_programs(Observer,Rules) :-
     forall((member(Matched,[subject,alias]), member(Name-Relation,[other-distinct,subject-same,alias-same])),

@@ -324,6 +324,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             divisor_refused: false,
             in_defer: self.in_defer,
             numeric_shape_only: true,
+            concurrency_shapes: Default::default(),
         };
         Some(query.infer_outcome(expr, None).ty)
     }

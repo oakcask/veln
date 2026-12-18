@@ -159,6 +159,7 @@ pub(crate) fn collect_private_prelude_callback_call_constraints(
             independent_shapes: None,
             numeric_shapes: Default::default(),
             numeric_shape_only: false,
+            concurrency_shapes: Default::default(),
             effect_declarations: None,
             accepted: true,
             divisor_refused: false,

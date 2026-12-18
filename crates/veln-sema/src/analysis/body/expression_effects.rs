@@ -577,7 +577,15 @@ impl<'a> FunctionChecker<'a> {
                     body.handler_entries
                         .insert((expr.node_id, _position), observation);
                 }
-                admission.map(|_| (handler.effect, handler.effects, handler.qualified_name))
+                let refused_divisor = admission.is_none()
+                    && entry.args.iter().enumerate().any(|(index, arg)| {
+                        self.argument_has_refused_divisor(arg, handler.params.get(index))
+                    });
+                (!refused_divisor).then_some((
+                    handler.effect,
+                    handler.effects,
+                    handler.qualified_name,
+                ))
             }
             HandlerPathResolution::PrivateCompanionTargetMismatch { handler, access } => {
                 self.infer_unconstrained_arguments(&entry.args);

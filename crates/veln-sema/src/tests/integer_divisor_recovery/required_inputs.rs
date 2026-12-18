@@ -515,33 +515,90 @@ fn schema_helper_result_requires_operand_evaluation_not_just_its_selected_type()
 
 #[test]
 fn private_match_result_requires_a_testable_scrutinee() {
-    for (divisor, result, expected_diagnostic) in [
-        (0, Type::Unknown, "type.division_by_zero"),
-        (1, Type::int(), "type.mismatch"),
+    let mut mismatches = Vec::new();
+    for (case, scrutinee, pattern, result, expected_ids) in [
+        (
+            "scalar tail with refused prefix",
+            "begin\n x / 0\n x\n end",
+            "0",
+            Type::Unknown,
+            &["type.division_by_zero"][..],
+        ),
+        (
+            "scalar tail with admitted prefix",
+            "begin\n x / 1\n x\n end",
+            "0",
+            Type::int(),
+            &["type.mismatch"],
+        ),
+        (
+            "independent field beside a refused field",
+            "{bad: x / 0, field: x}",
+            "{bad: _, field: 0}",
+            Type::int(),
+            &["type.division_by_zero", "type.mismatch"],
+        ),
+        (
+            "independent field after both a refused prefix and a refused field",
+            "begin\n x / 0\n {bad: x / 0, field: x}\n end",
+            "{bad: _, field: 0}",
+            Type::Unknown,
+            &["type.division_by_zero", "type.division_by_zero"],
+        ),
+        (
+            "independent field after an admitted prefix",
+            "begin\n x / 1\n {bad: x / 0, field: x}\n end",
+            "{bad: _, field: 0}",
+            Type::int(),
+            &["type.division_by_zero", "type.mismatch"],
+        ),
+        (
+            "prefix inside the tested field",
+            "{bad: x / 0, field: begin\n x / 0\n x\n end}",
+            "{bad: _, field: 0}",
+            Type::Unknown,
+            &["type.division_by_zero", "type.division_by_zero"],
+        ),
+        (
+            "prefix inside an untested field",
+            "{bad: begin\n x / 0\n x\n end, field: x}",
+            "{bad: _, field: 0}",
+            Type::int(),
+            &["type.division_by_zero", "type.mismatch"],
+        ),
+        (
+            "admitted prefix and fields",
+            "begin\n x / 1\n {bad: x / 1, field: x}\n end",
+            "{bad: _, field: 0}",
+            Type::int(),
+            &["type.mismatch"],
+        ),
     ] {
+        eprintln!("{case}");
         let source = format!(
-            "fn producer(x: Int)\n match begin\n x / {divisor}\n x\n end\n \
-             0 => 1\n _ => 2\n end\nend\n\
+            "fn producer(x: Int)\n match {scrutinee}\n \
+             {pattern} => 1\n _ => 2\n end\nend\n\
              pub fn demo(x: Int) -> Bool\n producer(x)\nend\n"
         );
         let (fixture, diagnostics) = analyze(&source);
         let producer = fixture.environment.function("producer").unwrap();
-        assert_eq!(producer.return_type, result, "{source}");
-        assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
-        assert_eq!(diagnostics[0].id, expected_diagnostic, "{source}");
+        let ids = super::diagnostic_ids(&diagnostics);
+        if (producer.return_type.clone(), ids.as_slice()) != (result.clone(), expected_ids) {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected {result:?}, {expected_ids:?}\nobserved {:?}, {ids:?}\n{diagnostics:#?}",
+                producer.return_type,
+            ));
+        }
         #[cfg(feature = "typing-oracle")]
         {
-            let observations = crate::typing_oracle::observations::observe(&fixture);
-            let demo = fixture
-                .functions
-                .iter()
-                .position(|f| f.name.as_deref() == Some("demo"))
-                .unwrap();
-            let decisions = &observations[demo].decisions;
-            assert_eq!(decisions.len(), 1, "{source}\n{decisions:#?}");
-            let decision = decisions.values().next().unwrap();
-            assert_eq!(decision.target, "producer", "{source}");
-            assert_eq!(decision.admitted, divisor != 0, "{source}\n{decision:#?}");
+            let observed = super::observe_demo_call_decisions(&fixture);
+            let expected = vec![("producer".into(), result != Type::Unknown)];
+            if observed != expected {
+                mismatches.push(format!(
+                    "{case}: {source}\nexpected call decisions {expected:?}\nobserved {observed:?}",
+                ));
+            }
         }
     }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }

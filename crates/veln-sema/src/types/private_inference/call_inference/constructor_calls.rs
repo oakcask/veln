@@ -17,6 +17,8 @@ pub(super) fn infer_private_constructor_call(
     let mut recovered_payloads = Vec::new();
     let mut rejected_payloads = Vec::new();
     let mut refused_input = false;
+    let mut refused_prefixes = Vec::new();
+    let mut evaluations = RequiredInputs::new(context);
     for (index, arg) in args.iter().enumerate() {
         let facts = infer_private_constructor_payload(
             constructor,
@@ -24,10 +26,14 @@ pub(super) fn infer_private_constructor_call(
             arg,
             expected,
             &mut type_args,
+            &mut evaluations,
             context,
         );
         refused_input |= facts.refused_input;
         if index < constructor.variant.payload_fields.len() {
+            if facts.selection_prefix_refusal.has_recovery() {
+                refused_prefixes.push((index, facts.selection_prefix_refusal));
+            }
             if facts.recovery.has_recovery() {
                 recovered_payloads.push((index, facts.recovery));
             }
@@ -37,7 +43,7 @@ pub(super) fn infer_private_constructor_call(
         }
     }
     let inferred_type_args = type_args.finish(expected, constructor);
-    if !refused_input && *context.failures == failure_count {
+    if !refused_input && !evaluations.is_pending() && *context.failures == failure_count {
         context.bindings.commit_inference_transaction();
     } else {
         context.bindings.rollback_inference_transaction();
@@ -48,7 +54,8 @@ pub(super) fn infer_private_constructor_call(
     if !rejected_payloads.is_empty() {
         outcome.selected_constraints = Some(private_constructor_constraints(rejected_payloads));
     }
-    outcome
+    outcome.selection_prefix_refusal = private_constructor_constraints(refused_prefixes);
+    evaluations.defer_result(outcome, false, context)
 }
 
 fn infer_private_constructor_payload(
@@ -57,6 +64,7 @@ fn infer_private_constructor_payload(
     arg: &Expr,
     expected: Option<&Type>,
     type_args: &mut ConstructorTypeArgConstraints,
+    evaluations: &mut RequiredInputs,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PayloadResultFacts {
     let payload_context =
@@ -67,7 +75,7 @@ fn infer_private_constructor_payload(
         field,
         &payload_context.expected,
     );
-    let (inferred_actual, facts) = plan.infer(arg, &payload_context.expected, context);
+    let (inferred_actual, facts) = plan.infer(arg, &payload_context.expected, evaluations, context);
     let Some(inferred_actual) = inferred_actual else {
         return facts;
     };
@@ -230,6 +238,7 @@ struct PayloadResultFacts {
     refused_input: bool,
     recovery: crate::semantic_model::ResultRecovery,
     constraints: crate::semantic_model::ResultRecovery,
+    selection_prefix_refusal: crate::semantic_model::ResultRecovery,
 }
 
 struct PrivatePayloadInferencePlan {
@@ -261,6 +270,7 @@ impl PrivatePayloadInferencePlan {
         &self,
         arg: &Expr,
         payload_expected: &Type,
+        evaluations: &mut RequiredInputs,
         context: &mut PrivateSignatureInferContext<'_, '_>,
     ) -> (Option<Type>, PayloadResultFacts) {
         let outcome = if self.direct_joining_parameter
@@ -271,6 +281,7 @@ impl PrivatePayloadInferencePlan {
         } else {
             context.infer_nested_expected_outcome(arg, payload_expected)
         };
+        evaluations.observe_evaluation(&outcome);
         let contribution_constraints = outcome.signature_constraint_recovery();
         // A declared payload type can retain the recovery shape of a refused
         // producer. Transport only value-dependent negative evidence by path;
@@ -283,6 +294,7 @@ impl PrivatePayloadInferencePlan {
             refused_input,
             recovery: outcome.recovery_only,
             constraints,
+            selection_prefix_refusal: outcome.selection_prefix_refusal,
         };
         if !outcome.may_contribute || facts.recovery.is_whole() {
             return (None, facts);

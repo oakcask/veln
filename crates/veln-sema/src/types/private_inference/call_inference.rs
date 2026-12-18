@@ -3,6 +3,10 @@ use super::*;
 use crate::effect_rows::call_bound_effect_row;
 pub(super) use row_calls::replay_private_row_comparisons;
 
+mod compiler_calls;
+pub(super) use compiler_calls::ConcurrencyInputShapes;
+use compiler_calls::infer_private_compiler_known_call;
+
 mod constructor_calls;
 use constructor_calls::infer_private_constructor_call;
 
@@ -111,63 +115,15 @@ fn infer_private_non_constructor_call(
     if let Some(return_type) = private_declared_call_return(segments, context) {
         return PrivateExprInference::successful(return_type.clone());
     }
+    if let Some(outcome) = infer_private_compiler_known_call(callee, args, expected, context) {
+        return outcome;
+    }
     infer_private_prelude_call(segments, args, expected, context).unwrap_or_else(|| {
         // A missing callee is not an incomplete lexical monotype. Retain an
         // unknown for recovery, but do not admit the containing argument.
         context.accepted = false;
         PrivateExprInference::successful(Type::Unknown)
     })
-}
-
-// Compiler-known typed calls are not scheme instances, but their concrete
-// result is still needed to distinguish complete locals from unresolved ones.
-fn infer_private_compiler_known_call(
-    callee: &Expr,
-    args: &[Expr],
-    expected: Option<&Type>,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<PrivateExprInference> {
-    let segments = callee.callee_name_path()?;
-    if matches!(segments, [name] if context.bindings.visible_index(name).is_some())
-        || private_declared_call_signature(segments, context).is_some()
-    {
-        return None;
-    }
-    crate::effects::concurrency_origin(segments, callee)?;
-    context.bindings.begin_inference_transaction();
-    let handle = args.first().map(|arg| context.infer(arg, None));
-    let Some(signature) = crate::call_resolution::type_applied_concurrency_signature(
-        callee,
-        expected,
-        handle.as_ref(),
-        |ty| context.canonicalize_annotation_type(ty),
-    ) else {
-        context.bindings.rollback_inference_transaction();
-        return None;
-    };
-    // A concrete host-call recovery signature does not prove the written
-    // type arguments resolved. Use the same owner-validated snapshot as
-    // ordinary explicit calls, including caller-owned rigid binders.
-    let annotations_accepted = context.signatures_by_path.is_some_and(|signatures| {
-        signatures.explicit_calls.arguments.contains_key(
-            &crate::types::call_query_facts::ExplicitCallSite::new(
-                callee,
-                context.current_module,
-                context.current_package,
-            ),
-        )
-    });
-    let admission = infer_private_monomorphic_arguments(&signature.params, None, args, context);
-    if annotations_accepted && context.accepted {
-        context.bindings.commit_inference_transaction();
-    } else {
-        context.bindings.rollback_inference_transaction();
-        context.accepted = false;
-    }
-    Some(
-        PrivateExprInference::successful(signature.return_type)
-            .with_rejected_result(admission.refusal),
-    )
 }
 
 // Keep lexical callable cloning out of the recursive declared-call frame.

@@ -666,18 +666,24 @@ test(collection_without_witness, [forall(member(case(Failed,Child,Extra),[
     private_comparison([signature(1,f,[],T,[],Failed),omitted(1,[],true),root(1,expr,2),
         node(1,2,vec,[3],T,T,[]),Child|Extra],Statuses), assertion(Statuses == [unsupported]).
 
-private_match_prefix(Divisor,Facts) :-
-    format(string(Source),"fn choose(x: Int)\n match begin\n x / ~d\n x\n end\n 0 => 1\n _ => 2\n end\nend\n",[Divisor]),
+private_match_prefix(Prefix,Tail,Pattern,Facts) :-
+    format(string(Source),"fn choose(x: Int)\n match begin\n ~s~s\n end\n ~s => 1\n _ => 2\n end\nend\n",[Prefix,Tail,Pattern]),
     module_facts(Source,Facts).
 
 test(private_match_scrutinee_evaluation,
-     [forall(member(Divisor-Status,[0-excluded,1-supported]))]) :-
-    private_match_prefix(Divisor,Facts),
+     [forall(member(case(Prefix,Tail,Pattern,Status),[
+        case("x / 0\n ","x","0",excluded),
+        case("x / 1\n ","x","0",supported),
+        case("x / 0\n ","{bad: x / 0, field: x}","{bad: _, field: 0}",excluded),
+        case("x / 1\n ","{bad: x / 0, field: x}","{bad: _, field: 0}",supported),
+        case("x / 0\n ","{bad: x / 0, field: x}","{bad: _, field: _}",supported)
+     ]))]) :-
+    private_match_prefix(Prefix,Tail,Pattern,Facts),
     private_comparison(Facts,Statuses), assertion(Statuses == [Status]).
 
 test(corrupt_private_match_refusal,
      [throws(error(invalid_certificate(test,result(_),rejected_only(int)),_))]) :-
-    private_match_prefix(0,Facts),
+    private_match_prefix("x / 0\n ","{bad: x / 0, field: x}","{bad: _, field: 0}",Facts),
     selectchk(signature(F,choose,Ps,none,[],true),Facts,signature(F,choose,Ps,int,[],true),Changed),
     private_comparison(Changed,_).
 
@@ -1390,7 +1396,7 @@ test(handler_uses_selected_nullary_source_constructors) :-
 test(corrupt_handler_nullary_context_admission,
     [throws(error(invalid_certificate(test,_,handler_admission(entry(0),false,true)),_))]) :-
     handler_nullary_facts(Facts),
-    memberchk(signature(F,wrong,[],int,['Ask'],true),Facts),
+    memberchk(signature(F,wrong,[],int,[],true),Facts),
     memberchk(node(F,H,handle(1),_,_,_,_),Facts),
     selectchk(handler_entry(H,0,Target,Effect,Params,Retained,Args,false),Facts,
               handler_entry(H,0,Target,Effect,Params,Retained,Args,true),Corrupt),
@@ -2524,6 +2530,35 @@ test(divisor_observation_requires_matching_position_operator_and_value,
     catch(certificate([refused_divisor(Target,Op)|Facts],_),
           error(invalid_certificate(test,Id,Detail),_), true),
     assertion(Id-Detail == Target-Reason).
+
+divisor_body_facts(Kind,Facts,F,Failed,Checked) :-
+    module_facts("effect Sample\n  value() -> Int\nend\nhandler sample() for Sample\n  value() => 1 % 0\nend\nfn f() -> Int\n  1 / 0\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Observed),
+    ( Kind == handler_clause ->
+        Failed = handler_clause(F,'Sample',value,[],int,true),
+        Checked = handler_clause(F,'Sample',value,[],int,false),
+        memberchk(Failed,Observed), Facts = Observed
+    ; Function = signature(F,f,[],int,[],true),
+      ( Kind == module_initializer ->
+          % The initializer grammar does not admit this body. Exercise the
+          % certificate's owner lookup with a synthetic initializer header.
+          Failed = module_initializer(F,int,true), Checked = module_initializer(F,int,false),
+          selectchk(Function,Observed,Failed,Facts)
+      ; Failed = Function, Checked = signature(F,f,[],int,[],false),
+        memberchk(Failed,Observed), Facts = Observed ) ).
+
+test(divisor_observation_requires_failed_owning_body,
+     [forall(member(Kind,[function,handler_clause,module_initializer]))]) :-
+    divisor_body_facts(Kind,Facts,F,Failed,Checked),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"refused binary: 2")),
+    memberchk(node(F,_,binary(Op),[Left,Right],int,int,[]),Facts),
+    assertion(memberchk(refused_divisor(Right,Op),Facts)),
+    selectchk(node(F,Left,int,[],int,int,[]),Facts,node(F,Left,int,[],int,none,[]),MissingType),
+    % Missing synthesis alone is not a contradiction, but makes the operator
+    % result check inapplicable. Keep the other failed body as a distractor.
+    certificate(MissingType,Partial), assertion(sub_string(Partial,_,_,_,"unsupported binary: 1")),
+    selectchk(Failed,MissingType,Checked,Inconsistent),
+    catch(certificate(Inconsistent,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-divisor_refusal_in_checked_body(Op)).
 
 fixed_divisor_argument_facts(Expr,Facts,Call,Arg) :-
     format(string(Source), 'fn keep(value: Int) -> Int~n  value~nend~npub fn f(x: Int) -> Int~n  keep(~s)~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n', [Expr]),

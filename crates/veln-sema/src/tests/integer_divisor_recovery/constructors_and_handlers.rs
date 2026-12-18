@@ -63,7 +63,7 @@ fn later_use_bool_decision(fixture: &super::Fixture) -> Option<(bool, Option<Str
 }
 
 #[test]
-fn only_admitted_handler_construction_supplies_declaration_effects() {
+fn divisor_refusal_disables_handler_declaration_effects() {
     let mut mismatches = Vec::new();
     for (case, divisor, argument, body, expected_effects) in [
         ("refused", 0, "x", "x", &[][..]),
@@ -172,6 +172,61 @@ fn handler_eligibility_uses_invocation_admission_not_the_call_result_type() {
             &["Ask", "concurrency"][..],
         ),
         (
+            "inferred task discharges Ask",
+            "Task<Int>",
+            "task::spawn_with(id, 1)",
+            "",
+            "perform Ask::value()",
+            "",
+            false,
+            true,
+            &["concurrency"][..],
+        ),
+        (
+            "inferred task retains declaration effects in a pure body",
+            "Task<Int>",
+            "task::spawn_with(id, 1)",
+            "",
+            "1",
+            "",
+            true,
+            true,
+            &["concurrency", "stdio"][..],
+        ),
+        (
+            "inferred task cannot use a refused input",
+            "Task<Int>",
+            "task::spawn_with(id, x / 0)",
+            "",
+            "perform Ask::value()",
+            "",
+            true,
+            false,
+            &["Ask", "concurrency"][..],
+        ),
+        (
+            "receive result discharges Ask",
+            "Option<Int>",
+            "channel::recv(rx)",
+            "",
+            "perform Ask::value()",
+            "",
+            false,
+            true,
+            &["concurrency"][..],
+        ),
+        (
+            "receive result retains declaration effects in a pure body",
+            "Option<Int>",
+            "channel::recv(rx)",
+            "",
+            "1",
+            "",
+            true,
+            true,
+            &["concurrency", "stdio"][..],
+        ),
+        (
             "recovery callable cannot discharge Ask or contribute stdio",
             "Int",
             "fun(x)",
@@ -269,9 +324,9 @@ fn handler_invocation_source(
          handler fallback() for Ask\n value() => 0\nend\n\
          fn id(x: Int) -> Int\n x\nend\n\
          fn maker(x: Int) -> fn(Int) -> Int\n id\nend\n\
-         fn helper(x: Int) -> Int\n {setup}\n {handle}\nend\n\
-         pub fn demo(x: Int) -> Int{declared}\n helper(x)\nend\n\
-         pub fn direct(x: Int) -> Int{declared}\n {setup}\n {handle}\nend\n"
+         fn helper(x: Int, rx: Receiver<Int>) -> Int\n {setup}\n {handle}\nend\n\
+         pub fn demo(x: Int, rx: Receiver<Int>) -> Int{declared}\n helper(x, rx)\nend\n\
+         pub fn direct(x: Int, rx: Receiver<Int>) -> Int{declared}\n {setup}\n {handle}\nend\n"
     )
 }
 
@@ -367,4 +422,49 @@ fn handler_entry_admissions(
         .collect();
     entries.sort_unstable();
     entries
+}
+
+#[test]
+fn handler_construction_commits_completion_only_after_argument_admission() {
+    let mut mismatches = Vec::new();
+    for (operand, diagnostic, admissions) in [
+        ("/ 0", "type.division_by_zero", [false, true]),
+        ("% 0", "type.remainder_by_zero", [false, true]),
+        ("/ 1", "type.mismatch", [true, false]),
+    ] {
+        let source = format!(
+            "effect Foo\n value() -> Int\nend\n\
+             effect Bar\n value() -> Int\nend\n\
+             handler foo(a: Int, b: Int) for Foo\n value() => a + b\nend\n\
+             handler bar(xs: Vec<String>) for Bar\n value() => 1\nend\n\
+             fn use_ints(xs: Vec<Int>) -> Int\n 1\nend\n\
+             fn helper(x: Int) -> Int\n let xs = []\n handle\n perform Bar::value()\n with\n\
+             foo(begin\n time::monotonic_ms()\n use_ints(xs)\n end, x {operand}),\n bar(xs)\n end\nend\n\
+             pub fn demo(x: Int) -> Int effects [time]\n helper(x)\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let ids = diagnostic_ids(&diagnostics);
+        let effects = &fixture.environment.function("helper").unwrap().effects;
+        if ids != [diagnostic] || effects != &["time"] {
+            mismatches.push(format!(
+                "{operand}: expected {diagnostic} and [time], got {diagnostics:#?} and {effects:?}"
+            ));
+        }
+        #[cfg(not(feature = "typing-oracle"))]
+        let _ = admissions;
+        #[cfg(feature = "typing-oracle")]
+        {
+            let bodies = crate::typing_oracle::observations::observe(&fixture);
+            let body = &bodies[1];
+            let observed = handler_entry_admissions(body);
+            let expected: Vec<_> = admissions.into_iter().map(Some).enumerate().collect();
+            let bar_remaining = body.effects.values().flatten().any(|label| label == "Bar");
+            if observed != expected || bar_remaining {
+                mismatches.push(format!(
+                    "{operand}: expected {expected:?} and no retained Bar, got {observed:?} and {:?}", body.effects
+                ));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }

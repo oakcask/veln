@@ -42,7 +42,16 @@ pub(super) fn infer_private_schema_type(
         )),
         ExprKind::FieldAccess { base, field, .. } => {
             let base_outcome = context.infer_outcome(base, None);
-            let constraints = base_outcome.signature_constraint_recovery().field(field);
+            let constraints = if base_outcome.awaiting_private_return {
+                // A pending projection must not turn its missing field type
+                // into refusal, or borrow it as a return seed.
+                base_outcome
+                    .selected_constraints
+                    .as_ref()
+                    .map(|fact| fact.field(field))
+            } else {
+                Some(base_outcome.signature_constraint_recovery().field(field))
+            };
             let base_type = base_outcome.ty;
             let projected = base_type.record_field(field);
             let missing = projected.is_none() && base_type != Type::Unknown;
@@ -61,11 +70,22 @@ pub(super) fn infer_private_schema_type(
                 PrivateExprInference::successful(ty)
             };
             outcome.recovery_only = base_outcome.recovery_only.field(field);
-            outcome.selected_constraints = Some(if missing {
-                crate::semantic_model::ResultRecovery::whole(true)
+            outcome.selection_prefix_refusal = base_outcome.selection_prefix_refusal.field(field);
+            outcome.selected_constraints = if missing {
+                Some(crate::semantic_model::ResultRecovery::whole(true))
             } else {
                 constraints
-            });
+            };
+            if base_outcome.awaiting_private_return && !missing {
+                outcome.accepted = false;
+                outcome.awaiting_private_return = true;
+                outcome.may_contribute = outcome
+                    .selected_constraints
+                    .as_ref()
+                    .is_some_and(|fact| !fact.has_recovery());
+                outcome.selected_constraints =
+                    outcome.selected_constraints.filter(|fact| !fact.is_whole());
+            }
             Some(outcome)
         }
         ExprKind::Try { expr: inner, .. } => Some(infer_private_try(inner, expected, context)),
@@ -126,6 +146,10 @@ fn infer_private_try(
                 .as_ref()
                 .map(|constraints| private_payload_constraints(constraints, 0)),
             divisor_refused: false,
+            selection_prefix_refusal: private_payload_constraints(
+                &inner_outcome.selection_prefix_refusal,
+                0,
+            ),
             awaiting_private_return: false,
             needs_constructor_context: false,
         },

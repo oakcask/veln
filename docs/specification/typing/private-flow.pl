@@ -66,22 +66,31 @@ connect_tail(G,I,Rules,Path,slot(V,_)) :-
           expectation(G,T,V) )
     ; true ).
 
-% A literal pattern reads the scrutinee, not merely its final line's type.
-% This comparison covers an omitted result with a direct match tail whose
-% scrutinee block discards a statically refused Int division or remainder.
+% A value test depends on the evaluation before the scrutinee's tail.
+% Inspect the prefix independently of any refusal in the tail's fields.
+% This witness covers a direct match tail with a direct divisor in its
+% scrutinee block's non-final, non-deferred lines.
 refused_match_prefix(G,I,Rules,Path,F,N) :-
     trie_lookup(G,scrutinee(N),match(Base,Arms)),
-    literal_selection(I,N,Arms),
+    match_tests_value(I,N,Arms),
     trie_lookup(I,node(Base),value(F,begin,_,_)),
     trie_lookup(I,numeric_shape_children(Base),Lines),
     append(_, [Line,_|_], Lines),
     \+ trie_lookup(I,defer_line(Line),true),
     direct_divisor_refusal(Rules,I,Path,F,Line).
 
-literal_selection(I,N,[Arm|Rest]) :-
+match_tests_value(I,N,[Arm|Rest]) :-
     trie_lookup(I,arm(N,Arm),Pattern),
-    ( memberchk(Pattern,[int,bool,float,string,unit]) -> true
-    ; Pattern \== wildcard, Pattern \= binding(_,_), literal_selection(I,N,Rest) ).
+    \+ untested_pattern(Pattern),
+    ( pattern_tests_value(Pattern) ; match_tests_value(I,N,Rest) ).
+
+untested_pattern(wildcard).
+untested_pattern(binding(_,_)).
+
+pattern_tests_value(Pattern) :- memberchk(Pattern,[int,bool,float,string,unit]).
+pattern_tests_value(variant(_,_)).
+pattern_tests_value(fields(Fields)) :-
+    member(_-Subpattern,Fields), pattern_tests_value(Subpattern).
 
 % Store terminal declaration identities for unannotated simple bindings.
 % Roots are in source order, and each local read names its resolved key.

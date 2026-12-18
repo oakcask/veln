@@ -17,8 +17,9 @@ index_calls(Index,Path,Facts) :-
     maplist(index(Index,Path),Facts), index_source_classes(Index,Facts).
 
 index(Index,Path,Fact) :-
-    ( Fact = signature(Id,Name,Params,T,Effects,_) ->
-        store(Index,Path,signature(Id),signature(Name,Params,T,Effects))
+    ( Fact = signature(Id,Name,Params,T,Effects,Failed) ->
+        store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
+        store(Index,Path,body_failure(Id),Failed)
     ; Fact = external_signature(Id,_,Name,Params,T,Effects) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
         store(Index,Path,external_declaration(Id),true)
@@ -120,7 +121,11 @@ index(Index,Path,Fact) :-
     ; Fact = selected_fixed_alias(Id,D,Name) -> store(Index,Path,selected_fixed_alias(Id),alias(D,Name))
     ; Fact = selected_scheme_alias(Id,D,Source) -> store(Index,Path,selected_scheme_alias(Id),alias(D,Source))
     ; Fact = scheme_alias_initializer(Id,D,Source) -> store(Index,Path,scheme_alias_initializer(Id),alias(D,Source))
-    ; Fact = module_initializer(F,_,_) -> store(Index,Path,module_initializer(F),true)
+    ; Fact = handler_clause(F,_,_,_,_,Failed) ->
+        store(Index,Path,body_failure(F),Failed)
+    ; Fact = module_initializer(F,_,Failed) ->
+        store(Index,Path,module_initializer(F),true),
+        store(Index,Path,body_failure(F),Failed)
     ; Fact = published_module_value(Key,T) -> store(Index,Path,published_module_value(Key),T)
     ; Fact = module_value_reference(Id,Key) -> store(Index,Path,module_value_reference(Id),Key)
     ; Fact = reference(Id,Key) -> store(Index,Path,reference(Id),Key)

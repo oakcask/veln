@@ -175,7 +175,7 @@ pub(super) fn infer_private_function_tail_evidence(
     let mut bindings = private_function_body_bindings(function, signatures_by_path);
     let mut failures = 0;
     let type_parameters = TypeParameterIdentityContext::for_function(function);
-    let outcome = infer_private_body_type(
+    let (outcome, tail_pending) = infer_private_body_type(
         &function.body,
         None,
         function.module_name.as_deref(),
@@ -193,7 +193,7 @@ pub(super) fn infer_private_function_tail_evidence(
     // still contribute despite a rejected statement elsewhere in the body.
     let refusal = outcome.value_refusal();
     let ty = if refusal == ValueRefusal::None
-        && (!outcome.awaiting_private_return || outcome.may_contribute)
+        && (!tail_pending || (outcome.awaiting_private_return && outcome.may_contribute))
     {
         outcome.ty
     } else {
@@ -204,14 +204,13 @@ pub(super) fn infer_private_function_tail_evidence(
         refusal,
         // Only recheck a type that depends on settling the wait. A discarded
         // pending statement does not make an independently typed tail provisional.
-        awaiting_private_return: outcome.awaiting_private_return
-            && outcome.selected_constraints.is_none(),
+        awaiting_private_return: tail_pending && outcome.awaiting_private_return,
         accepted: outcome.accepted,
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn infer_private_body_type(
+fn infer_private_body_type(
     body: &[BodyLine],
     expected: Option<&Type>,
     current_module: Option<&str>,
@@ -223,7 +222,7 @@ pub(super) fn infer_private_body_type(
     returns_by_path: &BTreeMap<FunctionKey, Type>,
     adts: &AdtRegistry,
     failures: &mut usize,
-) -> PrivateExprInference {
+) -> (PrivateExprInference, bool) {
     let mut context = PrivateSignatureInferContext {
         current_module,
         current_package,
@@ -239,6 +238,7 @@ pub(super) fn infer_private_body_type(
         independent_shapes: None,
         numeric_shapes: Default::default(),
         numeric_shape_only: false,
+        concurrency_shapes: Default::default(),
         effect_declarations: None,
         accepted: true,
         divisor_refused: false,
@@ -251,10 +251,11 @@ pub(super) fn infer_private_body_lines(
     body: &[BodyLine],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> PrivateExprInference {
+) -> (PrivateExprInference, bool) {
     let binding_count = context.bindings.len();
     let mut tail = PrivateExprInference::successful(Type::unit());
     let mut body_may_contribute = true;
+    let mut refused_prefix = false;
     let mut evaluations = RequiredInputs::new(context);
     for (index, line) in body.iter().enumerate() {
         let line_expected = (index + 1 == body.len()).then_some(expected).flatten();
@@ -284,6 +285,12 @@ pub(super) fn infer_private_body_lines(
         } else {
             infer_private_body_line(line, line_expected, context)
         };
+        if index + 1 < body.len() || !matches!(line.kind, BodyLineKind::Expr { .. }) {
+            // A statement's unit result does not depend on its initializer
+            // or deferred body, but any following value test must account
+            // for that discarded evaluation.
+            refused_prefix |= line_tail.divisor_refused;
+        }
         evaluations.observe(&line_tail);
         tail = line_tail;
         body_may_contribute &= line_may_contribute;
@@ -302,8 +309,14 @@ pub(super) fn infer_private_body_lines(
     }
     tail.may_contribute &= body_may_contribute;
     tail.accepted &= context.accepted;
+    tail.divisor_refused |= refused_prefix;
+    if refused_prefix {
+        tail.selection_prefix_refusal =
+            crate::semantic_model::ResultRecovery::whole(ValueRefusal::ZeroDivisor);
+    }
+    let tail_pending = tail.awaiting_private_return;
     tail.awaiting_private_return = evaluations.can_wait(context);
-    tail
+    (tail, tail_pending)
 }
 
 fn infer_private_body_line(
@@ -329,17 +342,25 @@ fn infer_private_body_line(
             // Like the body checker, infer the deferred result without an
             // expected type, then require Unit. Child rejection already lives
             // in the context and must survive the statement's recovery shape.
-            let actual = context.infer_body(body, None);
+            let deferred = context.infer_body_outcome(body, None);
             context.bindings.end_defer_capture();
-            context.accepted &= actual == Type::Unknown
+            let compatible = deferred.ty == Type::Unknown
                 || crate::type_relations::is_assignable_with_registry(
                     &Type::unit(),
-                    &actual,
+                    &deferred.ty,
                     context.adts,
                 );
+            context.accepted &= compatible;
             context.expected_is_admitted = expected_is_admitted;
             context.in_defer = in_defer;
-            (PrivateExprInference::successful(Type::unit()), true)
+            (
+                PrivateExprInference {
+                    accepted: !in_defer && compatible && deferred.accepted,
+                    divisor_refused: deferred.divisor_refused,
+                    ..PrivateExprInference::successful(Type::unit())
+                },
+                true,
+            )
         }
     }
 }

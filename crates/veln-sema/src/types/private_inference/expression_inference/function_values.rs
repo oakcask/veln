@@ -63,6 +63,7 @@ pub(super) fn infer_private_signature_name_type(
             may_contribute: true,
             accepted: true,
             divisor_refused: false,
+            selection_prefix_refusal: Default::default(),
             recovery_only: Default::default(),
             selected_constraints: None,
             awaiting_private_return: false,
@@ -101,8 +102,16 @@ fn private_local_value_type(
         );
     }
     if bindings[index].awaiting_private_return {
+        let selected_constraints = bindings[index]
+            .private_selected_constraints
+            .clone()
+            .filter(|fact| !fact.is_whole());
         return PrivateExprInference {
             ty: bindings[index].ty.clone(),
+            may_contribute: selected_constraints
+                .as_ref()
+                .is_some_and(|fact| !fact.has_recovery()),
+            selected_constraints,
             ..PrivateExprInference::awaiting_private_return()
         };
     }
@@ -224,6 +233,7 @@ fn private_function_value_type(
             recovery_only: Default::default(),
             selected_constraints: None,
             divisor_refused: false,
+            selection_prefix_refusal: Default::default(),
             awaiting_private_return: false,
             needs_constructor_context: false,
         })
@@ -251,6 +261,7 @@ fn private_function_value_type(
         selected_constraints: (!accepted)
             .then(|| crate::semantic_model::ResultRecovery::whole(true)),
         divisor_refused: false,
+        selection_prefix_refusal: Default::default(),
         awaiting_private_return: false,
         needs_constructor_context: false,
     }

@@ -3,6 +3,7 @@
 :- use_module('observed-types.pl').
 :- use_module('type-terms.pl').
 :- use_module('constructor-certificates.pl',[selected_fixed_nullary/4]).
+:- use_module('operator-certificates.pl',[integer_evaluation/5]).
 :- use_module(library(assoc),[empty_assoc/1,get_assoc/3,put_assoc/4]).
 :- use_module(library(ordsets),[ord_add_element/3]).
 
@@ -77,6 +78,13 @@ tree_form(call).
 tree_form(begin).
 tree_form(if).
 tree_form(branch).
+tree_form(binary(Op)) :- handler_integer_operator(Op).
+
+handler_integer_operator('Add').
+handler_integer_operator('Subtract').
+handler_integer_operator('Multiply').
+handler_integer_operator('Divide').
+handler_integer_operator('Remainder').
 
 % Keep only roots referenced from a modeled handler subtree. Use the
 % declaration's source order, not numeric ordering of expression IDs.
@@ -85,7 +93,7 @@ remember_handler_root(Rules,I,Path,root(F,let(binding(Key,Name),none),N),
     trie_lookup(I,handler_read(F,Key),true),
     \+ trie_lookup(I,deferred(N),true),
     root_initializer(K,I,N,Children),
-    tree_form(K,Rules,I,scope(F,none,unused),N,0,Children,T,_,Checks,[]), !,
+    tree_form(K,Rules,I,scope(F,none,unused,Path),N,0,Children,T,_,Checks,[]), !,
     maplist(compare_admission(Path),Checks),
     ( observed_type(Actual,T) -> trie_insert(I,handler_root(F,Key),binding(Name,T))
     ; invalid(Path,N,handler_initializer(T,Actual)) ).
@@ -103,15 +111,16 @@ check_handle(Rules,I,Path,node(F,N,handle(_),_,_,_,_),Failed,Status) :-
         Reads = ordinary
     ; Reads = none ),
     ( enclosing_handler_scope(I,N,Failed,Removed), empty_assoc(Locals),
-      tree(Rules,I,scope(F,Reads,Locals),N,64,T,Retained,Checks,Nodes) ->
+      tree(Rules,I,scope(F,Reads,Locals,Path),N,64,T,Retained,Checks,Nodes) ->
         handler_retained(Rules,Retained,Removed,Expected),
         maplist(compare_admission(Path),Checks),
+        % The checker attributes residual effects at their producing nodes.
+        % Recovery may discard the value without discarding these rows.
+        findall(L,(member(Id-_,Nodes),trie_lookup(I,handler_node(Id),seen(_,_,_,_,Labels)),member(L,Labels)),All),
+        sort(All,Actual),
+        ( Expected == Actual -> true ; invalid(Path,N,handler_result(T,Expected,Actual)) ),
         ( member(decision(_,_,false,_),Checks) -> Status = refused
-        ; maplist(compare_result(I,Path),Nodes),
-          findall(L,(member(Id-_,Nodes),trie_lookup(I,handler_node(Id),seen(_,_,_,_,Labels)),member(L,Labels)),All),
-          sort(All,Actual),
-          ( Expected == Actual -> Status = admitted
-          ; invalid(Path,N,handler_result(T,Expected,Actual)) ) )
+        ; maplist(compare_result(I,Path),Nodes), Status = admitted )
     ; Status = unsupported ).
 
 handler_retained(_,Labels,[],Labels) :- !.
@@ -132,10 +141,10 @@ enclosing_handler_scope(I,N,Failed,Removed) :-
 % observations to compare. Neither observed result types nor observed
 % effects supply a premise of a derivation.
 tree(Rules,I,Scope,N,Depth,T,Effects,Checks,[N-T|Nodes]) :-
-    Scope = scope(F,_,_),
+    Scope = scope(F,_,_,Path),
     Depth > 0, Next is Depth - 1,
     trie_lookup(I,handler_node(N),seen(F,K,Children,_,_)),
-    ( trie_lookup(I,defer_line(N),true) -> Here = scope(F,none,unused) ; Here = Scope ),
+    ( trie_lookup(I,defer_line(N),true) -> Here = scope(F,none,unused,Path) ; Here = Scope ),
     tree_form(K,Rules,I,Here,N,Next,Children,T,Effects,Checks,Nodes).
 
 tree_form(K,Rules,_,_,_,_,[],T,[],[],[]) :-
@@ -146,7 +155,7 @@ tree_form(name(_),Rules,I,_,N,_,[],T,[],[],[]) :-
 % A proven earlier initializer or a written non-variadic parameter
 % supplies the type independently of the read's hint and result. The
 % traversal never enters a match or carries these bindings into cleanup.
-tree_form(local(Key,Name),Rules,I,scope(F,ordinary,Locals),_,_,[],T,[],[],[]) :-
+tree_form(local(Key,Name),Rules,I,scope(F,ordinary,Locals,_),_,_,[],T,[],[],[]) :-
     ( get_assoc(Key,Locals,binding(Name,T)) -> true
     ; trie_lookup(I,handler_root(F,Key),binding(Name,T)) -> true
     ; \+ trie_lookup(I,omitted_parameter(F,Key),true),
@@ -162,7 +171,7 @@ tree_form(perform(_,Name),Rules,I,Scope,N,Depth,Ids,T,Effects,Checks,Nodes) :-
     sort([Effect|ArgEffects],Effects),
     Checks = [decision(N,operation,true,Observed)|Prior].
 tree_form(call,Rules,I,Scope,N,Depth,[C|Ids],T,Effects,Checks,Nodes) :-
-    Scope = scope(F,_,_),
+    Scope = scope(F,_,_,_),
     trie_lookup(I,decision(N),decision(_,some(D),_,Observed,_)),
     \+ trie_lookup(I,binders(D),_),
     trie_lookup(I,node(C),value(F,name([_|_]),_,_)),
@@ -173,6 +182,14 @@ tree_form(call,Rules,I,Scope,N,Depth,[C|Ids],T,Effects,Checks,Nodes) :-
     once(derive_scoped(Rules,I,fixed_arguments(Ps,As),_)),
     append(Labels,ArgEffects,Total), sort(Total,Effects),
     Checks = [decision(N,call,true,Observed)|Prior].
+% Use the independently derived operand types; the observed operation
+% result is not evidence that a value was admitted. The integer evaluator
+% uses token values and resolved tree shapes, not the refusal observation.
+tree_form(binary(Op),Rules,I,Scope,N,Depth,Ids,int,Effects,Checks,Nodes) :-
+    handler_integer_operator(Op), Ids = [_,Right],
+    inputs(Rules,I,Scope,Depth,Ids,[arg(int,accepted),arg(int,accepted)],Effects,Prior,Nodes),
+    once(derive(Rules,operator(binary(Op),[int,int],ordinary,int),_)),
+    handler_divisor_check(Op,Rules,I,Scope,N,Right,Prior,Checks).
 tree_form(Kind,Rules,I,F,_,Depth,Ids,T,Effects,Checks,Nodes) :-
     memberchk(Kind,[begin,branch]),
     length(Ids,Count), Count =< 32,
@@ -184,7 +201,7 @@ tree_form(Kind,Rules,I,F,_,Depth,Ids,T,Effects,Checks,Nodes) :-
 % Explicit two-way branches. Both arms and the condition contribute to the
 % static row, irrespective of which arm is chosen at runtime.
 tree_form(if,Rules,I,Scope,N,Depth,[Cond,Then,Else],T,Effects,Checks,Nodes) :-
-    Scope = scope(F,_,_),
+    Scope = scope(F,_,_,_),
     trie_lookup(I,node(Then),value(F,branch,_,_)),
     trie_lookup(I,node(Else),value(F,branch,_,_)),
     tree(Rules,I,Scope,Cond,Depth,C,CE,CC,CN),
@@ -210,29 +227,57 @@ tree_form(handle(Count),Rules,I,F,N,Depth,[Body|Args],T,Effects,Checks,Nodes) :-
     labels(Universe,Retained,Effects),
     append(EntryChecks,BodyChecks,Checks), append(BodyNodes,ArgNodes,Nodes).
 
+handler_divisor_check(Op,Rules,I,scope(F,_,_,Path),N,Right,Prior,Checks) :-
+    ( modeled_feature(divisor(Op,dynamic)) ->
+        Ref = source_integer(F,Right),
+        integer_evaluation(Rules,I,Path,Ref,Evaluation), Evaluation \== missing,
+        ( once(derive_scoped(Rules,I,divisor_admission(Op,Ref),_)) -> Admit = true
+        ; once(derive_scoped(Rules,I,divisor_refusal(Op,Ref),_)), Admit = false ),
+        ( trie_lookup(I,refused_divisor(Right),Op) -> Observed = false ; Observed = true ),
+        Checks = [decision(N,divisor(Op),Admit,Observed)|Prior]
+    ; Checks = Prior ).
+
 % A complete expected type can change conditional synthesis. This fragment
 % uses context-free synthesis or an expectation identical to both branches.
 conditional_hint(none,_,_).
 conditional_hint(Wire,T,T) :- Wire \== none, observed_type(Wire,T).
 
 entries(_,_,_,_,_,Count,Count,[],[],[],[]).
-entries(Rules,I,F,N,Depth,Pos,Count,[entry(E,A,D)|Entries],Ids,Checks,Nodes) :-
+entries(Rules,I,F,N,Depth,Pos,Count,[entry(Mask,A,Declared)|Entries],Ids,Checks,Nodes) :-
     Pos < Count, Next is Pos+1,
     trie_lookup(I,handler_entry(N,Pos),entry(_,E,Raw,D,ArgIds,Observed)),
     append(ArgIds,Rest,Ids), label(E), maplist(label,D), maplist(observed_type,Raw,Ps),
-    inputs(Rules,I,F,Depth,ArgIds,As,A,ArgChecks,ArgNodes),
+    inputs(Rules,I,F,Depth,ArgIds,As,A,ArgChecks,ArgNodes,construction),
     modeled_feature(scoped_direct(I,Ps,unit,As)),
     ( once(derive_scoped(Rules,I,handler_arguments(Ps,As),_)) -> Admit = true ; Admit = false ),
+    % Recovered arity/type errors keep the selected declaration's legacy
+    % row. A divisor refusal contributes only the arguments' evaluation row.
+    ( member(arg(_,rejected),As) -> Mask = [], Declared = []
+    ; Mask = [E], Declared = D ),
     entries(Rules,I,F,N,Depth,Next,Count,Entries,Rest,OtherChecks,OtherNodes),
     append([decision(N,entry(Pos),Admit,Observed)|ArgChecks],OtherChecks,Checks),
     append(ArgNodes,OtherNodes,Nodes).
 
-inputs(_,_,_,_,[],[],[],[],[]).
-inputs(Rules,I,F,Depth,[N|Ids],[arg(T,accepted)|As],Effects,Checks,Nodes) :-
+inputs(Rules,I,F,Depth,Ids,As,Effects,Checks,Nodes) :-
+    inputs(Rules,I,F,Depth,Ids,As,Effects,Checks,Nodes,ordinary).
+
+inputs(_,_,_,_,[],[],[],[],[],_).
+inputs(Rules,I,F,Depth,[N|Ids],[arg(T,Status)|As],Effects,Checks,Nodes,Mode) :-
     tree(Rules,I,F,N,Depth,T,Here,Local,Own),
-    inputs(Rules,I,F,Depth,Ids,As,There,Other,Rest),
+    argument_status(Mode,Local,Status),
+    inputs(Rules,I,F,Depth,Ids,As,There,Other,Rest,Mode),
     append(Here,There,Total), sort(Total,Effects),
     append(Local,Other,Checks), append(Own,Rest,Nodes).
+
+% A rejected ordinary invocation can itself change the row attribution.
+% Only follow a divisor refusal through modeled construction arguments,
+% not through other recovery boundaries such as failed nested handlers.
+argument_status(Mode,Checks,Status) :-
+    ( \+ memberchk(decision(_,_,false,_),Checks) -> Status = accepted
+    ; Mode == construction,
+      forall(member(decision(_,Kind,false,_),Checks),divisor_decision(Kind)), Status = rejected ).
+
+divisor_decision(divisor(_)).
 
 % Direct defer and declaration markers are distinct from inherited scopes.
 % Defer roots are flattened in source order, but all their effects still
@@ -250,7 +295,7 @@ block_lines(Rules,I,F,Depth,[N|Ids],[line(Mode,T,Here)|Lines],Effects,Checks,Nod
 
 % Advance only this block's lexical scope. Sibling branches start with the
 % same incoming scope, and deferred roots never seed or read these bindings.
-remember_block_binding(scope(F,ordinary,Locals),Key,Name,T,scope(F,ordinary,Next)) :- !,
+remember_block_binding(scope(F,ordinary,Locals,Path),Key,Name,T,scope(F,ordinary,Next,Path)) :- !,
     put_assoc(Key,Locals,binding(Name,T),Next).
 remember_block_binding(Scope,_,_,_,Scope).
 
@@ -258,9 +303,9 @@ block_bits(U,line(Mode,T,Labels),line(Mode,T,Bits)) :- bits(U,Labels,Bits).
 
 fixed_parameter(param(_,_,false,W),T) :- observed_type(W,T).
 label(L) :- atom(L), \+ sub_atom(L,0,3,_,'...').
-entry_labels(entry(E,A,D),Labels) :- append([E|A],D,Labels).
-entry_bits(U,entry(E,A,D),entry(Removed,Args,Declared)) :-
-    bits(U,[E],Removed), bits(U,A,Args), bits(U,D,Declared).
+entry_labels(entry(Mask,A,D),Labels) :- append([Mask,A,D],Labels).
+entry_bits(U,entry(Mask,A,D),entry(Removed,Args,Declared)) :-
+    bits(U,Mask,Removed), bits(U,A,Args), bits(U,D,Declared).
 bits(U,L,Bs) :- maplist(bit(L),U,Bs).
 bit(Labels,L,B) :- ( memberchk(L,Labels) -> B = yes ; B = no ).
 labels([],[],[]).

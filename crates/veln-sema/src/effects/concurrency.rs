@@ -298,28 +298,27 @@ pub(crate) fn is_receive_or_selection(name: &str) -> bool {
     )
 }
 
+pub(crate) fn receive_uses_second_input(segments: &[String]) -> bool {
+    matches!(segments, [module, name] if module == "channel" && name != "recv"
+        && is_receive_or_selection(name) && !is_many_select(name))
+}
+
 pub(crate) fn receive_evidence<'a, T: SignatureType>(
     segments: &[String],
     first: Option<&'a T>,
     second: Option<&'a T>,
 ) -> Option<&'a T> {
-    match segments {
-        [module, name]
-            if module == "channel"
-                && name != "recv"
-                && is_receive_or_selection(name)
-                && !is_many_select(name) =>
-        {
-            first
-                .filter(|first| {
-                    receiver_item_type(Some(*first)).is_some_and(|item| !item.contains_unknown())
-                })
-                .or(second.filter(|second| {
-                    receiver_item_type(Some(*second)).is_some_and(|item| !item.contains_unknown())
-                }))
-                .or(first)
-        }
-        _ => first,
+    if receive_uses_second_input(segments) {
+        first
+            .filter(|first| {
+                receiver_item_type(Some(*first)).is_some_and(|item| !item.contains_unknown())
+            })
+            .or(second.filter(|second| {
+                receiver_item_type(Some(*second)).is_some_and(|item| !item.contains_unknown())
+            }))
+            .or(first)
+    } else {
+        first
     }
 }
 

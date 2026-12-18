@@ -14,6 +14,7 @@ mod concurrency;
 
 pub(crate) use concurrency::{
     concurrency_signature, core_concurrency_signature, is_receive_or_selection, receive_evidence,
+    receive_uses_second_input,
 };
 
 pub(crate) const KNOWN_EFFECT_LABELS: &[&str] = &[

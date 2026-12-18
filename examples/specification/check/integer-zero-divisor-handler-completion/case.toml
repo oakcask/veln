@@ -1,0 +1,23 @@
+# Compiler contract: a refused construction cannot complete the shared local
+# as Vec<Int>. The next entry completes it as Vec<String> and discharges Output
+# in the private wrapper. The independent time effect remains required.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 1
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 29

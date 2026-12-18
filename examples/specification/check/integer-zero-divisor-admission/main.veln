@@ -72,3 +72,23 @@ fn recursive_selected_argument()
 		end
 	end))
 end
+
+fn recursive_branch_value()
+	true or identity<Bool>(if true
+		recursive_branch_value()
+	else
+		false
+	end)
+end
+
+fn recursive_field_value()
+	true or identity<Bool>({field: recursive_field_value()}.field)
+end
+
+fn recursive_vector_value()
+	true or identity<Vec<Bool>>([recursive_vector_value()]) == [true]
+end
+
+fn recursive_payload_value()
+	true or identity<Option<Bool>>(Some(recursive_payload_value())) == Some(false)
+end

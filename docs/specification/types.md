@@ -1263,7 +1263,8 @@ evaluation, the branch or arm cannot establish the result. For example, a
 literal pattern cannot select a result from a scrutinee block with a refused
 statement, even if the block tail independently has the required type. A
 pattern that tests an independent field can still select that field's type
-when a different field is refused. For example, if `fixed` has signature
+when a different field is refused, provided no required statement before
+that selection was refused. For example, if `fixed` has signature
 `fn(Int) -> Int`, one branch of an argument can supply `Int` even when another
 branch depends on `bad(n)`. The call to `fixed` is still rejected, so comparing
 its result with `n` does not supply a `Bool` bound to `take`. In that call to
@@ -1891,6 +1892,9 @@ rejected value. Wildcards and bindings within a pattern do not test their
 fields or payloads. Reading a bound value retains its refusal, but selecting
 an independent field or payload can still supply private type evidence.
 A wholly rejected scrutinee does not supply a record or constructor to inspect.
+An untestable part of the selected value and a failed evaluation before it
+are distinct. A wildcard can ignore a rejected sibling field, but it cannot
+restore a scrutinee whose earlier statement failed.
 
 A rejected construction argument also prevents a handler application from
 supplying result evidence. For `decode`, `encode`, and `validate`, a rejected
@@ -1960,8 +1964,10 @@ cannot establish `f`'s omitted return on its own. But if `f` returns
 `true or identity<Bool>(f())`, the Boolean operator supplies independent
 `Bool` evidence while the call waits for its recursive argument. Placing
 `not`, a comparison, or another Boolean operator around the argument
-preserves the dependency. An `if` guard, a `match` scrutinee, and a local
-whose initializer depends on the recursive result pass on that dependency.
+preserves the dependency. Conditions, branch values, and `match` scrutinees
+can pass on the dependency. Binding a pending value or using it in a record,
+vector, or constructor payload also preserves it. Projecting a pending field
+still leaves the enclosing call waiting for the actual argument.
 Neither a fixed-signature call nor an inferred generic call certifies a
 pending argument from the shape of its result. An explicit call with a
 call-bound effect row likewise waits before admitting the instance. After the

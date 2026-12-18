@@ -122,7 +122,7 @@ fn query_effect_call_argument(
             op: veln_ast::BinaryOp::PipeGreater,
             left,
             right,
-        } => type_for_effect_pipeline(left, right, expected, context),
+        } => type_for_effect_pipeline(expr, left, right, expected, context),
         _ => type_for_contextual_effect_argument(expr, expected, context),
     }
 }
@@ -307,6 +307,7 @@ fn type_for_effect_record(
 }
 
 fn type_for_effect_pipeline(
+    expr: &Expr,
     left: &Expr,
     right: &Expr,
     expected: &Type,
@@ -319,7 +320,7 @@ fn type_for_effect_pipeline(
         return None;
     }
     type_for_effect_call(
-        right,
+        expr,
         callee,
         EffectCallArguments {
             piped: Some(left),
@@ -358,12 +359,12 @@ fn type_for_effect_call(
         {
             return None;
         }
-        if target.is_none() && path.is_some_and(crate::effects::is_concurrency_call) {
-            // The shared checked query resolves the compiler-known signature,
-            // validates the written types in their owner, and checks the operands.
-            // This path is not a user-defined scheme or a name-only effect lookup.
-            return query_checked_effect_argument(expr, expected, context);
-        }
+    }
+    if target.is_none() && path.is_some_and(crate::effects::is_concurrency_call) {
+        // Use the same checked query for inferred and written type arguments.
+        // A compiler-known name alone supplies neither an admitted result
+        // nor a valid construction argument.
+        return query_checked_effect_argument(expr, expected, context);
     }
 
     type_for_resolved_effect_call(callee, target, args, expected, context)

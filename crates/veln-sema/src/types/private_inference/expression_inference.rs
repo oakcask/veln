@@ -102,6 +102,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         divisor_refused: false,
         in_defer: effect_declarations.is_some_and(|declarations| declarations.in_defer),
         numeric_shape_only,
+        concurrency_shapes: Default::default(),
         effect_declarations,
     };
     // The initial expression needs the same lexical numeric region as a
@@ -312,6 +313,7 @@ fn infer_private_effect_operation(
         recovery_only: Default::default(),
         selected_constraints: None,
         divisor_refused: false,
+        selection_prefix_refusal: Default::default(),
         awaiting_private_return: false,
         needs_constructor_context: false,
     }
@@ -320,7 +322,7 @@ fn infer_private_effect_operation(
 
 // Known operation and handler parameters share argument admission and the same
 // journal. Rejected construction must not complete a neighboring monotype.
-fn infer_private_declared_arguments(
+pub(super) fn infer_private_declared_arguments(
     params: Option<&[Type]>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
@@ -373,6 +375,7 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(super) divisor_refused: bool,
     pub(super) in_defer: bool,
     pub(super) numeric_shape_only: bool,
+    pub(super) concurrency_shapes: call_inference::ConcurrencyInputShapes,
 }
 
 impl PrivateSignatureInferContext<'_, '_> {
@@ -500,7 +503,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         // T and makes read-only admission disagree with body checking.
         // Pending initializer admission is distinct from an ordinary query and
         // must never consume or publish an ordinary shape-cache result.
-        let shape = (!defer_constructor)
+        let shape = (!defer_constructor && !self.concurrency_shapes.probing)
             .then(|| independent_shapes::prepare(expr, expected, self))
             .flatten();
         let mut outcome = match shape.as_ref().and_then(|shape| shape.cached()) {
@@ -625,10 +628,6 @@ impl PrivateSignatureInferContext<'_, '_> {
         outcome
     }
 
-    pub(super) fn infer_body(&mut self, body: &[BodyLine], expected: Option<&Type>) -> Type {
-        self.infer_body_outcome(body, expected).ty
-    }
-
     pub(super) fn infer_body_outcome(
         &mut self,
         body: &[BodyLine],
@@ -636,7 +635,7 @@ impl PrivateSignatureInferContext<'_, '_> {
     ) -> PrivateExprInference {
         let binding_count = self.bindings.len();
         record_scoped_binding_count(self.bindings);
-        let outcome = infer_private_body_lines(body, expected, self);
+        let (outcome, _) = infer_private_body_lines(body, expected, self);
         self.bindings.truncate(binding_count);
         self.accepted &= outcome.accepted;
         outcome

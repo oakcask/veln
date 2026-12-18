@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 11
+length = 13
 
 # Later condition.
 [[json_assert]]
@@ -140,3 +140,12 @@ equals = "type.division_by_zero"
 [[json_assert]]
 path = "diagnostics.10.span.start.line"
 equals = 124
+
+# An independent field cannot restore an earlier failed scrutinee statement.
+[[json_assert]]
+path = "diagnostics.11.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.12.id"
+equals = "type.division_by_zero"

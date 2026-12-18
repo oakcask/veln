@@ -1,5 +1,5 @@
 # Compiler/CLI contract: rejected handler arity exports no provisional instance;
-# report the application count and declaration, and do not discharge Ask.
+# report the application count and declaration without a derived effect error.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -8,7 +8,7 @@ format = "json"
 
 [[json_assert]]
 path = "summary.diagnostic_count"
-equals = 2
+equals = 1
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -37,22 +37,6 @@ equals = "Handler declared here."
 [[json_assert]]
 path = "diagnostics.0.related.0.span.start.line"
 equals = 5
-
-[[json_assert]]
-path = "diagnostics.1.id"
-equals = "effect.missing_public"
-
-[[json_assert]]
-path = "diagnostics.1.message"
-equals = "public function uses undeclared effect `main::Ask`"
-
-[[json_assert]]
-path = "diagnostics.1.related.0.kind"
-equals = "effect_provenance"
-
-[[json_assert]]
-path = "diagnostics.1.related.0.span.start.line"
-equals = 25
 
 [stderr]
 format = "empty"

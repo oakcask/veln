@@ -578,7 +578,10 @@ impl<'data> ExprEffectCollector<'_, 'data, '_> {
             ..self.context.clone()
         };
         let handler = handler_for_path(&entry.handler, self.context);
-        let call = handler.and_then(|h| admit_effect_handler_arguments(h, entry, &context));
+        let check = handler.map(|handler| check_effect_handler_arguments(handler, entry, &context));
+        let handler =
+            handler.filter(|_| check.as_ref().is_some_and(|check| !check.refused_divisor));
+        let call = check.and_then(|check| check.call);
         if let Some(call) = &call
             && call.bindings().is_some()
         {
@@ -600,7 +603,7 @@ impl<'data> ExprEffectCollector<'_, 'data, '_> {
         for (index, arg) in entry.args.iter().enumerate() {
             collector.collect(arg, call.as_ref().and_then(|call| call.params().get(index)));
         }
-        handler.filter(|_| call.is_some())
+        handler
     }
 
     fn push_all(&mut self, effects: &[String]) {

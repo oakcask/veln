@@ -10,6 +10,10 @@ pub(super) struct PrivateExprInference {
     // Admission can fail even when a clean branch, field or tail still
     // supplies the expression's selected type.
     pub(super) divisor_refused: bool,
+    // Refused evaluation before selecting a value, not refusal of the value
+    // itself. A block prefix covers its whole tail; nested record fields and
+    // payloads track their own prefixes so unrelated paths stay available.
+    pub(super) selection_prefix_refusal: crate::semantic_model::ResultRecovery,
     // A rejected producer's result shape is diagnostic context, not an
     // omitted-signature contribution. This is separate from whole-expression
     // admission: aggregates can retain earlier accepted members after an error.
@@ -18,8 +22,9 @@ pub(super) struct PrivateExprInference {
     // admission. None requires ordinary admission; Some records which selected
     // fields cannot contribute (an empty map certifies a clean selected value).
     // Names, records, and projections supply it. Value-preserving blocks and
-    // joins retain value evidence without admitting the enclosing computation;
-    // invoking a rejected lexical selection also keeps its result ineligible.
+    // joins retain value evidence without admitting the enclosing computation.
+    // On a pending aggregate, Recovery paths only identify fields that do
+    // not yet supply independent evidence; they do not reject evaluation.
     pub(super) selected_constraints: Option<crate::semantic_model::ResultRecovery>,
     // A well-formed invocation waiting on the body-return fixed point.
     // Neither admission nor a diagnostic-only value shape.
@@ -39,7 +44,9 @@ impl PrivateExprInference {
     // Both disposable root queries and nested inference must pass on a
     // refused child evaluation, even when the selected result is independent.
     pub(super) fn record_evaluation_refusal(&mut self, child_refused: bool) {
-        self.divisor_refused |= child_refused || self.value_refusal() == ValueRefusal::ZeroDivisor;
+        self.divisor_refused |= child_refused
+            || self.selection_prefix_refusal.has_recovery()
+            || self.value_refusal() == ValueRefusal::ZeroDivisor;
         self.awaiting_private_return &= !self.divisor_refused;
     }
 
@@ -56,11 +63,16 @@ impl PrivateExprInference {
     }
 
     pub(super) fn value_refusal(&self) -> ValueRefusal {
-        self.recovery_only.refusal()
-            | self
-                .selected_constraints
-                .as_ref()
-                .map_or(ValueRefusal::None, |fact| fact.refusal())
+        let selected = self
+            .selected_constraints
+            .as_ref()
+            .map_or(ValueRefusal::None, |fact| fact.refusal());
+        let selected = if self.awaiting_private_return && selected == ValueRefusal::Recovery {
+            ValueRefusal::None
+        } else {
+            selected
+        };
+        self.recovery_only.refusal() | selected
     }
 
     // A rejected prerequisite leaves a diagnostic shape, but no usable result
@@ -132,6 +144,7 @@ impl PrivateExprInference {
             may_contribute: false,
             accepted: false,
             divisor_refused: false,
+            selection_prefix_refusal: Default::default(),
             recovery_only: Default::default(),
             selected_constraints: None,
             awaiting_private_return: false,
@@ -145,6 +158,7 @@ impl PrivateExprInference {
             may_contribute: true,
             accepted: true,
             divisor_refused: false,
+            selection_prefix_refusal: Default::default(),
             recovery_only: Default::default(),
             selected_constraints: None,
             awaiting_private_return: false,
@@ -175,6 +189,10 @@ impl RequiredInputs {
 
     pub(super) fn observe(&mut self, input: &PrivateExprInference) {
         self.refusal |= input.argument_refusal();
+        self.observe_evaluation(input);
+    }
+
+    pub(super) fn observe_evaluation(&mut self, input: &PrivateExprInference) {
         self.pending |= input.awaiting_private_return;
         self.complete_or_pending &= input.accepted || input.awaiting_private_return;
     }
@@ -190,6 +208,29 @@ impl RequiredInputs {
             && *context.failures == self.failures_before
     }
 
+    // A compatible, pending branch or aggregate is not itself a rejected
+    // value. Suspend admission without letting an expected shape seed the
+    // very return that this evaluation is waiting for.
+    pub(super) fn defer_result(
+        self,
+        mut result: PrivateExprInference,
+        independent_result: bool,
+        context: &PrivateSignatureInferContext<'_, '_>,
+    ) -> PrivateExprInference {
+        if self.can_wait(context) {
+            result.accepted = false;
+            result.awaiting_private_return = true;
+            if !independent_result {
+                result.may_contribute = false;
+                // Sparse paths can still certify an independent projection.
+                result.selected_constraints = result
+                    .selected_constraints
+                    .filter(|fact| fact.has_recovery() && !fact.is_whole());
+            }
+        }
+        result
+    }
+
     pub(super) fn finish(
         self,
         result: PrivateExprInference,
@@ -199,8 +240,9 @@ impl RequiredInputs {
         let refusal = self.refusal | refusal;
         let mut result = result.with_required_input_refusal(refusal);
         if self.pending && refusal == ValueRefusal::None {
+            result.awaiting_private_return =
+                (result.accepted || result.awaiting_private_return) && self.can_wait(context);
             result.accepted = false;
-            result.awaiting_private_return = self.can_wait(context);
             result.may_contribute &= result.awaiting_private_return;
         }
         result

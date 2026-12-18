@@ -1,0 +1,36 @@
+effect Input
+	value() -> Int
+end
+
+effect Output
+	value() -> Int
+end
+
+handler input(a: Int, b: Int) for Input
+	value() => a + b
+end
+
+handler output(values: Vec<String>) for Output
+	value() => 1
+end
+
+fn use_ints(values: Vec<Int>) -> Int
+	1
+end
+
+fn helper(x: Int) -> Int
+	let values = []
+	handle
+		perform Output::value()
+	with
+		input(begin
+			time::monotonic_ms()
+			use_ints(values)
+		end, x / 0),
+		output(values)
+	end
+end
+
+pub fn caller(x: Int) -> Int effects [time]
+	helper(x)
+end

@@ -188,6 +188,10 @@ impl EffectExpressionResultFacts {
         self.argument_refusal != ValueRefusal::None
     }
 
+    pub(crate) fn refuses_divisor_input(&self) -> bool {
+        self.argument_refusal == ValueRefusal::ZeroDivisor
+    }
+
     pub(crate) fn rejects_value(&self) -> bool {
         self.recovery.has_recovery()
             || self
@@ -366,6 +370,7 @@ pub(crate) fn infer_numeric_operand_shape(
             .map(|cache| std::mem::take(&mut cache.numeric))
             .unwrap_or_default(),
         numeric_shape_only: true,
+        concurrency_shapes: Default::default(),
         effect_declarations: effect_declarations.as_ref(),
         accepted: true,
         divisor_refused: false,
@@ -472,6 +477,7 @@ pub(crate) fn infer_checked_effect_call_instance(
         independent_shapes: None,
         numeric_shapes: Default::default(),
         numeric_shape_only: false,
+        concurrency_shapes: Default::default(),
         effect_declarations: Some(&effect_declarations),
         accepted: true,
         divisor_refused: false,
@@ -498,6 +504,64 @@ pub(crate) fn infer_checked_effect_call_arguments(
     retry_generic_arguments: bool,
     effect_declarations: EffectArgumentDeclarations<'_>,
 ) -> Option<Vec<Type>> {
+    with_checked_effect_arguments(
+        current_module,
+        current_package,
+        uses,
+        bindings,
+        argument_types,
+        adts,
+        retry_generic_arguments,
+        effect_declarations,
+        |context| checked_argument_evidence(params, variadic, row, args, context),
+    )
+}
+
+// A failed construction may still use its resolved declaration for effect
+// recovery. Determine whether the refusal actually depends on a zero divisor,
+// under the same ordered argument contexts and binding scope as construction.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_effect_handler_divisor_refusal(
+    params: &[Type],
+    args: &[Expr],
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    retry_generic_arguments: bool,
+    effect_declarations: EffectArgumentDeclarations<'_>,
+) -> bool {
+    let mut captures = capture_private_bindings(args, bindings);
+    with_checked_effect_arguments(
+        current_module,
+        current_package,
+        uses,
+        &mut captures,
+        argument_types,
+        adts,
+        retry_generic_arguments,
+        effect_declarations,
+        |context| {
+            expression_inference::infer_private_declared_arguments(Some(params), args, context).1
+                == ValueRefusal::ZeroDivisor
+        },
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn with_checked_effect_arguments<T>(
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &mut PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    retry_generic_arguments: bool,
+    effect_declarations: EffectArgumentDeclarations<'_>,
+    check: impl FnOnce(&mut PrivateSignatureInferContext<'_, '_>) -> T,
+) -> T {
     let mut failures = 0;
     let type_parameters = bindings.caller_type_parameters();
     let mut context = PrivateSignatureInferContext {
@@ -515,12 +579,13 @@ pub(crate) fn infer_checked_effect_call_arguments(
         independent_shapes: None,
         numeric_shapes: Default::default(),
         numeric_shape_only: false,
+        concurrency_shapes: Default::default(),
         effect_declarations: Some(&effect_declarations),
         accepted: true,
         divisor_refused: false,
         in_defer: effect_declarations.in_defer,
     };
-    checked_argument_evidence(params, variadic, row, args, &mut context)
+    check(&mut context)
 }
 
 fn checked_argument_evidence(

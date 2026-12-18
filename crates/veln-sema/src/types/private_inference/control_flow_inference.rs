@@ -68,22 +68,26 @@ pub(super) fn infer_private_match_type(
 // Where an aggregate exposes independent paths, inspect only the parts the
 // patterns actually test.
 fn match_selection_refusal(arms: &[MatchArm], scrutinee: &PrivateExprInference) -> ValueRefusal {
-    if scrutinee.has_rejected_value() {
-        selection_tests(arms).fold(ValueRefusal::None, |refusal, pattern| {
-            refusal
-                | pattern_value_refusal(pattern, &scrutinee.recovery_only)
-                | scrutinee
-                    .selected_constraints
-                    .as_ref()
-                    .map_or(ValueRefusal::None, |fact| {
-                        pattern_value_refusal(pattern, fact)
-                    })
-        })
-    } else if scrutinee.divisor_refused && selection_tests(arms).any(pattern_tests_value) {
-        ValueRefusal::ZeroDivisor
-    } else {
-        ValueRefusal::None
-    }
+    let unlocated_refusal = scrutinee.divisor_refused
+        && !scrutinee.has_rejected_value()
+        && !scrutinee.selection_prefix_refusal.has_recovery();
+    selection_tests(arms).fold(ValueRefusal::None, |refusal, pattern| {
+        let prefix = if unlocated_refusal && pattern_tests_value(pattern) {
+            ValueRefusal::ZeroDivisor
+        } else {
+            pattern_refusal(pattern, &scrutinee.selection_prefix_refusal, true)
+        };
+        refusal
+            | prefix
+            | pattern_refusal(pattern, &scrutinee.recovery_only, false)
+            | scrutinee
+                .selected_constraints
+                .as_ref()
+                .filter(|_| !scrutinee.awaiting_private_return)
+                .map_or(ValueRefusal::None, |fact| {
+                    pattern_refusal(pattern, fact, false)
+                })
+    })
 }
 
 fn selection_tests(arms: &[MatchArm]) -> impl Iterator<Item = &Pattern> {
@@ -105,9 +109,10 @@ fn pattern_tests_value(pattern: &Pattern) -> bool {
     }
 }
 
-fn pattern_value_refusal(
+fn pattern_refusal(
     pattern: &Pattern,
     recovery: &crate::semantic_model::ResultRecovery,
+    prefix: bool,
 ) -> ValueRefusal {
     if !recovery.has_recovery()
         || matches!(
@@ -118,18 +123,26 @@ fn pattern_value_refusal(
         return ValueRefusal::None;
     }
     if recovery.is_whole() {
-        return recovery.refusal();
+        return if !prefix || pattern_tests_value(pattern) {
+            recovery.refusal()
+        } else {
+            ValueRefusal::None
+        };
     }
     match &pattern.kind {
         PatternKind::Record(fields) => fields.iter().fold(ValueRefusal::None, |refusal, field| {
-            refusal | pattern_value_refusal(&field.pattern, &recovery.field(&field.name))
+            refusal | pattern_refusal(&field.pattern, &recovery.field(&field.name), prefix)
         }),
         PatternKind::Constructor { args, .. } => {
             args.iter()
                 .enumerate()
                 .fold(ValueRefusal::None, |refusal, (index, arg)| {
                     refusal
-                        | pattern_value_refusal(arg, &private_payload_constraints(recovery, index))
+                        | pattern_refusal(
+                            arg,
+                            &private_payload_constraints(recovery, index),
+                            prefix,
+                        )
                 })
         }
         // A literal compares the value, not a selection from it.
@@ -181,7 +194,7 @@ fn infer_private_control_flow_results<'a>(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    let mut results = ControlFlowResults::new(expected);
+    let mut results = ControlFlowResults::new(expected, context);
     for (branch, pattern) in branches {
         let binding_count = context.bindings.len();
         context.bindings.begin_inference_transaction();
@@ -209,7 +222,7 @@ fn infer_private_control_flow_results<'a>(
         *context.failures += 1;
         context.accepted = false;
     }
-    results.outcome()
+    results.outcome(context)
 }
 
 struct ControlFlowResults {
@@ -222,10 +235,12 @@ struct ControlFlowResults {
     value_refusal: ValueRefusal,
     recovery_only: ValueRefusal,
     selected_fields: SelectedFieldResults,
+    selection_prefix_refusal: crate::semantic_model::ResultRecovery,
+    evaluations: RequiredInputs,
 }
 
 impl ControlFlowResults {
-    fn new(expected: Option<&Type>) -> Self {
+    fn new(expected: Option<&Type>, context: &PrivateSignatureInferContext<'_, '_>) -> Self {
         // Partial expectations provide context, not branch evidence. In
         // particular a masked row must not erase concrete callback effects.
         let join_actuals = expected.is_none_or(Type::contains_unknown);
@@ -242,6 +257,8 @@ impl ControlFlowResults {
             value_refusal: ValueRefusal::None,
             recovery_only: ValueRefusal::None,
             selected_fields: SelectedFieldResults::default(),
+            selection_prefix_refusal: Default::default(),
+            evaluations: RequiredInputs::new(context),
         }
     }
 
@@ -254,6 +271,10 @@ impl ControlFlowResults {
         pattern_accepted: bool,
         context: &mut PrivateSignatureInferContext<'_, '_>,
     ) -> bool {
+        self.evaluations.observe_evaluation(&outcome);
+        self.selection_prefix_refusal = self
+            .selection_prefix_refusal
+            .union(&outcome.selection_prefix_refusal);
         let selected_rejected = outcome
             .selected_constraints
             .as_ref()
@@ -296,11 +317,12 @@ impl ControlFlowResults {
         branch_accepted
     }
 
-    fn outcome(self) -> PrivateExprInference {
+    fn outcome(self, context: &PrivateSignatureInferContext<'_, '_>) -> PrivateExprInference {
         if !self.has_branch_value
-            && let Some(outcome) = self.selected_fields.outcome()
+            && let Some(mut outcome) = self.selected_fields.outcome()
         {
-            return outcome;
+            outcome.selection_prefix_refusal = self.selection_prefix_refusal;
+            return self.evaluations.defer_result(outcome, true, context);
         }
         let mut outcome =
             PrivateExprInference::successful(materialize_private_control_flow_result(
@@ -323,7 +345,9 @@ impl ControlFlowResults {
             } else {
                 None
             };
-        outcome
+        outcome.selection_prefix_refusal = self.selection_prefix_refusal;
+        self.evaluations
+            .defer_result(outcome, self.has_branch_value, context)
     }
 }
 

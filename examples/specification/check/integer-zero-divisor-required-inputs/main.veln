@@ -129,3 +129,17 @@ pub fn use_constructor(x: Int) -> ()
 	end)
 	use_bool(xs)
 end
+
+fn mixed_scrutinee(x: Int)
+	match begin
+		x / 0
+		{bad: x / 0, field: x}
+	end
+		{bad: _, field: 0} => 1
+		_ => 2
+	end
+end
+
+pub fn use_mixed_scrutinee(x: Int) -> Bool
+	mixed_scrutinee(x)
+end
