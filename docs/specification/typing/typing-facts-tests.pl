@@ -2566,6 +2566,126 @@ wide_divisor_field(N,Type,Binding,Operation) :-
     format(string(Binding), 'f~d: v~d', [N,N]),
     format(string(Operation), '  let _ = v~d / 0~n', [N]).
 
+% The width and number of uses increase together. Bound both stages so
+% rebuilding the same type eagerly in the first pass does not pass either.
+test(wide_selected_result_divisor_certificate_work,
+     [forall(member(Form,[pipeline,perform]))]) :-
+    Width = 256, numlist(1,Width,Fields),
+    selected_divisor_source(Form,Call,_,_),
+    maplist(wide_selected_divisor_field(Call),Fields,Types,Operations),
+    atomics_to_string(Types,", ",Type), atomics_to_string(Operations,Body),
+    selected_divisor_facts(Form,Type,Body,Facts),
+    aggregate_all(count,member(refused_divisor(_,'Divide'),Facts),Refusals),
+    assertion(Refusals == Width),
+    rules(Raw), index_rules(Raw,Rules), IndexBudget is 900 * Width, ProofBudget is 500 * Width,
+    setup_call_cleanup(trie_new(I),
+        ( call_with_inference_limit(direct_calls:index_calls(I,test,Facts),IndexBudget,IndexResult),
+          assertion(IndexResult \== inference_limit_exceeded),
+          call_with_inference_limit(operator_certificates:check_divisor_observations(Rules,I,test,Facts),
+                                    ProofBudget,ProofResult),
+          assertion(ProofResult \== inference_limit_exceeded) ),
+        trie_destroy(I)).
+
+wide_selected_divisor_field(Call,N,Type,Operation) :-
+    format(string(Type), 'f~d: Int', [N]),
+    format(string(Operation), '  let _ = (~s).f~d / 0~n', [Call,N]).
+
+selected_divisor_source(pipeline,"1 |> read()",'fn read(input: Int) -> {~s}~n  missing~nend~n',"").
+selected_divisor_source(perform,"perform Supply::read()",'effect Supply~n  read() -> {~s}~nend~n'," effects [Supply]").
+
+selected_divisor_facts(Form,Type,Body,Facts) :-
+    selected_divisor_source(Form,_,Declaration,Row),
+    format(string(Decl),Declaration,[Type]),
+    format(string(Source), '~sfn run() -> ()~s~n~s  ()~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n',
+           [Decl,Row,Body]),
+    module_facts(Source,Facts).
+
+test(selected_result_divisor_observation_mutations,
+     [forall((member(Form,[pipeline,perform]), member(row(Type,Divisor,Mutation),[
+         row('Int',0,remove), row('Int',1,nonzero), row('Bool',0,non_int)
+     ])))]) :-
+    selected_divisor_source(Form,Call,_,_),
+    format(string(Return),'n: ~w',[Type]),
+    format(string(Body),'  let _ = (~s).n / ~d~n',[Call,Divisor]),
+    selected_divisor_facts(Form,Return,Body,Facts),
+    once(selected_divisor_site(Facts,F,Left,Base,Right)),
+    certificate(Facts,_),
+    selected_divisor_mutation(Mutation,F,Left,Base,Right,Facts,Edited,Detail),
+    catch(certificate(Edited,_),error(invalid_certificate(test,Id,Reason),_),true),
+    assertion(Id-Reason == Right-Detail).
+
+selected_divisor_site(Facts,F,Left,Base,Right) :-
+    member(node(F,_,binary('Divide'),[Left,Right],_,_,_),Facts),
+    memberchk(node(F,Left,field(n),[Base],_,_,_),Facts).
+
+selected_divisor_mutation(remove,_,_,_,Right,Facts,Edited,missing_divisor_refusal('Divide',value(0))) :-
+    selectchk(refused_divisor(Right,'Divide'),Facts,Edited).
+selected_divisor_mutation(nonzero,_,_,_,Right,Facts,[refused_divisor(Right,'Divide')|Facts],
+                          divisor_refusal('Divide',value(1),'Divide')) :-
+    assertion(\+ memberchk(refused_divisor(Right,'Divide'),Facts)).
+selected_divisor_mutation(non_int,F,Left,Base,Right,Facts,[refused_divisor(Right,'Divide')|Edited],
+                          non_int_type_evidence('Divide',Base)) :-
+    assertion(\+ memberchk(refused_divisor(Right,'Divide'),Facts)),
+    % Leave only the declaration as evidence against the forged diagnosis.
+    selectchk(refused_operator_operand(Left),Facts,Rest),
+    selectchk(node(F,Left,field(n),[Base],_,bool,Effects),Rest,
+              node(F,Left,field(n),[Base],none,none,Effects),Edited).
+
+test(inferred_pipeline_type_does_not_certify_divisor) :-
+    module_facts("fn read(input: Int)\n  {n: input}\nend\nfn run() -> Int\n  (1 |> read()).n / 0\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
+    once(selected_divisor_site(Facts,_,_,_,Right)),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    forall(member(Observation,[Facts,WithoutDiagnostic]),
+           ( certificate(Observation,Summary),
+             assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")),
+             assertion(\+ sub_string(Summary,_,_,_,'- refused binary:')) )).
+
+test(selected_result_requires_its_own_selection,
+     [forall(member(Form,[pipeline,perform]))]) :-
+    selected_divisor_source(Form,Call,_,_),
+    format(string(Body),'  let _ = (~s).n / 0~n  let _ = (~s).n / 0~n',[Call,Call]),
+    selected_divisor_facts(Form,"n: Int",Body,Facts),
+    findall(Base-Right,selected_divisor_site(Facts,_,_,Base,Right),[_,Base-Right]),
+    remove_divisor_site_selection(Form,Base,Facts,Unselected),
+    selectchk(refused_divisor(Right,'Divide'),Unselected,WithoutDiagnostic),
+    % The unresolved pipeline is itself an unsupported binary as well.
+    ( Form == pipeline -> Unsupported = 2 ; Unsupported = 1 ),
+    format(string(Count), '- unsupported binary: ~d~n', [Unsupported]),
+    forall(member(Observation,[Unselected,WithoutDiagnostic]),
+           ( certificate(Observation,Summary),
+             assertion(sub_string(Summary,_,_,_,"- refused binary: 1\n")),
+             assertion(sub_string(Summary,_,_,_,Count)) )).
+
+remove_divisor_site_selection(pipeline,Pipe,Facts,Edited) :-
+    memberchk(node(_,Pipe,binary('PipeGreater'),[_,Rhs],_,_,_),Facts),
+    selectchk(pipeline_decision(Rhs,_,some(_),_,_,_),Facts,Edited).
+remove_divisor_site_selection(perform,Perform,Facts,Edited) :-
+    selectchk(performed(Perform,_,_,_,_,_),Facts,Edited).
+
+operation_owner_divisor_facts(Facts) :-
+    module_facts("effect Supply\n  read(input: Int) -> {n: Int}\nend\neffect Other\n  read() -> {n: Bool}\nend\nfn run() -> () effects [Supply, Other]\n  let _ = (perform Supply::read(false)).n / 0\n  let _ = (perform Supply::read(1)).n / 0\n  let _ = (perform Other::read()).n / 0\n  ()\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(divisor_operation_return_is_shared_by_owner_not_name_or_admission) :-
+    operation_owner_divisor_facts(Facts), certificate(Facts,_),
+    memberchk(performed(Refused,'Supply',read,[int],record([n-int]),false),Facts),
+    once(selected_divisor_site(Facts,_,_,Refused,RefusedRight)),
+    selectchk(refused_divisor(RefusedRight,'Divide'),Facts,WithoutDiagnostic),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Reason),_),true),
+    assertion(Id-Reason == RefusedRight-missing_divisor_refusal('Divide',value(0))),
+    memberchk(performed(Other,'Other',read,[],record([n-bool]),true),Facts),
+    once(selected_divisor_site(Facts,F,Left,Other,Right)),
+    selected_divisor_mutation(non_int,F,Left,Other,Right,Facts,Forged,Detail),
+    catch(certificate(Forged,_),error(invalid_certificate(test,ForgedId,ForgedReason),_),true),
+    assertion(ForgedId-ForgedReason == Right-Detail).
+
+test(conflicting_signatures_for_one_selected_operation,
+     [forall(member(Params-Return,[[bool]-record([n-int]),[int]-record([n-bool])]))]) :-
+    operation_owner_divisor_facts(Facts),
+    selectchk(performed(N,'Supply',read,[int],record([n-int]),true),Facts,
+              performed(N,'Supply',read,Params,Return,true),Edited),
+    catch(certificate(Edited,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == N-conflicting_operation_signature('Supply',read)).
+
 test(no_literal_refusal_without_matching_event) :-
     operator_value_facts(Facts),
     exclude(is_literal_refusal,Facts,Edited), certificate(Edited,Summary),
@@ -3041,6 +3161,47 @@ test(valid_sibling_pattern_keeps_divisor_evidence) :-
     certificate(Facts,_),
     catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
     assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
+
+qualified_same_tag_divisor(Owner,Facts,Arm,Right) :-
+    format(string(Source), 'type A\n  Same(Int)\nend\ntype B\n  Same(Int)\nend\nfn f(x: A) -> Int\n  match x\n    ~w::Same(n) => n / 0\n    _ => 1\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n', [Owner]),
+    module_facts(Source,Facts),
+    memberchk(arm(_,Arm,variant([Owner,'Same'],_)),Facts),
+    memberchk(node(_,Arm,binary('Divide'),[_,Right],_,_,_),Facts).
+
+test(qualified_divisor_pattern_rejects_distinct_owner_with_same_tag) :-
+    qualified_same_tag_divisor('B',Facts,Arm,Right),
+    Refusal = refused_divisor(Right,'Divide'),
+    assertion(\+ memberchk(Refusal,Facts)),
+    certificate(Facts,_),
+    catch(certificate([Refusal|Facts],_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-conflicting_divisor_pattern('Divide',Arm)).
+
+test(qualified_divisor_pattern_requires_refusal_for_matching_owner) :-
+    qualified_same_tag_divisor('A',Facts,_,Right),
+    once(selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic)),
+    certificate(Facts,_),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
+
+test(qualified_divisor_pattern_cannot_guess_owner_from_spelling) :-
+    qualified_same_tag_divisor('B',Facts,_,Right),
+    once(selectchk(source_adt('B',_,_),Facts,WithoutDeclaration)),
+    forall(member(Observation,[WithoutDeclaration,[refused_divisor(Right,'Divide')|WithoutDeclaration]]),
+           ( certificate(Observation,Summary),
+             assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")),
+             assertion(\+ sub_string(Summary,_,_,_,'- refused binary:')) )).
+
+test(qualified_divisor_pattern_leaves_project_alias_unresolved) :-
+    Root = 'docs/specification/typing/typing-fixtures/projects/divisor-pattern-owner',
+    project_sources(Root,['std/consumer.veln'],[Facts]),
+    % The prelude declaration has the same qualifier and tag, but the
+    % project uses a local alias to the subject's actual owner instead.
+    assertion(memberchk(source_adt('StreamReadOutcome',_,_),Facts)),
+    once(selectchk(refused_divisor(_,'Divide'),Facts,WithoutDiagnostic)),
+    forall(member(Observation,[Facts,WithoutDiagnostic]),
+           ( certificate(Observation,Summary),
+             assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")),
+             assertion(\+ sub_string(Summary,_,_,_,'- refused binary:')) )).
 
 whole_pattern_divisor_facts(Form,Field,Facts,PatternSite,Right) :-
     ( Form == partial_match -> Generics = "<T>", Payload = "T"

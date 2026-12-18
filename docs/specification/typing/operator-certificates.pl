@@ -5,7 +5,7 @@
 :- use_module('divisor-type-views.pl').
 :- use_module('source-payloads.pl',[variant_payloads/5]).
 :- use_module('selection-boundary.pl',[blocked_call/5,blocked_value/4]).
-:- use_module('direct-calls.pl',[fixed_pipeline_result/6]).
+:- use_module('direct-calls.pl',[fixed_pipeline_declaration/6,ground_signature_result/3]).
 :- use_module(library(assoc),[list_to_assoc/2,get_assoc/3]).
 :- use_module(library(pairs),[pairs_keys/2,pairs_keys_values/3]).
 
@@ -207,7 +207,8 @@ shape_int_evidence(match,Rules,I,Path,F,Id,Steps,Evidence) :- !,
     trie_lookup(I,numeric_shape_children(Id),[_|Arms]),
     any_int(Rules,I,Path,F,Arms,Steps,Evidence).
 shape_int_evidence(binary('PipeGreater'),Rules,I,Path,F,Id,Steps,Evidence) :- !,
-    modeled_type_view(I,pipeline(Id),fixed_pipeline_result(Rules,I,Path,F,Id),View),
+    fixed_pipeline_declaration(Rules,I,Path,F,Id,D),
+    modeled_type_view(I,pipeline_declaration(D),ground_signature_result(I,D),View),
     view_int(Rules,I,Id,View,Steps,Evidence).
 shape_int_evidence(Op,Rules,I,Path,F,Id,Steps,Evidence) :-
     numeric_type_inputs(I,Id,Op,Inputs), !,
@@ -228,11 +229,13 @@ shape_int_evidence(call,Rules,I,Path,F,Id,Steps,Evidence) :-
 shape_int_evidence(name(_),Rules,I,_,_,Id,Steps,Evidence) :-
     trie_lookup(I,module_value_reference(Id),Key), Slot = published_module_value(Key),
     written_type_view(I,Slot,trie_lookup(I,Slot),View), view_int(Rules,I,Id,View,Steps,Evidence).
-shape_int_evidence(perform(_,_),Rules,I,_,_,Id,Steps,Evidence) :-
-    written_type_view(I,performed(Id),operation_return(I,Id),View),
+shape_int_evidence(perform(_,Name),Rules,I,_,_,Id,Steps,Evidence) :-
+    trie_lookup(I,performed(Id),operation(Effect,Name,_)),
+    Slot = operation_signature(Effect,Name),
+    written_type_view(I,Slot,operation_return(I,Slot),View),
     view_int(Rules,I,Id,View,Steps,Evidence).
 
-operation_return(I,Id,Wire) :- trie_lookup(I,performed(Id),operation(_,_,_,Wire,_)).
+operation_return(I,Slot,Wire) :- trie_lookup(I,Slot,signature(_,Wire)).
 signature_return(I,D,Wire) :- trie_lookup(I,signature(D),signature(_,_,Wire,_)).
 
 % A selected local function type fixes a result even if its initializer or
@@ -469,7 +472,9 @@ shape_pattern_status(Context,indexed(View),variant(Names,Args),Status) :- !,
             foldl(payload_pattern_status(Context),Children,compatible,Status)
         ; Status = incompatible )
     ; pattern_test_type(I,View,T) ->
-        ( impossible_pattern_tag(Rules,I,T,Names) -> Status = incompatible ; Status = unknown )
+        ( ( distinct_pattern_owner(I,T,Names) ; impossible_pattern_tag(Rules,I,T,Names) ) ->
+            Status = incompatible
+        ; Status = unknown )
     ; Status = incompatible ).
 shape_pattern_status(Context,indexed(View),Literal,Status) :- !,
     Context = pattern_context(_,I,_,_),
@@ -481,6 +486,26 @@ shape_pattern_status(_,_,_,incompatible).
 
 pattern_test_type(I,View,T) :-
     ( view_shape(I,View,type(T)) -> true ; view_nominal(I,View,T) ).
+
+% In an unqualified source namespace a type-qualified head can select a
+% concrete declaration by its declared type-and-tag pair. Require evidence
+% of both declarations. In a scoped project, even a bare exported ID may
+% belong to the prelude, whose name an import alias can shadow. Without the
+% import scope, the qualifier does not independently select that declaration.
+distinct_pattern_owner(I,T,[Qualifier,Tag]) :-
+    \+ trie_lookup(I,scoped_source_types,true),
+    nominal_owner(T,Subject),
+    trie_lookup(I,source_adt(Subject),_),
+    declared_pattern_owner(I,Qualifier,Tag,Owner),
+    Subject \== Owner.
+
+declared_pattern_owner(I,Name,Tag,Owner) :-
+    Owner = Name,
+    trie_lookup(I,source_adt(Owner),universe(_,Tags)), memberchk(Tag,Tags).
+
+nominal_owner(adt(owner(resolved,Id),_,_),Id).
+nominal_owner(singleton(Base,_),Id) :- nominal_owner(Base,Id).
+nominal_owner(finite_set(Base,_),Id) :- nominal_owner(Base,Id).
 
 % If the tag is known to be impossible, a missing payload template cannot
 % turn that contradiction into a gap. An unreconstructed owner or template

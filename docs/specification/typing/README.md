@@ -2374,7 +2374,11 @@ Within one source, the certificate reuses written type information keyed by
 resolved declaration, not by a name's spelling or by the type reported for
 an expression. It indexes record labels so that field selection, callable
 result lookup and whole-pattern checking can follow child types without
-redecoding the enclosing record. Constructor payload projections share the
+redecoding the enclosing record. Each pipeline or effect operation must first
+supply its own valid target selection. Pipelines then share the written return
+view by declaration ID, and `perform` expressions share it by resolved effect
+owner and operation name. Conflicting signatures for the same operation are
+inconsistent observations. Constructor payload projections share the
 reconstructed payload types for their selection. This changes how the proof
 obtains type inputs, not the divisor judgement or v56 observation format.
 
@@ -2428,8 +2432,12 @@ Before proving an `Int` type through a constructor payload in a `let` or
 reconstructed subject. It uses written types or the selected constructor's
 declaration, not admission of the constructor arguments. A known absent
 record field in a sibling payload refutes the selection, even if the
-requested payload is a fixed `Int`. A divisor refusal observed at that use
-is inconsistent with the pattern. If a required premise is missing and no
+requested payload is a fixed `Int`. In an unqualified source namespace, a
+qualified head whose declared type and tag identify a different nominal owner
+also refutes the selection, even when both types declare the same tag. A
+divisor refusal observed at either use is inconsistent with the pattern. A
+qualifier that could be an alias does not establish its target without
+independent scope evidence. If a required premise is missing and no
 contradiction is known, the pattern does not prove or refute the operand
 type. A reported refusal does not fill in that premise.
 
@@ -2439,10 +2447,11 @@ reconstructed. They remove an observed refusal on a valid selection, add one
 on an incompatible selection, and check that an unknown pattern does not
 certify refusal with or without the observation. For nested written record
 fields, they also remove a refusal for an `Int` field and forge refusals for
-nonzero divisors or `Bool` fields. A separate wide-record regression bounds
-inferences in the divisor observation check, including type indexing but
-excluding fact export and other certificates. This is not a general pattern
-admission check. The semantic tests in
+nonzero divisors or `Bool` fields. Wide-record regressions cover parameter,
+pipeline, and effect-operation results. They vary the record width and the
+number of field reads together and compare inferences in the divisor
+observation check, including type indexing but excluding fact export and
+other certificates. This is not a general pattern admission check. The semantic tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/` separately check that
 diagnostic-only selection publishes no checked bindings and a failed generic
 call publishes no instance, invocation effects, or tentative constraints.

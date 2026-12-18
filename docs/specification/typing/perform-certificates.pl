@@ -48,7 +48,8 @@ effect_boundary(binary('PipeGreater')).
 
 check_perform(Rules,I,Path,node(F,N,perform(_,Name),Ids,_,Actual,Effects),Failed,Status) :-
     ( operation_scope(I,N,Failed,Removed),
-      trie_lookup(I,performed(N),operation(Effect,Selected,Params,Return,Admitted)),
+      trie_lookup(I,performed(N),operation(Effect,Selected,Admitted)),
+      trie_lookup(I,operation_signature(Effect,Selected),signature(Params,Return)),
       maplist(observed_type,Params,Ps), observed_type(Return,T),
       maplist(operand(I,F,Failed),Ids,Args), modeled_feature(scoped_direct(I,Ps,T,Args)) ->
         ( Name == Selected -> true ; invalid(Path,N,operation_name(Selected,Name)) ),

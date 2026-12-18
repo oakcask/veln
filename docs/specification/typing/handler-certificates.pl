@@ -163,7 +163,8 @@ tree_form(local(Key,Name),Rules,I,scope(F,ordinary,Locals,_),_,_,[],T,[],[],[]) 
     modeled_feature(local(T)),
     once(derive(Rules,synth(bound(Key,T),local(Key),T,row([],[])),_)).
 tree_form(perform(_,Name),Rules,I,Scope,N,Depth,Ids,T,Effects,Checks,Nodes) :-
-    trie_lookup(I,performed(N),operation(Effect,Name,Raw,Result,Observed)),
+    trie_lookup(I,performed(N),operation(Effect,Name,Observed)),
+    trie_lookup(I,operation_signature(Effect,Name),signature(Raw,Result)),
     maplist(observed_type,Raw,Ps), observed_type(Result,T),
     inputs(Rules,I,Scope,Depth,Ids,As,ArgEffects,Prior,Nodes),
     modeled_feature(scoped_direct(I,Ps,T,As)), label(Effect),

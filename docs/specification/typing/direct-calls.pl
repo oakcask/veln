@@ -1,4 +1,4 @@
-:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, fixed_pipeline_result/6, check_recovery/4, check_argument_block_refusal/6, remember_refused_callable/3, explicit/2]).
+:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, fixed_pipeline_declaration/6, ground_signature_result/3, check_recovery/4, check_argument_block_refusal/6, remember_refused_callable/3, explicit/2]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -27,10 +27,12 @@ index_literal_fields(I,N,[Label|Labels],[Child|Children]) :-
 index(Index,Path,Fact) :-
     ( Fact = signature(Id,Name,Params,T,Effects,Failed) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
+        trie_insert(Index,signature_name(Id),Name),
         index_divisor_parameters(Index,Path,Id,Params),
         store(Index,Path,body_failure(Id),Failed)
     ; Fact = external_signature(Id,_,Name,Params,T,Effects) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
+        trie_insert(Index,signature_name(Id),Name),
         store(Index,Path,external_declaration(Id),true)
     ; Fact = declared_nominal_row(Id,Builtins,Nominals) ->
         store(Index,Path,declared_nominal_row(Id),row(Builtins,Nominals))
@@ -39,7 +41,10 @@ index(Index,Path,Fact) :-
     ; Fact = source_adt(Id,Params,Variants) ->
         findall(V,member(variant(V,_),Variants),Names), sort(Names,Tags),
         length(Params,Arity), store(Index,Path,source_adt(Id),universe(Arity,Tags)),
-        index_variants(Index,Id,Params,Variants)
+        index_variants(Index,Id,Params,Variants),
+        % Loaded projects include scoped declarations alongside short
+        % prelude IDs. A short ID there does not establish local visibility.
+        ( sub_atom(Id,_,_,_,'::') -> trie_update(Index,scoped_source_types,true) ; true )
     ; Fact = omitted(Id,Keys,Result) ->
         ( Result == true -> store(Index,Path,inferred_result(Id),true) ; true ),
         forall(member(Key,Keys),store(Index,Path,omitted_parameter(Id,Key),true))
@@ -108,7 +113,8 @@ index(Index,Path,Fact) :-
     ; Fact = handler_signature_gap(Id,Pos,Reason) ->
         store(Index,Path,handler_signature_gap(Id,Pos),Reason)
     ; Fact = performed(Id,Effect,Name,Ps,Return,Admitted) ->
-        store(Index,Path,performed(Id),operation(Effect,Name,Ps,Return,Admitted)),
+        store(Index,Path,performed(Id),operation(Effect,Name,Admitted)),
+        index_operation_signature(Index,Path,Id,Effect,Name,Ps,Return),
         trie_update(Index,nominal_effect(Effect),true)
     ; Fact = operation_selection_failure(Id,Reason) ->
         store(Index,Path,operation_selection_failure(Id),Reason)
@@ -150,6 +156,15 @@ index(Index,Path,Fact) :-
     ; Fact = value_instance(Id,Ts,T) -> store(Index,Path,value_instance(Id),selection(Ts,T))
     ; Fact = instance(Id,Ts,Rows,T) -> store(Index,Path,instance(Id),instance(Ts,Rows,T))
     ; true ).
+
+% The wire repeats the declaration at every selection. Reinsert directly:
+% an identical value fails without copying the old signature out of the trie;
+% a different value for the same resolved operation is a conflict.
+index_operation_signature(I,Path,Id,Effect,Name,Params,Result) :-
+    Key = operation_signature(Effect,Name),
+    ignore(catch(trie_insert(I,Key,signature(Params,Result)),
+                 error(permission_error(modify,trie_key,Key),_),
+                 invalid(Path,Id,conflicting_operation_signature(Effect,Name)))).
 
 % Type evidence uses lexical declaration keys, not the types of pattern reads.
 % These origins must be available before checking diagnostic observations.
@@ -234,16 +249,20 @@ pipeline_invocation(Rules,I,F,[Left,Right],rhs(Right,C,Decision),Arguments,Effec
     trie_lookup(I,pipeline_decision(Right),Decision),
     once(derive(Rules,pipeline_arguments(Left,Written,Arguments),_)).
 
-% Only the resolved fixed declaration supplies the type. Argument admission
-% and the types or hints reported on either side of the pipeline are not premises.
-fixed_pipeline_result(Rules,I,Path,F,N,Result) :-
+% Check target eligibility at each pipeline. Only the resolved fixed
+% declaration supplies the type, independently of argument admission and
+% the pipeline's reported types or hints.
+fixed_pipeline_declaration(Rules,I,Path,F,N,D) :-
     trie_lookup(I,pipeline_children(N),Children),
     pipeline_invocation(Rules,I,F,Children,rhs(_,C,decision(Symbol,some(D),_,_,_)),_,_),
     \+ trie_lookup(I,local_target(C),_),
     \+ trie_lookup(I,binders(D),_), \+ trie_lookup(I,inferred_result(D),true),
     invocation_name(I,Path,F,C,some(D),Symbol,Name),
-    trie_lookup(I,signature(D),signature(Name,_,Return,_)),
-    declared_target(Rules,I,F,C,D,Name),
+    trie_lookup(I,signature_name(D),Name),
+    declared_target(Rules,I,F,C,D,Name).
+
+ground_signature_result(I,D,Result) :-
+    trie_lookup(I,signature(D),signature(_,_,Return,_)),
     ground_type(Return,Result).
 
 % Syntactic eligibility uses resolved core forms, not the right-hand
@@ -755,7 +774,7 @@ invocation_name(I,Path,F,C,Origin,Symbol,Name) :-
         ( Origin == some(D), trie_lookup(I,node(C),value(F,name(Names),_,_)),
           last(Names,Alias), atomic_list_concat(Names,'::',Symbol) -> true
         ; invalid(Path,C,fixed_alias_target(Origin,Symbol,D,Alias)) ),
-        trie_lookup(I,signature(D),signature(Name,_,_,_)),
+        trie_lookup(I,signature_name(D),Name),
         \+ trie_lookup(I,binders(D),_)
     ; decision_name(I,Origin,Symbol,Name) ).
 
@@ -763,7 +782,7 @@ invocation_name(I,Path,F,C,Origin,Symbol,Name) :-
 % Use the selected declaration's name for the shared invocation judgement.
 decision_name(I,some(Key),Symbol,Name) :-
     trie_lookup(I,external_declaration(Key),true), !,
-    trie_lookup(I,signature(Key),signature(Name,_,_,_)),
+    trie_lookup(I,signature_name(Key),Name),
     atomic_list_concat(Segments,'::',Symbol), last(Segments,Name).
 decision_name(_,_,Name,Name).
 

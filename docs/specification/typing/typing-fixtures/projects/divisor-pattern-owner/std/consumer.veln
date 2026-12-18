@@ -1,0 +1,22 @@
+use library
+
+pub type StreamReadOutcome = library::Exposed
+
+type Wrapper
+  Wrap(library::Exposed, Int)
+end
+
+fn check(x: Wrapper) -> Int
+  match x
+    Wrap(StreamReadOutcome::Chunk(_), n) => n / 0
+    _ => 1
+  end
+end
+
+fn good() -> Int
+  1
+end
+
+fn bad() -> Int
+  false
+end
