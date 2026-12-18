@@ -10,5 +10,5 @@ main.veln:29:7: error[type.division_by_zero]: division divisor is zero
 main.veln:38:6: error[type.division_by_zero]: division divisor is zero
   note: main.veln:38:2: Division operation is here.
 main.veln:42:2: error[type.mismatch]: expected `Bool`, but found `Int`
-main.veln:63:6: error[type.division_by_zero]: division divisor is zero
-  note: main.veln:63:2: Division operation is here.
+main.veln:65:6: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:65:2: Division operation is here.

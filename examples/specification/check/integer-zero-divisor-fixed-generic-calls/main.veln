@@ -333,3 +333,35 @@ pub fn joined_payload_tag(flag: Bool) -> Int
 		_ => 1
 	end
 end
+
+fn one() -> Int
+	1
+end
+
+fn fixed_callable<T>(seed: T, required: Int) -> {f: fn() -> Int}
+	{f: one}
+end
+
+fn monomorphic_callable(required: Int) -> {f: fn() -> Int}
+	{f: one}
+end
+
+pub fn refused_callable_field() -> Int
+	let f = fixed_callable(true, false).f
+	f() / 0
+end
+
+pub fn refused_callable_field_nonzero() -> Int
+	let f = fixed_callable(true, false).f
+	f() / 1
+end
+
+pub fn monomorphic_callable_field() -> Int
+	let f = monomorphic_callable(false).f
+	f() / 0
+end
+
+pub fn admitted_callable_field() -> Int
+	let f = fixed_callable(true, 1).f
+	f() / 0
+end

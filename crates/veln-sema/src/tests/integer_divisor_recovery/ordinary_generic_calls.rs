@@ -10,6 +10,12 @@ end
 fn fixed_record<T>(seed: T, required: Int) -> {n: Int} effects [net]
  {n: required}
 end
+fn one() -> Int effects [time]
+ 1
+end
+fn fixed_callable<T>(seed: T, required: Int) -> {f: fn() -> Int effects [time]} effects [net]
+ {f: one}
+end
 type Box
  Box(Int)
 end
@@ -171,16 +177,144 @@ fn generic_targets<'a>(fixture: &'a Fixture, caller: &str) -> Vec<&'a str> {
 }
 
 #[test]
+fn fixed_generic_callable_divisor_evidence_follows_the_field_and_local_call() {
+    let declarations = "\
+fn mono(required: Int) -> {f: fn() -> Int effects [time]} effects [net]
+ {f: one}
+end
+fn yes() -> Bool
+ true
+end
+fn fixed_bool<T>(seed: T, required: Int) -> {f: fn() -> Bool}
+ {f: yes}
+end
+fn dependent<T>(seed: T, required: Int, f: fn() -> T) -> {f: fn() -> T}
+ {f: f}
+end
+";
+    let zero = "type.division_by_zero";
+    let mismatch = "type.mismatch";
+    let unresolved = "name.unresolved";
+    let mut mismatches = Vec::new();
+    for (case, factory, divisor, ids, generic, invocation_effects, admitted_calls) in [
+        (
+            "refused fixed callable field with zero divisor",
+            "fixed_callable(observe(), false)",
+            0,
+            &[zero, mismatch][..],
+            &[][..],
+            &["fs"][..],
+            &["observe"][..],
+        ),
+        (
+            "refused fixed callable field with nonzero divisor",
+            "fixed_callable(observe(), false)",
+            1,
+            &[mismatch],
+            &[],
+            &["fs"],
+            &["observe"],
+        ),
+        (
+            "monomorphic written callable field",
+            "mono(false)",
+            0,
+            &[zero, mismatch],
+            &[],
+            &[],
+            &["f"],
+        ),
+        (
+            "admitted generic factory and callable with zero divisor",
+            "fixed_callable(observe(), 1)",
+            0,
+            &[zero],
+            &["fixed_callable"],
+            &["fs", "net", "time"],
+            &["f", "fixed_callable", "observe"],
+        ),
+        (
+            "admitted generic factory and callable with nonzero divisor",
+            "fixed_callable(observe(), 1)",
+            1,
+            &[],
+            &["fixed_callable"],
+            &["fs", "net", "time"],
+            &["f", "fixed_callable", "observe"],
+        ),
+        (
+            "refused fixed Bool result",
+            "fixed_bool(observe(), false)",
+            0,
+            &[unresolved, mismatch],
+            &[],
+            &["fs"],
+            &["observe"],
+        ),
+        (
+            "wrong factory arity",
+            "fixed_callable(observe())",
+            0,
+            &["core.call_arity_mismatch", unresolved],
+            &[],
+            &["fs"],
+            &["observe"],
+        ),
+        (
+            "callable result depends on the factory type argument",
+            "dependent(1, false, pure_one)",
+            0,
+            &[unresolved, mismatch],
+            &[],
+            &[],
+            &[],
+        ),
+    ] {
+        eprintln!("{case}");
+        let source = format!(
+            "{DECLARATIONS}{declarations}fn pure_one() -> Int\n 1\nend\n\
+             fn caller() -> Int\n let f = {factory}.f\n f() / {divisor}\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let expected = (ids.to_vec(), generic.to_vec(), invocation_effects.to_vec());
+        let observed = generic_call_observations(&fixture, &diagnostics, "caller");
+        if observed != expected {
+            mismatches.push(format!(
+                "{case}: expected {expected:?}, got {observed:?}\n{source}\n{diagnostics:#?}"
+            ));
+        }
+        #[cfg(feature = "typing-oracle")]
+        {
+            let bodies = crate::typing_oracle::observations::observe(&fixture);
+            let admitted = call_decisions(&fixture, &bodies, "caller")
+                .into_iter()
+                .filter_map(|(target, admitted)| admitted.then_some(target))
+                .collect::<Vec<_>>();
+            if admitted != admitted_calls {
+                mismatches.push(format!(
+                    "{case}: expected admitted calls {admitted_calls:?}, got {admitted:?}\n{source}"
+                ));
+            }
+        }
+        #[cfg(not(feature = "typing-oracle"))]
+        let _ = admitted_calls;
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
 fn fixed_generic_divisor_evidence_does_not_publish_tentative_binding_completion() {
     let mut mismatches = Vec::new();
-    for (prefix, call, suffix) in [
-        ("", "fixed", ""),
-        ("", "fixed_record", ".n"),
-        ("(", "fixed_result", "?).n"),
-        ("(match ", "fixed_box", "\n Box::Box(n) => n\n end)"),
+    for (prefix, call, suffix, dividend) in [
+        ("", "fixed", "", ""),
+        ("", "fixed_record", ".n", ""),
+        ("(", "fixed_result", "?).n", ""),
+        ("(match ", "fixed_box", "\n Box::Box(n) => n\n end)", ""),
+        ("let f = ", "fixed_callable", ".f", "\n f()"),
     ] {
         for (op, divisor) in [("/", 1), ("/", 0), ("%", 0)] {
-            let case = format!("{call}(){suffix} {op} {divisor}");
+            let case = format!("{call}(){suffix}{dividend} {op} {divisor}");
+            eprintln!("{case}");
             let source = format!(
                 "{DECLARATIONS}fn empty<T>() -> Vec<T>
  []
@@ -196,7 +330,7 @@ end
                  {prefix}{call}(begin
  let speculative: Vec<Int> = xs
  observe()
- end, false){suffix} {op} {divisor}
+ end, false){suffix}{dividend} {op} {divisor}
 \
                  let actual: Vec<Bool> = xs
  Ok(keep(2))

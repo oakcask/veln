@@ -47,16 +47,18 @@ fn timed<T>(value: T) -> () effects [time]
 end
 
 fn refused_in_defer(base: Bool)
-	let seed = if base
-		1
-	else
-		refused_in_defer(true)
+	begin
+		let seed = if base
+			1
+		else
+			refused_in_defer(true)
+		end
+		defer
+			divides_by_zero(1)
+			()
+		end
+		seed
 	end
-	defer
-		divides_by_zero(1)
-		()
-	end
-	seed
 end
 
 fn divides_by_zero(n)

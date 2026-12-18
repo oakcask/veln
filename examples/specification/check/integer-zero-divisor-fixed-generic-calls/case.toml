@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 89
+length = 95
 
 [[diagnostics]]
 id = "type.mismatch"
@@ -801,3 +801,54 @@ id = "type.mismatch"
 file = "main.veln"
 line = 326
 column = 37
+
+# A field read and local invocation preserve the fixed written callable result
+# for the divisor diagnostic without reporting an unresolved call target.
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `Bool`"
+[diagnostics.span]
+file = "main.veln"
+line = 350
+column = 31
+
+[[diagnostics]]
+id = "type.division_by_zero"
+message = "division divisor is zero"
+[diagnostics.span]
+file = "main.veln"
+line = 351
+column = 8
+
+[[json_assert]]
+path = "diagnostics.90.span"
+equals = {"file": "main.veln", "start": {"line": 351, "column": 8, "offset": 5730}, "end": {"line": 351, "column": 9, "offset": 5731}}
+
+[[json_assert]]
+path = "diagnostics.90.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 351, "column": 2, "offset": 5724}, "end": {"line": 351, "column": 9, "offset": 5731}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+line = 355
+column = 31
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+line = 360
+column = 31
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+line = 361
+column = 8
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+line = 366
+column = 8

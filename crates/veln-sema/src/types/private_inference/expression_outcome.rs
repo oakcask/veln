@@ -33,12 +33,24 @@ pub(super) struct PrivateExprInference {
     // A well-formed invocation waiting on the body-return fixed point.
     // Neither admission nor a diagnostic-only value shape.
     pub(super) awaiting_private_return: bool,
+    // A scoped body's selected tail can wait independently of whether the
+    // whole body can be evaluated. Keep its return prerequisites through
+    // transparent tail scopes, including when body admission clears the wait.
+    pub(super) body_tail_prerequisites: Option<BodyTailPrerequisites>,
     // A named unannotated initializer can defer its own constructor ambiguity
     // until later same-scope uses complete its monotype. Discarded values cannot.
     pub(super) needs_constructor_context: bool,
 }
 
 impl PrivateExprInference {
+    pub(super) fn tail_prerequisites(&self) -> BodyTailPrerequisites {
+        self.body_tail_prerequisites
+            .unwrap_or(BodyTailPrerequisites {
+                waits_for_return: self.awaiting_private_return,
+                refused_prefix: false,
+            })
+    }
+
     // Recovery shapes can be useful without being complete, admitted evidence
     // for a call argument. Shared row queries require all three facts.
     pub(super) fn is_complete_argument(&self) -> bool {
@@ -191,6 +203,7 @@ impl PrivateExprInference {
             recovery_only: Default::default(),
             selected_constraints: None,
             awaiting_private_return: false,
+            body_tail_prerequisites: None,
             needs_constructor_context: false,
         }
     }
@@ -206,6 +219,7 @@ impl PrivateExprInference {
             recovery_only: Default::default(),
             selected_constraints: None,
             awaiting_private_return: false,
+            body_tail_prerequisites: None,
             needs_constructor_context: false,
         }
     }

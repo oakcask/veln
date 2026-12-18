@@ -165,6 +165,7 @@ fn infer_private_try(
                 0,
             ),
             awaiting_private_return: false,
+            body_tail_prerequisites: None,
             needs_constructor_context: false,
         },
         // Without a Result shape there is no payload to project. Keep the

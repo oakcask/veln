@@ -22,13 +22,13 @@ pub(crate) fn instantiate(function: &FunctionSignature, arguments: &[Type]) -> (
 }
 
 pub(crate) struct FixedRefusedResult<'a> {
-    pub(crate) pattern_type: Option<&'a Type>,
+    pub(crate) selection_type: Option<&'a Type>,
     pub(crate) operand_type: Option<&'a Type>,
 }
 
 // Only a concrete written result, independent of ordinary type arguments,
-// can supply a diagnostic shape after invocation failed. A pattern needs the
-// exact owner and possible tags, not a witness for a contextual result type.
+// can supply a diagnostic shape after invocation failed. Patterns and local
+// callable selections need the exact written shape, not a contextual type.
 pub(crate) fn fixed_refused_result_type<'a>(
     function: &'a FunctionSignature,
     adts: &crate::adt::registry::AdtRegistry,
@@ -36,36 +36,43 @@ pub(crate) fn fixed_refused_result_type<'a>(
     let result = &function.return_type;
     if *result == Type::int() {
         return Some(FixedRefusedResult {
-            pattern_type: None,
+            selection_type: None,
             operand_type: Some(result),
         });
     }
     let nominal = adts.descriptor_for_type(result).is_some();
-    let has_int_path = written_result_has_int_path(result);
+    let (has_int_path, has_callable_int_path) = written_result_int_paths(result);
     if !nominal && !has_int_path {
         return None;
     }
     let written = fixed_written_result_type(function)?;
     Some(FixedRefusedResult {
-        pattern_type: nominal.then_some(written),
+        selection_type: (nominal || has_callable_int_path).then_some(written),
         operand_type: has_int_path.then_some(written),
     })
 }
 
-fn written_result_has_int_path(result: &Type) -> bool {
-    let mut selectable = vec![result];
-    while let Some(ty) = selectable.pop() {
+// Only a path crossing a callable return needs additional exact selection
+// evidence. Keep ordinary field and Result operand witnesses unchanged.
+fn written_result_int_paths(result: &Type) -> (bool, bool) {
+    let mut selectable = vec![(result, false)];
+    let mut has_int_path = false;
+    while let Some((ty, through_callable)) = selectable.pop() {
         if *ty == Type::int() {
-            return true;
-        }
-        if let Type::Record(fields) = ty {
-            selectable.extend(fields.iter().map(|(_, field)| field));
+            if through_callable {
+                return (true, true);
+            }
+            has_int_path = true;
+        } else if let Type::Record(fields) = ty {
+            selectable.extend(fields.iter().map(|(_, field)| (field, through_callable)));
         } else if let Some((success, _)) = crate::adt::type_operations::propagation_result_parts(ty)
         {
-            selectable.push(success);
+            selectable.push((success, through_callable));
+        } else if let Type::Function { return_type, .. } = ty {
+            selectable.push((return_type, true));
         }
     }
-    false
+    (has_int_path, false)
 }
 
 fn fixed_written_result_type(function: &FunctionSignature) -> Option<&Type> {

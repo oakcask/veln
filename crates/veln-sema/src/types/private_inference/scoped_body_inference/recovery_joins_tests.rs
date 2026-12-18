@@ -22,7 +22,7 @@ fn infer(source: String) -> (PrivateBindings, PrivateExprInference, Work) {
     let mut bindings = private_function_body_bindings(function, &signatures);
     let adts = AdtRegistry::from_module(&module);
     take_field_work();
-    let (result, _) = infer_private_body_type(
+    let result = infer_private_body_type(
         &function.body,
         None,
         None,

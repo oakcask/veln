@@ -1,4 +1,4 @@
-:- module(type_terms, [type_term/1, core_term/1, modeled_feature/1, modeled_type/1, builtin_labels/1, scoped_comparable/3, variant_base/2, integer_prefix/1, integer_binary/1]).
+:- module(type_terms, [type_term/1, core_term/1, modeled_feature/1, modeled_type/1, modeled_template/2, builtin_labels/1, scoped_comparable/3, variant_base/2, integer_prefix/1, integer_binary/1]).
 :- use_module(library(ordsets)).
 
 % Shape checks for resolved, ground inputs. A well-formed representation

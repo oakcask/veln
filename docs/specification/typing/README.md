@@ -2436,29 +2436,35 @@ for a fixed nongeneric call does not cover a failed ordinary generic call. The
 divisor certificate cannot use the generic declaration's fixed written
 result as evidence of `Int`. This leaves a join of failed generic calls and a
 field or constructor payload selected from a failed generic call's fixed
-result outside the proof. The
+result outside the proof. A local invocation of a callable field selected
+from that failed generic result is also unsupported, not a proof that no
+divisor diagnostic is required. The
 [`fixed generic call check`](../../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
-compares valid payload projections with wrong owners, impossible tags, wrong
-arities, duplicate bindings, and results that depend on ordinary type
-arguments. The `examples/specification/check/integer-zero-divisor-compound-payloads/` check
+checks the compiler's callable-field diagnostic and compares valid payload
+projections with wrong owners, impossible tags, wrong arities, duplicate
+bindings, and results that depend on ordinary type arguments. The
+`examples/specification/check/integer-zero-divisor-compound-payloads/` check
 compares direct destructuring with later field selection, local invocation,
 and `?`. The check in
 `examples/specification/check/integer-zero-divisor-callable-record-alias/`
 checks the CLI diagnostic after saving and reading a selected callable.
 
 Before proving an `Int` type through a constructor payload in a `let` or
-`match`, the certificate checks the whole pattern against the independently
-reconstructed subject. It uses written types or the selected constructor's
-declaration, not admission of the constructor arguments. The certificate
-also checks the [names visible at the pattern](../name-resolution.md#value-calls-and-shadowing).
+`match`, the certificate follows the selected fields of the enclosing record.
+It then checks the whole selected constructor pattern, including nested
+payloads, against the independently reconstructed subject. An absent field
+outside the selection does not refute it. The certificate uses written
+types or the selected constructor's declaration, not admission of its
+arguments. The certificate also checks the [names visible at the pattern](../name-resolution.md#value-calls-and-shadowing)
+and that the selected binder can enter scope in pattern order.
 It reconstructs lexical scopes from parameters, ordered body and block lines,
 defer layouts, and arm patterns. A registration inherits names visible at
 its position; declarations in its body stay in that body. A nested
 registration still sees earlier declarations in its parent body during
 recovery. That visibility does not admit the registration. A separate
 registration does not see those declarations. A
-sibling binder that conflicts with a visible local or parameter refutes the
-selection. For a `let`, a prior `defer` capture permits
+sibling binder in the constructor that conflicts with a visible local or
+parameter refutes the selection. For a `let`, a prior `defer` capture permits
 replacement only of the binding identity selected by the deferred reference.
 A `match` arm cannot use that exception. A bare spelling without a recorded selection
 cannot establish a capture. When a required layout is absent or inconsistent
@@ -2497,10 +2503,12 @@ after it. Removing the capture's binding selection leaves the comparison
 unsupported with or without a refusal observation. For nested written record fields, they
 also remove a refusal for an `Int` field and forge refusals for nonzero
 divisors or `Bool` fields. The wide-pattern regression checks a
-refusal at each constructor payload position. The checker shares payload
-types across selections only for the same reconstructed subject and
-constructor path. Each selection requires the pattern arity to match and
-reads its ordinal without rescanning the payload sequence. The wide-record
+refusal at each constructor payload position for both written and generic
+constructors. The checker shares payload types only for the same reconstructed
+subject and constructor path. It checks the substitution for that selection
+once and instantiates each template using only the binders it references.
+Each selection requires the pattern arity to match. It reads payloads and
+value arguments by ordinal without rescanning their sequences. The wide-record
 regressions cover parameter, pipeline, and effect-operation results. They
 compare proof work as record width and field reads grow together, excluding
 fact export and other certificates. This is not a general pattern admission
@@ -2867,11 +2875,13 @@ The comparison does not check [provisional recursive results](../types.md#infere
 It does not check the types proposed while recursive calls are pending or
 whether rechecking a required evaluation withdraws a proposed type. This
 includes a pending local read after `defer`, a type argument solved by a
-sibling argument, and a constructor completed by context. For an omitted
-return with a direct self-call and a deferred body root, scalar flow reports
-an unsupported slot instead of certifying the type of a selected arm across
-the deferred evaluation. This uses the selected declaration even when the
-call was not admitted. The compiler checks cited in the inference rules cover
+sibling argument, and a constructor completed by context. If the selected
+tail depends on the omitted return across a body with `defer`, scalar flow
+reports an unsupported slot. This includes deferred statements inside
+scoped blocks and uses resolved call selections even when the call was not
+admitted. A discarded recursive read or an unselected field does not by
+itself make the selected result provisional. Independent scalar tails can
+still be compared. The compiler checks cited in the inference rules cover
 those candidate and refusal distinctions.
 The generic call regressions in
 `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs`

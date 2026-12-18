@@ -178,16 +178,38 @@ index_divisor_parameters(I,Path,F,Params) :-
                          'Compare the resolved parameter keys with the declarations in this body'))
              ; trie_insert(I,Slot,Wire) ) )).
 
-index_divisor_pattern(I,Path,binding(Key,_),Origin,Reversed) :- !,
-    reverse(Reversed,Steps), store(I,Path,divisor_binding(Key),binding(Origin,Steps)).
-index_divisor_pattern(I,Path,fields(Fields),Origin,Reversed) :- !,
+index_divisor_pattern(I,Path,Pattern,Origin,Reversed) :-
+    index_divisor_pattern(I,Path,Pattern,Origin,Reversed,outside).
+
+index_divisor_pattern(I,Path,binding(Key,_),Origin,Reversed,Scope) :- !,
+    reverse(Reversed,Steps),
+    ( Scope = constructor(Check) -> true ; Check = none ),
+    store(I,Path,divisor_binding(Key),binding(Origin,Steps,Check)).
+index_divisor_pattern(I,Path,fields(Fields),Origin,Reversed,Scope) :- !,
     forall(member(Label-P,Fields),
-           index_divisor_pattern(I,Path,P,Origin,[field(Label)|Reversed])).
-index_divisor_pattern(I,Path,variant(Names,Args),Origin,Reversed) :- !,
+           ( record_pattern_scope(I,Origin,Reversed,Label,Scope,ChildScope),
+             index_divisor_pattern(I,Path,P,Origin,[field(Label)|Reversed],ChildScope) )).
+index_divisor_pattern(I,Path,variant(Names,Args),Origin,Reversed,Scope) :- !,
+    constructor_pattern_scope(I,Origin,Reversed,Names,Args,Scope,ChildScope),
     length(Args,Arity),
     forall(nth0(N,Args,P),
-           index_divisor_pattern(I,Path,P,Origin,[payload(Names,Arity,N)|Reversed])).
-index_divisor_pattern(_,_,_,_,_).
+           index_divisor_pattern(I,Path,P,Origin,[payload(Names,Arity,N)|Reversed],ChildScope)).
+index_divisor_pattern(_,_,_,_,_,_).
+
+% Outside a constructor, only the first occurrence of a record field can
+% supply independent type evidence. Inside a constructor its entire pattern
+% is checked, including duplicate fields, before selecting any payload.
+record_pattern_scope(I,Origin,Reversed,Label,outside,Scope) :- !,
+    Slot = divisor_pattern_field(Origin,Reversed,Label),
+    ( trie_lookup(I,Slot,true) -> Scope = repeated_field
+    ; trie_insert(I,Slot,true), Scope = outside ).
+record_pattern_scope(_,_,_,_,Scope,Scope).
+
+constructor_pattern_scope(I,Origin,Reversed,Names,Args,outside,constructor(branch(Fields))) :- !,
+    reverse(Reversed,Fields),
+    trie_insert(I,divisor_pattern_branch(Origin,Fields),variant(Names,Args)).
+constructor_pattern_scope(_,_,_,_,_,repeated_field,constructor(incompatible)) :- !.
+constructor_pattern_scope(_,_,_,_,_,Scope,Scope).
 
 store(Index,Path,Key,Value) :-
     ( trie_lookup(Index,Key,_) -> invalid(Path,Key,duplicate_fact)

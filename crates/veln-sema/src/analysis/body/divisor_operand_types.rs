@@ -257,7 +257,7 @@ impl IntTypeEvidence {
         let mut projected = evidence.for_reported_type(reported);
         if *reported == Type::Unknown {
             projected.diagnostic = written
-                .and_then(|written| written.pattern_type)
+                .and_then(|written| written.selection_type)
                 .map(|ty| DiagnosticSelection::Written(Arc::new(ty.clone())));
         }
         self.record(node, projected);

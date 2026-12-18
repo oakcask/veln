@@ -9,39 +9,83 @@ enum Evaluation {
 
 #[test]
 fn pending_return_types_do_not_publish_refused_required_evaluations() {
-    let defer =
-        "let seed = if flag\n 1\n else\n f(true)\n end\n defer\n {evaluation}\n ()\n end\n seed";
+    let defer = "let seed = if flag\n 1\n else\n f(true)\n end\n defer\n {evaluation}\n ()\n end";
     let choose = "let pending = f(true)\n choose(1, begin\n {evaluation}\n pending\n end)";
     let contextual =
         "fixed(if flag\n Box(begin\n {evaluation}\n None\n end)\n else\n f(true)\n end)";
-    let mut mismatches = Vec::new();
-    for (path, declarations, body, evaluation, clean_type, producer, blocked_ids) in [
+    let division = &["type.division_by_zero"][..];
+    let publication_cases = [
         (
             "direct defer",
             "",
-            defer,
+            "{body}",
             Evaluation::Inline,
             "Int",
             None,
-            &["type.division_by_zero"][..],
+            Some(division),
         ),
         (
             "indirect defer",
             "",
-            defer,
+            "{body}",
             Evaluation::Call,
             "Int",
             None,
-            &["type.division_by_zero"][..],
+            Some(division),
         ),
         (
             "indirect defer after call-site parameter inference",
             "",
-            defer,
+            "{body}",
             Evaluation::CallWithInferredParameter,
             "Int",
             None,
-            &["type.division_by_zero"][..],
+            Some(division),
+        ),
+        (
+            "direct defer in begin",
+            "",
+            "begin\n {body}\n end",
+            Evaluation::Inline,
+            "Int",
+            None,
+            Some(division),
+        ),
+        (
+            "indirect defer in begin",
+            "",
+            "begin\n {body}\n end",
+            Evaluation::Call,
+            "Int",
+            None,
+            Some(division),
+        ),
+        (
+            "indirect defer after call-site parameter inference in nested begin",
+            "",
+            "begin\n begin\n {body}\n end\n end",
+            Evaluation::CallWithInferredParameter,
+            "Int",
+            None,
+            Some(division),
+        ),
+        (
+            "independent tail after direct defer in begin",
+            "",
+            "begin\n {defer}\n 1\n end",
+            Evaluation::Inline,
+            "Int",
+            None,
+            None,
+        ),
+        (
+            "independent tail after indirect defer in begin",
+            "",
+            "begin\n {defer}\n 1\n end",
+            Evaluation::Call,
+            "Int",
+            None,
+            None,
         ),
         (
             "generic argument completed by a sibling",
@@ -50,7 +94,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Call,
             "Int",
             Some("choose"),
-            &["type.private_inference_incomplete", "type.division_by_zero"][..],
+            Some(&["type.private_inference_incomplete", "type.division_by_zero"][..]),
         ),
         (
             "contextual constructor payload",
@@ -59,27 +103,46 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Call,
             "Box<Option<Int>>",
             Some("fixed"),
-            &["type.division_by_zero"][..],
+            Some(division),
         ),
-    ] {
-        for (divisor, refused) in [("0", true), ("1", false)] {
+    ];
+    let mut mismatches = Vec::new();
+    for (path, declarations, shape, evaluation, clean_type, producer, blocked_ids) in
+        publication_cases
+    {
+        let body = shape
+            .replace("{body}", &format!("{defer}\n seed"))
+            .replace("{defer}", defer);
+        for divisor in ["0", "1"] {
+            let refused = divisor == "0" && blocked_ids.is_some();
+            let expected_ids = if divisor == "0" {
+                blocked_ids.unwrap_or(division)
+            } else {
+                &[]
+            };
             let case = format!("{path}, divisor {divisor}");
             eprintln!("{case}");
             let source =
-                publication_source(declarations, body, evaluation, divisor, producer, refused);
+                publication_source(declarations, &body, evaluation, divisor, producer, refused);
             let (fixture, diagnostics) = analyze(&source);
             if let Some(mismatch) = publication_mismatch(
                 &fixture,
                 &diagnostics,
                 clean_type,
                 producer,
-                blocked_ids,
+                expected_ids,
                 refused,
             ) {
                 mismatches.push(format!("{case}: {source}\n{mismatch}"));
             }
             #[cfg(feature = "typing-oracle")]
-            check_call_admission(&fixture, producer, refused, &mut mismatches, &case);
+            check_call_admission(
+                &fixture,
+                producer,
+                refused,
+                &mut mismatches,
+                &format!("{case}: {source}"),
+            );
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
@@ -111,8 +174,9 @@ fn publication_source(
     format!(
         "{declarations}fn f(flag: Bool)\n {body}\nend\n{bad}\
          fn relay(value)\n value\nend\n\
-         fn publish<T>(value: T) -> () effects [time]\n ()\nend\n\
-         fn caller(flag: Bool) -> ()\n relay(f(flag))\n {publish}(f(flag))\n {other_witness}\n ()\nend\n"
+         fn independent() -> () effects [fs]\n ()\nend\n\
+         fn publish<T>(value: T, evaluated: ()) -> () effects [time]\n ()\nend\n\
+         fn caller(flag: Bool) -> ()\n relay(f(flag))\n {publish}(f(flag), independent())\n {other_witness}\n ()\nend\n"
     )
 }
 
@@ -121,31 +185,33 @@ fn publication_mismatch(
     diagnostics: &[Diagnostic],
     clean_type: &str,
     producer: Option<&str>,
-    blocked_ids: &[&str],
+    expected_ids: &[&str],
     refused: bool,
 ) -> Option<String> {
     let observed = published_facts(fixture, diagnostics);
     let expected = if refused {
         Publication {
             return_type: None,
+            refused_divisor_return: true,
             relay_parameter: "Bool".into(),
-            caller_effects: vec![],
+            caller_effects: vec!["fs"],
             caller_type_arguments: vec![],
             producer_instances: 0,
-            diagnostics: blocked_ids.to_vec(),
+            diagnostics: expected_ids.to_vec(),
         }
     } else {
         Publication {
             return_type: Some(clean_type.into()),
+            refused_divisor_return: false,
             relay_parameter: clean_type.into(),
             caller_effects: if producer.is_some() {
-                vec!["net", "time"]
+                vec!["net", "time", "fs"]
             } else {
-                vec!["time"]
+                vec!["time", "fs"]
             },
             caller_type_arguments: vec![clean_type.into()],
             producer_instances: usize::from(producer == Some("choose")),
-            diagnostics: vec![],
+            diagnostics: expected_ids.to_vec(),
         }
     };
     (observed != expected).then(|| format!("expected {expected:?}\nobserved {observed:?}"))
@@ -153,6 +219,7 @@ fn publication_mismatch(
 #[derive(Debug, PartialEq, Eq)]
 struct Publication<'a> {
     return_type: Option<String>,
+    refused_divisor_return: bool,
     relay_parameter: String,
     caller_effects: Vec<&'a str>,
     caller_type_arguments: Vec<String>,
@@ -172,6 +239,7 @@ fn published_facts<'a>(fixture: &'a Fixture, diagnostics: &'a [Diagnostic]) -> P
     let producer_instances = facts(fixture, "f").generic.len();
     Publication {
         return_type: (f.return_type != Type::Unknown).then(|| f.return_type.render()),
+        refused_divisor_return: f.refused_divisor_return,
         relay_parameter: relay.params[0].render(),
         caller_effects: caller.effects.iter().map(String::as_str).collect(),
         caller_type_arguments: instances,
@@ -192,13 +260,21 @@ fn check_call_admission(
     let mut decisions = call_decisions(fixture, &bodies, "caller");
     decisions.retain(|(name, _)| name != "f");
     let expected = if refused {
-        let mut expected = vec![("relay".into(), false), ("relay".into(), true)];
+        let mut expected = vec![
+            ("independent".into(), true),
+            ("relay".into(), false),
+            ("relay".into(), true),
+        ];
         if producer.is_none() {
-            expected.insert(0, ("publish".into(), false));
+            expected.insert(1, ("publish".into(), false));
         }
         expected
     } else {
-        vec![("publish".into(), true), ("relay".into(), true)]
+        vec![
+            ("independent".into(), true),
+            ("publish".into(), true),
+            ("relay".into(), true),
+        ]
     };
     if decisions != expected {
         mismatches.push(format!(

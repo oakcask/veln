@@ -1,4 +1,4 @@
-:- module(pattern_visibility,[index_pattern_visibility/2, pattern_visibility/4]).
+:- module(pattern_visibility,[index_pattern_visibility/2, pattern_visibility/5, binding_visibility/4]).
 :- use_module(library(assoc),[empty_assoc/1,get_assoc/3,put_assoc/4]).
 
 % Reconstruct visibility from the ordered roots and expression tree, not
@@ -38,8 +38,12 @@ index_syntax(T,root(_,let(binding(Key,Name),Annotation),N)) :- !,
     trie_insert(T,root_pattern(N),let(N,Annotated)-binding(Key,Name)).
 index_syntax(_,_).
 
-pattern_visibility(I,F,Origin,Status) :-
-    ( trie_lookup(I,pattern_visibility(F,Origin),Found) -> Status = Found
+pattern_visibility(I,F,Origin,Fields,Status) :-
+    ( trie_lookup(I,pattern_visibility(F,Origin,Fields),Found) -> Status = Found
+    ; Status = unknown ).
+
+binding_visibility(I,F,Key,Status) :-
+    ( trie_lookup(I,pattern_binding_visibility(F,Key),Found) -> Status = Found
     ; Status = unknown ).
 
 collect_root(I,T,signature(F,_,Params,_,_,_),Before,body(F,Params,[])) :- !,
@@ -153,21 +157,43 @@ capture_status(binding(Key),ambiguous(_),unobserved,Key,possible).
 
 bind_pattern(_,none,Scope,Scope).
 bind_pattern(context(I,T,F),Origin-Pattern,Before,After) :-
+    index_branch_visibility(I,T,F,Origin,[],Pattern,Before),
     pattern_names(Pattern,Names,[]),
-    % Every sibling must be legal. A rejected binder does not replace the
-    % previous lexical declaration for later statements or for an arm body.
-    foldl(bind_name(T,Origin),Names,state(Before,compatible),state(After,Status)),
-    trie_update(I,pattern_visibility(F,Origin),Status).
+    % Only an admitted declaration can supply a later read. A rejected
+    % spelling does not replace the previous declaration in the scope.
+    foldl(publish_name(I,T,F,Origin),Names,Before,After).
 
-bind_name(T,Origin,Name-Key,state(Before,Earlier),state(After,Combined)) :-
+% Whole constructor selection checks its names against the scope at pattern
+% entry. Record siblings outside that constructor do not participate in
+% that check, but can still prevent a particular binder from being published.
+index_branch_visibility(I,T,F,Origin,Rev,fields(Fields),Before) :- !,
+    forall(member(Label-P,Fields),
+           index_branch_visibility(I,T,F,Origin,[field(Label)|Rev],P,Before)).
+index_branch_visibility(I,T,F,Origin,Rev,Pattern,Before) :-
+    Pattern = variant(_,_), reverse(Rev,Fields),
+    trie_lookup(I,divisor_pattern_branch(Origin,Fields),Pattern), !,
+    pattern_names(Pattern,Names,[]),
+    foldl(check_branch_name(T,Origin),Names,state(Before,compatible),state(_,Status)),
+    trie_update(I,pattern_visibility(F,Origin,Fields),Status).
+index_branch_visibility(_,_,_,_,_,_,_).
+
+check_branch_name(T,Origin,Name-Key,state(Before,Earlier),state(After,Combined)) :-
+    bind_name(T,Origin,Name,Key,Before,After,Status), combine_status(Earlier,Status,Combined).
+
+publish_name(I,T,F,Origin,Name-Key,Before,After) :-
+    bind_name(T,Origin,Name,Key,Before,After,Status),
+    ( trie_lookup(I,divisor_binding(Key),binding(Origin,_,branch(_))) ->
+        trie_insert(I,pattern_binding_visibility(F,Key),Status)
+    ; true ).
+
+bind_name(T,Origin,Name,Key,Before,After,Status) :-
     visible_name(Before,Name,Visible),
     ( \+ valid_binding_name(Name) -> Status = incompatible, After = Before
     ; binding_status(T,Origin,Visible,Status),
       ( Status == compatible -> put_assoc(Name,Before,binding(Key),After)
       ; Status == unknown ->
           presence(Visible,Present), put_assoc(Name,Before,ambiguous(Present),After)
-      ; After = Before ) ),
-    combine_status(Earlier,Status,Combined).
+      ; After = Before ) ).
 
 visible_name(Scope,Name,Visible) :-
     ( get_assoc(Name,Scope,Found) -> Visible = Found

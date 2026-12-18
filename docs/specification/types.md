@@ -2049,8 +2049,10 @@ example, suppose a local `seed` joins `1` with a recursive call and the body
 returns `seed` after a `defer`. If the deferred body needs a refused result,
 the provisional `Int` cannot escape as an inferred return. This holds for an
 inline refusal and for a call in the deferred body, including when call sites
-supply an omitted parameter of the callee. A deferred body with a compatible
-unit result can preserve the candidate while waiting for a recursive result.
+supply an omitted parameter of the callee. It also holds when the deferred
+statement and the dependent result are inside a `begin` block. A deferred body
+with a compatible unit result can preserve the candidate while waiting for a
+recursive result.
 An unrelated ordinary statement with a divisor error does not remove a type
 supplied by a non-provisional, independent tail.
 
@@ -4948,7 +4950,11 @@ fit: invalid or duplicate bindings, a nested record pattern that names an
 absent field or repeats a label, and incompatible literal patterns invalidate
 selection even for a different payload. This includes conflicts with visible
 bindings under the [shadowing rules](name-resolution.md#value-calls-and-shadowing).
-For example, with `Pair(Int, Bool)` and a visible `flag: Bool`, the `flag`
+This whole-pattern requirement applies to the selected constructor, not to
+an unselected field of its enclosing record. For example, after
+`let {a: Box(n), b: _} = {a: Box(1)}` with `Box(Int)`, `n / 0` reports the
+zero divisor even though `b` is missing. For a lexical conflict within the
+constructor, with `Pair(Int, Bool)` and a visible `flag: Bool`, the `flag`
 binder in `let Pair(n, flag) = pair` prevents `n / 0` from reporting a divisor
 error unless a previous `defer` captured that `flag` binding. A `match` arm
 has no such exception. If selection fails, its recovery bindings do not
@@ -4999,9 +5005,12 @@ that supplies the first argument, or when the failed call is the tail of a
 `begin` block. A handler expression preserves this evidence from its body.
 Evidence from a fixed written result follows the selected path: if `fixed`
 instead returns `{n: Int}`, `fixed(true, false).n / 0` reports both errors.
-With a nonzero divisor the argument mismatch remains. The written type does
-not admit the call, publish its instance or invocation effects, or make its
-tentative constraints available to inference.
+If it returns `{f: fn() -> Int}`, `let f = fixed(true, false).f` followed by
+`f() / 0` also reports both errors. The written callable result supplies `Int`
+for the divisor check without admitting the local invocation. With a nonzero
+divisor the argument mismatch remains. The written type does not admit the
+generic call, publish its instance or invocation effects, or make its tentative
+constraints available to inference.
 
 If the written result is instead an ADT `Box` with a constructor `Box(Int)`,
 `match fixed(true, false)` can supply `Int` for `Box(n) => n / 0`, even

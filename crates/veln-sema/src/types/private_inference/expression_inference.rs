@@ -316,6 +316,7 @@ fn infer_private_effect_operation(
         divisor_refused: false,
         selection_prefix_refusal: Default::default(),
         awaiting_private_return: false,
+        body_tail_prerequisites: None,
         needs_constructor_context: false,
     }
     .with_rejected_result(rejected_argument_value)
@@ -676,7 +677,7 @@ impl PrivateSignatureInferContext<'_, '_> {
     ) -> PrivateExprInference {
         let binding_count = self.bindings.len();
         record_scoped_binding_count(self.bindings);
-        let (outcome, _) = infer_private_body_lines(body, expected, self);
+        let outcome = infer_private_body_lines(body, expected, self);
         self.bindings.truncate(binding_count);
         self.accepted &= outcome.accepted;
         outcome

@@ -3,7 +3,7 @@
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
 :- use_module('divisor-type-views.pl').
-:- use_module('pattern-visibility.pl',[pattern_visibility/4]).
+:- use_module('pattern-visibility.pl',[pattern_visibility/5,binding_visibility/4]).
 :- use_module('source-payloads.pl',[variant_payload_types/5]).
 :- use_module('selection-boundary.pl',[blocked_call/5,blocked_value/4]).
 :- use_module('direct-calls.pl',[fixed_pipeline_declaration/6,ground_signature_result/3]).
@@ -186,8 +186,8 @@ shape_int_evidence(local(Key,_),Rules,I,Path,F,Id,Steps,Evidence) :- !,
     ( \+ trie_lookup(I,omitted_parameter(F,Key),true),
       parameter_view(I,F,Key,View) ->
         view_int(Rules,I,Id,View,Steps,Evidence)
-    ; trie_lookup(I,divisor_binding(Key),binding(Origin,Prefix)),
-      binding_int(Origin,Rules,I,Path,F,Prefix,Steps,Evidence) ).
+    ; trie_lookup(I,divisor_binding(Key),binding(Origin,Prefix,Check)),
+      binding_int(Key,Origin,Rules,I,Path,F,Prefix,Check,Steps,Evidence) ).
 shape_int_evidence(field(Label),Rules,I,Path,F,Id,Steps,Evidence) :- !,
     trie_lookup(I,field_base(Id),Base), int_evidence(Rules,I,Path,F,Base,[field(Label)|Steps],Evidence).
 shape_int_evidence(record(_),Rules,I,Path,F,Id,Steps,Evidence) :- !,
@@ -267,8 +267,8 @@ written_local_origin(_,I,_,F,Key,View) :-
 
 written_local_origin(Rules,I,Path,F,Key,Type) :-
     Origin = let(Init,Annotated),
-    trie_lookup(I,divisor_binding(Key),binding(Origin,Steps)),
-    binding_pattern_status(pattern_context(Rules,I,Path,F),Origin,Steps,Status), Status == compatible,
+    trie_lookup(I,divisor_binding(Key),binding(Origin,Steps,Check)),
+    binding_pattern_status(pattern_context(Rules,I,Path,F),Key,Origin,Check,Status), Status == compatible,
     ( Annotated == true ->
         trie_lookup(I,node(Init),value(F,_,_,_)),
         annotation_view(I,Init,View), selected_view(Rules,I,View,Steps,Type)
@@ -308,11 +308,16 @@ index_constructor_templates(I,Selection,Ts,Bs) :-
     % payloads. Index occurrences once, including uses nested in a template.
     findall(B,(sub_term(B,Ts), B = rigid(_,_)),Uses), msort(Uses,Sorted),
     clumped(Sorted,Counts), list_to_assoc(Counts,Occurrences),
-    forall(nth0(N,Ts,T),
-           ( ( memberchk(T,Bs) ->
-                 ( get_assoc(T,Occurrences,1) -> Template = argument ; Template = unknown )
-             ; index_model_type(I,T,View), Template = fixed(View,Bs) ),
-             trie_insert(I,divisor_constructor_template(Selection,N),Template) ) ).
+    forall(member(B,Bs),trie_insert(I,divisor_constructor_binder(Selection,B),true)),
+    index_constructor_ordinals(I,Selection,Occurrences,Ts,0).
+
+index_constructor_ordinals(_,_,_,[],_).
+index_constructor_ordinals(I,Selection,Occurrences,[T|Ts],N) :-
+    ( trie_lookup(I,divisor_constructor_binder(Selection,T),true) ->
+        ( get_assoc(T,Occurrences,1) -> Template = argument ; Template = unknown )
+    ; index_model_type(I,T,View), Template = fixed(Selection,View) ),
+    trie_insert(I,divisor_constructor_template(Selection,N),Template),
+    Next is N+1, index_constructor_ordinals(I,Selection,Occurrences,Ts,Next).
 
 selected_constructor_base(I,selected(resolved(Owner),_,Tag),adt(owner(resolved,Owner),Owner,Bs),Tag) :-
     trie_lookup(I,payloads(Owner,Tag),descriptor(_,_,_,Bs,_)).
@@ -326,15 +331,30 @@ payload_placeholders([rigid(builtin,N)|Bs],J) :-
 % Only a generic input needs a complete argument spine. The fixed part of a
 % payload comes from the declaration even when value arguments were refused.
 constructor_int_evidence(Rules,I,Path,F,Id,N,Arity,argument,Steps,Evidence) :-
-    ( trie_lookup(I,constructor_arguments(Id),Args), length(Args,Arity), nth0(N,Args,Arg) ->
+    ( constructor_argument(I,Id,Arity,N,Arg) ->
         generic_argument_int(Rules,I,Path,F,Arg,Steps,Evidence)
     ; Evidence = unknown ).
-constructor_int_evidence(Rules,I,_,_,Id,_,_,fixed(View,Bs),Steps,Evidence) :-
+constructor_int_evidence(Rules,I,_,_,Id,_,_,fixed(Selection,View),Steps,Evidence) :-
     ( selected_view(Rules,I,View,Steps,Selected), view_shape(I,Selected,Shape),
-      \+ (Shape = type(T), memberchk(T,Bs)) ->
+      \+ (Shape = type(T), trie_lookup(I,divisor_constructor_binder(Selection,T),true)) ->
         shape_int(Id,Shape,Evidence)
     ; Evidence = unknown ).
 constructor_int_evidence(_,_,_,_,_,_,_,unknown,_,unknown).
+
+% The first generic projection indexes the value argument spine once.
+% Fixed payloads do not need that spine to establish their written type.
+constructor_argument(I,Id,Arity,N,Arg) :-
+    Key = divisor_constructor_argument_count(Id),
+    ( trie_lookup(I,Key,Count) -> true
+    ; trie_lookup(I,constructor_arguments(Id),Args),
+      index_constructor_arguments(I,Id,Args,0,Count), trie_insert(I,Key,Count) ),
+    Count == Arity,
+    trie_lookup(I,divisor_constructor_argument(Id,N),Arg).
+
+index_constructor_arguments(_,_,[],Count,Count).
+index_constructor_arguments(I,Id,[A|As],N,Count) :-
+    trie_insert(I,divisor_constructor_argument(Id,N),A),
+    Next is N+1, index_constructor_arguments(I,Id,As,Next,Count).
 
 % Type evidence alone is not enough to infer an instance from a value. A
 % literal or a written parameter can supply Int; a call or operator may have
@@ -348,9 +368,9 @@ generic_argument_int(Rules,I,Path,F,Arg,Steps,Evidence) :-
         parameter_view(I,F,Key,_) ) -> Evidence = established
     ; Evidence = unknown ).
 
-binding_int(Origin,Rules,I,Path,F,Prefix,Steps,Evidence) :-
+binding_int(Key,Origin,Rules,I,Path,F,Prefix,Check,Steps,Evidence) :-
     binding_subject(I,F,Origin,Site,Subject),
-    binding_pattern_status(pattern_context(Rules,I,Path,F),Origin,Prefix,Status),
+    binding_pattern_status(pattern_context(Rules,I,Path,F),Key,Origin,Check,Status),
     ( Status == incompatible -> Evidence = blocked(invalid_pattern(Site))
     ; Status == unknown -> Evidence = unknown
     ; append(Prefix,Steps,Selected),
@@ -368,34 +388,48 @@ subject_int(annotation(Init),Rules,I,_,F,Steps,Evidence) :-
 subject_int(expression(Id),Rules,I,Path,F,Steps,Evidence) :-
     int_evidence(Rules,I,Path,F,Id,Steps,Evidence).
 
-% All bindings through a constructor need the same whole-pattern witness.
-% Keep a contradiction distinct from missing evidence: only a compatible
-% pattern can authorize a projection and only an incompatibility refutes it.
-binding_pattern_status(Context,Origin,Prefix,Status) :-
-    ( memberchk(payload(_,_,_),Prefix) ->
-        Context = pattern_context(_,I,Path,F), Key = divisor_pattern_status(F,Origin),
-        ( trie_lookup(I,Key,Cached) ->
-            ( Cached == checking -> mismatch(Path,Origin,cyclic_divisor_pattern)
-            ; Status = Cached )
-        ; trie_insert(I,Key,checking),
-          ( origin_pattern(I,Origin,Pattern), binding_subject(I,F,Origin,_,Subject) ->
-              whole_pattern_status(Context,Origin,Subject,Pattern,Status)
-          ; Status = unknown ),
-          trie_update(I,Key,Status) )
-    ; Status = compatible ).
+% Guard the enclosing constructor as a whole, not its enclosing record.
+% Record fields outside it are independent type selections. A binding
+% must also have entered scope, without a collision with an earlier field.
+binding_pattern_status(_,_,_,none,compatible).
+binding_pattern_status(_,_,_,incompatible,incompatible).
+binding_pattern_status(Context,Binding,Origin,branch(Fields),Status) :-
+    Context = pattern_context(_,I,Path,F), Key = divisor_pattern_status(F,Origin,Fields),
+    ( trie_lookup(I,Key,Cached) ->
+        ( Cached == checking -> mismatch(Path,Origin,cyclic_divisor_pattern)
+        ; BranchStatus = Cached )
+    ; trie_insert(I,Key,checking),
+      constructor_branch_status(Context,Origin,Fields,BranchStatus),
+      trie_update(I,Key,BranchStatus) ),
+    binding_visibility(I,F,Binding,Visibility),
+    pattern_conjunction(BranchStatus,Visibility,Status).
 
-origin_pattern(I,let(Id,Annotated),Pattern) :- trie_lookup(I,decompose(Id),let(Annotated,Pattern)).
-origin_pattern(I,subject(Match,Arm),Pattern) :- trie_lookup(I,arm(Match,Arm),Pattern).
+constructor_branch_status(Context,Origin,Fields,Status) :-
+    Context = pattern_context(_,I,_,F),
+    pattern_visibility(I,F,Origin,Fields,Lexical),
+    ( Lexical == incompatible -> Status = incompatible
+    ; ( trie_lookup(I,divisor_pattern_branch(Origin,Fields),Pattern),
+        binding_subject(I,F,Origin,_,Subject) ->
+          ( Origin = let(_,_), pattern_tests_literal(Pattern) -> Shape = incompatible
+          ; selected_pattern_status(Context,Subject,Fields,Pattern,Shape) )
+      ; Shape = unknown ),
+      pattern_conjunction(Lexical,Shape,Status) ).
 
-whole_pattern_status(Context,Origin,Subject,Pattern,Status) :-
-    findall(Name,pattern_binding_name(Pattern,Name),Names),
-    ( \+ unique_labels(Names) -> Status = incompatible
-    ; member(Name,Names), \+ valid_pattern_binding_name(Name) -> Status = incompatible
-    ; Origin = let(_,_), pattern_tests_literal(Pattern) -> Status = incompatible
-    ; Context = pattern_context(_,I,_,F), pattern_visibility(I,F,Origin,Visibility),
-      ( Visibility == incompatible -> Status = incompatible
-      ; pattern_status(Context,Subject,Pattern,Shape),
-        pattern_conjunction(Visibility,Shape,Status) ) ).
+selected_pattern_status(Context,Subject,[],Pattern,Status) :-
+    pattern_status(Context,Subject,Pattern,Status).
+selected_pattern_status(Context,Subject,[field(Label)|Fields],Pattern,Status) :-
+    ( pattern_shape(Context,Subject,Shape) ->
+        ( pattern_field_subject(Context,Shape,Label,Child) ->
+            selected_pattern_status(Context,Child,Fields,Pattern,Status)
+        ; Shape = indexed(View), Context = pattern_context(_,I,_,_),
+          view_shape(I,View,type(rigid(_,_))) -> Status = unknown
+        ; Status = incompatible )
+    ; Status = unknown ).
+
+pattern_field_subject(pattern_context(_,I,_,_),indexed(View),Label,indexed(Child)) :-
+    view_field(I,View,Label,Child).
+pattern_field_subject(pattern_context(_,I,_,_),literal_record(Id),Label,expression(Child)) :-
+    trie_lookup(I,literal_field(Id,Label),child(Child)).
 
 % A literal test belongs to a match arm, not a let destructuring pattern,
 % even when the subject supplies the literal's type.
@@ -404,14 +438,6 @@ pattern_tests_literal(fields(Fields)) :-
     member(_-Child,Fields), pattern_tests_literal(Child).
 pattern_tests_literal(variant(_,Args)) :-
     member(Child,Args), pattern_tests_literal(Child).
-
-pattern_binding_name(binding(_,Name),Name).
-pattern_binding_name(fields(Fields),Name) :-
-    member(_-Child,Fields), pattern_binding_name(Child,Name).
-pattern_binding_name(variant(_,Args),Name) :-
-    member(Child,Args), pattern_binding_name(Child,Name).
-
-valid_pattern_binding_name(Name) :- sub_atom(Name,0,1,_,First), char_type(First,ascii), char_type(First,lower).
 
 unique_labels(Labels) :- sort(Labels,Unique), same_length(Labels,Unique).
 
@@ -458,7 +484,7 @@ expression_pattern_shape(K,pattern_context(Rules,I,Path,F),Id,indexed(View)) :-
 % Do not cross a destructuring pattern here without its compatibility proof.
 expression_pattern_shape(local(Key,_),Context,_,Shape) :-
     Context = pattern_context(_,I,_,_),
-    trie_lookup(I,divisor_binding(Key),binding(let(Init,false),[])),
+    trie_lookup(I,divisor_binding(Key),binding(let(Init,false),[],none)),
     pattern_shape(Context,expression(Init),Shape).
 
 constructor_pattern_type(I,Selection,singleton(Base,Tag)) :-
@@ -559,6 +585,7 @@ payload_pattern_status(Context,View,Names,[P|Rest],N,Before,Status) :-
     pattern_status(Context,indexed(Child),P,Here), pattern_conjunction(Before,Here,Combined),
     Next is N+1, payload_pattern_status(Context,View,Names,Rest,Next,Combined,Status).
 
+pattern_conjunction(incompatible,_,incompatible).
 pattern_conjunction(compatible,Status,Status).
 pattern_conjunction(unknown,Status,Combined) :-
     ( Status == incompatible -> Combined = incompatible ; Combined = unknown ).

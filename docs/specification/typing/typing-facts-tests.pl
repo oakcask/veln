@@ -1016,12 +1016,50 @@ test(value_after_defer) :-
     private_tail("defer ()\n true",Facts), private_comparison(Facts,S),
     assertion(memberchk(signature(_,result,[],bool,_,_),Facts)), assertion(S == [supported]).
 
-test(private_scalar_flow_does_not_certify_recursive_tails_across_defer,
-     [forall(member(Divisor, [0,1]))]) :-
-    format(string(Source), "fn bad()\n 1 / ~d\nend\nfn sample(flag: Bool)\n let seed = if flag\n 1\n else\n sample(true)\n end\n defer\n bad()\n ()\n end\n seed\nend\nfn independent()\n defer\n bad()\n ()\n end\n 1\nend\n", [Divisor]),
+deferred_body(body,Lines,Lines).
+deferred_body(block,Lines,Body) :- format(string(Body), " begin\n~s end\n", [Lines]).
+
+deferred_division(inline,Divisor,"",Expr) :- format(string(Expr), "1 / ~d", [Divisor]).
+deferred_division(callee,Divisor,Prefix,"bad()") :-
+    format(string(Prefix), "fn bad()\n 1 / ~d\nend\n", [Divisor]).
+
+deferred_recursive_result(Scope,Route,Divisor,Facts) :-
+    deferred_division(Route,Divisor,Prefix,Expr),
+    format(string(Lines), " let seed = if flag\n 1\n else\n sample(true)\n end\n defer\n ~s\n ()\n end\n seed\n", [Expr]),
+    deferred_body(Scope,Lines,Body),
+    format(string(Source), "~sfn sample(flag: Bool)\n~send\n", [Prefix,Body]),
+    module_facts(Source,Facts).
+
+test(private_recursive_result_across_defer_is_unmodeled,
+     [forall((member(Scope,[body,block]), member(Route,[inline,callee]), member(Divisor,[0,1])))]) :-
+    deferred_recursive_result(Scope,Route,Divisor,Facts),
+    ( Route == inline -> Expected = [unsupported] ; Expected = [unsupported,unsupported] ),
+    private_comparison(Facts,Statuses), assertion(Statuses == Expected).
+
+test(private_recursive_deferred_boundary_does_not_read_admission) :-
+    deferred_recursive_result(block,inline,1,Facts),
+    selectchk(decision(N,sample,D,true,true,Args),Facts,decision(N,sample,D,true,false,Args),Changed),
+    private_comparison(Changed,Statuses), assertion(Statuses == [unsupported]).
+
+test(private_recursive_deferred_dependency_can_cross_declarations) :-
+    module_facts("fn sample(flag: Bool)\n begin\n let seed = if flag\n 1\n else\n peer(flag)\n end\n defer ()\n seed\n end\nend\nfn peer(flag: Bool)\n sample(flag)\nend\n",Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [unsupported,unsupported]).
+
+independent_deferred_tail(body,0," sample(flag)\n 1\n").
+independent_deferred_tail(block,0," sample(flag)\n 1\n").
+independent_deferred_tail(block,1," {keep: 1, drop: sample(flag)}.keep\n").
+
+test(private_independent_result_across_defer_still_compares,
+     [forall(independent_deferred_tail(Scope,Divisor,Tail))]) :-
+    format(string(Lines), " defer\n 1 / ~d\n ()\n end\n~s", [Divisor,Tail]),
+    deferred_body(Scope,Lines,Body),
+    format(string(Source), "fn sample(flag: Bool)\n~send\n", [Body]),
     module_facts(Source,Facts),
-    private_comparison(Facts,Statuses),
-    assertion(Statuses == [unsupported,unsupported,supported]).
+    private_comparison(Facts,Statuses), assertion(Statuses == [supported]),
+    selectchk(signature(F,sample,Params,int,Row,Failed),Facts,
+              signature(F,sample,Params,bool,Row,Failed),Changed),
+    catch(private_comparison(Changed,_),error(invalid_certificate(test,result(F),Detail),_),true),
+    assertion(Detail == private_type(int,bool)).
 
 test(private_selection) :-
     Producer = "fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let r = {bad: renamed<Int, Missing>(42), good: \"ok\"}\n  let {bad: v} = r\n",
@@ -2594,9 +2632,74 @@ test(wide_constructor_divisor_payloads_are_certified) :-
     format(string(Refused),'- refused binary: ~d~n',[Width]),
     assertion(sub_string(Summary,_,_,_,Refused)).
 
+% Both the number of generic parameters and selected value arguments grow
+% with Width. Require actual proofs, not simply an absence of mismatches.
+test(wide_generic_constructor_divisor_payloads_share_substitution) :-
+    Width = 128, numlist(1,Width,Ordinals),
+    maplist(wide_generic_divisor_parameter,Ordinals,Parameters),
+    maplist(wide_divisor_payload,Ordinals,Names,Operations),
+    length(Values,Width), maplist(=('1'),Values),
+    atomics_to_string(Parameters,", ",Types), atomics_to_string(Names,", ",Pattern),
+    atomics_to_string(Values,", ",Arguments),
+    atomics_to_string(Operations,Body),
+    format(string(Source), 'type Wide<~s>~n  Packed(~s)~nend~nfn run() -> ()~n  let Packed(~s) = Packed(~s)~n~s  ()~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n',
+           [Types,Types,Pattern,Arguments,Body]),
+    module_facts(Source,Facts),
+    rules(Raw), index_rules(Raw,Rules), Budget is 900 * Width,
+    current_prolog_flag(occurs_check,Previous),
+    setup_call_cleanup(set_prolog_flag(occurs_check,true),
+        setup_call_cleanup(trie_new(I),
+            ( direct_calls:index_calls(I,test,Facts),
+              call_with_inference_limit(operator_certificates:check_divisor_observations(Rules,I,test,Facts),
+                                        Budget,Result),
+              assertion(Result \== inference_limit_exceeded) ),
+            trie_destroy(I)),
+        set_prolog_flag(occurs_check,Previous)),
+    certificate(Facts,Summary),
+    format(string(Refused),'- refused binary: ~d~n',[Width]),
+    assertion(sub_string(Summary,_,_,_,Refused)),
+    once(selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic)),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
+
+wide_generic_divisor_parameter(N,Name) :- format(string(Name),'T~d',[N]).
+
 wide_divisor_payload(N,Name,Operation) :-
     format(string(Name),'v~d',[N]),
     format(string(Operation),'  let _ = ~s / 0~n',[Name]).
+
+test(constructor_divisor_selects_record_branch,
+     [forall(member(row(Pattern,Input,Outcome),[
+         row("{a: Box(n, y), b: missing}","{a: Box(1, {flag: true})}",refused),
+         row("{a: Box(n, y), b: overlap}","{a: Box(1, {flag: true}), b: true}",refused),
+         row("{a: Box(n, y), a: _}","{a: Box(1, {flag: true})}",refused),
+         row("{a: _, a: Box(n, y)}","{a: Box(1, {flag: true})}",blocked),
+         row("{a: Box(n, {missing: y})}","{a: Box(1, {flag: true})}",blocked),
+         row("{a: Box(n, overlap), b: missing}","{a: Box(1, {flag: true})}",blocked)
+     ]))]) :-
+    format(string(Source), 'type Box~n  Box(Int, {flag: Bool})~nend~nfn run(overlap: Bool) -> Int~n  let ~s = ~s~n  n / 0~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n',
+           [Pattern,Input]),
+    module_facts(Source,Facts),
+    memberchk(node(_,_,binary('Divide'),[_,Right],_,_,_),Facts),
+    memberchk(decompose(Site,_,_),Facts),
+    certificate(Facts,Summary),
+    check_constructor_record_divisor(Outcome,Site,Right,Facts,Summary).
+
+check_constructor_record_divisor(refused,_,Right,Facts,Summary) :-
+    assertion(sub_string(Summary,_,_,_,"- refused binary: 1\n")),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))),
+    % A recovered type or the diagnostic alone cannot identify a constructor.
+    selectchk(selected_constructor(_,resolved('Box'),'Box','Box'),Facts,WithoutSelection),
+    certificate(WithoutSelection,Partial),
+    assertion(sub_string(Partial,_,_,_,"- unsupported binary: 1\n")).
+check_constructor_record_divisor(blocked,Site,Right,Facts,Summary) :-
+    Refusal = refused_divisor(Right,'Divide'),
+    assertion(\+ memberchk(Refusal,Facts)),
+    assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")),
+    catch(certificate([Refusal|Facts],_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-conflicting_divisor_pattern('Divide',Site)).
 
 % The width and number of uses increase together. Bound both stages so
 % rebuilding the same type eagerly in the first pass does not pass either.

@@ -175,7 +175,7 @@ pub(super) fn infer_private_function_tail_evidence(
     let mut bindings = private_function_body_bindings(function, signatures_by_path);
     let mut failures = 0;
     let type_parameters = TypeParameterIdentityContext::for_function(function);
-    let (outcome, prerequisites) = infer_private_body_type(
+    let outcome = infer_private_body_type(
         &function.body,
         None,
         function.module_name.as_deref(),
@@ -188,6 +188,7 @@ pub(super) fn infer_private_function_tail_evidence(
         adts,
         &mut failures,
     );
+    let prerequisites = outcome.tail_prerequisites();
     // A selected rejected value cannot determine the private return either.
     // Do not substitute body-wide admission here: independent clean tails can
     // still contribute despite a rejected statement elsewhere in the body.
@@ -223,7 +224,7 @@ fn infer_private_body_type(
     returns_by_path: &BTreeMap<FunctionKey, Type>,
     adts: &AdtRegistry,
     failures: &mut usize,
-) -> (PrivateExprInference, BodyTailPrerequisites) {
+) -> PrivateExprInference {
     let mut context = PrivateSignatureInferContext {
         current_module,
         current_package,
@@ -248,7 +249,7 @@ fn infer_private_body_type(
     infer_private_body_lines(body, expected, &mut context)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct BodyTailPrerequisites {
     pub(super) waits_for_return: bool,
     // A candidate justified by a pending tail also needs the preceding
@@ -260,7 +261,7 @@ pub(super) fn infer_private_body_lines(
     body: &[BodyLine],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> (PrivateExprInference, BodyTailPrerequisites) {
+) -> PrivateExprInference {
     let binding_count = context.bindings.len();
     let mut tail = PrivateExprInference::successful(Type::unit());
     let mut body_may_contribute = true;
@@ -301,16 +302,12 @@ pub(super) fn infer_private_body_lines(
         tail.selection_prefix_refusal =
             crate::semantic_model::ResultRecovery::whole(ValueRefusal::ZeroDivisor);
     }
-    let tail_pending = tail.awaiting_private_return;
+    let mut prerequisites = tail.tail_prerequisites();
+    prerequisites.refused_prefix |= refused_prefix;
+    tail.body_tail_prerequisites = Some(prerequisites);
     tail.awaiting_private_return = evaluations.can_wait(context);
     tail.pending_types_checked &= evaluations.type_checks_passed();
-    (
-        tail,
-        BodyTailPrerequisites {
-            waits_for_return: tail_pending,
-            refused_prefix,
-        },
-    )
+    tail
 }
 
 fn infer_private_body_tail(

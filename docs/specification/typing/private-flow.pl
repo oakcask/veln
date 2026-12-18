@@ -12,7 +12,7 @@
 
 % Each vertex has a finite set of scalar witnesses at bounded field paths.
 % Recursive callers share the table, but separate sources never share IDs.
-:- table flow/3, selected_producer/5, factory/4.
+:- table flow/3, selected_producer/5, factory/4, pending_return/5.
 
 private_slots(Rules,Index,Path,Facts,Statuses) :-
     ( needs_graph(Facts) ->
@@ -20,6 +20,7 @@ private_slots(Rules,Index,Path,Facts,Statuses) :-
             once(compare_slots(G,Rules,Index,Path,Facts,Statuses)),
             ( abolish_table_subgoals(flow(G,_,_)),
               abolish_table_subgoals(factory(G,_,_,_)),
+              abolish_table_subgoals(pending_return(G,_,_,_,_)),
               abolish_table_subgoals(selected_producer(G,_,_,_,_)), trie_destroy(G) ))
     ; Statuses = [] ).
 
@@ -30,7 +31,7 @@ compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
     flow_rules(Rules,Subset), trie_insert(G,rules,Subset),
     findall(slot(V,T),slot(Facts,Index,Path,V,T),Slots),
     maplist(mark_slot(G),Slots),
-    forall(member(deferred(N),Facts),trie_insert(G,deferred(N),true)),
+    forall(member(deferred(N),Facts),mark_deferred(G,Index,N)),
     maplist(connect(G,Index),Facts),
     maplist(seed_explicit_scalar(G,Index,Rules,Path),Facts),
     saved_callbacks(G,Index,Rules,Path,Facts),
@@ -57,23 +58,41 @@ slot(Facts,I,Path,V,T) :-
 
 mark_slot(G,slot(V,_)) :- trie_insert(G,omitted(V),true).
 
+mark_deferred(G,I,N) :-
+    trie_insert(G,deferred(N),true),
+    ( trie_lookup(I,node(N),value(F,_,_,_)) -> trie_update(G,has_deferred_line(F),true)
+    ; true ).
+
 connect_tail(G,I,Rules,Path,slot(V,_)) :-
     ( V = result(F), trie_lookup(G,tail(F),Tail) ->
-        ( deferred_recursive_body(G,F) -> true
-        ; Tail = expr(N) ->
-            ( once(refused_match_prefix(G,I,Rules,Path,F,N)) -> exclude(G,V)
+        ( Tail = expr(N) ->
+            ( trie_lookup(G,has_deferred_line(F),true), pending_return(G,I,F,N,[]) ->
+                trie_insert(G,unverified_return(F),true)
+            ; once(refused_match_prefix(G,I,Rules,Path,F,N)) -> exclude(G,V)
             ; edge(G,N,result,V) )
         ; Tail == other, once(derive(Rules,synth([],body(empty),T,row([],[])),_)),
           expectation(G,T,V) )
     ; true ).
 
-% Scalar flow ignores deferred evaluation. In a directly recursive body
-% with a deferred root, that omission can turn an arm that supplies only a
-% candidate into a proof of the return. Do not compare or export that edge.
-% The boundary uses syntax and the selected declaration, not admission.
-deferred_recursive_body(G,F) :-
-    trie_lookup(G,has_deferred_root(F),true),
-    trie_lookup(G,has_self_call(F),true).
+% A deferred line at any depth can be an evaluation prerequisite for a
+% provisional body result. Scalar flow does not check that evaluation. Set
+% the boundary only if the selected tail can lead back to the omitted result:
+% a discarded recursive call, or a call in an unselected field, isn't enough.
+pending_return(G,I,F,N,Fields) :-
+    integer(N), trie_lookup(I,decision(N),decision(_,some(D),_,_,_)),
+    ( D == F
+    ; D \== F, trie_lookup(G,omitted(result(D)),true), trie_lookup(G,tail(D),expr(Tail)),
+      pending_return(G,I,F,Tail,Fields) ).
+pending_return(G,I,F,N,Fields) :-
+    trie_lookup(G,count(N),Count), between(1,Count,J), trie_lookup(G,input(N,J),from(From,Kind)),
+    % Follow syntax carriers, not edges derived from call admission or use
+    % context. In particular a call's selected declaration is read above.
+    \+ memberchk(Kind,[wrapper,result,parameter,caller,callback(direct),callback(local)]),
+    \+ (Kind == block, trie_lookup(G,deferred(From),true)),
+    trie_lookup(G,rules,Rules),
+    derive(Rules,transport(Kind,evidence(Next,unit,accepted),evidence(Fields,unit,accepted)),_),
+    length(Next,Depth), Depth =< 8,
+    pending_return(G,I,F,From,Next).
 
 % A value test depends on the evaluation before the scrutinee's tail.
 % Inspect the prefix independently of any refusal in the tail's fields.
@@ -385,7 +404,7 @@ independent_leaf(G,I,F,N,T) :-
       type_term(T), \+ sub_term(rigid(_,_),T) ).
 
 compare_slot(G,_,_,_,slot(result(F),_),unsupported) :-
-    deferred_recursive_body(G,F), !.
+    trie_lookup(G,unverified_return(F),true), !.
 compare_slot(G,_,_,Path,slot(V,Observed),supported) :-
     trie_lookup(G,aggregate(V),Expected), !,
     ( observed_type(Observed,Expected) -> true
@@ -456,7 +475,7 @@ connect(G,I,Fact) :-
     ; Fact = reference(_,F), trie_lookup(G,omitted(result(F)),_) ->
         trie_update(G,value_context(F),true)
     ; Fact = root(F,_,N), trie_lookup(G,deferred(N),true) ->
-        trie_update(G,has_deferred_root(F),true), trie_update(G,tail(F),other)
+        trie_update(G,tail(F),other)
     ; Fact = root(F,Kind,N) ->
         ( Kind == expr -> trie_update(G,tail(F),expr(N))
         ; trie_update(G,tail(F),other),
@@ -485,12 +504,7 @@ connect(G,I,Fact) :-
         ( Lines = [Expr] -> trie_insert(G,single_line(N),Expr) ; true ),
         node(G,I,N,branch,Lines,none)
     ; Fact = node(_,N,try,[Operand],_,_,_) -> edge(G,Operand,try,N)
-    ; Fact = node(F,N,Form,Cs,_,Actual,_) ->
-        ( Form == call, trie_lookup(G,omitted(result(F)),_),
-          trie_lookup(I,decision(N),decision(_,some(F),_,_,_)) ->
-            trie_update(G,has_self_call(F),true)
-        ; true ),
-        node(G,I,N,Form,Cs,Actual)
+    ; Fact = node(_,N,Form,Cs,_,Actual,_) -> node(G,I,N,Form,Cs,Actual)
     ; true ).
 
 payloads('Option','Some',[some]).

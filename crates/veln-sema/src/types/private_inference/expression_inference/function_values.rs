@@ -52,6 +52,7 @@ pub(super) fn infer_private_signature_name_type(
             recovery_only: Default::default(),
             selected_constraints: None,
             awaiting_private_return: false,
+            body_tail_prerequisites: None,
             needs_constructor_context,
         };
     }
@@ -262,6 +263,7 @@ fn private_function_value_type(
             divisor_refused: false,
             selection_prefix_refusal: Default::default(),
             awaiting_private_return: false,
+            body_tail_prerequisites: None,
             needs_constructor_context: false,
         })
         .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown));
@@ -291,6 +293,7 @@ fn private_function_value_type(
         divisor_refused: false,
         selection_prefix_refusal: Default::default(),
         awaiting_private_return: false,
+        body_tail_prerequisites: None,
         needs_constructor_context: false,
     }
 }

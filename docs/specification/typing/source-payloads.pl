@@ -8,10 +8,17 @@
 % any pattern is examined. Keep self distinct from every source parameter.
 index_variants(Index,Id,Names,Variants) :-
     maplist(binder(Id),Names,Bs), binder(Id,'$self',Self),
-    maplist(index_variant(Index,Id,Names,Bs,Self),Variants).
+    setup_call_cleanup(trie_new(Positions),
+        ( index_values(Positions,0,Names),
+          maplist(index_variant(Index,Id,Positions,Bs,Self),Variants) ),
+        trie_destroy(Positions)).
 
-index_variant(Index,Id,Names,Bs,Self,variant(V,Fields)) :-
-    ( maplist(template(Id,Names,Self),Fields,Ts) ->
+index_values(_,_,[]).
+index_values(I,N,[V|Vs]) :-
+    trie_insert(I,N,V), Next is N+1, index_values(I,Next,Vs).
+
+index_variant(Index,Id,Positions,Bs,Self,variant(V,Fields)) :-
+    ( maplist(template(Id,Positions,Self),Fields,Ts) ->
         trie_insert(Index,payloads(Id,V),descriptor(Id,V,Self,Bs,Ts))
     ; true ).
 
@@ -21,13 +28,16 @@ runtime_payload_descriptor(Id,V,Arity,Fields,descriptor(Id,V,Self,Bs,Ts)) :-
     Last is Arity - 1, numlist(0,Last,Positions),
     maplist(atom_concat('$runtime_parameter_'),Positions,Names),
     maplist(binder(Id),Names,Bs), binder(Id,'$self',Self),
-    maplist(template(Id,Names,Self),Fields,Ts).
+    setup_call_cleanup(trie_new(PositionsIndex),
+        ( index_values(PositionsIndex,0,Names),
+          maplist(template(Id,PositionsIndex,Self),Fields,Ts) ),
+        trie_destroy(PositionsIndex)).
 
 binder(Id,N,rigid(ref(owner(resolved,Id),N),N)).
 template(_,_,Self,self_type,Self).
-template(Id,Names,_,Wire,T) :-
-    mapsubterms(parameter(Id,Names),Wire,Marked), observed_type(Marked,T).
-parameter(Id,Names,parameter(I),rigid(Id,N)) :- nth0(I,Names,N).
+template(Id,Positions,_,Wire,T) :-
+    mapsubterms(parameter(Id,Positions),Wire,Marked), observed_type(Marked,T).
+parameter(Id,Positions,parameter(I),rigid(Id,N)) :- trie_lookup(Positions,I,N).
 
 variant_payloads(Rules,Index,Type,Names,Ts) :-
     variant_path(Type,Names,Id,V), selected_payloads(Rules,Index,Type,Id,V,Ts).
@@ -35,19 +45,33 @@ variant_payloads(Rules,Index,Type,Names,Ts) :-
 variant_path(Type,Names,Id,V) :-
     base(Type,adt(owner(resolved,Id),Id,_),V), ( Names = [V] ; Names = [Id,V] ).
 
-% For a view that indexes every ordinal, check the same source selection
-% with an empty payload list, then apply its substitution to each template.
-% A single instantiate_all proof on a wide list repeatedly checks the list
-% suffix for cycles as it unifies each rule head.
+% Prove owner, tag and the ordered substitution once for this selection.
+% A template can only observe the distinct binders it mentions. Narrow the
+% substitution before applying the existing instantiate judgement: passing
+% the full lists at each proof copies/checks unrelated type arguments and
+% performs a linear binder search even for a bare parameter.
 variant_payload_types(Rules,I,T,Names,Types) :-
     variant_path(T,Names,Id,V),
     base(T,B,V), B = adt(owner(resolved,Id),Id,Xs),
-    trie_lookup(I,payloads(Id,V),D), D = descriptor(Id,V,S,Bs,Ts),
-    modeled_feature(source_payloads(B,D)),
-    once(derive(Rules,source_payloads(T,V,descriptor(Id,V,S,Bs,[]),[]),_)),
-    maplist(instantiate_payload(Rules,[S|Bs],[B|Xs]),Ts,Types).
+    trie_lookup(I,payloads(Id,V),descriptor(Id,V,S,Bs,Ts)),
+    Empty = descriptor(Id,V,S,Bs,[]),
+    modeled_feature(source_payloads(B,Empty)),
+    once(derive(Rules,source_payloads(T,V,Empty,[]),_)),
+    setup_call_cleanup(trie_new(Substitution),
+        ( index_substitution(Substitution,[S|Bs],[B|Xs]),
+          maplist(instantiate_payload(Rules,Substitution),Ts,Types) ),
+        trie_destroy(Substitution)).
 
-instantiate_payload(Rules,Bs,Xs,T,Type) :- once(derive(Rules,instantiate(Bs,Xs,T,Type),_)).
+index_substitution(_,[],[]).
+index_substitution(I,[B|Bs],[X|Xs]) :-
+    trie_insert(I,B,X), index_substitution(I,Bs,Xs).
+
+instantiate_payload(Rules,Substitution,T,Type) :-
+    type_term(T),
+    findall(Rigid, (sub_term(Rigid,T), Rigid = rigid(_,_)), Uses), sort(Uses,Bs),
+    maplist(trie_lookup(Substitution),Bs,Xs),
+    modeled_template(Bs,T),
+    once(derive(Rules,instantiate(Bs,Xs,T,Type),_)).
 
 selected_payloads(Rules,I,T,Id,V,Ts) :-
     base(T,B,V), B = adt(owner(resolved,Id),Id,_),
