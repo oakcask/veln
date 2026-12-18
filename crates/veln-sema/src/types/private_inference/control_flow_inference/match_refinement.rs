@@ -147,14 +147,21 @@ impl PrivateMatchScope {
             adts,
             bindings,
         );
-        apply_result_recovery_to_pattern(pattern, &self.recovery, &mut bindings[binding_count..]);
+        apply_result_recovery_to_pattern(
+            pattern,
+            Some(&self.ty),
+            &self.recovery,
+            &mut bindings[binding_count..],
+        );
         apply_selected_constraints_to_pattern(
             pattern,
+            Some(&self.ty),
             self.selected_constraints.as_ref(),
             &mut bindings[binding_count..],
         );
         apply_selection_prefix_refusal_to_pattern(
             pattern,
+            Some(&self.ty),
             &self.selection_prefix_refusal,
             &mut bindings[binding_count..],
         );

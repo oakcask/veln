@@ -150,7 +150,7 @@ impl<'a> FunctionChecker<'a> {
             self.bind_let_pattern(binding, &binding_context);
         }
         if let Some(result_facts) = result_facts {
-            self.bind_pattern_result_facts(&result_facts, pattern, binding_start);
+            self.bind_pattern_result_facts(&result_facts, pattern, &binding_type, binding_start);
         }
     }
 

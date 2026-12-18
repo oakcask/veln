@@ -233,12 +233,14 @@ fn collect_private_pattern_bindings(
 // binding name, not by assuming a one-to-one ordinal mapping with the pattern.
 pub(super) fn apply_result_recovery_to_pattern(
     pattern: &Pattern,
+    ty: Option<&Type>,
     recovery: &crate::semantic_model::ResultRecovery,
     bindings: &mut [Binding],
 ) {
     if recovery.has_recovery() {
         crate::semantic_model::apply_result_paths_to_pattern(
             pattern,
+            ty,
             recovery,
             bindings,
             |binding, fact| {
@@ -250,6 +252,7 @@ pub(super) fn apply_result_recovery_to_pattern(
 
 pub(super) fn apply_selected_constraints_to_pattern(
     pattern: &Pattern,
+    ty: Option<&Type>,
     constraints: Option<&crate::semantic_model::ResultRecovery>,
     bindings: &mut [Binding],
 ) {
@@ -258,6 +261,7 @@ pub(super) fn apply_selected_constraints_to_pattern(
     {
         crate::semantic_model::apply_result_paths_to_pattern(
             pattern,
+            ty,
             constraints,
             bindings,
             |binding, fact| {
@@ -269,12 +273,14 @@ pub(super) fn apply_selected_constraints_to_pattern(
 
 pub(super) fn apply_selection_prefix_refusal_to_pattern(
     pattern: &Pattern,
+    ty: Option<&Type>,
     refusal: &crate::semantic_model::ResultRecovery,
     bindings: &mut [Binding],
 ) {
     if refusal.has_recovery() {
         crate::semantic_model::apply_result_paths_to_pattern(
             pattern,
+            ty,
             refusal,
             bindings,
             |binding, fact| {

@@ -2,6 +2,7 @@ use super::super::analysis_fixture::{Fixture, analyze, facts};
 use super::divisor_diagnostic_id;
 use crate::semantic_model::Type;
 
+mod aggregate_prefix;
 mod bound_block_prefix;
 mod record_field_evaluation;
 

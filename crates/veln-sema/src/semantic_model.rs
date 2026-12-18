@@ -12,10 +12,10 @@ pub(crate) use ground_type::{
 };
 mod result_pattern;
 mod result_recovery;
-pub(crate) use result_pattern::apply_result_paths_to_pattern;
-#[cfg(test)]
-pub(crate) use result_recovery::take_field_work;
+pub(crate) use result_pattern::{apply_result_paths_to_pattern, select_pattern_field};
 pub(crate) use result_recovery::{RecoveryJoins, ResultRecovery, ValueRefusal};
+#[cfg(test)]
+pub(crate) use result_recovery::{take_deferred_work, take_field_work};
 mod type_lifecycle;
 mod type_structure;
 

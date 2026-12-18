@@ -117,7 +117,7 @@ index(Index,Path,Fact) :-
     ; Fact = pipeline_decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,pipeline_decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
     ; Fact = arm(Id,Arm,P) -> store(Index,Path,arm(Id,Arm),P),
-        index_divisor_pattern(Index,Path,P,subject(Id),[])
+        index_divisor_pattern(Index,Path,P,subject(Id,Arm),[])
     ; Fact = selected_pattern(Id,Arm,Steps,Owner,Tag) ->
         reverse(Steps,Reversed), store(Index,Path,selected_pattern(Id,Arm,Reversed),selected(Owner,Tag))
     ; Fact = match_binding(F,Key,T) -> store(Index,Path,match_binding(F,Key),T)

@@ -7,6 +7,8 @@ use fields::RecoveryFields;
 pub(crate) use fields::take_field_work;
 use joins::DeferredJoin;
 pub(crate) use joins::RecoveryJoins;
+#[cfg(test)]
+pub(crate) use joins::take_deferred_work;
 
 // Sparse result provenance is separate from both the diagnostic type and
 // whole-expression acceptance. Clean values allocate nothing. A record can

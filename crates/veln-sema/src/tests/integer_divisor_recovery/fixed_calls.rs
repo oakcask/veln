@@ -327,3 +327,62 @@ fn lexical_refusal_argument_evidence_mismatch(
         || decision.arguments[0].1 != slot)
         .then(|| format!("expected admission {admitted}, slot {slot:?}; observed {decision:?}"))
 }
+
+#[test]
+fn refused_local_callable_does_not_complete_its_arguments() {
+    let mut mismatches = Vec::new();
+    for operator in ["/", "%"] {
+        for divisor in [0, 1] {
+            eprintln!("{operator} {divisor}");
+            let source = format!(
+                "fn ints(xs: Vec<Int>) -> Int effects [fs]\n 1\nend\n\
+                 fn make(n: Int) -> fn(Vec<Int>) -> Int effects [fs]\n ints\nend\n\
+                 fn bools(xs: Vec<Bool>) -> Int\n 1\nend\n\
+                 fn wrapper(x: Int)\n let xs = []\n\
+                   let f: fn(Vec<Int>) -> Int effects [fs] = make(x {operator} {divisor})\n\
+                   f(xs)\n bools(xs)\n xs\nend\n\
+                 pub fn caller(x: Int) -> Vec<Bool> effects [fs]\n wrapper(x)\nend\n"
+            );
+            let (fixture, diagnostics) = analyze(&source);
+            let wrapper = fixture.environment.function("wrapper").unwrap();
+            let completed = (facts(&fixture, "wrapper").completed_locals.values())
+                .filter(|ty| ty.as_type().vec_part().is_some())
+                .map(|ty| ty.as_type().clone())
+                .collect::<Vec<_>>();
+            let observed = (
+                &wrapper.return_type,
+                completed,
+                wrapper
+                    .effects
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>(),
+                super::diagnostic_ids(&diagnostics),
+            );
+            let expected_type = Type::vec(if divisor == 0 {
+                Type::bool()
+            } else {
+                Type::int()
+            });
+            let expected = if divisor == 0 {
+                (
+                    &expected_type,
+                    vec![expected_type.clone()],
+                    vec![],
+                    vec![super::divisor_diagnostic_id(operator)],
+                )
+            } else {
+                (
+                    &expected_type,
+                    vec![expected_type.clone()],
+                    vec!["fs"],
+                    vec!["type.mismatch", "type.mismatch"],
+                )
+            };
+            if observed != expected {
+                mismatches.push(format!("{source}\nexpected {expected:?}, got {observed:?}"));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}

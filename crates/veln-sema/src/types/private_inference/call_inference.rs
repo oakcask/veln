@@ -46,9 +46,7 @@ pub(super) fn infer_private_signature_call_outcome(
         let [name] = path else { return None };
         Some(&context.bindings[context.bindings.visible_index(name)?])
     });
-    let lexical_refusal = lexical_binding.map_or(ValueRefusal::None, |binding| {
-        binding.private_recovery_only.refusal() | binding.selection_prefix_refusal.refusal()
-    });
+    let lexical_refusal = lexical_binding.map_or(ValueRefusal::None, Binding::argument_refusal);
     let rejected_selection = lexical_binding.and_then(|binding| {
         binding
             .private_selected_constraints
@@ -56,12 +54,21 @@ pub(super) fn infer_private_signature_call_outcome(
             .filter(|fact| fact.has_recovery())
             .cloned()
     });
+    if lexical_refusal != ValueRefusal::None {
+        // The written callable can still guide checking. Its arguments may
+        // complete a scratch local, but a refused callee cannot publish it.
+        context.bindings.begin_inference_transaction();
+    }
     let mut outcome = infer_private_non_constructor_call(callee, args, expected, context);
+    if lexical_refusal != ValueRefusal::None {
+        context.bindings.rollback_inference_transaction();
+        context.accepted = false;
+        outcome = outcome.with_required_input_refusal(lexical_refusal);
+    }
     if !context.accepted {
         let explicit_refusal =
             matches!(callee.kind, ExprKind::TypeApply { .. }) && !outcome.awaiting_private_return;
-        outcome =
-            outcome.with_rejected_result(lexical_refusal | ValueRefusal::from(explicit_refusal));
+        outcome = outcome.with_rejected_result(explicit_refusal);
     }
     outcome.selected_constraints =
         rejected_selection.map(|fact| crate::semantic_model::ResultRecovery::whole(fact.refusal()));
@@ -134,7 +141,6 @@ fn infer_private_binding_call(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let binding = &context.bindings[index];
-    context.accepted &= binding.argument_refusal() == ValueRefusal::None;
     if let Some(scheme) = binding.generic_scheme.clone() {
         if !context
             .signatures_by_path

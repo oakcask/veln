@@ -2972,6 +2972,29 @@ test(fixed_constructor_payload_requires_matching_pattern,
     certificate(Edited,Summary),
     assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")).
 
+constructor_match_dividend(Subpattern,Facts,Match,Arm,Right) :-
+    format(string(Source), 'type Pair\n  Pair(Int, {n: Int})\nend\npub fn f(value: Pair) -> Int\n  match value\n    Pair(n, {~s}) => n / 0\n    _ => 1\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n', [Subpattern]),
+    module_facts(Source,Facts),
+    memberchk(signature(F,f,_,int,[],_),Facts),
+    memberchk(arm(Match,Arm,variant(['Pair'],_)),Facts),
+    memberchk(node(F,Arm,binary('Divide'),[_,Right],_,_,_),Facts).
+
+test(constructor_match_requires_the_whole_pattern_for_divisor_evidence,
+     [forall(member(Bad,["n: n","n: true","missing: _"]))]) :-
+    constructor_match_dividend(Bad,Facts,_Match,Arm,Right),
+    assertion(\+ memberchk(refused_divisor(Right,'Divide'),Facts)),
+    certificate(Facts,_),
+    catch(certificate([refused_divisor(Right,'Divide')|Facts],_),
+          error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-conflicting_divisor_pattern('Divide',Arm)).
+
+test(valid_sibling_pattern_keeps_divisor_evidence) :-
+    constructor_match_dividend("n: 1",Facts,_Match,_Arm,Right),
+    once(selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic)),
+    certificate(Facts,_),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
+
 test(nonzero_does_not_certify_wrong_constructor_arity) :-
     constructor_dividend_facts(""-"Int","",1,Facts,Ctor,_,Right),
     assertion(memberchk(node(_,Ctor,call,[_Callee],_,_,_),Facts)),

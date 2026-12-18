@@ -236,3 +236,130 @@ end
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
+
+#[test]
+fn ordinary_generic_arity_does_not_hide_a_required_divisor_refusal() {
+    let mut mismatches = Vec::new();
+    for (case, extra_param, args, required_refusal) in [
+        ("exact arity", "", "{op}", true),
+        ("surplus input", "", "{op}, x", true),
+        ("missing input", ", missing: Bool", "{op}", true),
+        ("refusal only in surplus input", "", "x, {op}", false),
+    ] {
+        for operator in ["/", "%"] {
+            for divisor in [0, 1] {
+                eprintln!("{case}, {operator} {divisor}");
+                let args = args.replace("{op}", &format!("x {operator} {divisor}"));
+                let source = format!(
+                    "fn id<T>(v: T{extra_param}) -> T effects [net]\n v\nend\n\
+                     fn fixed(n: Int) -> Int effects [fs]\n n\nend\n\
+                     fn producer(x: Int)\n fixed(id({args}))\nend\n\
+                     pub fn caller(x: Int) -> Bool effects [fs, net]\n producer(x)\nend\n"
+                );
+                let (fixture, diagnostics) = analyze(&source);
+                let signature = fixture.environment.function("producer").unwrap();
+                let admitted = case == "exact arity" && divisor != 0;
+                let refused = required_refusal && divisor == 0;
+                let mut expected_ids = Vec::new();
+                if case != "exact arity" {
+                    expected_ids.push("core.call_arity_mismatch");
+                }
+                if divisor == 0 {
+                    expected_ids.push(divisor_diagnostic_id(operator));
+                }
+                if !refused {
+                    expected_ids.push("type.mismatch");
+                }
+                expected_ids.sort_unstable();
+                let expected = (
+                    if refused { Type::Unknown } else { Type::int() },
+                    expected_ids,
+                    if admitted { vec!["id"] } else { vec![] },
+                    if admitted { vec!["fs", "net"] } else { vec![] },
+                );
+                let observed = (
+                    signature.return_type.clone(),
+                    sorted(diagnostic_ids(&diagnostics)),
+                    sorted(generic_targets(&fixture, "producer")),
+                    sorted(effects(&fixture, "producer")),
+                );
+                if observed != expected {
+                    mismatches.push(format!(
+                        "{case}: expected {expected:?}, got {observed:?}\n{source}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
+fn wrong_arity_does_not_publish_required_arguments_local_completions() {
+    let mut mismatches = Vec::new();
+    for (case, divisor, extra, completed_as_bool, ids) in [
+        (
+            "extra input after divisor refusal",
+            0,
+            ", x",
+            true,
+            &["core.call_arity_mismatch", "type.division_by_zero"][..],
+        ),
+        (
+            "extra input after clean evaluation",
+            1,
+            ", x",
+            true,
+            &["core.call_arity_mismatch"][..],
+        ),
+        ("accepted invocation", 1, "", false, &["type.mismatch"][..]),
+    ] {
+        eprintln!("{case}");
+        let source = format!(
+            "fn ints(xs: Vec<Int>) -> Int\n 1\nend\n\
+             fn bools(xs: Vec<Bool>) -> Int\n 1\nend\n\
+             fn id<T>(v: T) -> T effects [net]\n v\nend\n\
+             fn wrapper(x: Int)\n let xs = []\n id(begin\n ints(xs)\n x / {divisor}\n end{extra})\n bools(xs)\n xs\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let signature = fixture.environment.function("wrapper").unwrap();
+        let completed = facts(&fixture, "wrapper")
+            .completed_locals
+            .values()
+            .map(|ty| ty.as_type().clone())
+            .collect::<Vec<_>>();
+        let expected_type = Type::vec(if completed_as_bool {
+            Type::bool()
+        } else {
+            Type::int()
+        });
+        let expected = (
+            &expected_type,
+            vec![expected_type.clone()],
+            ids.to_vec(),
+            if completed_as_bool {
+                vec![]
+            } else {
+                vec!["id"]
+            },
+            if completed_as_bool {
+                vec![]
+            } else {
+                vec!["net"]
+            },
+        );
+        let observed = (
+            &signature.return_type,
+            completed,
+            sorted(diagnostic_ids(&diagnostics)),
+            sorted(generic_targets(&fixture, "wrapper")),
+            sorted(effects(&fixture, "wrapper")),
+        );
+        if observed != expected {
+            mismatches.push(format!(
+                "{case}: expected {expected:?}, got {observed:?}\n{source}"
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}

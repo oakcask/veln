@@ -58,18 +58,24 @@ impl FunctionChecker<'_> {
             self.function.module_name.as_deref(),
         ) else {
             if scrutinee_type == &Type::Unknown {
-                if let Some(written) = context.evidence.and_then(OperandEvidence::written_nominal) {
+                if let Some(written) = context.evidence.and_then(OperandEvidence::written_type) {
                     let mut bindings = Vec::new();
-                    if self
-                        .diagnostic_pattern_bindings(pattern, written, &mut bindings)
-                        .is_some()
-                    {
-                        let mut names = std::collections::HashSet::new();
-                        if bindings.iter().all(|binding| {
-                            valid_value_binding_name(&binding.name) && names.insert(&binding.name)
-                        }) {
-                            return bindings;
-                        }
+                    if self.constructor_selection_is_valid(
+                        pattern,
+                        written,
+                        context.in_let,
+                        &mut HashSet::new(),
+                        &mut |pattern, name, ty| {
+                            bindings.push(PatternBinding {
+                                name: name.to_owned(),
+                                ty: Type::Unknown,
+                                operand_evidence: OperandEvidence::diagnostic_pattern_payload(ty),
+                                node_id: pattern.node_id,
+                                span: pattern.span.clone(),
+                            });
+                        },
+                    ) {
+                        return bindings;
                     }
                 }
             } else {
@@ -108,70 +114,93 @@ impl FunctionChecker<'_> {
         )
     }
 
-    // Select evidence only. If any part of the pattern does not fit, discard
-    // this tentative selection and use the ordinary Unknown recovery bindings.
-    fn diagnostic_pattern_bindings(
+    // The entire constructor selection must fit before any payload can
+    // witness an operand type. The ordinary binding walk still visits invalid
+    // patterns for diagnostics and recovery; the diagnostic-only walk offers
+    // its tentative bindings only if this same check succeeds.
+    fn constructor_selection_is_valid<'p>(
         &self,
-        pattern: &Pattern,
+        pattern: &'p Pattern,
         ty: &Type,
-        bindings: &mut Vec<PatternBinding>,
-    ) -> Option<()> {
+        in_let: bool,
+        names: &mut HashSet<&'p str>,
+        binding: &mut impl FnMut(&Pattern, &str, &Type),
+    ) -> bool {
         match &pattern.kind {
-            PatternKind::Binding(name) => bindings.push(PatternBinding {
-                name: name.clone(),
-                ty: Type::Unknown,
-                operand_evidence: OperandEvidence::diagnostic_pattern_payload(ty),
-                node_id: pattern.node_id,
-                span: pattern.span.clone(),
-            }),
+            PatternKind::Binding(name) => {
+                if !valid_value_binding_name(name)
+                    || (name == "callsite" && self.function.callsite.is_some())
+                    || self.local_names.get(name).is_some_and(|(node, _)| {
+                        !in_let || !self.captured_local_bindings.contains_key(node)
+                    })
+                    || !names.insert(name)
+                {
+                    return false;
+                }
+                binding(pattern, name, ty);
+                true
+            }
             PatternKind::Constructor { name, args, .. } => {
+                if invalid_qualified_constructor_pattern(name) {
+                    return false;
+                }
                 let module = self.function.module_name.as_deref();
-                let descriptor = self
+                let Some(descriptor) = self
                     .environment
                     .adts
-                    .descriptor_for_type_prefer_module(ty, module)?;
-                let constructor = self.environment.adts.constructor_for_descriptor(
+                    .descriptor_for_type_prefer_module(ty, module)
+                else {
+                    return false;
+                };
+                let Some(constructor) = self.environment.adts.constructor_for_descriptor(
                     name,
                     descriptor,
                     module,
                     &self.resolution_uses,
-                )?;
-                if invalid_qualified_constructor_pattern(name)
-                    || self.environment.adts.descriptor_is_quarantined(descriptor)
-                    || args.len() != constructor.variant.payload_fields.len()
-                    || matches!(ty, Type::VariantRefinement { variants, .. }
+                ) else {
+                    return false;
+                };
+                !self.environment.adts.descriptor_is_quarantined(descriptor)
+                    && args.len() == constructor.variant.payload_fields.len()
+                    && !matches!(ty, Type::VariantRefinement { variants, .. }
                         if !variants.contains(&constructor.variant.name))
-                {
-                    return None;
-                }
-                for (index, child) in args.iter().enumerate() {
-                    let payload = adt::payload_type(ty, constructor, index)?;
-                    self.diagnostic_pattern_bindings(child, &payload, bindings)?;
-                }
+                    && args.iter().enumerate().all(|(index, child)| {
+                        adt::payload_type(ty, constructor, index).is_some_and(|payload| {
+                            self.constructor_selection_is_valid(
+                                child, &payload, in_let, names, binding,
+                            )
+                        })
+                    })
             }
             PatternKind::Record(fields) => {
-                let mut seen = std::collections::HashSet::new();
-                for field in fields {
-                    if !seen.insert(&field.name) {
-                        return None;
-                    }
-                    self.diagnostic_pattern_bindings(
-                        &field.pattern,
-                        ty.record_field(&field.name)?,
-                        bindings,
-                    )?;
+                let Type::Record(expected) = ty else {
+                    return false;
+                };
+                let mut by_name = HashMap::with_capacity(expected.len());
+                for (name, ty) in expected {
+                    by_name.entry(name.as_str()).or_insert(ty);
                 }
+                let mut seen = HashSet::new();
+                fields.iter().all(|field| {
+                    seen.insert(field.name.as_str())
+                        && by_name.get(field.name.as_str()).is_some_and(|ty| {
+                            self.constructor_selection_is_valid(
+                                &field.pattern,
+                                ty,
+                                in_let,
+                                names,
+                                binding,
+                            )
+                        })
+                })
             }
-            PatternKind::Wildcard => {}
+            PatternKind::Wildcard => true,
             _ => {
-                if literal_or_unit_pattern_is_compatible(pattern, ty, &self.environment.adts)
-                    != Some(true)
-                {
-                    return None;
-                }
+                !in_let
+                    && literal_or_unit_pattern_is_compatible(pattern, ty, &self.environment.adts)
+                        == Some(true)
             }
         }
-        Some(())
     }
 
     fn bind_known_constructor_payloads(
@@ -203,18 +232,25 @@ impl FunctionChecker<'_> {
         if context.direct_refined_match_validation && args.len() != expected_payload_count {
             self.report_constructor_pattern_arity(pattern, constructor, args.len());
         }
-        let valid_selection = resolved_shape
-            && match scrutinee_type {
-                Type::VariantRefinement { variants, .. } => {
-                    variants.contains(&constructor.variant.name)
-                }
-                _ => true,
-            };
+        let evidence = context.evidence.filter(|_| {
+            resolved_shape
+                && (context.constructor_selection_checked
+                    || self.constructor_selection_is_valid(
+                        pattern,
+                        scrutinee_type,
+                        context.in_let,
+                        &mut HashSet::new(),
+                        &mut |_, _, _| {},
+                    ))
+        });
         let bindings = self.project_constructor_pattern_payloads(
             args,
             scrutinee_type,
             constructor,
-            context.with_evidence(context.evidence.filter(|_| valid_selection)),
+            PatternBindingContext {
+                constructor_selection_checked: true,
+                ..context.with_evidence(evidence)
+            },
         );
         #[cfg(feature = "typing-oracle")]
         if suspended.is_some() {

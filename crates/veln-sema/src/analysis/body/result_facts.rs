@@ -106,10 +106,11 @@ impl FunctionChecker<'_> {
         &mut self,
         facts: &EffectExpressionResultFacts,
         pattern: &Pattern,
+        ty: &Type,
         binding_start: usize,
     ) {
         let bindings = &mut self.bindings[binding_start..];
-        facts.apply_to_pattern(pattern, bindings);
+        facts.apply_to_pattern(pattern, ty, bindings);
         for binding in bindings
             .iter()
             .filter(|binding| Self::binding_has_recovery(binding))

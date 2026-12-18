@@ -2409,12 +2409,17 @@ result outside the proof. The
 [`fixed generic call check`](../../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
 compares valid payload projections with wrong owners, impossible tags, wrong
 arities, duplicate bindings, and results that depend on ordinary type
-arguments. The certificate does not establish that diagnostic-only pattern
+arguments. The `examples/specification/check/integer-zero-divisor-compound-payloads/` check
+compares direct destructuring with later field selection, local invocation,
+and `?`. Before checking an `Int` projection from a constructor arm, the
+certificate checks for repeated names and checks sibling subpatterns against
+payloads it can independently reconstruct from the written scrutinee type.
+The certificate does not establish that diagnostic-only pattern
 selection withholds checked bindings or that the failed generic call withholds
 its instance, invocation effects, and tentative constraints. The semantic
-tests in
-[`ordinary_generic_calls.rs`](../../../crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls.rs)
-check those boundaries.
+tests in `crates/veln-sema/src/tests/integer_divisor_recovery/`
+check those boundaries, including the distinction between successful type
+evidence and rejected evaluation in [private inference](../types.md#constant-integer-divisor-admission).
 
 The divisor certificate does not reconstruct independent operand types
 through the success projection of `?`. When the proof needs that projection,

@@ -39,9 +39,9 @@ fn payload_template(constructor: AdtConstructor, index: usize) -> Type {
 pub(super) struct OperandEvidence {
     missing: ResultRecovery,
     extra: IntBranchEvidence,
-    // Preserve the declaration's owner and possible tags even when the
-    // ordinary result type is Unknown.
-    written_nominal: Option<Arc<Type>>,
+    // An exact diagnostic-only shape can be selected directly. Unlike
+    // `extra`, it is not combined with evidence from other branches.
+    written_type: Option<Arc<Type>>,
 }
 
 impl OperandEvidence {
@@ -49,24 +49,37 @@ impl OperandEvidence {
         Self {
             missing: self.missing.field(name),
             extra: self.extra.field(name),
-            written_nominal: None,
+            written_type: None,
         }
     }
 
-    pub(super) fn written_nominal(&self) -> Option<&Type> {
-        self.written_nominal.as_deref()
+    pub(super) fn written_type(&self) -> Option<&Type> {
+        self.written_type.as_deref()
+    }
+
+    pub(super) fn record_field(&self, name: &str) -> Self {
+        let selected = self.field(name);
+        match self.written_type().and_then(|ty| ty.record_field(name)) {
+            Some(ty) => selected.with_diagnostic_selection(ty),
+            None => selected,
+        }
     }
 
     pub(super) fn diagnostic_pattern_payload(ty: &Type) -> Self {
+        Self::unwitnessed().with_diagnostic_selection(ty)
+    }
+
+    fn with_diagnostic_selection(mut self, ty: &Type) -> Self {
         if *ty == Type::int() {
-            return IntBranchEvidence::new(true, BTreeMap::new()).for_reported_type(&Type::Unknown);
+            self.extra.established = true;
+        } else if matches!(ty, Type::Record(_) | Type::Function { .. })
+            || nominal_arguments(ty).is_some()
+        {
+            // Keep exact tags on nominal selections. Witnessing their type
+            // arguments here would let an impossible tag lend them to a join.
+            self.written_type = Some(Arc::new(ty.clone()));
         }
-        // A nested ADT can be selected again using its exact type. Do not
-        // export its type arguments as untagged witnesses for a branch join.
-        Self {
-            written_nominal: nominal_arguments(ty).map(|_| Arc::new(ty.clone())),
-            ..Self::unwitnessed()
-        }
+        self
     }
 
     pub(super) fn unwitnessed() -> Self {
@@ -110,7 +123,7 @@ impl OperandEvidence {
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        !self.missing.has_recovery() && self.extra.is_empty() && self.written_nominal.is_none()
+        !self.missing.has_recovery() && self.extra.is_empty() && self.written_type.is_none()
     }
 
     fn from_fields(fields: impl IntoIterator<Item = (String, Self)>) -> Self {
@@ -127,7 +140,7 @@ impl OperandEvidence {
         Self {
             missing: ResultRecovery::record(missing),
             extra: IntBranchEvidence::new(false, extra),
-            written_nominal: None,
+            written_type: None,
         }
     }
 
@@ -179,6 +192,23 @@ impl IntTypeEvidence {
         self.record(node, result);
     }
 
+    pub(super) fn project_diagnostic_callable_result(
+        &mut self,
+        node: NodeId,
+        binding: &Binding,
+    ) -> bool {
+        let Some(Type::Function { return_type, .. }) = self
+            .bindings
+            .get(&binding.identity)
+            .and_then(OperandEvidence::written_type)
+        else {
+            return false;
+        };
+        let selected = OperandEvidence::diagnostic_pattern_payload(return_type);
+        self.record(node, selected);
+        true
+    }
+
     pub(super) fn forget_binding(&mut self, binding: &Binding) {
         if !self.bindings.is_empty() {
             self.bindings.remove(&binding.identity);
@@ -216,7 +246,7 @@ impl IntTypeEvidence {
         }
         let mut projected = evidence.for_reported_type(reported);
         if *reported == Type::Unknown {
-            projected.written_nominal = written
+            projected.written_type = written
                 .and_then(|written| written.pattern_type)
                 .map(|ty| Arc::new(ty.clone()));
         }
@@ -224,9 +254,9 @@ impl IntTypeEvidence {
     }
 
     pub(super) fn has_extra_result(&self, node: NodeId) -> bool {
-        self.expressions.get(&node).is_some_and(|evidence| {
-            !evidence.extra.is_empty() || evidence.written_nominal.is_some()
-        })
+        self.expressions
+            .get(&node)
+            .is_some_and(|evidence| !evidence.extra.is_empty() || evidence.written_type.is_some())
     }
 
     pub(super) fn forward_selected_result(&mut self, node: NodeId, selected: Option<NodeId>) {
@@ -315,9 +345,14 @@ impl IntTypeEvidence {
         actual: Option<&Type>,
         reported: &Type,
     ) {
-        let selected = self
-            .expression(inner)
-            .field(&nominal_argument(Type::COMPILER_RESULT_IDENTITY, 0));
+        let operand = self.expression(inner);
+        let mut selected = operand.field(&nominal_argument(Type::COMPILER_RESULT_IDENTITY, 0));
+        if let Some((success, _)) = operand
+            .written_type()
+            .and_then(adt::propagation_result_parts)
+        {
+            selected = selected.with_diagnostic_selection(success);
+        }
         if actual == Some(reported) {
             self.record(node, selected);
         } else {
@@ -325,7 +360,9 @@ impl IntTypeEvidence {
             if let Some(actual) = actual {
                 evidence.observe(actual, &selected.missing);
             }
-            self.record_observed_result(node, reported, &evidence);
+            let mut projected = evidence.for_reported_type(reported);
+            projected.written_type = selected.written_type;
+            self.record(node, projected);
         }
     }
 
@@ -338,7 +375,7 @@ impl IntTypeEvidence {
     ) {
         if !self.expressions.is_empty() {
             let selected = if valid_path {
-                self.expression(base).field(field)
+                self.expression(base).record_field(field)
             } else {
                 OperandEvidence::default()
             };
@@ -625,7 +662,7 @@ impl IntBranchEvidence {
             OperandEvidence {
                 missing: ResultRecovery::whole(true),
                 extra: self.clone(),
-                written_nominal: None,
+                written_type: None,
             }
         } else {
             OperandEvidence::default()

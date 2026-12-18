@@ -18,6 +18,8 @@ struct PatternBindingContext<'a> {
     // None means a selection failed, not that the input itself failed.
     evidence: Option<&'a OperandEvidence>,
     failed_input: bool,
+    in_let: bool,
+    constructor_selection_checked: bool,
     recover_unknown_bare_constructor: bool,
     check_literal_type: bool,
     direct_refined_match_validation: bool,
@@ -323,6 +325,8 @@ impl<'a> FunctionChecker<'a> {
             PatternBindingContext {
                 evidence: Some(evidence),
                 failed_input,
+                in_let: true,
+                constructor_selection_checked: false,
                 recover_unknown_bare_constructor: true,
                 check_literal_type: false,
                 direct_refined_match_validation: false,
@@ -344,6 +348,8 @@ impl<'a> FunctionChecker<'a> {
             PatternBindingContext {
                 evidence: Some(evidence),
                 failed_input,
+                in_let: false,
+                constructor_selection_checked: false,
                 recover_unknown_bare_constructor: false,
                 check_literal_type: false,
                 direct_refined_match_validation,
@@ -417,8 +423,15 @@ impl<'a> FunctionChecker<'a> {
                 self.record_pattern_field_type(pattern, field, scrutinee_type);
             let selected = context
                 .evidence
-                .filter(|_| first_occurrence && has_field)
-                .map(|evidence| evidence.field(&field.name));
+                .filter(|evidence| {
+                    first_occurrence
+                        && (has_field
+                            || (*scrutinee_type == Type::Unknown
+                                && evidence
+                                    .written_type()
+                                    .is_some_and(|ty| ty.record_field(&field.name).is_some())))
+                })
+                .map(|evidence| evidence.record_field(&field.name));
             bindings.extend(self.pattern_bindings_with_recovery(
                 &field.pattern,
                 &field_type,

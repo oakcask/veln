@@ -84,14 +84,19 @@ fn match_selection_refusal(
 ) -> ValueRefusal {
     selection_tests(arms).fold(ValueRefusal::None, |refusal, pattern| {
         refusal
-            | pattern_refusal(pattern, prefix, true)
-            | pattern_refusal(pattern, &scrutinee.recovery_only, false)
+            | pattern_refusal(pattern, Some(&scrutinee.ty), prefix, true)
+            | pattern_refusal(
+                pattern,
+                Some(&scrutinee.ty),
+                &scrutinee.recovery_only,
+                false,
+            )
             | scrutinee
                 .selected_constraints
                 .as_ref()
                 .filter(|_| !scrutinee.awaiting_private_return)
                 .map_or(ValueRefusal::None, |fact| {
-                    pattern_refusal(pattern, fact, false)
+                    pattern_refusal(pattern, Some(&scrutinee.ty), fact, false)
                 })
     })
 }
@@ -117,6 +122,7 @@ fn pattern_tests_value(pattern: &Pattern) -> bool {
 
 fn pattern_refusal(
     pattern: &Pattern,
+    ty: Option<&Type>,
     recovery: &crate::semantic_model::ResultRecovery,
     prefix: bool,
 ) -> ValueRefusal {
@@ -137,7 +143,8 @@ fn pattern_refusal(
     }
     match &pattern.kind {
         PatternKind::Record(fields) => fields.iter().fold(ValueRefusal::None, |refusal, field| {
-            refusal | pattern_refusal(&field.pattern, &recovery.field(&field.name), prefix)
+            let (ty, fact) = crate::semantic_model::select_pattern_field(ty, recovery, &field.name);
+            refusal | pattern_refusal(&field.pattern, ty, &fact, prefix)
         }),
         PatternKind::Constructor { args, .. } => {
             args.iter()
@@ -146,6 +153,7 @@ fn pattern_refusal(
                     refusal
                         | pattern_refusal(
                             arg,
+                            None,
                             &private_payload_constraints(recovery, index),
                             prefix,
                         )

@@ -164,15 +164,17 @@ impl EffectExpressionResultFacts {
                 .is_some_and(|fact| fact.is_whole())
     }
 
-    pub(crate) fn apply_to_pattern(&self, pattern: &Pattern, bindings: &mut [Binding]) {
-        apply_result_recovery_to_pattern(pattern, &self.recovery, bindings);
+    pub(crate) fn apply_to_pattern(&self, pattern: &Pattern, ty: &Type, bindings: &mut [Binding]) {
+        apply_result_recovery_to_pattern(pattern, Some(ty), &self.recovery, bindings);
         apply_selected_constraints_to_pattern(
             pattern,
+            Some(ty),
             self.selected_constraints.as_ref(),
             bindings,
         );
         apply_selection_prefix_refusal_to_pattern(
             pattern,
+            Some(ty),
             &self.selection_prefix_refusal,
             bindings,
         );

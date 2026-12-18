@@ -1,5 +1,5 @@
 use super::*;
-use crate::semantic_model::{ResultRecovery, take_field_work};
+use crate::semantic_model::{ResultRecovery, take_deferred_work, take_field_work};
 use std::fmt::Write;
 use veln_source::SourceFile;
 
@@ -388,4 +388,43 @@ fn isolated_body_checker_constructor_chain_recovery_scales_with_depth() {
             },
         )
     });
+}
+
+#[test]
+fn absent_record_pattern_fields_do_not_revisit_or_cache_recovery_joins() {
+    fn check(depth: usize, misses: usize) -> (usize, usize) {
+        let mut source = String::from(
+            "pub fn probe(flag: Bool, x: Int) -> Int\n let r_0 = {child: {bad: x, good: x}}\n",
+        );
+        for previous in 0..depth {
+            writeln!(source, " let r_{} = if flag\n r_{previous}\n else\n {{child: {{bad: x / 0, good: x}}}}\n end", previous + 1).unwrap();
+        }
+        write!(source, " match r_{depth}\n {{child: {{good: good").unwrap();
+        for key in 0..misses {
+            write!(source, ", absent_{key}: 1").unwrap();
+        }
+        source.push_str("}} => good\n _ => x\n end\nend\n");
+        let module = parse_module(source);
+        take_field_work();
+        take_deferred_work();
+        let diagnostics = crate::analyze_surface_module(&module);
+        let work = (take_field_work(), take_deferred_work());
+        let count = |id| diagnostics.iter().filter(|d| d.id == id).count();
+        assert_eq!(count("type.division_by_zero"), depth);
+        assert_eq!(count("type.field_missing"), misses);
+        assert_eq!(diagnostics.len(), depth + misses, "{diagnostics:?}");
+        work
+    }
+    // The valid sibling uses the same recovery graph. Missing fields must
+    // neither visit its nodes nor add negative entries to their caches.
+    let shallow = check(32, 1);
+    let deep = check(64, 1);
+    let wide = check(32, 64);
+    let deep_wide = check(64, 64);
+    eprintln!(
+        "record pattern recovery (field visits, deferred work): {shallow:?} {deep:?} {wide:?} {deep_wide:?}"
+    );
+    assert!(shallow.1 > 0 && deep.1 > shallow.1);
+    assert_eq!(shallow, wide);
+    assert_eq!(deep, deep_wide);
 }

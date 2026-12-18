@@ -1,0 +1,123 @@
+type Payload
+	Record({n: Int})
+	Callable(fn() -> Int)
+	Propagated(Result<Int, Bool>)
+end
+
+fn one() -> Int
+	1
+end
+
+fn record<T>(seed: T, n: Int) -> Payload::Record
+	Record({n: n})
+end
+
+fn callable<T>(seed: T, n: Int) -> Payload::Callable
+	Callable(one)
+end
+
+fn propagated<T>(seed: T, n: Int) -> Payload::Propagated
+	Propagated(Ok(n))
+end
+
+pub fn fixed_projections() -> Result<Int, Bool>
+	match record(true, false)
+		Record(r) => r.n / 0
+		_ => 1
+	end
+	match record<Bool>(true, false)
+		Record(r) => r.n / 0
+		_ => 1
+	end
+	match record(true, false)
+		Record({n: n}) => n / 0
+		_ => 1
+	end
+	match record(true, false)
+		Record(r) => r.n / 1
+		_ => 1
+	end
+	match callable(true, false)
+		Callable(f) => f() % 0
+		_ => 1
+	end
+	match callable<Bool>(true, false)
+		Callable(f) => f() % 0
+		_ => 1
+	end
+	match callable(true, false)
+		Callable(f) => f() % 1
+		_ => 1
+	end
+	match propagated(true, false)
+		Propagated(r) => r? % 0
+		_ => 1
+	end
+	match propagated<Bool>(true, false)
+		Propagated(r) => r? % 0
+		_ => 1
+	end
+	match propagated(true, false)
+		Propagated(r) => r? % 1
+		_ => 1
+	end
+	Ok(1)
+end
+
+type Pair
+	Pair(Int, {n: Int})
+end
+
+fn pair<T>(seed: T, n: Int) -> Pair
+	Pair(n, {n: n})
+end
+
+pub fn invalid_known_selection(value: Pair) -> ()
+	match value
+		Pair(n, {n: n}) => n / 0
+		_ => 1
+	end
+	match value
+		Pair(n, {n: true}) => n % 0
+		_ => 1
+	end
+	match value
+		Pair(n, {missing: _}) => n / 0
+		_ => 1
+	end
+	()
+end
+
+pub fn invalid_fixed_selection() -> ()
+	match pair(true, false)
+		Pair(n, {n: n}) => n / 0
+		_ => 1
+	end
+	match pair<Bool>(true, false)
+		Pair(n, {n: n}) => n / 0
+		_ => 1
+	end
+	match pair(true, false)
+		Pair(n, {n: true}) => n % 0
+		_ => 1
+	end
+	match pair<Bool>(true, false)
+		Pair(n, {n: true}) => n % 0
+		_ => 1
+	end
+	()
+end
+
+type Dependent<T>
+	Dependent({n: Int, seed: T})
+end
+
+fn dependent<T>(seed: T, n: Int) -> Dependent<T>
+	Dependent({n: n, seed: seed})
+end
+
+pub fn unfixed_selection() -> Int
+	match dependent(true, false)
+		Dependent(r) => r.n % 0
+	end
+end

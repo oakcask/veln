@@ -249,9 +249,19 @@ pub(crate) fn collect_private_callback_let_bindings(
     let count = bindings.len();
     collect_let_pattern_bindings(pattern, &ty, initializer_private_function, bindings);
     let new_bindings = &mut bindings[count..];
-    apply_result_recovery_to_pattern(pattern, &recovery_only, new_bindings);
-    apply_selected_constraints_to_pattern(pattern, selected_constraints.as_ref(), new_bindings);
-    apply_selection_prefix_refusal_to_pattern(pattern, &selection_prefix_refusal, new_bindings);
+    apply_result_recovery_to_pattern(pattern, Some(&ty), &recovery_only, new_bindings);
+    apply_selected_constraints_to_pattern(
+        pattern,
+        Some(&ty),
+        selected_constraints.as_ref(),
+        new_bindings,
+    );
+    apply_selection_prefix_refusal_to_pattern(
+        pattern,
+        Some(&ty),
+        &selection_prefix_refusal,
+        new_bindings,
+    );
     if let Some(binding) = bindings.get_mut(count) {
         binding.generic_scheme = scheme;
     }

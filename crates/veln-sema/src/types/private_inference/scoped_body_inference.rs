@@ -460,14 +460,16 @@ fn bind_private_let_pattern(
         collect_pattern_bindings(pattern, ty, context.bindings);
     }
     let bindings = &mut context.bindings[count..];
-    apply_result_recovery_to_pattern(pattern, &initializer.recovery_only, bindings);
+    apply_result_recovery_to_pattern(pattern, Some(ty), &initializer.recovery_only, bindings);
     apply_selected_constraints_to_pattern(
         pattern,
+        Some(ty),
         initializer.selected_constraints.as_ref(),
         bindings,
     );
     apply_selection_prefix_refusal_to_pattern(
         pattern,
+        Some(ty),
         &initializer.selection_prefix_for_binding(),
         bindings,
     );

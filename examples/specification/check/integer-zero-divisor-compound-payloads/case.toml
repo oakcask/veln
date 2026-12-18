@@ -1,0 +1,236 @@
+# A refused fixed-return call can supply a field, call result, or propagation
+# success type for the divisor diagnostic without admitting the selection.
+# Compare the exact diagnostic set with explicit type arguments, valid direct
+# decomposition, nonzero divisors, and invalid patterns in both paths.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 28
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 24
+column = 21
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 25
+column = 22
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file": "main.veln", "start": {"line": 25, "column": 22, "offset": 434}, "end": {"line": 25, "column": 23, "offset": 435}}
+
+[[json_assert]]
+path = "diagnostics.1.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 25, "column": 16, "offset": 428}, "end": {"line": 25, "column": 23, "offset": 435}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 28
+column = 27
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 29
+column = 22
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 32
+column = 21
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 33
+column = 25
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 36
+column = 21
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 40
+column = 23
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 41
+column = 24
+
+[[json_assert]]
+path = "diagnostics.8.span"
+equals = {"file": "main.veln", "start": {"line": 41, "column": 24, "offset": 703}, "end": {"line": 41, "column": 25, "offset": 704}}
+
+[[json_assert]]
+path = "diagnostics.8.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 41, "column": 18, "offset": 697}, "end": {"line": 41, "column": 25, "offset": 704}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 44
+column = 29
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 45
+column = 24
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 48
+column = 23
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 52
+column = 25
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 53
+column = 25
+
+[[json_assert]]
+path = "diagnostics.13.span"
+equals = {"file": "main.veln", "start": {"line": 53, "column": 25, "offset": 916}, "end": {"line": 53, "column": 26, "offset": 917}}
+
+[[json_assert]]
+path = "diagnostics.13.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 53, "column": 20, "offset": 911}, "end": {"line": 53, "column": 26, "offset": 917}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 56
+column = 31
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 57
+column = 25
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 60
+column = 25
+
+[[diagnostics]]
+id = "name.duplicate"
+[diagnostics.span]
+file = "main.veln"
+line = 77
+column = 15
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 81
+column = 15
+
+[[diagnostics]]
+id = "type.field_missing"
+[diagnostics.span]
+file = "main.veln"
+line = 85
+column = 12
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 92
+column = 19
+
+[[diagnostics]]
+id = "name.duplicate"
+[diagnostics.span]
+file = "main.veln"
+line = 93
+column = 15
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 96
+column = 25
+
+[[diagnostics]]
+id = "name.duplicate"
+[diagnostics.span]
+file = "main.veln"
+line = 97
+column = 15
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 100
+column = 19
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 104
+column = 25
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 105
+column = 15
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 120
+column = 24

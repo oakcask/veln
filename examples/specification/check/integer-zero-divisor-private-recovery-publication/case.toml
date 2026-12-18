@@ -1,0 +1,206 @@
+# Refused evaluations must not publish local completions or private result
+# types. Keep independently inferred types and the original errors.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 20
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 22, "column": 41, "offset": 307}, "end": {"line": 22, "column": 42, "offset": 308}}
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 22, "column": 37, "offset": 303}, "end": {"line": 22, "column": 42, "offset": 308}}}]
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 35
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 39
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file": "main.veln", "start": {"line": 44, "column": 9, "offset": 639}, "end": {"line": 44, "column": 10, "offset": 640}}
+
+[[json_assert]]
+path = "diagnostics.3.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 44, "column": 5, "offset": 635}, "end": {"line": 44, "column": 10, "offset": 640}}}]
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.private_inference_incomplete"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 42
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.5.span"
+equals = {"file": "main.veln", "start": {"line": 54, "column": 9, "offset": 769}, "end": {"line": 54, "column": 10, "offset": 770}}
+
+[[json_assert]]
+path = "diagnostics.5.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 54, "column": 5, "offset": 765}, "end": {"line": 54, "column": 10, "offset": 770}}}]
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "type.private_inference_incomplete"
+
+[[json_assert]]
+path = "diagnostics.6.span.start.line"
+equals = 52
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.7.span.start.line"
+equals = 69
+
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.8.span"
+equals = {"file": "main.veln", "start": {"line": 74, "column": 9, "offset": 1045}, "end": {"line": 74, "column": 10, "offset": 1046}}
+
+[[json_assert]]
+path = "diagnostics.8.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 74, "column": 5, "offset": 1041}, "end": {"line": 74, "column": 10, "offset": 1046}}}]
+
+[[json_assert]]
+path = "diagnostics.9.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.9.span.start.line"
+equals = 79
+
+[[json_assert]]
+path = "diagnostics.10.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.10.span.start.line"
+equals = 86
+
+[[json_assert]]
+path = "diagnostics.11.id"
+equals = "core.call_arity_mismatch"
+
+[[json_assert]]
+path = "diagnostics.11.span.start.line"
+equals = 90
+
+[[json_assert]]
+path = "diagnostics.12.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.12.span"
+equals = {"file": "main.veln", "start": {"line": 90, "column": 16, "offset": 1310}, "end": {"line": 90, "column": 17, "offset": 1311}}
+
+[[json_assert]]
+path = "diagnostics.12.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 90, "column": 12, "offset": 1306}, "end": {"line": 90, "column": 17, "offset": 1311}}}]
+
+[[json_assert]]
+path = "diagnostics.13.id"
+equals = "core.call_arity_mismatch"
+
+[[json_assert]]
+path = "diagnostics.13.span.start.line"
+equals = 97
+
+[[json_assert]]
+path = "diagnostics.14.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.14.span"
+equals = {"file": "main.veln", "start": {"line": 97, "column": 20, "offset": 1458}, "end": {"line": 97, "column": 21, "offset": 1459}}
+
+[[json_assert]]
+path = "diagnostics.14.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 97, "column": 16, "offset": 1454}, "end": {"line": 97, "column": 21, "offset": 1459}}}]
+
+[[json_assert]]
+path = "diagnostics.15.id"
+equals = "core.call_arity_mismatch"
+
+[[json_assert]]
+path = "diagnostics.15.span.start.line"
+equals = 104
+
+[[json_assert]]
+path = "diagnostics.16.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.16.span"
+equals = {"file": "main.veln", "start": {"line": 104, "column": 19, "offset": 1589}, "end": {"line": 104, "column": 20, "offset": 1590}}
+
+[[json_assert]]
+path = "diagnostics.16.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 104, "column": 15, "offset": 1585}, "end": {"line": 104, "column": 20, "offset": 1590}}}]
+
+[[json_assert]]
+path = "diagnostics.17.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.17.span.start.line"
+equals = 107
+
+[[json_assert]]
+path = "diagnostics.18.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.18.span"
+equals = {"file": "main.veln", "start": {"line": 115, "column": 23, "offset": 1831}, "end": {"line": 115, "column": 24, "offset": 1832}}
+
+[[json_assert]]
+path = "diagnostics.18.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 115, "column": 19, "offset": 1827}, "end": {"line": 115, "column": 24, "offset": 1832}}}]
+
+[[json_assert]]
+path = "diagnostics.19.id"
+equals = "type.field_missing"
+
+[[json_assert]]
+path = "diagnostics.19.span.start.line"
+equals = 118

@@ -352,7 +352,7 @@ thread_local! {
 }
 
 #[cfg(test)]
-pub(super) fn take_deferred_work() -> usize {
+pub(crate) fn take_deferred_work() -> usize {
     DEFERRED_WORK.with(|work| work.replace(0))
 }
 

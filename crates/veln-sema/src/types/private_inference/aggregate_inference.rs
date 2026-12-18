@@ -188,11 +188,14 @@ fn infer_private_aggregate_component(
     } else {
         context.infer_outcome(expr, item_type_unknown_as_none(&inferred_context))
     };
-    // A member whose value is only diagnostic recovery cannot construct a
-    // collection. This is stronger than a selection that supplies no bound
-    // of its own: other members can still supply independent type bounds.
+    // The collection requires each member's evaluation, even when the
+    // member has an independent tail or selected type for its component join.
     members.evaluations.observe_evaluation(&actual);
-    members.refused_member |= actual.recovery_only.refusal();
+    members.refused_member |= if actual.divisor_refused {
+        ValueRefusal::ZeroDivisor
+    } else {
+        actual.recovery_only.refusal()
+    };
     if !actual.may_contribute || actual.recovery_only.has_recovery() {
         context.bindings.rollback_inference_transaction();
         return false;

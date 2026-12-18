@@ -5,6 +5,7 @@
 :- use_module('source-payloads.pl',[variant_payloads/5,selected_payloads/6]).
 :- use_module('selection-boundary.pl',[blocked_call/5,blocked_value/4]).
 :- use_module('direct-calls.pl',[fixed_pipeline_result/6]).
+:- use_module(library(pairs),[pairs_keys/2]).
 
 % Only explicit peer witnesses supply context to an omitted call. The
 % ordinary operator judgement still works from completed operand types.
@@ -147,6 +148,8 @@ reject_divisor_operand(Path,Right,Op,selection(Id,Reason)) :-
     mismatch(Path,Right,conflicting_divisor_operand_selection(Op,Id,Reason)).
 reject_divisor_operand(Path,Right,Op,operator_operand(Id)) :-
     mismatch(Path,Right,conflicting_divisor_operand_type(Op,Id)).
+reject_divisor_operand(Path,Right,Op,invalid_pattern(Arm)) :-
+    mismatch(Path,Right,conflicting_divisor_pattern(Op,Arm)).
 reject_divisor_operand(Path,Right,Op,non_int(Id)) :-
     mismatch(Path,Right,non_int_type_evidence(Op,Id)).
 
@@ -325,10 +328,60 @@ binding_int(let(Init,Annotated),Rules,I,Path,F,Steps,Evidence) :-
     ( Annotated == true ->
         trie_lookup(I,resolved_local_annotation(Init),Wire), declared_int(Rules,I,Init,Wire,Steps,Evidence)
     ; int_evidence(Rules,I,Path,F,Init,Steps,Evidence) ).
-binding_int(subject(Match),Rules,I,Path,F,Steps,Evidence) :-
+binding_int(subject(Match,Arm),Rules,I,Path,F,Steps,Evidence) :-
     trie_lookup(I,node(Match),value(F,match,_,_)),
     trie_lookup(I,numeric_shape_children(Match),[Input|_]),
-    int_evidence(Rules,I,Path,F,Input,Steps,Evidence).
+    ( member(payload(_,_,_),Steps), invalid_constructor_arm(Rules,I,Path,F,Match,Arm,Input) ->
+        Evidence = blocked(invalid_pattern(Arm))
+    ; int_evidence(Rules,I,Path,F,Input,Steps,Evidence) ).
+
+% Check the whole constructor arm before projecting one of its payloads.
+% Derive negative evidence only from the source pattern and a written
+% scrutinee type; neither a recovered read nor a missing type proves a
+% selection invalid. Several reads in an arm share the same check.
+invalid_constructor_arm(Rules,I,Path,F,Match,Arm,Input) :-
+    Key = divisor_pattern_invalid(Match,Arm),
+    ( trie_lookup(I,Key,Invalid) -> true
+    ; trie_lookup(I,arm(Match,Arm),Pattern),
+      ( Pattern = variant(_,_),
+        ( duplicate_pattern_binding(Pattern)
+        ; written_pattern_subject(Rules,I,Path,F,Input,Type),
+          incompatible_pattern(Rules,I,Type,Pattern) ) -> Invalid = true
+      ; Invalid = false ),
+      trie_insert(I,Key,Invalid) ),
+    Invalid == true.
+
+written_pattern_subject(Rules,I,Path,F,Input,Type) :-
+    trie_lookup(I,node(Input),value(F,Kind,_,_)),
+    ( Kind = local(Key,_) ->
+        written_local_type(Rules,I,Path,F,Key,Written),
+        ( Written = written(Wire) -> once(observed_type(Wire,Type))
+        ; Written = projected(Type) )
+    ; Kind == call, written_call_result(Rules,I,Path,F,Input,Type) ).
+
+duplicate_pattern_binding(Pattern) :-
+    findall(Name,pattern_binding_name(Pattern,Name),Names),
+    sort(Names,Unique), \+ same_length(Names,Unique).
+
+pattern_binding_name(binding(_,Name),Name).
+pattern_binding_name(fields(Fields),Name) :-
+    member(_-Child,Fields), pattern_binding_name(Child,Name).
+pattern_binding_name(variant(_,Args),Name) :-
+    member(Child,Args), pattern_binding_name(Child,Name).
+
+incompatible_pattern(Rules,I,Type,variant(Names,Args)) :-
+    pattern_payloads(Rules,I,Type,Names,Payloads),
+    same_length(Args,Payloads),
+    nth0(N,Args,Child), nth0(N,Payloads,T), incompatible_pattern(Rules,I,T,Child).
+incompatible_pattern(Rules,I,record(Expected),fields(Fields)) :-
+    pairs_keys(Fields,Labels), sort(Labels,Unique),
+    ( \+ same_length(Labels,Unique)
+    ; member(Label-Child,Fields),
+      ( memberchk(Label-T,Expected) -> incompatible_pattern(Rules,I,T,Child)
+      ; true ) ).
+incompatible_pattern(_,_,T,Literal) :-
+    memberchk(Literal,[int,bool,float,string]),
+    type_term(T), T \= rigid(_,_), T \== Literal.
 
 declared_int(Rules,I,Id,Wire,Steps,Evidence) :-
     once(observed_type(Wire,Type)),
@@ -344,11 +397,14 @@ selected_type(Rules,I,record(Fields),[field(Label)|Steps],T) :-
     once(derive(Rules,binding_type(record(Fields),[field(Label)],U),_)),
     selected_type(Rules,I,U,Steps,T).
 selected_type(Rules,I,Type,[payload(Names,Arity,N)|Steps],T) :-
+    pattern_payloads(Rules,I,Type,Names,Ts),
+    length(Ts,Arity), nth0(N,Ts,U), selected_type(Rules,I,U,Steps,T).
+
+pattern_payloads(Rules,I,Type,Names,Ts) :-
     ( variant_payloads(Rules,I,Type,Names,Ts) -> true
     ; last(Names,Tag),
       once(derive(Rules,arm_constructor(Type,Tag,Base),_)), Base = adt(builtin,Owner,_),
-      constructor_path(Names,Owner,Tag), once(derive(Rules,constructor_payloads(Base,Tag,Ts),_)) ),
-    length(Ts,Arity), nth0(N,Ts,U), selected_type(Rules,I,U,Steps,T).
+      constructor_path(Names,Owner,Tag), once(derive(Rules,constructor_payloads(Base,Tag,Ts),_)) ).
 
 constructor_path(Names,Owner,Tag) :- ( Names == [Tag] ; Names == [Owner,Tag] ).
 

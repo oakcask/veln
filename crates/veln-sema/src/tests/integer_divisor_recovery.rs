@@ -1,4 +1,5 @@
 mod argument_effect_contexts;
+mod constructor_selection;
 mod constructors_and_handlers;
 mod dependent_calls;
 mod field_projections;

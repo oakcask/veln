@@ -1,0 +1,123 @@
+fn ints(xs: Vec<Int>) -> Int
+  1
+end
+fn make(n: Int) -> fn(Vec<Int>) -> Int
+  ints
+end
+fn bools(xs: Vec<Bool>) -> Int
+  1
+end
+fn id<T>(n: T) -> T
+  n
+end
+fn second<T>(n: T, b: Bool) -> T
+  n
+end
+fn fixed(n: Int) -> Int
+  n
+end
+
+fn local_refused(x: Int)
+  let xs = []
+  let f: fn(Vec<Int>) -> Int = make(x / 0)
+  f(xs)
+  bools(xs)
+  xs
+end
+pub fn call_local_refused(x: Int) -> Vec<Bool>
+  local_refused(x)
+end
+
+fn local_admitted(x: Int)
+  let xs = []
+  let f: fn(Vec<Int>) -> Int = make(x % 1)
+  f(xs)
+  bools(xs)
+  xs
+end
+pub fn call_local_admitted(x: Int) -> Vec<Bool>
+  local_admitted(x)
+end
+
+fn vector_producer(x: Int)
+  [begin
+    x % 0
+    1
+  end]
+end
+pub fn call_vector_producer(x: Int) -> Bool
+  vector_producer(x)
+end
+
+fn key_producer(x: Int)
+  {begin
+    x / 0
+    1
+  end: "value"}
+end
+pub fn call_key_producer(x: Int) -> Bool
+  key_producer(x)
+end
+
+fn value_producer(x: Int)
+  {"key": begin
+    x % 1
+    1
+  end}
+end
+pub fn call_value_producer(x: Int) -> Bool
+  value_producer(x)
+end
+
+fn standalone_producer(x: Int)
+  begin
+    x / 0
+    1
+  end
+end
+pub fn call_standalone_producer(x: Int) -> Bool
+  standalone_producer(x)
+end
+
+fn exact_producer(x: Int)
+  fixed(id(x / 1))
+end
+pub fn call_exact_producer(x: Int) -> Bool
+  exact_producer(x)
+end
+
+fn surplus_required_producer(x: Int)
+  fixed(id(x / 0, x))
+end
+pub fn call_surplus_required_producer(x: Int) -> Bool
+  surplus_required_producer(x)
+end
+
+fn missing_producer(x: Int)
+  fixed(second(x % 0))
+end
+pub fn call_missing_producer(x: Int) -> Bool
+  missing_producer(x)
+end
+
+fn surplus_only_producer(x: Int)
+  fixed(id(x, x % 0))
+end
+pub fn call_surplus_only_producer(x: Int) -> Bool
+  surplus_only_producer(x)
+end
+
+pub fn missing_field(flag: Bool, x: Int) -> Int
+  let original = {child: {bad: x, good: x}}
+  let r = if flag
+    original
+  else
+    {child: {bad: x % 0, good: x}}
+  end
+  match r
+    {child: {absent: 1}} => 1
+    {child: {bad: 1}} => 2
+    {child: {good: good}} => good
+    _ => x
+  end
+end

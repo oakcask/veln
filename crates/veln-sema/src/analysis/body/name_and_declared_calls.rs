@@ -113,12 +113,26 @@ impl<'a> FunctionChecker<'a> {
         if binding.generic_scheme.is_some() {
             return None;
         }
+        let binding_type = self.binding_type(binding_index);
+        if binding_type == Type::Unknown
+            && self
+                .divisor_admission
+                .operand_types
+                .project_diagnostic_callable_result(expr.node_id, binding)
+        {
+            // This name denotes a known written callable, but the binding
+            // provides no callable value. Do not try other call targets or
+            // use the written shape to check or complete its arguments.
+            self.rejected_call_applications += 1;
+            self.infer_unconstrained_arguments(args);
+            return Some(Type::Unknown);
+        }
         let Type::Function {
             params,
             variadic,
             return_type,
             effects,
-        } = self.binding_type(binding_index)
+        } = binding_type
         else {
             return None;
         };

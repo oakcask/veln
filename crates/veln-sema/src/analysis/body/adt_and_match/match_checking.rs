@@ -232,7 +232,12 @@ impl<'a> FunctionChecker<'a> {
         let scope = self.begin_match_arm_scope();
         let (pattern_bindings_admitted, arm_plan) =
             self.prepare_match_arm_pattern(domain, arm, refined_coverage);
-        self.bind_pattern_result_facts(domain.result_facts, &arm.pattern, scope.saved_bindings);
+        self.bind_pattern_result_facts(
+            domain.result_facts,
+            &arm.pattern,
+            domain.ty,
+            scope.saved_bindings,
+        );
         self.push_match_arm_binding_refinement(
             domain.stable_place,
             &arm.pattern,

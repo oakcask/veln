@@ -4878,10 +4878,12 @@ A written record annotation can independently establish the types of
 destructured fields. For a constructor pattern in a `let` or `match`, the
 input's nominal type must be independently established. The constructor
 must belong to that type, its tag must be possible, and the pattern must
-have the declared number of payloads. If selection fails, its recovery
-bindings do not establish `Int` for this check. A later match does not
-turn an ADT type obtained only through such a binding into evidence for a
-fixed payload.
+have the declared number of payloads. The whole constructor pattern must
+fit: invalid or duplicate bindings, missing or duplicate record fields in
+nested patterns, and incompatible literal patterns cannot supply operand
+type evidence. If selection fails, its recovery bindings do not establish
+`Int` for this check. A later match does not turn an ADT type obtained only
+through such a binding into evidence for a fixed payload.
 
 A valid selection can use a fixed payload type from the declaration even
 if the constructor argument is ill-typed, unresolved, or absent. For
@@ -4938,10 +4940,14 @@ selection requires the written owner, a possible tag, the declared payload
 count, and a valid pattern; for example, repeated bindings in `Pair(n, n)`
 do not establish an operand type. A wrong value argument count or a written
 result that depends on a type parameter cannot supply this selection. The
-selection supplies neither an ordinary type for the pattern binding nor a
-value that can constrain an omitted private return. An ADT known only this
-way does not supply a nominal type to a branch join or supply payload evidence
-for a different tag. For example, a written `Result<Int, String>::Err`
+same pattern requirements apply to an explicit call with the same fixed type.
+A selected fixed payload can supply evidence through a record field, the
+written return type of a local callable, or the success type selected by `?`.
+For example, for `Box({n: Int})`, both `Box(r) => r.n / 0` and
+`Box({n: n}) => n / 0` establish `Int`. Diagnostic-only selection supplies
+neither an ordinary type for the pattern binding nor a value that can constrain
+an omitted private return. An ADT known only this way does not supply a nominal
+type to a branch join or supply payload evidence for a different tag. For example, a written `Result<Int, String>::Err`
 recovered from an outer constructor does not establish `Int` for an `Ok(n)`
 arm just because a sibling branch has a recovery-only `Ok` value.
 
@@ -4970,7 +4976,17 @@ annotated with `Result<Int, String>` independently establishes the success
 type, so in those cases both diagnostics are reported.
 
 Neither type evidence nor contextual recovery admits a failed value as a call
-argument or a private result constraint. The checks in
+argument or a private result constraint. A call through a refused local
+callable cannot complete an argument binding even when the written parameter
+type is known. A wrong value argument count cannot hide a divisor refusal in
+a supplied required argument; surplus arguments are still checked for their
+own errors. A vector or dictionary requires evaluation of each member. If a
+member is a block whose prefix contains a refused divisor, its independent
+tail can still guide checking, but the collection does not supply an omitted
+return type. The same tail can supply that type when returned as a block
+rather than consumed as a collection member.
+
+The checks in
 `examples/specification/check/integer-zero-divisor-operand-types/`,
 `examples/specification/check/integer-zero-divisor-operand-paths/`,
 `examples/specification/check/integer-zero-divisor-branch-propagation/`, and
@@ -4982,7 +4998,10 @@ checks distinguish independent payload types from contextual types and
 invalid selections. The
 `examples/specification/check/integer-zero-divisor-constructor-arity/`
 shows that a fixed payload type does not admit a malformed construction.
-The check in
+The `examples/specification/check/integer-zero-divisor-compound-payloads/`
+and `examples/specification/check/integer-zero-divisor-private-recovery-publication/`
+checks distinguish diagnostic-only selection from usable result types and
+local completions. The check in
 `examples/specification/check/integer-zero-divisors-human/` also verifies
 human messages for the zero divisor and the related operation.
 

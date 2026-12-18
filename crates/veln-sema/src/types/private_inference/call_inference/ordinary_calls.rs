@@ -84,6 +84,10 @@ pub(in super::super) fn infer_private_ordinary_instance(
     OrdinaryArgumentStatus,
     Option<(crate::semantic_model::TypeArgs, ScopedArgumentCompletions)>,
 ) {
+    if args.len() != signature.params.len() {
+        let status = refused_required_arguments(args, signature.params.len(), context);
+        return (None, status, None);
+    }
     // Even a shape query must be able to complete a referenced lexical
     // monotype from sibling bounds. This permission belongs to this call,
     // not to independent argument subtrees (which retain the no-retry budget).
@@ -114,7 +118,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
         context,
     );
     let (progress, recovery) = match attempt {
-        Some(attempt) if refused && retain_argument_context => {
+        attempt if refused && retain_argument_context => {
             let params = attempt.into_recovery_params();
             // Try arguments once in source order under the independently
             // discovered parameter types. The solver's retry order is not an
@@ -130,7 +134,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
             (None, Some((params, completions)))
         }
         attempt => {
-            let instance = attempt.and_then(|attempt| attempt.into_progress());
+            let instance = attempt.into_progress();
             let progress = finish_private_ordinary_instance(
                 instance.filter(|_| *context.failures == before),
                 signature,
@@ -148,6 +152,30 @@ pub(in super::super) fn infer_private_ordinary_instance(
     (progress, invocation, recovery)
 }
 
+fn refused_required_arguments(
+    args: &[&Expr],
+    required: usize,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> OrdinaryArgumentStatus {
+    // Wrong arity precludes solving an instance. Still check required inputs
+    // for divisor refusal so an enclosing call does not publish its result.
+    // The body checker diagnoses surplus arguments separately.
+    context.bindings.begin_inference_transaction();
+    let mut refusal = ValueRefusal::None;
+    for arg in args.iter().take(required) {
+        let (outcome, _) = probe_private_instance_argument(arg, &Type::Unknown, false, context);
+        if outcome.argument_refusal() == ValueRefusal::ZeroDivisor {
+            refusal = ValueRefusal::ZeroDivisor;
+        }
+    }
+    context.bindings.rollback_inference_transaction();
+    *context.failures += 1;
+    OrdinaryArgumentStatus {
+        refusal,
+        ..Default::default()
+    }
+}
+
 fn query_private_arguments(
     signature: &FunctionSignature,
     args: &[&Expr],
@@ -156,7 +184,7 @@ fn query_private_arguments(
     local_completion: &[bool],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (
-    Option<crate::call_resolution::generic::InstanceAttempt>,
+    crate::call_resolution::generic::InstanceAttempt,
     Vec<OrdinaryArgumentStatus>,
     bool,
 ) {
@@ -164,32 +192,30 @@ fn query_private_arguments(
     let mut statuses = vec![OrdinaryArgumentStatus::default(); args.len()];
     let refused_with_lexical_writes = std::cell::Cell::new(false);
     let mut refused = false;
-    let attempt = (args.len() == signature.params.len()).then(|| {
-        crate::call_resolution::generic::infer_instance_attempt(
-            signature,
-            expected,
-            context.adts,
-            retry,
-            local_completion,
-            retain_argument_context.then_some(&refused_with_lexical_writes),
-            |index, param, retry| {
-                let (argument, status) =
-                    infer_private_instance_argument(args[index], param, retry, context);
-                statuses[index] = status;
-                refused |= status.refuses_divisor();
-                // The first pass visits slots in order. Once the call is
-                // refused, do not let later writes supply inferred bounds on
-                // a retry of an earlier slot. Replay with independent context.
-                if retain_argument_context
-                    && refused
-                    && context.bindings.inference_transaction_has_changes()
-                {
-                    refused_with_lexical_writes.set(true);
-                }
-                argument
-            },
-        )
-    });
+    let attempt = crate::call_resolution::generic::infer_instance_attempt(
+        signature,
+        expected,
+        context.adts,
+        retry,
+        local_completion,
+        retain_argument_context.then_some(&refused_with_lexical_writes),
+        |index, param, retry| {
+            let (argument, status) =
+                infer_private_instance_argument(args[index], param, retry, context);
+            statuses[index] = status;
+            refused |= status.refuses_divisor();
+            // The first pass visits slots in order. Once the call is
+            // refused, do not let later writes supply inferred bounds on
+            // a retry of an earlier slot. Replay with independent context.
+            if retain_argument_context
+                && refused
+                && context.bindings.inference_transaction_has_changes()
+            {
+                refused_with_lexical_writes.set(true);
+            }
+            argument
+        },
+    );
     (attempt, statuses, refused)
 }
 
