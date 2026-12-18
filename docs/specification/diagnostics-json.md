@@ -529,14 +529,14 @@ corroborate these diagnostic boundaries. If an omitted private return
 or a comparison depends on the refused result, it cannot create a new type
 conflict with independent argument evidence. A private function can still
 have a written return type or an independently inferred result. A caller that
-expects an incompatible type still reports a mismatch in those cases. An
-independent `if` arm can provisionally supply a return type while a compatible
-guard waits. If rechecking finds that the guard requires a refused divisor,
-the dependent return is withdrawn and does not cause a caller type mismatch.
-The diagnostics in
-`examples/specification/check/integer-zero-divisor-private-return-scoping-human/`
-distinguish those callers from one that depends on a refused return. The same
-refusal boundary applies when a
+expects an incompatible type still reports a mismatch in those cases. A
+[provisional recursive return](types.md#inference-rules) does not cause a
+caller mismatch if rechecking finds a zero-divisor refusal in an evaluation
+required by the return, including a `defer`. The human
+check in `examples/specification/check/integer-zero-divisor-private-return-scoping-human/`
+contrasts independent caller mismatches with the divisor error from a call
+in a deferred body. It reports no missing `time` effect for the invocation
+that needs that refused return. The same refusal boundary applies when a
 [handler construction or operation argument is refused](effects.md#refused-effect-arguments)
 even if its block tail or independent branch has the expected type.
 

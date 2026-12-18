@@ -38,7 +38,7 @@ A completed run uses schema version `veln-run-json/v0` and these fields:
 | --- | --- |
 | `command` | Always `"run"`. |
 | `status` | `"passed"`, `"failed"`, or `"error"`. |
-| `exit_code` | Captured Java process status, or `1` for a tool error. |
+| `exit_code` | The Java process exit code, or `1` if the process has no numeric exit code or a tool error prevented launch. |
 | `stdout` | Captured program standard output. |
 | `stderr` | Captured program standard error. |
 | `error` | `null` for a passed run; a structured error otherwise. |
@@ -49,6 +49,9 @@ before and during the failure. When a structured runtime failure record exists,
 its message is primary instead of application text written to stderr. When no
 valid record exists, the first nonblank captured stderr line is primary.
 If stderr has no nonblank line, the process exit status supplies the message.
+For example, a signal can terminate the JVM without a numeric exit code.
+Without a structured failure record, that is a runtime error, not a runner
+error, even though `exit_code` is `1`.
 A transport failure replaces the captured stderr with its stable transport
 message followed by a newline; raw Java stderr is discarded.
 

@@ -2032,8 +2032,13 @@ That type can come from an independent expression or from compatible context.
 For example, `let pending = f()` followed by `choose(1, pending)` can
 establish an `Int` candidate when `choose<T>` takes two `T` arguments and
 returns `T`. The first argument determines `T`; the second is checked against
-`Int` on rechecking. A known incompatible argument prevents admission. A
-contextually typed `None` or `Box(None)` can also participate in a recursive
+`Int` on rechecking. Passing the bare recursive call as in `choose(1, f())`
+does not seed the return: the sibling solves `T` but does not establish the
+pending argument's type. A generic call also cannot supply a candidate while
+any type argument remains unsolved, even if the callee's written result is
+concrete. A known incompatible argument prevents admission.
+
+A contextually typed `None` or `Box(None)` can participate in a recursive
 join when the fixed parameter supplies its type. The context does not prove
 that the argument or constructor payload can be evaluated.
 
@@ -2052,7 +2057,10 @@ supplied by a non-provisional, independent tail.
 The checks in `examples/specification/check/private-recursive-guard-inference/`
 and `examples/specification/check/private-recursive-composite-inference/`
 exercise accepted recursive inference without a return expectation at the
-caller. The diagnostics check in
+caller. The regressions in
+`crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls/composite_seeds.rs`
+contrast the saved pending read with the bare recursive call and the unsolved
+type argument. The diagnostics check in
 `examples/specification/check/integer-zero-divisor-private-return-scoping-human/`
 and the semantic regressions in
 `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls/candidate_publication.rs`

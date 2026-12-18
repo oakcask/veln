@@ -268,6 +268,11 @@ a refused input, such as a vector with a refused element, in an annotated local
 does not restore the invocation effects of a call that uses it. When a private
 function's omitted return depends on a refused divisor result, calling it
 directly or through a local alias does not contribute its invocation effects.
+A [provisional recursive return](types.md#inference-rules) also cannot justify
+an invocation. If rechecking finds a zero-divisor refusal in a required
+deferred evaluation, a call that consumes the return as an argument
+contributes no invocation effects of its own.
+
 If a discarded statement or one branch of an argument depends on a refused
 divisor result, the argument is not admitted. This includes reading a binding
 that carries the refusal, even if the read reports no additional diagnostic.
