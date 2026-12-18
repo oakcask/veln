@@ -131,7 +131,7 @@ impl<'a> FunctionChecker<'a> {
             Type::Unknown,
             &self.bindings[binding_index],
         )
-        .rejects_value()
+        .rejects_argument()
         {
             self.record_refused_call_result(expr, &origin);
             // A saved recovery callback still supplies independently known
@@ -458,6 +458,11 @@ impl<'a> FunctionChecker<'a> {
             contextual_receiver_conflict,
         } = call;
         self.record_refused_call_result(expr, &origin);
+        // An unresolved source result cannot certify an enclosing argument.
+        // Its own inputs still need checking for independent diagnostics and effects.
+        if return_type == Type::Unknown && origin.declaration_span.is_some() {
+            self.unresolved_call_results += 1;
+        }
         let written_arguments = self.declared_call_type_arguments(callee);
         #[cfg(feature = "typing-oracle")]
         self.observe_declared_type_arguments(callee, &origin, &written_arguments);

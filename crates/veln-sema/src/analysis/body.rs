@@ -150,8 +150,11 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     // checked lowering may own an arity diagnostic. Such calls still reject
     // enclosing arguments without emitting another diagnostic here.
     rejected_call_applications: usize,
+    // Unresolved results block argument admission, but do not mean the
+    // initializer's own incompleteness has already been diagnosed.
+    unresolved_call_results: usize,
     // Counts include shadowed bindings; the syntax gate resolves current visibility.
-    recovered_binding_names: HashMap<String, usize>,
+    recovered_binding_names: BTreeMap<String, usize>,
     cyclic_argument_replay: Option<veln_ast::NodeId>,
     // Semantic annotation refusals may already have diagnostics from an owner
     // validation phase. Keep them observable to enclosing call transactions.
@@ -547,7 +550,8 @@ impl<'a> FunctionChecker<'a> {
             lexical_numeric_shapes: Default::default(),
             divisor_admission: Default::default(),
             rejected_call_applications: 0,
-            recovered_binding_names: HashMap::new(),
+            unresolved_call_results: 0,
+            recovered_binding_names: BTreeMap::new(),
             cyclic_argument_replay: None,
             annotations_accepted: true,
             binding_inference_changes: Vec::new(),

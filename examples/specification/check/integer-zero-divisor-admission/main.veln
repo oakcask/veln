@@ -26,3 +26,19 @@ end
 fn recursive_result()
 	true or identity<Bool>(recursive_result())
 end
+
+fn recursive_prefix_result()
+	true or identity<Bool>(not recursive_prefix_result())
+end
+
+fn apply<T, effect E>(callback: fn(T) -> T effects [...E], value: T) -> T effects [...E]
+	callback(value)
+end
+
+fn same(value: Bool) -> Bool
+	value
+end
+
+fn recursive_row_result()
+	true or apply<Bool>(same, recursive_row_result())
+end

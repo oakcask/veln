@@ -2524,14 +2524,17 @@ completed operand types and lexical divisor evidence can independently prove
 `divisor_refusal`. Such a proof requires rejection at that argument slot and
 at the call, regardless of any recovered result type. The proof does not use
 the diagnostic observation or the reported argument evidence. This comparison
-does not derive general rejection provenance through blocks, bindings, or
-other wrappers, such as a refused `if` or `match` argument with an independent
-branch that supplies a type. It does not check that the enclosing body accepts
-the result.
-In particular, these rules do not derive private signature evidence through
-collections, match tests, or schema helpers that require a refused input. See the
-[type inference rules](../types.md#inference-rules) for that compiler boundary
-and its separate regression evidence.
+does not derive rejection from a read of an earlier refused initializer.
+It does not prove that a non-tail read or one refused branch rejects a whole
+argument whose selected type is independently supported. The
+regressions in `crates/veln-sema/src/tests/integer_divisor_recovery/fixed_calls.rs`
+check the slot, the invocation, the instance, and the independent argument
+and invocation effects separately. These rules do not derive private
+signature evidence through collections, match tests, or schema helpers that
+require a refused input. The
+regressions in `crates/veln-sema/src/tests/integer_divisor_recovery/required_inputs.rs`
+check unpublished private results, including when a schema operand has an
+independent tail or branch.
 The summary counts admitted
 and refused calls separately from leaf checks. Unavailable results and
 out-of-domain arguments do not count as checked calls.
@@ -2606,7 +2609,8 @@ instance do not seed accepted evidence, even if a recovery type is present.
 The comparison does not check provisional recursive results. In particular,
 it does not prove that independent scalar evidence can seed an omitted
 return while an explicit generic call waits for a recursive argument, or
-that a later incompatible argument invalidates that seed. The semantic tests
+that a later incompatible argument invalidates that seed. This includes
+waiting through a unary operand or a call with a call-bound effect row. The semantic tests
 in `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs` check
 these boundaries. The tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`

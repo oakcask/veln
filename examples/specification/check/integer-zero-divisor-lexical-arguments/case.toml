@@ -1,0 +1,18 @@
+# The discarded read rejects the invocation, so its declared stdio effect
+# must not add an effect.missing_public diagnostic to check output.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 1
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"

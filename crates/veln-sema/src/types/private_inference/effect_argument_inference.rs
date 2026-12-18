@@ -145,6 +145,7 @@ pub(crate) fn infer_checked_effect_argument_type(
 // it publishes neither tentative bindings nor invocation admission.
 pub(crate) struct EffectExpressionResultFacts {
     pub(crate) ty: Type,
+    argument_refusal: ValueRefusal,
     recovery: crate::semantic_model::ResultRecovery,
     selected_constraints: Option<crate::semantic_model::ResultRecovery>,
 }
@@ -153,6 +154,7 @@ impl EffectExpressionResultFacts {
     pub(crate) fn clean() -> Self {
         Self {
             ty: Type::Unknown,
+            argument_refusal: ValueRefusal::None,
             recovery: Default::default(),
             selected_constraints: None,
         }
@@ -161,6 +163,7 @@ impl EffectExpressionResultFacts {
     pub(crate) fn leaf(expr: &Expr) -> Option<Self> {
         super::expression_inference::infer_private_leaf_type(expr).map(|ty| Self {
             ty,
+            argument_refusal: ValueRefusal::None,
             recovery: Default::default(),
             selected_constraints: None,
         })
@@ -169,9 +172,20 @@ impl EffectExpressionResultFacts {
     pub(crate) fn for_local(ty: Type, binding: &Binding) -> Self {
         Self {
             ty,
+            argument_refusal: binding.private_recovery_only.refusal()
+                | binding
+                    .private_selected_constraints
+                    .as_ref()
+                    .map_or(ValueRefusal::None, |fact| fact.refusal()),
             recovery: binding.private_recovery_only.clone(),
             selected_constraints: binding.private_selected_constraints.clone(),
         }
+    }
+
+    // A clean selected field, branch or tail is type evidence, not evidence
+    // that every part of this argument can be evaluated.
+    pub(crate) fn rejects_argument(&self) -> bool {
+        self.argument_refusal != ValueRefusal::None
     }
 
     pub(crate) fn rejects_value(&self) -> bool {
@@ -219,12 +233,8 @@ pub(crate) fn infer_effect_expression_result_facts(
 ) -> EffectExpressionResultFacts {
     // Literal values have no selected/recovery dependencies. Do not clone a
     // lexical/defer environment merely to rediscover that conclusive fact.
-    if let Some(ty) = super::expression_inference::infer_private_leaf_type(expr) {
-        return EffectExpressionResultFacts {
-            ty,
-            recovery: Default::default(),
-            selected_constraints: None,
-        };
+    if let Some(facts) = EffectExpressionResultFacts::leaf(expr) {
+        return facts;
     }
     // Complete monomorphic local reads already carry their value provenance.
     // Borrow the binding and its active read refinement; no completion or
@@ -241,14 +251,11 @@ pub(crate) fn infer_effect_expression_result_facts(
             || binding.ty.clone(),
             |fact| private_refinement_presentation(&binding.ty, fact),
         );
-        return EffectExpressionResultFacts {
-            ty,
-            recovery: binding.private_recovery_only.clone(),
-            selected_constraints: binding
-                .private_selected_constraints
-                .clone()
-                .or_else(|| Some(binding.private_recovery_only.clone())),
-        };
+        let mut facts = EffectExpressionResultFacts::for_local(ty, binding);
+        if facts.selected_constraints.is_none() {
+            facts.selected_constraints = Some(facts.recovery.clone());
+        }
+        return facts;
     }
     let (outcome, _) = infer_effect_argument(
         expr,
@@ -263,6 +270,7 @@ pub(crate) fn infer_effect_expression_result_facts(
         effect_declarations,
     );
     EffectExpressionResultFacts {
+        argument_refusal: outcome.argument_refusal(),
         ty: outcome.ty,
         recovery: outcome.recovery_only,
         selected_constraints: outcome.selected_constraints,

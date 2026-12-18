@@ -113,6 +113,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
     outcome.accepted &=
         context.accepted && *context.failures == before && !outcome.needs_constructor_context;
     outcome.retain_selected_constraints(expr);
+    outcome.record_evaluation_refusal(context.divisor_refused);
     outcome
 }
 
@@ -512,8 +513,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             && (defer_constructor || !outcome.needs_constructor_context);
         outcome.may_contribute &= *self.failures == failure_count;
         outcome.retain_selected_constraints(expr);
-        outcome.divisor_refused |=
-            self.divisor_refused || outcome.value_refusal() == ValueRefusal::ZeroDivisor;
+        outcome.record_evaluation_refusal(self.divisor_refused);
         if *self.failures == failure_count
             && let Some(shape) = shape
         {

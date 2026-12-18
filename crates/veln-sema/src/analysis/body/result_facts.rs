@@ -50,18 +50,28 @@ impl CheckedDivisorResults {
     }
 }
 
+#[derive(Default)]
+pub(super) struct ArgumentRefusal {
+    pub(super) evaluation: bool,
+    pub(super) selected_value: bool,
+}
+
 impl FunctionChecker<'_> {
     // Keep result-fact and scratch-binding payloads off recursive call frames.
     #[inline(never)]
-    pub(super) fn expression_value_is_rejected(
+    pub(super) fn expression_argument_refusal(
         &self,
         expr: &Expr,
         expected: Option<&Type>,
-    ) -> bool {
-        self.expression_has_negative_input(expr)
-            && self
-                .expression_result_facts(expr, expected, true)
-                .rejects_value()
+    ) -> ArgumentRefusal {
+        if !self.expression_has_negative_input(expr) {
+            return ArgumentRefusal::default();
+        }
+        let facts = self.query_recovery_facts(expr, expected);
+        ArgumentRefusal {
+            evaluation: facts.rejects_argument(),
+            selected_value: facts.rejects_value(),
+        }
     }
 
     // A fully refused lexical value still has a diagnostic shape, but a
@@ -70,7 +80,7 @@ impl FunctionChecker<'_> {
     pub(super) fn expression_value_is_wholly_rejected(&self, expr: &Expr, expected: &Type) -> bool {
         self.expression_has_negative_input(expr)
             && self
-                .expression_result_facts(expr, Some(expected), true)
+                .query_recovery_facts(expr, Some(expected))
                 .rejects_whole_value()
     }
 
@@ -213,6 +223,14 @@ impl FunctionChecker<'_> {
         {
             return EffectExpressionResultFacts::clean();
         }
+        self.query_recovery_facts(expr, expected)
+    }
+
+    fn query_recovery_facts(
+        &self,
+        expr: &Expr,
+        expected: Option<&Type>,
+    ) -> EffectExpressionResultFacts {
         if let Some(facts) = EffectExpressionResultFacts::leaf(expr) {
             return facts;
         }

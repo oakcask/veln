@@ -14,7 +14,7 @@ use ordinary_calls::infer_private_ordinary_call;
 pub(super) use ordinary_calls::infer_private_ordinary_instance;
 
 mod row_calls;
-use row_calls::infer_private_row_call;
+use row_calls::{RowCallExpectation, infer_private_row_call};
 
 // Keep value provenance until the expression boundary. In particular an ADT's
 // declared payload type can retain a refused callable even when it contributed
@@ -224,6 +224,7 @@ fn infer_private_lexical_call(
                 &return_type,
                 &row,
                 args,
+                RowCallExpectation::Final,
                 context,
             );
         }
@@ -312,6 +313,7 @@ fn infer_private_known_signature_call(
             &signature.return_type,
             &row,
             args,
+            RowCallExpectation::Final,
             context,
         );
     }
@@ -334,13 +336,17 @@ fn infer_private_known_signature_call(
         return PrivateExprInference::rejected(Type::Unknown)
             .with_rejected_result(admission.refusal);
     }
-    infer_private_fixed_call(
+    let outcome = infer_private_fixed_call(
         &signature.params,
         signature.variadic.as_ref(),
         signature.return_type,
         args,
         context,
-    )
+    );
+    // Outside the return fixed point an unresolved declaration is not a
+    // dependency that can advance a pending argument transaction.
+    context.accepted &= outcome.ty != Type::Unknown;
+    outcome
 }
 
 fn infer_private_prelude_call(
@@ -469,36 +475,58 @@ fn infer_private_explicit_call(
         );
     }
     let mut outcome = if let Some(row) = &instance.call_bound_row {
-        infer_private_row_call(&instance.params, None, &instance.result, row, args, context)
+        infer_private_row_call(
+            &instance.params,
+            None,
+            &instance.result,
+            row,
+            args,
+            RowCallExpectation::Explicit(expected),
+            context,
+        )
     } else {
         let admission = infer_private_monomorphic_arguments(&instance.params, None, args, context);
         if admission.awaiting_private_return
-            && !context.numeric_shape_only
-            && expected.is_none_or(|expected| {
-                crate::type_relations::is_assignable_with_registry(
-                    expected,
-                    &instance.result,
-                    context.adts,
-                )
-            })
+            && private_explicit_result_may_wait(&instance.result, None, expected, context)
         {
-            // The operator or another independent source may seed the fixed
-            // point. The written result alone must not type a seedless cycle.
-            if let Some(reads) = context
-                .signatures_by_path
-                .and_then(|map| map.body_return_reads.as_ref())
-            {
-                reads.record_awaited_explicit_argument();
-            }
-            return Some(PrivateExprInference::awaiting_private_return());
+            PrivateExprInference::awaiting_private_return()
+        } else {
+            PrivateExprInference::successful(instance.result.as_type().clone())
+                .with_rejected_result(admission.refusal)
         }
-        PrivateExprInference::successful(instance.result.as_type().clone())
-            .with_rejected_result(admission.refusal)
     };
+    if outcome.awaiting_private_return
+        && let Some(reads) = context
+            .signatures_by_path
+            .and_then(|map| map.body_return_reads.as_ref())
+    {
+        // An independent source may seed the fixed point, but the written
+        // result alone must not type a seedless cycle. Recheck after the seed.
+        reads.record_awaited_explicit_argument();
+    }
     if let Some(independent_result) = independent_result {
         outcome.ty = independent_result;
     }
     Some(outcome)
+}
+
+fn private_explicit_result_may_wait(
+    result: &Type,
+    row: Option<&str>,
+    expected: Option<&Type>,
+    context: &PrivateSignatureInferContext<'_, '_>,
+) -> bool {
+    !context.numeric_shape_only
+        && expected.is_none_or(|expected| {
+            // A pending input may still change the row. Keep ordinary result
+            // context, but defer checking positions with an unsolved row.
+            let masked = row.map(|row| crate::effect_rows::mask_call_bound_effect_row(result, row));
+            crate::type_relations::is_assignable_with_registry(
+                expected,
+                masked.as_ref().unwrap_or(result),
+                context.adts,
+            )
+        })
 }
 
 fn infer_private_explicit_recovery(

@@ -1,0 +1,11 @@
+fn forward<T>(value: T) -> T effects [stdio]
+	value
+end
+
+pub fn trial(x: Int) -> Int
+	let refused: Int = x / 0
+	forward<Int>(begin
+		refused
+		x
+	end)
+end

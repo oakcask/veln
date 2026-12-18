@@ -178,7 +178,7 @@ impl FunctionChecker<'_> {
             );
             return (Type::Unknown, None);
         }
-        if inference.rejected_value {
+        if inference.refused_argument {
             self.rejected_call_applications += 1;
         }
         if allow_pending && let Some(pending) = self.pending_ordinary_instance(&call, &inference) {
@@ -220,19 +220,21 @@ impl FunctionChecker<'_> {
         let context = call_argument_expected(parameter, &call.origin, None);
         let diagnostics_before = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
+        let unresolved_before = self.unresolved_call_results;
         let enclosing_annotations_accepted = self.begin_annotation_query();
         let effects_before = self.inferred_effects.len();
         self.begin_binding_inference_transaction();
         let checked_before = std::mem::take(&mut self.checked_call_types);
         let actual = self.check_ordinary_argument_type(call, index, parameter, &context);
         let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
-        let rejected_value = self.expression_value_is_rejected(&call.args[index], Some(parameter));
+        let refusal = self.expression_argument_refusal(&call.args[index], Some(parameter));
+        inference.refused_argument |= refusal.evaluation;
         let incomplete = inference.contribute_checked_argument(
             index,
             &actual,
             parameter,
             &self.diagnostics[diagnostics_before..],
-            rejected_value,
+            refusal.selected_value,
             &self.environment.adts,
         );
         if incomplete {
@@ -246,8 +248,9 @@ impl FunctionChecker<'_> {
                 actual,
                 self.diagnostics.len() == diagnostics_before
                     && self.rejected_call_applications == rejected_before
+                    && self.unresolved_call_results == unresolved_before
                     && annotations_accepted
-                    && !rejected_value,
+                    && !refusal.evaluation,
             ));
         }
         self.finish_ordinary_checked_calls(checked_before, !incomplete);
@@ -377,7 +380,7 @@ impl FunctionChecker<'_> {
         if inference.incomplete || inference.solution.iter().any(Type::contains_unknown) {
             if self.diagnostics.len() != start {
                 self.annotate_inferred_generic_diagnostics(start, function, args, expected);
-            } else if !inference.rejected_value {
+            } else if !inference.refused_argument {
                 self.inferred_generic_failure(
                     &expr.span,
                     function,
@@ -387,7 +390,7 @@ impl FunctionChecker<'_> {
                     expected,
                 );
             }
-            if inference.rejected_value {
+            if inference.refused_argument {
                 return Type::Unknown;
             }
             // Independent, concrete result fields remain useful to an outer
@@ -601,7 +604,7 @@ struct OrdinaryArguments {
     contexts: Vec<Option<Type>>,
     deferred_diagnostics: Vec<Vec<Diagnostic>>,
     incomplete: bool,
-    rejected_value: bool,
+    refused_argument: bool,
     rejected_bounds: HashSet<usize>,
 }
 
@@ -623,7 +626,7 @@ impl OrdinaryArguments {
             contexts: vec![None; call.args.len()],
             deferred_diagnostics: (0..call.args.len()).map(|_| Vec::new()).collect(),
             incomplete: false,
-            rejected_value: false,
+            refused_argument: false,
             rejected_bounds: HashSet::new(),
         }
     }
@@ -639,7 +642,6 @@ impl OrdinaryArguments {
     ) -> bool {
         if rejected_value {
             self.rejected_bounds.insert(index);
-            self.rejected_value = true;
             return false;
         }
         let incomplete = ordinary_argument_is_incomplete(parameter, actual, diagnostics);

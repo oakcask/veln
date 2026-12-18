@@ -36,6 +36,12 @@ impl PrivateExprInference {
         self.accepted && self.may_contribute && self.ty != Type::Unknown
     }
 
+    // Both disposable root queries and nested inference must pass on a
+    // refused child evaluation, even when the selected result is independent.
+    pub(super) fn record_evaluation_refusal(&mut self, child_refused: bool) {
+        self.divisor_refused |= child_refused || self.value_refusal() == ValueRefusal::ZeroDivisor;
+    }
+
     pub(super) fn argument_refusal(&self) -> ValueRefusal {
         if self.divisor_refused {
             ValueRefusal::ZeroDivisor

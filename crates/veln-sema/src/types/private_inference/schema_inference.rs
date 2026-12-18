@@ -164,8 +164,8 @@ fn infer_schema_call(
         } else {
             context.infer_outcome(arg, None)
         };
-        rejected_argument |= outcome.value_refusal();
-        accepted &= outcome.accepted && outcome.may_contribute && !outcome.ty.contains_unknown();
+        rejected_argument |= outcome.argument_refusal();
+        accepted &= outcome.is_complete_argument() && !outcome.ty.contains_unknown();
     }
     if accepted && rejected_argument == ValueRefusal::None {
         context.bindings.commit_inference_transaction();
@@ -196,7 +196,7 @@ fn infer_recovery_schema_arguments(
         };
         rejected_argument |= context
             .infer_outcome(arg, expected.as_ref())
-            .value_refusal();
+            .argument_refusal();
     }
     rejected_argument
 }

@@ -227,13 +227,17 @@ impl FunctionChecker<'_> {
             let inference_expected = inference_expected_type(&expected, call_bound_row);
             let diagnostics_before = self.diagnostics.len();
             let rejected_before = self.rejected_call_applications;
+            let unresolved_before = self.unresolved_call_results;
             let enclosing_annotations_accepted = self.begin_annotation_query();
             let actual = self.infer_expr(arg, Some(&inference_expected));
             let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
             let argument_valid = self.diagnostics.len() == diagnostics_before
                 && self.rejected_call_applications == rejected_before
+                && self.unresolved_call_results == unresolved_before
                 && annotations_accepted
-                && !self.expression_value_is_rejected(arg, Some(&inference_expected.ty));
+                && !self
+                    .expression_argument_refusal(arg, Some(&inference_expected.ty))
+                    .evaluation;
             inferred.push((arg, expected, actual, argument_valid));
         }
         self.replay_row_call_arguments(args, call_bound_row, &mut inferred);

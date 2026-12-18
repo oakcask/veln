@@ -17,8 +17,27 @@ const MAX_SHARED_NAMES: usize = 16;
 
 struct Dependencies {
     shared: Option<std::rc::Rc<BTreeSet<String>>>,
-    bits: std::rc::Rc<Vec<u64>>,
+    // A high interned ID need not imply many references in this subtree.
+    bits: std::rc::Rc<BTreeMap<usize, u64>>,
     has_defer: bool,
+}
+
+impl Dependencies {
+    fn name_ids(&self) -> impl Iterator<Item = usize> + '_ {
+        self.bits.iter().flat_map(|(&index, &word)| {
+            let mut remaining = word;
+            std::iter::from_fn(move || {
+                if remaining == 0 {
+                    return None;
+                }
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_reference_work();
+                let bit = remaining.trailing_zeros() as usize;
+                remaining &= remaining - 1;
+                Some(index * 64 + bit)
+            })
+        })
+    }
 }
 
 impl ReferenceDependencies {
@@ -26,28 +45,34 @@ impl ReferenceDependencies {
         self.materialize(self.node(expr, false))
     }
 
-    // Avoid materializing a large referenced-name set just to check a sparse
-    // set of candidates. Only the caller knows which names are visible now.
+    // Intersect syntax candidates before resolving them in the current scope.
+    // Use the occupied word count as a lower bound on the number of names.
+    // This bounds either scan by the smaller side, within a word width.
     pub(crate) fn references_any<'a>(
         &self,
         expr: &Expr,
-        candidates: impl Iterator<Item = &'a str>,
+        mut candidates: impl ExactSizeIterator<Item = &'a str>,
         mut visible_candidate: impl FnMut(&str) -> bool,
     ) -> bool {
         let node = self.node(expr, false);
         if let Some(names) = &node.shared {
             return names.iter().any(|name| visible_candidate(name));
         }
-        let interned = self.names.borrow();
-        candidates
-            .filter(|name| visible_candidate(name))
-            .any(|name| {
+        if candidates.len() <= node.bits.len() {
+            let interned = self.names.borrow();
+            candidates.any(|name| {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_reference_work();
                 interned.get(name).is_some_and(|&id| {
                     node.bits
-                        .get(id / 64)
+                        .get(&(id / 64))
                         .is_some_and(|word| word & (1u64 << (id % 64)) != 0)
-                })
+                }) && visible_candidate(name)
             })
+        } else {
+            let ordered = self.ordered_names.borrow();
+            node.name_ids().any(|id| visible_candidate(&ordered[id]))
+        }
     }
 
     // Capture preparation may ask just once for a large closed arithmetic
@@ -105,17 +130,8 @@ impl ReferenceDependencies {
         // No prefix retains an unbounded set of owned name strings.
         let mut names = BTreeSet::new();
         let ordered = self.ordered_names.borrow();
-        for (word_index, &word) in node.bits.iter().enumerate() {
-            #[cfg(test)]
-            crate::operator_rules::record_numeric_reference_work();
-            let mut remaining = word;
-            while remaining != 0 {
-                let bit = remaining.trailing_zeros() as usize;
-                #[cfg(test)]
-                crate::operator_rules::record_numeric_reference_work();
-                names.insert(ordered[word_index * 64 + bit].to_string());
-                remaining &= remaining - 1;
-            }
+        for id in node.name_ids() {
+            names.insert(ordered[id].to_string());
         }
         std::rc::Rc::new(names)
     }
@@ -170,11 +186,17 @@ impl ReferenceDependencies {
             .collect()
     }
 
-    fn merged_child_bits(&self, children: &[std::rc::Rc<Dependencies>]) -> std::rc::Rc<Vec<u64>> {
+    fn merged_child_bits(
+        &self,
+        children: &[std::rc::Rc<Dependencies>],
+    ) -> std::rc::Rc<BTreeMap<usize, u64>> {
         let mut bits = children
             .iter()
             .max_by_key(|child| child.bits.len())
-            .map_or_else(|| std::rc::Rc::new(Vec::new()), |child| child.bits.clone());
+            .map_or_else(
+                || std::rc::Rc::new(BTreeMap::new()),
+                |child| child.bits.clone(),
+            );
         for child in children {
             if let Some(names) = &child.shared {
                 for name in names.iter() {
@@ -186,47 +208,38 @@ impl ReferenceDependencies {
             if std::rc::Rc::ptr_eq(&bits, &child.bits) {
                 continue;
             }
-            for (index, &word) in child.bits.iter().enumerate() {
-                #[cfg(test)]
-                crate::operator_rules::record_numeric_reference_work();
-                if bits[index] | word != bits[index] {
-                    #[cfg(test)]
-                    if std::rc::Rc::strong_count(&bits) > 1 {
-                        for _ in 0..bits.len() {
-                            crate::operator_rules::record_numeric_reference_work();
-                        }
-                    }
-                    std::rc::Rc::make_mut(&mut bits)[index] |= word;
-                }
+            for (&index, &word) in child.bits.iter() {
+                Self::union_word(&mut bits, index, word);
             }
         }
         bits
     }
 
-    fn insert_direct_names(&self, bits: &mut std::rc::Rc<Vec<u64>>, direct: &[std::rc::Rc<str>]) {
+    fn insert_direct_names(
+        &self,
+        bits: &mut std::rc::Rc<BTreeMap<usize, u64>>,
+        direct: &[std::rc::Rc<str>],
+    ) {
         for name in direct {
             Self::insert_bit(bits, self.names.borrow()[name]);
         }
     }
 
-    fn insert_bit(bits: &mut std::rc::Rc<Vec<u64>>, id: usize) {
-        let (word, bit) = (id / 64, 1u64 << (id % 64));
+    fn insert_bit(bits: &mut std::rc::Rc<BTreeMap<usize, u64>>, id: usize) {
+        Self::union_word(bits, id / 64, 1u64 << (id % 64));
+    }
+
+    fn union_word(bits: &mut std::rc::Rc<BTreeMap<usize, u64>>, index: usize, word: u64) {
         #[cfg(test)]
         crate::operator_rules::record_numeric_reference_work();
-        if bits.get(word).is_none_or(|value| value & bit == 0) {
+        if bits.get(&index).is_none_or(|value| value | word != *value) {
             #[cfg(test)]
             if std::rc::Rc::strong_count(bits) > 1 {
                 for _ in 0..bits.len() {
                     crate::operator_rules::record_numeric_reference_work();
                 }
             }
-            #[cfg(test)]
-            for _ in bits.len()..word + 1 {
-                crate::operator_rules::record_numeric_reference_work();
-            }
-            let bits = std::rc::Rc::make_mut(bits);
-            bits.resize(bits.len().max(word + 1), 0);
-            bits[word] |= bit;
+            *std::rc::Rc::make_mut(bits).entry(index).or_default() |= word;
         }
     }
 
@@ -240,7 +253,7 @@ impl ReferenceDependencies {
         let shared = Self::shared_names(direct, children);
         // Small summaries are already sparse sets. Allocating a dense bitmap
         // for each singleton would grow with unrelated names interned earlier.
-        let mut bits = std::rc::Rc::new(Vec::new());
+        let mut bits = std::rc::Rc::new(BTreeMap::new());
         if shared.is_none() {
             bits = self.merged_child_bits(children);
             self.insert_direct_names(&mut bits, direct);
@@ -472,6 +485,59 @@ mod tests {
             assert!(pair[1] <= 2 * pair[0]);
         }
     }
+    #[test]
+    fn narrow_reference_queries_do_not_scan_unrelated_bindings_or_sparse_ids() {
+        // Intern a growing alphabet before the same 17 references. Neither
+        // the candidate count nor the first relevant ID bounds useful work.
+        let measurements = [1024, 2048, 4096].map(|unrelated| {
+            let mut text = String::from("fn value() -> Int\n");
+            let unrelated: Vec<_> = (0..unrelated).map(|i| format!("unrelated_{i}")).collect();
+            let mut names = unrelated.iter();
+            for i in 0..17 {
+                for name in names.by_ref().take(unrelated.len() / 17) {
+                    text.push_str(name);
+                    text.push('\n');
+                }
+                text.push_str(&format!("read_{i}\n"));
+            }
+            text.push_str("begin\n");
+            for i in 0..17 {
+                text.push_str(&format!("read_{i}\n"));
+            }
+            text.push_str("end\nend\n");
+            let source = veln_source::SourceFile::new("main.veln", text);
+            let parsed = veln_syntax::parse(&source);
+            assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+            let module = veln_ast::lower_surface_ast(&parsed.tree);
+            let dependencies = ReferenceDependencies::default();
+            let mut expressions = module.functions[0].body.iter().map(|line| {
+                let BodyLineKind::Expr { expr } = &line.kind else {
+                    panic!("expected expression line");
+                };
+                expr
+            });
+            let argument = expressions.next_back().unwrap();
+            for expr in expressions {
+                dependencies.names(expr);
+            }
+            crate::operator_rules::take_numeric_shape_work_details();
+            assert!(!dependencies.references_any(
+                argument,
+                unrelated.iter().map(String::as_str),
+                |name| name.starts_with("unrelated_"),
+            ));
+            let work = crate::operator_rules::take_numeric_shape_work_details();
+            assert_eq!(dependencies.names(argument).len(), 17);
+            assert!(
+                dependencies.references_any(argument, std::iter::once("read_16"), |name| name
+                    == "read_16")
+            );
+            assert!(!dependencies.references_any(argument, std::iter::once("read_16"), |_| false));
+            work.references
+        });
+        assert_eq!(measurements, [measurements[0]; 3]);
+    }
+
     #[test]
     fn dependency_summaries_keep_source_identity_and_lexical_scope_separate() {
         let expression = |path: &str, name: &str| {

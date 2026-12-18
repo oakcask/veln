@@ -32,10 +32,8 @@ fn effect_call_argument_evidence(
     context.incomplete_argument = Some(&incomplete);
     let ty = query_effect_call_argument(expr, expected, &context)?;
     let ty = contextual_effect_argument_type(expr, expected, ty, &context);
-    Some(crate::call_resolution::generic::InstanceArgument {
-        ty,
-        accepted: !incomplete.get(),
-    })
+    let accepted = !incomplete.get() && ty != Type::Unknown;
+    Some(crate::call_resolution::generic::InstanceArgument { ty, accepted })
 }
 
 #[inline(never)]

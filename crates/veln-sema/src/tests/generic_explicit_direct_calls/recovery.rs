@@ -249,6 +249,34 @@ fn explicit_call_awaits_a_recursive_argument_without_lending_its_result() {
             None,
         ),
         (
+            "recursive argument below a prefix",
+            "",
+            "fn f()\n true or identity<Bool>(not f())\nend\n",
+            Type::bool(),
+            None,
+        ),
+        (
+            "recursive argument below bitwise negation",
+            "",
+            "fn f()\n 1 + identity<Int>(~f())\nend\n",
+            Type::int(),
+            None,
+        ),
+        (
+            "recursive argument below Float negation",
+            "",
+            "fn f()\n 1.0 + identity<Float>(-f())\nend\n",
+            Type::float(),
+            None,
+        ),
+        (
+            "incompatible prefix shape while the operand is pending",
+            "fn predicate<T>(value: T) -> Bool\n true\nend\n",
+            "fn f()\n true or predicate<Int>(not f())\nend\n",
+            Type::Unknown,
+            Some("type.mismatch"),
+        ),
+        (
             "seedless result",
             "",
             "fn f()\n identity<Bool>(f())\nend\n",
@@ -300,7 +328,7 @@ fn explicit_call_awaits_a_recursive_argument_without_lending_its_result() {
             mismatches.push(format!("{case}\n{source}\n{mismatch}"));
         }
         #[cfg(feature = "typing-oracle")]
-        if let Some(mismatch) = recursive_call_admission_mismatch(&fixture, result == Type::bool())
+        if let Some(mismatch) = recursive_call_admission_mismatch(&fixture, result != Type::Unknown)
         {
             mismatches.push(format!("{case}\n{source}\n{mismatch}"));
         }
@@ -317,22 +345,31 @@ fn recursive_result_publication_mismatch(
     use crate::tests::analysis_fixture::facts;
 
     let function = fixture.environment.function("f").unwrap();
-    let accepted = *result == Type::bool();
+    let accepted = *result != Type::Unknown;
     let ids = diagnostics
         .iter()
         .map(|d| d.id.as_str())
         .collect::<Vec<_>>();
-    let args = facts(fixture, "f")
+    let instances = facts(fixture, "f")
         .generic
         .values()
-        .map(|instance| instance.ordinary_arguments.as_slice().to_vec())
+        .map(|instance| {
+            (
+                instance.ordinary_arguments.as_slice(),
+                instance.result.as_type(),
+            )
+        })
         .collect::<Vec<_>>();
-    // The seedless case is unresolved, not a new source diagnostic. Its
-    // provisional explicit instance is not evidence of a completed input.
+    // An unresolved argument is not a new source diagnostic, nor may its
+    // recovery shape produce a committed explicit instance.
     let valid = function.return_type == *result
-        && diagnostic.is_none_or(|id| ids.contains(&id))
-        && (!accepted || (ids.is_empty() && args == [vec![Type::bool()]]));
-    (!valid).then(|| format!("expected {result:?}, {diagnostic:?}, accepted {accepted}\nobserved {:?}, {ids:?}, {args:?}", function.return_type))
+        && ids.iter().copied().eq(diagnostic)
+        && if accepted {
+            instances == [(std::slice::from_ref(result), result)]
+        } else {
+            instances.is_empty()
+        };
+    (!valid).then(|| format!("expected {result:?}, {diagnostic:?}, accepted {accepted}\nobserved {:?}, {ids:?}, {instances:?}", function.return_type))
 }
 
 #[cfg(feature = "typing-oracle")]
@@ -348,12 +385,116 @@ fn recursive_call_admission_mismatch(
         .position(|f| f.name.as_deref() == Some("f"))
         .unwrap();
     let observations = observe(fixture);
-    let decision = observations[f_index]
-        .decisions
-        .values()
-        .find(|d| matches!(d.target.as_str(), "identity" | "first"));
-    let all_accepted = decision
-        .is_some_and(|d| d.admitted && d.arguments.iter().all(|(_, e)| *e == Evidence::Accepted));
-    (all_accepted != accepted)
-        .then(|| format!("expected accepted input evidence {accepted}\nobserved {decision:?}"))
+    let decision = observations[f_index].decisions.values().find(|d| {
+        matches!(
+            d.target.as_str(),
+            "identity" | "first" | "predicate" | "apply"
+        )
+    });
+    let valid = decision.is_some_and(|d| {
+        d.admitted == accepted
+            && (!accepted || d.arguments.iter().all(|(_, e)| *e == Evidence::Accepted))
+    });
+    (!valid).then(|| format!("expected accepted input evidence {accepted}\nobserved {decision:?}"))
+}
+
+#[test]
+fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
+    use crate::tests::analysis_fixture::{analyze, facts};
+
+    const APPLY: &str = "fn apply<T, effect E>(f: fn(T) -> T effects [...E], x: T) -> T effects [...E]\n f(x)\nend\n";
+    let mut mismatches = Vec::new();
+    for (case, declaration, body, accepted, diagnostic, effects) in [
+        (
+            "independent scalar seed with a pure callback",
+            "fn same(x: Bool) -> Bool\n x\nend\n",
+            "fn f()\n true or apply<Bool>(same, f())\nend\n",
+            true,
+            None,
+            &[][..],
+        ),
+        (
+            "independent scalar seed with an effectful callback",
+            "fn same(x: Bool) -> Bool effects [stdio]\n x\nend\n",
+            "fn f()\n true or apply<Bool>(same, not f())\nend\n",
+            true,
+            None,
+            &["stdio"][..],
+        ),
+        (
+            "written result is not a seed",
+            "fn same(x: Bool) -> Bool effects [stdio]\n x\nend\n",
+            "fn f()\n apply<Bool>(same, f())\nend\n",
+            false,
+            Some("type.private_inference_incomplete"),
+            &[][..],
+        ),
+        (
+            "seedless prefixed argument",
+            "fn same(x: Bool) -> Bool effects [stdio]\n x\nend\n",
+            "fn f()\n apply<Bool>(same, not f())\nend\n",
+            false,
+            Some("type.private_inference_incomplete"),
+            &[][..],
+        ),
+        (
+            "known incompatible callback with a pending argument",
+            "fn same(x: Int) -> Int effects [stdio]\n x\nend\n",
+            "fn f()\n true or apply<Bool>(same, f())\nend\n",
+            false,
+            Some("type.mismatch"),
+            &[][..],
+        ),
+        (
+            "pending argument resolves incompatibly",
+            "fn same(x: Bool) -> Bool effects [stdio]\n x\nend\n",
+            "fn f()\n true or apply<Bool>(same, g())\nend\nfn g()\n f()\n 1\nend\n",
+            false,
+            Some("type.mismatch"),
+            &[][..],
+        ),
+        (
+            "divisor refusal retains argument evaluation but not invocation effects",
+            "fn same(x: Bool) -> Bool effects [stdio]\n x\nend\nfn measured(x: Int) -> Int effects [fs]\n x\nend\n",
+            "fn f(x: Int)\n true or apply<Bool>(same, not (measured(x) / 0 == 1))\nend\n",
+            false,
+            Some("type.division_by_zero"),
+            &["fs"][..],
+        ),
+    ] {
+        eprintln!("{case}");
+        let source = format!("{APPLY}{declaration}{body}");
+        let (fixture, diagnostics) = analyze(&source);
+        let result = if accepted {
+            Type::bool()
+        } else {
+            Type::Unknown
+        };
+        if let Some(mismatch) =
+            recursive_result_publication_mismatch(&fixture, &diagnostics, &result, diagnostic)
+        {
+            mismatches.push(format!("{case}\n{source}\n{mismatch}"));
+        }
+        let function = fixture.environment.function("f").unwrap();
+        let callback_rows = facts(&fixture, "f")
+            .generic
+            .values()
+            .filter_map(|instance| match &instance.params[0] {
+                Type::Function { effects, .. } => Some(effects.as_slice()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let expected_rows = if accepted { vec![effects] } else { vec![] };
+        if function.effects != effects || callback_rows != expected_rows {
+            mismatches.push(format!(
+                "{case}\n{source}\nexpected effects {effects:?}, callback rows {expected_rows:?}\nobserved {:?}, {callback_rows:?}",
+                function.effects,
+            ));
+        }
+        #[cfg(feature = "typing-oracle")]
+        if let Some(mismatch) = recursive_call_admission_mismatch(&fixture, accepted) {
+            mismatches.push(format!("{case}\n{source}\n{mismatch}"));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }

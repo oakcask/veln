@@ -17,7 +17,12 @@ pub(super) fn infer_private_prefix_outcome(
     let operand_type = match op {
         veln_ast::PrefixOp::Not => Type::bool(),
         veln_ast::PrefixOp::Negate => {
-            if outcome.ty == Type::float() {
+            if outcome.awaiting_private_return
+                && outcome.ty == Type::Unknown
+                && !context.numeric_shape_only
+            {
+                operand_context.unwrap_or(Type::Unknown)
+            } else if outcome.ty == Type::float() {
                 Type::float()
             } else {
                 Type::int()
@@ -25,8 +30,17 @@ pub(super) fn infer_private_prefix_outcome(
         }
         veln_ast::PrefixOp::BitwiseNot => Type::int(),
     };
+    let failures = *context.failures;
     reject_private_operator_operand(&outcome, &operand_type, context);
-    private_scalar_operator_outcome(operand_type, outcome.value_refusal())
+    let refusal = outcome.argument_refusal();
+    let mut result = private_scalar_operator_outcome(operand_type, refusal);
+    // The operator's shape can be known before its required operand is ready.
+    // Carry the dependency without certifying the prefixed argument itself.
+    result.awaiting_private_return = outcome.awaiting_private_return
+        && refusal == ValueRefusal::None
+        && *context.failures == failures;
+    result.accepted &= !result.awaiting_private_return;
+    result
 }
 
 pub(super) fn infer_private_binary_outcome(
@@ -242,7 +256,7 @@ fn reject_private_operator_operand(
     expected: &Type,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) {
-    if outcome.may_contribute
+    if (outcome.may_contribute || outcome.awaiting_private_return)
         && !crate::type_relations::is_assignable_with_registry(expected, &outcome.ty, context.adts)
     {
         *context.failures += 1;

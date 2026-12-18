@@ -1887,6 +1887,13 @@ A wholly rejected scrutinee does not supply a record or constructor to inspect.
 A rejected construction argument also prevents a handler application from
 supplying result evidence. For `decode`, `encode`, and `validate`, a rejected
 ordinary operand prevents the helper's result from supplying that evidence.
+For example, `encode Packet from` followed by a block that evaluates `x / 0`
+and then returns `{value: x}` has an independent record type at its operand
+tail. The rejected statement still prevents `encode` from supplying a result
+type to an omitted private return. A rejected branch in an operand has the
+same effect even if another branch supplies a type. The check in
+`examples/specification/check/integer-zero-divisor-schema-operands/` contrasts
+a refused wrapper with one that has a usable result.
 [Result propagation](#result-propagation), an annotation, or a subsequent
 comparison does not restore the refused value.
 
@@ -1901,6 +1908,13 @@ alias or saving the call's result in an annotated binding does not restore
 that result as evidence for `relay`. Refusal follows the binding that a use
 resolves to. A clean shadowing binding supplies its own type, but after its
 scope ends a use of the original binding still carries the refusal.
+A rejected read in a non-tail statement or in one branch of an argument
+prevents the invocation from being admitted. An independent tail or branch
+can still supply type evidence; it cannot certify the argument's evaluation.
+The rejected call contributes no invocation effects, but independent effects
+of evaluating its arguments remain. The check in
+`examples/specification/check/integer-zero-divisor-lexical-arguments/` observes
+that invocation boundary.
 An independent `relay(true)` can determine `Bool` in either call order.
 
 The same restriction holds through multiple private calls, regardless of
@@ -1924,8 +1938,11 @@ independently can establish `Int` without clearing the divisor error.
 For example, if `f` returns `identity<Bool>(f())`, the explicit instance
 cannot establish `f`'s omitted return on its own. But if `f` returns
 `true or identity<Bool>(f())`, the Boolean operator supplies independent
-`Bool` evidence while the call waits for its recursive argument. The call
-is not admitted until the argument resolves and passes the parameter check.
+`Bool` evidence while the call waits for its recursive argument. Placing
+`not` around the argument preserves the dependency on its operand. An explicit
+call with a call-bound effect row likewise waits before admitting the instance
+and committing the row. A waiting call is not admitted until the argument
+resolves and passes the parameter check.
 If a waiting argument resolves to an incompatible type, the provisional
 result does not supply a return type to callers. A refused argument also
 cannot supply this evidence. The check in

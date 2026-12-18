@@ -59,10 +59,8 @@ pub(super) fn infer_private_monomorphic_arguments(
     MonomorphicArgumentAdmission {
         admitted,
         awaiting_private_return: arity_matches
-            && !arguments.complete
-            && arguments.complete_or_awaiting_return
             && *context.failures == failures
-            && arguments.rejected_value == ValueRefusal::None,
+            && arguments.awaiting_private_return(),
         refusal: arguments.rejected_value,
     }
 }
@@ -83,6 +81,12 @@ pub(super) struct FixedPrivateArguments<'a> {
 }
 
 impl FixedPrivateArguments<'_> {
+    pub(super) fn awaiting_private_return(&self) -> bool {
+        !self.complete
+            && self.complete_or_awaiting_return
+            && self.rejected_value == ValueRefusal::None
+    }
+
     pub(super) fn types(&self) -> impl Iterator<Item = (&Type, &Type)> {
         self.comparisons
             .iter()
@@ -111,16 +115,22 @@ pub(super) fn check_fixed_private_arguments<'a>(
             checked.rejected_value |= context.infer_outcome(arg, None).argument_refusal();
             continue;
         };
-        let outcome = if let Some(row) = row {
-            let masked = crate::effect_rows::mask_call_bound_effect_row(param, row);
-            context.infer_expected_outcome(arg, &masked)
+        let expected = if let Some(row) = row {
+            std::borrow::Cow::Owned(crate::effect_rows::mask_call_bound_effect_row(param, row))
         } else {
-            context.infer_expected_outcome(arg, param)
+            std::borrow::Cow::Borrowed(param)
         };
+        let outcome = context.infer_expected_outcome(arg, &expected);
         checked.rejected_value |= outcome.argument_refusal();
         let complete = outcome.is_complete_argument();
         checked.complete &= complete;
-        checked.complete_or_awaiting_return &= complete || outcome.awaiting_private_return;
+        checked.complete_or_awaiting_return &= complete
+            || (outcome.awaiting_private_return
+                && crate::type_relations::is_assignable_with_registry(
+                    &expected,
+                    &outcome.ty,
+                    context.adts,
+                ));
         checked.comparisons.push((param, outcome.ty));
     }
     checked

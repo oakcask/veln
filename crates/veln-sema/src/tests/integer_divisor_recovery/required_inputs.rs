@@ -408,3 +408,103 @@ fn effect_argument_admission_mismatches(
     }
     mismatches
 }
+
+#[test]
+fn schema_helper_result_requires_operand_evaluation_not_just_its_selected_type() {
+    let mut mismatches = Vec::new();
+    for (operation, schema, invocation, clean, result) in [
+        (
+            "encode record",
+            "format binary\n value: UInt8",
+            "encode Packet from {arg}",
+            "{value: x}",
+            "Result<ByteChunk, EncodeError>",
+        ),
+        (
+            "decode view",
+            "format binary\n value: UInt8",
+            "decode Packet from {arg} at offset",
+            "view",
+            "DecodeStep<{value: Int}>",
+        ),
+        (
+            "validate offset",
+            "value: Int where value > 0",
+            "validate Packet from {value: x} at {arg}",
+            "offset",
+            "Result<{value: Int}, DecodeError>",
+        ),
+    ] {
+        for (case, shape, divisor, refused) in [
+            (
+                "statement",
+                "begin\n x / {divisor}\n {clean}\n end",
+                0,
+                true,
+            ),
+            (
+                "branch",
+                "if flag\n x / {divisor}\n {clean}\n else\n {clean}\n end",
+                0,
+                true,
+            ),
+            (
+                "nonzero control",
+                "begin\n x / {divisor}\n {clean}\n end",
+                1,
+                false,
+            ),
+        ] {
+            let argument = shape
+                .replace("{divisor}", &divisor.to_string())
+                .replace("{clean}", clean);
+            let body = invocation.replace("{arg}", &argument);
+            let caller_type = if refused { "Bool" } else { result };
+            let source = format!(
+                "schema Packet\n {schema}\nend\n\
+                 fn wrap(flag: Bool, x: Int, view: ByteView, offset: ByteOffset)\n {body}\nend\n\
+                 pub fn demo(flag: Bool, x: Int, view: ByteView, offset: ByteOffset) -> {caller_type}\n wrap(flag, x, view, offset)\nend\n"
+            );
+            let (fixture, diagnostics) = analyze(&source);
+            let wrap = fixture.environment.function("wrap").unwrap();
+            let result_type = crate::type_syntax::parse_type_annotation(result).unwrap();
+            let expected_type = if refused {
+                &Type::Unknown
+            } else {
+                &result_type
+            };
+            let observed = (
+                &wrap.return_type,
+                wrap.refused_divisor_return,
+                matches!(
+                    crate::types::FunctionPublication::from(wrap),
+                    crate::types::FunctionPublication::Accepted(_)
+                ),
+                super::diagnostic_ids(&diagnostics),
+            );
+            let expected = (
+                expected_type,
+                refused,
+                !refused,
+                if refused {
+                    vec!["type.division_by_zero"]
+                } else {
+                    vec![]
+                },
+            );
+            if observed != expected {
+                mismatches.push(format!("{operation}: {case}: expected {expected:?}, observed {observed:?}\n{diagnostics:#?}"));
+            }
+            #[cfg(feature = "typing-oracle")]
+            {
+                let decisions = super::observe_demo_call_decisions(&fixture);
+                if decisions != [("wrap".into(), !refused)] {
+                    mismatches.push(format!(
+                        "{operation}: {case}: unexpected dependent decisions {decisions:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}

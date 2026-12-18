@@ -2,6 +2,11 @@ use super::fixed_arguments::{check_fixed_private_arguments, private_arity_matche
 use super::*;
 use crate::effect_rows::{instantiate_effect_rows_in_type, solve_call_bound_effect_row};
 
+pub(super) enum RowCallExpectation<'a> {
+    Final,
+    Explicit(Option<&'a Type>),
+}
+
 // A row-bearing callable uses the same admission order as body checking and
 // the read-only effect query. Mask only the call-bound row while gathering real
 // argument evidence, solve across all arguments, then check substituted types.
@@ -12,6 +17,7 @@ pub(super) fn infer_private_row_call(
     return_type: &Type,
     row: &str,
     args: &[Expr],
+    expectation: RowCallExpectation<'_>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let before = *context.failures;
@@ -40,6 +46,23 @@ pub(super) fn infer_private_row_call(
                 context.adts,
             );
         crate::types::admission::assert_agreement("private row query", accepted, &admission);
+    }
+    // Known arguments must already fit the partial solution. Any remaining
+    // row constraints and argument types will be checked again from scratch.
+    if let RowCallExpectation::Explicit(expected) = expectation
+        && arity_matches
+        && *context.failures == before
+        && arguments.awaiting_private_return()
+        && private_explicit_result_may_wait(return_type, Some(row), expected, context)
+        && substituted_arguments_are_assignable(
+            &arguments.comparisons,
+            &substitutions,
+            context.adts,
+        )
+    {
+        context.bindings.rollback_inference_transaction();
+        context.accepted = false;
+        return PrivateExprInference::awaiting_private_return();
     }
     PrivateExprInference::successful(finish_row_call_inference(
         return_type,
@@ -86,7 +109,6 @@ pub(in crate::types::private_inference) fn replay_private_row_comparisons(
     }
 }
 
-#[cfg(test)]
 fn substituted_arguments_are_assignable(
     comparisons: &[(&Type, Type)],
     substitutions: &crate::effect_rows::EffectRowSubstitutions,

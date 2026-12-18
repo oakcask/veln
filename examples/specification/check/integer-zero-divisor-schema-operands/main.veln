@@ -1,0 +1,26 @@
+schema Packet
+	format binary
+	value: UInt8
+end
+
+fn refused(x: Int)
+	encode Packet from begin
+		x / 0
+		{value: x}
+	end
+end
+
+fn valid(x: Int)
+	encode Packet from begin
+		x / 1
+		{value: x}
+	end
+end
+
+pub fn from_refused(x: Int) -> Bool
+	refused(x)
+end
+
+pub fn from_valid(x: Int) -> Bool
+	valid(x)
+end
