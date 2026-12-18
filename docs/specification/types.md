@@ -4888,6 +4888,18 @@ when `plus` takes two `Int` arguments and returns `Int`. If the selected
 callable instead returns `Bool`, the checker reports an operand type mismatch,
 not a zero-divisor diagnostic.
 
+For `?`, the operand's independently established `Result` success type
+supplies the corresponding type of the propagated value. For example,
+`value? / 0` with `value: Result<Int, Bool>` reports the zero divisor even
+if the enclosing function propagates a different error type. A failed
+constructor whose success type is `Int` only because it recovered with
+its expected type does not supply `Int`: `Ok(true)? / 0` reports the
+payload type mismatch, not a zero divisor. Neither type evidence nor
+contextual recovery admits a failed value as a call argument or a private
+result constraint. The checked
+[propagation example](../../examples/specification/check/integer-zero-divisor-propagation/)
+exercises these distinctions.
+
 The checks in `examples/specification/check/integer-zero-divisor-operand-types/`
 and `examples/specification/check/integer-zero-divisor-operand-paths/`
 exercise the distinction. An integer constant expression is one of the following:

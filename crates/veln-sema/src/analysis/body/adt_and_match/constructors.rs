@@ -1,5 +1,7 @@
 use super::*;
+use crate::adt::descriptors::AdtVariantKind;
 use crate::aggregate_type_join::ConstructorTypeArgConstraints;
+use crate::analysis::body::divisor_operand_types::IntBranchEvidence;
 
 impl<'a> FunctionChecker<'a> {
     pub(in crate::analysis::body) fn infer_adt_constructor(
@@ -26,8 +28,15 @@ impl<'a> FunctionChecker<'a> {
         }
         let diagnostic_count = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
-        let mut inferred_type_args =
-            self.infer_constructor_type_args(expr, args, expected, constructor);
+        let is_ok = constructor.variant.kind == AdtVariantKind::ResultOk;
+        let mut success_evidence = IntBranchEvidence::default();
+        let mut inferred_type_args = self.infer_constructor_type_args(
+            expr,
+            args,
+            expected,
+            constructor,
+            is_ok.then_some(&mut success_evidence),
+        );
         fill_unknown_constructor_type_args(&mut inferred_type_args, expected, constructor);
         let expected_type_args = expected
             .and_then(|expected| unification::adt_args(&expected.ty, constructor.descriptor));
@@ -62,6 +71,21 @@ impl<'a> FunctionChecker<'a> {
             );
         }
         let inferred = adt::refined_constructed_type_from_args(constructor, type_args);
+        if let Some((success, _)) = adt::propagation_result_parts(&inferred) {
+            // A failed constructor can borrow the expected type arguments for
+            // recovery. Only the original Ok payload can establish the success
+            // type in that case. An admitted Err can still use normal context.
+            let evidence = &mut self.divisor_admission.operand_types;
+            if is_ok
+                || self.diagnostics.len() != diagnostic_count
+                || self.rejected_call_applications != rejected_before
+                || args.len() != constructor.variant.payload_fields.len()
+            {
+                evidence.record_result_success(expr.node_id, success, &success_evidence);
+            } else {
+                evidence.record_expression_recovery(expr.node_id, Default::default());
+            }
+        }
         self.retain_expression_type(expr, &inferred, diagnostic_count, rejected_before);
         inferred
     }
@@ -72,6 +96,7 @@ impl<'a> FunctionChecker<'a> {
         args: &[Expr],
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor,
+        mut success_evidence: Option<&mut IntBranchEvidence>,
     ) -> Vec<Type> {
         let diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
@@ -89,6 +114,7 @@ impl<'a> FunctionChecker<'a> {
                 expected,
                 constructor,
                 &mut type_args,
+                success_evidence.take(),
             );
         }
         for arg in args.iter().skip(constructor.variant.payload_fields.len()) {
@@ -116,6 +142,7 @@ impl<'a> FunctionChecker<'a> {
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor,
         type_args: &mut ConstructorTypeArgConstraints,
+        success_evidence: Option<&mut IntBranchEvidence>,
     ) -> bool {
         let arg_expected = self.constructor_payload_expected(
             call,
@@ -128,6 +155,13 @@ impl<'a> FunctionChecker<'a> {
         );
         let diagnostic_count = self.diagnostics.len();
         let actual = self.infer_expr(arg, Some(&arg_expected));
+        if let Some(evidence) = success_evidence {
+            let recovery = self
+                .divisor_admission
+                .operand_types
+                .expression_recovery(arg.node_id);
+            evidence.observe(&actual, &recovery);
+        }
         if self.diagnostics.len() != diagnostic_count {
             return false;
         }

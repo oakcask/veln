@@ -25,6 +25,23 @@ fn shared_constructor_branches_preserve_mixed_refusals_with_linear_work() {
     }
 }
 
+#[test]
+fn deep_mixed_constructor_branch_reports_both_refusals_on_bounded_stack() {
+    // Source expressions are shallow: only the graph of selected constructor
+    // payloads is deep. The first projection must not recurse along it.
+    std::thread::Builder::new()
+        .stack_size(2 * 1024 * 1024)
+        .spawn(|| {
+            let parsed = veln_syntax::parse(&shared_tree_source(4096, true, true));
+            assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+            let module = veln_ast::lower_surface_ast(&parsed.tree);
+            assert_diagnostics(&crate::analyze_surface_module(&module), true);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 fn shared_tree_source(depth: usize, mixed: bool, branch: bool) -> SourceFile {
     let other = if mixed { "unconstrained<Int>()" } else { "1" };
     let mut text = format!(
@@ -59,6 +76,10 @@ fn assert_body_diagnostics(
 ) {
     let diagnostics =
         crate::analysis::check_function_body(function, environment, &mut Default::default());
+    assert_diagnostics(&diagnostics, mixed);
+}
+
+fn assert_diagnostics(diagnostics: &[veln_diagnostics::Diagnostic], mixed: bool) {
     let mut ids: Vec<&str> = diagnostics.iter().map(|d| d.id.as_ref()).collect();
     ids.sort_unstable();
     let expected: &[_] = if mixed {

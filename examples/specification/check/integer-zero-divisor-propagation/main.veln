@@ -1,0 +1,72 @@
+pub fn incompatible_division() -> Result<Int, String>
+	Ok(true)? / 0
+	Ok(1)
+end
+
+pub fn incompatible_remainder() -> Result<Int, String>
+	Ok(true)? % 0
+	Ok(1)
+end
+
+pub fn known_success() -> Result<Int, String>
+	Ok(3)? / 0
+	Ok(1)
+end
+
+pub fn nonzero_control() -> Result<Int, String>
+	Ok(true)? / 1
+	Ok(1)
+end
+
+pub fn written_bool(value: Result<Bool, String>) -> Result<Int, String>
+	value? / 0
+	Ok(1)
+end
+
+pub fn written_int(value: Result<Int, Bool>) -> Result<Int, String>
+	value? / 0
+	Ok(1)
+end
+
+fn written_result(value: Int) -> Result<Int, String>
+	Ok(value)
+end
+
+pub fn fixed_call() -> Result<Int, String>
+	written_result(true)? % 0
+	Ok(1)
+end
+
+pub fn selected_success(value: Result<{n: Int}, Bool>) -> Result<Int, String>
+	(value?).n / 0
+	Ok(1)
+end
+
+pub fn recovered_success_field() -> Result<Int, String>
+	let value: Int = (Ok({n: true})?).n / 0
+	Ok(value)
+end
+
+fn same_type<T>(left: T, right: T) -> ()
+	()
+end
+
+pub fn refused_argument() -> Result<Int, String>
+	same_type(Ok(3)? / 0, true)
+	Ok(1)
+end
+
+pub fn admitted_argument() -> Result<Int, String>
+	same_type(Ok(3)? / 1, 1)
+	Ok(1)
+end
+
+pub fn incompatible_piped_success() -> Result<Int, String>
+	(true |> Ok())? / 0
+	Ok(1)
+end
+
+pub fn known_piped_success() -> Result<Int, String>
+	(3 |> Ok())? / 0
+	Ok(1)
+end

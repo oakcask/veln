@@ -94,7 +94,7 @@ impl RecoveryFields {
         ResultRecovery::default()
     }
 
-    pub(super) fn visit(&self, visit: &mut impl FnMut(&Arc<str>, &ResultRecovery)) {
+    pub(super) fn visit<'a>(&'a self, visit: &mut impl FnMut(&'a Arc<str>, &'a ResultRecovery)) {
         if let Some(node) = &self.0 {
             count_field_work();
             node.children[0].visit(visit);

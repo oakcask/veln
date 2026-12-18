@@ -128,33 +128,66 @@ impl ResultRecovery {
         }
     }
 
-    pub(crate) fn only_divisor_refusals(&self) -> Self {
+    fn divisor_projection(&self) -> DivisorProjection<'_> {
         if self.is_divisor_only() {
-            return self.clone();
+            return DivisorProjection::Ready(self);
         }
-        let Some(RecoveryNode::Fields {
-            refusal: ValueRefusal::ZeroDivisor,
-            fields,
-            divisors,
-        }) = self.0.as_deref()
-        else {
-            return Self::default();
+        match self.0.as_deref() {
+            Some(RecoveryNode::Fields {
+                refusal: ValueRefusal::ZeroDivisor,
+                fields,
+                divisors,
+            }) => match divisors.get() {
+                Some(cached) => DivisorProjection::Ready(cached),
+                None => DivisorProjection::Pending(fields, divisors),
+            },
+            _ => DivisorProjection::Ready(&Self(None)),
+        }
+    }
+
+    pub(crate) fn only_divisor_refusals(&self) -> Self {
+        let root = match self.divisor_projection() {
+            DivisorProjection::Ready(result) => return result.clone(),
+            DivisorProjection::Pending(_, cache) => cache,
         };
-        // A mixed node may appear on many paths or in many branches. Its
-        // projection belongs to the input node and points only to projected
-        // descendants or already pure subgraphs, never back to the input.
-        divisors
-            .get_or_init(|| {
-                let mut projected = Vec::new();
-                fields.visit(&mut |name, fact| {
-                    let fact = fact.only_divisor_refusals();
-                    if fact.has_recovery() {
-                        projected.push((name.to_string(), fact));
+        // Finish a mixed node only after its children have projections. A
+        // flat sequence of bindings can create an arbitrarily deep graph,
+        // so keep this postorder traversal off the native stack.
+        enum Work<'a> {
+            Visit(&'a ResultRecovery),
+            Finish(&'a RecoveryFields, &'a OnceLock<ResultRecovery>),
+        }
+        let mut work = vec![Work::Visit(self)];
+        while let Some(next) = work.pop() {
+            match next {
+                Work::Visit(node) => {
+                    if let DivisorProjection::Pending(fields, cache) = node.divisor_projection() {
+                        work.push(Work::Finish(fields, cache));
+                        fields.visit(&mut |_, child| {
+                            if matches!(child.divisor_projection(), DivisorProjection::Pending(..))
+                            {
+                                work.push(Work::Visit(child));
+                            }
+                        });
                     }
-                });
-                Self::record(projected)
-            })
-            .clone()
+                }
+                Work::Finish(fields, cache) => {
+                    // The cache belongs to the input and points only at
+                    // projected descendants or already pure subgraphs.
+                    cache.get_or_init(|| {
+                        let mut projected = Vec::new();
+                        fields.visit(&mut |name, child| {
+                            let fact = child.divisor_projection().ready();
+                            if fact.has_recovery() {
+                                projected.push((name.to_string(), fact.clone()));
+                            }
+                        });
+                        Self::record(projected)
+                    });
+                }
+            }
+        }
+        root.get().expect("root projection finished").clone()
     }
 
     pub(crate) fn field(&self, name: &str) -> Self {
@@ -162,6 +195,20 @@ impl ResultRecovery {
             Some(RecoveryNode::Whole(_)) => self.clone(),
             Some(RecoveryNode::Fields { fields, .. }) => fields.get(name),
             None => Self::default(),
+        }
+    }
+}
+
+enum DivisorProjection<'a> {
+    Ready(&'a ResultRecovery),
+    Pending(&'a RecoveryFields, &'a OnceLock<ResultRecovery>),
+}
+
+impl<'a> DivisorProjection<'a> {
+    fn ready(self) -> &'a ResultRecovery {
+        match self {
+            Self::Ready(result) => result,
+            Self::Pending(..) => unreachable!("child projection must finish before its parent"),
         }
     }
 }

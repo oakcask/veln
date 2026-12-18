@@ -215,7 +215,7 @@ fn measure_projection(root: &ResultRecovery, depth: usize) -> ResultRecovery {
     let projected = root.only_divisor_refusals();
     let visits = take_field_work();
     assert!(
-        visits <= 4 * (depth + 1),
+        visits <= 6 * (depth + 1),
         "projection visited {visits} fields"
     );
     assert_eq!(

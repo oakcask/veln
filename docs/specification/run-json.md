@@ -74,11 +74,12 @@ Other non-zero Java exits have `error.kind: "runtime"` and
 Every structured `error` includes a `related` array. A located division,
 remainder, or shift failure includes an `operation` note with the complete
 operator-expression span.
-A cleanup failure attached
-to an existing primary failure contributes one object with
-`kind: "cleanup_failure"` and its runtime `message`. Objects retain cleanup
-execution order. The array is empty when the failure contributes no related
-note.
+Each structured cleanup failure record contributes one object with
+`kind: "cleanup_failure"` and its runtime `message`. These objects retain
+cleanup execution order. A primary failure reported only as a JVM stack trace
+leaves attached cleanup failures as `Suppressed:` entries in the captured
+`stderr` string. The CLI does not parse those entries into `error.related`.
+The array is empty when the failure contributes no related note.
 
 ## Static diagnostic gate
 
@@ -148,7 +149,12 @@ where `N` and `M` are the retained-resource and active-producer counts after
 the bounded cleanup attempts. It does not project the operation, resource id,
 lifecycle phase, or commit facts from an individual close attempt. When a
 contract failure, another runtime failure, or cancellation is already primary,
-the same cleanup failure is instead appended to `related` as described above.
+the cleanup failure is attached to that primary failure. It appears in
+`error.related` only if a structured cleanup failure record is emitted. If the
+primary failure is reported only as a JVM stack trace, the attached failure
+appears as a `Suppressed:` entry in captured `stderr` instead. The checked
+[`deferred-cleanup-runtime-primary-transport-related`](../../examples/specification/run/deferred-cleanup-runtime-primary-transport-related/)
+case covers the structured projection of a network cleanup failure.
 
 A contract failure has `error.kind: "contract"` and details:
 
@@ -236,9 +242,11 @@ followed by the process status.
 Captured output includes output produced before the failure and from
 registered cleanup, but not from later statements. The checked
 [`integer-division-binding-zero-json`](../../examples/specification/run/integer-division-binding-zero-json/)
-case demonstrates this with a divisor read from a binding. Division by zero
-during contract predicate arithmetic uses the same shape when it reaches the
-entry. A spawned task's JVM division exception instead becomes an
+case shows a division failure with a divisor read from a binding. Its cleanup
+remainder failure appears as a `Suppressed:` entry in captured `stderr`,
+leaving `error.related` empty. The remaining cleanup still produces output.
+Division by zero during contract predicate arithmetic uses the same shape when
+it reaches the entry. A spawned task's JVM division exception instead becomes an
 [`Err(JoinError)` at `task::join`](effects.md#concurrency-calls),
 not a division failure record for the command.
 

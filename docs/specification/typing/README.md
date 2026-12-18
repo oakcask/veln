@@ -2398,7 +2398,14 @@ retained match binding types, or the divisor observation to establish `Int`.
 It distinguishes a contradiction from a missing type premise. For example,
 an unresolved selection or an incompatible numeric operand can contradict an
 observation, whereas a call whose generic result cannot be reconstructed
-leaves this comparison unsupported. The missing-observation check runs when
+leaves this comparison unsupported. The divisor certificate does not
+reconstruct independent operand types through the success projection of `?`.
+When the proof needs that projection, it does not certify the presence or
+absence of a divisor refusal, or the non-admission of a consuming call based
+on that refusal. The separate propagation comparison checks type
+compatibility, not the origin of the success type. The checked
+[propagation example](../../../examples/specification/check/integer-zero-divisor-propagation/)
+covers this boundary through CLI diagnostics. The missing-observation check runs when
 both reported operand types are `Int` and the operator typing rule applies.
 It then requires an observation at the divisor if independent evidence proves
 both `Int` types and a constant zero value. The [fact tests](typing-facts-tests.pl)

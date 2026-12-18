@@ -24,23 +24,27 @@ impl<'a> FunctionChecker<'a> {
             &inner_expected,
             "return_value",
         );
-        if let Some((actual_value, _)) = adt::propagation_result_parts(&actual) {
+        let actual_success = adt::propagation_result_parts(&actual).map(|(value, _)| value);
+        if let Some(value) = actual_success {
             if self.diagnostics.len() == diagnostic_count
                 && self.rejected_call_applications == rejected_before
-                && crate::semantic_model::type_is_ground(actual_value)
+                && crate::semantic_model::type_is_ground(value)
             {
                 // The expectation checks the operand; it does not replace its
                 // admitted success type (for example, a nominal refinement).
-                self.record_int_type_evidence(expr.node_id, actual_value, true);
-                return actual_value.clone();
+                value_type = value.clone();
+            } else {
+                adt::merge_type_holes(&mut value_type, value);
             }
-            adt::merge_type_holes(&mut value_type, actual_value);
         }
-        // A written/selected Result<Int, _> still supplies the success type
-        // even when the propagation expression itself is not admitted.
-        let has_int_success =
-            adt::propagation_result_parts(&actual).is_some_and(|(value, _)| *value == Type::int());
-        self.record_int_type_evidence(expr.node_id, &value_type, has_int_success);
+        // A propagation failure does not erase the independently established
+        // success type, or turn a contextual recovery type into evidence.
+        self.divisor_admission.operand_types.project_result_success(
+            expr.node_id,
+            inner.node_id,
+            actual_success,
+            &value_type,
+        );
         value_type
     }
 
@@ -128,7 +132,7 @@ impl<'a> FunctionChecker<'a> {
         expected_result: Option<&ExpectedType>,
     ) -> Type {
         if op == BinaryOp::PipeGreater {
-            return self.infer_pipeline(left, right, expected_result);
+            return self.infer_pipeline(node_id, left, right, expected_result);
         }
 
         if matches!(op, BinaryOp::Equal | BinaryOp::NotEqual) {
@@ -375,8 +379,9 @@ impl<'a> FunctionChecker<'a> {
         (ty, all_int)
     }
 
-    pub(in crate::analysis::body) fn infer_pipeline(
+    fn infer_pipeline(
         &mut self,
+        node_id: NodeId,
         left: &Expr,
         right: &Expr,
         expected_result: Option<&ExpectedType>,
@@ -419,6 +424,9 @@ impl<'a> FunctionChecker<'a> {
         if let Some(body) = self.observations.as_mut() {
             body.current_call = previous;
         }
+        let evidence = &mut self.divisor_admission.operand_types;
+        let recovery = evidence.expression_recovery(right.node_id);
+        evidence.record_expression_recovery(node_id, recovery);
         ty
     }
 

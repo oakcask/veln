@@ -712,8 +712,10 @@ return value at this boundary. If handler cleanup fails while that return is
 unwinding, the cleanup failure replaces the pending `Err`, and enclosing
 deferred blocks and handler frames continue to unwind. If a contract failure,
 runtime failure, or cancellation is already primary, it remains primary and
-the network-handler cleanup failure is attached as a related cleanup failure
-while unwinding continues.
+the network-handler cleanup failure is attached to it while unwinding
+continues. The [run JSON contract](run-json.md#runtime-failures) distinguishes
+structured cleanup failure records from suppressed failures displayed in
+captured `stderr`.
 
 Semantic diagnostics must be error-free before the compiler produces checked
 core and typed IR. Command
@@ -964,12 +966,17 @@ Every registered cleanup runs even when an earlier cleanup fails. If the
 region was successful, the first cleanup failure becomes primary after all
 cleanup has run. If a contract failure, runtime failure, or cancellation was
 already primary, it remains primary and cleanup failures are attached in
-execution order as related failures. Human execution prints those failures as ordered related
-cleanup lines; run JSON exposes the same order in `error.related`. Task
-cancellation waits for the task worker to leave its cleanup regions before
-join reports cancellation. The effect boundary during unwinding is specified by
-[effects.md](effects.md#effect-labels). The backend transfers a successful
-`begin` value only after that region's cleanup completes.
+execution order. This attachment does not depend on how the primary failure
+is reported. Structured failure reporting prints ordered related cleanup lines
+and emits cleanup failure records that [run JSON](run-json.md#envelope) projects
+into `error.related`. When the primary failure is reported only as a JVM stack
+trace, attached failures appear as `Suppressed:` entries in the trace instead.
+Run JSON preserves that trace in captured `stderr` without turning those
+entries into related notes. Task cancellation waits for the task worker to
+leave its cleanup regions before join reports cancellation. The
+[effect boundary](effects.md#effect-labels) also applies during unwinding.
+The backend transfers a successful `begin` value only after that region's
+cleanup completes.
 
 ### Ordered handler lists
 

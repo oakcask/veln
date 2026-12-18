@@ -1,6 +1,10 @@
 use super::*;
 use crate::semantic_model::{BindingIdentity, ResultRecovery, ValueRefusal};
 
+// A Result type argument is not a constructor payload path. In particular,
+// selecting the Err payload must not select evidence about the success type.
+const RESULT_SUCCESS: &str = "<result success>";
+
 // This sparse tree marks type dependencies, not value admission. A refused
 // value can still have an independently established Int type.
 #[derive(Default)]
@@ -73,11 +77,43 @@ impl IntTypeEvidence {
     // even when a field failed assignment. Do not turn that reported shape
     // into independent operand evidence for a later projection.
     pub(super) fn retain_reported_shape(&mut self, node: NodeId, actual: &Type, reported: &Type) {
-        if actual != reported && (*reported == Type::int() || matches!(reported, Type::Record(_))) {
+        if actual != reported && has_int_evidence_paths(reported) {
             let mut evidence = IntBranchEvidence::default();
             evidence.observe(actual, &self.expression_recovery(node));
             self.record_expression_recovery(node, evidence.unestablished(reported));
         }
+    }
+
+    pub(super) fn record_result_success(
+        &mut self,
+        node: NodeId,
+        success_type: &Type,
+        evidence: &IntBranchEvidence,
+    ) {
+        self.record_expression_recovery(
+            node,
+            result_success_recovery(evidence.unestablished(success_type)),
+        );
+    }
+
+    pub(super) fn project_result_success(
+        &mut self,
+        node: NodeId,
+        inner: NodeId,
+        actual: Option<&Type>,
+        reported: &Type,
+    ) {
+        let recovery = self.expression_recovery(inner).field(RESULT_SUCCESS);
+        let missing = if actual == Some(reported) {
+            recovery
+        } else {
+            let mut evidence = IntBranchEvidence::default();
+            if let Some(actual) = actual {
+                evidence.observe(actual, &recovery);
+            }
+            evidence.unestablished(reported)
+        };
+        self.record_expression_recovery(node, missing);
     }
 
     pub(super) fn record_projection(&mut self, node: NodeId, base: NodeId, field: &str) {
@@ -99,7 +135,7 @@ impl FunctionChecker<'_> {
     }
 
     pub(super) fn record_int_type_evidence(&mut self, node: NodeId, ty: &Type, established: bool) {
-        let recovery = if !established && (*ty == Type::int() || matches!(ty, Type::Record(_))) {
+        let recovery = if !established && has_int_evidence_paths(ty) {
             ResultRecovery::whole(ValueRefusal::Recovery)
         } else {
             ResultRecovery::default()
@@ -107,6 +143,20 @@ impl FunctionChecker<'_> {
         self.divisor_admission
             .operand_types
             .record_expression_recovery(node, recovery);
+    }
+}
+
+fn has_int_evidence_paths(ty: &Type) -> bool {
+    *ty == Type::int()
+        || matches!(ty, Type::Record(_))
+        || adt::propagation_result_parts(ty).is_some()
+}
+
+fn result_success_recovery(success: ResultRecovery) -> ResultRecovery {
+    if success.has_recovery() {
+        ResultRecovery::record(vec![(RESULT_SUCCESS.to_string(), success)])
+    } else {
+        ResultRecovery::default()
     }
 }
 
@@ -128,21 +178,33 @@ impl IntBranchEvidence {
             Type::Record(fields) => {
                 let mut seen = std::collections::HashSet::new();
                 for (name, ty) in fields {
-                    if seen.insert(name) && (*ty == Type::int() || matches!(ty, Type::Record(_))) {
-                        if let Some(field) = self.fields.get_mut(name) {
-                            field.observe(ty, &recovery.field(name));
-                        } else {
-                            let mut field = Self::default();
-                            field.observe(ty, &recovery.field(name));
-                            if field.int || !field.fields.is_empty() {
-                                self.fields.insert(name.clone(), field);
-                            }
-                        }
+                    if seen.insert(name) {
+                        self.observe_path(name, ty, recovery);
                     }
                 }
             }
             ty if *ty == Type::int() => self.int = true,
-            _ => {}
+            ty => {
+                if let Some((success, _)) = adt::propagation_result_parts(ty) {
+                    self.observe_path(RESULT_SUCCESS, success, recovery);
+                }
+            }
+        }
+    }
+
+    fn observe_path(&mut self, name: &str, ty: &Type, recovery: &ResultRecovery) {
+        if !has_int_evidence_paths(ty) {
+            return;
+        }
+        let path = recovery.field(name);
+        if let Some(field) = self.fields.get_mut(name) {
+            field.observe(ty, &path);
+        } else {
+            let mut field = Self::default();
+            field.observe(ty, &path);
+            if field.int || !field.fields.is_empty() {
+                self.fields.insert(name.to_string(), field);
+            }
         }
     }
 
@@ -158,6 +220,12 @@ impl IntBranchEvidence {
                     })
                     .collect(),
             )
+        } else if let Some((success, _)) = adt::propagation_result_parts(reported) {
+            let evidence = self
+                .fields
+                .get(RESULT_SUCCESS)
+                .unwrap_or(&EMPTY_BRANCH_EVIDENCE);
+            result_success_recovery(evidence.unestablished(success))
         } else {
             ResultRecovery::whole(*reported == Type::int() && !self.int)
         }
