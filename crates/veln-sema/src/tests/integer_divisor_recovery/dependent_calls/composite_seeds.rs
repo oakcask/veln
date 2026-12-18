@@ -1,9 +1,12 @@
 use super::*;
 
 #[test]
-fn pending_composites_seed_rechecking_only_with_independent_types() {
+fn pending_composites_preserve_compatible_recursive_return_candidates() {
     let record = |fields| Type::Record(fields);
     let mut mismatches = Vec::new();
+    // Clean programs retain the pre-divisor-check results, including those
+    // whose candidate uses an argument expectation. Invalid inputs cannot
+    // turn a compatibility check into an admitted call.
     for (case, fixed_param, body, result, mismatch) in [
         (
             "fixed call with an independent if arm",
@@ -58,18 +61,18 @@ fn pending_composites_seed_rechecking_only_with_independent_types() {
             "an annotated pending local has only contextual evidence",
             "Vec<Int>",
             "let seed: Vec<Int> = if base\n []\n else\n [f(true)]\n end\n fixed(seed)",
-            Type::Unknown,
+            Type::int(),
             false,
         ),
         (
             "the pending generic result parameter is filled only by context",
             "Vec<Int>",
             "fixed(collect(if base\n 1\n else\n f(true)\n end))",
-            Type::Unknown,
+            Type::int(),
             false,
         ),
         (
-            "an explicit type argument is not independent argument evidence",
+            "an explicit call has no candidate from a bare recursive argument",
             "Int",
             "identity<Int>(f(true))",
             Type::Unknown,
@@ -97,10 +100,59 @@ fn pending_composites_seed_rechecking_only_with_independent_types() {
             false,
         ),
         (
-            "a constructor needs a type argument filled only by context",
+            "a pending constructor can use a contextual type argument",
             "Tagged<Int>",
             "fixed(Tagged(if base\n 1\n else\n f(true)\n end, []))",
+            Type::int(),
+            false,
+        ),
+        (
+            "ordinary generic result determined by the other argument",
+            "Int",
+            "let pending = f(true)\n choose(1, pending)",
+            Type::int(),
+            false,
+        ),
+        (
+            "an unsolved type argument is not a return candidate",
+            "Int",
+            "drop_value(f(true))",
             Type::Unknown,
+            false,
+        ),
+        (
+            "a sibling cannot complete a bare recursive call",
+            "Int",
+            "choose(1, f(true))",
+            Type::Unknown,
+            false,
+        ),
+        (
+            "a known mismatch cannot use a sibling solution",
+            "Int",
+            "let pending = if base\n false\n else\n f(true)\n end\n choose(1, pending)",
+            Type::Unknown,
+            true,
+        ),
+        (
+            "a written record result supplies a pending field type",
+            "Int",
+            "let pending = f(true)\n boxed(pending).value",
+            Type::int(),
+            false,
+        ),
+        (
+            "a contextually typed nullary arm",
+            "Option<Int>",
+            "fixed(if base\n None\n else\n Some(f(true))\n end)",
+            Type::int(),
+            false,
+        ),
+        (
+            "a contextually typed nullary arm inside a constructor",
+            "Box<Option<Int>>",
+            "fixed(if base\n Box(None)\n else\n Box(Some(f(true)))\n end)",
+            Type::int(),
             false,
         ),
         (
@@ -114,35 +166,35 @@ fn pending_composites_seed_rechecking_only_with_independent_types() {
             "recursion without an independent arm",
             "Int",
             "fixed(if base\n f(true)\n else\n f(true)\n end)",
-            Type::Unknown,
+            Type::int(),
             false,
         ),
         (
             "only a pending match binding",
             "Int",
             "fixed(match f(true)\n value => value\n end)",
-            Type::Unknown,
+            Type::int(),
             false,
         ),
         (
             "an empty arm gets its type only from the parameter",
             "Vec<Int>",
             "fixed(if base\n []\n else\n [f(true)]\n end)",
-            Type::Unknown,
+            Type::int(),
             false,
         ),
         (
             "an incomplete local arm gets its type only from the parameter",
             "Vec<Int>",
             "let xs = []\n fixed(if base\n xs\n else\n [f(true)]\n end)",
-            Type::Unknown,
+            Type::int(),
             false,
         ),
         (
             "an inferred generic arm gets its type only from the parameter",
             "Vec<Int>",
             "fixed(if base\n empty()\n else\n [f(true)]\n end)",
-            Type::Unknown,
+            Type::int(),
             false,
         ),
         (
@@ -156,28 +208,28 @@ fn pending_composites_seed_rechecking_only_with_independent_types() {
             "the vector item is only expected",
             "Vec<Int>",
             "fixed([f(true)])",
-            Type::Unknown,
+            Type::int(),
             false,
         ),
         (
             "the dictionary value is only expected",
             "Dict<Int, Int>",
             "fixed({1: f(true)})",
-            Type::Unknown,
+            Type::int(),
             false,
         ),
         (
             "the dictionary key is only expected",
             "Dict<Int, Int>",
             "fixed({f(true): 1})",
-            Type::Unknown,
+            Type::int(),
             false,
         ),
         (
-            "an independent field cannot seed the whole record",
+            "a pending record field can use its expected type",
             "{v: Int, pending: Int}",
             "fixed({v: 1, pending: f(true)})",
-            Type::Unknown,
+            Type::int(),
             false,
         ),
         (
@@ -199,10 +251,14 @@ fn pending_composites_seed_rechecking_only_with_independent_types() {
             "fn fixed(value: {fixed_param}) -> Int\n 1\nend\nfn as_bool(value: Int) -> Bool\n true\nend\n\
              fn empty<T>() -> Vec<T>\n []\nend\nfn identity<T>(x: T) -> T\n x\nend\n\
              fn collect<T>(value: Int) -> Vec<T>\n []\nend\n\
+             fn choose<T>(first: T, second: T) -> T\n first\nend\n\
+             fn drop_value<T>(value: T) -> Int\n 1\nend\n\
+             fn boxed(value: Int) -> {return_record}\n {{value: value}}\nend\n\
              type Tagged<T>\n Tagged(Int, Vec<T>)\nend\n\
              type Box<T>\n Box(T)\nend\n\
              fn f(base: Bool)\n {body}\nend\n\
-             pub fn caller(base: Bool) -> ()\n f(base)\n ()\nend\n"
+             pub fn caller(base: Bool) -> ()\n f(base)\n ()\nend\n",
+            return_record = "{value: Int}",
         );
         eprintln!("{case}");
         let (fixture, diagnostics) = analyze(&source);

@@ -122,9 +122,9 @@ fn infer_private_types(
         explicit_calls,
         &mut body_returns,
     );
-    if infer_private_function_call_site_signature_types(module, functions, adts, explicit_calls) {
-        body_returns.retry_with_new_call_site_types();
-    }
+    let signatures_changed =
+        infer_private_function_call_site_signature_types(module, functions, adts, explicit_calls);
+    body_returns.prepare_after_call_site_inference(signatures_changed);
     infer_private_function_body_return_types(
         module,
         functions,

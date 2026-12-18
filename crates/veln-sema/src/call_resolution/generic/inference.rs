@@ -362,25 +362,6 @@ pub(crate) fn unresolved_parameters_occur_in_result(
         })
 }
 
-// An expected result can solve a binder that none of the independently
-// typed arguments observes. That solution checks the ordinary call, but its
-// result must not become the sole seed for a pending recursive return.
-pub(crate) fn result_uses_unwitnessed_parameter<'a>(
-    function: &'a FunctionSignature,
-    independent_params: impl Iterator<Item = &'a Type>,
-) -> bool {
-    let mut result_identities = BTreeSet::new();
-    collect_result_identities(&function.return_type, &mut result_identities);
-    let mut independent_identities = BTreeSet::new();
-    for param in independent_params {
-        collect_result_identities(param, &mut independent_identities);
-    }
-    function.type_parameters.iter().any(|parameter| {
-        let identity = parameter.identity.as_str();
-        result_identities.contains(identity) && !independent_identities.contains(identity)
-    })
-}
-
 fn collect_result_identities<'a>(ty: &'a Type, identities: &mut BTreeSet<&'a str>) {
     match ty {
         Type::InferenceSlot(_) | Type::RecoverySlot(_) => {}

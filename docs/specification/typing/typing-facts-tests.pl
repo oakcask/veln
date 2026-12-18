@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v56.pl').
+:- use_module('typing-facts-v57.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(54).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(56).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -122,6 +122,8 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(blocked_selection(1,pattern,unresolved)).",
         "fact(blocked_selection(1,call_target,failed)).",
         "fact(refused_operator_operand(-1)).", "fact(operator_integer_token(1,-1)).", "fact(operator_integer_token(1,9223372036854775808)).", "fact(refused_literal_operand(1,unspecified)).", "fact(refused_pipeline_target(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
+        "fact(defer_layout(-1,[])).", "fact(defer_layout(1,[line(-1)])).",
+        "fact(defer_layout(1,[defer(line(2))])).", "fact(defer_layout(1,[defer([line(2)|_])])).",
         "fact(handler_entry(1,0,h,'',[],[],[],true)).", "fact(handler_entry(1,0,h,e,[none],[],[],true)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
         "fact(handler_selection_failure(-1,0,unresolved)).",
         "fact(handler_selection_failure(1,-1,unresolved)).",
@@ -149,7 +151,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v56,_),_))]) :-
+        throws(error(domain_error(typing_facts_v57,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -190,7 +192,7 @@ test(resolved_handler_clause_observations) :-
     assertion(\+ member(signature(_,_,_,_,_,_),Facts)).
 
 test(nested_annotation_is_corpus_source_data) :-
-    Wire = "typing_facts(56).
+    Wire = "typing_facts(57).
         fact(case(sample)).
         fact(source(test,0)).
         fact(decompose(2,true,wildcard)).
@@ -221,7 +223,7 @@ fn local(value: Int) -> Local<Int>
 end
 ",Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(56).'),
+    with_output_to(string(Wire),(writeln('typing_facts(57).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_source,none,Facts,totals(1,1,_)),close(S)),
@@ -237,7 +239,7 @@ end
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(56).'),
+    with_output_to(string(Wire),(writeln('typing_facts(57).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_source,none,Facts,totals(1,1,_)),close(S)),
@@ -431,11 +433,15 @@ test(source_declarations) :-
 test(deferred_roots) :-
     module_facts("fn f(x: Result<(), String>) -> Result<(), String>\n  defer ()\n  defer\n    let y = x?\n    y\n  end\n  begin\n    defer x?\n    x?\n  end\n  Ok(())\nend\n",Facts),
     findall(Form-N,member(root(_,Form,N),Facts),Roots),
-    Roots = [expr-Short,let(binding(_,y),none)-Init,expr-Read,expr-Block,expr-_],
+    Roots = [expr-Short,let(binding(_,y),none)-Init,expr-Read,expr-Block,expr-Tail],
+    memberchk(signature(F,f,_,_,_,_),Facts),
+    findall(C-L,member(defer_layout(C,L),Facts),Layouts),
     memberchk(node(_,Block,begin,[Nested,After],_,_,_),Facts),
     memberchk(node(_,After,try,_,_,_,_),Facts),
     findall(N,member(deferred(N),Facts),Marked),
-    assertion(Marked == [Short,Init,Read,Nested]).
+    assertion(Marked == [Short,Init,Read,Nested]),
+    assertion(Layouts == [F-[defer([line(Short)]),defer([line(Init),line(Read)]),line(Block),line(Tail)],
+                          Block-[defer([line(Nested)]),line(After)]]).
 
 test(pattern_origins) :-
     module_facts("fn inspect(x: Option<{a: Int}>) -> Int\n  match x\n    Some({a: y}) => y\n    None => 0\n  end\nend\nfn select(x: {a: Int}) -> Int\n  let {a: v} = x\n  v\nend\n",Facts),
@@ -1010,6 +1016,13 @@ test(value_after_defer) :-
     private_tail("defer ()\n true",Facts), private_comparison(Facts,S),
     assertion(memberchk(signature(_,result,[],bool,_,_),Facts)), assertion(S == [supported]).
 
+test(private_scalar_flow_does_not_certify_recursive_tails_across_defer,
+     [forall(member(Divisor, [0,1]))]) :-
+    format(string(Source), "fn bad()\n 1 / ~d\nend\nfn sample(flag: Bool)\n let seed = if flag\n 1\n else\n sample(true)\n end\n defer\n bad()\n ()\n end\n seed\nend\nfn independent()\n defer\n bad()\n ()\n end\n 1\nend\n", [Divisor]),
+    module_facts(Source,Facts),
+    private_comparison(Facts,Statuses),
+    assertion(Statuses == [unsupported,unsupported,supported]).
+
 test(private_selection) :-
     Producer = "fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let r = {bad: renamed<Int, Missing>(42), good: \"ok\"}\n  let {bad: v} = r\n",
     Bad = "  relay(v)\n",
@@ -1272,7 +1285,7 @@ certificate_sources(Sources,Summary) :-
     maplist(certificate_source, Sources, Batches),
     append([[case(sample)]|Batches], Flattened),
     append(Flattened,[end_corpus(1,Count)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(56).'),
+    with_output_to(string(Text), (writeln('typing_facts(57).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -3327,22 +3340,48 @@ constructor_scope_body(nested_local,"",
     "  let overlap = true\n  begin\n    let Box(n, overlap) = Box(1, true)\n    n / 0\n  end").
 constructor_scope_body(ended_local,"",
     "  begin\n    let overlap = true\n    ()\n  end\n  let Box(n, overlap) = Box(1, true)\n  n / 0").
-constructor_scope_body(defer_group(Group),"",Body) :-
-    format(string(Body), '  begin~n    defer~n      let overlap = true~n~s      let Box(n, overlap) = Box(1, true)~n      let _ = n / 0~n    end~n    1~n  end', [Group]).
+constructor_scope_body(defer_scope(Container,Layout),"",Body) :-
+    defer_scope_lines(Layout,Lines),
+    ( Container == function -> format(string(Body), '~s~n  1', [Lines])
+    ; split_string(Lines,"\n","",Statements),
+      atomics_to_string(Statements,"\n  ",Indented),
+      format(string(Body), '  begin~n  ~s~n    1~n  end', [Indented]) ).
+
+defer_scope_lines(nested,
+    "  defer\n    let overlap = true\n    defer\n      let Box(n, overlap) = Box(1, true)\n      let _ = n / 0\n      ()\n    end\n    ()\n  end").
+defer_scope_lines(multiline_collision,
+    "  defer\n    let overlap = true\n    let Box(n, overlap) = Box(1, true)\n    let _ = n / 0\n  end").
+defer_scope_lines(multiline,
+    "  defer\n    let box = Box(1, true)\n    let Box(n, overlap) = box\n    let _ = n / 0\n  end").
+defer_scope_lines(siblings,
+    "  defer\n    let overlap = true\n    ()\n  end\n  defer\n    let Box(n, overlap) = Box(1, true)\n    let _ = n / 0\n  end").
+defer_scope_lines(captured_replacement,
+    "  let overlap = true\n  defer\n    let _ = overlap\n    let Box(n, overlap) = Box(1, true)\n    let _ = n / 0\n  end").
+
+defer_scope_form(Layouts,defer_scope(Container,Layout)) :-
+    member(Container,[function,block]), member(Layout,Layouts).
+
+conflicting_constructor_scope(Form) :-
+    member(Form,[parameter_let(overlap),match_after_capture(overlap),capture_after,
+                 capture_replaced,nested_local]).
+conflicting_constructor_scope(Form) :- defer_scope_form([multiline_collision,nested],Form).
+
+legal_constructor_scope(Form) :-
+    member(Form,[parameter_let(fresh),match_after_capture(fresh),capture_before,ended_local]).
+legal_constructor_scope(Form) :- defer_scope_form([multiline,siblings,captured_replacement],Form).
 
 test(constructor_pattern_rejects_forged_divisor_for_visible_name,
-     [forall(member(Form,[parameter_let(overlap),match_after_capture(overlap),capture_after,
-                          capture_replaced,nested_local,defer_group("")]))]) :-
+     [forall(conflicting_constructor_scope(Form))]) :-
     constructor_scope_facts(Form,Facts,Site,Right), Refusal = refused_divisor(Right,'Divide'),
     assertion(\+ memberchk(Refusal,Facts)),
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")),
+    assertion(\+ sub_string(Summary,_,_,_,'- refused binary:')),
     catch(certificate([Refusal|Facts],_),error(invalid_certificate(test,Id,Detail),_),true),
     assertion(Id-Detail == Right-conflicting_divisor_pattern('Divide',Site)).
 
 test(constructor_pattern_requires_divisor_with_legal_visibility,
-     [forall(member(Form,[parameter_let(fresh),match_after_capture(fresh),capture_before,
-                          ended_local,defer_group("    end\n    defer\n")]))]) :-
+     [forall(legal_constructor_scope(Form))]) :-
     constructor_scope_facts(Form,Facts,_,Right),
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"- refused binary: 1\n")),
@@ -3350,8 +3389,25 @@ test(constructor_pattern_requires_divisor_with_legal_visibility,
     catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
     assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
 
-test(constructor_pattern_with_unobserved_capture_is_unsupported) :-
-    constructor_scope_facts(capture_before,Facts,_,Right),
+test(constructor_pattern_with_unproven_defer_layout_is_unsupported,
+     [forall((member(Placement,[function,block]),member(Mutation,[absent,inconsistent])))]) :-
+    constructor_scope_facts(defer_scope(Placement,siblings),Facts,Site,Right),
+    selectchk(defer_layout(_,[defer([line(First)|_])|_]),Facts,Remaining),
+    ( Mutation == absent -> Edited = Remaining
+    ; selectchk(deferred(First),Facts,Edited) ),
+    selectchk(refused_divisor(Right,'Divide'),Edited,WithoutDiagnostic),
+    assertion(memberchk(deferred(Site),WithoutDiagnostic)),
+    forall(member(Observation,[Edited,WithoutDiagnostic]),
+           ( certificate(Observation,Summary),
+             assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")),
+             assertion(\+ sub_string(Summary,_,_,_,'- refused binary:')) )).
+
+capture_scope_form(capture_before).
+capture_scope_form(Form) :- defer_scope_form([captured_replacement],Form).
+
+test(constructor_pattern_with_unobserved_capture_is_unsupported,
+     [forall(capture_scope_form(Form))]) :-
+    constructor_scope_facts(Form,Facts,_,Right),
     selectchk(node(F,N,local(_,overlap),[],Expected,Actual,Effects),Facts,
               node(F,N,name([overlap]),[],Expected,Actual,Effects),WithoutCapture),
     selectchk(refused_divisor(Right,'Divide'),WithoutCapture,WithoutDiagnostic),

@@ -2027,73 +2027,37 @@ available. A branch that supplies `x: Int` independently can still establish
 available for type comparisons at callers.
 
 An argument that is still waiting for a recursive result is not a refused
-divisor value. It does not block independent type evidence in the same
-expression. For instance, if `identity<Bool>` takes and returns `Bool`,
-`true or identity<Bool>(f())` can establish an omitted `Bool` return for `f`.
-While an `if` guard or `match` scrutinee waits, compatible arms with an
-independently established result type can seed a provisional return. A pattern
-known to be incompatible contributes no arm type. A catch-all arm with an
-independent result can seed a return, but reading a binding of the pending
-scrutinee cannot. An expected type alone is not a seed either. The provisional
-return allows rechecking; it does not admit evaluation of the selection.
-Saving a pending result in a local binding preserves independent type evidence
-on a later read, but the read still waits for the initializer. An annotation
-cannot supply evidence missing from the pending initializer. A `defer`
-between the initializer and the read is checked on its own, then combined
-with the preceding statements. If the deferred body has a `()` result,
-it can preserve the seed even if it too waits for a recursive result. In
-that case both evaluations still need rechecking. A non-unit deferred body
-or a divisor refusal in a required part of that body prevents this sequence
-from seeding the return, even if the final read still has an independent type.
+value. Its type can participate in a provisional return for rechecking.
+That type can come from an independent expression or from compatible context.
+For example, `let pending = f()` followed by `choose(1, pending)` can
+establish an `Int` candidate when `choose<T>` takes two `T` arguments and
+returns `T`. The first argument determines `T`; the second is checked against
+`Int` on rechecking. A known incompatible argument prevents admission. A
+contextually typed `None` or `Box(None)` can also participate in a recursive
+join when the fixed parameter supplies its type. The context does not prove
+that the argument or constructor payload can be evaluated.
 
-A fixed-signature call or an ordinary generic call can use its result as a
-provisional type when a waiting argument has independent type evidence and
-the required inputs are otherwise compatible. For example, suppose one
-branch of an `if` returns `1` and the other calls `f(true)`, where `f` omits
-its return type. Passing that conditional to the ordinary identity function
-`id<Int>` can seed rechecking. Passing `f(true)` directly to `id<Int>` cannot
-seed the return if the recursive argument has no independent type. For an
-ordinary generic call with omitted type arguments, every type parameter used
-in the result also needs evidence from the arguments, not just the expected
-result.
+Do not publish a generic instance, invocation effects, or caller constraints
+that depend on a required evaluation refused because of a zero divisor.
+This includes a refusal discovered when checking a provisional return. For
+example, suppose a local `seed` joins `1` with a recursive call and the body
+returns `seed` after a `defer`. If the deferred body needs a refused result,
+the provisional `Int` cannot escape as an inferred return. This holds for an
+inline refusal and for a call in the deferred body, including when call sites
+supply an omitted parameter of the callee. A deferred body with a compatible
+unit result can preserve the candidate while waiting for a recursive result.
+An unrelated ordinary statement with a divisor error does not remove a type
+supplied by a non-provisional, independent tail.
 
-A constructor can carry a pending payload's independent type evidence into
-its result if all type arguments are determined by the payloads. A sibling
-payload can supply the needed bound; a type argument inferred only from the
-expected ADT type cannot. If context changes the constructed type, the
-independently determined type must be assignable to it. For example, the
-independent `Box<{x: Int, y: Bool}>` can support a contextual
-`Box<{x: Int}>` when `Box` is covariant. An incompatible payload prevents
-the constructor from seeding the return. These provisional types do not
-admit evaluation or publish an instance, invocation effects, or argument
-constraints.
-
-A vector can use an independently typed member to seed its element type,
-provided no known member type conflicts with the join. A dictionary needs
-independent evidence for both the key and value types. A record needs an
-independent type for every field to establish the whole type; a projection
-can instead use its selected field.
-
-Context that only fills in a waiting component cannot supply the missing
-evidence. For example, when a fixed parameter expects `Vec<Int>`, neither an
-empty vector arm nor a call to `empty<T>() -> Vec<T>` with `T` solved only by
-that expectation can seed an omitted recursive return. By contrast, a call
-to `id(1)` can supply its own `Int` evidence to an arm. If rechecking
-finds a refused divisor in a required input, the dependent result cannot
-constrain callers.
-
-The check in `examples/specification/check/private-recursive-guard-inference/`
-shows inferred returns for an `if` and for matches with literal and catch-all
-patterns, without expected types at the caller. The
-[`composite inference check`](../../examples/specification/check/private-recursive-composite-inference/)
-shows that independent arms can seed omitted returns through bindings, calls,
-and aggregates even when a caller discards the result. The
-[`semantic regressions`](../../crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls/composite_seeds.rs)
-contrast those seeds with types supplied only by the expected argument type
-or a pending binding. They also check that a divisor refusal discovered on
-rechecking withdraws the dependent call's caller constraints, generic
-instances, and invocation effects without hiding effects of independently
-accepted arguments.
+The checks in `examples/specification/check/private-recursive-guard-inference/`
+and `examples/specification/check/private-recursive-composite-inference/`
+exercise accepted recursive inference without a return expectation at the
+caller. The diagnostics check in
+`examples/specification/check/integer-zero-divisor-private-return-scoping-human/`
+and the semantic regressions in
+`crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls/candidate_publication.rs`
+check that a refused prerequisite does not publish a dependent result or
+invocation, without suppressing constraints or effects from independent calls.
 
 A selected independent branch or field can still supply type evidence; it does
 not make the refused evaluation admissible. An ordinary recursive argument

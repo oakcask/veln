@@ -588,7 +588,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 56 reader](typing-facts-v56.pl) reads `typing_facts(56).` followed
+The [version 57 reader](typing-facts-v57.pl) reads `typing_facts(57).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -799,10 +799,19 @@ the node. For a deferred body inside `begin` or a conditional branch, the
 node is a child of the block, not a new function root. Descendants inherit
 the restriction through child IDs; a later sibling outside the deferred
 body does not. The marker says nothing about type correctness or whether
-cleanup runs. There is no separate defer-group ID. For lexical visibility,
-the [divisor certificate](#constant-integer-divisors) uses the fact order:
-markers for a single `defer` precede its binding declarations. A marker
-emitted after those declarations starts a separate deferred scope.
+cleanup runs.
+
+`defer_layout(Container,Lines)` preserves statement order and nesting in a
+function, `begin`, or branch that directly contains a `defer`. `Container`
+is the function or block node ID. `line(Id)` denotes an expression or let
+initializer. `defer(Lines)` denotes one registration at its position in the
+list. Its body can include a nested registration even when the checker rejects
+the nesting. For example, `[defer([line(A),defer([line(B)])]),line(C)]`
+places `B` inside the registration that also contains `A`. This differs from
+`[defer([line(A)]),defer([line(B)]),line(C)]`, which places them in separate
+registrations. The layout flattens to the existing root or block-child
+order, with `deferred` markers on direct deferred lines. The layout depends
+only on syntax, not on which statements the checker admitted.
 
 Every generic declaration adds `binders(Id,Names,Effect)` after its
 signature. `Names` lists ordinary binders in declaration order, even if the
@@ -2390,7 +2399,7 @@ view by declaration ID. `perform` expressions with a
 [consistent selected signature](#effect-operation-calls) share the view by
 resolved effect owner and operation name. Constructor payload projections
 share the reconstructed payload types for their selection. These shared views
-do not change the divisor judgement or v56 observation format.
+do not change the divisor judgement.
 
 For a supported constructor projection, the selected declaration supplies the
 payload template. A fixed `Int` payload still supplies `Int` in a `let` or
@@ -2424,7 +2433,7 @@ an unresolved selection or an incompatible numeric operand can contradict an
 observation, whereas a call whose generic result cannot be reconstructed
 leaves this comparison unsupported. In particular, the written-result proof
 for a fixed nongeneric call does not cover a failed ordinary generic call. The
-v56 divisor certificate cannot use the generic declaration's fixed written
+divisor certificate cannot use the generic declaration's fixed written
 result as evidence of `Int`. This leaves a join of failed generic calls and a
 field or constructor payload selected from a failed generic call's fixed
 result outside the proof. The
@@ -2443,15 +2452,25 @@ reconstructed subject. It uses written types or the selected constructor's
 declaration, not admission of the constructor arguments. The certificate
 also checks the [names visible at the pattern](../name-resolution.md#value-calls-and-shadowing).
 It reconstructs lexical scopes from parameters, ordered body and block lines,
-and arm patterns. A sibling binder that conflicts with a visible local or
-parameter refutes the selection. For a `let`, a prior `defer` capture permits
+defer layouts, and arm patterns. A registration inherits names visible at
+its position; declarations in its body stay in that body. A nested
+registration still sees earlier declarations in its parent body during
+recovery. That visibility does not admit the registration. A separate
+registration does not see those declarations. A
+sibling binder that conflicts with a visible local or parameter refutes the
+selection. For a `let`, a prior `defer` capture permits
 replacement only of the binding identity selected by the deferred reference.
 A `match` arm cannot use that exception. A bare spelling without a recorded selection
-cannot establish a capture. If the facts do not establish a required scope
-or capture, the certificate leaves that premise unknown rather than using
-body failure or a recovered binding type. A known absent record field in a
-sibling payload refutes the selection, even if the requested payload is a
-fixed `Int`. In unscoped source facts, a qualified head can also refute the
+cannot establish a capture. When a required layout is absent or inconsistent
+with the expression order or direct markers, the certificate does not infer
+registration boundaries from marker order. If the facts do not establish a
+required scope or capture, the comparison is unsupported unless other
+premises already prove a contradiction. An unsupported comparison does not
+certify a refusal, even when a refusal fact is present. The
+[wire tests](typing-facts-tests.pl) exercise this distinction by adding and
+removing observations. A known absent record field in a sibling payload
+refutes the selection, even if the requested payload is a fixed `Int`.
+In unscoped source facts, a qualified head can also refute the
 selection if its declared type and tag establish a nominal owner different
 from the subject's. This applies to both source ADT
 subjects and modeled builtin subjects: `B::Some(n)` does not select a builtin
@@ -2845,14 +2864,15 @@ absence of every invalid constraint. It takes local call admission as input,
 not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
 The comparison does not check [provisional recursive results](../types.md#inference-rules).
-It does not decide whether an independent arm can seed rechecking through a
-waiting selection, local binding, call, or aggregate. This includes a pending
-local read after `defer` and a constructor widened by its expected type. It
-also does not distinguish a later ordinary argument mismatch from a divisor
-refusal that withdraws a dependent result. The compiler checks cited in the
-inference rules contrast independent seeds with pending bindings and
-context-only types. They also check that divisor refusal in a required input
-prevents dependent publication.
+It does not check the types proposed while recursive calls are pending or
+whether rechecking a required evaluation withdraws a proposed type. This
+includes a pending local read after `defer`, a type argument solved by a
+sibling argument, and a constructor completed by context. For an omitted
+return with a direct self-call and a deferred body root, scalar flow reports
+an unsupported slot instead of certifying the type of a selected arm across
+the deferred evaluation. This uses the selected declaration even when the
+call was not admitted. The compiler checks cited in the inference rules cover
+those candidate and refusal distinctions.
 The generic call regressions in
 `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs`
 separately compare instance admission and invocation effects for compatible

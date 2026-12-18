@@ -59,12 +59,21 @@ mark_slot(G,slot(V,_)) :- trie_insert(G,omitted(V),true).
 
 connect_tail(G,I,Rules,Path,slot(V,_)) :-
     ( V = result(F), trie_lookup(G,tail(F),Tail) ->
-        ( Tail = expr(N) ->
+        ( deferred_recursive_body(G,F) -> true
+        ; Tail = expr(N) ->
             ( once(refused_match_prefix(G,I,Rules,Path,F,N)) -> exclude(G,V)
             ; edge(G,N,result,V) )
         ; Tail == other, once(derive(Rules,synth([],body(empty),T,row([],[])),_)),
           expectation(G,T,V) )
     ; true ).
+
+% Scalar flow ignores deferred evaluation. In a directly recursive body
+% with a deferred root, that omission can turn an arm that supplies only a
+% candidate into a proof of the return. Do not compare or export that edge.
+% The boundary uses syntax and the selected declaration, not admission.
+deferred_recursive_body(G,F) :-
+    trie_lookup(G,has_deferred_root(F),true),
+    trie_lookup(G,has_self_call(F),true).
 
 % A value test depends on the evaluation before the scrutinee's tail.
 % Inspect the prefix independently of any refusal in the tail's fields.
@@ -375,6 +384,8 @@ independent_leaf(G,I,F,N,T) :-
     ; Kind = local(K,_), trie_lookup(G,written(F,K),Type), observed_type(Type,T),
       type_term(T), \+ sub_term(rigid(_,_),T) ).
 
+compare_slot(G,_,_,_,slot(result(F),_),unsupported) :-
+    deferred_recursive_body(G,F), !.
 compare_slot(G,_,_,Path,slot(V,Observed),supported) :-
     trie_lookup(G,aggregate(V),Expected), !,
     ( observed_type(Observed,Expected) -> true
@@ -444,7 +455,8 @@ connect(G,I,Fact) :-
     % Ignore the deferred operand as a value, not its position in the body.
     ; Fact = reference(_,F), trie_lookup(G,omitted(result(F)),_) ->
         trie_update(G,value_context(F),true)
-    ; Fact = root(F,_,N), trie_lookup(G,deferred(N),true) -> trie_update(G,tail(F),other)
+    ; Fact = root(F,_,N), trie_lookup(G,deferred(N),true) ->
+        trie_update(G,has_deferred_root(F),true), trie_update(G,tail(F),other)
     ; Fact = root(F,Kind,N) ->
         ( Kind == expr -> trie_update(G,tail(F),expr(N))
         ; trie_update(G,tail(F),other),
@@ -473,7 +485,12 @@ connect(G,I,Fact) :-
         ( Lines = [Expr] -> trie_insert(G,single_line(N),Expr) ; true ),
         node(G,I,N,branch,Lines,none)
     ; Fact = node(_,N,try,[Operand],_,_,_) -> edge(G,Operand,try,N)
-    ; Fact = node(_,N,Form,Cs,_,Actual,_) -> node(G,I,N,Form,Cs,Actual)
+    ; Fact = node(F,N,Form,Cs,_,Actual,_) ->
+        ( Form == call, trie_lookup(G,omitted(result(F)),_),
+          trie_lookup(I,decision(N),decision(_,some(F),_,_,_)) ->
+            trie_update(G,has_self_call(F),true)
+        ; true ),
+        node(G,I,N,Form,Cs,Actual)
     ; true ).
 
 payloads('Option','Some',[some]).

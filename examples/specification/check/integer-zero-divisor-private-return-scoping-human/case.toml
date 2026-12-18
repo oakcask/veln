@@ -1,7 +1,7 @@
-# Compiler/CLI contract: a failed ordinary recursive argument keeps the
-# caller-facing recovery type, but an omitted result cannot come from a
-# refused divisor. An independent branch or a written return still gives the
-# caller type evidence. Check the failing spans and related call context.
+# Compiler/CLI contract: an ordinary mismatch preserves independent type
+# evidence, but a refused divisor in a required evaluation cannot supply a
+# dependent return or introduce a caller effect. Check the failed spans and
+# related operation context.
 command = ["check", "main.veln"]
 exit = 1
 

@@ -308,7 +308,7 @@ fn infer_private_effect_operation(
         } else {
             Type::Unknown
         },
-        contextual_type: false,
+        pending_types_checked: true,
         may_contribute: accepted,
         accepted,
         recovery_only: Default::default(),

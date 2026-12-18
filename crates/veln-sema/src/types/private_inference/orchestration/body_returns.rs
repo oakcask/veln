@@ -41,11 +41,20 @@ impl BodyReturnReads {
 pub(crate) struct BodyReturnState {
     dependents: BTreeMap<usize, BTreeSet<usize>>,
     replay: ReturnReplay,
+    // A later call-site pass can solve parameters needed by a provisional
+    // body's evaluation. Keep the candidates available to that recheck.
+    provisional: BTreeSet<usize>,
 }
 
 impl BodyReturnState {
-    pub(crate) fn retry_with_new_call_site_types(&mut self) {
-        self.replay = ReturnReplay::default();
+    pub(crate) fn prepare_after_call_site_inference(&mut self, types_changed: bool) {
+        if types_changed {
+            self.replay = ReturnReplay::default();
+        } else {
+            // Both the candidate checks and any exclusions remain valid on
+            // the unchanged signature snapshot.
+            self.provisional.clear();
+        }
     }
 }
 
@@ -65,7 +74,7 @@ pub(crate) fn infer_private_function_body_return_types(
         .copied()
         .filter(|&index| needs_body_return(index, functions, &state.replay))
         .collect::<BTreeSet<_>>();
-    if pending.is_empty() {
+    if pending.is_empty() && state.provisional.is_empty() {
         return;
     }
     let mut snapshot = BodyReturnSnapshot::new(module, functions, explicit_calls, &pass.reads);
@@ -73,12 +82,8 @@ pub(crate) fn infer_private_function_body_return_types(
         // Preserve round semantics for positive inference without scanning all
         // unresolved bodies. Publish changes together, then wake only callers
         // that have read a changed return.
-        let mut changes = pass.infer_round(
-            std::mem::take(&mut pending),
-            functions,
-            &snapshot,
-            &mut state.dependents,
-        );
+        let mut changes =
+            pass.infer_round(std::mem::take(&mut pending), functions, &snapshot, state);
         if changes.is_empty() {
             changes = pass.recheck_provisional_divisor_refusals(functions, &snapshot, state);
             if changes.is_empty() {
@@ -109,7 +114,6 @@ struct BodyReturnPass<'a> {
     uses: Vec<veln_ast::UseDecl>,
     adts: &'a AdtRegistry,
     reads: BodyReturnReads,
-    provisional: BTreeSet<usize>,
 }
 
 impl<'a> BodyReturnPass<'a> {
@@ -146,7 +150,6 @@ impl<'a> BodyReturnPass<'a> {
             uses: normal_use_decls(module),
             adts,
             reads,
-            provisional: Default::default(),
         })
     }
 
@@ -164,12 +167,28 @@ impl<'a> BodyReturnPass<'a> {
             self.adts,
         );
         self.reads.finish(index, dependents);
-        if evidence.awaiting_private_return && evidence.ty != Type::Unknown {
-            self.provisional.insert(index);
-        } else {
-            self.provisional.remove(&index);
-        }
         evidence
+    }
+
+    // Keep the provenance of an installed candidate across replay. A new
+    // scan can resolve its tail type but refuse evaluation elsewhere in the
+    // body (such as a defer that originally waited on another omitted result).
+    fn validate_candidate(
+        index: usize,
+        evidence: &mut PrivateTailEvidence,
+        provisional: &mut BTreeSet<usize>,
+        replay: &mut ReturnReplay,
+    ) {
+        if evidence.prerequisites.refused_prefix
+            && (evidence.prerequisites.waits_for_return || provisional.contains(&index))
+        {
+            // Rechecking with newly inferred parameters must not turn a
+            // refused recursive read into an independent tail witness.
+            provisional.insert(index);
+            evidence.ty = Type::Unknown;
+            evidence.refusal = ValueRefusal::ZeroDivisor;
+            replay.unstable.insert(index);
+        }
     }
 
     // A scalar result can seed a circular return while one of its inputs
@@ -182,15 +201,23 @@ impl<'a> BodyReturnPass<'a> {
         snapshot: &BodyReturnSnapshot,
         state: &mut BodyReturnState,
     ) -> Vec<(usize, bool)> {
-        let provisional = std::mem::take(&mut self.provisional);
-        provisional
+        let candidates = state.provisional.iter().copied().collect::<Vec<_>>();
+        candidates
             .into_iter()
             .filter_map(|index| {
-                let evidence = self.infer(index, snapshot, &mut state.dependents);
+                if state.replay.unstable.contains(&index) {
+                    return None;
+                }
+                let mut evidence = self.infer(index, snapshot, &mut state.dependents);
+                Self::validate_candidate(
+                    index,
+                    &mut evidence,
+                    &mut state.provisional,
+                    &mut state.replay,
+                );
                 if evidence.refusal != ValueRefusal::ZeroDivisor {
                     return None;
                 }
-                self.provisional.remove(&index);
                 let signature = &mut functions[index];
                 signature.return_type = Type::Unknown;
                 signature.refused_divisor_return = true;
@@ -206,18 +233,28 @@ impl<'a> BodyReturnPass<'a> {
         pending: BTreeSet<usize>,
         functions: &mut [FunctionSignature],
         snapshot: &BodyReturnSnapshot,
-        dependents: &mut BTreeMap<usize, BTreeSet<usize>>,
+        state: &mut BodyReturnState,
     ) -> Vec<(usize, bool)> {
         pending
             .into_iter()
             .filter_map(|index| {
-                let evidence = self.infer(index, snapshot, dependents);
+                let mut evidence = self.infer(index, snapshot, &mut state.dependents);
+                Self::validate_candidate(
+                    index,
+                    &mut evidence,
+                    &mut state.provisional,
+                    &mut state.replay,
+                );
+                let provisional = evidence.awaiting_private_return && evidence.ty != Type::Unknown;
                 let refusal_changed = update_private_body_return(
                     &mut functions[index],
                     evidence.ty,
                     evidence.refusal,
                     false,
                 )?;
+                if provisional {
+                    state.provisional.insert(index);
+                }
                 Some((index, refusal_changed))
             })
             .collect()
@@ -233,7 +270,11 @@ impl<'a> BodyReturnPass<'a> {
         ready: &mut BTreeSet<usize>,
         state: &mut BodyReturnState,
     ) {
-        let BodyReturnState { dependents, replay } = state;
+        let BodyReturnState {
+            dependents,
+            replay,
+            provisional,
+        } = state;
         let affected = withdraw_dependent_returns(invalidated, functions, snapshot, dependents);
         let ranks = return_replay_ranks(&affected, dependents);
         let queue_key = |index| (ranks.get(&index).copied().unwrap_or(usize::MAX), index);
@@ -242,7 +283,9 @@ impl<'a> BodyReturnPass<'a> {
             if replay.unstable.contains(&index) {
                 continue;
             }
-            let evidence = self.infer(index, snapshot, dependents);
+            let mut evidence = self.infer(index, snapshot, dependents);
+            Self::validate_candidate(index, &mut evidence, provisional, replay);
+            let candidate = evidence.awaiting_private_return && evidence.ty != Type::Unknown;
             let had_result = functions[index].return_type != Type::Unknown;
             if replay.update(
                 index,
@@ -252,6 +295,9 @@ impl<'a> BodyReturnPass<'a> {
                 dependents,
             ) {
                 let signature = &functions[index];
+                if candidate && signature.return_type != Type::Unknown {
+                    provisional.insert(index);
+                }
                 snapshot.apply_replayed_return(index, signature);
                 if had_result && signature.return_type == Type::Unknown {
                     pending.extend(

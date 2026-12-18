@@ -117,6 +117,44 @@ fn form(expr: &Expr, body: &Body) -> String {
     .into()
 }
 
+// The expression tree flattens deferred statements into the enclosing body.
+// Preserve their syntax separately, including registrations within registrations.
+pub(super) fn defer_layout(
+    out: &mut impl Write,
+    container: u32,
+    body: &[BodyLine],
+) -> io::Result<()> {
+    if body
+        .iter()
+        .any(|line| matches!(line.kind, BodyLineKind::Defer { .. }))
+    {
+        write!(out, "fact(defer_layout({container},")?;
+        write_statement_layout(out, body)?;
+        writeln!(out, ")).")?;
+    }
+    Ok(())
+}
+
+fn write_statement_layout(out: &mut impl Write, body: &[BodyLine]) -> io::Result<()> {
+    write!(out, "[")?;
+    for (index, line) in body.iter().enumerate() {
+        if index > 0 {
+            write!(out, ",")?;
+        }
+        match &line.kind {
+            BodyLineKind::Let { expr, .. } | BodyLineKind::Expr { expr } => {
+                write!(out, "line({})", expr.node_id.as_u32())?;
+            }
+            BodyLineKind::Defer { body, .. } => {
+                write!(out, "defer(")?;
+                write_statement_layout(out, body)?;
+                write!(out, ")")?;
+            }
+        }
+    }
+    write!(out, "]")
+}
+
 // Deferred lines share the enclosing expression walk. Mark only direct
 // roots here; their descendants are already connected by child IDs.
 pub(super) fn deferred_roots(out: &mut impl Write, body: &[BodyLine]) -> io::Result<()> {
@@ -358,7 +396,10 @@ fn write_scope_forms(out: &mut impl Write, e: &Expr, b: &Body) -> io::Result<()>
     match &e.kind {
         ExprKind::Match { arms, .. } => write_match_arms(out, e, arms, b),
         ExprKind::Handle { entries, .. } => write_handler_entries(out, e, entries, b),
-        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => nested_lets(out, body),
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
+            defer_layout(out, e.node_id.as_u32(), body)?;
+            nested_lets(out, body)
+        }
         _ => Ok(()),
     }
 }

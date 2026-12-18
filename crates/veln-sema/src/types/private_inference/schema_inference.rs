@@ -55,16 +55,7 @@ fn infer_private_field_access(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let base_outcome = context.infer_field_base(base);
-    let constraints = if base_outcome.awaiting_private_return {
-        // A pending projection must not turn its missing field type
-        // into refusal, or borrow it as a return seed.
-        base_outcome
-            .selected_constraints
-            .as_ref()
-            .map(|fact| fact.field(field))
-    } else {
-        Some(base_outcome.signature_constraint_recovery().field(field))
-    };
+    let constraints = base_outcome.signature_constraint_recovery().field(field);
     let base_type = base_outcome.ty;
     let (ty, missing) = private_field_projection(expr, base, field, &base_type, context);
     let mut outcome = if missing {
@@ -77,11 +68,12 @@ fn infer_private_field_access(
     outcome.selected_constraints = if missing {
         Some(crate::semantic_model::ResultRecovery::whole(true))
     } else {
-        constraints
+        Some(constraints)
     };
     if base_outcome.awaiting_private_return && !missing {
         outcome.accepted = false;
         outcome.awaiting_private_return = true;
+        outcome.pending_types_checked = base_outcome.pending_types_checked;
         outcome.may_contribute = outcome
             .selected_constraints
             .as_ref()
@@ -153,7 +145,7 @@ fn infer_private_try(
     match adt::propagation_result_parts(inner_type) {
         Some((value, error)) => PrivateExprInference {
             ty: value.clone(),
-            contextual_type: inner_outcome.contextual_type,
+            pending_types_checked: inner_outcome.pending_types_checked,
             may_contribute: true,
             accepted: expected_error.as_ref().is_none_or(|expected_error| {
                 crate::type_relations::is_assignable_with_registry(

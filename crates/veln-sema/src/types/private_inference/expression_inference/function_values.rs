@@ -44,7 +44,7 @@ pub(super) fn infer_private_signature_name_type(
             adt::nullary_constructor_needs_context(&ty, expected.is_some(), constructor);
         return PrivateExprInference {
             ty,
-            contextual_type: expected.is_some() && !args.is_empty(),
+            pending_types_checked: true,
             may_contribute: true,
             accepted: true,
             divisor_refused: false,
@@ -119,15 +119,23 @@ fn private_local_value_type(
         );
     }
     if bindings[index].awaiting_private_return {
+        let ty = infer_private_local_name_type(
+            index,
+            expected,
+            bindings,
+            adts,
+            signatures.map(|signatures| signatures.explicit_calls.as_ref()),
+        );
         let selected_constraints = bindings[index]
             .private_selected_constraints
             .clone()
             .filter(|fact| !fact.is_whole());
         return PrivateExprInference {
-            ty: bindings[index].ty.clone(),
-            may_contribute: selected_constraints
-                .as_ref()
-                .is_some_and(|fact| !fact.has_recovery()),
+            may_contribute: !ty.contains_unknown()
+                && selected_constraints
+                    .as_ref()
+                    .is_none_or(|fact| !fact.has_recovery()),
+            ty,
             selected_constraints,
             recovery_only: bindings[index].private_recovery_only.clone(),
             selection_prefix_refusal: bindings[index].selection_prefix_refusal.clone(),
@@ -138,7 +146,6 @@ fn private_local_value_type(
     let selected_constraints = bindings[index].private_selected_constraints.clone();
     let selection_prefix_refusal = bindings[index].selection_prefix_refusal.clone();
     let accepted = bindings[index].argument_refusal() == ValueRefusal::None;
-    let revision = bindings.type_write_revision();
     let ty = infer_private_local_name_type(
         index,
         expected,
@@ -147,8 +154,6 @@ fn private_local_value_type(
         signatures.map(|signatures| signatures.explicit_calls.as_ref()),
     );
     let mut outcome = PrivateExprInference::successful(ty);
-    // A completion performed by this read came from its expectation.
-    outcome.contextual_type = bindings.type_write_revision() != revision;
     outcome.accepted = accepted;
     outcome.selected_constraints = selected_constraints.or_else(|| Some(recovery.clone()));
     outcome.recovery_only = recovery;
@@ -249,7 +254,7 @@ fn private_function_value_type(
         )
         .map(|evidence| PrivateExprInference {
             ty: evidence.ty,
-            contextual_type: expected.is_some(),
+            pending_types_checked: true,
             may_contribute: true,
             accepted: evidence.selected,
             recovery_only: Default::default(),
@@ -277,7 +282,7 @@ fn private_function_value_type(
     let accepted = !local_scheme && function.alias_declaration.is_none() && !selects_declaration;
     PrivateExprInference {
         ty,
-        contextual_type: false,
+        pending_types_checked: true,
         may_contribute: accepted,
         accepted,
         recovery_only: Default::default(),

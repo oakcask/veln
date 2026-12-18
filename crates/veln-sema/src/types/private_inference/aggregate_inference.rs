@@ -15,10 +15,9 @@ pub(super) fn infer_private_list_type(
         return members.finish(PrivateExprInference::rejected(Type::Unknown), context);
     };
     let outcome = PrivateExprInference {
-        contextual_type: !item_evidence.is_independent(),
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
-        selected_constraints: item_evidence.has_bound().then(Default::default),
+        selected_constraints: item_evidence.then(Default::default),
         ..PrivateExprInference::successful(Type::vec(item_type))
     };
     members.finish(outcome, context)
@@ -49,9 +48,7 @@ pub(super) fn infer_private_dict_type(
     let outcome = PrivateExprInference {
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
-        contextual_type: !(key_evidence.is_independent() && value_evidence.is_independent()),
-        selected_constraints: (key_evidence.has_bound() || value_evidence.has_bound())
-            .then(Default::default),
+        selected_constraints: (key_evidence || value_evidence).then(Default::default),
         ..PrivateExprInference::successful(Type::dict(key_type, value_type))
     };
     members.finish(outcome, context)
@@ -62,7 +59,7 @@ struct AggregateComponent {
     has_context: bool,
     partial_context: Option<Type>,
     join: Option<crate::aggregate_type_join::AggregateTypeJoin>,
-    evidence: ComponentEvidence,
+    has_bound: bool,
 }
 
 impl AggregateComponent {
@@ -77,7 +74,7 @@ impl AggregateComponent {
             has_context,
             partial_context,
             join: None,
-            evidence: ComponentEvidence::None,
+            has_bound: false,
         }
     }
 
@@ -87,7 +84,7 @@ impl AggregateComponent {
         members: &mut AggregateInputs,
         context: &mut PrivateSignatureInferContext<'_, '_>,
     ) {
-        self.evidence = self.evidence.max(infer_private_aggregate_component(
+        self.has_bound |= infer_private_aggregate_component(
             expr,
             self.has_context,
             &mut self.ty,
@@ -95,16 +92,16 @@ impl AggregateComponent {
             self.partial_context.as_ref(),
             members,
             context,
-        ));
+        );
     }
 
-    fn finish(self, empty: bool) -> Option<(Type, ComponentEvidence)> {
+    fn finish(self, empty: bool) -> Option<(Type, bool)> {
         let ty = match self.join {
             Some(join) => join.resolved_result_type()?,
             None if empty => self.partial_context.unwrap_or(self.ty),
             None => self.ty,
         };
-        Some((ty, self.evidence))
+        Some((ty, self.has_bound))
     }
 }
 
@@ -188,29 +185,10 @@ impl AggregateInputs {
         if self.refused_member != ValueRefusal::None {
             outcome.with_required_input_refusal(self.refused_member)
         } else {
-            let independent_result =
-                self.evaluations.is_pending() && outcome.has_independent_type();
+            let usable_result = self.evaluations.is_pending() && !outcome.ty.contains_unknown();
             self.evaluations
-                .defer_result(outcome, independent_result, context)
+                .defer_result(outcome, usable_result, context)
         }
-    }
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
-enum ComponentEvidence {
-    #[default]
-    None,
-    Contextual,
-    Independent,
-}
-
-impl ComponentEvidence {
-    fn has_bound(self) -> bool {
-        self != Self::None
-    }
-
-    fn is_independent(self) -> bool {
-        self == Self::Independent
     }
 }
 
@@ -222,7 +200,7 @@ fn infer_private_aggregate_component(
     partial_context: Option<&Type>,
     members: &mut AggregateInputs,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> ComponentEvidence {
+) -> bool {
     context.bindings.begin_inference_transaction();
     let inferred_context = private_aggregate_component_context(
         expr,
@@ -239,13 +217,12 @@ fn infer_private_aggregate_component(
     } else {
         context.infer_outcome(expr, item_type_unknown_as_none(&inferred_context))
     };
-    let independent = actual.has_independent_type_evidence();
     let pending = actual.awaiting_private_return;
     let Some(actual) =
         members.observe_component_type(actual, has_context.then_some(&*component_type), context)
     else {
         context.bindings.rollback_inference_transaction();
-        return ComponentEvidence::None;
+        return false;
     };
     initialize_private_aggregate_join(has_context, component_type, joined_components, context.adts);
     let joined = !has_context
@@ -262,7 +239,7 @@ fn infer_private_aggregate_component(
     ) {
         *context.failures += 1;
         context.bindings.rollback_inference_transaction();
-        return ComponentEvidence::None;
+        return false;
     }
     if !joined && *component_type == Type::Unknown {
         *component_type = actual;
@@ -278,11 +255,7 @@ fn infer_private_aggregate_component(
     } else {
         context.bindings.commit_inference_transaction();
     }
-    if independent {
-        ComponentEvidence::Independent
-    } else {
-        ComponentEvidence::Contextual
-    }
+    true
 }
 
 fn private_aggregate_component_context(
@@ -348,10 +321,7 @@ pub(super) fn infer_private_record_type(
         && let Some(expected) = expected
         && expected.dict_parts().is_some()
     {
-        return PrivateExprInference {
-            contextual_type: true,
-            ..PrivateExprInference::successful(expected.clone())
-        };
+        return PrivateExprInference::successful(expected.clone());
     }
     let unique = record_fields_are_unique(fields);
     context.accepted &= unique;
@@ -371,8 +341,8 @@ pub(super) fn infer_private_record_type(
     );
     let outcome = facts.finish(ty, unique);
     if unique {
-        let independent_result = evaluations.is_pending() && outcome.has_independent_type();
-        evaluations.defer_result(outcome, independent_result, context)
+        let usable_result = evaluations.is_pending() && !outcome.ty.contains_unknown();
+        evaluations.defer_result(outcome, usable_result, context)
     } else {
         outcome
     }
@@ -380,7 +350,6 @@ pub(super) fn infer_private_record_type(
 
 #[derive(Default)]
 struct RecordFieldFacts {
-    contextual_type: bool,
     recovered: Vec<(String, crate::semantic_model::ResultRecovery)>,
     rejected_constraints: Vec<(String, crate::semantic_model::ResultRecovery)>,
     refused_prefixes: Vec<(String, crate::semantic_model::ResultRecovery)>,
@@ -388,7 +357,6 @@ struct RecordFieldFacts {
 
 impl RecordFieldFacts {
     fn record(&mut self, field: &str, outcome: PrivateExprInference) -> Type {
-        self.contextual_type |= outcome.contextual_type;
         let constraints = outcome.signature_constraint_recovery();
         if constraints.has_recovery() {
             self.rejected_constraints
@@ -408,7 +376,6 @@ impl RecordFieldFacts {
     fn finish(self, ty: Type, unique: bool) -> PrivateExprInference {
         use crate::semantic_model::ResultRecovery;
         let mut outcome = PrivateExprInference::successful(ty);
-        outcome.contextual_type = self.contextual_type;
         outcome.recovery_only = ResultRecovery::record(self.recovered);
         outcome.selected_constraints = Some(if unique {
             ResultRecovery::record(self.rejected_constraints)

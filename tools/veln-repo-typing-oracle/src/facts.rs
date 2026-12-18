@@ -2,7 +2,7 @@ mod expressions;
 mod observations;
 mod terms;
 
-use expressions::{ExpressionFacts, deferred_roots};
+use expressions::{ExpressionFacts, defer_layout, deferred_roots};
 use observations::write_observations;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -211,6 +211,7 @@ fn write_function_body(out: &mut impl Write, f: &veln_ast::Function, b: &Body) -
     binders(out, id.into(), f)?;
     write_omitted_signature(out, id, f)?;
     binding_declarations(out, id, b)?;
+    defer_layout(out, id, &f.body)?;
     lines(out, id, &f.body, b, &ExpressionFacts::new(b))
 }
 
@@ -934,7 +935,7 @@ fn generated(mut input: impl BufRead, out: &mut impl Write) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(56).")?;
+        writeln!(out, "typing_facts(57).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         write_observations(out, &module, None, observe_source(&module))?;
         out.flush()?;
@@ -948,7 +949,7 @@ pub fn run(mode: &str) -> io::Result<()> {
     if mode == "--generated-batch" {
         return generated(io::stdin().lock(), &mut out);
     }
-    writeln!(out, "typing_facts(56).")?;
+    writeln!(out, "typing_facts(57).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -964,7 +965,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(56).")?;
+    writeln!(out, "typing_facts(57).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, &Project::discover(root, &[])?, &paths, "", None)?;
     out.flush()

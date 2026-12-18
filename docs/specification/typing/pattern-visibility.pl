@@ -7,7 +7,7 @@
 index_pattern_visibility(I,Facts) :-
     ( once((member(Fact,Facts),constructor_pattern_fact(Fact))) ->
         setup_call_cleanup(trie_new(Tree),
-            ( foldl(index_syntax(Tree),Facts,0,_),
+            ( maplist(index_syntax(Tree),Facts),
               walk_source(I,Tree,Facts) ),
             trie_destroy(Tree))
     ; true ).
@@ -19,7 +19,8 @@ index_pattern_visibility(I,Facts) :-
 walk_source(I,Tree,Facts) :-
     current_prolog_flag(occurs_check,Previous),
     setup_call_cleanup(set_prolog_flag(occurs_check,false),
-        once(foldl(walk_root(I,Tree),Facts,none,_)),
+        once((foldl(collect_root(I,Tree),Facts,none,Last),
+              walk_body(I,Tree,Last))),
         set_prolog_flag(occurs_check,Previous)).
 
 constructor_pattern_fact(decompose(_,_,P)) :- contains_constructor(P).
@@ -28,32 +29,34 @@ constructor_pattern_fact(arm(_,_,P)) :- contains_constructor(P).
 contains_constructor(variant(_,_)).
 contains_constructor(fields(Fields)) :- member(_-P,Fields), contains_constructor(P).
 
-index_syntax(T,node(F,N,Form,Children,_,_,_),Order,Order) :- !,
+index_syntax(T,node(F,N,Form,Children,_,_,_)) :- !,
     trie_insert(T,expr(N),expr(F,Form,Children)).
-index_syntax(T,deferred(N),Order,Next) :- !,
-    trie_insert(T,defer_marker(N),Order), Next is Order+1.
-index_syntax(T,Fact,Order,Next) :-
-    ( Fact = decompose(N,_,_) ; Fact = root(_,let(binding(_,_),_),N) ), !,
-    trie_insert(T,pattern_marker(N),Order), Next is Order+1.
-index_syntax(_,_,Order,Order).
+index_syntax(T,defer_layout(Container,Lines)) :- !,
+    trie_insert(T,layout(Container),Lines).
+index_syntax(T,root(_,let(binding(Key,Name),Annotation),N)) :- !,
+    ( Annotation == none -> Annotated = false ; Annotated = true ),
+    trie_insert(T,root_pattern(N),let(N,Annotated)-binding(Key,Name)).
+index_syntax(_,_).
 
 pattern_visibility(I,F,Origin,Status) :-
     ( trie_lookup(I,pattern_visibility(F,Origin),Found) -> Status = Found
     ; Status = unknown ).
 
-walk_root(_,_,signature(F,_,Params,_,_,_),_,body(F,Scope,none)) :- !,
-    parameter_scope(Params,Scope).
-walk_root(_,_,handler_clause(F,_,_,Params,_,_),_,body(F,Scope,none)) :- !,
-    parameter_scope(Params,Scope).
-walk_root(_,_,module_initializer(F,_,_),_,body(F,Scope,none)) :- !,
-    empty_assoc(Scope).
-walk_root(I,T,root(F,Form,N),body(F,Scope,Run),body(F,After,NextRun)) :- !,
-    ( Form = let(binding(Key,Name),Annotation) ->
-        ( Annotation == none -> Annotated = false ; Annotated = true ),
-        Pattern = let(N,Annotated)-binding(Key,Name)
-    ; line_pattern(I,N,Pattern) ),
-    walk_line(context(I,T,F),none,N,Pattern,Scope,After,Run,NextRun).
-walk_root(_,_,_,State,State).
+collect_root(I,T,signature(F,_,Params,_,_,_),Before,body(F,Params,[])) :- !,
+    walk_body(I,T,Before).
+collect_root(I,T,handler_clause(F,_,_,Params,_,_),Before,body(F,Params,[])) :- !,
+    walk_body(I,T,Before).
+collect_root(I,T,module_initializer(F,_,_),Before,body(F,[],[])) :- !,
+    walk_body(I,T,Before).
+collect_root(_,_,root(F,_,N),body(F,Params,Reverse),body(F,Params,[N|Reverse])) :- !.
+collect_root(_,_,_,State,State).
+
+walk_body(_,_,none).
+walk_body(I,T,body(F,Params,Reverse)) :-
+    parameter_scope(Params,Scope), reverse(Reverse,Roots),
+    % No later pattern can rely on a scope or capture from an unchecked
+    % suffix. Patterns already visited preceded the incomplete boundary.
+    catch(walk_lines(context(I,T,F),none,F,Scope,Roots), missing_defer_layout, true).
 
 parameter_scope(Params,Scope) :-
     empty_assoc(Empty), foldl(parameter_name,Params,Empty,Scope).
@@ -63,33 +66,48 @@ parameter_name(param(Key,Name,_,_),Before,After) :-
         put_assoc(Name,Before,binding(Key),After)
     ; After = Before ).
 
-line_pattern(I,N,Pattern) :-
-    ( trie_lookup(I,decompose(N),let(Annotated,P)) -> Pattern = let(N,Annotated)-P
+line_pattern(context(I,T,_),N,Pattern) :-
+    ( trie_lookup(T,root_pattern(N),P) -> Pattern = P
+    ; trie_lookup(I,decompose(N),let(Annotated,P)) -> Pattern = let(N,Annotated)-P
     ; Pattern = none ).
 
-walk_lines([],_,_,_,_).
-walk_lines([N|Ns],Context,Boundary,Before,Run) :-
-    Context = context(I,_,_), line_pattern(I,N,Pattern),
-    walk_line(Context,Boundary,N,Pattern,Before,After,Run,NextRun),
-    walk_lines(Ns,Context,Boundary,After,NextRun).
+walk_lines(Context,Boundary,Container,Before,Roots) :-
+    Context = context(I,T,_),
+    ( trie_lookup(T,layout(Container),Lines) ->
+        ( phrase(layout_roots(Lines,I,false),Roots) ->
+            walk_layout(Lines,Context,Boundary,Before)
+        ; throw(missing_defer_layout) )
+    ; walk_plain_lines(Roots,Context,Boundary,Before) ).
 
-walk_line(Context,Boundary,N,Pattern,Before,After,Run,NextRun) :-
-    Context = context(_,T,_),
-    ( trie_lookup(T,defer_marker(N),Marker) ->
-        deferred_scope(Run,Marker,Before,Active,Previous),
-        walk_expr(Context,defer(Before),Active,N),
-        bind_pattern(Context,Pattern,Active,Inside),
-        ( trie_lookup(T,pattern_marker(N),Here) -> Last = Here ; Last = Previous ),
-        NextRun = run(Marker,Last,Inside), After = Before
-    ; walk_expr(Context,Boundary,Before,N),
-      bind_pattern(Context,Pattern,Before,After), NextRun = none ).
+% Check the witness against the flattened expression tree and the direct
+% markers. Marker order alone cannot distinguish nesting from siblings.
+layout_roots([],_,_) --> [].
+layout_roots([line(N)|Lines],I,Deferred) --> [N],
+    { direct_defer_line(I,N,Deferred) }, layout_roots(Lines,I,Deferred).
+layout_roots([defer(Body)|Lines],I,Deferred) -->
+    layout_roots(Body,I,true), layout_roots(Lines,I,Deferred).
 
-% A defer's direct-root markers precede every declaration in that defer.
-% A new defer's markers follow any declaration in the preceding defer.
-% A run without declarations has the same visible names in either case.
-deferred_scope(run(Prior,Last,Inside),Marker,_,Inside,Last) :-
-    Prior < Marker, Marker < Last, !.
-deferred_scope(_,_,Outer,Outer,0).
+direct_defer_line(I,N,true) :- trie_lookup(I,defer_line(N),true).
+direct_defer_line(I,N,false) :- \+ trie_lookup(I,defer_line(N),true).
+
+walk_plain_lines([],_,_,_).
+walk_plain_lines([N|Ns],Context,Boundary,Before) :-
+    Context = context(I,_,_),
+    ( direct_defer_line(I,N,false) -> walk_line(Context,Boundary,N,Before,After)
+    ; throw(missing_defer_layout) ),
+    walk_plain_lines(Ns,Context,Boundary,After).
+
+walk_layout([],_,_,_).
+walk_layout([line(N)|Lines],Context,Boundary,Before) :-
+    walk_line(Context,Boundary,N,Before,After),
+    walk_layout(Lines,Context,Boundary,After).
+walk_layout([defer(Body)|Lines],Context,Boundary,Before) :-
+    walk_layout(Body,Context,defer(Before),Before),
+    walk_layout(Lines,Context,Boundary,Before).
+
+walk_line(Context,Boundary,N,Before,After) :-
+    walk_expr(Context,Boundary,Before,N),
+    line_pattern(Context,N,Pattern), bind_pattern(Context,Pattern,Before,After).
 
 walk_expr(Context,Boundary,Scope,N) :-
     Context = context(_,T,F),
@@ -98,9 +116,9 @@ walk_expr(Context,Boundary,Scope,N) :-
         walk_children(K,Children,Context,Boundary,Scope,N)
     ; true ).
 
-walk_children(K,Children,C,Boundary,Scope,_) :-
+walk_children(K,Children,C,Boundary,Scope,N) :-
     memberchk(K,[begin,branch]), !,
-    walk_lines(Children,C,Boundary,Scope,none).
+    walk_lines(C,Boundary,N,Scope,Children).
 walk_children(match,[Input|Arms],C,Boundary,Scope,N) :- !,
     walk_expr(C,Boundary,Scope,Input),
     maplist(walk_arm(C,Boundary,Scope,N),Arms).

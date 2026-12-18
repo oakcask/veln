@@ -1,5 +1,5 @@
-# Independent arms survive bindings, calls and aggregates until the recursive
-# return can be rechecked. The caller supplies no expected result.
+# Pending inputs can be resolved using typed siblings or a fixed parameter.
+# The caller supplies no expected result; these bodies still pass source checking.
 command = ["check", "--json", "main.veln"]
 exit = 0
 

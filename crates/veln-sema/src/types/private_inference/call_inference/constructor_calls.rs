@@ -39,12 +39,9 @@ pub(super) fn infer_private_constructor_call(
         context.bindings.rollback_inference_transaction();
     }
     let ty = adt::refined_constructed_type_from_args(constructor, &inferred_type_args);
-    let independent_result = evaluations.can_wait(context)
-        && !payloads.refused_input
-        && payloads.independent_pending_payload
-        && !ty.contains_unknown()
-        && payloads.witnesses_type_args(constructor, &inferred_type_args, &ty, context.adts);
-    evaluations.defer_result(payloads.finish(ty), independent_result, context)
+    let usable_result =
+        evaluations.is_pending() && !payloads.refused_input && !ty.contains_unknown();
+    evaluations.defer_result(payloads.finish(ty), usable_result, context)
 }
 
 #[derive(Default)]
@@ -53,8 +50,6 @@ struct ConstructorPayloadFacts {
     rejected_constraints: Vec<(usize, crate::semantic_model::ResultRecovery)>,
     refused_prefixes: Vec<(usize, crate::semantic_model::ResultRecovery)>,
     refused_input: bool,
-    independent_pending_payload: bool,
-    independent_bounds: Vec<(usize, Type)>,
 }
 
 impl ConstructorPayloadFacts {
@@ -62,10 +57,6 @@ impl ConstructorPayloadFacts {
         self.refused_input |= facts.refused_input;
         if !declared {
             return;
-        }
-        self.independent_pending_payload |= facts.independent_pending;
-        if let Some(ty) = facts.independent_bound {
-            self.independent_bounds.push((index, ty));
         }
         if facts.selection_prefix_refusal.has_recovery() {
             self.refused_prefixes
@@ -77,38 +68,6 @@ impl ConstructorPayloadFacts {
         if facts.constraints.has_recovery() {
             self.rejected_constraints.push((index, facts.constraints));
         }
-    }
-
-    fn witnesses_type_args(
-        &self,
-        constructor: AdtConstructor<'_>,
-        inferred: &[Type],
-        result: &Type,
-        adts: &AdtRegistry,
-    ) -> bool {
-        if inferred.is_empty() {
-            return true;
-        }
-        // Solve without fallback first: context must not supply any missing
-        // argument. The fully independent construction need not be identical
-        // to the contextual result, but it must be assignable to that result.
-        let mut bounds = ConstructorTypeArgConstraints::new(constructor);
-        for (index, ty) in &self.independent_bounds {
-            if bounds
-                .contribute_payload(constructor, *index, ty, None, adts)
-                .is_err()
-            {
-                return false;
-            }
-        }
-        let independent = bounds.finish(None, constructor);
-        !independent.iter().any(Type::contains_unknown)
-            && (independent == inferred
-                || crate::type_relations::is_assignable_with_registry(
-                    result,
-                    &adt::refined_constructed_type_from_args(constructor, &independent),
-                    adts,
-                ))
     }
 
     fn finish(self, ty: Type) -> PrivateExprInference {
@@ -152,19 +111,7 @@ fn infer_private_constructor_payload(
         field,
         &payload_context.expected,
     );
-    // Waiting is possible only while scanning omitted private returns. Keep
-    // raw payload bounds in that pass; ordinary queries need no second solution.
-    let track_independent_bounds = !constructor.descriptor.type_parameters.is_empty()
-        && context
-            .signatures_by_path
-            .is_some_and(|signatures| signatures.body_return_reads.is_some());
-    let (inferred_actual, facts) = plan.infer(
-        arg,
-        &payload_context.expected,
-        track_independent_bounds,
-        evaluations,
-        context,
-    );
+    let (inferred_actual, facts) = plan.infer(arg, &payload_context.expected, evaluations, context);
     let Some(inferred_actual) = inferred_actual else {
         return facts;
     };
@@ -325,8 +272,6 @@ fn admitted_payload_accepts_inferred(
 
 struct PayloadResultFacts {
     refused_input: bool,
-    independent_pending: bool,
-    independent_bound: Option<Type>,
     recovery: crate::semantic_model::ResultRecovery,
     constraints: crate::semantic_model::ResultRecovery,
     selection_prefix_refusal: crate::semantic_model::ResultRecovery,
@@ -361,7 +306,6 @@ impl PrivatePayloadInferencePlan {
         &self,
         arg: &Expr,
         payload_expected: &Type,
-        track_independent_bounds: bool,
         evaluations: &mut RequiredInputs,
         context: &mut PrivateSignatureInferContext<'_, '_>,
     ) -> (Option<Type>, PayloadResultFacts) {
@@ -380,18 +324,12 @@ impl PrivatePayloadInferencePlan {
         // independently admitted sibling payloads stay eligible for selection.
         let refused_input = outcome.argument_refusal() != ValueRefusal::None;
         let selection_prefix_refusal = outcome.selection_prefix_for_binding();
-        let independent = !refused_input
-            && (track_independent_bounds || outcome.awaiting_private_return)
-            && outcome.has_independent_type();
         let constraints = context.bindings.recovery_joins.borrow_mut().union(
             &outcome.recovery_only,
             &outcome.selected_constraints.unwrap_or_default(),
         );
         let facts = PayloadResultFacts {
             refused_input,
-            independent_pending: outcome.awaiting_private_return && independent,
-            independent_bound: (track_independent_bounds && independent)
-                .then(|| outcome.ty.clone()),
             recovery: outcome.recovery_only,
             constraints,
             selection_prefix_refusal,

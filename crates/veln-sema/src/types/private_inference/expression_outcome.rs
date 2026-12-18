@@ -3,9 +3,10 @@ use super::*;
 #[derive(Clone, Debug)]
 pub(super) struct PrivateExprInference {
     pub(super) ty: Type,
-    // A shape supplied by context can check successfully, but cannot justify
-    // the provisional return on which that check is still waiting.
-    pub(super) contextual_type: bool,
+    // While a return is pending, its type checks may be complete enough for
+    // another call's argument solver, without admitting its evaluation. A
+    // fixed result from a call with an unknown argument is not such a check.
+    pub(super) pending_types_checked: bool,
     pub(super) may_contribute: bool,
     // Independent of recovery shape and constraint contribution. Failed probes
     // may supply useful bounds without proving an invocation was selected.
@@ -136,20 +137,12 @@ impl PrivateExprInference {
         })
     }
 
-    pub(super) fn has_independent_type_evidence(&self) -> bool {
-        !self.contextual_type
-            && self.may_contribute
-            && !self.recovery_only.has_recovery()
-            && self
-                .selected_constraints
-                .as_ref()
-                .map_or(self.accepted || self.awaiting_private_return, |fact| {
-                    !fact.has_recovery()
-                })
+    pub(super) fn type_checks_passed(&self) -> bool {
+        self.accepted || (self.awaiting_private_return && self.pending_types_checked)
     }
 
-    pub(super) fn has_independent_type(&self) -> bool {
-        self.has_independent_type_evidence() && !self.ty.contains_unknown()
+    pub(super) fn has_argument_type(&self) -> bool {
+        self.type_checks_passed() && self.may_contribute && !self.ty.contains_unknown()
     }
 
     pub(super) fn retain_selected_constraints(&mut self, expr: &Expr) {
@@ -182,6 +175,7 @@ impl PrivateExprInference {
     pub(super) fn awaiting_private_return() -> Self {
         Self {
             awaiting_private_return: true,
+            pending_types_checked: true,
             ..Self::rejected(Type::Unknown)
         }
     }
@@ -189,7 +183,7 @@ impl PrivateExprInference {
     pub(super) fn rejected(ty: Type) -> Self {
         Self {
             ty,
-            contextual_type: false,
+            pending_types_checked: true,
             may_contribute: false,
             accepted: false,
             divisor_refused: false,
@@ -204,7 +198,7 @@ impl PrivateExprInference {
     pub(super) fn successful(ty: Type) -> Self {
         Self {
             ty,
-            contextual_type: false,
+            pending_types_checked: true,
             may_contribute: true,
             accepted: true,
             divisor_refused: false,
@@ -224,6 +218,7 @@ pub(super) struct RequiredInputs {
     refusal: ValueRefusal,
     pending: bool,
     complete_or_pending: bool,
+    type_checks_passed: bool,
     failures_before: usize,
 }
 
@@ -233,6 +228,7 @@ impl RequiredInputs {
             refusal: ValueRefusal::None,
             pending: false,
             complete_or_pending: true,
+            type_checks_passed: true,
             failures_before: *context.failures,
         }
     }
@@ -245,6 +241,11 @@ impl RequiredInputs {
     pub(super) fn observe_evaluation(&mut self, input: &PrivateExprInference) {
         self.pending |= input.awaiting_private_return;
         self.complete_or_pending &= input.accepted || input.awaiting_private_return;
+        self.type_checks_passed &= input.type_checks_passed();
+    }
+
+    pub(super) fn type_checks_passed(&self) -> bool {
+        self.type_checks_passed
     }
 
     pub(super) fn is_pending(&self) -> bool {
@@ -259,12 +260,12 @@ impl RequiredInputs {
     }
 
     // A compatible, pending branch or aggregate is not itself a rejected
-    // value. Suspend admission without letting an expected shape seed the
-    // very return that this evaluation is waiting for.
+    // value. Retain a usable candidate, including context used in its type
+    // checks, without admitting the pending evaluation.
     pub(super) fn defer_result(
         self,
         mut result: PrivateExprInference,
-        independent_result: bool,
+        usable_result: bool,
         context: &PrivateSignatureInferContext<'_, '_>,
     ) -> PrivateExprInference {
         if self.pending && *context.failures != self.failures_before {
@@ -275,7 +276,8 @@ impl RequiredInputs {
         if self.can_wait(context) {
             result.accepted = false;
             result.awaiting_private_return = true;
-            if !independent_result {
+            result.pending_types_checked &= self.type_checks_passed;
+            if !usable_result {
                 result.may_contribute = false;
                 // Sparse paths can still certify an independent projection.
                 result.selected_constraints = result
@@ -295,6 +297,7 @@ impl RequiredInputs {
         let refusal = self.refusal | refusal;
         let mut result = result.with_required_input_refusal(refusal);
         if self.pending && refusal == ValueRefusal::None {
+            result.pending_types_checked &= self.type_checks_passed;
             result.awaiting_private_return =
                 (result.accepted || result.awaiting_private_return) && self.can_wait(context);
             result.accepted = false;

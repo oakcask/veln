@@ -447,10 +447,17 @@ fn infer_private_explicit_call(
         if admission.awaiting_private_return
             && private_explicit_result_may_wait(&instance.result, None, expected, context)
         {
-            PrivateExprInference {
-                ty: instance.result.as_type().clone(),
-                may_contribute: admission.has_independent_pending_argument,
-                ..PrivateExprInference::awaiting_private_return()
+            if admission.parameter_checks_passed {
+                PrivateExprInference {
+                    ty: instance.result.as_type().clone(),
+                    may_contribute: true,
+                    ..PrivateExprInference::awaiting_private_return()
+                }
+            } else {
+                PrivateExprInference {
+                    pending_types_checked: false,
+                    ..PrivateExprInference::awaiting_private_return()
+                }
             }
         } else {
             PrivateExprInference::successful(instance.result.as_type().clone())

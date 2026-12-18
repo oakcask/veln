@@ -109,5 +109,41 @@ pub fn caller(base: Bool) -> ()
 	explicit_generic(base)
 	constructor(base)
 	wider_constructor(base)
+	from_sibling()
+	from_none(base)
+	from_boxed_none(base)
 	()
+end
+
+fn choose<T>(first: T, second: T) -> T
+	first
+end
+
+fn from_sibling()
+	let pending = from_sibling()
+	choose(1, pending)
+end
+
+fn preserve_option(value: Option<Int>) -> Option<Int>
+	value
+end
+
+fn preserve_box(value: Box<Option<Int>>) -> Box<Option<Int>>
+	value
+end
+
+fn from_none(base: Bool)
+	preserve_option(if base
+		None
+	else
+		from_none(true)
+	end)
+end
+
+fn from_boxed_none(base: Bool)
+	preserve_box(if base
+		Box(None)
+	else
+		from_boxed_none(true)
+	end)
 end

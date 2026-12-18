@@ -1,3 +1,4 @@
+mod candidate_publication;
 mod composite_seeds;
 mod recursive_guard_evidence;
 
@@ -206,12 +207,12 @@ fn recursive_guards_use_a_branch_seed_without_publishing_a_refused_result() {
             true,
         ),
         (
-            "waiting match with only a dependent arm and an expected type",
+            "waiting match with a dependent arm can use a compatible expected type",
             "",
             WAIT,
             "false",
             "let chosen: Bool = match guarded\n bound => bound\n end\n chosen",
-            false,
+            true,
             false,
         ),
     ] {
@@ -587,10 +588,10 @@ fn private_return_seeds_recheck_pending_arguments_inside_selected_values() {
             &[],
         ),
         (
-            "context without an independent seed",
+            "explicit call with a contextually typed conditional",
             "id<Bool>(if true\n f()\n else\n f()\n end)",
-            Type::Unknown,
-            None,
+            Type::bool(),
+            Some("Bool"),
             &[],
         ),
         (

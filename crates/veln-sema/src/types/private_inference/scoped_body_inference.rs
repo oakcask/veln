@@ -158,6 +158,7 @@ fn constructor_tail_can_use_expected(
 pub(super) struct PrivateTailEvidence {
     pub(super) ty: Type,
     pub(super) refusal: ValueRefusal,
+    pub(super) prerequisites: BodyTailPrerequisites,
     pub(super) awaiting_private_return: bool,
 }
 
@@ -174,7 +175,7 @@ pub(super) fn infer_private_function_tail_evidence(
     let mut bindings = private_function_body_bindings(function, signatures_by_path);
     let mut failures = 0;
     let type_parameters = TypeParameterIdentityContext::for_function(function);
-    let (outcome, tail_pending) = infer_private_body_type(
+    let (outcome, prerequisites) = infer_private_body_type(
         &function.body,
         None,
         function.module_name.as_deref(),
@@ -192,7 +193,8 @@ pub(super) fn infer_private_function_tail_evidence(
     // still contribute despite a rejected statement elsewhere in the body.
     let refusal = outcome.value_refusal();
     let ty = if refusal == ValueRefusal::None
-        && (!tail_pending || (outcome.awaiting_private_return && outcome.may_contribute))
+        && (!prerequisites.waits_for_return
+            || (outcome.awaiting_private_return && outcome.may_contribute))
     {
         outcome.ty
     } else {
@@ -201,9 +203,10 @@ pub(super) fn infer_private_function_tail_evidence(
     PrivateTailEvidence {
         ty,
         refusal,
+        prerequisites,
         // Only recheck a type that depends on settling the wait. A discarded
         // pending statement does not make an independently typed tail provisional.
-        awaiting_private_return: tail_pending && outcome.awaiting_private_return,
+        awaiting_private_return: prerequisites.waits_for_return && outcome.awaiting_private_return,
     }
 }
 
@@ -220,7 +223,7 @@ fn infer_private_body_type(
     returns_by_path: &BTreeMap<FunctionKey, Type>,
     adts: &AdtRegistry,
     failures: &mut usize,
-) -> (PrivateExprInference, bool) {
+) -> (PrivateExprInference, BodyTailPrerequisites) {
     let mut context = PrivateSignatureInferContext {
         current_module,
         current_package,
@@ -245,11 +248,19 @@ fn infer_private_body_type(
     infer_private_body_lines(body, expected, &mut context)
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct BodyTailPrerequisites {
+    pub(super) waits_for_return: bool,
+    // A candidate justified by a pending tail also needs the preceding
+    // evaluation to recheck. This is not refusal of the selected tail value.
+    pub(super) refused_prefix: bool,
+}
+
 pub(super) fn infer_private_body_lines(
     body: &[BodyLine],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> (PrivateExprInference, bool) {
+) -> (PrivateExprInference, BodyTailPrerequisites) {
     let binding_count = context.bindings.len();
     let mut tail = PrivateExprInference::successful(Type::unit());
     let mut body_may_contribute = true;
@@ -292,7 +303,14 @@ pub(super) fn infer_private_body_lines(
     }
     let tail_pending = tail.awaiting_private_return;
     tail.awaiting_private_return = evaluations.can_wait(context);
-    (tail, tail_pending)
+    tail.pending_types_checked &= evaluations.type_checks_passed();
+    (
+        tail,
+        BodyTailPrerequisites {
+            waits_for_return: tail_pending,
+            refused_prefix,
+        },
+    )
 }
 
 fn infer_private_body_tail(
@@ -359,6 +377,7 @@ fn infer_private_statement(
                 PrivateExprInference {
                     accepted,
                     awaiting_private_return: valid && deferred.awaiting_private_return,
+                    pending_types_checked: deferred.type_checks_passed(),
                     divisor_refused: deferred.divisor_refused,
                     ..PrivateExprInference::successful(Type::unit())
                 },
@@ -425,6 +444,7 @@ fn infer_private_let_line(
             accepted,
             divisor_refused: initializer.divisor_refused,
             awaiting_private_return,
+            pending_types_checked: initializer.type_checks_passed(),
             ..PrivateExprInference::successful(Type::unit())
         },
         may_contribute,
@@ -469,11 +489,7 @@ fn bind_private_let_pattern(
     if awaiting_private_return {
         // An empty selected path is positive evidence here, not the absence
         // of provenance. Preserve it even for a scalar initializer.
-        let constraints = if initializer.contextual_type {
-            crate::semantic_model::ResultRecovery::whole(ValueRefusal::Recovery)
-        } else {
-            initializer.signature_constraint_recovery()
-        };
+        let constraints = initializer.signature_constraint_recovery();
         crate::semantic_model::apply_result_paths_to_pattern(
             pattern,
             Some(ty),
@@ -571,7 +587,9 @@ fn infer_private_let_initializer(
                 *context.failures += 1;
             }
             let accepted = may_contribute && actual.accepted;
-            if accepted {
+            if may_contribute && actual.type_checks_passed() {
+                // A pending initializer can complete scratch types for later
+                // statements in this body-return scan, not admit evaluation.
                 context.bindings.commit_inference_transaction();
             } else {
                 context.bindings.rollback_inference_transaction();

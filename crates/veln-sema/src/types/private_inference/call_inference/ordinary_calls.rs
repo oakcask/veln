@@ -14,11 +14,20 @@ pub(super) fn infer_private_ordinary_call(
         if arguments.awaiting_private_return {
             // A checked instance shape can seed rechecking without admitting
             // the call or publishing argument-local completions.
-            let ty = progress.instance.result;
+            let solution_checked = arguments.argument_types_checked
+                && progress
+                    .ordinary_arguments
+                    .iter()
+                    .all(|ty| !ty.contains_unknown());
+            let ty = if solution_checked || progress.instance.result.contains_unknown() {
+                progress.instance.result
+            } else {
+                Type::Unknown
+            };
             return PrivateExprInference {
-                may_contribute: arguments.independent_type && !ty.contains_unknown(),
+                may_contribute: solution_checked,
+                pending_types_checked: solution_checked,
                 ty,
-                contextual_type: arguments.contextual_result,
                 ..PrivateExprInference::awaiting_private_return()
             };
         }
@@ -41,10 +50,7 @@ pub(super) fn infer_private_ordinary_call(
         }
         Type::Unknown
     };
-    PrivateExprInference {
-        contextual_type: arguments.contextual_result,
-        ..PrivateExprInference::successful(ty).with_rejected_result(refusal)
-    }
+    PrivateExprInference::successful(ty).with_rejected_result(refusal)
 }
 
 #[derive(Clone, Copy, Default)]
@@ -52,8 +58,7 @@ pub(in super::super) struct OrdinaryArgumentStatus {
     refusal: ValueRefusal,
     complete: bool,
     awaiting_private_return: bool,
-    independent_type: bool,
-    contextual_result: bool,
+    argument_types_checked: bool,
 }
 
 impl OrdinaryArgumentStatus {
@@ -79,11 +84,7 @@ impl OrdinaryArgumentStatus {
             refusal,
             complete: false,
             awaiting_private_return,
-            independent_type: awaiting_private_return
-                && arguments
-                    .iter()
-                    .any(|status| status.awaiting_private_return && status.independent_type),
-            ..Self::default()
+            argument_types_checked: arguments.iter().all(|status| status.argument_types_checked),
         }
     }
 }
@@ -166,39 +167,8 @@ pub(in super::super) fn infer_private_ordinary_instance(
     if owns_shapes {
         context.independent_shapes = None;
     }
-    let invocation = summarize_private_ordinary_arguments(
-        signature,
-        expected,
-        &argument_statuses,
-        progress.is_some(),
-        context,
-    );
+    let invocation = OrdinaryArgumentStatus::for_invocation(&argument_statuses, progress.is_some());
     (progress, invocation, recovery)
-}
-
-fn summarize_private_ordinary_arguments(
-    signature: &FunctionSignature,
-    expected: Option<&Type>,
-    arguments: &[OrdinaryArgumentStatus],
-    has_progress: bool,
-    context: &PrivateSignatureInferContext<'_, '_>,
-) -> OrdinaryArgumentStatus {
-    let mut invocation = OrdinaryArgumentStatus::for_invocation(arguments, has_progress);
-    invocation.contextual_result = (expected.is_some() || invocation.awaiting_private_return)
-        && has_progress
-        && context
-            .signatures_by_path
-            .is_some_and(|map| map.body_return_reads.is_some())
-        && crate::call_resolution::generic::result_uses_unwitnessed_parameter(
-            signature,
-            signature
-                .params
-                .iter()
-                .zip(arguments)
-                .filter_map(|(param, status)| status.independent_type.then_some(param)),
-        );
-    invocation.independent_type &= !invocation.contextual_result;
-    invocation
 }
 
 fn refused_required_arguments(
@@ -349,7 +319,6 @@ fn infer_private_instance_argument(
     let awaiting_private_return = outcome.awaiting_private_return
         && failures_unchanged
         && crate::type_relations::is_assignable_with_registry(param, &outcome.ty, context.adts);
-    let independent_type = (complete || awaiting_private_return) && outcome.has_independent_type();
     // An independent bound from a refused argument may still contextualize
     // its siblings. The enclosing invocation itself cannot donate a result.
     let call_refusal = if outcome.divisor_refused {
@@ -361,6 +330,8 @@ fn infer_private_instance_argument(
     } else {
         rejected_value
     };
+    let argument_types_checked =
+        complete || (awaiting_private_return && outcome.has_argument_type());
     let (ty, independent) = if outcome.divisor_refused {
         let recovery = outcome.selected_argument_recovery(context.bindings);
         let ty = independent_argument_type(outcome.ty, &recovery);
@@ -381,8 +352,7 @@ fn infer_private_instance_argument(
             refusal: call_refusal,
             complete,
             awaiting_private_return,
-            independent_type,
-            ..Default::default()
+            argument_types_checked,
         },
     )
 }
