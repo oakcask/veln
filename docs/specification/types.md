@@ -2038,10 +2038,13 @@ scrutinee cannot. An expected type alone is not a seed either. The provisional
 return allows rechecking; it does not admit evaluation of the selection.
 Saving a pending result in a local binding preserves independent type evidence
 on a later read, but the read still waits for the initializer. An annotation
-cannot supply evidence missing from the pending initializer. A compatible
-`defer` between the initializer and the read does not erase that evidence.
-If its body also waits for a recursive result, the deferred evaluation still
-needs rechecking. A rejected deferred body cannot count as an admitted input.
+cannot supply evidence missing from the pending initializer. A `defer`
+between the initializer and the read is checked on its own, then combined
+with the preceding statements. If the deferred body has a `()` result,
+it can preserve the seed even if it too waits for a recursive result. In
+that case both evaluations still need rechecking. A non-unit deferred body
+or a divisor refusal in a required part of that body prevents this sequence
+from seeding the return, even if the final read still has an independent type.
 
 A fixed-signature call or an ordinary generic call can use its result as a
 provisional type when a waiting argument has independent type evidence and
@@ -2061,8 +2064,9 @@ expected ADT type cannot. If context changes the constructed type, the
 independently determined type must be assignable to it. For example, the
 independent `Box<{x: Int, y: Bool}>` can support a contextual
 `Box<{x: Int}>` when `Box` is covariant. An incompatible payload prevents
-the constructor from seeding the return. These provisional types do not admit the evaluation
-or publish an instance, invocation effects, or argument constraints.
+the constructor from seeding the return. These provisional types do not
+admit evaluation or publish an instance, invocation effects, or argument
+constraints.
 
 A vector can use an independently typed member to seed its element type,
 provided no known member type conflicts with the join. A dictionary needs
@@ -4970,9 +4974,14 @@ must belong to that type, its tag must be possible, and the pattern must
 have the declared number of payloads. The whole constructor pattern must
 fit: invalid or duplicate bindings, a nested record pattern that names an
 absent field or repeats a label, and incompatible literal patterns invalidate
-selection even for a different payload. If selection fails, its recovery bindings do not establish
-`Int` for this check. A later match does not turn an ADT type obtained only
-through such a binding into evidence for a fixed payload.
+selection even for a different payload. This includes conflicts with visible
+bindings under the [shadowing rules](name-resolution.md#value-calls-and-shadowing).
+For example, with `Pair(Int, Bool)` and a visible `flag: Bool`, the `flag`
+binder in `let Pair(n, flag) = pair` prevents `n / 0` from reporting a divisor
+error unless a previous `defer` captured that `flag` binding. A `match` arm
+has no such exception. If selection fails, its recovery bindings do not
+establish `Int` for this check. A later match does not turn an ADT type
+obtained only through such a binding into evidence for a fixed payload.
 
 A valid selection can use a fixed payload type from the declaration even
 if the constructor argument is ill-typed, unresolved, or absent. For

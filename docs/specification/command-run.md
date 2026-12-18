@@ -70,6 +70,8 @@ A branch that will not execute within a reachable function is still checked.
 A divisor error in an unreachable function does not block the selected entry.
 In JSON mode a blocking divisor error uses the
 [static diagnostic envelope](run-json.md#static-diagnostic-gate).
+Ordinary `run` does not generate or analyze sources from documentation
+examples. Use [`veln test`](command-test.md#executable-doctests) to check them.
 
 A module immutable value declaration in the selected analysis is semantically
 checked before backend launch, even if no reachable function references it.

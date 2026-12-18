@@ -1830,9 +1830,12 @@ error can be reported. For example, with `type Box` declaring `Box(Int)`,
 still reports `type.division_by_zero`. The declaration fixes the payload
 type despite the mismatch. If a constructor pattern is invalid, its recovery
 bindings do not establish `Int` for the divisor check. This includes errors
-in a sibling payload pattern. For example, if `Pair` carries `Int` and
-`{n: Int}`, `Pair(n, {n: true}) => n / 0` reports a pattern type mismatch
-but does not report `type.division_by_zero` for `n / 0`. The exclusion also
+in a sibling payload pattern, such as a binder that conflicts with a visible
+binding. See [divisor type evidence](types.md#constant-integer-divisor-admission)
+for the `let` and `match` distinction after `defer` captures a binding.
+For example, if `Pair` carries `Int` and `{n: Int}`, `Pair(n, {n: true}) => n / 0`
+reports a pattern type mismatch but does not report `type.division_by_zero`
+for `n / 0`. The exclusion also
 applies when the operand invokes a callable obtained from an invalid pattern.
 A record pattern that names an absent field in a sibling payload reports
 `type.field_missing` and does not establish `Int` for the operator, in either

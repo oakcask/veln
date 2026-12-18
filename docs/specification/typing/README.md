@@ -799,7 +799,10 @@ the node. For a deferred body inside `begin` or a conditional branch, the
 node is a child of the block, not a new function root. Descendants inherit
 the restriction through child IDs; a later sibling outside the deferred
 body does not. The marker says nothing about type correctness or whether
-cleanup runs.
+cleanup runs. There is no separate defer-group ID. For lexical visibility,
+the [divisor certificate](#constant-integer-divisors) uses the fact order:
+markers for a single `defer` precede its binding declarations. A marker
+emitted after those declarations starts a separate deferred scope.
 
 Every generic declaration adds `binders(Id,Names,Effect)` after its
 signature. `Names` lists ordinary binders in declaration order, even if the
@@ -1338,8 +1341,10 @@ binding survived, but not bindings lost when an enclosing call rolled back.
 An independently derived type takes precedence. A committed declaration
 alone does not check imported constructor resolution, unsupported projections,
 arm-local refinements, or pattern admission. A failed derivation is not by
-itself evidence of compiler rejection. The model assumes name resolution
-and does not verify exhaustiveness or scope.
+itself evidence of compiler rejection. This binding projection assumes
+name resolution and does not verify exhaustiveness or scope. The separate
+[divisor certificate](#constant-integer-divisors) checks lexical visibility
+when it uses a constructor payload as operand type evidence.
 
 ### Match results
 
@@ -2437,16 +2442,18 @@ Before proving an `Int` type through a constructor payload in a `let` or
 reconstructed subject. It uses written types or the selected constructor's
 declaration, not admission of the constructor arguments. The certificate
 also checks the [names visible at the pattern](../name-resolution.md#value-calls-and-shadowing).
-It follows declaration order and lexical scopes. A sibling binder that
-conflicts with a visible name refutes the selection. For a `let`, a prior
-`defer` capture permits replacement of that binding identity; a `match` arm
-cannot use that exception. If the facts do not establish a required scope
+It reconstructs lexical scopes from parameters, ordered body and block lines,
+and arm patterns. A sibling binder that conflicts with a visible local or
+parameter refutes the selection. For a `let`, a prior `defer` capture permits
+replacement only of the binding identity selected by the deferred reference.
+A `match` arm cannot use that exception. A bare spelling without a recorded selection
+cannot establish a capture. If the facts do not establish a required scope
 or capture, the certificate leaves that premise unknown rather than using
-body failure or a recovered binding type. A known absent
-record field in a sibling payload refutes the selection, even if the
-requested payload is a fixed `Int`. In unscoped source facts, a qualified
-head can also refute the selection if its declared type and tag establish a
-nominal owner different from the subject's. This applies to both source ADT
+body failure or a recovered binding type. A known absent record field in a
+sibling payload refutes the selection, even if the requested payload is a
+fixed `Int`. In unscoped source facts, a qualified head can also refute the
+selection if its declared type and tag establish a nominal owner different
+from the subject's. This applies to both source ADT
 subjects and modeled builtin subjects: `B::Some(n)` does not select a builtin
 `Option<Int>` payload even if the source type `B` declares `Some(Int)`. A
 source type named `Option` is also a distinct owner. A proven owner conflict
@@ -2465,9 +2472,12 @@ with an absent sibling field, and subjects whose shape cannot be
 reconstructed. They remove an observed refusal on a valid selection, add one
 on an incompatible selection (including a same-tag owner mismatch), and
 check that a pattern with an unknown owner, including a project alias, does
-not certify refusal with or without the observation. For nested written record
-fields, they also remove a refusal for an `Int` field and forge refusals for
-nonzero divisors or `Bool` fields. The wide-pattern regression checks a
+not certify refusal with or without the observation. At the lexical boundary,
+the tests distinguish a capture before an attempted replacement from one
+after it. Removing the capture's binding selection leaves the comparison
+unsupported with or without a refusal observation. For nested written record fields, they
+also remove a refusal for an `Int` field and forge refusals for nonzero
+divisors or `Bool` fields. The wide-pattern regression checks a
 refusal at each constructor payload position. The checker shares payload
 types across selections only for the same reconstructed subject and
 constructor path. Each selection requires the pattern arity to match and
@@ -2836,11 +2846,13 @@ not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
 The comparison does not check [provisional recursive results](../types.md#inference-rules).
 It does not decide whether an independent arm can seed rechecking through a
-waiting selection, local binding, call, or aggregate. It also does not
-distinguish a later ordinary argument mismatch from a divisor refusal that
-withdraws a dependent result. The compiler checks cited in the inference
-rules contrast independent seeds with pending bindings and context-only types. They also
-check that divisor refusal in a required input prevents dependent publication.
+waiting selection, local binding, call, or aggregate. This includes a pending
+local read after `defer` and a constructor widened by its expected type. It
+also does not distinguish a later ordinary argument mismatch from a divisor
+refusal that withdraws a dependent result. The compiler checks cited in the
+inference rules contrast independent seeds with pending bindings and
+context-only types. They also check that divisor refusal in a required input
+prevents dependent publication.
 The generic call regressions in
 `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs`
 separately compare instance admission and invocation effects for compatible

@@ -68,7 +68,7 @@ behavior and limits.
 
 ## Commands
 
-After installation, use `veln` from any directory:
+After installation, view top-level help from any directory:
 
 ```sh
 veln --help

@@ -47,10 +47,10 @@ A passed run has a null `error`. A non-passed run causes the CLI to exit
 unsuccessfully. A normal runtime failure preserves the program output captured
 before and during the failure. When a structured runtime failure record exists,
 its message is primary instead of application text written to stderr. When no
-valid record exists, the first nonempty captured stderr line is primary. If
-stderr is also empty, the process exit status supplies the message. A transport
-failure replaces the captured stderr with its stable transport message followed
-by a newline; raw Java stderr is discarded.
+valid record exists, the first nonblank captured stderr line is primary.
+If stderr has no nonblank line, the process exit status supplies the message.
+A transport failure replaces the captured stderr with its stable transport
+message followed by a newline; raw Java stderr is discarded.
 
 A tool failure represented after run-report preparation has
 `error.kind: "runner"`, `details.phase: "tool"`, empty `stdout` and `stderr`,
@@ -232,10 +232,9 @@ case covers the located folded-count projection.
 When a runtime `Int` division by zero escapes to the entry as a JVM
 arithmetic exception without a valid located operator trace, `error.kind` is
 `"runtime"`. The division contributes neither a diagnostic ID nor a divisor
-span or related operation note. Without a valid structured runtime message,
-the report uses the first nonblank captured stderr line, such as
-`java.lang.ArithmeticException: / by zero`. If stderr has no such line, the
-message is `run process exited with status` followed by the process status.
+span or related operation note. The [fallback message](#envelope) is typically
+`java.lang.ArithmeticException: / by zero`; if stderr has no nonblank line,
+it is `run process exited with status` followed by the process status.
 The fallback normally reports only `phase: "runtime"` in `details`. If the
 selected message matches the invalid shift count format, the fallback also
 reports the unlocated invalid-shift fields above. Those fields describe the
