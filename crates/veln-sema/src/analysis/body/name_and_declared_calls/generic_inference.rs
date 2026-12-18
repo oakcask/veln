@@ -117,6 +117,16 @@ impl FunctionChecker<'_> {
             self.rollback_binding_inference_transaction();
         }
         self.finish_ordinary_checked_calls(checked_before, accepted);
+        // Keep the fixed written return for divisor checking alone. It must
+        // not change the result consumed by inference or admit a call.
+        let fixed = (!accepted
+            && args.len() == function.params.len()
+            && self.environment.supports_ordinary_generic_call(function))
+        .then(|| generic::fixed_int_result_depth(function))
+        .flatten();
+        self.divisor_admission
+            .operand_types
+            .record_fixed_int_result(expr.node_id, fixed);
         (result, pending)
     }
 

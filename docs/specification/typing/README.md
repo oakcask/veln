@@ -2400,8 +2400,16 @@ retained match binding types, or the divisor observation to establish `Int`.
 It distinguishes a contradiction from a missing type premise. For example,
 an unresolved selection or an incompatible numeric operand can contradict an
 observation, whereas a call whose generic result cannot be reconstructed
-leaves this comparison unsupported. The divisor certificate does not
-reconstruct independent operand types through the success projection of `?`.
+leaves this comparison unsupported. In particular, the written-result proof
+for a fixed nongeneric call is not a proof for a failed ordinary generic
+solve, even if the generic declaration writes a result that does not depend
+on its type parameters. The v56 divisor certificate does not independently
+reconstruct that witness or establish that such a failure withheld its call
+instance, effects, and tentative constraints. The checks in
+`examples/specification/check/integer-zero-divisor-fixed-generic-calls/`
+and the sema publication tests exercise those boundaries. The divisor
+certificate also does not reconstruct independent operand types through the
+success projection of `?`.
 When the proof needs that projection, it does not certify the presence or
 absence of a divisor refusal, or the non-admission of a consuming call based
 on that refusal. The separate [postfix projection comparison](#postfix-projection)

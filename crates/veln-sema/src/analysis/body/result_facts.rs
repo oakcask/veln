@@ -279,9 +279,9 @@ impl FunctionChecker<'_> {
     }
 
     // Ordinary constructor/type recovery cannot invent a scheme selection.
-    // Query failed producers only when there is a possible scheme selection
-    // or a checked zero divisor. The query tracks which result paths depend on
-    // that failure; an independent field or tail is not itself a rejected value.
+    // Query failed producers with possible scheme selection or a checked
+    // refusal. The query tracks which result paths depend on the failure; an
+    // independent field or tail is not itself a rejected value.
     #[inline(never)]
     fn failed_producer_may_have_recovery(&self, expr: &Expr) -> bool {
         let mut pending = vec![expr];
@@ -290,6 +290,10 @@ impl FunctionChecker<'_> {
                 .divisor_admission
                 .rejected_results
                 .contains(&value.node_id)
+                || self
+                    .divisor_admission
+                    .operand_types
+                    .has_fixed_int_result(value.node_id)
             {
                 return true;
             }

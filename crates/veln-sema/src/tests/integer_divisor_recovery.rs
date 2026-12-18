@@ -4,6 +4,7 @@ mod dependent_calls;
 mod field_projections;
 mod fixed_calls;
 mod handler_arity_completion;
+mod ordinary_generic_calls;
 mod required_inputs;
 
 use super::analysis_fixture::{Fixture, analyze, facts};

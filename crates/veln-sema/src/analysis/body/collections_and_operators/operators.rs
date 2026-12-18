@@ -424,9 +424,9 @@ impl<'a> FunctionChecker<'a> {
         if let Some(body) = self.observations.as_mut() {
             body.current_call = previous;
         }
-        let evidence = &mut self.divisor_admission.operand_types;
-        let recovery = evidence.expression_recovery(right.node_id);
-        evidence.record_expression_recovery(node_id, recovery);
+        self.divisor_admission
+            .operand_types
+            .forward_pipeline(node_id, right.node_id);
         ty
     }
 

@@ -12,6 +12,7 @@ pub(super) fn infer_private_ordinary_call(
     if arguments.awaiting_private_return {
         return PrivateExprInference::awaiting_private_return();
     }
+    let mut refusal = arguments.refusal;
     let ty = if let Some(progress) = progress {
         context.accepted &= progress.arguments_accepted();
         if context.retry_generic_arguments {
@@ -20,9 +21,18 @@ pub(super) fn infer_private_ordinary_call(
             progress.instance.result
         }
     } else {
+        // A failed fixed-result call has no selected value. In particular a
+        // nonzero arithmetic operator may still report an Int shape, but it
+        // cannot turn this failed evaluation into a private return constraint.
+        if refusal == ValueRefusal::None
+            && args.len() == signature.params.len()
+            && crate::call_resolution::generic::fixed_int_result_depth(signature).is_some()
+        {
+            refusal = ValueRefusal::Recovery;
+        }
         Type::Unknown
     };
-    PrivateExprInference::successful(ty).with_rejected_result(arguments.refusal)
+    PrivateExprInference::successful(ty).with_rejected_result(refusal)
 }
 
 #[derive(Clone, Copy, Default)]

@@ -1,0 +1,51 @@
+fn fixed<T>(seed: T, required: Int) -> Int
+	required
+end
+
+fn result<T>(seed: T, required: Int) -> Result<Int, String>
+	Ok(required)
+end
+
+fn dependent<T>(value: T, required: Int) -> T
+	value
+end
+
+fn conflicting<T>(left: T, right: T) -> Int
+	1
+end
+
+pub fn implicit() -> ()
+	fixed(true, false) / 0
+	fixed(true, false) / 1
+	()
+end
+
+pub fn explicit() -> ()
+	fixed<Bool>(true, false) % 0
+	fixed<Bool>(true, false) % 1
+	()
+end
+
+pub fn pipeline() -> ()
+	(true |> fixed(false)) / (1 - 1)
+	(true |> fixed(false)) / (2 - 1)
+	()
+end
+
+pub fn propagation() -> Result<Int, String>
+	result(true, false)? % 0
+	result(true, false)? % 1
+	Ok(1)
+end
+
+pub fn failed_solve() -> Int
+	conflicting(true, 1) / 0
+end
+
+pub fn unresolved_result() -> Int
+	dependent(missing, false) / 0
+end
+
+pub fn admitted_call() -> Int
+	fixed(true, 1) % 0
+end

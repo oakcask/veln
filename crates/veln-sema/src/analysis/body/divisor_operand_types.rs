@@ -11,6 +11,9 @@ const RESULT_SUCCESS: &str = "<result success>";
 pub(super) struct IntTypeEvidence {
     expressions: HashMap<NodeId, ResultRecovery>,
     bindings: BTreeMap<BindingIdentity, ResultRecovery>,
+    // Divisor-only witnesses from failed ordinary generic calls. Each depth
+    // counts the Result success projections from the written type to Int.
+    fixed_int_results: HashMap<NodeId, usize>,
 }
 
 impl IntTypeEvidence {
@@ -73,6 +76,23 @@ impl IntTypeEvidence {
         }
     }
 
+    pub(super) fn record_fixed_int_result(&mut self, node: NodeId, depth: Option<usize>) {
+        if let Some(depth) = depth {
+            self.fixed_int_results.insert(node, depth);
+        } else if !self.fixed_int_results.is_empty() {
+            self.fixed_int_results.remove(&node);
+        }
+    }
+
+    pub(super) fn has_fixed_int_result(&self, node: NodeId) -> bool {
+        self.fixed_int_results.contains_key(&node)
+    }
+
+    pub(super) fn forward_pipeline(&mut self, node: NodeId, call: NodeId) {
+        self.record_expression_recovery(node, self.expression_recovery(call));
+        self.record_fixed_int_result(node, self.fixed_int_results.get(&call).copied());
+    }
+
     // An expected record shape may be returned after checking its fields,
     // even when a field failed assignment. Do not turn that reported shape
     // into independent operand evidence for a later projection.
@@ -103,6 +123,11 @@ impl IntTypeEvidence {
         actual: Option<&Type>,
         reported: &Type,
     ) {
+        let fixed_success = self
+            .fixed_int_results
+            .get(&inner)
+            .and_then(|depth| depth.checked_sub(1));
+        self.record_fixed_int_result(node, fixed_success);
         let recovery = self.expression_recovery(inner).field(RESULT_SUCCESS);
         let missing = if actual == Some(reported) {
             recovery
@@ -126,12 +151,10 @@ impl IntTypeEvidence {
 
 impl FunctionChecker<'_> {
     pub(super) fn is_resolved_int(&self, expr: &Expr, ty: &Type) -> bool {
-        *ty == Type::int()
-            && !self
-                .divisor_admission
-                .operand_types
-                .expressions
-                .contains_key(&expr.node_id)
+        let evidence = &self.divisor_admission.operand_types;
+        (*ty == Type::int() && !evidence.expressions.contains_key(&expr.node_id))
+            || ((*ty == Type::Unknown || *ty == Type::int())
+                && evidence.fixed_int_results.get(&expr.node_id) == Some(&0))
     }
 
     pub(super) fn record_int_type_evidence(&mut self, node: NodeId, ty: &Type, established: bool) {

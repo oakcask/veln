@@ -4893,13 +4893,28 @@ when `plus` takes two `Int` arguments and returns `Int`. If the selected
 callable instead returns `Bool`, the checker reports an operand type mismatch,
 not a zero-divisor diagnostic.
 
+If a resolved ordinary generic call has the correct argument count but an
+argument fails checking, a written result independent of the ordinary type
+parameters can still establish the operand type. For example, when
+`fixed<T>(seed: T, required: Int) -> Int` is selected, `fixed(true, false) / 0`
+reports both the argument mismatch and the zero divisor. The same applies
+with explicit type arguments or when a pipeline supplies the first argument.
+With a nonzero divisor the argument mismatch remains. A failed call does not
+establish `Int` from provisional type arguments: a written return of `T`
+that depends on an unresolved type argument is not a fixed result. This
+diagnostic evidence does not admit the invocation, publish its effects, or
+complete a binding. The check in
+`examples/specification/check/integer-zero-divisor-fixed-generic-calls/`
+contrasts failure with fixed and dependent return types.
+
 For `?`, the operand's independently established `Result` success type
 supplies the corresponding type of the propagated value. For example,
 `value? / 0` with `value: Result<Int, Bool>` reports the zero divisor even
 if the enclosing function propagates a different error type. A fixed written
 return type can also establish the success type when the call's arguments
-fail checking. This evidence follows a selected field of the success value:
-`(value?).n / 0` reports the zero divisor when `value` has type
+fail checking, including a generic call with a fixed `Result<Int, String>`
+return. Written type evidence can also follow a selected field of the success
+value. For example, `(value?).n / 0` reports the zero divisor when `value` has type
 `Result<{n: Int}, Bool>`, even if error propagation fails. A failed
 constructor whose success type is `Int` only because it recovered with
 its expected type does not supply `Int`: `Ok(true)? / 0` and
