@@ -177,9 +177,12 @@ Human mode forwards process stdout and stderr and returns the Java status for
 ordinary runtime failures. Contract failures identify the failed clause at its
 source span and place blame and related facts in diagnostic details. Decode,
 schema, byte-write, and protocol failures use the diagnostic shapes routed by
-[run JSON](run-json.md). Cleanup failures related to an existing failure are
-printed after the primary message in cleanup execution order. Runtime trace
-files remain isolated to this invocation.
+[run JSON](run-json.md). For a structured runtime failure, human output prints
+attached cleanup failures after the primary message in cleanup execution
+order. If the primary failure is reported only as a JVM stack trace, the
+attached failures appear as `Suppressed:` entries in stderr instead. See the
+[structured projection](run-json.md#envelope) for which failures appear in
+`error.related`. Runtime trace files remain isolated to this invocation.
 
 An excluded constructor returned by explicit schema runtime validation reports
 `schema.variant_refinement_mismatch` at the exact supplied byte offset. A

@@ -3283,6 +3283,11 @@ can still determine `String` in either order. A clean `Ok(42)` can supply
 if `encode` requires a rejected operand, applying `?` to its result cannot
 supply success evidence even when an annotation names the encoded value's type.
 
+For [constant integer divisor diagnostics](#constant-integer-divisor-admission),
+`?` can expose an independently established `Int` success type even when
+error propagation fails. That type does not admit the failed expression as
+a value.
+
 The operator accepts the base `Result<T, E>`, either singleton refinement
 `Result<T, E>::Ok` or `Result<T, E>::Err`, and the complete refinement union.
 Every form uses the same context and error-compatibility checks. The expression
@@ -4891,14 +4896,18 @@ not a zero-divisor diagnostic.
 For `?`, the operand's independently established `Result` success type
 supplies the corresponding type of the propagated value. For example,
 `value? / 0` with `value: Result<Int, Bool>` reports the zero divisor even
-if the enclosing function propagates a different error type. A failed
+if the enclosing function propagates a different error type. A fixed written
+return type can also establish the success type when the call's arguments
+fail checking. This evidence follows a selected field of the success value:
+`(value?).n / 0` reports the zero divisor when `value` has type
+`Result<{n: Int}, Bool>`, even if error propagation fails. A failed
 constructor whose success type is `Int` only because it recovered with
-its expected type does not supply `Int`: `Ok(true)? / 0` reports the
-payload type mismatch, not a zero divisor. Neither type evidence nor
-contextual recovery admits a failed value as a call argument or a private
-result constraint. The checked
-[propagation example](../../examples/specification/check/integer-zero-divisor-propagation/)
-exercises these distinctions.
+its expected type does not supply `Int`: `Ok(true)? / 0` and
+`(true |> Ok())? / 0` report the payload type mismatch, not a zero divisor.
+Neither type evidence nor contextual recovery admits a failed value as a call
+argument or a private result constraint. The checked example in
+`examples/specification/check/integer-zero-divisor-propagation/` exercises
+these distinctions.
 
 The checks in `examples/specification/check/integer-zero-divisor-operand-types/`
 and `examples/specification/check/integer-zero-divisor-operand-paths/`

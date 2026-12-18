@@ -217,7 +217,11 @@ operand observations separate from independently diagnosed refusals. The
 [current divisor check](../specification/typing/README.md#constant-integer-divisors)
 already follows written callable fields bound to locals and resolved pipelines
 with a fixed written result. Extend the comparison to operands whose types
-need independent evidence beyond these and the other supported paths.
+need independent evidence beyond these and the other supported paths,
+including the success projection of `?`. Distinguish a written `Result`
+success type from a constructor success type supplied only for recovery.
+Compare the divisor observation independently of any propagation error or
+admission of the expression that uses the refused operator.
 Extend the comparison of omitted private returns beyond the
 [tested scrutinee prefixes](../specification/typing/README.md#private-conditional-results).
 For ordinary generic calls, distinguish recovery types from independently

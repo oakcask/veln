@@ -1832,7 +1832,11 @@ The same distinction applies to record fields. Without a record annotation,
 `{n: 1, n: missing + 1}.n / 0` reports `name.duplicate`, `name.unresolved`,
 and `type.division_by_zero`. Reversing the fields still reports the two name
 errors but not a zero divisor: the first field supplies only a recovery type.
-See [constant integer divisor admission](types.md#constant-integer-divisor-admission)
+For `?`, an error-type mismatch and a zero-divisor diagnostic can both appear
+if the operand's `Result` success type independently establishes `Int`.
+If a failed constructor supplies `Int` only through its expected success
+type, the checker does not report a zero divisor. See
+[constant integer divisor admission](types.md#constant-integer-divisor-admission)
 for the selected type rules and checked examples. These are static diagnostics,
 not runtime failure records.
 

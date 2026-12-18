@@ -1256,11 +1256,13 @@ each branch value are not established by this judgement.
 For [result propagation](../types.md#result-propagation), `synth_try`
 projects the exact success type even from an `Err` singleton. `try_error`
 also checks error assignment. The [certificate](propagation-certificates.pl)
-compares the success type even when no complete enclosing `Result` is
-available; that check alone does not establish error compatibility. With a
-complete enclosing `Result`, it uses the [direct argument comparison](#direct-calls)
-from the operand error to the enclosing error. A recovered contextual type
-that differs from the independent payload is not counted as synthesis.
+compares the projected type with the success type in the operand's reported
+`Result`. It does not establish where that operand type came from or whether
+checking admitted the value. With a complete enclosing `Result`, it also
+uses the [direct argument comparison](#direct-calls) from the operand error
+to the enclosing error. Without that enclosing type, the projection check
+does not establish error compatibility. A recovered contextual type that
+differs from the reported operand's success type is not counted as synthesis.
 For example, `{a: Int, b: Bool}` can propagate to `{a: Int}`, but the
 [reverse fails even for `Ok`](typing-fixtures/expressions/rejected/propagation.pl).
 A complete local source declaration also supplies the variance of nominal
@@ -2402,12 +2404,13 @@ leaves this comparison unsupported. The divisor certificate does not
 reconstruct independent operand types through the success projection of `?`.
 When the proof needs that projection, it does not certify the presence or
 absence of a divisor refusal, or the non-admission of a consuming call based
-on that refusal. The separate propagation comparison checks type
-compatibility, not the origin of the success type. The checked
-[propagation example](../../../examples/specification/check/integer-zero-divisor-propagation/)
-covers this boundary through CLI diagnostics. The missing-observation check runs when
-both reported operand types are `Int` and the operator typing rule applies.
-It then requires an observation at the divisor if independent evidence proves
+on that refusal. The separate [postfix projection comparison](#postfix-projection)
+checks types without reconstructing the origin of the success type. The checked
+example in `examples/specification/check/integer-zero-divisor-propagation/`
+covers this boundary through CLI diagnostics.
+
+The missing-observation check runs when both reported operand types are `Int`
+and the operator typing rule applies. It then requires an observation at the divisor if independent evidence proves
 both `Int` types and a constant zero value. The [fact tests](typing-facts-tests.pl)
 use the same source as the CLI operand-path check in
 [Constant integer divisor admission](../types.md#constant-integer-divisor-admission).

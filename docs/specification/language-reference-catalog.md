@@ -638,7 +638,9 @@ static, tooling, and executable surface. Its body states that checked core,
 typed IR, and the JVM backend preserve registration-time captures and run
 cleanup in reverse registration order. During exceptional exit, cleanup
 registrations and handler frames unwind in reverse lexical order. Existing
-failures remain primary with ordered related cleanup failures, and task
+failures remain primary, and attached cleanup failures retain execution order.
+The [run JSON specification](run-json.md#envelope) distinguishes structured
+related notes from failures preserved only in captured stderr. Task
 cancellation completes cleanup before it is reported complete.
 
 The lexical topic includes the complete output derived from the recognition

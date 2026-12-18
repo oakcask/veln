@@ -78,9 +78,9 @@ The following behavior is fixed for the implemented slice:
   semantics, formatting, navigation, and executable surface. Checked core,
   typed IR, and the JVM backend implement registration-time capture and
   reverse-order cleanup on normal completion, postfix `?` propagation,
-  exceptional exit, and task cancellation. All registered cleanup runs;
-  existing failures remain primary with ordered related cleanup failures, and
-  the first cleanup failure becomes primary for an otherwise successful
+  exceptional exit, and task cancellation. All registered cleanup runs.
+  Cleanup failures attach to an existing primary failure in execution order.
+  The first cleanup failure becomes primary for an otherwise successful
   region. See
   [source-surface.md](source-surface.md#cleanup-region-forms) and
   [execution.md](execution.md#runtime-readiness-and-host-boundaries).
