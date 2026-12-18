@@ -1375,7 +1375,7 @@ test(handler_uses_selected_nullary_source_constructors) :-
 test(corrupt_handler_nullary_context_admission,
     [throws(error(invalid_certificate(test,_,handler_admission(entry(0),false,true)),_))]) :-
     handler_nullary_facts(Facts),
-    memberchk(signature(F,wrong,[],int,[],true),Facts),
+    memberchk(signature(F,wrong,[],int,['Ask'],true),Facts),
     memberchk(node(F,H,handle(1),_,_,_,_),Facts),
     selectchk(handler_entry(H,0,Target,Effect,Params,Retained,Args,false),Facts,
               handler_entry(H,0,Target,Effect,Params,Retained,Args,true),Corrupt),

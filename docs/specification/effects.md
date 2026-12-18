@@ -948,9 +948,9 @@ or a pre-annotated local. An accepted construction can complete a shared
 monomorphic local for sibling arguments, subsequent handler entries, and the
 handled body. A rejected construction exports no tentative completion or
 contextual instance; independently evaluated argument effects remain required.
-A refused construction neither adds the handler's declared effects nor
-removes its handled effect from later entries or the body. Only an admitted
-construction can do either. Handler owner, import, visibility, and companion access rules still apply.
+Only an admitted construction takes part in
+[ordered handler effect discharge](#ordered-handler-applications).
+Handler owner, import, visibility, and companion access rules still apply.
 The handler is not yet active while evaluating its own construction arguments,
 so it does not discharge their effects. The handler-context
 [`human`](../../examples/specification/check/generic-handler-context-effects-human/)
@@ -970,10 +970,11 @@ evaluation effects remain required, and the recovered type cannot supply
 [an omitted private return](types.md#inference-rules) that depends on that
 invocation. The check in
 `examples/specification/check/integer-zero-divisor-effect-arguments/` observes
-both failures at the divisor without a derived mismatch at the caller. The
-[`handler effects` check](../../examples/specification/check/integer-zero-divisor-handler-effects-human/)
-contrasts a refused construction with an admitted one and shows the origin of
-an independent argument effect.
+both failures at the divisor without a derived mismatch at the caller. In a
+public caller, an independent construction argument effect still needs to be
+declared if no admitted handler discharges it. The human check in
+`examples/specification/check/integer-zero-divisor-handler-effects-human/`
+shows the difference and identifies the argument effect's origin.
 
 ### Schema expressions
 
@@ -1285,6 +1286,8 @@ non-transitive. Bare names, missing imports, wrong-target companions,
 `_test.veln` integration modules, and external packages do not receive this
 private effect access.
 
+### Ordered handler applications
+
 Lexical handlers provide all operations of one nominal effect for the dynamic
 evaluation of a handled expression or block. The short
 `handle Body with Handler(arguments)` form applies one handler. The terminated
@@ -1327,11 +1330,15 @@ with the handler declaration in a related note. The argument-error
 and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-json/)
 examples check this rejection without exporting a contextual instance.
 
-For a list, let entry `i` handle `E_i`, let `A_i` be its context-argument
-effects, let `D_i` be its handler declaration effects, and let `R_(n+1)` be
-the body effects. The remaining effects are `R_1`, where
-`R_i = A_i union (R_(i+1) minus {E_i}) union D_i`. Thus an entry does not
-discharge its own arguments or effects retained by an earlier outer handler.
+For a list, let `A_i` be the effects retained from entry `i`'s context
+arguments. If the construction is admitted, `M_i` contains its handled effect
+and `D_i` contains its handler declaration effects. Otherwise both sets are
+empty, even if the handler declaration is known. Starting with the body
+effects `R_(n+1)`, the remaining effects are `R_1`, where
+`R_i = A_i union (R_(i+1) minus M_i) union D_i`. A refused construction thus
+neither adds declaration effects nor discharges effects from later entries
+or the body. An earlier admitted entry can still discharge effects in a
+refused entry's arguments. No entry discharges its own argument effects.
 For an already admitted call or `perform` within the handled body, only the
 body-removal part applies to that invocation's contribution. This includes
 an invocation in the scrutinee or arm body of a `match` inside a resolved
@@ -1345,9 +1352,9 @@ compares the nominal operation contribution along such argument paths, not
 through a rejected transaction or a pipeline.
 For an operation directly used as a construction argument, the
 [`perform_result` comparison](typing/README.md#effect-operation-calls) reduces
-its contribution only by enclosing handled-body scopes and the strictly
-earlier entries of the same list. Neither the entry taking that
-argument nor a later entry removes the operation's effect.
+its contribution only by admitted handlers in enclosing handled-body scopes
+and strictly earlier admitted entries of the same list. Neither the entry
+taking that argument nor a later entry removes the operation's effect.
 The executable comparison checks construction arguments and the closed
 retained row for resolved subtrees. A selected nongeneric source variant
 with no payload contributes the empty row in the
@@ -1374,10 +1381,11 @@ and inferred-private-helper call boundaries. It covers an outer entry
 discharging an inner handler dependency, the reversed order retaining that
 dependency, and an outer entry retaining its own argument effect.
 
-The runtime evaluates entries from first to last. It evaluates each entry's
-arguments once from left to right before entering that handler, then evaluates
-the next entry. All entries are active for the body. Repeated effects are
-allowed, and the last matching entry shadows earlier entries during the body.
+For an application that passes static checking, the runtime evaluates entries
+from first to last. It evaluates each entry's arguments once from left to
+right before entering that handler, then evaluates the next entry. All
+entries are active for the body. Repeated effects are allowed, and the last
+matching entry shadows earlier entries during the body.
 The handled block has the binding, result, and cleanup boundary of
 `begin Body end`; its bindings are unavailable to handler arguments and to
 code after the expression. Both body forms preserve the body's result type and

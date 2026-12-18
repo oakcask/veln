@@ -25,6 +25,17 @@ doctest creation when requested, parse diagnostics, module loading, semantic
 diagnostics, checked-core readiness, and selected-entry typed-IR readiness.
 Selection, output, execution, and write policy remain command specific.
 
+A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
+in an ordinary `/` or `%` expression is a semantic error, not a parse error
+or a runtime failure. [`check`](command-check.md#analysis-gates) reports it
+in the selected analysis, while [`run`](command-run.md#analysis-and-execution-gates)
+only blocks on it in a declaration reachable from the entry. `check`,
+[`test`](command-test.md#gates-and-failures), and
+[`repair`](command-repair.md) include generated doctest analysis; an error
+that satisfies a `veln fail` example is not a blocking diagnostic for those
+commands. [Package catalog generation](package-documentation.md#generation-gates)
+has a separate doctest gate.
+
 Shared semantic analysis resolves each ordinary function type parameter only
 inside its owning signature, body annotations, and executable contracts. An
 unresolved annotation type or a function type parameter that shadows a type

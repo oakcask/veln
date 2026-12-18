@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#running-the-check; behavior=#assignment-rules; limits=#scope-and-failures
-update-when: The executable typing rules, resolved term shapes, rule IDs, fixture outcomes, projection format or local verification commands change.
+update-when: The executable typing rules, resolved term shapes, rule IDs, fixture outcomes, versioned compiler observations, certificate or generated comparison scope, projection format, or local verification commands change.
 ---
 
 # Executable typing model
@@ -1617,6 +1617,9 @@ fixes the base type and all payload types. `synth_source_constructor` and
 expectation. For example, `let x = Packet::Frame(1)` has type
 `Packet::Frame` when `Frame` declares an `Int` payload; `Frame(false)` fails
 that payload check. A recovered singleton does not make the payload valid.
+The certificate does not check whether a read of a refused initializer in
+one payload invalidates a tentative local completion in another. The
+[private inference rules](../types.md#inference-rules) specify that boundary.
 
 These same rules also check a monomorphic source-less nominal constructor
 from its occurrence's `runtime_constructor` declaration. A source declaration
@@ -2108,9 +2111,11 @@ parameter types with its construction arguments, including wrong arity and
 incompatible types. `handle_preserves_result` preserves the independently
 derived body type. `handler_row_entry` removes the selected nominal effect
 from the inner row before adding this entry's argument and declaration
-rows. `handler_row_body` starts the fold at the body. Entry order is the
-written outermost-first order; the finite mask columns are local to each
-comparison and use the already resolved effect identities.
+rows. `handler_row_body` starts the fold at the body. The removal mask and
+declaration row are empty for a refused entry in the
+[static effect calculation](../effects.md#ordered-handler-applications).
+Entry order is written outermost-first. The finite mask columns are local to
+each comparison and use the already resolved effect identities.
 
 If a handle expression is unsupported and lacks a selected description for
 at least one position, its first recorded lookup failure for an unselected
@@ -2157,13 +2162,16 @@ accepted ordinary call argument outside handlers, the comparison keeps the
 inner row. These enclosing contexts require a successfully checked body and
 exclude deferred computations.
 
-When a construction argument is refused, only admission is checked; the
-failed expression's recovered type and row are not specified here. These
-handler and operation comparisons do not derive refusal from a zero divisor
-in an argument with an independent block tail or branch. The
-semantic tests in
-`crates/veln-sema/src/tests/integer_divisor_recovery/required_inputs.rs` check
-admission and the dependent private result separately.
+When a construction is refused, the local certificate checks admission,
+not the failed expression's recovered type or row. A separate
+[generated comparison](#generated-comparisons) checks the enclosing function
+signature in both orders of a two-entry list. If a construction with pure
+arguments is refused for a wrong type or arity, that entry must not mask an
+effect required by the other handler. This comparison does not test retaining
+effectful arguments or ignoring a nonempty declaration row on a refused
+entry. The [effect checks](../effects.md#refused-effect-arguments) exercise
+those outcomes. The handler and operation certificates do not derive refusal
+from a zero divisor in an argument with an independent block tail or branch.
 Unsupported subtrees and other enclosing effect contexts, including
 pipelines and rejected invocations, remain unchecked here. This does not
 model handler execution or clause dispatch.
@@ -2608,8 +2616,8 @@ The comparison does not check provisional recursive results. In particular,
 it does not prove that independent scalar evidence can seed an omitted
 return while an explicit generic call waits for a recursive argument, or
 that a later incompatible argument invalidates that seed. This includes
-waiting through a unary operand or an explicit call with a call-bound effect
-row. Regressions in
+waiting through an operator operand, an `if` guard, a fixed-signature call,
+or an explicit call with a call-bound effect row. Regressions in
 `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs` check
 both compatible and incompatible arguments, including whether an instance and
 its invocation effects are retained. The tests in
@@ -2785,6 +2793,9 @@ sources the generator reuses one observer process per seed. Each request
 still parses, checks and reports facts for a fresh module; the reply includes
 its own rejection status and a versioned fact batch. Project examples keep
 separate invocations with their own roots.
+
+The [ordered handler comparison](#ordered-handler-applications) checks the
+inferred row for admitted and refused constructions in both entry orders.
 
 For each sequence of aliases, field selections and destructuring, and separately
 for each sequence of `begin`, `if` and integer `match` up to depth two, a rejected

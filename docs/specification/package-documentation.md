@@ -312,7 +312,15 @@ The implemented gates are:
   later statement examples are checked. Positive declaration doctests can call
   public API from the same exported package snapshot. `veln fail` fences must
   produce a parse diagnostic through that same pipeline. A semantic-only
-  diagnostic does not satisfy `veln fail`. Static-gate diagnostics that
+  diagnostic does not satisfy `veln fail`. For example, `1 / (1 - 1)` in a
+  visible positive fence blocks publication with `type.division_by_zero`
+  under `gate: "doctest"`. The same expression in a `veln fail` fence still
+  blocks publication: it does not satisfy the parse requirement, so the catalog
+  also reports `doctest.expected_failure_missing`. Unlike the catalog,
+  [`veln test`](command-test.md#executable-doctests) accepts this semantic error
+  as the expected failure. A divisor error confined to the documented
+  function body does not by itself block the catalog, but it blocks
+  [`veln doc`](command-doc.md) on that source. Static-gate diagnostics that
   originate in generated doctest sources report the canonical `veln-pkg:` URI
   and line, column, and offset for the originating visible doc comment line in
   the same captured source. `veln ignore` fences are not published or checked
