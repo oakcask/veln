@@ -3117,10 +3117,11 @@ The envelope reports the diagnostics produced for the selected analysis set;
 it does not include diagnostics from unselected sources or unloaded
 dependencies. A static diagnostic envelope has no captured program stdout or
 stderr fields. Human rendering and JSON serialization consume the same ordered
-diagnostic records. JSON preserves their structured fields, while human stderr
-renders the corresponding primary messages and related notes. Diagnostic
-details are extensible by family, so consumers must tolerate omitted and newly
-added detail keys.
+diagnostic records. JSON preserves their structured fields. Human `veln check`
+renders the corresponding primary messages and related notes on stdout.
+Other commands may send the human rendering to stderr; see their command
+specifications for the output streams. Diagnostic details are extensible by
+family, so consumers must tolerate omitted and newly added detail keys.
 
 The envelope implementation is `crates/veln-diagnostics/src/envelope.rs`;
 family producers and focused CLI assertions provide the executable contract.

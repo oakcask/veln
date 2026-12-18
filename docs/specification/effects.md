@@ -1383,12 +1383,16 @@ parameter context for [independent argument effects](#refused-effect-arguments),
 even when the argument count is also wrong. Later arguments, including surplus
 ones, can use a local completed by an earlier argument in that list. A divisor
 refusal in either a required or a surplus argument prevents construction and
-does not publish tentative local types outside the argument list. The
-diagnostics in
+does not publish tentative local types outside the argument list. The human
+check in
 `examples/specification/check/integer-zero-divisor-handler-recovery-context-human/`
-show these boundaries both directly and through a private wrapper. These
-divisor rules do not specify how either check selects contextual argument
-effects during ordinary type-error recovery.
+shows required and surplus refusals directly and through a private wrapper.
+The semantic tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/handler_arity_completion.rs`
+also check a refused required input with wrong arity, including a surplus
+argument that uses a completion from an earlier argument. These divisor rules
+do not specify how either check selects contextual argument effects during
+ordinary type-error recovery.
 
 Starting with the body effects `R_(n+1)`, the remaining effects are `R_1`,
 where `R_i = A_i union (R_(i+1) minus M_i) union D_i`. An earlier entry can
@@ -1405,13 +1409,15 @@ Outside a handler, ordinary admitted calls do not discharge the effects of
 accepted arguments. The [`perform_result` certificate](typing/README.md#effect-operation-calls)
 compares the nominal operation contribution along such argument paths, not
 through a rejected transaction or a pipeline.
-For an operation directly used as a construction argument, the
-[`perform_result` comparison](typing/README.md#effect-operation-calls) reduces
-its contribution only by admitted handlers in enclosing handled-body scopes
-and strictly earlier admitted entries of the same list. Neither the entry
-taking that argument nor a later entry removes the operation's effect.
-The executable comparison checks construction arguments and the closed
-retained row for resolved subtrees. A selected nongeneric source variant
+For an operation directly used as a construction argument, only the masks
+`M_i` of enclosing handled-body scopes and strictly earlier entries of the
+same list can reduce its contribution. A static mask does not by itself imply
+that construction was admitted. Neither the entry taking that argument nor a
+later entry removes the operation's effect. The
+[`perform_result` comparison](typing/README.md#effect-operation-calls) checks
+this contribution for supported admitted construction paths. The executable
+comparison also checks the closed retained row for resolved subtrees. A
+selected nongeneric source variant
 with no payload contributes the empty row in the
 [`synth_source_constructor` comparison](typing/README.md#ordered-handler-applications).
 An immutable parameter read contributes

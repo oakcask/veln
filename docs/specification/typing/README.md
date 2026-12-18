@@ -2377,11 +2377,14 @@ The proof can follow a whole, unshared constructor type parameter to a literal
 or written parameter input, but does not infer a generic instance from a
 recovery type.
 
-A call to a resolved local function value can take its result type from the
-written function annotation. This includes aliases and callable fields
-selected by field reads or record patterns on written record types. A
-pipeline to a resolved fixed declaration can use that declaration's written
-result type after proving the target and insertion of the piped argument.
+A call through a resolved local binding can use the result type of its
+written function type. The binding can be an alias or obtain the callable
+from a written record type through a field read or record pattern. For
+example, `let f = r.f` can supply the result type for `f(1)`; this proof
+follows the local binding, not an arbitrary callee expression. A named
+pipeline such as `1 |> plus(2)` can use the written result of the resolved
+nongeneric declaration after proving the target and insertion of the piped
+argument. A pipeline with an inferred result does not supply this witness.
 Neither proof uses a reported result type or admission decision as type
 evidence. The written result supplies the operand type without admitting the
 initializer or invocation. For an `if` with a final `else` or a `match`, at
@@ -2404,12 +2407,14 @@ use the same source as the CLI operand-path check in
 They check the unchanged observations and insert or remove individual divisor
 observations. For a division passed as an argument to a fixed call, the tests
 check that the certificate rejects a forged admission both with and without
-its matching divisor observation, including when the dividend is a call to a
-selected field or a fixed pipeline. They also check the converse: a written
-`Bool` result disproves a forged divisor observation even when the reported
-result is changed to `Int` or omitted for a pipeline and the operand refusal
-is removed. The [generated comparison](#generated-comparisons) varies the
-selected arm type and ordering through block tails, aliases, and decomposition.
+its matching divisor observation, including when the dividend is a call
+through a local bound to a callable field or a fixed pipeline. These two paths
+also have nonzero and dynamic divisor controls that admit the enclosing call.
+A written `Bool` result disproves a forged divisor observation even when the
+reported result is changed to `Int` or omitted for a pipeline and the operand
+refusal is removed. The [generated comparison](#generated-comparisons) varies
+the selected arm type and ordering through block tails, aliases, and
+decomposition.
 
 For an annotated local function value, the direct call certificate also
 follows the resolved binding to a fixed source call in its initializer. If

@@ -4878,9 +4878,15 @@ generic constructor when another payload depends on an unresolved type
 argument. The dependent payload does not establish `Int` until that type
 argument is resolved. Similarly, given a local `f` annotated `fn(Int) -> Int`,
 `f(true) / 0` can report both the argument mismatch and the divisor error.
-The written result type supplies `Int`; it does not admit the call. An alias
-or a field bound by record decomposition can preserve that written result
-type without making an invalid initializer or call admissible.
+The written result type supplies `Int`; it does not admit the call. A local
+alias can preserve that type, including one bound by reading or destructuring
+a field of a written record type. For example, if `r` is declared as
+`{f: fn(Int) -> Int}`, then `let f = r.f` supplies the dividend type for
+`f(1) / 0`. A pipeline to a resolved function with a fixed written result
+also supplies that result type: `(1 |> plus(2)) / 0` reports a zero divisor
+when `plus` takes two `Int` arguments and returns `Int`. If the selected
+callable instead returns `Bool`, the checker reports an operand type mismatch,
+not a zero-divisor diagnostic.
 
 The checks in `examples/specification/check/integer-zero-divisor-operand-types/`
 and `examples/specification/check/integer-zero-divisor-operand-paths/`
@@ -5040,6 +5046,18 @@ exercises static admission of the computed divisor.
   [`reversed`](../../examples/specification/check/numeric-syntax-source-identity-reverse-json/),
   and [`dependency-owned`](../../examples/specification/check/numeric-syntax-source-identity-owners-forward-json/)
   inputs.
+- Divisor recovery on shared constructor payloads:
+  The regression in
+  `crates/veln-sema/src/types/private_inference/scoped_body_inference/divisor_projection_tests.rs`
+  doubles the depth of a chain whose two payloads refer to the same preceding
+  binding. Private inference must preserve the selected refusal paths, with or
+  without a branch and with or without a separate type error at the leaf. The
+  test compares recovery field visits and unique retained nodes, not elapsed
+  time. The regressions in
+  `crates/veln-sema/src/types/private_inference/scoped_body_inference/recovery_joins_tests.rs`
+  bound the same counts by chain depth at 256, 512, and 1024 levels, separately
+  in private inference and function-body checking. They compare one refused
+  chain, a join of distinct refused chains, and a nonzero-divisor control.
 - Numeric shape-discovery scaling:
   [`numeric-context tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context.rs)
   check non-generic addition chains with literal operands, repeated references

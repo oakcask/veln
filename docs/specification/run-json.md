@@ -225,7 +225,8 @@ case covers that boundary. The checked
 case covers the located folded-count projection.
 
 When a runtime `Int` division by zero escapes to the entry as a JVM
-arithmetic exception, the report uses the general runtime failure shape.
+arithmetic exception without a valid located operator trace, the report uses
+the general runtime failure shape.
 Its `error.kind` is `"runtime"` and `details` contains only `phase: "runtime"`.
 The division contributes neither a divisor span nor a related operation note.
 Without a valid structured runtime message, the report uses the first nonblank
