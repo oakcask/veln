@@ -215,9 +215,9 @@ Check remaining pipeline invocations outside the direct call domain. Retain the 
 when extending to operands whose type is missing. Keep missing body or
 operand observations separate from independently diagnosed refusals. The
 [current divisor check](../specification/typing/README.md#constant-integer-divisors)
-can trace contradictions in operand type evidence through supported local
-initializers and field reads. Extend the comparison of omitted private returns
-beyond the [tested scrutinee prefixes](../specification/typing/README.md#private-conditional-results).
+can establish or contradict `Int` at supported operand paths. Extend the
+comparison of omitted private returns beyond the
+[tested scrutinee prefixes](../specification/typing/README.md#private-conditional-results).
 For ordinary generic calls, distinguish recovery types from independently
 supported bounds. Include an independent block tail and a clean record field
 beside a refused field in the same argument. Neither an independent bound nor

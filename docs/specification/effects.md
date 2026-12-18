@@ -1375,15 +1375,16 @@ handler lookup fails or a required construction input is refused because of
 a constant zero divisor. A supplied argument is required here if its position
 corresponds to a declared construction parameter. A divisor refusal in a
 surplus argument leaves the resolved handler's mask and declaration effects
-intact. The surplus expression has no parameter context of its own. It can
-use a local completed by an earlier argument in the same list. Its
+intact. A surplus expression has no parameter context of its own. Its
 diagnostics and independent evaluation effects still contribute to checking.
 
 If a required argument has a refused divisor, its refusal does not discard
 parameter context for [independent argument effects](#refused-effect-arguments),
-even when the argument count is also wrong. A divisor refusal in either a
-required or a surplus argument prevents construction and does not publish
-tentative local types outside the argument list. The diagnostics in
+even when the argument count is also wrong. Later arguments, including surplus
+ones, can use a local completed by an earlier argument in that list. A divisor
+refusal in either a required or a surplus argument prevents construction and
+does not publish tentative local types outside the argument list. The
+diagnostics in
 `examples/specification/check/integer-zero-divisor-handler-recovery-context-human/`
 show these boundaries both directly and through a private wrapper. These
 divisor rules do not specify how either check selects contextual argument

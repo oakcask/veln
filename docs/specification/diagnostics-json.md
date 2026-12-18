@@ -527,10 +527,14 @@ checks in `examples/specification/check/integer-zero-divisor-value-recovery/`
 and `examples/specification/check/integer-zero-divisor-required-inputs/`
 corroborate these diagnostic boundaries. If an omitted private return
 or a comparison depends on the refused result, it cannot create a new type
-conflict with independent argument evidence. In
-`examples/specification/check/integer-zero-divisor-dependent-calls/`, only
-the nonzero control has a caller type mismatch. The same boundary applies when
-[a handler construction or operation argument is refused](effects.md#refused-effect-arguments)
+conflict with independent argument evidence. A private function can still
+have a written return type or a result inferred from an independent branch.
+A caller that expects an incompatible type still reports a mismatch in those
+cases. The diagnostics in
+`examples/specification/check/integer-zero-divisor-private-return-scoping-human/`
+distinguish those callers from one that depends on a refused return. The same
+refusal boundary applies when a
+[handler construction or operation argument is refused](effects.md#refused-effect-arguments)
 even if its block tail or independent branch has the expected type.
 
 Semantic annotation failures retain their original diagnostics even when the
@@ -1324,10 +1328,13 @@ even when arity is also wrong. If refusal is confined to surplus arguments,
 the divisor error still appears alongside the arity error, but the resolved
 handler keeps its mask and declaration effects. In either case, an independent
 argument effect can still cause `effect.missing_public`; the related
-`effect_provenance` note identifies the call that contributes it. The
-[`human check`](../../examples/specification/check/integer-zero-divisor-handler-effects-human/)
-distinguishes the two cases and shows that a surplus argument can retain an
-effect using an earlier local completion when a required input is refused.
+`effect_provenance` note identifies the call that contributes it. If the
+public function uses the effect through a private wrapper, the note points to
+the wrapper call. The checks in
+`examples/specification/check/integer-zero-divisor-handler-recovery-context-human/`
+compare both diagnostic paths, and
+`examples/specification/check/integer-zero-divisor-handler-effects-human/`
+checks a retained effect that uses an earlier argument's local completion.
 
 A wrong operation argument count reports `core.call_arity_mismatch` at the
 whole `perform` expression. `details.facts.expected_argument_count` and
@@ -1815,9 +1822,12 @@ checks cover the divisor spans and related context for literal and computed
 zeros. A recovered `Int` alone does not produce this diagnostic. For example,
 `(true + 1) % (1 - 1)` reports the operand mismatch, not a zero divisor. If an
 independent result establishes `Int`, both the divisor and the unrelated
-error can be reported. The [`operand-type check`](../../examples/specification/check/integer-zero-divisor-operand-types/)
-covers these outcomes. This is a static diagnostic, not a runtime failure
-record.
+error can be reported. This applies through field reads and destructuring:
+reading an independently typed field can report the divisor even if a sibling
+field reports a type error. A field with only a recovery type does not report
+it. See [constant integer divisor admission](types.md#constant-integer-divisor-admission)
+for the operand rules and checked examples. This is a static diagnostic, not
+a runtime failure record.
 
 A type available only for recovery does not establish an additional mismatch
 at a dependent call. For example, a comparison using the result of a fixed

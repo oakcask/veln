@@ -2203,9 +2203,9 @@ row comparison. It also does not reconstruct inferred sibling bounds or the
 lexical local completions that can retain
 [argument effects during refusal](../effects.md#refused-effect-arguments).
 This includes a surplus argument that uses a completion from an earlier
-construction argument when a required input is refused. The
-[`handler effect check`](../../../examples/specification/check/integer-zero-divisor-handler-effects-human/)
-exercises that combination outside the row certificate. These checks do not
+construction argument when a required input is refused. The semantic tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/handler_arity_completion.rs`
+exercise that combination outside the row certificate. These checks do not
 model execution or clause dispatch.
 
 ## Hole context and recovery
@@ -2374,10 +2374,11 @@ retained match binding types, or the divisor observation to establish `Int`.
 It distinguishes a contradiction from a missing type premise. For example,
 an unresolved selection or an incompatible numeric operand can contradict an
 observation, whereas a call whose generic result cannot be reconstructed
-leaves this comparison unsupported. When the independent premises establish
-both `Int` types and a constant zero value, the checker rejects a missing
-observation at the divisor. The [fact tests](typing-facts-tests.pl) use the
-same source as the CLI operand-path check in
+leaves this comparison unsupported. The missing-observation check runs when
+both reported operand types are `Int` and the operator typing rule applies.
+It then requires an observation at the divisor if independent evidence proves
+both `Int` types and a constant zero value. The [fact tests](typing-facts-tests.pl)
+use the same source as the CLI operand-path check in
 [Constant integer divisor admission](../types.md#constant-integer-divisor-admission).
 They check the unchanged observations and insert or remove one observation at
 a time. The [generated comparison](#generated-comparisons) varies the selected
@@ -2601,13 +2602,13 @@ A missing fixed argument, excess fixed-arity argument, invalid provenance
 or [incompatible element](typing-fixtures/expressions/rejected/variadic-calls.pl)
 prevents admission. The checker compares this local decision in both
 directions. For a fixed direct call with a `/` or `%` expression as an argument,
-completed operand types and lexical divisor evidence can independently prove
-`divisor_refusal` if there is no
-[contradictory operand type evidence](#constant-integer-divisors). Such a proof
-requires rejection at that argument slot and at the call, regardless of any
-recovered result type. The proof does not use the diagnostic observation or
-the reported argument evidence. This comparison does not derive rejection
-from a read of an earlier refused initializer.
+the certificate uses [independent `Int` evidence for both operands](#constant-integer-divisors)
+and a constant-zero proof to derive `divisor_refusal`. Completed operand
+observations alone are not enough. The proof requires rejection at that
+argument slot and at the call, regardless of any recovered result type. It
+does not use the diagnostic observation or the reported argument evidence.
+This comparison does not derive rejection from a read of an earlier refused
+initializer.
 It does not prove that a non-tail read or one refused branch rejects a whole
 argument whose selected type is independently supported. Regressions in
 `crates/veln-sema/src/tests/integer_divisor_recovery/fixed_calls.rs`
@@ -2687,15 +2688,13 @@ This checks positive scalar constraints, not completeness of inference or the
 absence of every invalid constraint. It takes local call admission as input,
 not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
-The comparison does not check provisional recursive results. In particular,
-it does not prove that independent scalar evidence can seed an omitted
-return while an explicit generic call waits for a recursive argument, or
-that a later incompatible argument invalidates that seed. This includes
-waiting through an operator operand, an `if` guard, a fixed-signature call,
-or an explicit call with a call-bound effect row. Regressions in
+The comparison does not check [provisional recursive results](../types.md#inference-rules).
+It does not decide whether a waiting recursive input permits an independent
+scalar result, or distinguish a later ordinary argument mismatch from a
+divisor refusal that withdraws a dependent result. The semantic regressions in
 `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs` check
-both compatible and incompatible arguments, including whether an instance and
-its invocation effects are retained. The tests in
+whether a compatible or incompatible argument admits an instance and its
+invocation effects. The tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
 separately check recursive branches that lose or retain independent evidence
 when a divisor is refused.

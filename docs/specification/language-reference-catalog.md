@@ -439,10 +439,12 @@ The handled body's result type does not replace those parameter contexts.
 Accepted construction can complete shared monomorphic locals for sibling
 arguments, later entries, and the handled body without exposing block locals.
 Rejected construction exports no tentative completion or contextual instance;
-independent argument effects remain required. The descriptor distinguishes
-ordinary arity recovery from the
-[ordered effect calculation](effects.md#ordered-handler-applications) when a
-required input is refused. Wrong construction arity reports
+independent argument effects remain required. The descriptor states that
+ordinary arity or type errors retain a resolved handler's effect mask and
+declaration effects during checking. In the
+[ordered effect calculation](effects.md#ordered-handler-applications),
+required-input divisor refusal removes both, whereas surplus-only divisor
+refusal leaves them intact. Wrong construction arity reports
 `core.call_arity_mismatch` at the handler path with count facts and a declaration
 note. Handler owner, import, visibility, and companion access still apply.
 Selected instances retain their concrete types and owner through checked

@@ -2003,9 +2003,14 @@ expression. For instance, if `identity<Bool>` takes and returns `Bool`,
 If a waiting input is later found to depend on a refused divisor, it cannot
 support an inferred result that needs that input. A selected independent
 branch or field can still supply type evidence; it does not make the
-refused evaluation admissible. The caller diagnostics in
+refused evaluation admissible. An ordinary recursive argument mismatch does
+not by itself withdraw an independently established result. For example,
+if `f` returns `{pending: identity<Int>(f()), seed: true}.seed`, the recursive
+argument to `identity<Int>` is incompatible with `Bool`. The call is
+rejected, but a caller expecting `Int` still sees the inferred `Bool` result
+and reports a mismatch. The caller diagnostics in
 `examples/specification/check/integer-zero-divisor-private-return-scoping-human/`
-contrast these cases with ordinary recursive argument recovery.
+contrast that case with a return that depends on a refused divisor.
 
 A private result that depends on a
 [refused effect invocation](effects.md#refused-effect-arguments) cannot be
@@ -4846,13 +4851,16 @@ unresolved name, not a zero divisor. Saving such a result in an unannotated
 binding does not establish its type, but a binding with a written `Int` type
 supplies that type even if its initializer reports an error. An independent
 `Int` block tail, branch result, or selected field can also supply the type
-without making the expression's evaluation valid. Selecting a field by dot
-access or by a `let` or `match` pattern uses evidence for that field. When
-branches join, an independently typed `Int` at the selected path can establish
-its type; a branch that supplies a different type at that path cannot.
+without making the expression's evaluation valid. For example, after
+`let {good: n, bad: b} = {good: x, bad: true + 1}` with `x: Int`, `n / 0`
+reports a zero divisor but `b / 0` does not. Dot access and `match` bindings
+also use evidence for the selected field. At an `if` with a final `else` or a
+`match`, a recovery-only `Int` at the selected path needs an established `Int`
+at that path in another arm. A `Bool` there cannot establish `Int`. A written
+record annotation can independently establish the types of destructured fields.
 The checks in `examples/specification/check/integer-zero-divisor-operand-types/`
-and `examples/specification/check/integer-zero-divisor-operand-paths/` exercise
-these boundaries. An integer constant expression is one of the following:
+and `examples/specification/check/integer-zero-divisor-operand-paths/`
+exercise the distinction. An integer constant expression is one of the following:
 
 - An integer literal or a parenthesized integer constant expression.
 - Unary `-` or `~` applied to an integer constant expression.
