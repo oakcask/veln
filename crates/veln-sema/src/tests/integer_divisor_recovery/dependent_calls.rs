@@ -203,6 +203,8 @@ fn wrapper_call_decision_mismatch(
 
 #[test]
 fn comparisons_constrain_generic_arguments_only_with_admitted_operands() {
+    const REFUSED_WITH_INT_CONTEXT: Option<(&str, bool)> = Some(("Vec<Int>", false));
+
     let mut mismatches = Vec::new();
     for (case, divisor, first, second, diagnostic, instance, evidence) in [
         (
@@ -212,7 +214,7 @@ fn comparisons_constrain_generic_arguments_only_with_admitted_operands() {
             Some("n"),
             Some("type.division_by_zero"),
             None,
-            Some(("Vec<Int>", false)),
+            REFUSED_WITH_INT_CONTEXT,
         ),
         (
             "comparison of refused calls",
@@ -221,7 +223,7 @@ fn comparisons_constrain_generic_arguments_only_with_admitted_operands() {
             Some("n"),
             Some("type.division_by_zero"),
             None,
-            Some(("Vec<Int>", false)),
+            REFUSED_WITH_INT_CONTEXT,
         ),
         (
             "comparison of a block with an independent tail",
@@ -230,7 +232,7 @@ fn comparisons_constrain_generic_arguments_only_with_admitted_operands() {
             Some("n"),
             Some("type.division_by_zero"),
             None,
-            Some(("Vec<Int>", false)),
+            REFUSED_WITH_INT_CONTEXT,
         ),
         (
             "comparison of admitted calls",
@@ -257,7 +259,7 @@ fn comparisons_constrain_generic_arguments_only_with_admitted_operands() {
             None,
             Some("type.division_by_zero"),
             None,
-            Some(("Vec<Int>", false)),
+            REFUSED_WITH_INT_CONTEXT,
         ),
         (
             "unselected sibling emits a divisor diagnostic in the argument",
@@ -266,7 +268,7 @@ fn comparisons_constrain_generic_arguments_only_with_admitted_operands() {
             None,
             Some("type.division_by_zero"),
             None,
-            Some(("Vec<Int>", false)),
+            REFUSED_WITH_INT_CONTEXT,
         ),
         (
             "block tail is independent of the refused statement",
@@ -275,7 +277,7 @@ fn comparisons_constrain_generic_arguments_only_with_admitted_operands() {
             None,
             Some("type.division_by_zero"),
             None,
-            Some(("Vec<Int>", false)),
+            REFUSED_WITH_INT_CONTEXT,
         ),
     ] {
         eprintln!("{case}");

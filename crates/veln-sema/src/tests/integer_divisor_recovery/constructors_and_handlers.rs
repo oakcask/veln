@@ -35,19 +35,7 @@ fn constructor_completion_requires_payload_evaluation() {
         }
         #[cfg(feature = "typing-oracle")]
         {
-            let bodies = crate::typing_oracle::observations::observe(&fixture);
-            let body = bodies.last().unwrap();
-            let observed = body
-                .decisions
-                .values()
-                .find(|d| d.target == "use_bool")
-                .map(|d| {
-                    let vector = body.expressions[&d.arguments[0].0]
-                        .synthesized
-                        .as_ref()
-                        .map(|t| t.display_name());
-                    (d.admitted, vector)
-                });
+            let observed = later_use_bool_decision(&fixture);
             let expected = Some((
                 !accepted,
                 Some(if accepted { "Vec<Int>" } else { "Vec<Bool>" }.to_owned()),
@@ -60,6 +48,18 @@ fn constructor_completion_requires_payload_evaluation() {
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[cfg(feature = "typing-oracle")]
+fn later_use_bool_decision(fixture: &super::Fixture) -> Option<(bool, Option<String>)> {
+    let bodies = crate::typing_oracle::observations::observe(fixture);
+    let body = bodies.last().unwrap();
+    let decision = body.decisions.values().find(|d| d.target == "use_bool")?;
+    let vector = body.expressions[&decision.arguments[0].0]
+        .synthesized
+        .as_ref()
+        .map(|t| t.display_name());
+    Some((decision.admitted, vector))
 }
 
 #[test]
