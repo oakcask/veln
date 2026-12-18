@@ -2435,7 +2435,14 @@ checks the CLI diagnostic after saving and reading a selected callable.
 Before proving an `Int` type through a constructor payload in a `let` or
 `match`, the certificate checks the whole pattern against the independently
 reconstructed subject. It uses written types or the selected constructor's
-declaration, not admission of the constructor arguments. A known absent
+declaration, not admission of the constructor arguments. The certificate
+also checks the [names visible at the pattern](../name-resolution.md#value-calls-and-shadowing).
+It follows declaration order and lexical scopes. A sibling binder that
+conflicts with a visible name refutes the selection. For a `let`, a prior
+`defer` capture permits replacement of that binding identity; a `match` arm
+cannot use that exception. If the facts do not establish a required scope
+or capture, the certificate leaves that premise unknown rather than using
+body failure or a recovered binding type. A known absent
 record field in a sibling payload refutes the selection, even if the
 requested payload is a fixed `Int`. In unscoped source facts, a qualified
 head can also refute the selection if its declared type and tag establish a
@@ -2460,11 +2467,15 @@ on an incompatible selection (including a same-tag owner mismatch), and
 check that a pattern with an unknown owner, including a project alias, does
 not certify refusal with or without the observation. For nested written record
 fields, they also remove a refusal for an `Int` field and forge refusals for
-nonzero divisors or `Bool` fields. Wide-record regressions cover parameter,
-pipeline, and effect-operation results. They vary the record width and the
-number of field reads together and compare inferences in the divisor
-observation check, including type indexing but excluding fact export and
-other certificates. This is not a general pattern admission check. The semantic tests in
+nonzero divisors or `Bool` fields. The wide-pattern regression checks a
+refusal at each constructor payload position. The checker shares payload
+types across selections only for the same reconstructed subject and
+constructor path. Each selection requires the pattern arity to match and
+reads its ordinal without rescanning the payload sequence. The wide-record
+regressions cover parameter, pipeline, and effect-operation results. They
+compare proof work as record width and field reads grow together, excluding
+fact export and other certificates. This is not a general pattern admission
+check. The semantic tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/` separately check that
 diagnostic-only selection publishes no checked bindings and a failed generic
 call publishes no instance, invocation effects, or tentative constraints.

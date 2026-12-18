@@ -2566,6 +2566,25 @@ wide_divisor_field(N,Type,Binding,Operation) :-
     format(string(Binding), 'f~d: v~d', [N,N]),
     format(string(Operation), '  let _ = v~d / 0~n', [N]).
 
+test(wide_constructor_divisor_payloads_are_certified) :-
+    Width = 128, numlist(1,Width,Ordinals),
+    length(Types,Width), maplist(=('Int'),Types),
+    maplist(wide_divisor_payload,Ordinals,Names,Operations),
+    atomics_to_string(Types,", ",Payloads), atomics_to_string(Names,", ",Pattern),
+    atomics_to_string(Operations,Body),
+    format(string(Source), 'type Wide~n  Packed(~s)~nend~nfn run(w: Wide) -> ()~n  let Packed(~s) = w~n~s  ()~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n',
+           [Payloads,Pattern,Body]),
+    module_facts(Source,Facts),
+    aggregate_all(count,member(refused_divisor(_,'Divide'),Facts),Count),
+    assertion(Count == Width),
+    certificate(Facts,Summary),
+    format(string(Refused),'- refused binary: ~d~n',[Width]),
+    assertion(sub_string(Summary,_,_,_,Refused)).
+
+wide_divisor_payload(N,Name,Operation) :-
+    format(string(Name),'v~d',[N]),
+    format(string(Operation),'  let _ = ~s / 0~n',[Name]).
+
 % The width and number of uses increase together. Bound both stages so
 % rebuilding the same type eagerly in the first pass does not pass either.
 test(wide_selected_result_divisor_certificate_work,
@@ -3284,6 +3303,62 @@ test(valid_constructor_pattern_requires_observed_divisor,
     selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
     catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
     assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
+
+constructor_scope_facts(Form,Facts,Site,Right) :-
+    constructor_scope_body(Form,Params,Body),
+    format(string(Source), 'type Box~n  Box(Int, Bool)~nend~nfn f(~s) -> Int~n~s~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n', [Params,Body]),
+    module_facts(Source,Facts),
+    memberchk(signature(F,f,_,int,[],true),Facts),
+    memberchk(node(F,_,binary('Divide'),[_,Right],_,_,_),Facts),
+    ( memberchk(arm(_,Site,variant(['Box'],_)),Facts) -> true
+    ; memberchk(decompose(Site,_,variant(['Box'],_)),Facts) ).
+
+constructor_scope_body(parameter_let(Name),"overlap: Bool",Body) :-
+    format(string(Body), '  let Box(n, ~w) = Box(1, true)~n  n / 0', [Name]).
+constructor_scope_body(match_after_capture(Name),"overlap: Bool",Body) :-
+    format(string(Body), '  defer begin~n    let _ = overlap~n    ()~n  end~n  match Box(1, true)~n    Box(n, ~w) => n / 0~n    _ => 1~n  end', [Name]).
+constructor_scope_body(capture_before,"overlap: Bool",
+    "  defer begin\n    let _ = overlap\n    ()\n  end\n  let Box(n, overlap) = Box(1, true)\n  n / 0").
+constructor_scope_body(capture_after,"overlap: Bool",
+    "  let Box(n, overlap) = Box(1, true)\n  defer begin\n    let _ = overlap\n    ()\n  end\n  n / 0").
+constructor_scope_body(capture_replaced,"overlap: Bool",
+    "  defer begin\n    let _ = overlap\n    ()\n  end\n  let overlap = true\n  let Box(n, overlap) = Box(1, true)\n  n / 0").
+constructor_scope_body(nested_local,"",
+    "  let overlap = true\n  begin\n    let Box(n, overlap) = Box(1, true)\n    n / 0\n  end").
+constructor_scope_body(ended_local,"",
+    "  begin\n    let overlap = true\n    ()\n  end\n  let Box(n, overlap) = Box(1, true)\n  n / 0").
+constructor_scope_body(defer_group(Group),"",Body) :-
+    format(string(Body), '  begin~n    defer~n      let overlap = true~n~s      let Box(n, overlap) = Box(1, true)~n      let _ = n / 0~n    end~n    1~n  end', [Group]).
+
+test(constructor_pattern_rejects_forged_divisor_for_visible_name,
+     [forall(member(Form,[parameter_let(overlap),match_after_capture(overlap),capture_after,
+                          capture_replaced,nested_local,defer_group("")]))]) :-
+    constructor_scope_facts(Form,Facts,Site,Right), Refusal = refused_divisor(Right,'Divide'),
+    assertion(\+ memberchk(Refusal,Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")),
+    catch(certificate([Refusal|Facts],_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-conflicting_divisor_pattern('Divide',Site)).
+
+test(constructor_pattern_requires_divisor_with_legal_visibility,
+     [forall(member(Form,[parameter_let(fresh),match_after_capture(fresh),capture_before,
+                          ended_local,defer_group("    end\n    defer\n")]))]) :-
+    constructor_scope_facts(Form,Facts,_,Right),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- refused binary: 1\n")),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
+
+test(constructor_pattern_with_unobserved_capture_is_unsupported) :-
+    constructor_scope_facts(capture_before,Facts,_,Right),
+    selectchk(node(F,N,local(_,overlap),[],Expected,Actual,Effects),Facts,
+              node(F,N,name([overlap]),[],Expected,Actual,Effects),WithoutCapture),
+    selectchk(refused_divisor(Right,'Divide'),WithoutCapture,WithoutDiagnostic),
+    forall(member(Observation,[WithoutCapture,WithoutDiagnostic]),
+           ( certificate(Observation,Summary),
+             assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")),
+             assertion(\+ sub_string(Summary,_,_,_,'- refused binary:')) )).
 
 test(unreconstructed_constructor_pattern_cannot_certify_divisor,
      [forall(member(Form,[unsupported_match,partial_match]))]) :-

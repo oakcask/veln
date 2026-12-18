@@ -9,12 +9,14 @@
 :- use_module('schema-certificates.pl',[schema_comparable/3]).
 :- use_module('operator-certificates.pl',[direct_divisor_refusal/5, static_value_refusal/5]).
 :- use_module('selection-boundary.pl').
+:- use_module('pattern-visibility.pl',[index_pattern_visibility/2]).
 :- use_module(library(dcg/basics),[blanks//0]).
 
 % A local callable can shadow a same-named function. Use the selected
 % declaration identity, never a lookup by spelling.
 index_calls(Index,Path,Facts) :-
-    maplist(index(Index,Path),Facts), index_source_classes(Index,Facts).
+    maplist(index(Index,Path),Facts), index_source_classes(Index,Facts),
+    index_pattern_visibility(Index,Facts).
 
 % Duplicate labels have their own diagnostic; type recovery selects the
 % first occurrence in the written literal.

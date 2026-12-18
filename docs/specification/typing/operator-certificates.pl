@@ -3,11 +3,12 @@
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
 :- use_module('divisor-type-views.pl').
-:- use_module('source-payloads.pl',[variant_payloads/5]).
+:- use_module('pattern-visibility.pl',[pattern_visibility/4]).
+:- use_module('source-payloads.pl',[variant_payload_types/5]).
 :- use_module('selection-boundary.pl',[blocked_call/5,blocked_value/4]).
 :- use_module('direct-calls.pl',[fixed_pipeline_declaration/6,ground_signature_result/3]).
 :- use_module(library(assoc),[list_to_assoc/2,get_assoc/3]).
-:- use_module(library(pairs),[pairs_keys/2,pairs_keys_values/3]).
+:- use_module(library(pairs),[pairs_keys/2]).
 
 % Only explicit peer witnesses supply context to an omitted call. The
 % ordinary operator judgement still works from completed operand types.
@@ -391,7 +392,10 @@ whole_pattern_status(Context,Origin,Subject,Pattern,Status) :-
     ( \+ unique_labels(Names) -> Status = incompatible
     ; member(Name,Names), \+ valid_pattern_binding_name(Name) -> Status = incompatible
     ; Origin = let(_,_), pattern_tests_literal(Pattern) -> Status = incompatible
-    ; pattern_status(Context,Subject,Pattern,Status) ).
+    ; Context = pattern_context(_,I,_,F), pattern_visibility(I,F,Origin,Visibility),
+      ( Visibility == incompatible -> Status = incompatible
+      ; pattern_status(Context,Subject,Pattern,Shape),
+        pattern_conjunction(Visibility,Shape,Status) ) ).
 
 % A literal test belongs to a match arm, not a let destructuring pattern,
 % even when the subject supplies the literal's type.
@@ -467,10 +471,9 @@ shape_pattern_status(Context,Shape,fields(Fields),Status) :- !,
 shape_pattern_status(Context,indexed(View),variant(Names,Args),Status) :- !,
     Context = pattern_context(Rules,I,_,_),
     ( distinct_pattern_owner(I,View,Names) -> Status = incompatible
-    ; view_payloads(Rules,I,View,Names,Payloads) ->
-        ( same_length(Args,Payloads) ->
-            pairs_keys_values(Children,Args,Payloads),
-            foldl(payload_pattern_status(Context),Children,compatible,Status)
+    ; view_payload_arity(Rules,I,View,Names,Arity) ->
+        ( length(Args,Arity) ->
+            payload_pattern_status(Context,View,Names,Args,0,compatible,Status)
         ; Status = incompatible )
     ; pattern_test_type(I,View,T) ->
         ( impossible_pattern_tag(Rules,I,T,Names) ->
@@ -549,9 +552,12 @@ literal_pattern_field(Context,Id,Label-P,Before,Status) :-
         pattern_status(Context,expression(Child),P,Here), pattern_conjunction(Before,Here,Status)
     ; Status = incompatible ).
 
-payload_pattern_status(_,_,incompatible,incompatible) :- !.
-payload_pattern_status(Context,P-View,Before,Status) :-
-    pattern_status(Context,indexed(View),P,Here), pattern_conjunction(Before,Here,Status).
+payload_pattern_status(_,_,_,_,_,incompatible,incompatible) :- !.
+payload_pattern_status(_,_,_,[],_,Status,Status).
+payload_pattern_status(Context,View,Names,[P|Rest],N,Before,Status) :-
+    Context = pattern_context(_,I,_,_), view_payload(I,View,Names,N,Child),
+    pattern_status(Context,indexed(Child),P,Here), pattern_conjunction(Before,Here,Combined),
+    Next is N+1, payload_pattern_status(Context,View,Names,Rest,Next,Combined,Status).
 
 pattern_conjunction(compatible,Status,Status).
 pattern_conjunction(unknown,Status,Combined) :-
@@ -574,20 +580,31 @@ selected_view(_,_,View,[],View).
 selected_view(Rules,I,View,[field(Label)|Steps],Selected) :-
     view_field(I,View,Label,Child), selected_view(Rules,I,Child,Steps,Selected).
 selected_view(Rules,I,View,[payload(Names,Arity,N)|Steps],Selected) :-
-    view_payloads(Rules,I,View,Names,Payloads),
-    length(Payloads,Arity), nth0(N,Payloads,Child), selected_view(Rules,I,Child,Steps,Selected).
+    view_payload_arity(Rules,I,View,Names,Arity), view_payload(I,View,Names,N,Child),
+    selected_view(Rules,I,Child,Steps,Selected).
 
-view_payloads(Rules,I,View,Names,Payloads) :-
-    Key = divisor_type_payloads(View,Names),
+% Restore a constructor's payload types once for the modeled owner and tag.
+% Keep the arity and each ordinal in small entries: reading one payload
+% must not visit or copy the containing sequence.
+view_payload_arity(Rules,I,View,Names,Arity) :-
+    Key = divisor_type_payload_arity(View,Names),
     ( trie_lookup(I,Key,Found) -> true
     ; ( view_nominal(I,View,T), pattern_payloads(Rules,I,T,Names,Types) ->
-          maplist(index_model_type(I),Types,Children), Found = some(Children)
+          index_view_payloads(I,View,Names,Types,0,Found)
       ; Found = none ),
       trie_insert(I,Key,Found) ),
-    Found = some(Payloads).
+    integer(Found), Arity = Found.
+
+index_view_payloads(_,_,_,[],Arity,Arity).
+index_view_payloads(I,View,Names,[Type|Rest],N,Arity) :-
+    index_model_type(I,Type,Child), trie_insert(I,divisor_type_payload(View,Names,N),Child),
+    Next is N+1, index_view_payloads(I,View,Names,Rest,Next,Arity).
+
+view_payload(I,View,Names,N,Child) :-
+    trie_lookup(I,divisor_type_payload(View,Names,N),Child).
 
 pattern_payloads(Rules,I,Type,Names,Ts) :-
-    ( variant_payloads(Rules,I,Type,Names,Ts) -> true
+    ( variant_payload_types(Rules,I,Type,Names,Ts) -> true
     ; last(Names,Tag),
       once(derive(Rules,arm_constructor(Type,Tag,Base),_)), Base = adt(builtin,Owner,_),
       constructor_path(Names,Owner,Tag), once(derive(Rules,constructor_payloads(Base,Tag,Ts),_)) ).
