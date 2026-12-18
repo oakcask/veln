@@ -523,47 +523,68 @@ fn private_return_seeds_recheck_pending_arguments_inside_selected_values() {
         eprintln!("{case}");
         let source = format!("fn id<T>(x: T) -> T\n x\nend\nfn f()\n {body}\nend\n");
         let (fixture, diagnostics) = analyze(&source);
-        let signature = fixture.environment.function("f").unwrap();
-        let observed_instances = facts(&fixture, "f")
-            .generic
-            .values()
-            .map(|instance| {
-                (
-                    instance.ordinary_arguments[0].render(),
-                    instance.result.as_type().render(),
-                )
-            })
-            .collect::<Vec<_>>();
-        let expected_instances = instance
-            .into_iter()
-            .map(|arg| (arg.into(), arg.into()))
-            .collect::<Vec<_>>();
-        let ids = diagnostic_ids(&diagnostics);
-        if signature.return_type != result
-            || ids != expected_ids
-            || observed_instances != expected_instances
-        {
-            mismatches.push(format!(
-                "{case}: {source}\nexpected {result:?}, {expected_ids:?}, {expected_instances:?}\nobserved {:?}, {ids:?}, {observed_instances:?}\n{diagnostics:#?}",
-                signature.return_type,
-            ));
+        if let Some(mismatch) = private_return_seed_publication_mismatch(
+            &fixture,
+            &diagnostics,
+            &result,
+            instance,
+            expected_ids,
+        ) {
+            mismatches.push(format!("{case}: {source}\n{mismatch}"));
         }
         #[cfg(feature = "typing-oracle")]
+        if let Some(mismatch) = private_return_seed_admission_mismatch(&fixture, instance.is_some())
         {
-            let observations = crate::typing_oracle::observations::observe(&fixture);
-            let observed = observations[1]
-                .decisions
-                .values()
-                .filter(|decision| decision.target == "id")
-                .map(|decision| decision.admitted)
-                .collect::<Vec<_>>();
-            let expected = [instance.is_some()];
-            if observed != expected {
-                mismatches.push(format!(
-                    "{case}: {source}\nexpected id admission {expected:?}\nobserved {observed:?}"
-                ));
-            }
+            mismatches.push(format!("{case}: {source}\n{mismatch}"));
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn private_return_seed_publication_mismatch(
+    fixture: &Fixture,
+    diagnostics: &[Diagnostic],
+    result: &Type,
+    instance: Option<&str>,
+    expected_ids: &[&str],
+) -> Option<String> {
+    let signature = fixture.environment.function("f").unwrap();
+    let observed_instances = facts(fixture, "f")
+        .generic
+        .values()
+        .map(|instance| {
+            (
+                instance.ordinary_arguments[0].render(),
+                instance.result.as_type().render(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let expected_instances = instance
+        .into_iter()
+        .map(|arg| (arg.into(), arg.into()))
+        .collect::<Vec<_>>();
+    let ids = diagnostic_ids(diagnostics);
+    (&signature.return_type != result
+        || ids != expected_ids
+        || observed_instances != expected_instances)
+        .then(|| {
+            format!(
+                "expected {result:?}, {expected_ids:?}, {expected_instances:?}\nobserved {:?}, {ids:?}, {observed_instances:?}\n{diagnostics:#?}",
+                signature.return_type,
+            )
+        })
+}
+
+#[cfg(feature = "typing-oracle")]
+fn private_return_seed_admission_mismatch(fixture: &Fixture, admitted: bool) -> Option<String> {
+    let observations = crate::typing_oracle::observations::observe(fixture);
+    let observed = observations[1]
+        .decisions
+        .values()
+        .filter(|decision| decision.target == "id")
+        .map(|decision| decision.admitted)
+        .collect::<Vec<_>>();
+    let expected = [admitted];
+    (observed != expected)
+        .then(|| format!("expected id admission {expected:?}\nobserved {observed:?}"))
 }

@@ -14,10 +14,7 @@ pub(super) fn infer_private_constructor_call(
         *context.failures += 1;
     }
     let mut type_args = ConstructorTypeArgConstraints::new(constructor);
-    let mut recovered_payloads = Vec::new();
-    let mut rejected_payloads = Vec::new();
-    let mut refused_input = false;
-    let mut refused_prefixes = Vec::new();
+    let mut payloads = ConstructorPayloadFacts::default();
     let mut evaluations = RequiredInputs::new(context);
     for (index, arg) in args.iter().enumerate() {
         let facts = infer_private_constructor_payload(
@@ -29,33 +26,58 @@ pub(super) fn infer_private_constructor_call(
             &mut evaluations,
             context,
         );
-        refused_input |= facts.refused_input;
-        if index < constructor.variant.payload_fields.len() {
-            if facts.selection_prefix_refusal.has_recovery() {
-                refused_prefixes.push((index, facts.selection_prefix_refusal));
-            }
-            if facts.recovery.has_recovery() {
-                recovered_payloads.push((index, facts.recovery));
-            }
-            if facts.constraints.has_recovery() {
-                rejected_payloads.push((index, facts.constraints));
-            }
-        }
+        payloads.record(
+            index,
+            index < constructor.variant.payload_fields.len(),
+            facts,
+        );
     }
     let inferred_type_args = type_args.finish(expected, constructor);
-    if !refused_input && !evaluations.is_pending() && *context.failures == failure_count {
+    if !payloads.refused_input && !evaluations.is_pending() && *context.failures == failure_count {
         context.bindings.commit_inference_transaction();
     } else {
         context.bindings.rollback_inference_transaction();
     }
     let ty = adt::refined_constructed_type_from_args(constructor, &inferred_type_args);
-    let mut outcome = PrivateExprInference::successful(ty);
-    outcome.recovery_only = private_constructor_constraints(recovered_payloads);
-    if !rejected_payloads.is_empty() {
-        outcome.selected_constraints = Some(private_constructor_constraints(rejected_payloads));
+    evaluations.defer_result(payloads.finish(ty), false, context)
+}
+
+#[derive(Default)]
+struct ConstructorPayloadFacts {
+    recovered: Vec<(usize, crate::semantic_model::ResultRecovery)>,
+    rejected_constraints: Vec<(usize, crate::semantic_model::ResultRecovery)>,
+    refused_prefixes: Vec<(usize, crate::semantic_model::ResultRecovery)>,
+    refused_input: bool,
+}
+
+impl ConstructorPayloadFacts {
+    fn record(&mut self, index: usize, declared: bool, facts: PayloadResultFacts) {
+        self.refused_input |= facts.refused_input;
+        if !declared {
+            return;
+        }
+        if facts.selection_prefix_refusal.has_recovery() {
+            self.refused_prefixes
+                .push((index, facts.selection_prefix_refusal));
+        }
+        if facts.recovery.has_recovery() {
+            self.recovered.push((index, facts.recovery));
+        }
+        if facts.constraints.has_recovery() {
+            self.rejected_constraints.push((index, facts.constraints));
+        }
     }
-    outcome.selection_prefix_refusal = private_constructor_constraints(refused_prefixes);
-    evaluations.defer_result(outcome, false, context)
+
+    fn finish(self, ty: Type) -> PrivateExprInference {
+        let mut outcome = PrivateExprInference::successful(ty);
+        outcome.recovery_only = private_constructor_constraints(self.recovered);
+        if !self.rejected_constraints.is_empty() {
+            outcome.selected_constraints =
+                Some(private_constructor_constraints(self.rejected_constraints));
+        }
+        outcome.selection_prefix_refusal = private_constructor_constraints(self.refused_prefixes);
+        outcome
+    }
 }
 
 fn infer_private_constructor_payload(

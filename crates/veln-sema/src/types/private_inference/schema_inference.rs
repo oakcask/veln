@@ -41,56 +41,64 @@ pub(super) fn infer_private_schema_type(
             context,
         )),
         ExprKind::FieldAccess { base, field, .. } => {
-            let base_outcome = context.infer_outcome(base, None);
-            let constraints = if base_outcome.awaiting_private_return {
-                // A pending projection must not turn its missing field type
-                // into refusal, or borrow it as a return seed.
-                base_outcome
-                    .selected_constraints
-                    .as_ref()
-                    .map(|fact| fact.field(field))
-            } else {
-                Some(base_outcome.signature_constraint_recovery().field(field))
-            };
-            let base_type = base_outcome.ty;
-            let projected = base_type.record_field(field);
-            let missing = projected.is_none() && base_type != Type::Unknown;
-            let projected = projected.unwrap_or(&Type::Unknown);
-            let ty = context
-                .bindings
-                .match_refinements
-                .inferred_field_refinement(expr, base, field)
-                .map_or_else(
-                    || projected.clone(),
-                    |fact| private_refinement_presentation(projected, fact),
-                );
-            let mut outcome = if missing {
-                PrivateExprInference::rejected(ty)
-            } else {
-                PrivateExprInference::successful(ty)
-            };
-            outcome.recovery_only = base_outcome.recovery_only.field(field);
-            outcome.selection_prefix_refusal = base_outcome.selection_prefix_refusal.field(field);
-            outcome.selected_constraints = if missing {
-                Some(crate::semantic_model::ResultRecovery::whole(true))
-            } else {
-                constraints
-            };
-            if base_outcome.awaiting_private_return && !missing {
-                outcome.accepted = false;
-                outcome.awaiting_private_return = true;
-                outcome.may_contribute = outcome
-                    .selected_constraints
-                    .as_ref()
-                    .is_some_and(|fact| !fact.has_recovery());
-                outcome.selected_constraints =
-                    outcome.selected_constraints.filter(|fact| !fact.is_whole());
-            }
-            Some(outcome)
+            Some(infer_private_field_access(expr, base, field, context))
         }
         ExprKind::Try { expr: inner, .. } => Some(infer_private_try(inner, expected, context)),
         _ => None,
     }
+}
+
+fn infer_private_field_access(
+    expr: &Expr,
+    base: &Expr,
+    field: &str,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    let base_outcome = context.infer_outcome(base, None);
+    let constraints = if base_outcome.awaiting_private_return {
+        // A pending projection must not turn its missing field type
+        // into refusal, or borrow it as a return seed.
+        base_outcome
+            .selected_constraints
+            .as_ref()
+            .map(|fact| fact.field(field))
+    } else {
+        Some(base_outcome.signature_constraint_recovery().field(field))
+    };
+    let base_type = base_outcome.ty;
+    let projected = base_type.record_field(field);
+    let missing = projected.is_none() && base_type != Type::Unknown;
+    let projected = projected.unwrap_or(&Type::Unknown);
+    let ty = context
+        .bindings
+        .match_refinements
+        .inferred_field_refinement(expr, base, field)
+        .map_or_else(
+            || projected.clone(),
+            |fact| private_refinement_presentation(projected, fact),
+        );
+    let mut outcome = if missing {
+        PrivateExprInference::rejected(ty)
+    } else {
+        PrivateExprInference::successful(ty)
+    };
+    outcome.recovery_only = base_outcome.recovery_only.field(field);
+    outcome.selection_prefix_refusal = base_outcome.selection_prefix_refusal.field(field);
+    outcome.selected_constraints = if missing {
+        Some(crate::semantic_model::ResultRecovery::whole(true))
+    } else {
+        constraints
+    };
+    if base_outcome.awaiting_private_return && !missing {
+        outcome.accepted = false;
+        outcome.awaiting_private_return = true;
+        outcome.may_contribute = outcome
+            .selected_constraints
+            .as_ref()
+            .is_some_and(|fact| !fact.has_recovery());
+        outcome.selected_constraints = outcome.selected_constraints.filter(|fact| !fact.is_whole());
+    }
+    outcome
 }
 
 fn enclosing_result_error(context: &PrivateSignatureInferContext<'_, '_>) -> Option<Type> {

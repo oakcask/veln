@@ -17,30 +17,14 @@ pub(super) fn infer_private_signature_name_type(
     {
         return private_local_value_type(index, expected, bindings, signatures, adts);
     }
-    if let Some(environment) = value_environment {
-        match environment.module_value_path_in_owner(segments, current_module, current_package) {
-            crate::types::ModuleValueLookup::Available(value) => {
-                bindings
-                    .match_refinements
-                    .register_module_value(segments, value);
-                let ty = bindings
-                    .match_refinements
-                    .for_module_value(&value.identity())
-                    .map_or_else(
-                        || value.ty().as_type().clone(),
-                        |fact| private_refinement_presentation(value.ty(), fact),
-                    );
-                return PrivateExprInference::successful(ty);
-            }
-            crate::types::ModuleValueLookup::Recovery(value) => {
-                return PrivateExprInference::successful(value.recovery_type().clone());
-            }
-            crate::types::ModuleValueLookup::Unavailable
-            | crate::types::ModuleValueLookup::Ambiguous => {
-                return PrivateExprInference::rejected(Type::Unknown);
-            }
-            crate::types::ModuleValueLookup::Missing => {}
-        }
+    if let Some(outcome) = private_module_value_type(
+        value_environment,
+        segments,
+        current_module,
+        current_package,
+        bindings,
+    ) {
+        return outcome;
     }
     if let Some(constructor) = private_nullary_constructor(
         segments,
@@ -82,6 +66,38 @@ pub(super) fn infer_private_signature_name_type(
         signatures,
         adts,
     )
+}
+
+fn private_module_value_type(
+    environment: Option<&crate::types::effect_call_resolution::EffectModuleValues<'_>>,
+    segments: &[String],
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    bindings: &mut PrivateBindings,
+) -> Option<PrivateExprInference> {
+    match environment?.module_value_path_in_owner(segments, current_module, current_package) {
+        crate::types::ModuleValueLookup::Available(value) => {
+            bindings
+                .match_refinements
+                .register_module_value(segments, value);
+            let ty = bindings
+                .match_refinements
+                .for_module_value(&value.identity())
+                .map_or_else(
+                    || value.ty().as_type().clone(),
+                    |fact| private_refinement_presentation(value.ty(), fact),
+                );
+            Some(PrivateExprInference::successful(ty))
+        }
+        crate::types::ModuleValueLookup::Recovery(value) => Some(PrivateExprInference::successful(
+            value.recovery_type().clone(),
+        )),
+        crate::types::ModuleValueLookup::Unavailable
+        | crate::types::ModuleValueLookup::Ambiguous => {
+            Some(PrivateExprInference::rejected(Type::Unknown))
+        }
+        crate::types::ModuleValueLookup::Missing => None,
+    }
 }
 
 fn private_local_value_type(

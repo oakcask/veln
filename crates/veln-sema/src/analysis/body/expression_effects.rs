@@ -1,3 +1,5 @@
+#[cfg(feature = "typing-oracle")]
+mod handler_observations;
 mod schema_operations;
 
 use super::*;
@@ -513,79 +515,10 @@ impl<'a> FunctionChecker<'a> {
             self.function.package_name.as_deref(),
         );
         #[cfg(feature = "typing-oracle")]
-        use crate::typing_oracle::observations::{
-            EffectSignatureGap, HandlerEntryObservation, HandlerSelectionFailure, SelectedHandler,
-        };
-        #[cfg(feature = "typing-oracle")]
-        if let Some(body) = self.observations.as_mut() {
-            let key = (expr.node_id, _position);
-            let failure = match &resolution {
-                HandlerPathResolution::Found(_) => None,
-                HandlerPathResolution::PrivateCompanionTargetMismatch { .. } => {
-                    Some(HandlerSelectionFailure::PrivateCompanionTarget)
-                }
-                HandlerPathResolution::QuarantinedImportTarget => {
-                    Some(HandlerSelectionFailure::QuarantinedImportTarget)
-                }
-                HandlerPathResolution::Missing => Some(HandlerSelectionFailure::Unresolved),
-            };
-            if let Some(failure) = failure {
-                body.handler_entries
-                    .insert(key, HandlerEntryObservation::Unselected(failure));
-            } else {
-                body.handler_entries.remove(&key);
-            }
-        }
+        self.observe_handler_resolution(expr, _position, &resolution);
         match resolution {
             HandlerPathResolution::Found(handler) => {
-                let handler = handler.clone();
-                if entry.args.len() != handler.params.len() {
-                    self.diagnostics
-                        .push(handler_argument_arity_diagnostic(expr, entry, &handler));
-                }
-                let admission = self.check_call_arguments(
-                    &entry.args,
-                    &handler.params,
-                    None,
-                    &CallOrigin {
-                        #[cfg(feature = "typing-oracle")]
-                        runtime_declaration: false,
-                        #[cfg(feature = "typing-oracle")]
-                        declaration_package: None,
-                        #[cfg(feature = "typing-oracle")]
-                        fixed_alias: None,
-                        #[cfg(feature = "typing-oracle")]
-                        schema_callable: None,
-                        node_id: expr.node_id,
-                        span: entry.handler_span.clone(),
-                        declaration_span: None,
-                        symbol: handler.qualified_name.clone(),
-                        effects: handler.effects.clone(),
-                        refused_divisor_return: false,
-                        schema_encode: false,
-                    },
-                );
-                #[cfg(feature = "typing-oracle")]
-                if let Some(body) = self.observations.as_mut() {
-                    let observation =
-                        match SelectedHandler::from_signature(&handler, admission.is_some()) {
-                            Some(selected) => HandlerEntryObservation::Selected(selected),
-                            None => HandlerEntryObservation::UnavailableSignature(
-                                EffectSignatureGap::for_signature(handler.quarantined_signature),
-                            ),
-                        };
-                    body.handler_entries
-                        .insert((expr.node_id, _position), observation);
-                }
-                let refused_divisor = admission.is_none()
-                    && entry.args.iter().enumerate().any(|(index, arg)| {
-                        self.argument_has_refused_divisor(arg, handler.params.get(index))
-                    });
-                (!refused_divisor).then_some((
-                    handler.effect,
-                    handler.effects,
-                    handler.qualified_name,
-                ))
+                self.infer_resolved_handler_entry(expr, entry, _position, handler.clone())
             }
             HandlerPathResolution::PrivateCompanionTargetMismatch { handler, access } => {
                 self.infer_unconstrained_arguments(&entry.args);
@@ -617,6 +550,48 @@ impl<'a> FunctionChecker<'a> {
                 None
             }
         }
+    }
+
+    fn infer_resolved_handler_entry(
+        &mut self,
+        expr: &Expr,
+        entry: &veln_ast::HandlerApplication,
+        _position: usize,
+        handler: HandlerSignature,
+    ) -> ResolvedHandler {
+        if entry.args.len() != handler.params.len() {
+            self.diagnostics
+                .push(handler_argument_arity_diagnostic(expr, entry, &handler));
+        }
+        let admission = self.check_call_arguments(
+            &entry.args,
+            &handler.params,
+            None,
+            &CallOrigin {
+                #[cfg(feature = "typing-oracle")]
+                runtime_declaration: false,
+                #[cfg(feature = "typing-oracle")]
+                declaration_package: None,
+                #[cfg(feature = "typing-oracle")]
+                fixed_alias: None,
+                #[cfg(feature = "typing-oracle")]
+                schema_callable: None,
+                node_id: expr.node_id,
+                span: entry.handler_span.clone(),
+                declaration_span: None,
+                symbol: handler.qualified_name.clone(),
+                effects: handler.effects.clone(),
+                refused_divisor_return: false,
+                schema_encode: false,
+            },
+        );
+        #[cfg(feature = "typing-oracle")]
+        self.observe_selected_handler(expr, _position, &handler, admission.is_some());
+        let refused_divisor = admission.is_none()
+            && entry.args.iter().enumerate().any(|(index, arg)| {
+                self.argument_has_refused_divisor(arg, handler.params.get(index))
+            });
+        (!refused_divisor).then_some((handler.effect, handler.effects, handler.qualified_name))
     }
 
     fn retain_handler_effects(

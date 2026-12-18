@@ -258,39 +258,17 @@ pub(super) fn infer_private_body_lines(
     let mut refused_prefix = false;
     let mut evaluations = RequiredInputs::new(context);
     for (index, line) in body.iter().enumerate() {
-        let line_expected = (index + 1 == body.len()).then_some(expected).flatten();
-        let (line_tail, line_may_contribute) = if context.expected_is_admitted
-            && let Some(expected) = line_expected
-            && let BodyLineKind::Expr { expr } = &line.kind
-        {
-            // Resolve completion context only after preceding branch locals
-            // have their own inferred types, not against the enclosing scope.
-            let projected = crate::aggregate_type_join::expression_admitted_context(
-                expr,
-                expected,
-                context.adts,
-                context.current_module,
-                context.uses,
-                &|name| context.projection_local_context(name),
-            );
-            (context.infer_admitted_outcome(expr, &projected), true)
-        } else if index + 1 == body.len()
-            && let BodyLineKind::Expr { expr } = &line.kind
-        {
-            // A block tail belongs to the enclosing argument query. Honor its
-            // shape-probe retry budget; reopening it here multiplies nested
-            // subtree checks. Initializers use the same budget;
-            // complete queries still infer and complete block-local monotypes.
-            (context.infer_outcome(expr, line_expected), true)
-        } else {
-            infer_private_body_line(line, line_expected, context)
-        };
-        if index + 1 < body.len() || !matches!(line.kind, BodyLineKind::Expr { .. }) {
-            // A statement's unit result does not depend on its initializer
-            // or deferred body, but any following value test must account
-            // for that discarded evaluation.
-            refused_prefix |= line_tail.divisor_refused;
-        }
+        let is_tail = index + 1 == body.len();
+        let (line_tail, line_may_contribute) =
+            if is_tail && let BodyLineKind::Expr { expr } = &line.kind {
+                (infer_private_body_tail(expr, expected, context), true)
+            } else {
+                // A statement's unit result does not depend on its initializer
+                // or deferred body, but later value tests need its evaluation.
+                let result = infer_private_statement(line, context);
+                refused_prefix |= result.0.divisor_refused;
+                result
+            };
         evaluations.observe(&line_tail);
         tail = line_tail;
         body_may_contribute &= line_may_contribute;
@@ -319,9 +297,32 @@ pub(super) fn infer_private_body_lines(
     (tail, tail_pending)
 }
 
-fn infer_private_body_line(
-    line: &BodyLine,
+fn infer_private_body_tail(
+    expr: &Expr,
     expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    if context.expected_is_admitted
+        && let Some(expected) = expected
+    {
+        // Project context after previous branch locals have been inferred.
+        let projected = crate::aggregate_type_join::expression_admitted_context(
+            expr,
+            expected,
+            context.adts,
+            context.current_module,
+            context.uses,
+            &|name| context.projection_local_context(name),
+        );
+        return context.infer_admitted_outcome(expr, &projected);
+    }
+    // The tail inherits the enclosing query's probe budget. Reopening it
+    // here would multiply nested subtree checks.
+    context.infer_outcome(expr, expected)
+}
+
+fn infer_private_statement(
+    line: &BodyLine,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (PrivateExprInference, bool) {
     match &line.kind {
@@ -331,7 +332,7 @@ fn infer_private_body_line(
             expr,
             ..
         } => infer_private_let_line(line, pattern, annotation.as_deref(), expr, context),
-        BodyLineKind::Expr { expr } => (context.infer_outcome(expr, expected), true),
+        BodyLineKind::Expr { expr } => (context.infer_outcome(expr, None), true),
         BodyLineKind::Defer { body, .. } => {
             context.bindings.prepare_defer_body(body);
             context.bindings.begin_defer_capture();

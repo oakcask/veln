@@ -103,15 +103,10 @@ pub(super) fn infer_private_dict_type(
         return members.finish(PrivateExprInference::rejected(Type::Unknown), context);
     };
     let outcome = PrivateExprInference {
-        ty: Type::dict(key_type, value_type),
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
-        recovery_only: Default::default(),
         selected_constraints: has_independent_component.then(Default::default),
-        divisor_refused: false,
-        selection_prefix_refusal: Default::default(),
-        awaiting_private_return: false,
-        needs_constructor_context: false,
+        ..PrivateExprInference::successful(Type::dict(key_type, value_type))
     };
     members.finish(outcome, context)
 }
@@ -315,9 +310,7 @@ pub(super) fn infer_private_record_type(
     }
     let unique = record_fields_are_unique(fields);
     context.accepted &= unique;
-    let mut rejected_constraints = Vec::new();
-    let mut recovered_fields = Vec::new();
-    let mut refused_prefixes = Vec::new();
+    let mut facts = RecordFieldFacts::default();
     let mut evaluations = RequiredInputs::new(context);
     let ty = Type::Record(
         fields
@@ -327,43 +320,55 @@ pub(super) fn infer_private_record_type(
                     expected.and_then(|expected| expected.record_field(&field.name));
                 let outcome = infer_private_record_field(field, field_expected, context);
                 evaluations.observe_evaluation(&outcome);
-                let constraints = outcome.signature_constraint_recovery();
-                if constraints.has_recovery() {
-                    rejected_constraints.push((field.name.clone(), constraints));
-                }
-                if outcome.recovery_only.has_recovery() {
-                    recovered_fields.push((field.name.clone(), outcome.recovery_only));
-                }
-                if outcome.selection_prefix_refusal.has_recovery() {
-                    refused_prefixes.push((field.name.clone(), outcome.selection_prefix_refusal));
-                }
-                (field.name.clone(), outcome.ty)
+                (field.name.clone(), facts.record(&field.name, outcome))
             })
             .collect(),
     );
-    let mut outcome = record_inference_outcome(ty, unique, recovered_fields, rejected_constraints);
-    outcome.selection_prefix_refusal =
-        crate::semantic_model::ResultRecovery::record(refused_prefixes);
+    let outcome = facts.finish(ty, unique);
     if unique {
-        outcome = evaluations.defer_result(outcome, false, context);
+        evaluations.defer_result(outcome, false, context)
+    } else {
+        outcome
     }
-    outcome
 }
 
-fn record_inference_outcome(
-    ty: Type,
-    unique: bool,
-    recovered_fields: Vec<(String, crate::semantic_model::ResultRecovery)>,
+#[derive(Default)]
+struct RecordFieldFacts {
+    recovered: Vec<(String, crate::semantic_model::ResultRecovery)>,
     rejected_constraints: Vec<(String, crate::semantic_model::ResultRecovery)>,
-) -> PrivateExprInference {
-    let mut outcome = PrivateExprInference::successful(ty);
-    outcome.recovery_only = crate::semantic_model::ResultRecovery::record(recovered_fields);
-    outcome.selected_constraints = Some(if unique {
-        crate::semantic_model::ResultRecovery::record(rejected_constraints)
-    } else {
-        crate::semantic_model::ResultRecovery::whole(true)
-    });
-    outcome
+    refused_prefixes: Vec<(String, crate::semantic_model::ResultRecovery)>,
+}
+
+impl RecordFieldFacts {
+    fn record(&mut self, field: &str, outcome: PrivateExprInference) -> Type {
+        let constraints = outcome.signature_constraint_recovery();
+        if constraints.has_recovery() {
+            self.rejected_constraints
+                .push((field.to_owned(), constraints));
+        }
+        if outcome.recovery_only.has_recovery() {
+            self.recovered
+                .push((field.to_owned(), outcome.recovery_only));
+        }
+        if outcome.selection_prefix_refusal.has_recovery() {
+            self.refused_prefixes
+                .push((field.to_owned(), outcome.selection_prefix_refusal));
+        }
+        outcome.ty
+    }
+
+    fn finish(self, ty: Type, unique: bool) -> PrivateExprInference {
+        use crate::semantic_model::ResultRecovery;
+        let mut outcome = PrivateExprInference::successful(ty);
+        outcome.recovery_only = ResultRecovery::record(self.recovered);
+        outcome.selected_constraints = Some(if unique {
+            ResultRecovery::record(self.rejected_constraints)
+        } else {
+            ResultRecovery::whole(true)
+        });
+        outcome.selection_prefix_refusal = ResultRecovery::record(self.refused_prefixes);
+        outcome
+    }
 }
 
 fn infer_private_record_field(
