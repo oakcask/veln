@@ -33,7 +33,10 @@ pub(super) fn infer_private_ordinary_call(
         }
         Type::Unknown
     };
-    PrivateExprInference::successful(ty).with_rejected_result(refusal)
+    PrivateExprInference {
+        contextual_type: arguments.contextual_result,
+        ..PrivateExprInference::successful(ty).with_rejected_result(refusal)
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -41,6 +44,8 @@ pub(in super::super) struct OrdinaryArgumentStatus {
     refusal: ValueRefusal,
     complete: bool,
     awaiting_private_return: bool,
+    independent_type: bool,
+    contextual_result: bool,
 }
 
 impl OrdinaryArgumentStatus {
@@ -66,6 +71,7 @@ impl OrdinaryArgumentStatus {
             refusal,
             complete: false,
             awaiting_private_return,
+            ..Self::default()
         }
     }
 }
@@ -148,8 +154,38 @@ pub(in super::super) fn infer_private_ordinary_instance(
     if owns_shapes {
         context.independent_shapes = None;
     }
-    let invocation = OrdinaryArgumentStatus::for_invocation(&argument_statuses, progress.is_some());
+    let invocation = summarize_private_ordinary_arguments(
+        signature,
+        expected,
+        &argument_statuses,
+        progress.is_some(),
+        context,
+    );
     (progress, invocation, recovery)
+}
+
+fn summarize_private_ordinary_arguments(
+    signature: &FunctionSignature,
+    expected: Option<&Type>,
+    arguments: &[OrdinaryArgumentStatus],
+    has_progress: bool,
+    context: &PrivateSignatureInferContext<'_, '_>,
+) -> OrdinaryArgumentStatus {
+    let mut invocation = OrdinaryArgumentStatus::for_invocation(arguments, has_progress);
+    invocation.contextual_result = expected.is_some()
+        && has_progress
+        && context
+            .signatures_by_path
+            .is_some_and(|map| map.body_return_reads.is_some())
+        && crate::call_resolution::generic::result_uses_unwitnessed_parameter(
+            signature,
+            signature
+                .params
+                .iter()
+                .zip(arguments)
+                .filter_map(|(param, status)| status.independent_type.then_some(param)),
+        );
+    invocation
 }
 
 fn refused_required_arguments(
@@ -297,6 +333,7 @@ fn infer_private_instance_argument(
             .filter(|fact| fact.is_whole())
             .map_or(ValueRefusal::None, |fact| fact.refusal());
     let complete = outcome.is_complete_argument() && !outcome.ty.contains_unknown();
+    let independent_type = complete && outcome.has_independent_type_evidence();
     let awaiting_private_return = outcome.awaiting_private_return
         && failures_unchanged
         && crate::type_relations::is_assignable_with_registry(param, &outcome.ty, context.adts);
@@ -327,6 +364,8 @@ fn infer_private_instance_argument(
             refusal: call_refusal,
             complete,
             awaiting_private_return,
+            independent_type,
+            ..Default::default()
         },
     )
 }

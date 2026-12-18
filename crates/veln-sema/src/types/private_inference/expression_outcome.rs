@@ -3,6 +3,9 @@ use super::*;
 #[derive(Clone, Debug)]
 pub(super) struct PrivateExprInference {
     pub(super) ty: Type,
+    // A shape supplied by context can check successfully, but cannot justify
+    // the provisional return on which that check is still waiting.
+    pub(super) contextual_type: bool,
     pub(super) may_contribute: bool,
     // Independent of recovery shape and constraint contribution. Failed probes
     // may supply useful bounds without proving an invocation was selected.
@@ -126,9 +129,27 @@ impl PrivateExprInference {
     pub(super) fn signature_constraint_recovery(&self) -> crate::semantic_model::ResultRecovery {
         self.selected_constraints.clone().unwrap_or_else(|| {
             crate::semantic_model::ResultRecovery::whole(
-                !self.accepted || !self.may_contribute || self.recovery_only.has_recovery(),
+                !(self.accepted || self.awaiting_private_return)
+                    || !self.may_contribute
+                    || self.recovery_only.has_recovery(),
             )
         })
+    }
+
+    pub(super) fn has_independent_type_evidence(&self) -> bool {
+        !self.contextual_type
+            && self.may_contribute
+            && !self.recovery_only.has_recovery()
+            && self
+                .selected_constraints
+                .as_ref()
+                .map_or(self.accepted || self.awaiting_private_return, |fact| {
+                    !fact.has_recovery()
+                })
+    }
+
+    pub(super) fn has_independent_type(&self) -> bool {
+        self.has_independent_type_evidence() && !self.ty.contains_unknown()
     }
 
     pub(super) fn retain_selected_constraints(&mut self, expr: &Expr) {
@@ -168,6 +189,7 @@ impl PrivateExprInference {
     pub(super) fn rejected(ty: Type) -> Self {
         Self {
             ty,
+            contextual_type: false,
             may_contribute: false,
             accepted: false,
             divisor_refused: false,
@@ -182,6 +204,7 @@ impl PrivateExprInference {
     pub(super) fn successful(ty: Type) -> Self {
         Self {
             ty,
+            contextual_type: false,
             may_contribute: true,
             accepted: true,
             divisor_refused: false,
@@ -244,6 +267,11 @@ impl RequiredInputs {
         independent_result: bool,
         context: &PrivateSignatureInferContext<'_, '_>,
     ) -> PrivateExprInference {
+        if self.pending && *context.failures != self.failures_before {
+            // A known mismatch is not a compatible wait. Its result shape
+            // must not let an enclosing fixed call seed the rejected cycle.
+            return result.with_rejected_result(ValueRefusal::Recovery);
+        }
         if self.can_wait(context) {
             result.accepted = false;
             result.awaiting_private_return = true;

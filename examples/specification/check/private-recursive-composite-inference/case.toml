@@ -1,0 +1,18 @@
+# Independent arms must survive a fixed call or an aggregate until the
+# recursive return can be rechecked. The caller supplies no expected result.
+command = ["check", "--json", "main.veln"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "ok"
+
+[[json_assert]]
+path = "diagnostics"
+length = 0

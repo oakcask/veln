@@ -153,6 +153,7 @@ fn infer_private_try(
     match adt::propagation_result_parts(inner_type) {
         Some((value, error)) => PrivateExprInference {
             ty: value.clone(),
+            contextual_type: inner_outcome.contextual_type,
             may_contribute: true,
             accepted: expected_error.as_ref().is_none_or(|expected_error| {
                 crate::type_relations::is_assignable_with_registry(

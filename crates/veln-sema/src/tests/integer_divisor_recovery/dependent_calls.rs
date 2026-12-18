@@ -1,3 +1,4 @@
+mod composite_seeds;
 mod recursive_guard_evidence;
 
 use super::*;

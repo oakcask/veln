@@ -1,0 +1,50 @@
+fn fixed(value: Int) -> Int
+	value
+end
+
+fn through_if(base: Bool)
+	fixed(if base
+		1
+	else
+		through_if(true)
+	end)
+end
+
+fn through_match(base: Int)
+	fixed(match base
+		1 => 1
+		_ => through_match(1)
+	end)
+end
+
+fn from_vector(values: Vec<Int>) -> Int
+	1
+end
+
+fn vector(base: Bool)
+	[if base
+		1
+	else
+		from_vector(vector(true))
+	end]
+end
+
+fn from_record(value: { v : Int }) -> Int
+	value.v
+end
+
+fn record(base: Bool)
+	{ v: if base
+		1
+	else
+		from_record(record(true))
+	end }
+end
+
+pub fn caller(base: Bool) -> ()
+	through_if(base)
+	through_match(0)
+	vector(base)
+	record(base)
+	()
+end

@@ -308,6 +308,7 @@ fn infer_private_effect_operation(
         } else {
             Type::Unknown
         },
+        contextual_type: false,
         may_contribute: accepted,
         accepted,
         recovery_only: Default::default(),
@@ -630,6 +631,9 @@ impl PrivateSignatureInferContext<'_, '_> {
         if rejected_here && outcome.may_contribute {
             *self.failures += 1;
         }
+        if rejected_here && outcome.awaiting_private_return {
+            outcome = outcome.with_rejected_result(ValueRefusal::Recovery);
+        }
         outcome.awaiting_private_return &= !rejected_here;
         outcome.may_contribute &= !rejected_here;
         outcome.accepted &= !rejected_here;
@@ -654,6 +658,9 @@ impl PrivateSignatureInferContext<'_, '_> {
             );
         if rejected_here && outcome.may_contribute {
             *self.failures += 1;
+        }
+        if rejected_here && outcome.awaiting_private_return {
+            outcome = outcome.with_rejected_result(ValueRefusal::Recovery);
         }
         outcome.awaiting_private_return &= !rejected_here;
         outcome.may_contribute &= !rejected_here;

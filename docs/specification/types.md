@@ -2035,18 +2035,30 @@ independently established result type can seed a provisional return. A pattern
 known to be incompatible contributes no arm type. A catch-all arm with an
 independent result can seed a return, but reading a binding of the pending
 scrutinee cannot. An expected type alone is not a seed either. The provisional
-return allows rechecking; it does not admit evaluation of the selection. If a
-guard or a pattern's value test requires a refused divisor, the dependent
-return cannot constrain callers.
+return allows rechecking; it does not admit evaluation of the selection. A
+fixed-signature call can use its written result as a provisional type when a
+waiting argument has independent type evidence and the call's inputs are
+otherwise compatible. It does not commit argument constraints or invocation
+effects while that argument waits. A vector or dictionary can preserve a
+provisional element or key and value type from its member joins. A record
+needs an independent type for every field to establish the whole type; a
+projection can instead use its selected field. Context that only fills in a
+waiting component cannot supply the missing evidence. If rechecking finds a
+refused divisor in a required input, the dependent result cannot constrain
+callers.
 
 The check in `examples/specification/check/private-recursive-guard-inference/`
 shows inferred returns for an `if` and for matches with literal and catch-all
-patterns, without expected types at the caller. The semantic regression in
-`crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
-contrasts a match whose only result reads the pending binding with an
-independent arm. It also checks that a call depending on a refused guard or
-value test supplies no caller constraint, generic instance, or invocation
-effects.
+patterns, without expected types at the caller. The
+[`composite inference check`](../../examples/specification/check/private-recursive-composite-inference/)
+shows that independent arms can seed omitted returns through a fixed call or
+an aggregate even when a caller discards the result. The
+[`semantic regressions`](../../crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls/composite_seeds.rs)
+contrast those seeds with types supplied only by the expected argument type
+or a pending binding. They also check that a divisor refusal discovered on
+rechecking withdraws the dependent call's caller constraints, generic
+instances, and invocation effects without hiding effects of independently
+accepted arguments.
 
 A selected independent branch or field can still supply type evidence; it does
 not make the refused evaluation admissible. An ordinary recursive argument

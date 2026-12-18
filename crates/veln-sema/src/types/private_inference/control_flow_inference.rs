@@ -233,6 +233,7 @@ struct ControlFlowResults {
     join_actuals: bool,
     join_failed: bool,
     has_branch_value: bool,
+    has_independent_branch: bool,
     has_selected_evidence: bool,
     value_refusal: ValueRefusal,
     recovery_only: ValueRefusal,
@@ -256,6 +257,7 @@ impl ControlFlowResults {
             join_actuals,
             join_failed: false,
             has_branch_value: false,
+            has_independent_branch: false,
             has_selected_evidence: false,
             value_refusal: ValueRefusal::None,
             recovery_only: ValueRefusal::None,
@@ -319,6 +321,7 @@ impl ControlFlowResults {
         // was withdrawn) cannot replace the evidence from a refused branch.
         let has_type_evidence = outcome.ty != Type::Unknown;
         self.has_branch_value |= has_type_evidence;
+        self.has_independent_branch |= has_type_evidence && !outcome.contextual_type;
         self.has_selected_evidence |= has_type_evidence && selected_clean;
         if !merge_private_control_flow_result(
             &mut self.result,
@@ -340,7 +343,7 @@ impl ControlFlowResults {
         refusal: ValueRefusal,
         context: &PrivateSignatureInferContext<'_, '_>,
     ) -> PrivateExprInference {
-        let independent_join = self.has_branch_value && !self.join_failed;
+        let independent_join = self.has_independent_branch && !self.join_failed;
         let pending_selection = inputs.is_pending();
         let mut result = inputs.finish(self.outcome(context), refusal, context);
         // Waiting suspends evaluation, but a compatible selection with an
@@ -373,6 +376,7 @@ impl ControlFlowResults {
         if !self.has_branch_value {
             outcome = outcome.with_rejected_result(self.recovery_only);
         }
+        outcome.contextual_type = !self.has_independent_branch;
         outcome.selected_constraints =
             if !self.has_branch_value && self.value_refusal != ValueRefusal::None {
                 Some(crate::semantic_model::ResultRecovery::whole(
@@ -394,7 +398,7 @@ impl ControlFlowResults {
         }
         outcome.selection_prefix_refusal = self.selection_prefix_refusal;
         self.evaluations
-            .defer_result(outcome, self.has_branch_value, context)
+            .defer_result(outcome, self.has_independent_branch, context)
     }
 }
 

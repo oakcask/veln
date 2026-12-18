@@ -11,9 +11,11 @@ pub(super) fn infer_private_fixed_call(
 ) -> PrivateExprInference {
     let admission = infer_private_monomorphic_arguments(params, variadic, args, context);
     if admission.awaiting_private_return {
-        let mut result = PrivateExprInference::rejected(return_type);
-        result.awaiting_private_return = true;
-        return result;
+        return PrivateExprInference {
+            ty: return_type,
+            may_contribute: admission.has_independent_pending_argument,
+            ..PrivateExprInference::awaiting_private_return()
+        };
     }
     PrivateExprInference::successful(return_type).with_rejected_result(admission.refusal)
 }
@@ -21,6 +23,7 @@ pub(super) fn infer_private_fixed_call(
 pub(super) struct MonomorphicArgumentAdmission {
     pub(super) admitted: bool,
     pub(super) awaiting_private_return: bool,
+    has_independent_pending_argument: bool,
     pub(super) refusal: ValueRefusal,
 }
 
@@ -64,6 +67,7 @@ pub(super) fn infer_private_monomorphic_arguments(
         awaiting_private_return: arity_matches
             && *context.failures == failures
             && arguments.awaiting_private_return(),
+        has_independent_pending_argument: arguments.has_independent_pending_argument,
         refusal: arguments.rejected_value,
     }
 }
@@ -80,6 +84,7 @@ pub(super) struct FixedPrivateArguments<'a> {
     pub(super) comparisons: Vec<(&'a Type, Type)>,
     pub(super) complete: bool,
     complete_or_awaiting_return: bool,
+    has_independent_pending_argument: bool,
     pub(super) rejected_value: ValueRefusal,
 }
 
@@ -111,6 +116,7 @@ pub(super) fn check_fixed_private_arguments<'a>(
         comparisons: Vec::with_capacity(args.len()),
         complete: true,
         complete_or_awaiting_return: true,
+        has_independent_pending_argument: false,
         rejected_value: ValueRefusal::None,
     };
     for (index, arg) in args.iter().enumerate() {
@@ -127,13 +133,12 @@ pub(super) fn check_fixed_private_arguments<'a>(
         checked.rejected_value |= outcome.argument_refusal();
         let complete = outcome.is_complete_argument();
         checked.complete &= complete;
-        checked.complete_or_awaiting_return &= complete
-            || (outcome.awaiting_private_return
-                && crate::type_relations::is_assignable_with_registry(
-                    &expected,
-                    &outcome.ty,
-                    context.adts,
-                ));
+        // The expected query clears the wait if its known shape is incompatible.
+        let can_wait = outcome.awaiting_private_return;
+        checked.complete_or_awaiting_return &= complete || can_wait;
+        // A fixed parameter can fill a pending argument's diagnostic shape.
+        // Only an independent value type can make the fixed result a seed.
+        checked.has_independent_pending_argument |= can_wait && outcome.has_independent_type();
         checked.comparisons.push((param, outcome.ty));
     }
     checked
