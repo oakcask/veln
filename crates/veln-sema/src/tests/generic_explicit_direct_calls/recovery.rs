@@ -313,8 +313,8 @@ fn explicit_call_awaits_a_recursive_argument_without_lending_its_result() {
             "block comparison fails after the return seed",
             "",
             "fn f()\n true or identity<Bool>(begin\n let pending = f()\n pending == 1\n end)\nend\n",
-            Type::Unknown,
-            Some("type.local_inference_incomplete"),
+            Type::bool(),
+            Some("type.mismatch"),
         ),
         (
             "refusal is not a deferred block argument",
@@ -334,8 +334,8 @@ fn explicit_call_awaits_a_recursive_argument_without_lending_its_result() {
             "wrapped equality operands resolve incompatibly",
             "",
             "fn f()\n true or identity<Bool>(f() == 1)\nend\n",
-            Type::Unknown,
-            None,
+            Type::bool(),
+            Some("type.mismatch"),
         ),
         (
             "recursive argument below bitwise negation",
@@ -383,7 +383,7 @@ fn explicit_call_awaits_a_recursive_argument_without_lending_its_result() {
             "argument resolves to an incompatible type",
             "fn first<T>(a: T, b: T) -> T\n a\nend\n",
             "fn f()\n true or first<Bool>(g(), f())\nend\nfn g()\n 1\nend\n",
-            Type::Unknown,
+            Type::bool(),
             Some("type.mismatch"),
         ),
         (
@@ -438,9 +438,11 @@ fn check_recursive_explicit_call(
         mismatches.push(format!("{case}\n{source}\n{mismatch}"));
     }
     #[cfg(feature = "typing-oracle")]
-    if let Some(mismatch) =
-        recursive_call_admission_mismatch(&fixture, *result != Type::Unknown, call_count)
-    {
+    if let Some(mismatch) = recursive_call_admission_mismatch(
+        &fixture,
+        admitted_recursive_call_expected(result, diagnostic),
+        call_count,
+    ) {
         mismatches.push(format!("{case}\n{source}\n{mismatch}"));
     }
 }
@@ -455,7 +457,7 @@ fn recursive_result_publication_mismatch(
     use crate::tests::analysis_fixture::facts;
 
     let function = fixture.environment.function("f").unwrap();
-    let accepted = *result != Type::Unknown;
+    let accepted = admitted_recursive_call_expected(result, diagnostic);
     let ids = diagnostics
         .iter()
         .map(|d| d.id.as_str())
@@ -483,6 +485,12 @@ fn recursive_result_publication_mismatch(
             instances.is_empty()
         };
     (!valid).then(|| format!("expected {result:?}, {diagnostic:?}, accepted {accepted}\nobserved {:?}, {ids:?}, {instances:?}", function.return_type))
+}
+
+fn admitted_recursive_call_expected(result: &Type, diagnostic: Option<&str>) -> bool {
+    // These bodies contain only the construct under test. A concrete recovery
+    // result can be published without admitting a diagnosed invocation.
+    *result != Type::Unknown && diagnostic.is_none()
 }
 
 #[cfg(feature = "typing-oracle")]
@@ -557,12 +565,12 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
 
     const APPLY: &str = "fn apply<T, effect E>(f: fn(T) -> T effects [...E], x: T) -> T effects [...E]\n f(x)\nend\n";
     let mut mismatches = Vec::new();
-    for (case, declaration, body, accepted, diagnostic, effects) in [
+    for (case, declaration, body, result, diagnostic, effects) in [
         (
             "independent scalar seed with a pure callback",
             "fn same(x: Bool) -> Bool\n x\nend\n",
             "fn f()\n true or apply<Bool>(same, f())\nend\n",
-            true,
+            Type::bool(),
             None,
             &[][..],
         ),
@@ -570,7 +578,7 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
             "independent scalar seed with an effectful callback",
             "fn same(x: Bool) -> Bool effects [stdio]\n x\nend\n",
             "fn f()\n true or apply<Bool>(same, not f())\nend\n",
-            true,
+            Type::bool(),
             None,
             &["stdio"][..],
         ),
@@ -578,7 +586,7 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
             "effect row waits through a fixed call and conditional argument",
             "fn same(x: Bool) -> Bool effects [stdio]\n x\nend\n",
             "fn f()\n true or apply<Bool>(same, same(if f()\n false\n else\n true\n end))\nend\n",
-            true,
+            Type::bool(),
             None,
             &["stdio"][..],
         ),
@@ -586,7 +594,7 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
             "written result is not a seed",
             "fn same(x: Bool) -> Bool effects [stdio]\n x\nend\n",
             "fn f()\n apply<Bool>(same, f())\nend\n",
-            false,
+            Type::Unknown,
             Some("type.private_inference_incomplete"),
             &[][..],
         ),
@@ -594,7 +602,7 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
             "seedless prefixed argument",
             "fn same(x: Bool) -> Bool effects [stdio]\n x\nend\n",
             "fn f()\n apply<Bool>(same, not f())\nend\n",
-            false,
+            Type::Unknown,
             Some("type.private_inference_incomplete"),
             &[][..],
         ),
@@ -602,7 +610,7 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
             "known incompatible callback with a pending argument",
             "fn same(x: Int) -> Int effects [stdio]\n x\nend\n",
             "fn f()\n true or apply<Bool>(same, f())\nend\n",
-            false,
+            Type::Unknown,
             Some("type.mismatch"),
             &[][..],
         ),
@@ -610,7 +618,7 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
             "pending argument resolves incompatibly",
             "fn same(x: Bool) -> Bool effects [stdio]\n x\nend\n",
             "fn f()\n true or apply<Bool>(same, g())\nend\nfn g()\n f()\n 1\nend\n",
-            false,
+            Type::bool(),
             Some("type.mismatch"),
             &[][..],
         ),
@@ -618,7 +626,7 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
             "divisor refusal retains argument evaluation but not invocation effects",
             "fn same(x: Bool) -> Bool effects [stdio]\n x\nend\nfn measured(x: Int) -> Int effects [fs]\n x\nend\n",
             "fn f(x: Int)\n true or apply<Bool>(same, not (measured(x) / 0 == 1))\nend\n",
-            false,
+            Type::Unknown,
             Some("type.division_by_zero"),
             &["fs"][..],
         ),
@@ -626,11 +634,7 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
         eprintln!("{case}");
         let source = format!("{APPLY}{declaration}{body}");
         let (fixture, diagnostics) = analyze(&source);
-        let result = if accepted {
-            Type::bool()
-        } else {
-            Type::Unknown
-        };
+        let accepted = admitted_recursive_call_expected(&result, diagnostic);
         if let Some(mismatch) =
             recursive_result_publication_mismatch(&fixture, &diagnostics, &result, diagnostic, 1)
         {

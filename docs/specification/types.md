@@ -1987,37 +1987,25 @@ regressions in
 `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
 check both outcomes, with a nonzero divisor as a control.
 
-A recursive call cannot establish an omitted return using only the group's
-own provisional result types. For example, if one branch returns `bad(x) + 1`
-and the other calls the same function recursively, the omitted result remains
-unresolved. Passing the recursive call to a function with a written return
-type does not supply new evidence if the call still needs the unresolved
-argument. A branch in the same recursive group that supplies `x: Int`
-independently can establish `Int` without clearing the divisor error.
-For example, if `f` returns `identity<Bool>(f())`, the explicit instance
-cannot establish `f`'s omitted return on its own. But if `f` returns
-`true or identity<Bool>(f())`, the Boolean operator supplies independent
-`Bool` evidence while the call waits for its recursive argument. Placing
-`not`, a comparison, or another Boolean operator around the argument
-preserves the dependency. Conditions, branch values, and `match` scrutinees
-can pass on the dependency. Binding a pending value or using it in a record,
-vector, or constructor payload also preserves it. Projecting a pending field
-still leaves the enclosing call waiting for the actual argument.
-Neither a fixed-signature call nor an inferred generic call certifies a
-pending argument from the shape of its result. An explicit call with a
-call-bound effect row likewise waits before admitting the instance. After the
-argument resolves, the call must pass both parameter and row compatibility
-checks before it commits an instance and any inferred row. A provisional
-return that fails this recheck cannot constrain callers, including callers
-that reach it through another inferred return. A projected independent
-field can supply the initial return type, but it does not waive the recheck
-of a pending sibling. For example, `{pending: identity<Bool>(f()), seed: true}.seed`
-can establish `Bool` for `f`. Replacing `identity<Bool>` with `identity<Int>`
-makes the recursive argument incompatible with the call, so that provisional
-`Bool` is not published. The examples in
-`examples/specification/check/integer-zero-divisor-admission/` and the tests in
-`crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
-check accepted, unresolved, and incompatible recursive results.
+A recursive group cannot reuse a refused divisor result to establish its own
+omitted returns. For example, if one branch returns `bad(x) + 1`, where
+`bad(x)` returns `x / 0`, and the other calls the same function recursively,
+neither branch supplies an omitted return type. Passing the recursive result
+to another function with a written signature does not make that result
+available. A branch that supplies `x: Int` independently can still establish
+`Int` without clearing the divisor error. A written return type also remains
+available for type comparisons at callers.
+
+An argument that is still waiting for a recursive result is not a refused
+divisor value. It does not block independent type evidence in the same
+expression. For instance, if `identity<Bool>` takes and returns `Bool`,
+`true or identity<Bool>(f())` can establish an omitted `Bool` return for `f`.
+If a waiting input is later found to depend on a refused divisor, it cannot
+support an inferred result that needs that input. A selected independent
+branch or field can still supply type evidence; it does not make the
+refused evaluation admissible. The caller diagnostics in
+`examples/specification/check/integer-zero-divisor-private-return-scoping-human/`
+contrast these cases with ordinary recursive argument recovery.
 
 A private result that depends on a
 [refused effect invocation](effects.md#refused-effect-arguments) cannot be
@@ -4858,9 +4846,13 @@ unresolved name, not a zero divisor. Saving such a result in an unannotated
 binding does not establish its type, but a binding with a written `Int` type
 supplies that type even if its initializer reports an error. An independent
 `Int` block tail, branch result, or selected field can also supply the type
-without making the expression's evaluation valid. See the
-[`operand-type check`](../../examples/specification/check/integer-zero-divisor-operand-types/)
-for these boundaries. An integer constant expression is one of the following:
+without making the expression's evaluation valid. Selecting a field by dot
+access or by a `let` or `match` pattern uses evidence for that field. When
+branches join, an independently typed `Int` at the selected path can establish
+its type; a branch that supplies a different type at that path cannot.
+The checks in `examples/specification/check/integer-zero-divisor-operand-types/`
+and `examples/specification/check/integer-zero-divisor-operand-paths/` exercise
+these boundaries. An integer constant expression is one of the following:
 
 - An integer literal or a parenthesized integer constant expression.
 - Unary `-` or `~` applied to an integer constant expression.

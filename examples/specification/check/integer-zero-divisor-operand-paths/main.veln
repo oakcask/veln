@@ -1,0 +1,84 @@
+pub fn destructured(x: Int) -> Int
+	let {bad: bad, good: good} = {bad: true + 1, good: x}
+	bad / 0
+	good / 0
+end
+
+pub fn match_scalar_recovery() -> Int
+	(match true + 1
+		value => value
+	end) / 0
+end
+
+pub fn match_fields(x: Int) -> Int
+	match {bad: true + 1, good: x}
+		{bad: bad, good: good} => begin
+			bad / 0
+			good / 0
+		end
+	end
+end
+
+pub fn nested_aliases(x: Int) -> Int
+	let base = begin
+		let data = {inner: {bad: true + 1, good: x}}
+		data
+	end
+	let first = base
+	let second = first
+	second.inner.bad / 0
+	second.inner.good / 0
+end
+
+pub fn all_recovered(flag: Bool) -> Int
+	(if flag
+		{value: true + 1}
+	else
+		{value: true + 2}
+	end).value / 0
+end
+
+pub fn independent_arm(flag: Bool, x: Int) -> Int
+	let {inner: {value: value}} = if flag
+		{inner: {value: true + 1}}
+	else
+		{inner: {value: x}}
+	end
+	value % (1 - 1)
+end
+
+pub fn different_arm(flag: Bool) -> Int
+	(if flag
+		{value: true}
+	else
+		{value: missing + 1}
+	end).value / 0
+end
+
+pub fn different_scalar_arm(flag: Bool) -> Int
+	(if flag
+		true
+	else
+		missing + 1
+	end) / 0
+end
+
+pub fn contextual_field_type(flag: Bool) -> Int
+	let {value: value}: {value: Int} = if flag
+		{value: true}
+	else
+		{value: false}
+	end
+	value / 0
+end
+
+pub fn unresolved_field() -> Int
+	let {value: value} = {value: missing}
+	value / 0
+end
+
+pub fn unresolved_match_binding() -> Int
+	match missing
+		value => value / 0
+	end
+end

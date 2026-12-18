@@ -1,0 +1,50 @@
+effect Ask
+	ask() -> Int
+end
+
+handler answer(xs: Vec<Int>, flag: Bool) for Ask effects [time]
+	ask() => begin
+		time::monotonic_ms()
+		1
+	end
+end
+
+fn noisy<T>(xs: Vec<T>) -> Vec<T> effects [stdio]
+	xs
+end
+
+pub fn direct_mismatch() -> Int
+	handle perform Ask::ask() with answer(noisy([]), 1)
+end
+
+fn mismatch_helper() -> Int
+	handle perform Ask::ask() with answer(noisy([]), 1)
+end
+
+pub fn wrapped_mismatch() -> Int
+	mismatch_helper()
+end
+
+pub fn direct_required_zero(x: Int) -> Int
+	handle perform Ask::ask() with answer(noisy([]), (x / 0) == 1)
+end
+
+fn required_zero_helper(x: Int) -> Int
+	handle perform Ask::ask() with answer(noisy([]), (x / 0) == 1)
+end
+
+pub fn wrapped_required_zero(x: Int) -> Int
+	required_zero_helper(x)
+end
+
+pub fn direct_surplus_zero(x: Int) -> Int
+	handle perform Ask::ask() with answer(noisy([1]), true, x / 0)
+end
+
+fn surplus_zero_helper(x: Int) -> Int
+	handle perform Ask::ask() with answer(noisy([1]), true, x / 0)
+end
+
+pub fn wrapped_surplus_zero(x: Int) -> Int
+	surplus_zero_helper(x)
+end

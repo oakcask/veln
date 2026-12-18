@@ -1,0 +1,13 @@
+# Compiler/CLI contract: a failed ordinary recursive argument keeps the
+# caller-facing recovery type, but an omitted result cannot come from a
+# refused divisor. An independent branch or a written return still gives the
+# caller type evidence. Check the failing spans and related call context.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

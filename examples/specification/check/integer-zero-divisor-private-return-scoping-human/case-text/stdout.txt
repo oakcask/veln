@@ -1,0 +1,12 @@
+main.veln:6:26: error[type.mismatch]: expected `Int`, but found `Bool`
+  note: main.veln:6:12: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:13: Type parameter `T` declared here.
+main.veln:10:2: error[type.mismatch]: expected `Int`, but found `Bool`
+main.veln:15:50: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:15:46: Division operation is here.
+main.veln:22:2: error[type.mismatch]: expected `Bool`, but found `Int`
+main.veln:29:7: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:29:3: Division operation is here.
+main.veln:38:6: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:38:2: Division operation is here.
+main.veln:42:2: error[type.mismatch]: expected `Bool`, but found `Int`

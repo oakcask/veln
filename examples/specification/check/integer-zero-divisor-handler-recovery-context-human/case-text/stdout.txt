@@ -1,0 +1,36 @@
+main.veln:17:51: error[type.mismatch]: expected `Bool`, but found `Int`
+main.veln:16:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:17:40: Call to `noisy` requires this effect.
+main.veln:16:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:17:33: Call to `main::answer` requires this effect.
+main.veln:21:51: error[type.mismatch]: expected `Bool`, but found `Int`
+main.veln:24:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:25:2: Call to `mismatch_helper` requires this effect.
+main.veln:29:56: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:29:52: Division operation is here.
+main.veln:28:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:29:40: Call to `noisy` requires this effect.
+main.veln:28:1: error[effect.missing_public]: public function uses undeclared effect `main::Ask`
+  note: main.veln:29:9: Call to `main::Ask::ask` requires this effect.
+main.veln:33:56: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:33:52: Division operation is here.
+main.veln:36:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:37:2: Call to `required_zero_helper` requires this effect.
+main.veln:36:1: error[effect.missing_public]: public function uses undeclared effect `main::Ask`
+  note: main.veln:37:2: Call to `required_zero_helper` requires this effect.
+main.veln:41:33: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 3
+  note: main.veln:5:1: Handler declared here.
+main.veln:41:62: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:41:58: Division operation is here.
+main.veln:40:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:41:40: Call to `noisy` requires this effect.
+main.veln:40:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:41:33: Call to `main::answer` requires this effect.
+main.veln:45:33: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 3
+  note: main.veln:5:1: Handler declared here.
+main.veln:45:62: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:45:58: Division operation is here.
+main.veln:48:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:49:2: Call to `surplus_zero_helper` requires this effect.
+main.veln:48:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:49:2: Call to `surplus_zero_helper` requires this effect.

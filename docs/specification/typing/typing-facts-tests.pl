@@ -2621,6 +2621,7 @@ test(divisor_observation_rejects_composed_recovery_type,
          row("(true + 1) % (1 - 1)",'Remainder',operand_refusal),
          row("let n = missing\n n / 0",'Divide',selection(missing,value)),
          row("let rec = {value: true + 1}\n rec.value / 0",'Divide',operand_refusal),
+         row("({inner: {n: true + 1}}).inner.n / 0",'Divide',operand_refusal),
          row("-(-(missing + 1)) / 0",'Divide',selection(missing,value)),
          row("(absent(1) + 1) / 0",'Divide',selection(absent,call_target)),
          row("(begin\n let _ = x\n true + 1\n end) % (1 - 1)",'Remainder',operand_refusal),
@@ -2631,7 +2632,7 @@ test(divisor_observation_rejects_composed_recovery_type,
     memberchk(node(F,Root,binary(Op),[_,Right],_,_,_),Facts),
     composed_divisor_witness(Witness,Facts,F,Op,Detail),
     assertion(\+ memberchk(refused_divisor(Right,Op),Facts)),
-    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"unsupported binary: ")),
+    certificate(Facts,_),
     catch(certificate([refused_divisor(Right,Op)|Facts],_),
           error(invalid_certificate(test,Id,Actual),_), true),
     assertion(Id-Actual == Right-Detail).
@@ -2656,6 +2657,7 @@ test(divisor_observation_accepts_independent_operand_type,
          row("(fixed(true + 1) + 1) / 0",1),
          row("let n: Int = true + 1\n n / 0",1),
          row("({bad: true + 1, value: x}).value / 0",1),
+         row("({inner: {bad: true + 1, n: x}}).inner.n / 0",1),
          row("(if x > 0\n missing + 1\n else\n x + 1\n end) / 0",1),
          row("(match x\n 0 => missing + 1\n _ => x + 1\n end) / 0",1),
          row("(1 % 0) / 0",2)
@@ -2665,7 +2667,65 @@ test(divisor_observation_accepts_independent_operand_type,
     assertion(memberchk(refused_divisor(Right,'Divide'),Facts)),
     findall(Id,member(refused_divisor(Id,_),Facts),Refused),
     assertion(length(Refused,Count)),
-    certificate(Facts,_).
+    certificate(Facts,_),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
+
+% Use the CLI case's source, but check the exact facts rather than its
+% rendered diagnostics. Insert or remove only the event under test.
+test(selected_divisor_paths_and_mutations) :-
+    read_file_to_string('examples/specification/check/integer-zero-divisor-operand-paths/main.veln',Source,[]),
+    module_facts(Source,Facts),
+    module_facts("fn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Witness),
+    certificate_sources([test-Facts,witness-Witness],_),
+    rules(SourceRules), index_rules(SourceRules,Rules),
+    setup_call_cleanup(trie_new(I),
+        ( direct_calls:index_calls(I,test,Facts),
+          maplist(check_divisor_path_pair(Rules,I,Facts,Witness),[
+              destructured-[operator_operand(_),established],
+              match_scalar_recovery-[operator_operand(_)],
+              match_fields-[operator_operand(_),established],
+              nested_aliases-[operator_operand(_),established],
+              all_recovered-[operator_operand(_)],
+              independent_arm-[established],
+              different_arm-[non_int(_)],
+              different_scalar_arm-[non_int(_)],
+              contextual_field_type-[established],
+              unresolved_field-[selection(_,unresolved_selection)],
+              unresolved_match_binding-[selection(_,unresolved_selection)]
+          ]) ),
+        trie_destroy(I)).
+
+check_divisor_path_pair(Rules,I,Facts,Witness,Name-Expected) :-
+    memberchk(signature(F,Name,_,int,[],true),Facts),
+    findall(site(Op,Left,Right),
+        ( member(node(F,_,binary(Op),[Left,Right],_,_,_),Facts),
+          memberchk(Op,['Divide','Remainder']) ), Sites),
+    maplist(check_divisor_path_mutation(Rules,I,Facts,Witness,F),Sites,Expected).
+
+check_divisor_path_mutation(Rules,I,Facts,Witness,F,site(Op,Left,Right),Expected) :-
+    operator_certificates:divisor_operand_types(Rules,I,test,F,Left,Right,Evidence),
+    ( Expected == established ->
+        assertion(Evidence == established),
+        selectchk(refused_divisor(Right,Op),Facts,Changed),
+        Detail = missing_divisor_refusal(Op,value(0))
+    ; assertion(Evidence = blocked(Expected)), Evidence = blocked(Blocker),
+      assertion(\+ memberchk(refused_divisor(Right,Op),Facts)),
+      Changed = [refused_divisor(Right,Op)|Facts],
+      independent_divisor_conflict(I,F,Left,Op,Blocker,Detail) ),
+    catch(certificate_sources([test-Changed,witness-Witness],_),
+          error(invalid_certificate(test,Id,Reason),_),true),
+    assertion(Id-Reason == Right-Detail).
+
+% An independently known non-Int path can also have a non-Int observation.
+% The proof above must refute Int on that path without using the observation.
+independent_divisor_conflict(I,F,Left,Op,Blocker,Detail) :-
+    ( trie_lookup(I,node(Left),value(F,_,_,Wire)), observed_types:observed_type(Wire,T), T \== int ->
+        Detail = non_integer_divisor_refusal(Op,[T,int],Op)
+    ; Blocker = operator_operand(Id) -> Detail = conflicting_divisor_operand_type(Op,Id)
+    ; Blocker = selection(Id,Reason) -> Detail = conflicting_divisor_operand_selection(Op,Id,Reason)
+    ; Blocker = non_int(Id), Detail = non_int_type_evidence(Op,Id) ).
 
 test(divisor_observation_allows_unrelated_resolution_failure_in_same_body) :-
     module_facts("fn f() -> Int\n  let _ = missing\n  1 / 0\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),

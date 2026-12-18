@@ -1,5 +1,4 @@
 use super::*;
-use std::collections::HashMap;
 
 pub(crate) fn infer_match_scrutinee_type_from_constructor_patterns(
     arms: &[MatchArm],
@@ -238,9 +237,14 @@ pub(super) fn apply_result_recovery_to_pattern(
     bindings: &mut [Binding],
 ) {
     if recovery.has_recovery() {
-        apply_private_result_fact_to_pattern(pattern, recovery, bindings, |binding, fact| {
-            binding.private_recovery_only = fact.clone();
-        });
+        crate::semantic_model::apply_result_paths_to_pattern(
+            pattern,
+            recovery,
+            bindings,
+            |binding, fact| {
+                binding.private_recovery_only = fact.clone();
+            },
+        );
     }
 }
 
@@ -252,9 +256,14 @@ pub(super) fn apply_selected_constraints_to_pattern(
     if let Some(constraints) = constraints
         && constraints.has_recovery()
     {
-        apply_private_result_fact_to_pattern(pattern, constraints, bindings, |binding, fact| {
-            binding.private_selected_constraints = Some(fact.clone());
-        });
+        crate::semantic_model::apply_result_paths_to_pattern(
+            pattern,
+            constraints,
+            bindings,
+            |binding, fact| {
+                binding.private_selected_constraints = Some(fact.clone());
+            },
+        );
     }
 }
 
@@ -264,51 +273,13 @@ pub(super) fn apply_selection_prefix_refusal_to_pattern(
     bindings: &mut [Binding],
 ) {
     if refusal.has_recovery() {
-        apply_private_result_fact_to_pattern(pattern, refusal, bindings, |binding, fact| {
-            binding.selection_prefix_refusal = fact.clone();
-        });
+        crate::semantic_model::apply_result_paths_to_pattern(
+            pattern,
+            refusal,
+            bindings,
+            |binding, fact| {
+                binding.selection_prefix_refusal = fact.clone();
+            },
+        );
     }
-}
-
-fn apply_private_result_fact_to_pattern(
-    pattern: &Pattern,
-    fact: &crate::semantic_model::ResultRecovery,
-    bindings: &mut [Binding],
-    store: impl Fn(&mut Binding, &crate::semantic_model::ResultRecovery),
-) {
-    let mut by_name = bindings
-        .iter_mut()
-        .map(|binding| (binding.name.clone(), binding))
-        .collect::<HashMap<_, _>>();
-    fn apply(
-        pattern: &Pattern,
-        fact: &crate::semantic_model::ResultRecovery,
-        by_name: &mut HashMap<String, &mut Binding>,
-        store: &impl Fn(&mut Binding, &crate::semantic_model::ResultRecovery),
-    ) {
-        match &pattern.kind {
-            PatternKind::Binding(name) => {
-                if let Some(binding) = by_name.get_mut(name) {
-                    store(binding, fact);
-                }
-            }
-            PatternKind::Record(fields) => {
-                for field in fields {
-                    apply(&field.pattern, &fact.field(&field.name), by_name, store);
-                }
-            }
-            PatternKind::Constructor { args, .. } => {
-                for (index, arg) in args.iter().enumerate() {
-                    apply(
-                        arg,
-                        &private_payload_constraints(fact, index),
-                        by_name,
-                        store,
-                    );
-                }
-            }
-            _ => {}
-        }
-    }
-    apply(pattern, fact, &mut by_name, &store);
 }

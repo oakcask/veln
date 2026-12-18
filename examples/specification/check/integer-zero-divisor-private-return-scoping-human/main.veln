@@ -1,0 +1,43 @@
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn legacy_candidate()
+	{pending: identity<Int>(legacy_candidate()), seed: true}.seed
+end
+
+pub fn caller() -> Int
+	legacy_candidate()
+end
+
+fn independent_candidate(x: Int)
+	if true
+		identity<Int>(independent_candidate(x)) + (x / 0)
+	else
+		x
+	end
+end
+
+pub fn independent(x: Int) -> Bool
+	independent_candidate(x)
+end
+
+fn refused_candidate(x: Int)
+	if true
+		identity<Int>(refused_candidate(x))
+	else
+		x / 0
+	end
+end
+
+pub fn refused(x: Int) -> Bool
+	refused_candidate(x)
+end
+
+fn annotated_candidate(x: Int) -> Int
+	x / 0
+end
+
+pub fn annotated(x: Int) -> Bool
+	annotated_candidate(x)
+end

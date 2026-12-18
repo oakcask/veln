@@ -2,6 +2,7 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
+:- use_module('source-payloads.pl',[variant_payloads/5]).
 :- use_module('selection-boundary.pl',[blocked_call/5,blocked_value/4]).
 
 % Only explicit peer witnesses supply context to an omitted call. The
@@ -129,98 +130,167 @@ check_divisor_observation(Rules,I,Path,Right,Observed) :-
     ( Evaluation \== missing, once(derive_scoped(Rules,I,divisor_admission(Op,Ref),_)) ->
         mismatch(Path,Right,divisor_refusal(Op,Evaluation,Observed))
     ; true ),
-    % A recovery type can hide a contradiction farther down its type inputs.
-    ( divisor_operand_blocker(I,Path,F,[Left,Right],Blocker) ->
-        reject_divisor_operand(Path,Right,Op,Blocker)
-    ; true ),
+    compare_divisor_operand_types(Rules,I,Path,F,Op,Left,Right,_),
     ( trie_lookup(I,body_failure(F),Failed) ->
         ( Failed == true -> true
         ; mismatch(Path,Right,divisor_refusal_in_checked_body(Op)) )
     ; mismatch(Path,Right,divisor_refusal_without_body(Op,F)) ).
 
+compare_divisor_operand_types(Rules,I,Path,F,Op,Left,Right,Gate) :-
+    divisor_operand_types(Rules,I,Path,F,Left,Right,Evidence),
+    ( Evidence == established -> Gate = refused
+    ; Evidence = blocked(Blocker) -> reject_divisor_operand(Path,Right,Op,Blocker)
+    ; Gate = gap ).
+
 reject_divisor_operand(Path,Right,Op,selection(Id,Reason)) :-
     mismatch(Path,Right,conflicting_divisor_operand_selection(Op,Id,Reason)).
 reject_divisor_operand(Path,Right,Op,operator_operand(Id)) :-
     mismatch(Path,Right,conflicting_divisor_operand_type(Op,Id)).
+reject_divisor_operand(Path,Right,Op,non_int(Id)) :-
+    mismatch(Path,Right,non_int_type_evidence(Op,Id)).
 
-divisor_operand_blocker(I,Path,F,Ids,Blocker) :-
-    member(Id,Ids), operand_type_evidence(I,Path,F,Id,blocked(Blocker)), !.
+% Prove the selected Int type, not the admissibility of its value. A node's
+% reported type, hint, match binding type and divisor event are not premises.
+% Cache the answer per selected path so local aliases and joins can share it.
+divisor_operand_types(Rules,I,Path,F,Left,Right,Evidence) :-
+    both_int(Rules,I,Path,F,[Left,Right],Evidence).
 
-% Cache an evidence status, not an entire expression or proof. A chain of
-% nested divisor checks can share the same dividend type dependencies.
-operand_type_evidence(I,Path,F,Id,Evidence) :-
-    Key = operand_type_evidence(F,Id),
+int_evidence(Rules,I,Path,F,Id,Steps,Evidence) :-
+    Key = int_type_evidence(F,Id,Steps),
     ( trie_lookup(I,Key,Cached) ->
         ( Cached == checking -> mismatch(Path,Id,cyclic_operand_type_evidence)
         ; Evidence = Cached )
     ; trie_insert(I,Key,checking),
-      ( type_blocker(I,Path,F,Id,Blocker) -> Found = blocked(Blocker)
-      ; Found = no_blocker ),
+      ( source_int_evidence(Rules,I,Path,F,Id,Steps,Found) -> true ; Found = unknown ),
       trie_update(I,Key,Found), Evidence = Found ).
 
-type_blocker(I,Path,F,Id,Blocker) :-
+source_int_evidence(Rules,I,Path,F,Id,Steps,Evidence) :-
     trie_lookup(I,node(Id),value(F,Kind,_,_)),
-    ( blocked_value(I,F,Id,Reason) -> Blocker = selection(Id,Reason)
+    ( blocked_value(I,F,Id,Reason) -> Evidence = blocked(selection(Id,Reason))
     ; Kind == call, trie_lookup(I,call_callee(Id),Callee), blocked_call(I,F,Id,Callee,Reason) ->
-        Blocker = selection(Callee,Reason)
-    ; Kind = local(Key,_), unannotated_initializer(I,F,Key,Init) ->
-        operand_type_evidence(I,Path,F,Init,blocked(Blocker))
-    ; Kind = field(Label), trie_lookup(I,field_base(Id),Base),
-      projected_literal_field(I,F,Base,Label,Child) ->
-        operand_type_evidence(I,Path,F,Child,blocked(Blocker))
-    ; numeric_type_inputs(I,Id,Kind,Inputs) ->
-        ( member(Refused,Inputs), trie_lookup(I,refused_operator_operand(Refused),true) ->
-            Blocker = operator_operand(Refused)
-        ; divisor_operand_blocker(I,Path,F,Inputs,Blocker) )
-    ; result_arms(I,Id,Kind,[Arm|Arms]) ->
-        operand_type_evidence(I,Path,F,Arm,blocked(Blocker)),
-        forall(member(Other,Arms), operand_type_evidence(I,Path,F,Other,blocked(_)))
-    ; memberchk(Kind,[begin,branch]), trie_lookup(I,numeric_shape_children(Id),Lines),
-      last(Lines,Tail), \+ trie_lookup(I,decompose(Tail),_), \+ trie_lookup(I,defer_line(Tail),true),
-      operand_type_evidence(I,Path,F,Tail,blocked(Blocker)) ).
+        Evidence = blocked(selection(Callee,Reason))
+    ; shape_int_evidence(Kind,Rules,I,Path,F,Id,Steps,Evidence) ).
 
-unannotated_initializer(I,F,Key,Init) :-
-    ( trie_lookup(I,unannotated_local(F,Key),Init) -> true
-    ; trie_lookup(I,unannotated_decomposition(Key),Init),
-      trie_lookup(I,node(Init),value(F,_,_,_)) ).
+shape_int_evidence(K,_,_,_,_,Id,Steps,Evidence) :-
+    modeled_feature(literal(K)), !, leaf_int_evidence(Id,Steps,K,Evidence).
+shape_int_evidence(local(Key,_),Rules,I,Path,F,Id,Steps,Evidence) :- !,
+    ( trie_lookup(I,divisor_parameter(F,Key),Wire), \+ trie_lookup(I,omitted_parameter(F,Key),true) ->
+        declared_int(Rules,I,Id,Wire,Steps,Evidence)
+    ; trie_lookup(I,divisor_binding(Key),binding(Origin,Prefix)),
+      append(Prefix,Steps,Selected),
+      binding_int(Origin,Rules,I,Path,F,Selected,Evidence) ).
+shape_int_evidence(field(Label),Rules,I,Path,F,Id,Steps,Evidence) :- !,
+    trie_lookup(I,field_base(Id),Base), int_evidence(Rules,I,Path,F,Base,[field(Label)|Steps],Evidence).
+shape_int_evidence(record(_),Rules,I,Path,F,Id,Steps,Evidence) :- !,
+    ( Steps = [field(Label)|Rest], trie_lookup(I,literal_field(Id,Label),child(Child)) ->
+        int_evidence(Rules,I,Path,F,Child,Rest,Evidence)
+    ; Evidence = blocked(non_int(Id)) ).
+shape_int_evidence(K,Rules,I,Path,F,Id,Steps,Evidence) :-
+    memberchk(K,[begin,branch]), !,
+    trie_lookup(I,numeric_shape_children(Id),Lines),
+    ( last(Lines,Tail), \+ trie_lookup(I,decompose(Tail),_), \+ trie_lookup(I,defer_line(Tail),true) ->
+        int_evidence(Rules,I,Path,F,Tail,Steps,Evidence)
+    ; Evidence = blocked(non_int(Id)) ).
+shape_int_evidence(if,Rules,I,Path,F,Id,Steps,Evidence) :- !,
+    trie_lookup(I,numeric_shape_children(Id),Children),
+    ( exhaustive_if_arms(Children,Arms) -> any_int(Rules,I,Path,F,Arms,Steps,Evidence)
+    ; Evidence = blocked(non_int(Id)) ).
+shape_int_evidence(match,Rules,I,Path,F,Id,Steps,Evidence) :- !,
+    trie_lookup(I,numeric_shape_children(Id),[_|Arms]),
+    any_int(Rules,I,Path,F,Arms,Steps,Evidence).
+shape_int_evidence(Op,Rules,I,Path,F,Id,Steps,Evidence) :-
+    numeric_type_inputs(I,Id,Op,Inputs), !,
+    ( Steps \== [] -> Evidence = blocked(non_int(Id))
+    ; member(Refused,Inputs), trie_lookup(I,refused_operator_operand(Refused),true) ->
+        Evidence = blocked(operator_operand(Refused))
+    ; same_length(Inputs,Types), maplist(=(int),Types),
+      once(derive(Rules,operator(Op,Types,ordinary,int),_)),
+      both_int(Rules,I,Path,F,Inputs,Evidence) ).
+shape_int_evidence(call,Rules,I,Path,F,Id,Steps,Evidence) :-
+    ( monomorphic_result(I,Id,_,Wire) -> declared_int(Rules,I,Id,Wire,Steps,Evidence)
+    ; Steps = [payload(Names,Arity,N)|Rest],
+      trie_lookup(I,selected_constructor(Id),selected(_,Type,Tag)), constructor_path(Names,Type,Tag),
+      trie_lookup(I,constructor_arguments(Id),Args), length(Args,Arity), nth0(N,Args,Arg),
+      int_evidence(Rules,I,Path,F,Arg,Rest,Evidence) ).
+shape_int_evidence(name(_),Rules,I,_,_,Id,Steps,Evidence) :-
+    trie_lookup(I,module_value_reference(Id),Key), trie_lookup(I,published_module_value(Key),Wire),
+    declared_int(Rules,I,Id,Wire,Steps,Evidence).
+shape_int_evidence(perform(_,_),Rules,I,_,_,Id,Steps,Evidence) :-
+    trie_lookup(I,performed(Id),operation(_,_,_,Wire,_)),
+    declared_int(Rules,I,Id,Wire,Steps,Evidence).
 
-projected_literal_field(I,F,Base,Label,Child) :-
-    ( trie_lookup(I,node(Base),value(F,local(Key,_),_,_)),
-      unannotated_initializer(I,F,Key,Init) -> Record = Init
-    ; Record = Base ),
-    trie_lookup(I,literal_field(Record,Label),child(Child)).
+binding_int(let(Init,Annotated),Rules,I,Path,F,Steps,Evidence) :-
+    trie_lookup(I,node(Init),value(F,_,_,_)),
+    ( Annotated == true ->
+        trie_lookup(I,resolved_local_annotation(Init),Wire), declared_int(Rules,I,Init,Wire,Steps,Evidence)
+    ; int_evidence(Rules,I,Path,F,Init,Steps,Evidence) ).
+binding_int(subject(Match),Rules,I,Path,F,Steps,Evidence) :-
+    trie_lookup(I,node(Match),value(F,match,_,_)),
+    trie_lookup(I,numeric_shape_children(Match),[Input|_]),
+    int_evidence(Rules,I,Path,F,Input,Steps,Evidence).
 
-% Follow operands that establish a numeric result, not all descendants.
-% A selected call's arguments and a block prefix can fail independently
-% of the result type. A nested value restriction (e.g. 1 / 0) is also not
-% a contradiction of the nested operator's operand types.
+declared_int(Rules,I,Id,Wire,Steps,Evidence) :-
+    once(observed_type(Wire,Type)),
+    ( selected_type(Rules,I,Type,Steps,T) -> leaf_int_evidence(Id,[],T,Evidence)
+    ; member(payload(_,_,_),Steps) -> Evidence = unknown
+    ; Evidence = blocked(non_int(Id)) ).
+
+selected_type(_,_,T,[],T).
+selected_type(Rules,I,record(Fields),[field(Label)|Steps],T) :-
+    once(derive(Rules,binding_type(record(Fields),[field(Label)],U),_)),
+    selected_type(Rules,I,U,Steps,T).
+selected_type(Rules,I,Type,[payload(Names,Arity,N)|Steps],T) :-
+    ( variant_payloads(Rules,I,Type,Names,Ts) -> true
+    ; last(Names,Tag),
+      once(derive(Rules,arm_constructor(Type,Tag,Base),_)), Base = adt(builtin,Owner,_),
+      constructor_path(Names,Owner,Tag), once(derive(Rules,constructor_payloads(Base,Tag,Ts),_)) ),
+    length(Ts,Arity), nth0(N,Ts,U), selected_type(Rules,I,U,Steps,T).
+
+constructor_path(Names,Owner,Tag) :- ( Names == [Tag] ; Names == [Owner,Tag] ).
+
+leaf_int_evidence(_,[],int,established) :- !.
+leaf_int_evidence(Id,_,_,blocked(non_int(Id))).
+
+% An integer operator has Int type only when every type input does. Its
+% value restriction and the admission of a selected call's arguments are
+% separate. Do not follow a block prefix, condition, or unselected sibling.
 numeric_type_inputs(I,Id,binary(Op),[L,R]) :-
     integer_binary(Op), trie_lookup(I,numeric_shape_children(Id),[L,R]).
 numeric_type_inputs(I,Id,prefix(Op),[Child]) :-
     integer_prefix(Op), trie_lookup(I,prefix_operand(Id),Child).
 
-% An independently typed arm can establish the type despite another arm's
-% failure. Contradict a recovered join only if every result path is blocked.
-% Conditions and the scrutinee are not result paths.
-result_arms(I,Id,if,Arms) :-
-    trie_lookup(I,numeric_shape_children(Id),Children), exhaustive_if_arms(Children,Arms).
-result_arms(I,Id,match,Arms) :-
-    trie_lookup(I,numeric_shape_children(Id),[_|Arms]).
+both_int(_,_,_,_,[],established).
+both_int(Rules,I,Path,F,[Id|Ids],Evidence) :-
+    int_evidence(Rules,I,Path,F,Id,[],Here),
+    ( Here = blocked(_) -> Evidence = Here
+    ; both_int(Rules,I,Path,F,Ids,Rest),
+      ( Here == established -> Evidence = Rest
+      ; Rest = blocked(_) -> Evidence = Rest
+      ; Evidence = unknown ) ).
+
+% At a join an arm supports only the type of its selected path. A Bool arm
+% cannot validate a recovery Int, and an unknown arm cannot disprove Int.
+any_int(_,_,_,_,[],_,unknown).
+any_int(Rules,I,Path,F,[Id|Ids],Steps,Evidence) :-
+    int_evidence(Rules,I,Path,F,Id,Steps,Here),
+    ( ( Here == established ; Ids == [] ) -> Evidence = Here
+    ; any_int(Rules,I,Path,F,Ids,Steps,Rest),
+      ( Here = blocked(_), Rest = blocked(_) -> Evidence = Here
+      ; Rest == established -> Evidence = established
+      ; Evidence = unknown ) ).
 
 exhaustive_if_arms([Last],[Last]).
 exhaustive_if_arms([_,Arm|Rest],[Arm|Arms]) :- exhaustive_if_arms(Rest,Arms).
 
-% For a directly supplied argument, require both operand types and the
-% independent divisor proof. Neither the operator's result nor its reported
-% diagnostic is a premise for the call's refusal.
+% For a directly supplied argument, require the independent operand type
+% and divisor proofs, not the operator's result or its reported diagnostic.
 direct_divisor_refusal(Rules,I,Path,F,N) :-
     trie_lookup(I,node(N),value(F,binary(Op),_,_)),
     modeled_feature(divisor(Op,dynamic)),
     trie_lookup(I,numeric_shape_children(N),[Left,Right]),
-    operand(I,F,Left,int), operand(I,F,Right,int),
     constant_zero_refusal(Rules,I,Path,F,Op,Right),
     \+ refused_operand(I,[Left,Right]),
-    \+ divisor_operand_blocker(I,Path,F,[Left,Right],_).
+    divisor_operand_types(Rules,I,Path,F,Left,Right,established).
 
 constant_zero_refusal(Rules,I,Path,F,Op,Right) :-
     Ref = source_integer(F,Right),
@@ -237,11 +307,14 @@ divisor_gate(Rules,I,F,Path,Op,Left,Right,Gate) :-
     integer_evaluation(Rules,I,Path,Ref,Evaluation),
     ( Evaluation == missing -> Gate = gap
     ; trie_lookup(I,refused_divisor(Right),Observed) ->
-        ( Op == Observed, once(derive_scoped(Rules,I,divisor_refusal(Op,Ref),_)) -> Gate = refused
+        ( Op == Observed, once(derive_scoped(Rules,I,divisor_refusal(Op,Ref),_)) ->
+            compare_divisor_operand_types(Rules,I,Path,F,Op,Left,Right,Gate)
         ; mismatch(Path,Right,divisor_refusal(Op,Evaluation,Observed)) )
     ; once(derive_scoped(Rules,I,divisor_admission(Op,Ref),_)) -> Gate = admitted
-    ; divisor_operand_blocker(I,Path,F,[Left,Right],_) -> Gate = gap
-    ; mismatch(Path,Right,missing_divisor_refusal(Op,Evaluation)) ).
+    ; divisor_operand_types(Rules,I,Path,F,Left,Right,Evidence),
+      ( Evidence == established -> mismatch(Path,Right,missing_divisor_refusal(Op,Evaluation))
+      ; Evidence = blocked(_) -> Gate = refused
+      ; Gate = gap ) ).
 
 % The source index owns the cache. A node holds only a signed value or a
 % status, never a subtree or a proof tree. Child results are scoped inputs to

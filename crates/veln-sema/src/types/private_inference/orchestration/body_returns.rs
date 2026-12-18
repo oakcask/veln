@@ -80,7 +80,7 @@ pub(crate) fn infer_private_function_body_return_types(
             &mut state.dependents,
         );
         if changes.is_empty() {
-            changes = pass.recheck_provisional(functions, &snapshot, state);
+            changes = pass.recheck_provisional_divisor_refusals(functions, &snapshot, state);
             if changes.is_empty() {
                 break;
             }
@@ -172,10 +172,11 @@ impl<'a> BodyReturnPass<'a> {
         evidence
     }
 
-    // A scalar result can seed a circular return, but the tentative shape
-    // must not survive if the dependent evaluation does not become admitted.
-    // Recheck only these seeds, before call-site inference uses them.
-    fn recheck_provisional(
+    // A scalar result can seed a circular return while one of its inputs
+    // still waits. Withdraw that seed only if settling the wait reveals that
+    // the selected result depends on a refused divisor. Leave ordinary type
+    // recovery unchanged, including mismatches reported through callers.
+    fn recheck_provisional_divisor_refusals(
         &mut self,
         functions: &mut [FunctionSignature],
         snapshot: &BodyReturnSnapshot,
@@ -186,13 +187,13 @@ impl<'a> BodyReturnPass<'a> {
             .into_iter()
             .filter_map(|index| {
                 let evidence = self.infer(index, snapshot, &mut state.dependents);
-                let signature = &mut functions[index];
-                if evidence.accepted && evidence.ty == signature.return_type {
+                if evidence.refusal != ValueRefusal::ZeroDivisor {
                     return None;
                 }
                 self.provisional.remove(&index);
+                let signature = &mut functions[index];
                 signature.return_type = Type::Unknown;
-                signature.refused_divisor_return = evidence.refusal == ValueRefusal::ZeroDivisor;
+                signature.refused_divisor_return = true;
                 // Don't recreate a disproved seed from peers that depended on it.
                 state.replay.unstable.insert(index);
                 Some((index, true))

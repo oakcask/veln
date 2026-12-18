@@ -471,11 +471,11 @@ fn private_return_seeds_recheck_pending_arguments_inside_selected_values() {
             &[],
         ),
         (
-            "selected field seed fails the sibling recheck",
+            "selected field seed survives an ordinary sibling mismatch",
             "{pending: id<Int>(f()), independent: true}.independent",
-            Type::Unknown,
+            Type::bool(),
             None,
-            &[],
+            &["type.mismatch"],
         ),
         (
             "vector member",
@@ -506,11 +506,11 @@ fn private_return_seeds_recheck_pending_arguments_inside_selected_values() {
             &[],
         ),
         (
-            "pending vector member fails the recheck",
+            "ordinary vector member mismatch does not withdraw the seed",
             "true or id<Vec<Int>>([f()]) == [1]",
-            Type::Unknown,
+            Type::bool(),
             None,
-            &[],
+            &["type.mismatch"],
         ),
         (
             "pending payload cannot defer a refused operand evaluation",

@@ -159,7 +159,6 @@ pub(super) struct PrivateTailEvidence {
     pub(super) ty: Type,
     pub(super) refusal: ValueRefusal,
     pub(super) awaiting_private_return: bool,
-    pub(super) accepted: bool,
 }
 
 pub(super) fn infer_private_function_tail_evidence(
@@ -205,7 +204,6 @@ pub(super) fn infer_private_function_tail_evidence(
         // Only recheck a type that depends on settling the wait. A discarded
         // pending statement does not make an independently typed tail provisional.
         awaiting_private_return: tail_pending && outcome.awaiting_private_return,
-        accepted: outcome.accepted,
     }
 }
 

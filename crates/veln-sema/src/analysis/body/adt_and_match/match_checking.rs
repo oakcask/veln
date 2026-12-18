@@ -41,6 +41,11 @@ impl<'a> FunctionChecker<'a> {
             self.expression_result_facts(scrutinee, Some(&scrutinee_type), failed_scrutinee);
         let domain = RefinedMatchDomain {
             result_facts: &result_facts,
+            operand_recovery: self
+                .divisor_admission
+                .operand_types
+                .expression_recovery(scrutinee.node_id),
+            failed_input: failed_scrutinee,
             ty: &scrutinee_type,
             stable_place,
         };
@@ -62,9 +67,7 @@ impl<'a> FunctionChecker<'a> {
             arms,
             refined_coverage.as_ref(),
         );
-        let established_int = result.established_int;
-        let ty = result.materialize();
-        self.record_int_type_evidence(expr.node_id, &ty, established_int);
+        let ty = self.materialize_checked_result(expr, result);
         self.retain_expression_type(expr, &ty, diagnostics_before, rejected_before);
         ty
     }
@@ -230,6 +233,12 @@ impl<'a> FunctionChecker<'a> {
         let (pattern_bindings_admitted, arm_plan) =
             self.prepare_match_arm_pattern(domain, arm, refined_coverage);
         self.bind_pattern_result_facts(domain.result_facts, &arm.pattern, scope.saved_bindings);
+        self.divisor_admission.operand_types.bind_pattern(
+            &arm.pattern,
+            &mut self.bindings[scope.saved_bindings..],
+            &domain.operand_recovery,
+            domain.failed_input || !pattern_bindings_admitted,
+        );
         self.push_match_arm_binding_refinement(
             domain.stable_place,
             &arm.pattern,
@@ -602,9 +611,7 @@ impl<'a> FunctionChecker<'a> {
         if let Some(else_branch) = else_branch {
             self.infer_if_branch(expr, else_branch, expected, &mut result);
         }
-        let established_int = result.established_int;
-        let ty = result.materialize();
-        self.record_int_type_evidence(expr.node_id, &ty, established_int);
+        let ty = self.materialize_checked_result(expr, result);
         self.retain_expression_type(expr, &ty, diagnostics_before, rejected_before);
         ty
     }

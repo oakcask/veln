@@ -1373,20 +1373,21 @@ arguments. For a resolved handler, `M_i` contains its handled effect and
 `D_i` contains its handler declaration effects. Both sets are empty if
 handler lookup fails or a required construction input is refused because of
 a constant zero divisor. A supplied argument is required here if its position
-corresponds to a declared construction parameter. Other argument errors, such
-as a wrong argument count or an incompatible type, still use the resolved
-handler for `M_i` and `D_i`. A divisor refusal in a surplus argument therefore
-keeps the mask and declaration effects. Surplus expressions have no parameter
-context, but their diagnostics are still reported and their independent effects
-contribute to `A_i`. For ordinary arity or type recovery, the checker computes
-`A_i` without the declared parameter context. Refusal in a required input
-instead retains that context for [independent argument effects](#refused-effect-arguments),
-even when the count is also wrong. A surplus expression can use a local
-completed by an earlier argument in the same list, but receives no parameter
-context of its own. Neither recovery admits the construction or publishes
-tentative local types. The
-[`human diagnostic check`](../../examples/specification/check/integer-zero-divisor-handler-effects-human/)
-shows the arity and divisor errors alongside the retained argument effects.
+corresponds to a declared construction parameter. A divisor refusal in a
+surplus argument leaves the resolved handler's mask and declaration effects
+intact. The surplus expression has no parameter context of its own. It can
+use a local completed by an earlier argument in the same list. Its
+diagnostics and independent evaluation effects still contribute to checking.
+
+If a required argument has a refused divisor, its refusal does not discard
+parameter context for [independent argument effects](#refused-effect-arguments),
+even when the argument count is also wrong. A divisor refusal in either a
+required or a surplus argument prevents construction and does not publish
+tentative local types outside the argument list. The diagnostics in
+`examples/specification/check/integer-zero-divisor-handler-recovery-context-human/`
+show these boundaries both directly and through a private wrapper. These
+divisor rules do not specify how either check selects contextual argument
+effects during ordinary type-error recovery.
 
 Starting with the body effects `R_(n+1)`, the remaining effects are `R_1`,
 where `R_i = A_i union (R_(i+1) minus M_i) union D_i`. An earlier entry can

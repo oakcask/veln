@@ -128,6 +128,7 @@ impl<'a> FunctionChecker<'a> {
                 matches!(expr.kind, ExprKind::Call { .. }).then_some(expr.node_id),
             )
         });
+        let diagnostic_count = self.diagnostics.len();
         let ty = if self.cyclic_argument_replay != Some(expr.node_id)
             && self.environment.has_cyclic_effect_argument(
                 expr,
@@ -141,6 +142,16 @@ impl<'a> FunctionChecker<'a> {
             self.infer_atomic_expr(expr, expected)
                 .unwrap_or_else(|| self.infer_composite_expr(expr, expected))
         };
+        if ty == Type::Unknown && self.diagnostics.len() > diagnostic_count {
+            // This missing type must not become an Int witness solely because
+            // an enclosing record or a later use of the binding expects Int.
+            self.divisor_admission
+                .operand_types
+                .record_expression_recovery(
+                    expr.node_id,
+                    crate::semantic_model::ResultRecovery::whole(true),
+                );
+        }
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {
             body.expression(expr, expected.map(|e| &e.ty), &ty);
@@ -274,11 +285,9 @@ impl<'a> FunctionChecker<'a> {
                     self.check_satisfy_clause(expr, satisfy, expected);
                 }
                 self.push_hole_diagnostic(expr, name.as_deref(), satisfy.as_ref(), expected);
-                Some(
-                    expected
-                        .map(|expected| expected.ty.clone())
-                        .unwrap_or(Type::Unknown),
-                )
+                let ty = expected.map_or(Type::Unknown, |expected| expected.ty.clone());
+                self.record_int_type_evidence(expr.node_id, &ty, false);
+                Some(ty)
             }
             ExprKind::NamePath { segments, .. } => {
                 Some(self.infer_name_path(segments, expr, expected))

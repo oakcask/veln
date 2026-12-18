@@ -1,3 +1,4 @@
+use super::divisor_operand_types::IntBranchEvidence;
 use super::*;
 
 impl<'a> FunctionChecker<'a> {
@@ -50,7 +51,13 @@ impl<'a> FunctionChecker<'a> {
         let diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
         let actual = self.infer_expr(branch_expr, expected.or(recovery_expected.as_ref()));
-        result.established_int |= self.is_resolved_int(branch_expr, &actual);
+        result.operand_evidence.observe(
+            &actual,
+            &self
+                .divisor_admission
+                .operand_types
+                .expression_recovery(branch_expr.node_id),
+        );
         if self.diagnostics.len() != diagnostic_count
             && expected.is_none_or(|expected| {
                 matches!(
@@ -83,6 +90,19 @@ impl<'a> FunctionChecker<'a> {
         } else {
             self.rollback_binding_inference_transaction();
         }
+    }
+
+    pub(super) fn materialize_checked_result(
+        &mut self,
+        expr: &Expr,
+        mut result: ControlFlowResultJoin,
+    ) -> Type {
+        let evidence = std::mem::take(&mut result.operand_evidence);
+        let ty = result.materialize();
+        self.divisor_admission
+            .operand_types
+            .record_expression_recovery(expr.node_id, evidence.unestablished(&ty));
+        ty
     }
 
     fn control_flow_result_expected(
@@ -236,7 +256,7 @@ pub(super) fn contribute_control_flow_result(
 pub(super) struct ControlFlowResultJoin {
     pub(super) recovery_type: Type,
     pub(super) joined: Option<AggregateTypeJoin>,
-    pub(super) established_int: bool,
+    operand_evidence: IntBranchEvidence,
     failed: bool,
     diagnosed_record: Option<Box<ControlFlowResultJoin>>,
 }
@@ -246,7 +266,7 @@ impl ControlFlowResultJoin {
         Self {
             recovery_type,
             joined: None,
-            established_int: false,
+            operand_evidence: IntBranchEvidence::default(),
             failed: false,
             diagnosed_record: None,
         }

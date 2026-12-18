@@ -47,6 +47,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_operator_programs(Observer,Rules),
     check_literal_operators(Observer,Rules),
     check_constant_divisors(Observer,Rules),
+    check_selected_divisor_paths(Observer,Rules),
     check_operator_argument_blocks(Observer,Rules),
     check_selection_argument_blocks(Observer,Rules),
     check_annotation_argument_blocks(Observer,Rules),
@@ -961,6 +962,31 @@ divisor_probe("(~0 >>> 63)",binary('ShiftRightLogical',prefix('BitwiseNot',integ
 divisor_probe("(4611686018427387904 * 4)",binary('Multiply',integer(4611686018427387904),integer(4))).
 divisor_probe("divisor",dynamic).
 divisor_probe("(1 << 63 + 1)",binary('ShiftLeft',integer(1),binary('Add',integer(63),integer(1)))).
+
+% Vary the result path independently of the divisor. An Int result shape
+% from recovery cannot satisfy the premise, even next to a healthy Bool arm.
+check_selected_divisor_paths(Observer,Rules) :-
+    forall(( member(Op-Infix,['Divide'-"/",'Remainder'-"%"]),
+             member(Other-Evidence,["x"-established,"true"-blocked(_),"false + 2"-blocked(_)]),
+             member(Left-Right,["true + 1"-Other,Other-"true + 1"]),
+             divisor_join(Join,Left,Right) ),
+        ( format(string(Source), 'pub fn sample(flag: Bool, x: Int) -> Int~n\tlet base = begin~n\t\t~s~n\tend~n\tlet first = base~n\tlet second = first~n\tlet { inner: r } = second~n\tr.value ~s (1 - 1)~nend~n',
+                 [Join,Infix]),
+          ( observe(Observer,Source,true,Facts), memberchk(root(F,expr,N),Facts),
+            memberchk(node(F,N,binary(Op),[A,B],_,_,_),Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts),
+                  operator_certificates:divisor_operand_types(Rules,I,generated,F,A,B,Evidence),
+                  check_divisor_observations(Rules,I,generated,Facts) ),
+                trie_destroy(I)),
+            ( Evidence == established -> memberchk(refused_divisor(B,Op),Facts)
+            ; \+ memberchk(refused_divisor(B,Op),Facts) ) -> true
+          ; throw(error(generated_divisor_type_path_mismatch(Op,Join,Evidence),_)) ) )).
+
+divisor_join(Join,A,B) :-
+    format(string(Join), 'if flag~n\t\t\t{ inner: { value: ~s } }~n\t\telse~n\t\t\t{ inner: { value: ~s } }~n\t\tend', [A,B]).
+divisor_join(Join,A,B) :-
+    format(string(Join), 'match x~n\t\t\t0 => { inner: { value: ~s } }~n\t\t\t_ => { inner: { value: ~s } }~n\t\tend', [A,B]).
 
 check_operator_argument_blocks(Observer,Rules) :-
     forall((operator_argument_probe(Op,Token,Goal,Infix),

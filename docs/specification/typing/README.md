@@ -2352,22 +2352,36 @@ right operand of the matching operator in a failed function body or handler
 clause. Module initializers do not supply executable divisor observations.
 The owner failure is required even when operand type facts are missing. An
 operand type refusal on the same operator contradicts divisor refusal even
-when operand types are missing. A final unresolved or ambiguous value selection
-also contradicts the observation when the operand type depends on it. The
-checker follows numeric inputs, the expression tail of a sequence, and the
-result paths of a `match` or an `if` with a final `else`. A failure in a
-branch blocks the result type through this check only if every result path
-is blocked. For a simple unannotated binding, the checker follows its
-initializer. For a field read, it can follow the selected field of a record
-literal, including through such a binding. It does not follow every descendant: a failed block prefix, an
-unselected field, or a nested zero-divisor refusal is not by itself evidence
-against the operand type. A known non-`Int` operand or a divisor proved
-nonzero or without a constant value also disproves the observation. Missing
-type or syntax evidence alone cannot establish refusal. `Float` division does
-not use the divisor judgement, and predicate arithmetic is outside this
-comparison. The [facts tests](typing-facts-tests.pl) reject fabricated refusals
-when the dividend depends on failed lookup or an incompatible numeric operand,
-and preserve refusals with independent type evidence.
+when operand types are missing. A divisor proved nonzero or without a constant
+value also disproves the observation. `Float` division does not use the divisor
+judgement, and predicate arithmetic is outside this comparison.
+
+The operand proof follows the selected path from the expression to its type
+inputs. A field read adds a field step. An unannotated `let` or `match` binding
+follows its resolved binding key to the initializer or scrutinee, with the
+steps contributed by its pattern. An expression block follows its tail. A
+record literal follows only the selected field, and a supported constructor
+projection follows only the selected payload. A written annotation or an
+independent declaration can supply the selected type without requiring that
+its initializer or arguments evaluate. For an `if` with a final `else` or a
+`match`, at least one result arm must independently establish `Int` at the
+selected path. A healthy `Bool` arm does not establish an `Int` recorded for
+recovery in another arm. A failed block prefix, an unselected field, or a
+nested zero-divisor refusal does not itself contradict the selected type.
+
+The proof does not use operand type hints, recovered expression types,
+retained match binding types, or the divisor observation to establish `Int`.
+It distinguishes a contradiction from a missing type premise. For example,
+an unresolved selection or an incompatible numeric operand can contradict an
+observation, whereas a call whose generic result cannot be reconstructed
+leaves this comparison unsupported. When the independent premises establish
+both `Int` types and a constant zero value, the checker rejects a missing
+observation at the divisor. The [fact tests](typing-facts-tests.pl) use the
+same source as the CLI operand-path check in
+[Constant integer divisor admission](../types.md#constant-integer-divisor-admission).
+They check the unchanged observations and insert or remove one observation at
+a time. The [generated comparison](#generated-comparisons) varies the selected
+arm type and ordering through block tails, aliases, and decomposition.
 
 For an annotated local function value, the direct call certificate also
 follows the resolved binding to a fixed source call in its initializer. If
@@ -2376,9 +2390,9 @@ supply the callable shape but not admission. A direct invocation of that
 local contributes no invocation effects and cannot serve as an admitted
 handler argument. This check does not trace arbitrary initializer forms.
 
-An independent refusal proof for a directly supplied argument starts from
-completed `Int` operand types and requires no contradictory evidence along
-these supported type paths. It does not certify which
+An independent refusal proof for a directly supplied argument requires both
+`Int` operand types along these supported paths and a constant-zero proof.
+It does not certify which
 [omitted private returns](../types.md#inference-rules) or [ordinary generic
 bounds](../types.md#inferred-generic-direct-calls) depend on a refused result.
 The semantic regressions in

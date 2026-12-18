@@ -1,5 +1,7 @@
-use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
+
+mod fields;
+use fields::RecoveryFields;
 
 // Sparse result provenance is separate from both the diagnostic type and
 // whole-expression acceptance. Clean values allocate nothing. A record can
@@ -10,7 +12,7 @@ pub(crate) struct ResultRecovery(Option<Arc<RecoveryNode>>);
 #[derive(Clone, Debug)]
 enum RecoveryNode {
     Whole(ValueRefusal),
-    Fields(ValueRefusal, BTreeMap<String, ResultRecovery>),
+    Fields(ValueRefusal, RecoveryFields),
 }
 
 /// A zero-divisor result is not an open contextual hole: a caller's expected
@@ -75,7 +77,7 @@ impl ResultRecovery {
             let refusal = fields.iter().map(|(_, fact)| fact.refusal()).max().unwrap();
             Self(Some(Arc::new(RecoveryNode::Fields(
                 refusal,
-                fields.into_iter().collect(),
+                RecoveryFields::new(fields),
             ))))
         }
     }
@@ -96,8 +98,8 @@ impl ResultRecovery {
         result
     }
 
-    // Joins can accumulate many disjoint paths. Mutate the uniquely owned
-    // map in place and visit only incoming keys (and overlapping subpaths).
+    // Visit only the smaller map; a join shares untouched paths even if
+    // previous bindings still hold all earlier versions.
     pub(crate) fn union_assign(&mut self, other: &Self) {
         let Some(right) = &other.0 else {
             return;
@@ -115,35 +117,44 @@ impl ResultRecovery {
                     unreachable!();
                 };
                 *refusal |= *right_refusal;
-                for (name, fact) in right_fields {
-                    fields.entry(name.clone()).or_default().union_assign(fact);
-                }
+                fields.union_assign(right_fields);
             }
             _ => *self = Self::whole(self.refusal() | other.refusal()),
         }
     }
 
-    pub(crate) fn only_divisor_refusals(&self) -> Self {
+    fn is_divisor_only(&self) -> bool {
         match self.0.as_deref() {
-            Some(RecoveryNode::Whole(ValueRefusal::ZeroDivisor)) => self.clone(),
-            Some(RecoveryNode::Fields(ValueRefusal::ZeroDivisor, fields)) => Self::record(
-                fields
-                    .iter()
-                    .filter_map(|(name, fact)| {
-                        let fact = fact.only_divisor_refusals();
-                        fact.has_recovery().then(|| (name.clone(), fact))
-                    })
-                    .collect(),
-            ),
-            _ => Self::default(),
+            Some(RecoveryNode::Whole(ValueRefusal::ZeroDivisor)) => true,
+            Some(RecoveryNode::Fields(ValueRefusal::ZeroDivisor, fields)) => fields.only_divisors(),
+            _ => false,
         }
+    }
+
+    pub(crate) fn only_divisor_refusals(&self) -> Self {
+        if self.is_divisor_only() {
+            return self.clone();
+        }
+        let mut divisors = Vec::new();
+        if let Some(RecoveryNode::Fields(ValueRefusal::ZeroDivisor, fields)) = self.0.as_deref() {
+            fields.visit(&mut |name, fact| {
+                let fact = fact.only_divisor_refusals();
+                if fact.has_recovery() {
+                    divisors.push((name.to_string(), fact));
+                }
+            });
+        }
+        Self::record(divisors)
     }
 
     pub(crate) fn field(&self, name: &str) -> Self {
         match self.0.as_deref() {
             Some(RecoveryNode::Whole(_)) => self.clone(),
-            Some(RecoveryNode::Fields(_, fields)) => fields.get(name).cloned().unwrap_or_default(),
+            Some(RecoveryNode::Fields(_, fields)) => fields.get(name),
             None => Self::default(),
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

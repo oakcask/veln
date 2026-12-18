@@ -1,0 +1,13 @@
+# Compiler/CLI contract: required and surplus divisor refusals have different
+# handler effect masks, both directly and through a private caller. A normal
+# type mismatch is a separate control: direct checking retains the contextual
+# noisy([]) effect; the private wrapper retains only the handler effect.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

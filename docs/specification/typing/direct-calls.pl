@@ -26,6 +26,7 @@ index_literal_fields(I,N,[Label|Labels],[Child|Children]) :-
 index(Index,Path,Fact) :-
     ( Fact = signature(Id,Name,Params,T,Effects,Failed) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
+        index_divisor_parameters(Index,Path,Id,Params),
         store(Index,Path,body_failure(Id),Failed)
     ; Fact = external_signature(Id,_,Name,Params,T,Effects) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
@@ -59,6 +60,7 @@ index(Index,Path,Fact) :-
         ; Fact = node(_,_,call,[C|Args],_,_,Labels) ->
             trie_update(Index,consumer(C),Id),
             store(Index,Path,call_callee(Id),C),
+            store(Index,Path,constructor_arguments(Id),Args),
             ( trie_lookup(Index,pipeline_rhs(Id),true) ->
                 store(Index,Path,pipeline_call(Id),site(C,Args,Labels)) ; true ),
             ( Args = [Arg] -> store(Index,Path,unary(Id),invocation(C,Arg,Labels)) ; true )
@@ -112,27 +114,30 @@ index(Index,Path,Fact) :-
         store(Index,Path,operation_signature_gap(Id),Reason)
     ; Fact = pipeline_decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,pipeline_decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
-    ; Fact = arm(Id,Arm,P) -> store(Index,Path,arm(Id,Arm),P)
+    ; Fact = arm(Id,Arm,P) -> store(Index,Path,arm(Id,Arm),P),
+        index_divisor_pattern(Index,Path,P,subject(Id),[])
     ; Fact = selected_pattern(Id,Arm,Steps,Owner,Tag) ->
         reverse(Steps,Reversed), store(Index,Path,selected_pattern(Id,Arm,Reversed),selected(Owner,Tag))
     ; Fact = match_binding(F,Key,T) -> store(Index,Path,match_binding(F,Key),T)
     ; Fact = completed_local(F,Key,T) -> store(Index,Path,completed_local(F,Key),T)
     ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true)
     ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P)),
-        ( Annotated == false, P = binding(Key,_) ->
-            store(Index,Path,unannotated_decomposition(Key),Id) ; true )
+        index_divisor_pattern(Index,Path,P,let(Id,Annotated),[])
     ; Fact = written_local_annotation(Id,Text) -> store(Index,Path,written_local_annotation(Id),Text)
     ; Fact = resolved_local_annotation(Id,Type) -> store(Index,Path,resolved_local_annotation(Id),Type)
     ; Fact = helper(Id,Name) -> store(Index,Path,helper(Id),Name)
     ; Fact = local_target(Id,K) -> store(Index,Path,local_target(Id),K)
-    ; Fact = root(F,let(binding(K,H),none),Init) ->
-        store(Index,Path,alias_candidate(F,K),H), store(Index,Path,unannotated_local(F,K),Init)
+    ; Fact = root(F,let(P,Annotation),Init), P = binding(Key,Name) ->
+        ( Annotation == none -> store(Index,Path,alias_candidate(F,Key),Name), Annotated = false
+        ; Annotated = true ),
+        index_divisor_pattern(Index,Path,P,let(Init,Annotated),[])
     ; Fact = scheme_alias_binding(F,K,D) -> store(Index,Path,scheme_alias_binding(F,K),D)
     ; Fact = resolved_type_arguments(Id,Types) -> store(Index,Path,resolved_type_arguments(Id),Types)
     ; Fact = selected_fixed_alias(Id,D,Name) -> store(Index,Path,selected_fixed_alias(Id),alias(D,Name))
     ; Fact = selected_scheme_alias(Id,D,Source) -> store(Index,Path,selected_scheme_alias(Id),alias(D,Source))
     ; Fact = scheme_alias_initializer(Id,D,Source) -> store(Index,Path,scheme_alias_initializer(Id),alias(D,Source))
-    ; Fact = handler_clause(F,_,_,_,_,Failed) ->
+    ; Fact = handler_clause(F,_,_,Params,_,Failed) ->
+        index_divisor_parameters(Index,Path,F,Params),
         store(Index,Path,body_failure(F),Failed)
     ; Fact = module_initializer(F,_,Failed) ->
         store(Index,Path,module_initializer(F),true),
@@ -143,6 +148,26 @@ index(Index,Path,Fact) :-
     ; Fact = value_instance(Id,Ts,T) -> store(Index,Path,value_instance(Id),selection(Ts,T))
     ; Fact = instance(Id,Ts,Rows,T) -> store(Index,Path,instance(Id),instance(Ts,Rows,T))
     ; true ).
+
+% Type evidence uses lexical declaration keys, not the types of pattern reads.
+% These origins must be available before checking diagnostic observations.
+index_divisor_parameters(I,Path,F,Params) :-
+    forall(member(param(Key,_,false,Wire),Params),
+           ( Slot = divisor_parameter(F,Key),
+             ( trie_lookup(I,Slot,_) -> throw(error(invalid_certificate(Path,Key,duplicate_declaration),
+                         'Compare the resolved parameter keys with the declarations in this body'))
+             ; trie_insert(I,Slot,Wire) ) )).
+
+index_divisor_pattern(I,Path,binding(Key,_),Origin,Reversed) :- !,
+    reverse(Reversed,Steps), store(I,Path,divisor_binding(Key),binding(Origin,Steps)).
+index_divisor_pattern(I,Path,fields(Fields),Origin,Reversed) :- !,
+    forall(member(Label-P,Fields),
+           index_divisor_pattern(I,Path,P,Origin,[field(Label)|Reversed])).
+index_divisor_pattern(I,Path,variant(Names,Args),Origin,Reversed) :- !,
+    length(Args,Arity),
+    forall(nth0(N,Args,P),
+           index_divisor_pattern(I,Path,P,Origin,[payload(Names,Arity,N)|Reversed])).
+index_divisor_pattern(_,_,_,_,_).
 
 store(Index,Path,Key,Value) :-
     ( trie_lookup(Index,Key,_) -> invalid(Path,Key,duplicate_fact)
