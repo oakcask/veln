@@ -2111,7 +2111,12 @@ reports `selection` with `unknown_effect_target`, `unknown_effect_operation`
 or `private_effect_target`; without either fact it reports `facts / operation_signature`.
 These reasons do not prove that the loaded project is complete and do not
 count as a refused operation judgment. An operation selected before an
-argument refusal still has `performed`, not a selection failure.
+argument refusal still has `performed`, not a selection failure. Within one
+source, repeated `performed` observations for the same resolved effect and
+operation name must agree on the declared parameter and result types, even
+when the arguments have different admission outcomes. A conflicting signature
+invalidates the certificate. Operations on
+different effects do not share a signature just because their names match.
 Runtime dispatch is not proved by this check.
 
 ## Ordered handler applications
@@ -2376,11 +2381,11 @@ an expression. It indexes record labels so that field selection, callable
 result lookup and whole-pattern checking can follow child types without
 redecoding the enclosing record. Each pipeline or effect operation must first
 supply its own valid target selection. Pipelines then share the written return
-view by declaration ID, and `perform` expressions share it by resolved effect
-owner and operation name. Conflicting signatures for the same operation are
-inconsistent observations. Constructor payload projections share the
-reconstructed payload types for their selection. This changes how the proof
-obtains type inputs, not the divisor judgement or v56 observation format.
+view by declaration ID. `perform` expressions with a
+[consistent selected signature](#effect-operation-calls) share the view by
+resolved effect owner and operation name. Constructor payload projections
+share the reconstructed payload types for their selection. These shared views
+do not change the divisor judgement or v56 observation format.
 
 For a supported constructor projection, the selected declaration supplies the
 payload template. A fixed `Int` payload still supplies `Int` in a `let` or
@@ -2437,13 +2442,16 @@ head can also refute the selection if its declared type and tag establish a
 nominal owner different from the subject's. This applies to both source ADT
 subjects and modeled builtin subjects: `B::Some(n)` does not select a builtin
 `Option<Int>` payload even if the source type `B` declares `Some(Int)`. A
-source type named `Option` is also a distinct owner; matching the qualifier's
-spelling does not establish compatibility. A divisor refusal observed through
-an incompatible pattern is inconsistent with the pattern. In scoped project
-facts, a short declaration ID and a matching tag do not establish the owner of
-a qualifier that could be an import alias. If a required premise is missing and
-no contradiction is known, the pattern does not prove or refute the operand
-type. A reported refusal does not fill in that premise.
+source type named `Option` is also a distinct owner. A proven owner conflict
+refutes the pattern even if the tag and payloads would fit the builtin, and
+even when the conflict is nested in a sibling payload. This does not rule out
+an unqualified `Some` selected against the builtin subject. A divisor refusal
+observed through an incompatible pattern is inconsistent with the pattern.
+In scoped project facts, a short declaration ID and a matching tag do not
+establish the owner of a qualifier that could be an import alias. If a
+required premise is missing and no contradiction is known, the pattern does
+not prove or refute the operand type. A reported refusal does not fill in
+that premise.
 
 The [fact tests](typing-facts-tests.pl) distinguish valid patterns, patterns
 with an absent sibling field, and subjects whose shape cannot be
@@ -2817,10 +2825,10 @@ not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
 The comparison does not check [provisional recursive results](../types.md#inference-rules).
 It does not decide whether an independent arm can seed rechecking through a
-waiting selection, local binding, call, or aggregate. It also does not distinguish
-a later ordinary argument mismatch from a divisor refusal that withdraws a
-dependent result. The compiler checks cited in the inference rules contrast
-independent seeds with pending bindings and context-only types. They also
+waiting selection, local binding, call, or aggregate. It also does not
+distinguish a later ordinary argument mismatch from a divisor refusal that
+withdraws a dependent result. The compiler checks cited in the inference
+rules contrast independent seeds with pending bindings and context-only types. They also
 check that divisor refusal in a required input prevents dependent publication.
 The generic call regressions in
 `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs`

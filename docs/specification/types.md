@@ -2037,25 +2037,38 @@ independent result can seed a return, but reading a binding of the pending
 scrutinee cannot. An expected type alone is not a seed either. The provisional
 return allows rechecking; it does not admit evaluation of the selection.
 Saving a pending result in a local binding preserves independent type evidence
-on a later read, but the read still waits for the initializer. A call can use
-its result as a provisional type when a waiting argument has independent type
-evidence and the required inputs are otherwise compatible. For an ordinary
-generic call with omitted type arguments, every type parameter used in the
-result also needs evidence from the arguments, not just the expected result.
-A constructor can carry a pending payload's independent type evidence into its
-result when its type arguments are determined by the payloads. None of these
-pending evaluations commits invocation effects or argument constraints.
+on a later read, but the read still waits for the initializer. An annotation
+cannot supply evidence missing from the pending initializer.
+
+A fixed-signature call or an ordinary generic call can use its result as a
+provisional type when a waiting argument has independent type evidence and
+the required inputs are otherwise compatible. For example, suppose one
+branch of an `if` returns `1` and the other calls `f(true)`, where `f` omits
+its return type. Passing that conditional to the ordinary identity function
+`id<Int>` can seed rechecking. Passing `f(true)` directly to `id<Int>` cannot
+seed the return if the recursive argument has no independent type. For an
+ordinary generic call with omitted type arguments, every type parameter used
+in the result also needs evidence from the arguments, not just the expected
+result.
+
+A constructor can carry a pending payload's independent type evidence into
+its result if all type arguments are determined by the payloads. A sibling
+payload can supply the needed bound; a type argument inferred only from the
+expected ADT type cannot. An incompatible payload prevents the constructor
+from seeding the return. These provisional types do not admit the evaluation
+or publish an instance, invocation effects, or argument constraints.
 
 A vector can use an independently typed member to seed its element type,
 provided no known member type conflicts with the join. A dictionary needs
-independent evidence for both the key and value types. A record needs an independent type for every field to establish
-the whole type; a projection can instead use its selected field.
+independent evidence for both the key and value types. A record needs an
+independent type for every field to establish the whole type; a projection
+can instead use its selected field.
 
 Context that only fills in a waiting component cannot supply the missing
 evidence. For example, when a fixed parameter expects `Vec<Int>`, neither an
 empty vector arm nor a call to `empty<T>() -> Vec<T>` with `T` solved only by
 that expectation can seed an omitted recursive return. By contrast, a call
-to `identity(1)` can supply its own `Int` evidence to an arm. If rechecking
+to `id(1)` can supply its own `Int` evidence to an arm. If rechecking
 finds a refused divisor in a required input, the dependent result cannot
 constrain callers.
 

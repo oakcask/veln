@@ -760,8 +760,11 @@ unresolved callee binder occurs in the result. A later annotation on the call
 result cannot select that callback or add the rejected callee's effects. In
 contrast, a result-only pending call whose arguments already pass checking
 retains the callee and argument effects at initialization; later type completion
-does not repeat them. These acceptance rules apply to direct declaration calls
-as well as alias calls.
+does not repeat them. This differs from an argument that is still waiting for
+an omitted private return: a [provisional result type](types.md#inference-rules)
+can seed rechecking, but it does not by itself admit the invocation or add its
+effects. These acceptance rules apply to direct declaration calls as well as
+alias calls.
 
 A [public scheme alias](types.md#public-generic-function-scheme-aliases) or
 re-export chain also retains the terminal declaration's concrete invocation

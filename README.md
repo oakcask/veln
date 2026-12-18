@@ -83,14 +83,14 @@ veln --help
 | `veln doc .` | Generate documentation for the current package directory. |
 | `veln repair --dry-run --json hello.veln` | Preview repair candidates. |
 | `veln explain --list` | List diagnostics with built-in explanations. |
-| `veln metrics --json path/to/project` | Report source dependency metrics. |
+| `veln metrics --json .` | Report source dependency metrics for the current package. |
 | `veln package lock` | Write the package lockfile. |
 | `veln lsp` | Start the language server on stdio. |
 | `veln mcp` | Start the MCP server on stdio. |
 
-Run `check`, `run`, `test`, `doc`, and `repair` from inside the package you
-want to analyze. A path argument selects sources within that package; it does
-not select a different
+Run `check`, `fmt`, `run`, `test`, `doc`, `repair`, and `metrics` from inside
+the package you want to analyze. A source path selects inputs within that
+package; it does not select a different
 [package root](docs/specification/command-analysis.md#shared-command-analysis).
 Use `veln <command> --help` for arguments and options.
 

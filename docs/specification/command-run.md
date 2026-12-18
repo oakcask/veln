@@ -9,7 +9,10 @@ specification-coverage: usage=#run-command; behavior=#analysis-and-execution-gat
 
 Use `veln run [--json] ENTRY [INPUTS ...] [-- ENTRY_ARGS ...]` to execute one
 discovered entry. `ENTRY` is the required function name; `INPUTS` are source
-files or directories. `--json` captures the result in the [run JSON](run-json.md) envelope;
+files or directories in the [selected package](command-analysis.md#shared-command-analysis).
+Directory discovery excludes `.test.veln` companions. Explicitly passing a
+companion file reports `module.test_only_run_input` before source analysis.
+`--json` captures the result in the [run JSON](run-json.md) envelope;
 without it, human diagnostics and process streams are used.
 
 ## Entry and arguments
@@ -29,18 +32,21 @@ even when `--json` is present; they do not produce a run JSON envelope.
 
 ## Analysis and execution gates
 
-Parse, selected source-path module identity, entry resolution, argument
-conversion, selected semantic diagnostics, reachable holes, checked-core
-readiness, and typed-IR readiness all gate backend launch. Reachability follows
-qualified calls through selected-file imports. An explicit alias qualifier and
-the import's full written path select the same target identity for reachability;
+Parse errors and invalid casing in a written module header in the selected
+analysis block `run` before entry lookup, even in a file that the entry does
+not use. Entry resolution, argument conversion, selected semantic diagnostics,
+reachable holes, checked-core readiness, and typed-IR readiness also gate
+backend launch. Reachability follows qualified calls through selected-file
+imports. An explicit alias qualifier and the import's full written path
+select the same target identity for reachability;
 the [name-resolution specification](name-resolution.md#explicit-import-aliases)
 defines their lookup boundary, including the importing package and module that
 own each binding. Imports in same-spelled modules from different packages do
 not cross-quarantine during reachable lowering. A reachable invalid dependency
 declaration blocks the run; unreachable declarations in an imported dependency
-and diagnostics in an unimported manifest dependency do not. An unreachable
-local function does not block the selected entry. Alias-qualified,
+do not block the entry through reachable lowering. An unimported manifest
+dependency is not analyzed. A semantic error confined to an unreachable local
+function does not block the entry through reachable lowering. Alias-qualified,
 full-written-path, and bare calls retain the selected module identity through
 JVM execution when distinct imported modules export the same function name.
 The selected entry also retains its declaring-module identity when a reachable
@@ -250,6 +256,11 @@ even when its body does not read the built-in value.
 Implementation: `crates/veln-cli/src/commands/run.rs`. JVM report projection:
 `crates/veln-cli/src/commands/run_report.rs`. Machine fields and runtime
 projections: [run-json.md](run-json.md). The
+`examples/specification/run/companion-production-exclusion/` and
+`examples/specification/run/companion-explicit-run-rejection-json/` cases
+check the test companion boundary. The
+`examples/specification/run/identifier-casing-module-header-json/` case
+checks rejection before launch. The
 `examples/specification/run/integer-unreachable-divisor-json/` case checks
 that the entry runs and the report omits unreachable divisor errors.
 The

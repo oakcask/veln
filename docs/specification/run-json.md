@@ -128,15 +128,14 @@ behavior. Reachable `begin` and `defer` forms are executable and do not create
 such a blocker. Their runtime behavior is specified by the
 [execution boundary](execution.md#runtime-readiness-and-host-boundaries).
 
-The gate examines the selected entry closure. It includes reachable
-declarations, aliases, type and constructor paths, handler bindings and
-clauses, written imports, source-path-derived module identities, and loaded
-direct dependencies. An unused import path, an unselected source path, or an
-unloaded manifest dependency does not block an otherwise valid entry. An
-invalid declaration outside the closure does not block the entry unless it
-falls under the module immutable value checks or the whole-project
-named-generic and function variance gate described above. Recovery ambiguity
-remains a diagnostic error and is not converted into a recovered name.
+The envelope also reports the [pre-entry gates](command-run.md#analysis-and-execution-gates),
+including parse errors and invalid casing in written module headers in the
+selected analysis. These checks do not depend on entry reachability. Apart
+from the module immutable value and whole-project variance checks described
+above, semantic errors in declarations block execution when the selected
+entry depends on those declarations. An unused import path does not by
+itself include its target in that closure. Recovery ambiguity remains a
+diagnostic error and is not converted into a recovered name.
 
 ## Runtime failures
 
