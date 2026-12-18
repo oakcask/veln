@@ -2437,12 +2437,13 @@ head can also refute the selection if its declared type and tag establish a
 nominal owner different from the subject's. This applies to both source ADT
 subjects and modeled builtin subjects: `B::Some(n)` does not select a builtin
 `Option<Int>` payload even if the source type `B` declares `Some(Int)`. A
-divisor refusal observed through either incompatible pattern is inconsistent
-with the pattern. In scoped project facts, a short declaration ID and a
-matching tag do not establish the owner of a qualifier that could be an
-import alias. If a required premise is missing and no contradiction is known,
-the pattern does not prove or refute the operand type. A reported refusal
-does not fill in that premise.
+source type named `Option` is also a distinct owner; matching the qualifier's
+spelling does not establish compatibility. A divisor refusal observed through
+an incompatible pattern is inconsistent with the pattern. In scoped project
+facts, a short declaration ID and a matching tag do not establish the owner of
+a qualifier that could be an import alias. If a required premise is missing and
+no contradiction is known, the pattern does not prove or refute the operand
+type. A reported refusal does not fill in that premise.
 
 The [fact tests](typing-facts-tests.pl) distinguish valid patterns, patterns
 with an absent sibling field, and subjects whose shape cannot be

@@ -3175,8 +3175,20 @@ distinct_owner_same_tag_divisor(builtin,Facts,Arm,Right) :-
     memberchk(arm(_,Arm,variant(['B','Some'],_)),Facts),
     memberchk(node(_,Arm,binary('Divide'),[_,Right],_,_,_),Facts).
 
+distinct_owner_same_tag_divisor(builtin_namesake,Facts,Arm,Right) :-
+    nested_builtin_divisor(namesake,['Option','Some'],Facts,Arm,Right).
+
+nested_builtin_divisor(Namespace,Names,Facts,Arm,Right) :-
+    ( Namespace == namesake -> Declaration = "type Option\n  Some(Int)\nend\n"
+    ; Declaration = "" ),
+    atomic_list_concat(Names,'::',Head),
+    format(string(Source), '~stype Pair\n  Pair(Option<Int>, Int)\nend\nfn f(x: Pair) -> Int\n  match x\n    Pair(~w(_), n) => n / 0\n    _ => 1\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n', [Declaration,Head]),
+    module_facts(Source,Facts),
+    memberchk(arm(_,Arm,variant(['Pair'],[variant(Names,[wildcard]),binding(_,n)])),Facts),
+    memberchk(node(_,Arm,binary('Divide'),[_,Right],_,_,_),Facts).
+
 test(qualified_divisor_pattern_rejects_distinct_owner_with_same_tag,
-     [forall(member(From,[source,builtin]))]) :-
+     [forall(member(From,[source,builtin,builtin_namesake]))]) :-
     distinct_owner_same_tag_divisor(From,Facts,Arm,Right),
     Refusal = refused_divisor(Right,'Divide'),
     assertion(\+ memberchk(Refusal,Facts)),
@@ -3184,8 +3196,16 @@ test(qualified_divisor_pattern_rejects_distinct_owner_with_same_tag,
     catch(certificate([Refusal|Facts],_),error(invalid_certificate(test,Id,Detail),_),true),
     assertion(Id-Detail == Right-conflicting_divisor_pattern('Divide',Arm)).
 
-test(qualified_divisor_pattern_requires_refusal_for_matching_owner) :-
-    qualified_same_tag_divisor('A',Facts,_,Right),
+matching_owner_divisor(source,Facts,Right) :-
+    qualified_same_tag_divisor('A',Facts,_,Right).
+matching_owner_divisor(unqualified_builtin,Facts,Right) :-
+    nested_builtin_divisor(namesake,['Some'],Facts,_,Right).
+matching_owner_divisor(qualified_builtin,Facts,Right) :-
+    nested_builtin_divisor(no_namesake,['Option','Some'],Facts,_,Right).
+
+test(divisor_pattern_requires_refusal_for_matching_owner,
+     [forall(member(From,[source,unqualified_builtin,qualified_builtin]))]) :-
+    matching_owner_divisor(From,Facts,Right),
     once(selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic)),
     certificate(Facts,_),
     catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),

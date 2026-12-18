@@ -466,13 +466,14 @@ shape_pattern_status(Context,Shape,fields(Fields),Status) :- !,
     ; pattern_fields(Context,Shape,Fields,Status) ).
 shape_pattern_status(Context,indexed(View),variant(Names,Args),Status) :- !,
     Context = pattern_context(Rules,I,_,_),
-    ( view_payloads(Rules,I,View,Names,Payloads) ->
+    ( distinct_pattern_owner(I,View,Names) -> Status = incompatible
+    ; view_payloads(Rules,I,View,Names,Payloads) ->
         ( same_length(Args,Payloads) ->
             pairs_keys_values(Children,Args,Payloads),
             foldl(payload_pattern_status(Context),Children,compatible,Status)
         ; Status = incompatible )
     ; pattern_test_type(I,View,T) ->
-        ( ( distinct_pattern_owner(I,T,Names) ; impossible_pattern_tag(Rules,I,T,Names) ) ->
+        ( impossible_pattern_tag(Rules,I,T,Names) ->
             Status = incompatible
         ; Status = unknown )
     ; Status = incompatible ).
@@ -492,10 +493,13 @@ pattern_test_type(I,View,T) :-
 % of both declarations. In a scoped project, even a bare exported ID may
 % belong to the prelude, whose name an import alias can shadow. Without the
 % import scope, the qualifier does not independently select that declaration.
-distinct_pattern_owner(I,T,[Qualifier,Tag]) :-
+% Check this before payload matching: a builtin qualifier can have the
+% same spelling as a distinct source owner.
+distinct_pattern_owner(I,View,[Qualifier,Tag]) :-
     \+ trie_lookup(I,scoped_source_types,true),
-    nominal_owner(I,T,Subject),
     declared_pattern_owner(I,Qualifier,Tag,Owner),
+    view_nominal(I,View,T),
+    nominal_owner(I,T,Subject),
     Subject \== Owner.
 
 declared_pattern_owner(I,Name,Tag,owner(resolved,Name)) :-
