@@ -100,6 +100,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_handled_match_programs(Observer,Rules),
     check_handler_programs(Observer,Rules),
     check_divisor_handler_programs(Observer,Rules),
+    check_surplus_divisor_handler_program(Observer,Rules),
     check_inferred_handler_call_programs(Observer,Rules),
     check_handler_vector_rollback_programs(Observer,Rules),
     check_construction_operation_programs(Observer,Rules),
@@ -1200,6 +1201,13 @@ check_divisor_handler_programs(Observer,Rules) :-
               ; true )
           ; true ) )).
 
+% The construction has wrong arity, but the surplus expression still contributes Request.
+% It cannot restore the masked Supply effect or remove the declaration's Audit.
+check_surplus_divisor_handler_program(Observer,Rules) :-
+    Source = "effect Supply\n\tvalue() -> Int\nend\n\neffect Request\n\tvalue() -> Int\nend\n\neffect Audit\n\tvalue() -> Int\nend\n\nhandler supply(x: Int) for Supply effects [Audit]\n\tvalue() => perform Audit::value()\nend\n\nfn sample() -> Int\n\thandle perform Supply::value() with supply(42, perform Request::value() / 0)\nend\n",
+    checked_handler_program(Observer,Rules,Source,true,refused,int,['Audit','Request'],Facts),
+    missing_handler_effect(Rules,Facts,perform(['Request'],value),'Request',int,['Audit','Request'],true).
+
 % The call proof and row fold are separate obligations: checking the runtime
 % call alone would not show that effect inference used its completed result.
 check_inferred_handler_call_programs(Observer,Rules) :-
@@ -1290,7 +1298,8 @@ check_generated_handle(Rules,Facts,F,Params,Failed,Status) :-
 % Alter only the claimed expression row, leaving the function signature
 % alone. Neither a skipped check nor an unrelated mismatch kills this mutant.
 missing_handler_effect(Rules,Facts,Kind,Label,T,Expected,Failed) :-
-    memberchk(signature(F,sample,Params,T,Expected,Failed),Facts),
+    memberchk(signature(F,sample,Params,T,Actual,Failed),Facts),
+    sort(Actual,Expected),
     delete(Expected,Label,Smaller), Expected \== Smaller,
     once(( member(node(F,N,Kind,Ids,E,A,Effects),Facts),
            selectchk(Label,Effects,Missing) )),

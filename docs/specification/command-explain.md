@@ -8,12 +8,14 @@ specification-coverage: usage=#explain-command; behavior=#explain-command; limit
 # Explain Command
 
 Use `veln explain <DIAGNOSTIC_ID>` to print a diagnostic title, meaning, and
-repair-oriented note. Use `veln explain --list` to print the IDs in the
-implemented catalog. The command is read-only: it does not discover, parse,
-check, lower, compile, or run source.
+repair-oriented note. Use `veln explain --list` to print one `ID - title` line
+per diagnostic with a built-in explanation. This list is not an inventory of
+all diagnostics the checker can emit. The command is read-only: it does not
+discover, parse, check, lower, compile, or run source.
 
-An invocation must provide exactly one of `--list` or a diagnostic ID.
-Missing, unknown, or extra topics are command-line errors. The catalog currently
+Supply `--list` or one diagnostic ID. If both are supplied, `--list` takes
+precedence. More than one ID is a command-line error. Without `--list`, a
+missing ID or an ID with no built-in explanation is also an error. The catalog
 includes hole, contract-predicate, and satisfy-parser diagnostics such as
 `hole.unfilled`, `hole.satisfy_type_mismatch`, `parse.contract_predicate`,
 and `parse.satisfy_predicate`; `--list` is authoritative when the catalog

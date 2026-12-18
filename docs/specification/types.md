@@ -1243,7 +1243,12 @@ does not supply a bound for completing other arguments. For example, in a call t
 `take<T>(first: T, second: T, rest: Vec<T>)`, a second argument of type `Bool`
 can supply the element type for `[]` even if the first argument is
 `1 / (1 / 0)`. This context checks the remaining arguments; it does not admit
-the call or commit an instance. The recovery case in
+the call or commit an instance. If a different parameter does not match its
+argument, bounds that do not depend on that mismatch can still provide context
+for checking other arguments. This context can flow from a later argument;
+a local completion in that later argument cannot retroactively admit an earlier
+use of the local. See [argument effects during refusal](effects.md#refused-effect-arguments).
+The recovery case in
 `examples/specification/check/integer-zero-divisor-probe-recovery/`
 observes the inner divisor error without an extra argument type mismatch.
 

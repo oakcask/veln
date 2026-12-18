@@ -2117,9 +2117,10 @@ derived body type. `handler_row_entry` removes the selected nominal effect
 from the inner row before adding this entry's argument and declaration
 rows. `handler_row_body` starts the fold at the body. The
 [static effect calculation](../effects.md#ordered-handler-applications) uses
-an empty mask and declaration row for a divisor-related refusal. For ordinary
-arity or type errors, it uses the resolved declaration for recovery without
-admitting the entry.
+an empty mask and declaration row when a divisor refusal affects a supplied
+declared input. For ordinary arity or type errors, including a divisor refusal
+confined to a surplus argument, it uses the resolved declaration for recovery
+without admitting the entry.
 Entry order is written outermost-first. The finite mask columns are local to
 each comparison and use the already resolved effect identities.
 
@@ -2171,17 +2172,21 @@ exclude deferred computations.
 For a modeled refused construction, the local certificate compares the
 retained row independently of the recovery result type. It can derive a
 divisor refusal in an integer expression, including in a supported block
-or conditional with an independent result. It uses the derived refusal to
-select the mask and declaration row, not the observed construction decision.
-An ordinary type or arity error still uses the resolved declaration for the
-mask and declaration row. Unsupported subtrees do not count as checked.
+or conditional with an independent result. It pairs arguments with declared
+parameters when selecting the mask and declaration row from derived refusals.
+It does not use the observed construction decision for that selection. An
+ordinary type or arity error still uses the resolved declaration for the mask
+and declaration row. Unsupported subtrees do not count as checked.
 
 The [generated comparison](#generated-comparisons) checks per-node residual
 rows and an enclosing private function's inferred row without supplying a
 written effect row. A mutation that drops a retained effect must fail the row
 comparison. The generated controls cover argument evaluation, application
 order, and a handler declaration that contributes an effect even with a pure
-handled body. Separate generated comparisons check local completion and entry
+handled body. A wrong-arity comparison puts a refused divisor in a surplus
+argument. It checks that the entry stays refused, the mask and declaration
+row remain in use, and the surplus argument's effect is retained. Separate
+generated comparisons check local completion and entry
 admission when a refused construction has a nested argument with a shared
 local. The generator also checks `task::spawn_with(job, 1)` and
 `channel::recv(input)` as inferred construction arguments with written

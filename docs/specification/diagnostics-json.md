@@ -1319,11 +1319,14 @@ arity or type error, a resolved handler still participates in the
 [ordered effect calculation](effects.md#ordered-handler-applications).
 The arity examples therefore do not report a missing `Ask` effect from the
 handled body. In contrast, a construction that requires a refused divisor
-input does not discharge the handled effect or add the declaration's effects.
-An independent construction argument can still cause `effect.missing_public`;
-the related `effect_provenance` note identifies the call that contributes the
-effect. See [refused effect arguments](effects.md#refused-effect-arguments)
-for the diagnostic examples.
+input does not discharge the handled effect or add the declaration's effects,
+even when arity is also wrong. A refused surplus argument reports its divisor
+error alongside the arity error but does not prevent the resolved handler from
+masking the body's effect and contributing its declaration effects. An
+independent argument effect can still cause `effect.missing_public`; the
+related `effect_provenance` note identifies the call that contributes it. The human check in
+`examples/specification/check/integer-zero-divisor-handler-effects-human/`
+distinguishes refusal in a required position from refusal in a surplus one.
 
 A wrong operation argument count reports `core.call_arity_mismatch` at the
 whole `perform` expression. `details.facts.expected_argument_count` and

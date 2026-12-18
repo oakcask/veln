@@ -227,9 +227,11 @@ case covers the located folded-count projection.
 When a runtime `Int` division by zero escapes to the entry as a JVM
 arithmetic exception, the report uses the general runtime failure shape.
 Its `error.kind` is `"runtime"` and `details` contains only `phase: "runtime"`.
-The division contributes neither a divisor span nor a related operation note. Without a valid structured
-runtime message, the report falls back to the first nonempty captured stderr
-line, such as `java.lang.ArithmeticException: / by zero`.
+The division contributes neither a divisor span nor a related operation note.
+Without a valid structured runtime message, the report uses the first nonblank
+captured stderr line, such as `java.lang.ArithmeticException: / by zero`.
+If stderr has no such line, the report uses `run process exited with status`
+followed by the process status.
 Captured output includes output produced before the failure and from
 registered cleanup, but not from later statements. The checked
 [`integer-division-binding-zero-json`](../../examples/specification/run/integer-division-binding-zero-json/)

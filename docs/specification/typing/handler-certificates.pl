@@ -250,13 +250,16 @@ entries(Rules,I,F,N,Depth,Pos,Count,[entry(Mask,A,Declared)|Entries],Ids,Checks,
     inputs(Rules,I,F,Depth,ArgIds,As,A,ArgChecks,ArgNodes,construction),
     modeled_feature(scoped_direct(I,Ps,unit,As)),
     ( once(derive_scoped(Rules,I,handler_arguments(Ps,As),_)) -> Admit = true ; Admit = false ),
-    % Recovered arity/type errors keep the selected declaration's legacy
-    % row. A divisor refusal contributes only the arguments' evaluation row.
-    ( member(arg(_,rejected),As) -> Mask = [], Declared = []
+    % A refused declared input removes the mask and declaration row.
+    % Surplus arguments still participate in admission and evaluation effects.
+    ( refused_required_argument(Ps,As) -> Mask = [], Declared = []
     ; Mask = [E], Declared = D ),
     entries(Rules,I,F,N,Depth,Next,Count,Entries,Rest,OtherChecks,OtherNodes),
     append([decision(N,entry(Pos),Admit,Observed)|ArgChecks],OtherChecks,Checks),
     append(ArgNodes,OtherNodes,Nodes).
+
+refused_required_argument([_|_],[arg(_,rejected)|_]) :- !.
+refused_required_argument([_|Ps],[_|As]) :- refused_required_argument(Ps,As).
 
 inputs(Rules,I,F,Depth,Ids,As,Effects,Checks,Nodes) :-
     inputs(Rules,I,F,Depth,Ids,As,Effects,Checks,Nodes,ordinary).
