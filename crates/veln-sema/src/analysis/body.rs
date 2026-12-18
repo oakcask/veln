@@ -150,9 +150,8 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     // checked lowering may own an arity diagnostic. Such calls still reject
     // enclosing arguments without emitting another diagnostic here.
     rejected_call_applications: usize,
-    // Only failed value producers can introduce negative paths. Keep clean
-    // arithmetic/call trees off the disposable provenance inference path.
-    value_provenance_required: bool,
+    // Counts include shadowed bindings; the syntax gate resolves current visibility.
+    recovered_binding_names: HashMap<String, usize>,
     cyclic_argument_replay: Option<veln_ast::NodeId>,
     // Semantic annotation refusals may already have diagnostics from an owner
     // validation phase. Keep them observable to enclosing call transactions.
@@ -548,7 +547,7 @@ impl<'a> FunctionChecker<'a> {
             lexical_numeric_shapes: Default::default(),
             divisor_admission: Default::default(),
             rejected_call_applications: 0,
-            value_provenance_required: false,
+            recovered_binding_names: HashMap::new(),
             cyclic_argument_replay: None,
             annotations_accepted: true,
             binding_inference_changes: Vec::new(),

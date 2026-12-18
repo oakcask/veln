@@ -40,6 +40,7 @@ pub(super) fn infer_private_list_type(
         recovery_only: Default::default(),
         selected_constraints: has_independent_item.then(Default::default),
         divisor_refused: false,
+        awaiting_private_return: false,
         needs_constructor_context: false,
     }
     .with_required_input_refusal(rejected_member)
@@ -107,6 +108,7 @@ pub(super) fn infer_private_dict_type(
         recovery_only: Default::default(),
         selected_constraints: has_independent_component.then(Default::default),
         divisor_refused: false,
+        awaiting_private_return: false,
         needs_constructor_context: false,
     }
     .with_required_input_refusal(rejected_member)

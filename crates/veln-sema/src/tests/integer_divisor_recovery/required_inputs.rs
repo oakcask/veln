@@ -284,3 +284,102 @@ fn assert_required_input_divisor_diagnostic(
     assert_eq!(divisor.start.offset, operation_end - 1, "{case}");
     assert_eq!(divisor.end.offset, operation_end, "{case}");
 }
+
+#[test]
+fn effect_arguments_require_admission_even_with_independent_type_evidence() {
+    let mut mismatches = Vec::new();
+    for (effect, declarations, invocation) in [
+        (
+            "construction",
+            "effect Ask\n value() -> Int\nend\nhandler ask(offset: Int) for Ask\n value() => offset\nend\n",
+            "handle x with ask({arg})",
+        ),
+        (
+            "operation",
+            "effect Ask\n value(offset: Int) -> Int\nend\nhandler ask() for Ask\n value(offset) => offset\nend\n",
+            "handle perform Ask::value({arg}) with ask()",
+        ),
+    ] {
+        for (case, argument, refused) in [
+            ("direct refusal", "x / 0", true),
+            ("independent block tail", "begin\n x / 0\n x\n end", true),
+            (
+                "independent branch",
+                "if true\n x / 0\n else\n x\n end",
+                true,
+            ),
+            ("nonzero control", "begin\n x / 1\n x\n end", false),
+        ] {
+            eprintln!("{effect}: {case}");
+            let body = invocation.replace("{arg}", argument);
+            let result = if refused { "Bool" } else { "Int" };
+            let source = format!(
+                "{declarations}fn wrap(x: Int)\n {body}\nend\npub fn demo(x: Int) -> {result}\n wrap(x)\nend\n"
+            );
+            let (fixture, diagnostics) = analyze(&source);
+            let wrap = fixture.environment.function("wrap").unwrap();
+            let ids = diagnostics
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>();
+            let observed = (wrap.return_type.clone(), wrap.refused_divisor_return, ids);
+            let expected = if refused {
+                (Type::Unknown, true, vec!["type.division_by_zero"])
+            } else {
+                (Type::int(), false, vec![])
+            };
+            if observed != expected {
+                mismatches.push(format!(
+                    "{effect}: {case}\n{source}\nexpected {expected:?}\nobserved {observed:?}"
+                ));
+            }
+            #[cfg(feature = "typing-oracle")]
+            {
+                use crate::typing_oracle::observations::{HandlerEntryObservation, observe};
+
+                let bodies = observe(&fixture);
+                let dependent = bodies
+                    .last()
+                    .unwrap()
+                    .decisions
+                    .values()
+                    .find(|d| d.target == "wrap");
+                if dependent.map(|d| d.admitted) != Some(!refused) {
+                    mismatches.push(format!("{effect}: {case}\n{source}\nexpected dependent call admission {}\nobserved {dependent:?}", !refused));
+                }
+                let wrap_body = &bodies[bodies.len() - 2];
+                let selection = if effect == "construction" {
+                    wrap_body
+                        .handler_entries
+                        .values()
+                        .find_map(|entry| match entry {
+                            HandlerEntryObservation::Selected(handler) => {
+                                Some((&handler.parameters, handler.admitted))
+                            }
+                            _ => None,
+                        })
+                } else {
+                    wrap_body
+                        .performed
+                        .values()
+                        .next()
+                        .map(|op| (&op.parameters, op.admitted))
+                };
+                let actual = selection.map(|(params, admitted)| {
+                    (
+                        params
+                            .iter()
+                            .map(|param| param.display_name())
+                            .collect::<Vec<_>>(),
+                        admitted,
+                    )
+                });
+                let expected = Some((vec!["Int".to_owned()], !refused));
+                if actual != expected {
+                    mismatches.push(format!("{effect}: {case}\n{source}\nexpected parameter context and admission {expected:?}\nobserved {actual:?}"));
+                }
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}

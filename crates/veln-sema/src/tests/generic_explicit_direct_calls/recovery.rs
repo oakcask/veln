@@ -234,3 +234,106 @@ fn generic_explicit_success_commits_argument_local_alias_completion_without_revi
     assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
     assert_eq!(diagnostics[0].id, "type.mismatch");
 }
+
+#[test]
+fn explicit_call_awaits_a_recursive_argument_without_lending_its_result() {
+    use crate::tests::analysis_fixture::{analyze, facts};
+
+    let mut mismatches = Vec::new();
+    for (case, declarations, body, result, diagnostic) in [
+        (
+            "independent scalar result",
+            "",
+            "fn f()\n true or identity<Bool>(f())\nend\n",
+            Type::bool(),
+            None,
+        ),
+        (
+            "seedless result",
+            "",
+            "fn f()\n identity<Bool>(f())\nend\n",
+            Type::Unknown,
+            None,
+        ),
+        (
+            "known incompatible input",
+            "",
+            "fn f()\n true or identity<Bool>(1)\nend\n",
+            Type::Unknown,
+            Some("type.mismatch"),
+        ),
+        (
+            "known incompatible sibling of a pending input",
+            "fn first<T>(a: T, b: T) -> T\n a\nend\n",
+            "fn f()\n true or first<Bool>(f(), 1)\nend\n",
+            Type::Unknown,
+            Some("type.mismatch"),
+        ),
+        (
+            "argument resolves to an incompatible type",
+            "fn first<T>(a: T, b: T) -> T\n a\nend\n",
+            "fn f()\n true or first<Bool>(g(), f())\nend\nfn g()\n 1\nend\n",
+            Type::Unknown,
+            Some("type.mismatch"),
+        ),
+        (
+            "incompatible written result while the input is pending",
+            "",
+            "fn f()\n true or identity<Int>(f())\nend\n",
+            Type::Unknown,
+            Some("type.mismatch"),
+        ),
+        (
+            "refused divisor in a comparison",
+            "",
+            "fn f(x: Int)\n true or identity<Bool>(x / 0 == 1)\nend\n",
+            Type::Unknown,
+            Some("type.division_by_zero"),
+        ),
+    ] {
+        eprintln!("{case}");
+        let source = format!("{IDENTITY}{declarations}{body}");
+        let (fixture, diagnostics) = analyze(&source);
+        let function = fixture.environment.function("f").unwrap();
+        let accepted = result == Type::bool();
+        let ids = diagnostics
+            .iter()
+            .map(|d| d.id.as_str())
+            .collect::<Vec<_>>();
+        let args = facts(&fixture, "f")
+            .generic
+            .values()
+            .map(|instance| instance.ordinary_arguments.as_slice().to_vec())
+            .collect::<Vec<_>>();
+        // The seedless case is unresolved, not a new source diagnostic. Its
+        // provisional explicit instance is not evidence of a completed input.
+        let valid = function.return_type == result
+            && diagnostic.is_none_or(|id| ids.contains(&id))
+            && (!accepted || (ids.is_empty() && args == [vec![Type::bool()]]));
+        if !valid {
+            mismatches.push(format!("{case}\n{source}\nexpected {result:?}, {diagnostic:?}, accepted {accepted}\nobserved {:?}, {ids:?}, {args:?}", function.return_type));
+        }
+        #[cfg(feature = "typing-oracle")]
+        {
+            use crate::typing_oracle::observations::{Evidence, observe};
+
+            let f_index = fixture
+                .functions
+                .iter()
+                .position(|f| f.name.as_deref() == Some("f"))
+                .unwrap();
+            let observations = observe(&fixture);
+            let decision = observations[f_index]
+                .decisions
+                .values()
+                .find(|d| matches!(d.target.as_str(), "identity" | "first"));
+            let all_accepted = decision.is_some_and(|d| {
+                d.admitted && d.arguments.iter().all(|(_, e)| *e == Evidence::Accepted)
+            });
+            if all_accepted != accepted {
+                mismatches.push(format!("{case}\n{source}\nexpected accepted input evidence {accepted}\nobserved {decision:?}"));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}

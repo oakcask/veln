@@ -83,7 +83,6 @@ impl<'a> FunctionChecker<'a> {
         let inferred_scrutinee_type = self.infer_match_scrutinee(expr, scrutinee, arms);
         let failed_scrutinee = self.rejected_call_applications != rejected_before
             || self.diagnostics.len() != diagnostics_before;
-        self.value_provenance_required |= failed_scrutinee;
         let inferred_scrutinee_type = self
             .stable_match_alias_group(scrutinee)
             .map_or(inferred_scrutinee_type, |group| {
@@ -226,9 +225,7 @@ impl<'a> FunctionChecker<'a> {
         let scope = self.begin_match_arm_scope();
         let (pattern_bindings_admitted, arm_plan) =
             self.prepare_match_arm_pattern(domain, arm, refined_coverage);
-        domain
-            .result_facts
-            .apply_to_pattern(&arm.pattern, &mut self.bindings[scope.saved_bindings..]);
+        self.bind_pattern_result_facts(domain.result_facts, &arm.pattern, scope.saved_bindings);
         self.push_match_arm_binding_refinement(
             domain.stable_place,
             &arm.pattern,

@@ -26,6 +26,30 @@ impl ReferenceDependencies {
         self.materialize(self.node(expr, false))
     }
 
+    // Avoid materializing a large referenced-name set just to check a sparse
+    // set of candidates. Only the caller knows which names are visible now.
+    pub(crate) fn references_any<'a>(
+        &self,
+        expr: &Expr,
+        candidates: impl Iterator<Item = &'a str>,
+        mut visible_candidate: impl FnMut(&str) -> bool,
+    ) -> bool {
+        let node = self.node(expr, false);
+        if let Some(names) = &node.shared {
+            return names.iter().any(|name| visible_candidate(name));
+        }
+        let interned = self.names.borrow();
+        candidates
+            .filter(|name| visible_candidate(name))
+            .any(|name| {
+                interned.get(name).is_some_and(|&id| {
+                    node.bits
+                        .get(id / 64)
+                        .is_some_and(|word| word & (1u64 << (id % 64)) != 0)
+                })
+            })
+    }
+
     // Capture preparation may ask just once for a large closed arithmetic
     // region. Index only the requested summary, not every growing descendant.
     // Retain bounded sets; high-cardinality numeric reuse has its bitmap index.

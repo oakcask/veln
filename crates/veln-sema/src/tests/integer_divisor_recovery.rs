@@ -692,3 +692,40 @@ fn assert_divisor_without_mismatch(diagnostics: &[super::Diagnostic], case: &str
         "{case}: {diagnostics:#?}"
     );
 }
+
+#[test]
+fn lexical_divisor_recovery_tracks_the_visible_binding_across_scope_exit() {
+    let source = concat!(
+        "fn keep<T>(value: T) -> T\n value\nend\n",
+        "fn caller(x: Int) -> ()\n",
+        " let value: Int = x / 0\n",
+        " keep<Int>(value)\n",
+        " begin\n",
+        "  defer\n   value\n   ()\n  end\n",
+        "  let value: Bool = true\n",
+        "  keep<Bool>(value)\n",
+        "  ()\n",
+        " end\n",
+        " keep<Int>(value)\n",
+        " begin\n  let scoped: Int = x % 0\n  keep<Int>(scoped)\n  ()\n end\n",
+        " let scoped: String = \"clean\"\n",
+        " keep<String>(scoped)\n ()\nend\n",
+    );
+    let (fixture, diagnostics) = analyze(source);
+    let ids = diagnostics
+        .iter()
+        .map(|d| d.id.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        ids,
+        ["type.division_by_zero", "type.remainder_by_zero"],
+        "{diagnostics:#?}"
+    );
+    let mut arguments = facts(&fixture, "caller")
+        .generic
+        .values()
+        .map(|instance| instance.ordinary_arguments[0].render())
+        .collect::<Vec<_>>();
+    arguments.sort();
+    assert_eq!(arguments, ["Bool", "String"]);
+}

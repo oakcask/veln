@@ -18,3 +18,11 @@ end
 fn failed_constant_evaluation(value: Int) -> Int
 	(value / (1 << (32 + 32))) + (value % (1 >>> (32 + 32)))
 end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn recursive_result()
+	true or identity<Bool>(recursive_result())
+end

@@ -1919,6 +1919,21 @@ unresolved. Passing the recursive call to a function with a written return
 type does not supply new evidence if the call still needs the unresolved
 argument. A branch in the same recursive group that supplies `x: Int`
 independently can establish `Int` without clearing the divisor error.
+Likewise, `true or identity<Bool>(f())` can establish `Bool` for an omitted
+return of `f` from the Boolean operator, not from the written type argument.
+The recursive argument must resolve and pass its parameter check before the
+call is accepted. An incompatible or refused argument cannot establish the
+result this way. The check in
+`examples/specification/check/integer-zero-divisor-admission/` exercises the
+recursive Boolean control.
+
+A handler construction or `perform` argument can retain an independent
+`Int` block tail or branch while another part of that argument rejects a zero
+divisor. The retained type does not admit the construction or operation. A
+private result that depends on that invocation cannot be inferred from the
+recovered type, and a dependent caller does not report a mismatch against it.
+The check in `examples/specification/check/integer-zero-divisor-effect-arguments/`
+exercises both invocation boundaries.
 
 An explicitly typed compiler-known call such as
 `task::spawn_with<Int, Int>(entry, x / 0)` does not establish `Task<Int>` as

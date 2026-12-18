@@ -45,8 +45,6 @@ pub(super) fn infer_private_signature_call_outcome(
     let lexical_refusal = lexical_binding.map_or(ValueRefusal::None, |binding| {
         binding.private_recovery_only.refusal()
     });
-    let instance_refusal =
-        lexical_refusal | ValueRefusal::from(matches!(callee.kind, ExprKind::TypeApply { .. }));
     let rejected_selection = lexical_binding.and_then(|binding| {
         binding
             .private_selected_constraints
@@ -56,7 +54,10 @@ pub(super) fn infer_private_signature_call_outcome(
     });
     let mut outcome = infer_private_non_constructor_call(callee, args, expected, context);
     if !context.accepted {
-        outcome = outcome.with_rejected_result(instance_refusal);
+        let explicit_refusal =
+            matches!(callee.kind, ExprKind::TypeApply { .. }) && !outcome.awaiting_private_return;
+        outcome =
+            outcome.with_rejected_result(lexical_refusal | ValueRefusal::from(explicit_refusal));
     }
     outcome.selected_constraints =
         rejected_selection.map(|fact| crate::semantic_model::ResultRecovery::whole(fact.refusal()));
@@ -71,7 +72,7 @@ fn infer_private_non_constructor_call(
 ) -> PrivateExprInference {
     context.bindings.record_defer_reference(callee);
     if matches!(callee.kind, ExprKind::TypeApply { .. }) {
-        return infer_private_explicit_call(callee, args, context)
+        return infer_private_explicit_call(callee, args, expected, context)
             .or_else(|| infer_private_compiler_known_call(callee, args, expected, context))
             .unwrap_or_else(|| {
                 context.accepted = false;
@@ -156,14 +157,17 @@ fn infer_private_compiler_known_call(
             ),
         )
     });
-    let refusal = infer_private_monomorphic_arguments(&signature.params, None, args, context);
+    let admission = infer_private_monomorphic_arguments(&signature.params, None, args, context);
     if annotations_accepted && context.accepted {
         context.bindings.commit_inference_transaction();
     } else {
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
     }
-    Some(PrivateExprInference::successful(signature.return_type).with_rejected_result(refusal))
+    Some(
+        PrivateExprInference::successful(signature.return_type)
+            .with_rejected_result(admission.refusal),
+    )
 }
 
 // Keep lexical callable cloning out of the recursive declared-call frame.
@@ -311,6 +315,25 @@ fn infer_private_known_signature_call(
             context,
         );
     }
+    if context.signatures_by_path.is_some_and(|signatures| {
+        signatures
+            .body_return_reads
+            .as_ref()
+            .is_some_and(|reads| reads.is_pending(signature.declaration()))
+    }) {
+        let admission = infer_private_monomorphic_arguments(
+            &signature.params,
+            signature.variadic.as_ref(),
+            args,
+            context,
+        );
+        if admission.admitted {
+            context.accepted = false;
+            return PrivateExprInference::awaiting_private_return();
+        }
+        return PrivateExprInference::rejected(Type::Unknown)
+            .with_rejected_result(admission.refusal);
+    }
     infer_private_fixed_call(
         &signature.params,
         signature.variadic.as_ref(),
@@ -426,6 +449,7 @@ fn private_declared_call_return<'a>(
 fn infer_private_explicit_call(
     callee: &Expr,
     args: &[Expr],
+    expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<PrivateExprInference> {
     let Some(instance) = private_explicit_call_type(callee, context).map(|i| i.into_owned()) else {
@@ -447,9 +471,29 @@ fn infer_private_explicit_call(
     let mut outcome = if let Some(row) = &instance.call_bound_row {
         infer_private_row_call(&instance.params, None, &instance.result, row, args, context)
     } else {
-        let refusal = infer_private_monomorphic_arguments(&instance.params, None, args, context);
+        let admission = infer_private_monomorphic_arguments(&instance.params, None, args, context);
+        if admission.awaiting_private_return
+            && !context.numeric_shape_only
+            && expected.is_none_or(|expected| {
+                crate::type_relations::is_assignable_with_registry(
+                    expected,
+                    &instance.result,
+                    context.adts,
+                )
+            })
+        {
+            // The operator or another independent source may seed the fixed
+            // point. The written result alone must not type a seedless cycle.
+            if let Some(reads) = context
+                .signatures_by_path
+                .and_then(|map| map.body_return_reads.as_ref())
+            {
+                reads.record_awaited_explicit_argument();
+            }
+            return Some(PrivateExprInference::awaiting_private_return());
+        }
         PrivateExprInference::successful(instance.result.as_type().clone())
-            .with_rejected_result(refusal)
+            .with_rejected_result(admission.refusal)
     };
     if let Some(independent_result) = independent_result {
         outcome.ty = independent_result;
@@ -520,7 +564,7 @@ fn infer_rejected_explicit_arguments(
     for (index, arg) in args.iter().enumerate() {
         refusal |= context
             .infer_outcome(arg, params.and_then(|params| params.get(index)))
-            .value_refusal();
+            .argument_refusal();
     }
     context.bindings.rollback_inference_transaction();
     context.accepted = false;

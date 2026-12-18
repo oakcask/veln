@@ -255,7 +255,7 @@ fn infer_private_value_type(
                     rejected_argument |= rejected;
                 } else {
                     for arg in &entry.args {
-                        rejected_argument |= context.infer_outcome(arg, None).value_refusal();
+                        rejected_argument |= context.infer_outcome(arg, None).argument_refusal();
                     }
                 }
             }
@@ -279,7 +279,7 @@ fn infer_private_effect_operation(
     let Some(operations) = context.effect_declarations else {
         let mut rejected_argument_value = ValueRefusal::None;
         for arg in args {
-            rejected_argument_value |= context.infer_outcome(arg, None).value_refusal();
+            rejected_argument_value |= context.infer_outcome(arg, None).argument_refusal();
         }
         return PrivateExprInference::successful(Type::Unknown)
             .with_rejected_result(rejected_argument_value);
@@ -311,6 +311,7 @@ fn infer_private_effect_operation(
         recovery_only: Default::default(),
         selected_constraints: None,
         divisor_refused: false,
+        awaiting_private_return: false,
         needs_constructor_context: false,
     }
     .with_rejected_result(rejected_argument_value)
@@ -333,7 +334,7 @@ fn infer_private_declared_arguments(
         } else {
             context.infer_outcome(arg, None)
         };
-        rejected_argument_value |= outcome.value_refusal();
+        rejected_argument_value |= outcome.argument_refusal();
         accepted &= outcome.accepted && outcome.may_contribute && !outcome.ty.contains_unknown();
     }
     if accepted {

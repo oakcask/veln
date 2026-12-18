@@ -126,6 +126,7 @@ fn infer_private_try(
                 .as_ref()
                 .map(|constraints| private_payload_constraints(constraints, 0)),
             divisor_refused: false,
+            awaiting_private_return: false,
             needs_constructor_context: false,
         },
         // Without a Result shape there is no payload to project. Keep the

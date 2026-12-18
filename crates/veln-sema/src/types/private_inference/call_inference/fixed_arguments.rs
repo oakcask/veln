@@ -11,7 +11,14 @@ pub(super) fn infer_private_fixed_call(
 ) -> PrivateExprInference {
     let rejected_argument_value =
         infer_private_monomorphic_arguments(params, variadic, args, context);
-    PrivateExprInference::successful(return_type).with_rejected_result(rejected_argument_value)
+    PrivateExprInference::successful(return_type)
+        .with_rejected_result(rejected_argument_value.refusal)
+}
+
+pub(super) struct MonomorphicArgumentAdmission {
+    pub(super) admitted: bool,
+    pub(super) awaiting_private_return: bool,
+    pub(super) refusal: ValueRefusal,
 }
 
 // Argument admission owns the transaction independently of fixed-result shape
@@ -21,7 +28,7 @@ pub(super) fn infer_private_monomorphic_arguments(
     variadic: Option<&Type>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> ValueRefusal {
+) -> MonomorphicArgumentAdmission {
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
     let arity_matches = private_arity_matches(params, variadic, args);
@@ -42,13 +49,22 @@ pub(super) fn infer_private_monomorphic_arguments(
     );
     #[cfg(test)]
     crate::types::admission::assert_agreement("private monomorphic", accepted, &admission);
-    if admission.is_some() {
+    let admitted = admission.is_some();
+    if admitted {
         context.bindings.commit_inference_transaction();
     } else {
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
     }
-    arguments.rejected_value
+    MonomorphicArgumentAdmission {
+        admitted,
+        awaiting_private_return: arity_matches
+            && !arguments.complete
+            && arguments.complete_or_awaiting_return
+            && *context.failures == failures
+            && arguments.rejected_value == ValueRefusal::None,
+        refusal: arguments.rejected_value,
+    }
 }
 
 pub(super) fn private_arity_matches(
@@ -62,6 +78,7 @@ pub(super) fn private_arity_matches(
 pub(super) struct FixedPrivateArguments<'a> {
     pub(super) comparisons: Vec<(&'a Type, Type)>,
     pub(super) complete: bool,
+    complete_or_awaiting_return: bool,
     pub(super) rejected_value: ValueRefusal,
 }
 
@@ -86,6 +103,7 @@ pub(super) fn check_fixed_private_arguments<'a>(
     let mut checked = FixedPrivateArguments {
         comparisons: Vec::with_capacity(args.len()),
         complete: true,
+        complete_or_awaiting_return: true,
         rejected_value: ValueRefusal::None,
     };
     for (index, arg) in args.iter().enumerate() {
@@ -100,7 +118,9 @@ pub(super) fn check_fixed_private_arguments<'a>(
             context.infer_expected_outcome(arg, param)
         };
         checked.rejected_value |= outcome.argument_refusal();
-        checked.complete &= outcome.is_complete_argument();
+        let complete = outcome.is_complete_argument();
+        checked.complete &= complete;
+        checked.complete_or_awaiting_return &= complete || outcome.awaiting_private_return;
         checked.comparisons.push((param, outcome.ty));
     }
     checked

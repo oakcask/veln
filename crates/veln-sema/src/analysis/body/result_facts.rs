@@ -74,30 +74,65 @@ impl FunctionChecker<'_> {
                 .rejects_whole_value()
     }
 
+    pub(super) fn bind_pattern_result_facts(
+        &mut self,
+        facts: &EffectExpressionResultFacts,
+        pattern: &Pattern,
+        binding_start: usize,
+    ) {
+        let bindings = &mut self.bindings[binding_start..];
+        facts.apply_to_pattern(pattern, bindings);
+        for binding in bindings
+            .iter()
+            .filter(|binding| Self::binding_has_recovery(binding))
+        {
+            *self
+                .recovered_binding_names
+                .entry(binding.name.clone())
+                .or_default() += 1;
+        }
+    }
+
+    pub(super) fn binding_has_recovery(binding: &Binding) -> bool {
+        binding.private_recovery_only.has_recovery()
+            || binding
+                .private_selected_constraints
+                .as_ref()
+                .is_some_and(|facts| facts.has_recovery())
+    }
+
     #[inline(never)]
     fn expression_has_negative_input(&self, expr: &Expr) -> bool {
-        if !self.value_provenance_required {
-            return self
-                .divisor_admission
-                .rejected_results
-                .subtree_contains_rejection(expr);
+        if self
+            .divisor_admission
+            .rejected_results
+            .subtree_contains_rejection(expr)
+        {
+            return true;
         }
-        // Visible bindings can change with scope or rollback. Do not reuse a
-        // node-only answer to this lexical query.
+        if self.recovered_binding_names.is_empty() {
+            return false;
+        }
+        let mut visible_recovery = |name: &str| {
+            self.visible_binding_index(name)
+                .is_some_and(|index| Self::binding_has_recovery(&self.bindings[index]))
+        };
+        // Reuse syntax summaries, not acceptance from a different lexical
+        // scope. With no referenced recovered name, skip the subtree walk.
+        if !self.lexical_numeric_shapes.dependencies().references_any(
+            expr,
+            self.recovered_binding_names.keys().map(String::as_str),
+            &mut visible_recovery,
+        ) {
+            return false;
+        }
+        // The syntax index also includes pattern declarations (for lexical
+        // capture). A declaration alone does not read the recovered binding.
         let mut pending = vec![expr];
         while let Some(value) = pending.pop() {
-            if self
-                .divisor_admission
-                .rejected_results
-                .contains(&value.node_id)
-            {
-                return true;
-            }
             if let ExprKind::NamePath { segments, .. } = &value.kind
                 && let [name] = segments.as_slice()
-                && let Some(index) = self.visible_binding_index(name)
-                && EffectExpressionResultFacts::for_local(Type::Unknown, &self.bindings[index])
-                    .rejects_value()
+                && visible_recovery(name)
             {
                 return true;
             }

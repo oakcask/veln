@@ -76,6 +76,13 @@ impl FunctionChecker<'_> {
 
     pub(in crate::analysis) fn truncate_bindings(&mut self, len: usize) {
         for binding in &self.bindings[len..] {
+            if Self::binding_has_recovery(binding) {
+                let count = self.recovered_binding_names.get_mut(&binding.name).unwrap();
+                *count -= 1;
+                if *count == 0 {
+                    self.recovered_binding_names.remove(&binding.name);
+                }
+            }
             let positions = self
                 .binding_positions
                 .get_mut(&binding.name)

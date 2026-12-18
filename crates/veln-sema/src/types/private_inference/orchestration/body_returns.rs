@@ -1,4 +1,5 @@
 use super::*;
+use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
 // Only the body-return pass records reads. Use the resolved terminal, so a
@@ -6,7 +7,13 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone)]
 pub(in crate::types::private_inference) struct BodyReturnReads {
     omitted: Arc<BTreeMap<FunctionKey, usize>>,
-    current: Arc<Mutex<BTreeSet<usize>>>,
+    current: Arc<Mutex<CurrentReads>>,
+}
+
+#[derive(Default)]
+struct CurrentReads {
+    callees: BTreeSet<usize>,
+    awaited_explicit_argument: bool,
 }
 
 impl BodyReturnReads {
@@ -14,14 +21,28 @@ impl BodyReturnReads {
         if signature.visibility == Visibility::Private
             && let Some(index) = self.omitted.get(&signature_key(signature))
         {
-            self.current.lock().unwrap().insert(*index);
+            self.current.lock().unwrap().callees.insert(*index);
         }
     }
 
-    fn finish(&self, caller: usize, dependents: &mut BTreeMap<usize, BTreeSet<usize>>) {
-        for callee in std::mem::take(&mut *self.current.lock().unwrap()) {
+    pub(in crate::types::private_inference) fn is_pending(
+        &self,
+        signature: &FunctionSignature,
+    ) -> bool {
+        signature.return_type == Type::Unknown
+            && self.omitted.contains_key(&signature_key(signature))
+    }
+
+    pub(in crate::types::private_inference) fn record_awaited_explicit_argument(&self) {
+        self.current.lock().unwrap().awaited_explicit_argument = true;
+    }
+
+    fn finish(&self, caller: usize, dependents: &mut BTreeMap<usize, BTreeSet<usize>>) -> bool {
+        let current = std::mem::take(&mut *self.current.lock().unwrap());
+        for callee in current.callees {
             dependents.entry(callee).or_default().insert(caller);
         }
+        current.awaited_explicit_argument
     }
 }
 
@@ -50,13 +71,16 @@ pub(crate) fn infer_private_function_body_return_types(
     let mut aliases = None;
     loop {
         let unresolved = pass.unresolved(functions, &state.replay);
-        if unresolved.is_empty() {
+        if unresolved.is_empty() && pass.provisional.borrow().is_empty() {
             break;
         }
         let mut snapshot = BodyReturnSnapshot::new(module, functions, explicit_calls, &pass.reads);
-        let changes = pass.infer_round(unresolved, functions, &snapshot, &mut state.dependents);
+        let mut changes = pass.infer_round(unresolved, functions, &snapshot, &mut state.dependents);
         if changes.is_empty() {
-            break;
+            changes = pass.recheck_provisional(functions, &snapshot, state);
+            if changes.is_empty() {
+                break;
+            }
         }
         if changes.iter().any(|&(_, refusal_changed)| refusal_changed) {
             let aliases =
@@ -72,6 +96,7 @@ struct BodyReturnPass<'a> {
     uses: Vec<veln_ast::UseDecl>,
     adts: &'a AdtRegistry,
     reads: BodyReturnReads,
+    provisional: RefCell<BTreeSet<usize>>,
 }
 
 impl<'a> BodyReturnPass<'a> {
@@ -109,6 +134,7 @@ impl<'a> BodyReturnPass<'a> {
             uses: normal_use_decls(module),
             adts,
             reads,
+            provisional: Default::default(),
         })
     }
 
@@ -135,8 +161,41 @@ impl<'a> BodyReturnPass<'a> {
             &snapshot.returns,
             self.adts,
         );
-        self.reads.finish(index, dependents);
+        let awaited = self.reads.finish(index, dependents);
+        let mut provisional = self.provisional.borrow_mut();
+        if awaited && evidence.0 != Type::Unknown {
+            provisional.insert(index);
+        } else {
+            provisional.remove(&index);
+        }
         evidence
+    }
+
+    // A scalar result can seed a circular return, but the tentative shape
+    // must not survive when an awaited explicit argument resolves to a known
+    // refusal. Recheck only these seeds, before call-site inference uses them.
+    fn recheck_provisional(
+        &self,
+        functions: &mut [FunctionSignature],
+        snapshot: &BodyReturnSnapshot,
+        state: &mut BodyReturnState,
+    ) -> Vec<(usize, bool)> {
+        let provisional = std::mem::take(&mut *self.provisional.borrow_mut());
+        provisional
+            .into_iter()
+            .filter_map(|index| {
+                let (inferred, refusal) = self.infer(index, snapshot, &mut state.dependents);
+                if inferred != Type::Unknown || refusal == ValueRefusal::None {
+                    return None;
+                }
+                let signature = &mut functions[index];
+                signature.return_type = Type::Unknown;
+                signature.refused_divisor_return = refusal == ValueRefusal::ZeroDivisor;
+                // Don't recreate a disproved seed from peers that depended on it.
+                state.replay.unstable.insert(index);
+                Some((index, true))
+            })
+            .collect()
     }
 
     fn infer_round(

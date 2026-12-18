@@ -109,7 +109,6 @@ impl<'a> FunctionChecker<'a> {
             annotation_paths,
             expr,
         );
-        self.value_provenance_required |= initializer_failed;
         let pattern_diagnostic_count = self.diagnostics.len();
         self.check_let_pattern_supported(pattern);
         let pattern_bindings = self.let_pattern_bindings(pattern, &binding_type);
@@ -141,7 +140,7 @@ impl<'a> FunctionChecker<'a> {
             self.bind_let_pattern(binding, &binding_context);
         }
         if let Some(result_facts) = result_facts {
-            result_facts.apply_to_pattern(pattern, &mut self.bindings[binding_start..]);
+            self.bind_pattern_result_facts(&result_facts, pattern, binding_start);
         }
     }
 

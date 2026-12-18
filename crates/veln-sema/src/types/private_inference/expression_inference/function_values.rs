@@ -65,6 +65,7 @@ pub(super) fn infer_private_signature_name_type(
             divisor_refused: false,
             recovery_only: Default::default(),
             selected_constraints: None,
+            awaiting_private_return: false,
             needs_constructor_context,
         };
     }
@@ -217,6 +218,7 @@ fn private_function_value_type(
             recovery_only: Default::default(),
             selected_constraints: None,
             divisor_refused: false,
+            awaiting_private_return: false,
             needs_constructor_context: false,
         })
         .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown));
@@ -243,6 +245,7 @@ fn private_function_value_type(
         selected_constraints: (!accepted)
             .then(|| crate::semantic_model::ResultRecovery::whole(true)),
         divisor_refused: false,
+        awaiting_private_return: false,
         needs_constructor_context: false,
     }
 }

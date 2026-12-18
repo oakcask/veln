@@ -21,6 +21,9 @@ pub(super) struct PrivateExprInference {
     // joins retain value evidence without admitting the enclosing computation;
     // invoking a rejected lexical selection also keeps its result ineligible.
     pub(super) selected_constraints: Option<crate::semantic_model::ResultRecovery>,
+    // A well-formed invocation waiting on the body-return fixed point.
+    // Neither admission nor a diagnostic-only value shape.
+    pub(super) awaiting_private_return: bool,
     // A named unannotated initializer can defer its own constructor ambiguity
     // until later same-scope uses complete its monotype. Discarded values cannot.
     pub(super) needs_constructor_context: bool,
@@ -109,6 +112,13 @@ impl PrivateExprInference {
         }
     }
 
+    pub(super) fn awaiting_private_return() -> Self {
+        Self {
+            awaiting_private_return: true,
+            ..Self::rejected(Type::Unknown)
+        }
+    }
+
     pub(super) fn rejected(ty: Type) -> Self {
         Self {
             ty,
@@ -117,6 +127,7 @@ impl PrivateExprInference {
             divisor_refused: false,
             recovery_only: Default::default(),
             selected_constraints: None,
+            awaiting_private_return: false,
             needs_constructor_context: false,
         }
     }
@@ -129,6 +140,7 @@ impl PrivateExprInference {
             divisor_refused: false,
             recovery_only: Default::default(),
             selected_constraints: None,
+            awaiting_private_return: false,
             needs_constructor_context: false,
         }
     }

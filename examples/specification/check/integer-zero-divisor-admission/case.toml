@@ -1,5 +1,7 @@
 # Computed invalid shift counts still reach runtime, including in a divisor
 # position: failed constant evaluation does not yield a zero value.
+# A pending recursive argument is not a refused divisor value: the Boolean
+# operator can seed the omitted return so the explicit call can be checked.
 command = ["check", "--json", "main.veln"]
 exit = 0
 

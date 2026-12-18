@@ -1,0 +1,38 @@
+effect Read
+	value() -> Int
+end
+
+handler read(offset: Int) for Read
+	value() => offset
+end
+
+effect Ask
+	value(offset: Int) -> Int
+end
+
+handler ask() for Ask
+	value(offset) => offset
+end
+
+fn construct(x: Int)
+	handle x with read(begin
+		x / 0
+		x
+	end)
+end
+
+fn request(x: Int)
+	handle perform Ask::value(if true
+		x % (1 - 1)
+	else
+		x
+	end) with ask()
+end
+
+pub fn dependent_construction(x: Int) -> Bool
+	construct(x)
+end
+
+pub fn dependent_operation(x: Int) -> Bool
+	request(x)
+end
