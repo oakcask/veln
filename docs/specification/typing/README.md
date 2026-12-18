@@ -128,6 +128,9 @@ The typing workflow retains the same Markdown summary as a
 `typing-coverage-<revision>` artifact. When comparing two revisions, inspect
 both denominators, the missing IDs and the unsupported expression categories:
 a changed corpus or a new rule can lower a percentage without losing checks.
+The workflow also exports the same corpus in a second process and compares
+the two streams byte for byte. This checks export order and IDs independently
+of the coverage counts.
 
 The expression report counts every unmodeled node by status, expression kind
 and reason. `facts` indicates a missing boundary observation, such as the
@@ -634,9 +637,10 @@ and operator-specific value restrictions do not supply this fact.
 integer token of a literal. Negations remain separate nodes. The fact does
 not contain an evaluated divisor or count. `refused_literal_operand(Node,shift_out_of_range)`
 records a matching final shift diagnostic at the count operand.
-`refused_divisor(Node,Op)` records a matching final zero-divisor diagnostic
-at the right operand for `Divide` or `Remainder`. Neither refusal fact
-replaces operand type evidence or proves the rule's value premise.
+`refused_divisor(Node,Op)` records a matching final executable zero-divisor
+diagnostic at the right operand for `Divide` or `Remainder`. An initializer's
+literal-zero remainder diagnostic does not supply this fact. Neither refusal
+fact replaces operand type evidence or proves the rule's value premise.
 
 A `decision` or `pipeline_decision` has declaration origin `runtime` if the
 compiler selected a qualified source-less standard symbol. Its target is the

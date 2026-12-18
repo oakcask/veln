@@ -1896,17 +1896,17 @@ A divisor refusal in an earlier statement of the scrutinee block prevents a
 value test even if the tail has the shape the pattern requires. Saving the
 block's result in a local binding preserves that prerequisite: a later value
 test or a call that consumes the saved result cannot use its recovered type
-as evidence that the evaluation was admitted. The check in
-`examples/specification/check/integer-zero-divisor-dependent-calls/`
-verifies that the refused evaluation does not cause a derived return mismatch.
+as evidence that the evaluation was admitted. An annotation or a destructuring
+binding does not remove the prerequisite. A catch-all arm can supply an
+independently typed result without testing the scrutinee, but a call that
+consumes the saved `match` result still requires the scrutinee's evaluation.
 A refusal in a statement inside a field's initializer prevents a test of that
 field, but does not prevent a test of a different field. For example,
 `{ignored: _, value: 0}` can test `value` if only `ignored` has a refused
-initializer. It cannot do so if the record is
-the tail of a block with a refused earlier statement, or if a refused
-statement is in the initializer of `value` itself. In either failing test,
-that `match` cannot supply a result for an omitted private return. The
-tests in `crates/veln-sema/src/tests/integer_divisor_recovery/required_inputs.rs`
+initializer. It cannot do so if the record is the tail of a block with a
+refused earlier statement, or if a refused statement is in the initializer
+of `value` itself. In either failing test, that `match` cannot supply a
+result for an omitted private return. The tests in `crates/veln-sema/src/tests/integer_divisor_recovery/required_inputs.rs`
 compare those cases with an untested field and with a nonzero divisor.
 
 A rejected construction argument also prevents a handler application from
@@ -3065,11 +3065,13 @@ calls, effect-operation calls, other operators, field access, control flow,
 handlers, and holes are not admitted. An unsupported arithmetic expression
 can still produce annotation or operand diagnostics. The initializer's type
 check reports `type.remainder_by_zero` for a literal integer zero divisor of
-`%`, including a negated zero, but does not apply
-[constant integer divisor admission](#constant-integer-divisor-admission).
-Neither `1 / 0` nor `1 % (1 - 1)` adds a zero-divisor diagnostic in an initializer.
-The check in `examples/specification/check/module-value-divisor-boundary-json/`
-shows this distinction.
+`%`, including a negated zero. This literal check does not require an `Int`
+dividend: `2.0 % 0` also reports the dividend's type mismatch. Initializers do
+not apply [constant integer divisor admission](#constant-integer-divisor-admission),
+so neither `1 / 0` nor `1 % (1 - 1)` adds a zero-divisor diagnostic. Both are
+still rejected as unsupported initializers. The check in
+`examples/specification/check/module-value-divisor-boundary-json/` shows this
+distinction.
 An ordinary call whose callee is not a name path is rejected at the complete
 call expression. An unresolved named call retains ordinary name-resolution
 diagnostics instead of adding an initializer-admission diagnostic.
@@ -4867,8 +4869,9 @@ rejected values transported through bindings and private calls.
 This rule does not change `Float` division. A non-`Int` remainder operand,
 such as `0.0` on the right of `%`, reports `type.mismatch`, not a zero-divisor
 diagnostic. [Contract](contracts.md#predicate-usage-and-validation),
-[`satisfy`](holes.md), and [schema](#schema-predicate-operators) arithmetic
-use their own admission rules. Schema count, length, and validation
+[`satisfy`](holes.md), [schema](#schema-predicate-operators), and
+[module immutable value initializer](#module-immutable-value-initializers)
+arithmetic use their own admission rules. Schema count, length, and validation
 expressions and compound assignment do not accept `%`.
 
 ### Executable integer evaluation

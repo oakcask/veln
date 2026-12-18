@@ -46,9 +46,9 @@ boundary.
 ## Analysis gates
 
 A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
-in an ordinary `/` or `%` expression fails semantic analysis, even in a branch
-that will not execute. Both human and JSON output report the divisor as the
-primary location and the operation as related context, as specified in
+in an ordinary executable `/` or `%` expression fails semantic analysis, even
+in a branch that will not execute. Both human and JSON output report the
+divisor as the primary location and the operation as related context. See
 [diagnostics](diagnostics-json.md#diagnostic-families). If the error occurs in
 a [`veln fail` doctest](command-test.md#executable-doctests), it satisfies the
 expected analysis failure. `check` does not emit that expected diagnostic.
@@ -66,8 +66,10 @@ A parse-clean module immutable value declaration passes `check` when analysis
 validates its initializer against the written annotation, resolves acyclic same-module
 references including forward references, resolves eligible imported references
 with package-aware identity and visibility, and reports unsupported initializer
-forms and cyclic components across package sources. Public annotations cannot
-expose private types or variant refinements. Invalid declarations and their
+forms and cyclic components across package sources. Unsupported forms can
+still report [initializer type diagnostics](types.md#module-immutable-value-initializers),
+not executable divisor admission errors. Public annotations cannot expose
+private types or variant refinements. Invalid declarations and their
 direct or multi-hop dependents within the package-wide dependency graph do not
 provide later semantic facts.
 Imported references in another module value initializer use each imported

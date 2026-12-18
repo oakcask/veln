@@ -94,6 +94,11 @@ that fails the [entry's analysis gate](command-run.md#analysis-and-execution-gat
 uses this envelope, not a runtime failure record. The example in
 `examples/specification/run/integer-division-constant-zero-json/`
 checks the diagnostic and the absence of run-report fields.
+The same envelope reports diagnostics in a selected
+[module immutable value initializer](types.md#module-immutable-value-initializers),
+even when the entry does not read the value. The example in
+`examples/specification/run/module-value-divisor-boundary-json/` checks the
+unsupported-form, literal-zero remainder, and type diagnostics.
 
 Variant-refinement diagnostics use this gate even when recovery retains the
 referenced type or constructor identity. The shared envelope preserves the

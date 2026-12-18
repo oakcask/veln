@@ -884,10 +884,12 @@ selected file before execution. Each repeated invocation writes a distinct
 artifact path, so one run or copied project cannot satisfy another run's
 guard.
 
-Cases with `source_errors = "expected"` keep the independent guard because some
-examples intentionally contain source errors outside the command-selected
-slice. `doc`, `fmt`, `lsp`, and `repair` also keep the independent guard until
-those commands expose equivalent checked evidence to the harness.
+Cases with `source_errors = "expected"` keep the independent guard. The guard
+requires at least one source error in the copied project and rejects a stale
+marker even if the invocation meets its output expectations. For example,
+`examples/specification/run/integer-unreachable-divisor-json/` passes because
+its divisor errors occur outside the selected entry. `doc`, `fmt`,
+`lsp`, `metrics`, and `repair` use the independent guard when the guard applies.
 
 ## Analysis Cost Evidence
 

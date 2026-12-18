@@ -72,9 +72,9 @@ failures, imported lookup failures, and dependency cycles across package
 sources report their semantic diagnostics. An unsupported initializer does
 not use executable divisor admission. It retains the
 [initializer's type checks](types.md#module-immutable-value-initializers),
-including the zero-divisor diagnostic for a literal integer zero in `%`.
-The example in `examples/specification/run/module-value-divisor-boundary-json/`
-checks the static diagnostic envelope for an unused declaration.
+including the zero-divisor diagnostic for a literal integer zero in `%`. An
+unused declaration with an invalid initializer still uses the
+[static diagnostic envelope](run-json.md#static-diagnostic-gate) in JSON mode.
 Imported lookup retains package-aware declaration identity. A valid initializer
 supplies immutable finite data to the selected program without running user
 code during initialization.
@@ -246,7 +246,9 @@ even when its body does not read the built-in value.
 
 Implementation: `crates/veln-cli/src/commands/run.rs`. JVM report projection:
 `crates/veln-cli/src/commands/run_report.rs`. Machine fields and runtime
-projections: [run-json.md](run-json.md).
+projections: [run-json.md](run-json.md). The
+`examples/specification/run/integer-unreachable-divisor-json/` case checks
+that the entry runs and the report omits unreachable divisor errors.
 The
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case checks a deep recursive mismatch path through the JSON command boundary.

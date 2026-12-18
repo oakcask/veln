@@ -969,12 +969,14 @@ operation or construction is nevertheless refused. A later handler entry
 can complete a local that the refused construction tried to complete. This
 also applies when the earlier entry used the local in a nested block.
 Independent argument evaluation effects remain required. For example, if a
-later construction argument has a refused divisor, a generic call in an
-earlier argument can still use its declared parameter context and require its
-effects. That context does not admit the construction itself. The recovered
-type cannot supply [an omitted private return](types.md#inference-rules) that
-depends on that invocation. A public caller must declare any retained effect
-that remains after the [ordered effect calculation](#ordered-handler-applications).
+handler declares a `Vec<Int>` parameter, an argument `noisy([])` to that
+parameter can infer its item type from that context and contribute `noisy`'s
+effects even if a later construction argument has a refused divisor. This
+does not admit the handler or commit contextual generic instances from its
+arguments. The recovered type cannot supply
+[an omitted private return](types.md#inference-rules) that depends on that
+invocation. A public caller must declare any retained effect that remains after
+the [ordered effect calculation](#ordered-handler-applications).
 
 A function type annotation does not admit a local callable whose initializer
 was refused. For example, if `make` returns `fn(Int) -> Int`, then
@@ -1350,9 +1352,11 @@ arguments. For a resolved handler, `M_i` contains its handled effect and
 `D_i` contains its handler declaration effects. Both sets are empty if
 handler lookup fails or a required construction input is refused because of
 a constant zero divisor. Other argument errors, such as a wrong argument
-count or an incompatible type, still use the resolved declaration for
-effect recovery. This does not admit the construction or publish tentative
-local types.
+count or an incompatible type, still use the resolved declaration for `M_i`
+and `D_i`. For those ordinary argument errors, effect recovery computes `A_i`
+without the handler's declared parameter context. A divisor refusal instead
+retains that context for [independent argument effects](#refused-effect-arguments).
+Neither recovery admits the construction or publishes tentative local types.
 
 Starting with the body effects `R_(n+1)`, the remaining effects are `R_1`,
 where `R_i = A_i union (R_(i+1) minus M_i) union D_i`. An earlier entry can

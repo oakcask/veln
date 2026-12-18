@@ -1829,8 +1829,10 @@ control. It also checks that saving a block's result and passing it to a call
 does not hide a refused evaluation before the block's tail.
 
 A [module immutable value initializer](types.md#module-immutable-value-initializers)
-retains the literal integer `%` check, but does not apply executable divisor
-admission to its unsupported arithmetic expressions.
+can report `type.remainder_by_zero` with the same span, details, and related
+note for a literal integer zero divisor of `%`. This can accompany
+`value.module_initializer_unsupported` or an operand mismatch; it does not
+mean the initializer was checked as executable code.
 
 Function and test contract predicates and hole `satisfy` predicates retain
 `type.remainder_by_zero` for literal zero divisors, with the same diagnostic

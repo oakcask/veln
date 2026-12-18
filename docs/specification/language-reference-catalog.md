@@ -83,6 +83,9 @@ catalog and rendered-resource digests include that descriptor text, example,
 and the updated complete grammar. The same topic explains
 [constant integer divisor admission](types.md#constant-integer-divisor-admission)
 and selects a checker example showing rejection at a constant zero divisor.
+It distinguishes executable expressions from
+[module immutable value initializers](types.md#module-immutable-value-initializers),
+which retain only the literal-zero remainder check for divisors.
 The `contracts` topic distinguishes this ordinary-expression check from the
 [literal-zero remainder rule](contracts.md#predicate-usage-and-validation)
 for contracts and hole `satisfy` predicates.
