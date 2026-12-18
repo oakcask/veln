@@ -1,4 +1,5 @@
 use super::fields::take_field_work;
+use super::joins::take_deferred_work;
 use super::{RecoveryJoins, RecoveryNode, ResultRecovery, ValueRefusal};
 use std::fmt::Write;
 use std::sync::{Arc, Weak};
@@ -510,89 +511,108 @@ fn distinct_path_joins_preserve_each_saved_selection() {
 
 #[test]
 fn distinct_path_joins_scale_with_input_graph_not_subsets() {
-    use super::deferred::take_deferred_work;
-    let take_work = || take_field_work() + take_deferred_work();
     for layout in [SharedPaths::OmittedLeft, SharedPaths::BinaryIndex] {
         let mut previous = None;
         for width in [10, 11, 18, 19] {
-            let arms = layout.arms(width);
-            let inputs = ResultRecovery::count_nodes(&arms);
-            take_work();
-            let bindings = progressively_join(&arms);
-            let join_work = take_work();
-            let root = bindings.last().unwrap();
-            let projected = root.only_divisor_refusals();
-            let projection_work = take_work();
-            let live = || ResultRecovery::count_nodes(bindings.iter().chain([&projected]));
-            let retained = live();
-            let case = format!("{layout:?} width={width} inputs={inputs}");
-            assert!(join_work <= 32 * width, "{case}: joins {join_work}");
-            assert!(
-                projection_work <= 32 * width,
-                "{case}: projection {projection_work}"
-            );
-            assert!(
-                retained <= inputs + 16 * width,
-                "{case}: retained {retained}"
-            );
-
-            let probe = |mask, arm| layout.select(&projected, width, mask, arm).field("bad");
-            let newest = width - 1;
-            let mask = (1 << newest) | 1;
-            assert_eq!(
-                probe(mask, newest).refusal(),
-                ValueRefusal::ZeroDivisor,
-                "{case}"
-            );
-            assert!(!probe(mask, newest - 1).has_recovery(), "{case}");
-            let selected = take_work();
-            assert!(probe(mask, newest).is_whole(), "{case}");
-            assert_eq!(
-                take_deferred_work(),
-                0,
-                "{case}: repeat forced another join"
-            );
-            assert!(
-                take_field_work() <= 2 * (width + layout.suffix_depth(width) + 1),
-                "{case}: repeat did more than read the selected AVL paths"
-            );
-            let retained_after_selection = live();
-            assert!(
-                selected <= 8 * inputs && retained_after_selection <= 4 * retained,
-                "{case}: selected work={selected} retained={retained_after_selection}"
-            );
-            let roots = [root, &projected].map(weak_root);
-            drop((arms, bindings, projected));
-            let release_work = take_work();
-            assert!(roots.iter().all(|root| root.upgrade().is_none()), "{case}");
-            assert!(
-                release_work <= retained_after_selection,
-                "{case}: release={release_work}"
-            );
-            let measurements = [
-                join_work,
-                projection_work,
-                retained,
-                selected,
-                retained_after_selection,
-                release_work,
-            ];
-            eprintln!(
-                "{case}: join/projection/retained/selection/selected-retained/release = {measurements:?}"
-            );
+            let measurements = measure_distinct_path_joins(layout, width);
             if let Some((prior_width, prior)) = previous
                 && width == prior_width + 1
             {
                 for (actual, before) in measurements.into_iter().zip(prior) {
                     assert!(
                         actual <= 2 * before,
-                        "{case}: {measurements:?} grew from {prior:?}"
+                        "{layout:?} width={width}: {measurements:?} grew from {prior:?}"
                     );
                 }
             }
             previous = Some((width, measurements));
         }
     }
+}
+
+fn measure_distinct_path_joins(layout: SharedPaths, width: usize) -> [usize; 6] {
+    let arms = layout.arms(width);
+    let inputs = ResultRecovery::count_nodes(&arms);
+    take_join_work();
+    let bindings = progressively_join(&arms);
+    let join_work = take_join_work();
+    let root = bindings.last().unwrap();
+    let projected = root.only_divisor_refusals();
+    let projection_work = take_join_work();
+    let live = || ResultRecovery::count_nodes(bindings.iter().chain([&projected]));
+    let retained = live();
+    let case = format!("{layout:?} width={width} inputs={inputs}");
+    assert!(join_work <= 32 * width, "{case}: joins {join_work}");
+    assert!(
+        projection_work <= 32 * width,
+        "{case}: projection {projection_work}"
+    );
+    assert!(
+        retained <= inputs + 16 * width,
+        "{case}: retained {retained}"
+    );
+
+    let selected = measure_distinct_path_selection(layout, width, &projected, &case);
+    let retained_after_selection = live();
+    assert!(
+        selected <= 8 * inputs && retained_after_selection <= 4 * retained,
+        "{case}: selected work={selected} retained={retained_after_selection}"
+    );
+    let roots = [root, &projected].map(weak_root);
+    drop((arms, bindings, projected));
+    let release_work = measure_distinct_path_release(roots, retained_after_selection, &case);
+    let measurements = [
+        join_work,
+        projection_work,
+        retained,
+        selected,
+        retained_after_selection,
+        release_work,
+    ];
+    eprintln!(
+        "{case}: join/projection/retained/selection/selected-retained/release = {measurements:?}"
+    );
+    measurements
+}
+
+fn measure_distinct_path_selection(
+    layout: SharedPaths,
+    width: usize,
+    projected: &ResultRecovery,
+    case: &str,
+) -> usize {
+    let newest = width - 1;
+    let mask = (1 << newest) | 1;
+    let probe = |arm| layout.select(projected, width, mask, arm).field("bad");
+    assert_eq!(probe(newest).refusal(), ValueRefusal::ZeroDivisor, "{case}");
+    assert!(!probe(newest - 1).has_recovery(), "{case}");
+    let selected = take_join_work();
+    assert!(probe(newest).is_whole(), "{case}");
+    assert_eq!(
+        take_deferred_work(),
+        0,
+        "{case}: repeat forced another join"
+    );
+    assert!(
+        take_field_work() <= 2 * (width + layout.suffix_depth(width) + 1),
+        "{case}: repeat did more than read the selected AVL paths"
+    );
+    selected
+}
+
+fn measure_distinct_path_release(
+    roots: [Weak<RecoveryNode>; 2],
+    retained: usize,
+    case: &str,
+) -> usize {
+    let work = take_join_work();
+    assert!(roots.iter().all(|root| root.upgrade().is_none()), "{case}");
+    assert!(work <= retained, "{case}: release={work}");
+    work
+}
+
+fn take_join_work() -> usize {
+    take_field_work() + take_deferred_work()
 }
 
 #[test]

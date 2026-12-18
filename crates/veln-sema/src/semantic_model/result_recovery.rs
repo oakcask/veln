@@ -1,12 +1,11 @@
 use std::sync::{Arc, OnceLock};
 
-mod deferred;
 mod fields;
 mod joins;
-use deferred::DeferredJoin;
 use fields::RecoveryFields;
 #[cfg(test)]
 pub(crate) use fields::take_field_work;
+use joins::DeferredJoin;
 pub(crate) use joins::RecoveryJoins;
 
 // Sparse result provenance is separate from both the diagnostic type and
