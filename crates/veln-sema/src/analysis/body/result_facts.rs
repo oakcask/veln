@@ -53,7 +53,7 @@ impl CheckedDivisorResults {
 #[derive(Default)]
 pub(super) struct ArgumentRefusal {
     pub(super) evaluation: bool,
-    pub(super) selected_value: bool,
+    pub(super) selected_recovery: crate::semantic_model::ResultRecovery,
     pub(super) whole_value: bool,
 }
 
@@ -71,7 +71,7 @@ impl FunctionChecker<'_> {
         let facts = self.query_recovery_facts(expr, expected);
         ArgumentRefusal {
             evaluation: facts.rejects_argument(),
-            selected_value: facts.rejects_value(),
+            selected_recovery: facts.selected_argument_recovery(),
             whole_value: facts.rejects_whole_value(),
         }
     }

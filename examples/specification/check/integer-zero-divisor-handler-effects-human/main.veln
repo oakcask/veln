@@ -52,3 +52,26 @@ end
 pub fn refused_required(x: Int) -> Int
 	handle perform Ask::value() with answer(x / 0, x, perform Input::read())
 end
+
+handler ordered_answer(xs: Vec<Int>, y: Int, z: Int) for Ask effects [time]
+	value() => z
+end
+
+fn noisy_int<T>(xs: Vec<T>) -> Int effects [stdio]
+	1
+end
+
+fn discard(xs: Vec<Bool>) -> ()
+	()
+end
+
+fn with_surplus_and_refused_required() -> Int
+	let xs = []
+	let result = handle perform Ask::value() with ordered_answer(xs, noisy_int(xs), 1 / 0, 1)
+	discard(xs)
+	result
+end
+
+pub fn ordered_argument_effects() -> Int
+	with_surplus_and_refused_required()
+end

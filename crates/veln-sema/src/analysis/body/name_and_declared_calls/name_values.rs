@@ -33,7 +33,11 @@ impl FunctionChecker<'_> {
                 }
                 return ty;
             }
-            ModuleValueLookup::Recovery(value) => return value.recovery_type().clone(),
+            ModuleValueLookup::Recovery(value) => {
+                let ty = value.recovery_type().clone();
+                self.record_int_type_evidence(expr.node_id, &ty, false);
+                return ty;
+            }
             ModuleValueLookup::Unavailable => return Type::Unknown,
             ModuleValueLookup::Ambiguous => {
                 return self.ambiguous_module_value(segments, expr);
@@ -294,6 +298,9 @@ impl FunctionChecker<'_> {
             self.set_binding_type(index, dictionary.clone());
             return Some(dictionary.clone());
         }
+        let evidence = &mut self.divisor_admission.operand_types;
+        let recovery = evidence.binding_recovery(&self.bindings[index]);
+        evidence.record_expression_recovery(expr.node_id, recovery);
         if current.contains_unknown()
             && let Some(expected) = expected
             && !expected.ty.contains_unknown()

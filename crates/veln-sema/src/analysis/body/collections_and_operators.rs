@@ -19,6 +19,9 @@ impl<'a> FunctionChecker<'a> {
             self.check_duplicate_record_field(field, &mut seen_fields);
             actual_fields.push((field.name.clone(), self.infer_record_field(field, expected)));
         }
+        self.divisor_admission
+            .operand_types
+            .record_fields(expr.node_id, fields);
         let actual = Type::Record(actual_fields);
         if let Some(expected) = expected
             && let Type::Record(required) = &expected.ty

@@ -72,6 +72,13 @@ impl PrivateExprInference {
         }
     }
 
+    pub(super) fn selected_argument_recovery(&self) -> crate::semantic_model::ResultRecovery {
+        match &self.selected_constraints {
+            Some(selected) => self.recovery_only.union(selected),
+            None => self.recovery_only.clone(),
+        }
+    }
+
     pub(super) fn has_rejected_value(&self) -> bool {
         self.value_refusal() != ValueRefusal::None
     }

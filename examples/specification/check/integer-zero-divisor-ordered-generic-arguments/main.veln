@@ -35,3 +35,15 @@ end
 pub fn call_mismatched() -> Int
 	mismatched_slot()
 end
+
+fn take_record<T>(xs: Vec<T>, rec: {bad: Int, seed: T}) -> Int effects [net]
+	rec.bad
+end
+
+fn from_record(x: Int) -> Int
+	take_record(noisy_vec([]), {bad: x / 0, seed: x})
+end
+
+pub fn call_record(x: Int) -> Int
+	from_record(x)
+end

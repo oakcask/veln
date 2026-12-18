@@ -1872,8 +1872,13 @@ The [`reject_alternatives` rule](typing/README.md#uncommitted-scalar-producers) 
 Wrapping a selected value in `begin`, an `if` branch, or a `match` result does
 not erase this distinction. Joins use independently supported branch values;
 an expected recovery type alone cannot certify an all-rejected result. A clean
-selected field remains a constraint even when an unselected sibling was
-rejected. A rejected selected value remains ineligible for an omitted private
+selected field of a saved record remains a constraint whether selected by dot
+or by a pattern, even when an unselected sibling was rejected. The selection
+still depends on any guard or block prefix required to obtain that field.
+Passing the entire record also requires the rejected sibling. The check in
+`examples/specification/check/integer-zero-divisor-field-selection/` shows that
+selecting a clean field preserves the invocation's effects.
+A rejected selected value remains ineligible for an omitted private
 parameter or return, while an independent `relay("valid")` can still supply
 `String` in either call order. Whole-body rejection still prevents an enclosing
 invocation or tentative local completion from being admitted; it does not erase
@@ -4841,8 +4846,13 @@ inventing an arithmetic rewrite.
 
 After both operands resolve to `Int`, an ordinary executable `/` or `%`
 expression is rejected if its divisor is an integer constant expression that
-evaluates to zero. The dividend need not be constant. An integer constant
-expression is one of the following:
+evaluates to zero. The dividend need not be constant. A type returned only for
+diagnostic recovery does not establish `Int`: `(missing + 1) / 0` reports the
+unresolved name, not a zero divisor. An independently typed result can still
+establish `Int` despite an unrelated failure, such as a block with a failed
+preceding statement and an `Int` tail. The check in
+`examples/specification/check/integer-zero-divisor-operand-types/` demonstrates
+this distinction. An integer constant expression is one of the following:
 
 - An integer literal or a parenthesized integer constant expression.
 - Unary `-` or `~` applied to an integer constant expression.

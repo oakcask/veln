@@ -142,6 +142,20 @@ impl<'a> FunctionChecker<'a> {
         if let Some(result_facts) = result_facts {
             self.bind_pattern_result_facts(&result_facts, pattern, binding_start);
         }
+        if annotation.is_none()
+            && matches!(pattern.kind, PatternKind::Binding(_))
+            && let Some(binding) = self.bindings.get(binding_start)
+        {
+            let evidence = &mut self.divisor_admission.operand_types;
+            let recovery = if binding_type == Type::Unknown && initializer_failed {
+                crate::semantic_model::ResultRecovery::whole(
+                    crate::semantic_model::ValueRefusal::Recovery,
+                )
+            } else {
+                evidence.expression_recovery(expr.node_id)
+            };
+            evidence.record_binding_recovery(binding, recovery);
+        }
     }
 
     fn bind_let_pattern(&mut self, binding: PatternBinding, context: &LetBindingContext) {

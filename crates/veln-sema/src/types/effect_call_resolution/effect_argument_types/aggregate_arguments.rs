@@ -60,18 +60,33 @@ pub(super) fn type_for_effect_record(
         Type::Unknown => &[],
         _ => return None,
     };
-    fields
-        .iter()
-        .map(|field| {
-            let expected_field = expected_fields
-                .iter()
-                .find(|(name, _)| name == &field.name)
-                .map_or(&Type::Unknown, |(_, ty)| ty);
-            Some((
-                field.name.clone(),
-                type_for_effect_call_argument(&field.expr, expected_field, context)?,
-            ))
-        })
-        .collect::<Option<Vec<_>>>()
-        .map(Type::Record)
+    // Query all fields regardless of order. In a refused evaluation each
+    // independent field can still supply a bound; a refused field supplies
+    // only the label, never a diagnostic recovery type.
+    let refused = std::cell::Cell::new(false);
+    let mut field_context = context.clone();
+    field_context.divisor_refusal = Some(&refused);
+    let mut divisor_refused = false;
+    let mut accepted = true;
+    let mut actual = Vec::with_capacity(fields.len());
+    for field in fields {
+        let expected_field = expected_fields
+            .iter()
+            .find(|(name, _)| name == &field.name)
+            .map_or(&Type::Unknown, |(_, ty)| ty);
+        let typed = effect_call_argument_evidence(&field.expr, expected_field, &field_context);
+        let field_refused = refused.replace(false);
+        let field_accepted = typed.as_ref().is_some_and(|field| field.accepted);
+        divisor_refused |= field_refused;
+        accepted &= field_accepted && !field_refused;
+        let ty = typed
+            .filter(|_| field_accepted || field_refused)
+            .map_or(Type::Unknown, |field| field.ty);
+        actual.push((field.name.clone(), ty));
+    }
+    notify_divisor_refusal(context, divisor_refused);
+    if !accepted && let Some(incomplete) = context.incomplete_argument {
+        incomplete.set(true);
+    }
+    (accepted || divisor_refused).then_some(Type::Record(actual))
 }

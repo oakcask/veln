@@ -31,9 +31,11 @@ impl<'a> FunctionChecker<'a> {
                 arms,
                 refined_coverage.as_ref(),
             );
-            return expected
+            let ty = expected
                 .map(|expected| expected.ty.clone())
                 .unwrap_or(Type::Unknown);
+            self.record_int_type_evidence(expr.node_id, &ty, false);
+            return ty;
         }
 
         let mut result = ControlFlowResultJoin::new(
@@ -67,7 +69,9 @@ impl<'a> FunctionChecker<'a> {
             arms,
             refined_coverage.as_ref(),
         );
+        let established_int = result.established_int;
         let ty = result.materialize();
+        self.record_int_type_evidence(expr.node_id, &ty, established_int);
         self.retain_expression_type(expr, &ty, diagnostics_before, rejected_before);
         ty
     }
@@ -598,7 +602,9 @@ impl<'a> FunctionChecker<'a> {
         if let Some(else_branch) = else_branch {
             self.infer_if_branch(expr, else_branch, expected, &mut result);
         }
+        let established_int = result.established_int;
         let ty = result.materialize();
+        self.record_int_type_evidence(expr.node_id, &ty, established_int);
         self.retain_expression_type(expr, &ty, diagnostics_before, rejected_before);
         ty
     }

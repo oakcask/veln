@@ -1,6 +1,7 @@
 # An independent bound still contextualizes noisy_vec despite the mismatched
 # flag. A later completion of xs does not admit noisy, and neither refused
 # take call adds net or leaks its local completion past the invocation.
+# A clean field can supply the same bound inside a refused record argument.
 command = ["check", "main.veln"]
 exit = 1
 

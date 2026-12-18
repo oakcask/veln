@@ -179,35 +179,44 @@ pub(super) fn check_effect_handler_arguments(
     // The read-only query may stop at an earlier ordinary error. Preserve
     // the handler's existing refusal classification for mixed errors.
     call.or_else(|| {
-        (!entry.args.is_empty()
-            && infer_effect_handler_divisor_refusal(
-                &handler.params,
-                &entry.args,
-                context.current_module,
-                context.current_package,
-                context.uses,
-                context.bindings,
-                context.argument_types.get_or_init(|| {
-                    CheckedEffectArgumentTypes::new(
-                        context
-                            .functions
-                            .iter()
-                            .map(crate::types::FunctionPublication::from),
-                        context.explicit_calls,
-                    )
-                }),
-                context.adts,
-                context.retry_generic_arguments,
-                EffectArgumentDeclarations {
-                    in_defer: context.in_defer,
-                    value_environment: context.value_environment,
-                    functions: EffectFunctionResolver::new(context),
-                    effects: context.user_effects,
-                    handlers: context.handlers,
-                    companion_access_targets: context.companion_effect_access_targets,
-                },
-            ))
-        .then(|| EffectCallContext::refused(handler.params.clone().into(), None, Vec::new()))
+        if entry.args.is_empty() || handler.params.is_empty() {
+            return None;
+        }
+        let (bindings, completions) = recover_refused_effect_handler_arguments(
+            &handler.params,
+            &entry.args,
+            context.current_module,
+            context.current_package,
+            context.uses,
+            context.bindings,
+            context.argument_types.get_or_init(|| {
+                CheckedEffectArgumentTypes::new(
+                    context
+                        .functions
+                        .iter()
+                        .map(crate::types::FunctionPublication::from),
+                    context.explicit_calls,
+                )
+            }),
+            context.adts,
+            context.retry_generic_arguments,
+            EffectArgumentDeclarations {
+                in_defer: context.in_defer,
+                value_environment: context.value_environment,
+                functions: EffectFunctionResolver::new(context),
+                effects: context.user_effects,
+                handlers: context.handlers,
+                companion_access_targets: context.companion_effect_access_targets,
+            },
+        )?;
+        Some(EffectCallContext::refused_with_params(
+            &handler.params,
+            None,
+            None,
+            entry.args.len(),
+            bindings,
+            completions,
+        ))
     })
 }
 

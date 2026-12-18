@@ -16,6 +16,13 @@
 index_calls(Index,Path,Facts) :-
     maplist(index(Index,Path),Facts), index_source_classes(Index,Facts).
 
+index_literal_fields(_,_,[],[]).
+index_literal_fields(I,N,[Label|Labels],[Child|Children]) :-
+    Slot = literal_field(N,Label),
+    ( trie_lookup(I,Slot,_) -> trie_update(I,Slot,ambiguous)
+    ; trie_insert(I,Slot,child(Child)) ),
+    index_literal_fields(I,N,Labels,Children).
+
 index(Index,Path,Fact) :-
     ( Fact = signature(Id,Name,Params,T,Effects,Failed) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
@@ -42,10 +49,11 @@ index(Index,Path,Fact) :-
         ; K = prefix(Op), Children = [Child] ->
             store(Index,Path,prefix_operand(Id),Child),
             ( Op == 'Negate' -> store(Index,Path,negated_operand(Id),Child) ; true )
-        ; ( K = binary(_) ; memberchk(K,[begin,branch,if]) ) ->
+        ; ( K = binary(_) ; memberchk(K,[begin,branch,if,match]) ) ->
             store(Index,Path,numeric_shape_children(Id),Children),
             ( K = binary(Op), Children = [Left,Right], modeled_feature(divisor(Op,dynamic)) ->
                 store(Index,Path,divisor_parent(Right),parent(F,Op,Left)) ; true )
+        ; K = record(Labels) -> index_literal_fields(Index,Id,Labels,Children)
         ; Fact = node(_,_,field(_),[Base],_,_,_) -> store(Index,Path,field_base(Id),Base)
         ; Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child), trie_update(Index,applied_by(Child),Id)
         ; Fact = node(_,_,call,[C|Args],_,_,Labels) ->
@@ -110,12 +118,15 @@ index(Index,Path,Fact) :-
     ; Fact = match_binding(F,Key,T) -> store(Index,Path,match_binding(F,Key),T)
     ; Fact = completed_local(F,Key,T) -> store(Index,Path,completed_local(F,Key),T)
     ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true)
-    ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P))
+    ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P)),
+        ( Annotated == false, P = binding(Key,_) ->
+            store(Index,Path,unannotated_decomposition(Key),Id) ; true )
     ; Fact = written_local_annotation(Id,Text) -> store(Index,Path,written_local_annotation(Id),Text)
     ; Fact = resolved_local_annotation(Id,Type) -> store(Index,Path,resolved_local_annotation(Id),Type)
     ; Fact = helper(Id,Name) -> store(Index,Path,helper(Id),Name)
     ; Fact = local_target(Id,K) -> store(Index,Path,local_target(Id),K)
-    ; Fact = root(F,let(binding(K,H),none),_) -> store(Index,Path,alias_candidate(F,K),H)
+    ; Fact = root(F,let(binding(K,H),none),Init) ->
+        store(Index,Path,alias_candidate(F,K),H), store(Index,Path,unannotated_local(F,K),Init)
     ; Fact = scheme_alias_binding(F,K,D) -> store(Index,Path,scheme_alias_binding(F,K),D)
     ; Fact = resolved_type_arguments(Id,Types) -> store(Index,Path,resolved_type_arguments(Id),Types)
     ; Fact = selected_fixed_alias(Id,D,Name) -> store(Index,Path,selected_fixed_alias(Id),alias(D,Name))

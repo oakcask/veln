@@ -290,9 +290,17 @@ fn infer_private_instance_argument(
     let awaiting_private_return = outcome.awaiting_private_return
         && *context.failures == before
         && crate::type_relations::is_assignable_with_registry(param, &outcome.ty, context.adts);
-    let argument = (outcome.may_contribute && rejected_value == ValueRefusal::None).then_some(
+    let (ty, independent) = if outcome.divisor_refused {
+        let recovery = outcome.selected_argument_recovery();
+        let ty = independent_argument_type(outcome.ty, &recovery);
+        let independent = ty != Type::Unknown;
+        (ty, independent)
+    } else {
+        (outcome.ty, rejected_value == ValueRefusal::None)
+    };
+    let argument = (outcome.may_contribute && independent).then_some(
         crate::call_resolution::generic::InstanceArgument {
-            ty: outcome.ty,
+            ty,
             accepted: outcome.accepted,
         },
     );

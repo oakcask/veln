@@ -447,3 +447,5 @@ mod composite_completion;
 mod pending_local;
 
 mod probe_admission;
+
+mod refused_record_argument;

@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ResultRecovery(Option<Arc<RecoveryNode>>);
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 enum RecoveryNode {
     Whole(ValueRefusal),
     Fields(ValueRefusal, BTreeMap<String, ResultRecovery>),
@@ -91,20 +91,35 @@ impl ResultRecovery {
     // A join with no independently admitted whole value must retain every
     // refused path. Clean siblings remain absent from the sparse result.
     pub(crate) fn union(&self, other: &Self) -> Self {
-        match (self.0.as_deref(), other.0.as_deref()) {
-            (None, _) => other.clone(),
-            (_, None) => self.clone(),
-            (Some(RecoveryNode::Whole(_)), _) | (_, Some(RecoveryNode::Whole(_))) => {
-                Self::whole(self.refusal() | other.refusal())
-            }
-            (Some(RecoveryNode::Fields(_, left)), Some(RecoveryNode::Fields(_, right))) => {
-                let mut fields = left.clone();
-                for (name, fact) in right {
-                    let entry = fields.entry(name.clone()).or_default();
-                    *entry = entry.union(fact);
+        let mut result = self.clone();
+        result.union_assign(other);
+        result
+    }
+
+    // Joins can accumulate many disjoint paths. Mutate the uniquely owned
+    // map in place and visit only incoming keys (and overlapping subpaths).
+    pub(crate) fn union_assign(&mut self, other: &Self) {
+        let Some(right) = &other.0 else {
+            return;
+        };
+        let Some(left) = &mut self.0 else {
+            self.0 = Some(right.clone());
+            return;
+        };
+        if Arc::ptr_eq(left, right) {
+            return;
+        }
+        match (left.as_ref(), right.as_ref()) {
+            (RecoveryNode::Fields(_, _), RecoveryNode::Fields(right_refusal, right_fields)) => {
+                let RecoveryNode::Fields(refusal, fields) = Arc::make_mut(left) else {
+                    unreachable!();
+                };
+                *refusal |= *right_refusal;
+                for (name, fact) in right_fields {
+                    fields.entry(name.clone()).or_default().union_assign(fact);
                 }
-                Self::record(fields.into_iter().collect())
             }
+            _ => *self = Self::whole(self.refusal() | other.refusal()),
         }
     }
 

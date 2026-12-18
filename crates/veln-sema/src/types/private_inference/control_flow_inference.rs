@@ -280,16 +280,13 @@ impl ControlFlowResults {
         context: &mut PrivateSignatureInferContext<'_, '_>,
     ) -> bool {
         self.evaluations.observe_evaluation(&outcome);
-        self.selection_prefix_refusal = self
-            .selection_prefix_refusal
-            .union(&outcome.selection_prefix_for_binding());
-        self.refused_value_paths = self
-            .refused_value_paths
-            .union(&outcome.recovery_only.only_divisor_refusals());
+        self.selection_prefix_refusal
+            .union_assign(&outcome.selection_prefix_for_binding());
+        self.refused_value_paths
+            .union_assign(&outcome.recovery_only.only_divisor_refusals());
         if let Some(selected) = &outcome.selected_constraints {
-            self.refused_value_paths = self
-                .refused_value_paths
-                .union(&selected.only_divisor_refusals());
+            self.refused_value_paths
+                .union_assign(&selected.only_divisor_refusals());
         }
         let selected_rejected = outcome
             .selected_constraints
@@ -333,7 +330,7 @@ impl ControlFlowResults {
         branch_accepted
     }
 
-    fn outcome(self, context: &PrivateSignatureInferContext<'_, '_>) -> PrivateExprInference {
+    fn outcome(mut self, context: &PrivateSignatureInferContext<'_, '_>) -> PrivateExprInference {
         if !self.has_branch_value
             && let Some(mut outcome) = self.selected_fields.outcome()
         {
@@ -364,12 +361,11 @@ impl ControlFlowResults {
         // An independent branch can establish the result type. It cannot
         // make a refused path in another branch evaluable. Keep those paths
         // as prerequisites rather than using them as the joined value's type.
-        outcome.selection_prefix_refusal = if self.has_branch_value {
+        if self.has_branch_value {
             self.selection_prefix_refusal
-                .union(&self.refused_value_paths)
-        } else {
-            self.selection_prefix_refusal
-        };
+                .union_assign(&self.refused_value_paths);
+        }
+        outcome.selection_prefix_refusal = self.selection_prefix_refusal;
         self.evaluations
             .defer_result(outcome, self.has_branch_value, context)
     }
@@ -553,8 +549,8 @@ impl SelectedFieldResults {
         ) {
             return;
         }
-        self.constraints = self.constraints.union(constraints);
-        self.recovery = self.recovery.union(&outcome.recovery_only);
+        self.constraints.union_assign(constraints);
+        self.recovery.union_assign(&outcome.recovery_only);
         if self.result.as_ref() == Some(&candidate) {
             return;
         }

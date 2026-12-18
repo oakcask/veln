@@ -31,10 +31,16 @@ impl<'a> FunctionChecker<'a> {
             {
                 // The expectation checks the operand; it does not replace its
                 // admitted success type (for example, a nominal refinement).
+                self.record_int_type_evidence(expr.node_id, actual_value, true);
                 return actual_value.clone();
             }
             adt::merge_type_holes(&mut value_type, actual_value);
         }
+        // A written/selected Result<Int, _> still supplies the success type
+        // even when the propagation expression itself is not admitted.
+        let has_int_success =
+            adt::propagation_result_parts(&actual).is_some_and(|(value, _)| *value == Type::int());
+        self.record_int_type_evidence(expr.node_id, &value_type, has_int_success);
         value_type
     }
 
@@ -84,7 +90,8 @@ impl<'a> FunctionChecker<'a> {
             veln_ast::PrefixOp::Not => Type::bool(),
             veln_ast::PrefixOp::Negate => {
                 let Some(ty) = self.numeric_operand_type(expected_result, &[expr]) else {
-                    let (ty, _) = self.infer_uncontextualized_numeric_operands(&[expr]);
+                    let (ty, is_int) = self.infer_uncontextualized_numeric_operands(&[expr]);
+                    self.record_int_type_evidence(node_id, &ty, is_int);
                     self.retain_float_operator(node_id, &ty);
                     return ty;
                 };
@@ -107,6 +114,7 @@ impl<'a> FunctionChecker<'a> {
             origin_message: "Operator operand type inferred here.",
         };
         let actual = self.infer_expr(expr, Some(&expected));
+        self.record_int_type_evidence(node_id, &expected.ty, self.is_resolved_int(expr, &actual));
         self.check_assignable(expr, &expected.ty, &actual, &expected, "operator_operand");
         expected.ty
     }
@@ -135,11 +143,13 @@ impl<'a> FunctionChecker<'a> {
             Some(ty) => ty,
             None if is_ordering_op(op) || float_arithmetic_prelude_name(op).is_some() => {
                 let (ty, both_int) = self.infer_uncontextualized_numeric_operands(&[left, right]);
+                let result = binary_operator_types(op, ty.clone()).1;
+                self.record_int_type_evidence(node_id, &result, both_int);
                 if both_int {
                     self.check_constant_divisor(node_id, op, left, right);
                 }
                 self.retain_float_operator(node_id, &ty);
-                return binary_operator_types(op, ty).1;
+                return result;
             }
             None => Type::int(),
         };
@@ -186,7 +196,10 @@ impl<'a> FunctionChecker<'a> {
             &expected,
             "operator_operand",
         );
-        if actual_left == Type::int() && actual_right == Type::int() {
+        let operands_resolved =
+            self.is_resolved_int(left, &actual_left) && self.is_resolved_int(right, &actual_right);
+        self.record_int_type_evidence(node_id, &result_type, operands_resolved);
+        if operands_resolved {
             self.check_constant_divisor(node_id, op, left, right);
         }
         result_type
@@ -357,7 +370,7 @@ impl<'a> FunctionChecker<'a> {
                 actual
             };
             self.check_assignable(expr, &ty, &actual, &expected, "operator_operand");
-            all_int &= actual == Type::int();
+            all_int &= self.is_resolved_int(expr, &actual);
         }
         (ty, all_int)
     }

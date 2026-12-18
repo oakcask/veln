@@ -34,3 +34,21 @@ end
 pub fn joined_caller(flag: Bool, x: Int) -> Bool
 	joined(flag, x)
 end
+
+fn keep_with_effect(x: Int) -> Int effects [net]
+	x
+end
+
+fn clean_projection(flag: Bool, x: Int) -> ()
+	let rec = if flag
+		{bad: x % 0, value: x}
+	else
+		{bad: x, value: x}
+	end
+	keep_with_effect(rec.value)
+	()
+end
+
+pub fn clean_projection_caller(flag: Bool, x: Int) -> ()
+	clean_projection(flag, x)
+end

@@ -54,7 +54,7 @@ fn infer_private_field_access(
     field: &str,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    let base_outcome = context.infer_outcome(base, None);
+    let base_outcome = context.infer_field_base(base);
     let constraints = if base_outcome.awaiting_private_return {
         // A pending projection must not turn its missing field type
         // into refusal, or borrow it as a return seed.
@@ -98,6 +98,8 @@ fn infer_private_field_access(
             .is_some_and(|fact| !fact.has_recovery());
         outcome.selected_constraints = outcome.selected_constraints.filter(|fact| !fact.is_whole());
     }
+    outcome.accepted &=
+        !outcome.has_rejected_value() && !outcome.selection_prefix_refusal.has_recovery();
     outcome
 }
 

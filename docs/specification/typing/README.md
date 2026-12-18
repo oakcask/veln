@@ -2347,15 +2347,19 @@ right operand of the matching operator in a failed function body or handler
 clause. Module initializers do not supply executable divisor observations.
 The owner failure is required even when operand type facts are missing. An
 operand type refusal on the same operator contradicts divisor refusal even
-when operand types are missing. So does a final unresolved or ambiguous
-value selection at either operand's name or explicit type application. An
-unrelated lookup failure in the same body does not contradict it. A known
+when operand types are missing. A final unresolved or ambiguous value selection
+also contradicts the observation when the operand type depends on it. The
+checker follows numeric inputs, a sequence tail or branch result, and modeled
+unannotated local initializers and record fields. It does not treat every
+descendant failure as a failed type premise. A separately typed arm or a clean
+block tail can still supply the type. A known
 non-`Int` operand or a divisor proved nonzero or without a constant value
 also disproves the observation. Missing type or syntax evidence alone cannot
 establish refusal. `Float` division does not use the divisor judgement, and
 predicate arithmetic is outside this comparison. The
-[facts tests](typing-facts-tests.pl) include a fabricated divisor refusal at
-an operator whose dividend failed value resolution.
+[facts tests](typing-facts-tests.pl) reject fabricated refusals when the
+dividend depends on failed lookup or an incompatible numeric operand, and
+preserve refusals with independent type evidence.
 
 For an annotated local function value, the direct call certificate also
 follows the resolved binding to a fixed source call in its initializer. If

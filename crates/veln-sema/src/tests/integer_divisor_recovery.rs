@@ -1,7 +1,9 @@
 mod argument_effect_contexts;
 mod constructors_and_handlers;
 mod dependent_calls;
+mod field_projections;
 mod fixed_calls;
+mod handler_arity_completion;
 mod required_inputs;
 
 use super::analysis_fixture::{Fixture, analyze, facts};

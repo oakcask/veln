@@ -232,7 +232,7 @@ impl FunctionChecker<'_> {
             &actual,
             parameter,
             &self.diagnostics[diagnostics_before..],
-            refusal.selected_value,
+            &refusal.selected_recovery,
             &self.environment.adts,
         );
         if incomplete {
@@ -607,6 +607,7 @@ struct OrdinaryArguments {
     refused_argument: bool,
     ordered_recovery: bool,
     rejected_bounds: HashSet<usize>,
+    independent_refused_bounds: Vec<(usize, Type)>,
 }
 
 impl OrdinaryArguments {
@@ -630,6 +631,7 @@ impl OrdinaryArguments {
             refused_argument: false,
             ordered_recovery: false,
             rejected_bounds: HashSet::new(),
+            independent_refused_bounds: Vec::new(),
         }
     }
 
@@ -649,18 +651,17 @@ impl OrdinaryArguments {
         actual: &Type,
         parameter: &Type,
         diagnostics: &[Diagnostic],
-        rejected_value: bool,
+        recovery: &crate::semantic_model::ResultRecovery,
         adts: &crate::adt::registry::AdtRegistry,
     ) -> bool {
-        if rejected_value {
-            if !self.ordered_recovery {
-                self.rejected_bounds.insert(index);
-            }
-            return false;
-        }
-        let incomplete = ordinary_argument_is_incomplete(parameter, actual, diagnostics);
+        let rejected_value = recovery.has_recovery();
+        let incomplete =
+            !rejected_value && ordinary_argument_is_incomplete(parameter, actual, diagnostics);
         if self.ordered_recovery {
             return incomplete;
+        }
+        if rejected_value {
+            self.rejected_bounds.insert(index);
         }
         // A divisor diagnostic can belong to an unselected field or an
         // earlier statement. The result check above decides whether its
@@ -672,9 +673,19 @@ impl OrdinaryArguments {
             ) || (incomplete && ordinary_diagnostic_is_ambiguity(diagnostic))
         }) && let Some(template) = self.templates.get(index)
         {
-            // An incomplete aggregate can still supply complete sibling fields.
-            self.constraints
-                .contribute(template, actual, Some(index), adts);
+            // A refused record can still supply complete sibling fields.
+            // Replace stale probe bounds for that slot instead of retaining
+            // a recovery type from a field that could not be checked.
+            if rejected_value {
+                if !recovery.is_whole() && matches!(actual, Type::Record(_)) {
+                    let independent =
+                        crate::types::independent_argument_type(actual.clone(), recovery);
+                    self.independent_refused_bounds.push((index, independent));
+                }
+            } else {
+                self.constraints
+                    .contribute(template, actual, Some(index), adts);
+            }
         }
         incomplete
     }

@@ -21,3 +21,7 @@ main.veln:28:42: error[type.mismatch]: expected `Bool`, but found `Int`
   note: main.veln:27:1: Expected result `Int` constrains this call here.
 main.veln:35:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
   note: main.veln:36:2: Call to `mismatched_slot` requires this effect.
+main.veln:44:39: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:44:35: Division operation is here.
+main.veln:47:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:48:2: Call to `from_record` requires this effect.

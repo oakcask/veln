@@ -405,6 +405,11 @@ impl<'a> FunctionChecker<'a> {
     ) -> Type {
         let base_type = self.infer_expr(base, None);
         if let Some(field_type) = base_type.record_field(field) {
+            self.divisor_admission.operand_types.record_projection(
+                expr.node_id,
+                base.node_id,
+                field,
+            );
             if self.active_stable_place_refinements()
                 && let Some(place) = self.inferred_stable_field_place(expr, base, field)
                 && let Some(refinement) = self.stable_place_refinement(place)

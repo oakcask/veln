@@ -26,6 +26,14 @@ impl FunctionChecker<'_> {
                 .constraints
                 .discard_argument_bounds(&inference.rejected_bounds);
             inference.rejected_bounds.clear();
+            for (index, actual) in inference.independent_refused_bounds.drain(..) {
+                inference.constraints.contribute(
+                    &inference.templates[index],
+                    &actual,
+                    Some(index),
+                    &self.environment.adts,
+                );
+            }
             let solved = inference.constraints.solve(&self.environment.adts);
             if let Some(context) = self.ordered_argument_recovery(inference, &deferred, &solved) {
                 self.recheck_refused_ordinary_arguments(call, inference, context, checkpoint);
@@ -139,7 +147,8 @@ impl FunctionChecker<'_> {
             if let Some(template) = inference.templates.get(index)
                 && !self
                     .expression_argument_refusal(arg, Some(&params[index]))
-                    .selected_value
+                    .selected_recovery
+                    .has_recovery()
                 && let Some(actual) = self.probe_generic_argument(arg, &params[index])
                 && !self.probe_value_has_divisor_recovery(arg, &params[index])
             {

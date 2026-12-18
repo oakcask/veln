@@ -1,0 +1,154 @@
+# Recovery Ints do not establish an operand type. An independent type
+# witness still suffices, and a failing constant does not fold to zero.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 17
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "name.unresolved"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 6
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file": "main.veln", "start": {"line": 10, "column": 12, "offset": 171}, "end": {"line": 10, "column": 13, "offset": 172}}
+
+[[json_assert]]
+path = "diagnostics.2.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 10, "column": 2, "offset": 161}, "end": {"line": 10, "column": 13, "offset": 172}}}]
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "name.unresolved"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 15
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 17
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.5.span.start.line"
+equals = 21
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.6.span.start.line"
+equals = 25
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.7.span.start.line"
+equals = 25
+
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.8.span.start.line"
+equals = 29
+
+[[json_assert]]
+path = "diagnostics.9.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.9.span.start.line"
+equals = 34
+
+[[json_assert]]
+path = "diagnostics.10.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.10.span.start.line"
+equals = 35
+
+[[json_assert]]
+path = "diagnostics.11.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.11.span.start.line"
+equals = 40
+
+[[json_assert]]
+path = "diagnostics.12.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.12.span.start.line"
+equals = 43
+
+[[json_assert]]
+path = "diagnostics.13.id"
+equals = "name.unresolved"
+
+[[json_assert]]
+path = "diagnostics.13.span.start.line"
+equals = 47
+
+[[json_assert]]
+path = "diagnostics.14.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.14.span.start.line"
+equals = 52
+
+[[json_assert]]
+path = "diagnostics.15.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.15.span.start.line"
+equals = 57
+
+[[json_assert]]
+path = "diagnostics.16.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.16.span.start.line"
+equals = 57

@@ -1,7 +1,8 @@
 # The refused scrutinee still has an independently selected arm type. Binding
 # that field cannot admit the dependent calls, with or without a refused sibling.
 # A join cannot hide a whole-branch prerequisite behind a refused field.
-# Neither public caller reports a derived Bool/Int mismatch.
+# Neither public caller reports a derived Bool/Int mismatch. Dot selection
+# of a clean field after a branch join retains the selected call's net effect.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -13,7 +14,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 4
+length = 6
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -46,3 +47,23 @@ equals = "type.division_by_zero"
 [[json_assert]]
 path = "diagnostics.3.span.start.line"
 equals = 24
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 44
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.5.details.effect"
+equals = "net"
+
+[[json_assert]]
+path = "diagnostics.5.span.start.line"
+equals = 52

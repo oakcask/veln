@@ -378,6 +378,13 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(super) concurrency_shapes: call_inference::ConcurrencyInputShapes,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PrivateExprUse {
+    Value,
+    DeferredConstructor,
+    ProjectionBase,
+}
+
 impl PrivateSignatureInferContext<'_, '_> {
     pub(super) fn canonicalize_annotation_type(&self, ty: Type) -> Type {
         let Some(declarations) = self.effect_declarations else {
@@ -446,7 +453,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         expr: &Expr,
         expected: Option<&Type>,
     ) -> PrivateExprInference {
-        self.infer_query(expr, expected, false, false)
+        self.infer_query(expr, expected, false, PrivateExprUse::Value)
     }
 
     pub(super) fn infer_unannotated_initializer_outcome(
@@ -454,12 +461,12 @@ impl PrivateSignatureInferContext<'_, '_> {
         expr: &Expr,
         single_binding: bool,
     ) -> PrivateExprInference {
-        self.infer_query(
-            expr,
-            None,
-            false,
-            single_binding && matches!(expr.kind, ExprKind::NamePath { .. }),
-        )
+        let use_kind = if single_binding && matches!(expr.kind, ExprKind::NamePath { .. }) {
+            PrivateExprUse::DeferredConstructor
+        } else {
+            PrivateExprUse::Value
+        };
+        self.infer_query(expr, None, false, use_kind)
     }
 
     pub(super) fn infer_admitted_outcome(
@@ -467,7 +474,23 @@ impl PrivateSignatureInferContext<'_, '_> {
         expr: &Expr,
         expected: &Type,
     ) -> PrivateExprInference {
-        self.infer_query(expr, Some(expected), true, false)
+        self.infer_query(expr, Some(expected), true, PrivateExprUse::Value)
+    }
+
+    pub(super) fn infer_field_base(&mut self, base: &Expr) -> PrivateExprInference {
+        let is_projection_path = match &base.kind {
+            ExprKind::NamePath { segments, .. } => {
+                matches!(segments.as_slice(), [name] if self.bindings.visible_index(name).is_some())
+            }
+            ExprKind::FieldAccess { .. } => true,
+            _ => false,
+        };
+        let use_kind = if is_projection_path {
+            PrivateExprUse::ProjectionBase
+        } else {
+            PrivateExprUse::Value
+        };
+        self.infer_query(base, None, false, use_kind)
     }
 
     fn enter_lexical_numeric_region(
@@ -491,8 +514,9 @@ impl PrivateSignatureInferContext<'_, '_> {
         expr: &Expr,
         expected: Option<&Type>,
         admitted: bool,
-        defer_constructor: bool,
+        use_kind: PrivateExprUse,
     ) -> PrivateExprInference {
+        let defer_constructor = use_kind == PrivateExprUse::DeferredConstructor;
         let previous_lexical = self.enter_lexical_numeric_region(expr);
         let failure_count = *self.failures;
         let previous_admitted = std::mem::replace(&mut self.expected_is_admitted, admitted);
@@ -523,8 +547,18 @@ impl PrivateSignatureInferContext<'_, '_> {
             shape.retain(expr, self, &outcome);
         }
         self.expected_is_admitted = previous_admitted;
-        self.accepted = previous_accepted && outcome.accepted;
-        self.divisor_refused = previous_divisor_refused || outcome.divisor_refused;
+        if use_kind == PrivateExprUse::ProjectionBase {
+            // A saved record read does not re-evaluate its initializer. A
+            // further projection checks the selected paths in the outcome,
+            // not the intermediate record's whole-value admission. Still
+            // propagate required evaluation of an inline base through a dot
+            // chain; its query does not use ProjectionBase.
+            self.accepted &= previous_accepted;
+            self.divisor_refused |= previous_divisor_refused;
+        } else {
+            self.accepted = previous_accepted && outcome.accepted;
+            self.divisor_refused = previous_divisor_refused || outcome.divisor_refused;
+        }
         if let Some(previous) = previous_lexical {
             self.numeric_shapes.lexical = *previous;
         }

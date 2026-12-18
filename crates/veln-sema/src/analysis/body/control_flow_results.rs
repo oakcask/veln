@@ -50,6 +50,7 @@ impl<'a> FunctionChecker<'a> {
         let diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
         let actual = self.infer_expr(branch_expr, expected.or(recovery_expected.as_ref()));
+        result.established_int |= self.is_resolved_int(branch_expr, &actual);
         if self.diagnostics.len() != diagnostic_count
             && expected.is_none_or(|expected| {
                 matches!(
@@ -235,6 +236,7 @@ pub(super) fn contribute_control_flow_result(
 pub(super) struct ControlFlowResultJoin {
     pub(super) recovery_type: Type,
     pub(super) joined: Option<AggregateTypeJoin>,
+    pub(super) established_int: bool,
     failed: bool,
     diagnosed_record: Option<Box<ControlFlowResultJoin>>,
 }
@@ -244,6 +246,7 @@ impl ControlFlowResultJoin {
         Self {
             recovery_type,
             joined: None,
+            established_int: false,
             failed: false,
             diagnosed_record: None,
         }

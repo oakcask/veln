@@ -198,6 +198,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
 struct DivisorAdmission {
     constants: crate::operator_rules::ConstantIntegers,
     rejected_results: result_facts::CheckedDivisorResults,
+    operand_types: divisor_operand_types::IntTypeEvidence,
     probe_candidates: HashMap<NodeId, bool>,
 }
 
@@ -642,6 +643,7 @@ mod collections_and_operators;
 mod contract_validation;
 mod control_flow_results;
 mod diagnostics_and_repairs;
+mod divisor_operand_types;
 mod hole_repair_candidates;
 mod name_resolution_diagnostics;
 mod shallow_types;

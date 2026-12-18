@@ -2,7 +2,8 @@
 # The admitted control and independent argument evaluations (including a
 # context-selected generic call) retain distinct effect provenance.
 # Arity recovery still uses the resolved handler when only a surplus argument
-# has a refused divisor; neither recovery admits the entry.
+# has a refused divisor; neither recovery admits the entry. A refused
+# required slot preserves earlier argument effects even with surplus slots.
 command = ["check", "main.veln"]
 exit = 1
 

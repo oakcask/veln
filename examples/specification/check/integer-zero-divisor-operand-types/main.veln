@@ -1,0 +1,58 @@
+pub fn missing_operand() -> Int
+	(missing + 1) / 0
+end
+
+pub fn mismatched_operand() -> Int
+	(true + 1) % (1 - 1)
+end
+
+pub fn established_operand(x: Int) -> Int
+	(x + 1) / 0
+end
+
+pub fn independent_tail(x: Int) -> Int
+	(begin
+		missing
+		x
+	end) % (1 - 1)
+end
+
+pub fn inner_only(x: Int) -> Int
+	x / (1 % 0)
+end
+
+pub fn independent_divisors(x: Int) -> Int
+	((x % 0) + 1) / 0
+end
+
+pub fn recovery_binding() -> Int
+	let value = true + 1
+	value / 0
+end
+
+pub fn annotated_binding() -> Int
+	let value: Int = true + 1
+	value / 0
+end
+
+pub fn independent_arm(flag: Bool, x: Int) -> Int
+	(if flag
+		true + 1
+	else
+		x
+	end) / 0
+end
+
+pub fn unresolved_initializer() -> Int
+	let value = missing
+	value / 0
+end
+
+pub fn recovery_field() -> Int
+	let rec = {value: true + 1}
+	rec.value / 0
+end
+
+pub fn independent_field(x: Int) -> Int
+	({bad: true + 1, value: x}).value / 0
+end

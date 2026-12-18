@@ -2,7 +2,7 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
-:- use_module('selection-boundary.pl',[blocked_value/4]).
+:- use_module('selection-boundary.pl',[blocked_call/5,blocked_value/4]).
 
 % Only explicit peer witnesses supply context to an omitted call. The
 % ordinary operator judgement still works from completed operand types.
@@ -129,14 +129,86 @@ check_divisor_observation(Rules,I,Path,Right,Observed) :-
     ( Evaluation \== missing, once(derive_scoped(Rules,I,divisor_admission(Op,Ref),_)) ->
         mismatch(Path,Right,divisor_refusal(Op,Evaluation,Observed))
     ; true ),
-    % A final resolution failure at either operand is not just missing type evidence.
-    ( member(Id,[Left,Right]), blocked_value(I,F,Id,Reason) ->
-        mismatch(Path,Right,conflicting_divisor_operand_selection(Op,Id,Reason))
+    % A recovery type can hide a contradiction farther down its type inputs.
+    ( divisor_operand_blocker(I,Path,F,[Left,Right],Blocker) ->
+        reject_divisor_operand(Path,Right,Op,Blocker)
     ; true ),
     ( trie_lookup(I,body_failure(F),Failed) ->
         ( Failed == true -> true
         ; mismatch(Path,Right,divisor_refusal_in_checked_body(Op)) )
     ; mismatch(Path,Right,divisor_refusal_without_body(Op,F)) ).
+
+reject_divisor_operand(Path,Right,Op,selection(Id,Reason)) :-
+    mismatch(Path,Right,conflicting_divisor_operand_selection(Op,Id,Reason)).
+reject_divisor_operand(Path,Right,Op,operator_operand(Id)) :-
+    mismatch(Path,Right,conflicting_divisor_operand_type(Op,Id)).
+
+divisor_operand_blocker(I,Path,F,Ids,Blocker) :-
+    member(Id,Ids), operand_type_evidence(I,Path,F,Id,blocked(Blocker)), !.
+
+% Cache an evidence status, not an entire expression or proof. A chain of
+% nested divisor checks can share the same dividend type dependencies.
+operand_type_evidence(I,Path,F,Id,Evidence) :-
+    Key = operand_type_evidence(F,Id),
+    ( trie_lookup(I,Key,Cached) ->
+        ( Cached == checking -> mismatch(Path,Id,cyclic_operand_type_evidence)
+        ; Evidence = Cached )
+    ; trie_insert(I,Key,checking),
+      ( type_blocker(I,Path,F,Id,Blocker) -> Found = blocked(Blocker)
+      ; Found = no_blocker ),
+      trie_update(I,Key,Found), Evidence = Found ).
+
+type_blocker(I,Path,F,Id,Blocker) :-
+    trie_lookup(I,node(Id),value(F,Kind,_,_)),
+    ( blocked_value(I,F,Id,Reason) -> Blocker = selection(Id,Reason)
+    ; Kind == call, trie_lookup(I,call_callee(Id),Callee), blocked_call(I,F,Id,Callee,Reason) ->
+        Blocker = selection(Callee,Reason)
+    ; Kind = local(Key,_), unannotated_initializer(I,F,Key,Init) ->
+        operand_type_evidence(I,Path,F,Init,blocked(Blocker))
+    ; Kind = field(Label), trie_lookup(I,field_base(Id),Base),
+      projected_literal_field(I,F,Base,Label,Child) ->
+        operand_type_evidence(I,Path,F,Child,blocked(Blocker))
+    ; numeric_type_inputs(I,Id,Kind,Inputs) ->
+        ( member(Refused,Inputs), trie_lookup(I,refused_operator_operand(Refused),true) ->
+            Blocker = operator_operand(Refused)
+        ; divisor_operand_blocker(I,Path,F,Inputs,Blocker) )
+    ; result_arms(I,Id,Kind,[Arm|Arms]) ->
+        operand_type_evidence(I,Path,F,Arm,blocked(Blocker)),
+        forall(member(Other,Arms), operand_type_evidence(I,Path,F,Other,blocked(_)))
+    ; memberchk(Kind,[begin,branch]), trie_lookup(I,numeric_shape_children(Id),Lines),
+      last(Lines,Tail), \+ trie_lookup(I,decompose(Tail),_), \+ trie_lookup(I,defer_line(Tail),true),
+      operand_type_evidence(I,Path,F,Tail,blocked(Blocker)) ).
+
+unannotated_initializer(I,F,Key,Init) :-
+    ( trie_lookup(I,unannotated_local(F,Key),Init) -> true
+    ; trie_lookup(I,unannotated_decomposition(Key),Init),
+      trie_lookup(I,node(Init),value(F,_,_,_)) ).
+
+projected_literal_field(I,F,Base,Label,Child) :-
+    ( trie_lookup(I,node(Base),value(F,local(Key,_),_,_)),
+      unannotated_initializer(I,F,Key,Init) -> Record = Init
+    ; Record = Base ),
+    trie_lookup(I,literal_field(Record,Label),child(Child)).
+
+% Follow operands that establish a numeric result, not all descendants.
+% A selected call's arguments and a block prefix can fail independently
+% of the result type. A nested value restriction (e.g. 1 / 0) is also not
+% a contradiction of the nested operator's operand types.
+numeric_type_inputs(I,Id,binary(Op),[L,R]) :-
+    integer_binary(Op), trie_lookup(I,numeric_shape_children(Id),[L,R]).
+numeric_type_inputs(I,Id,prefix(Op),[Child]) :-
+    integer_prefix(Op), trie_lookup(I,prefix_operand(Id),Child).
+
+% An independently typed arm can establish the type despite another arm's
+% failure. Contradict a recovered join only if every result path is blocked.
+% Conditions and the scrutinee are not result paths.
+result_arms(I,Id,if,Arms) :-
+    trie_lookup(I,numeric_shape_children(Id),Children), exhaustive_if_arms(Children,Arms).
+result_arms(I,Id,match,Arms) :-
+    trie_lookup(I,numeric_shape_children(Id),[_|Arms]).
+
+exhaustive_if_arms([Last],[Last]).
+exhaustive_if_arms([_,Arm|Rest],[Arm|Arms]) :- exhaustive_if_arms(Rest,Arms).
 
 % For a directly supplied argument, require both operand types and the
 % independent divisor proof. Neither the operator's result nor its reported
@@ -146,19 +218,21 @@ direct_divisor_refusal(Rules,I,Path,F,N) :-
     modeled_feature(divisor(Op,dynamic)),
     trie_lookup(I,numeric_shape_children(N),[Left,Right]),
     operand(I,F,Left,int), operand(I,F,Right,int),
-    constant_zero_refusal(Rules,I,Path,F,Op,Right).
+    constant_zero_refusal(Rules,I,Path,F,Op,Right),
+    \+ refused_operand(I,[Left,Right]),
+    \+ divisor_operand_blocker(I,Path,F,[Left,Right],_).
 
 constant_zero_refusal(Rules,I,Path,F,Op,Right) :-
     Ref = source_integer(F,Right),
     integer_evaluation(Rules,I,Path,Ref,Evaluation), Evaluation == value(0),
     once(derive_scoped(Rules,I,divisor_refusal(Op,Ref),_)).
 
-operator_gate(Rules,I,F,Path,binary(Op),[int,int],[_,Right],Gate) :-
+operator_gate(Rules,I,F,Path,binary(Op),[int,int],[Left,Right],Gate) :-
     modeled_feature(divisor(Op,dynamic)), !,
-    divisor_gate(Rules,I,F,Path,Op,Right,Gate).
+    divisor_gate(Rules,I,F,Path,Op,Left,Right,Gate).
 operator_gate(Rules,I,F,Path,Op,_,Ids,Gate) :- literal_gate(Rules,I,F,Path,Op,Ids,Gate).
 
-divisor_gate(Rules,I,F,Path,Op,Right,Gate) :-
+divisor_gate(Rules,I,F,Path,Op,Left,Right,Gate) :-
     Ref = source_integer(F,Right),
     integer_evaluation(Rules,I,Path,Ref,Evaluation),
     ( Evaluation == missing -> Gate = gap
@@ -166,6 +240,7 @@ divisor_gate(Rules,I,F,Path,Op,Right,Gate) :-
         ( Op == Observed, once(derive_scoped(Rules,I,divisor_refusal(Op,Ref),_)) -> Gate = refused
         ; mismatch(Path,Right,divisor_refusal(Op,Evaluation,Observed)) )
     ; once(derive_scoped(Rules,I,divisor_admission(Op,Ref),_)) -> Gate = admitted
+    ; divisor_operand_blocker(I,Path,F,[Left,Right],_) -> Gate = gap
     ; mismatch(Path,Right,missing_divisor_refusal(Op,Evaluation)) ).
 
 % The source index owns the cache. A node holds only a signed value or a

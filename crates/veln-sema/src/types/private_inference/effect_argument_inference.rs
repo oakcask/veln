@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 use crate::types::effect_call_resolution::EffectModuleValues;
 
 mod checked_argument_types;
@@ -48,15 +49,42 @@ pub(crate) fn infer_checked_effect_argument_type(
         retry_generic_arguments,
         effect_declarations,
     );
-    let contributes = failures == 0
-        && outcome.may_contribute
-        && outcome.ty != Type::Unknown
-        && !(outcome.divisor_refused && outcome.has_rejected_value());
-    let argument = contributes.then_some(crate::call_resolution::generic::InstanceArgument {
-        ty: outcome.ty,
-        accepted: outcome.accepted,
-    });
+    let ty = if outcome.divisor_refused {
+        let recovery = outcome.selected_argument_recovery();
+        independent_argument_type(outcome.ty, &recovery)
+    } else {
+        outcome.ty
+    };
+    let argument = (failures == 0 && outcome.may_contribute && ty != Type::Unknown).then_some(
+        crate::call_resolution::generic::InstanceArgument {
+            ty,
+            accepted: outcome.accepted,
+        },
+    );
     (argument, outcome.divisor_refused)
+}
+
+// Match record labels during constraint collection, but never let a refused
+// field's recovery type stand in for independent evidence. For non-records
+// the recovery paths are not type argument positions.
+pub(crate) fn independent_argument_type(mut ty: Type, recovery: &ResultRecovery) -> Type {
+    mask_refused_argument_type(&mut ty, recovery);
+    ty
+}
+
+fn mask_refused_argument_type(ty: &mut Type, recovery: &ResultRecovery) {
+    if !recovery.has_recovery() {
+        return;
+    }
+    if let Type::Record(fields) = ty
+        && !recovery.is_whole()
+    {
+        for (name, ty) in fields {
+            mask_refused_argument_type(ty, &recovery.field(name));
+        }
+    } else {
+        *ty = Type::Unknown;
+    }
 }
 
 // Value provenance must survive the read-only effect visitor's Type boundary.
@@ -109,6 +137,13 @@ impl EffectExpressionResultFacts {
 
     pub(crate) fn refuses_divisor_input(&self) -> bool {
         self.argument_refusal == ValueRefusal::ZeroDivisor
+    }
+
+    pub(crate) fn selected_argument_recovery(&self) -> ResultRecovery {
+        match &self.selected_constraints {
+            Some(selected) => self.recovery.union(selected),
+            None => self.recovery.clone(),
+        }
     }
 
     pub(crate) fn rejects_value(&self) -> bool {
@@ -458,11 +493,12 @@ pub(crate) fn infer_checked_effect_call_arguments(
 }
 
 // A failed construction may still use its resolved declaration for effect
-// recovery. Probe only the supplied required inputs, in construction order.
-// Surplus expressions still receive diagnostics and contribute their own
-// effects, but cannot disable the resolved handler's mask or declaration row.
+// recovery. Only supplied required inputs can disable its mask and declaration
+// row. If one is divisor-refused, replay prior local completions for each
+// argument, including surplus arguments without parameter context. The journal
+// is discarded at the end of the list; this probe never admits the handler.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn infer_effect_handler_divisor_refusal(
+pub(crate) fn recover_refused_effect_handler_arguments(
     params: &[Type],
     args: &[Expr],
     current_module: Option<&str>,
@@ -473,13 +509,9 @@ pub(crate) fn infer_effect_handler_divisor_refusal(
     adts: &AdtRegistry,
     retry_generic_arguments: bool,
     effect_declarations: EffectArgumentDeclarations<'_>,
-) -> bool {
-    let args = &args[..args.len().min(params.len())];
-    if args.is_empty() {
-        return false;
-    }
+) -> Option<(Option<PrivateBindings>, ScopedArgumentCompletions)> {
     let mut captures = capture_private_bindings(args, bindings);
-    with_checked_effect_arguments(
+    let completions = with_checked_effect_arguments(
         current_module,
         current_package,
         uses,
@@ -489,10 +521,43 @@ pub(crate) fn infer_effect_handler_divisor_refusal(
         retry_generic_arguments,
         effect_declarations,
         |context| {
-            expression_inference::infer_private_declared_arguments(Some(params), args, context).1
-                == ValueRefusal::ZeroDivisor
+            let mut refused = false;
+            let mut before = Vec::new();
+            context.bindings.begin_inference_transaction();
+            for (index, arg) in args.iter().enumerate() {
+                let param = params.get(index);
+                if param.is_none() && !refused {
+                    break;
+                }
+                before.push(Some(context.bindings.inference_change_count()));
+                context.bindings.begin_inference_transaction();
+                let outcome = if let Some(param) = param {
+                    context.infer_expected_outcome(arg, param)
+                } else {
+                    context.infer_outcome(arg, None)
+                };
+                refused |=
+                    param.is_some() && outcome.argument_refusal() == ValueRefusal::ZeroDivisor;
+                if outcome.is_complete_argument() && !outcome.ty.contains_unknown() {
+                    context.bindings.commit_inference_transaction();
+                } else {
+                    context.bindings.rollback_inference_transaction();
+                }
+            }
+            if !refused {
+                context.bindings.rollback_inference_transaction();
+                return None;
+            }
+            let arguments = args.iter().collect::<Vec<_>>();
+            Some(
+                context
+                    .bindings
+                    .scoped_argument_completions(&arguments, &before),
+            )
         },
-    )
+    )?;
+    let bindings = (!completions.is_empty()).then_some(captures);
+    Some((bindings, completions))
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -32,3 +32,11 @@ main.veln:52:1: error[effect.missing_public]: public function uses undeclared ef
   note: main.veln:53:52: Call to `main::Input::read` requires this effect.
 main.veln:52:1: error[effect.missing_public]: public function uses undeclared effect `main::Ask`
   note: main.veln:53:9: Call to `main::Ask::value` requires this effect.
+main.veln:70:48: error[core.call_arity_mismatch]: call expects 3 argument(s), but got 4
+  note: main.veln:56:1: Handler declared here.
+main.veln:70:86: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:70:82: Division operation is here.
+main.veln:75:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:76:2: Call to `with_surplus_and_refused_required` requires this effect.
+main.veln:75:1: error[effect.missing_public]: public function uses undeclared effect `main::Ask`
+  note: main.veln:76:2: Call to `with_surplus_and_refused_required` requires this effect.
