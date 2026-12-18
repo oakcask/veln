@@ -83,7 +83,9 @@ pub(crate) use body::{
 };
 pub(crate) use body::{VariantDiagnosticInterner, check_function_body_with_facts};
 #[cfg(test)]
-pub(crate) use body::{check_function_body, with_call_type_observations};
+pub(crate) use body::{
+    check_function_body, observe_checked_body_recovery, with_call_type_observations,
+};
 pub(crate) use boundary::{
     annotation_has_schema_primitive, check_declared_effect_labels,
     check_duplicate_constructor_names, check_duplicate_effect_names,

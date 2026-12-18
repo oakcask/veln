@@ -69,11 +69,23 @@ impl ConstructorPayloadFacts {
     }
 
     fn finish(self, ty: Type) -> PrivateExprInference {
+        // A recursive payload can carry the same evidence in both channels.
+        // Preserve one root so the next constructor does not have to rejoin
+        // separate copies of that evidence at every level.
+        let shared = self.recovered.len() == self.rejected_constraints.len()
+            && self.recovered.iter().zip(&self.rejected_constraints).all(
+                |((recovered_index, recovered), (selected_index, selected))| {
+                    recovered_index == selected_index && recovered.shares_root(selected)
+                },
+            );
         let mut outcome = PrivateExprInference::successful(ty);
         outcome.recovery_only = private_constructor_constraints(self.recovered);
         if !self.rejected_constraints.is_empty() {
-            outcome.selected_constraints =
-                Some(private_constructor_constraints(self.rejected_constraints));
+            outcome.selected_constraints = Some(if shared {
+                outcome.recovery_only.clone()
+            } else {
+                private_constructor_constraints(self.rejected_constraints)
+            });
         }
         outcome.selection_prefix_refusal = private_constructor_constraints(self.refused_prefixes);
         outcome
@@ -335,5 +347,68 @@ impl PrivatePayloadInferencePlan {
             actual
         };
         (Some(actual), facts)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::semantic_model::ResultRecovery;
+
+    #[test]
+    fn constructor_channels_share_only_matching_payload_roots() {
+        let child = |field: &str| {
+            ResultRecovery::record(vec![(
+                field.into(),
+                ResultRecovery::whole(ValueRefusal::ZeroDivisor),
+            )])
+        };
+        let refusal = child("left");
+        let other = child("right");
+        for (name, selected, shares) in [
+            ("same ordinal and root", vec![(0, refusal.clone())], true),
+            ("different ordinal", vec![(1, refusal.clone())], false),
+            ("different path", vec![(0, other.clone())], false),
+            (
+                "equal path, different root",
+                vec![(0, child("left"))],
+                false,
+            ),
+            (
+                "extra selected payload",
+                vec![(0, refusal.clone()), (1, other.clone())],
+                false,
+            ),
+        ] {
+            eprintln!("{name}");
+            let outcomes = ConstructorPayloadFacts {
+                recovered: vec![(0, refusal.clone())],
+                rejected_constraints: selected.clone(),
+                ..Default::default()
+            }
+            .finish(Type::Unknown);
+            let constraints = outcomes.selected_constraints.unwrap();
+            assert_eq!(
+                outcomes.recovery_only.shares_root(&constraints),
+                shares,
+                "{name}"
+            );
+            assert!(
+                outcomes.recovery_only.field("0").shares_root(&refusal),
+                "{name}"
+            );
+            assert!(!outcomes.recovery_only.field("1").has_recovery(), "{name}");
+            for (index, ordinal) in ["0", "1"].into_iter().enumerate() {
+                let child = constraints.field(ordinal);
+                let expected = selected.iter().find(|(i, _)| *i == index);
+                assert!(
+                    expected.map_or_else(
+                        || !child.has_recovery(),
+                        |(_, fact)| child.shares_root(fact),
+                    ),
+                    "{name}, ordinal {ordinal}"
+                );
+            }
+        }
     }
 }

@@ -4,6 +4,7 @@
 :- use_module('observed-types.pl').
 :- use_module('source-payloads.pl',[variant_payloads/5,selected_payloads/6]).
 :- use_module('selection-boundary.pl',[blocked_call/5,blocked_value/4]).
+:- use_module('direct-calls.pl',[fixed_pipeline_result/6]).
 
 % Only explicit peer witnesses supply context to an omitted call. The
 % ordinary operator judgement still works from completed operand types.
@@ -198,6 +199,9 @@ shape_int_evidence(if,Rules,I,Path,F,Id,Steps,Evidence) :- !,
 shape_int_evidence(match,Rules,I,Path,F,Id,Steps,Evidence) :- !,
     trie_lookup(I,numeric_shape_children(Id),[_|Arms]),
     any_int(Rules,I,Path,F,Arms,Steps,Evidence).
+shape_int_evidence(binary('PipeGreater'),Rules,I,Path,F,Id,Steps,Evidence) :- !,
+    fixed_pipeline_result(Rules,I,Path,F,Id,Result),
+    selected_int(Rules,I,Id,Result,Steps,Evidence).
 shape_int_evidence(Op,Rules,I,Path,F,Id,Steps,Evidence) :-
     numeric_type_inputs(I,Id,Op,Inputs), !,
     ( Steps \== [] -> Evidence = blocked(non_int(Id))
@@ -251,11 +255,20 @@ written_local_origin(_,I,_,F,Key,written(Wire)) :-
     \+ trie_lookup(I,omitted_parameter(F,Key),true).
 written_local_origin(Rules,I,Path,F,Key,Type) :-
     trie_lookup(I,divisor_binding(Key),binding(let(Init,Annotated),Steps)),
-    trie_lookup(I,node(Init),value(F,Kind,_,_)),
     ( Annotated == true ->
-        trie_lookup(I,resolved_local_annotation(Init),Wire), Origin = written(Wire)
-    ; Kind = local(Alias,_), written_local_type(Rules,I,Path,F,Alias,Origin) ),
-    written_projection(Rules,I,Origin,Steps,Type).
+        trie_lookup(I,node(Init),value(F,_,_,_)),
+        trie_lookup(I,resolved_local_annotation(Init),Wire),
+        written_projection(Rules,I,written(Wire),Steps,Type)
+    ; written_expression_type(Rules,I,Path,F,Init,Steps,Type) ).
+
+% Reads and record patterns select the same path through the written type.
+written_expression_type(Rules,I,Path,F,Id,Steps,Type) :-
+    trie_lookup(I,node(Id),value(F,Kind,_,_)),
+    ( Kind = local(Alias,_) ->
+        written_local_type(Rules,I,Path,F,Alias,Origin),
+        written_projection(Rules,I,Origin,Steps,Type)
+    ; Kind = field(Label), trie_lookup(I,field_base(Id),Base),
+      written_expression_type(Rules,I,Path,F,Base,[field(Label)|Steps],Type) ).
 
 % The callable's parameters and effects are irrelevant here. Leave the
 % written type in wire form until a payload projection needs a model type.

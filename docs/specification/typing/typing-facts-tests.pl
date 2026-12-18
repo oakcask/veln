@@ -2873,26 +2873,35 @@ test(annotated_non_integer_call_result_cannot_supply_int) :-
 
 % Written callable selection and constructor payload typing do not establish
 % that the selected initializer or any invocation was admitted.
-written_callable_binding(alias,Type,"",Lines,g) :-
+written_callable_binding(alias,Type,"","",Lines,g) :-
     format(string(Lines),'  let f: fn(Int) -> ~s = source~n  let g = f~n',[Type]).
-written_callable_binding(pattern,Type,"",Lines,f) :-
+written_callable_binding(pattern,Type,"","",Lines,f) :-
     format(string(Lines),'  let {fun: f}: {fun: fn(Int) -> ~s} = {fun: source}~n',[Type]).
-written_callable_binding(payload_alias,Type,Prefix,Lines,g) :-
+written_callable_binding(payload_alias,Type,Prefix,"",Lines,g) :-
     format(string(Prefix),'type Wrap~n  Wrap(value: {fun: fn(Int) -> ~s})~nend~n',[Type]),
     Lines = "  let Wrap(record): Wrap = Wrap({fun: source})\n  let {fun: f} = record\n  let g = f\n".
+written_callable_binding(field_alias,Type,"",Parameters,"  let f = r.f\n",f) :-
+    format(string(Parameters),'r: {f: fn(Int) -> ~s}, x: Int',[Type]).
 
-written_callable_path_facts(Form,Type,Value,Facts,Inner,Outer,Divide,Right) :-
-    written_callable_binding(Form,Type,Prefix,Lines,Local),
-    format(string(Source),'~sfn id(n: Int) -> Int~n  n~nend~nfn source(n: Int) -> ~s~n  ~s~nend~npub fn f() -> Int~n~s  id(~w(1) / 0)~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n',
-           [Prefix,Type,Value,Lines,Local]),
-    module_facts(Source,Facts), memberchk(signature(F,f,_,int,[],true),Facts),
+fixed_dividend_source(pipeline,Type,Value,Divisor,Source) :- !,
+    format(string(Source),'fn id(n: Int) -> Int~n  n~nend~nfn plus(n: Int, y: Int) -> ~s~n  ~s~nend~npub fn f(x: Int) -> Int~n  id((1 |> plus(2)) / ~s)~nend~n',
+           [Type,Value,Divisor]).
+fixed_dividend_source(Form,Type,Value,Divisor,Source) :-
+    written_callable_binding(Form,Type,Prefix,Parameters,Lines,Local),
+    format(string(Source),'~sfn id(n: Int) -> Int~n  n~nend~nfn source(n: Int) -> ~s~n  ~s~nend~npub fn f(~s) -> Int~n~s  id(~w(1) / ~s)~nend~n',
+           [Prefix,Type,Value,Parameters,Lines,Local,Divisor]).
+
+fixed_dividend_facts(Form,Type,Value,Divisor,Facts,Inner,Outer,Divide,Right) :-
+    fixed_dividend_source(Form,Type,Value,Divisor,Main),
+    format(string(Source),'~sfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n',[Main]),
+    module_facts(Source,Facts), memberchk(signature(F,f,_,int,[],_),Facts),
     memberchk(root(F,expr,Outer),Facts),
     memberchk(node(F,Outer,call,[_,Divide],_,_,_),Facts),
     memberchk(node(F,Divide,binary('Divide'),[Inner,Right],_,_,_),Facts).
 
-test(written_callable_path_requires_divisor_and_argument_refusals,
-     [forall(member(Form,[alias,pattern,payload_alias]))]) :-
-    written_callable_path_facts(Form,"Int","n",Facts,_,Outer,Divide,Right),
+test(fixed_dividend_path_requires_divisor_and_argument_refusals,
+     [forall(member(Form,[alias,pattern,payload_alias,field_alias,pipeline]))]) :-
+    fixed_dividend_facts(Form,"Int","n","0",Facts,_,Outer,Divide,Right),
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"- refused binary: 1\n")),
     assertion(sub_string(Summary,_,_,_,"- refused call: 1\n")),
@@ -2905,20 +2914,31 @@ test(written_callable_path_requires_divisor_and_argument_refusals,
            ( selectchk(Original,Input,Corrupted,Edited),
              assert_fixed_divisor_argument_mismatch(Edited,Outer,Divide) )).
 
-test(written_bool_callable_path_rejects_forged_divisor,
-     [forall(member(Form,[alias,pattern,payload_alias]))]) :-
-    written_callable_path_facts(Form,"Bool","true",Facts,Inner,_,_,Right),
+test(fixed_bool_dividend_path_rejects_forged_divisor,
+     [forall(member(Form-Forged,[alias-int,pattern-int,payload_alias-int,field_alias-int,pipeline-int,pipeline-none]))]) :-
+    fixed_dividend_facts(Form,"Bool","true","0",Facts,Inner,_,_,Right),
     assertion(\+ memberchk(refused_divisor(Right,'Divide'),Facts)),
     certificate(Facts,_),
-    % Neither a reported Int nor the absence of an operand refusal can
-    % override the selected callable's written result.
-    memberchk(node(F,Inner,call,Children,Hint,bool,Effects),Facts),
-    selectchk(node(F,Inner,call,Children,Hint,bool,Effects),Facts,
-              node(F,Inner,call,Children,Hint,int,Effects),WrongType),
+    % A forged Int cannot override the written result. Dropping the reported
+    % result cannot hide a forged refusal either, even though the ordinary
+    % pipeline result comparison alone cannot reject that case.
+    memberchk(node(F,Inner,Kind,Children,Hint,bool,Effects),Facts),
+    selectchk(node(F,Inner,Kind,Children,Hint,bool,Effects),Facts,
+              node(F,Inner,Kind,Children,Hint,Forged,Effects),WrongType),
     selectchk(refused_operator_operand(Inner),WrongType,WithoutTypeRefusal),
     catch(certificate([refused_divisor(Right,'Divide')|WithoutTypeRefusal],_),
           error(invalid_certificate(test,Id,Detail),_),true),
     assertion(Id-Detail == Right-non_int_type_evidence('Divide',Inner)).
+
+test(fixed_dividend_path_allows_nonzero_or_dynamic_divisor,
+     [forall((member(Form,[field_alias,pipeline]),member(Divisor-Binaries,["(2 - 1)"-2,"x"-1])))]) :-
+    fixed_dividend_facts(Form,"Int","n",Divisor,Facts,_,Outer,Divide,Right),
+    assertion(memberchk(decision(Outer,id,some(_),true,true,[evidence(Divide,accepted)]),Facts)),
+    assertion(\+ memberchk(refused_divisor(Right,'Divide'),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- admitted call: 1\n")),
+    format(string(Synthesized),'- synthesized binary: ~d~n',[Binaries]),
+    assertion(sub_string(Summary,_,_,_,Synthesized)).
 
 constructor_dividend_facts(Parameters-Payload,Args,Divisor,Facts,Ctor,Left,Right) :-
     format(string(Source),'type Box~s~n  Box(value: ~s)~nend~npub fn f() -> Int~n  let Box(v) = Box(~s)~n  v / ~d~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n',

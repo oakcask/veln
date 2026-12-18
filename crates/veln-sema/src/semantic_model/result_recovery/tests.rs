@@ -181,3 +181,73 @@ end
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }
+
+#[test]
+fn divisor_projection_shares_mixed_children_without_owning_inputs() {
+    use super::{ResultRecovery, ValueRefusal};
+    use std::sync::Arc;
+
+    let zero = ResultRecovery::whole(ValueRefusal::ZeroDivisor);
+    let pure = ResultRecovery::record(vec![("value".into(), zero.clone())]);
+    let ordinary = ResultRecovery::whole(ValueRefusal::Recovery);
+    let mixed = ResultRecovery::record(vec![
+        ("zero".into(), pure.clone()),
+        ("ordinary".into(), ordinary),
+    ]);
+    // Pair(zero, ordinary), then Branch(previous, previous) at every level.
+    let depth = 14;
+    let root = (0..depth).fold(mixed, |previous, _| {
+        ResultRecovery::record(vec![
+            ("left".into(), previous.clone()),
+            ("right".into(), previous),
+        ])
+    });
+    take_field_work();
+    let projected = root.only_divisor_refusals();
+    let visits = take_field_work();
+    assert!(
+        visits <= 4 * (depth + 1),
+        "projection visited {visits} fields"
+    );
+    assert_eq!(
+        ResultRecovery::count_nodes([&projected]),
+        3 * depth + 5,
+        "only one projected subtree per level, including the reused pure field"
+    );
+    assert!(root.only_divisor_refusals().shares_root(&projected));
+    assert_eq!(take_field_work(), 0, "a live input reuses its projection");
+
+    let mut original_leaf = root.clone();
+    let mut projected_leaf = projected.clone();
+    for _ in 0..depth {
+        let left = projected_leaf.field("left");
+        assert!(left.shares_root(&projected_leaf.field("right")));
+        projected_leaf = left;
+        original_leaf = original_leaf.field("left");
+    }
+    assert_eq!(
+        original_leaf.field("ordinary").refusal(),
+        ValueRefusal::Recovery
+    );
+    assert!(!projected_leaf.field("ordinary").has_recovery());
+    assert!(projected_leaf.field("zero").shares_root(&pure));
+
+    let input = Arc::downgrade(root.0.as_ref().unwrap());
+    let output = Arc::downgrade(projected.0.as_ref().unwrap());
+    drop(projected);
+    assert!(
+        output.upgrade().is_some(),
+        "the live input owns the projection"
+    );
+    let projected = root.only_divisor_refusals();
+    drop(root);
+    assert!(
+        input.upgrade().is_none(),
+        "the projection must not own its input"
+    );
+    drop(projected);
+    assert!(
+        output.upgrade().is_none(),
+        "no cache owns the dead projection"
+    );
+}

@@ -651,3 +651,6 @@ pub(crate) fn private_function_body_bindings(
 
 #[cfg(test)]
 mod recovery_joins_tests;
+
+#[cfg(test)]
+mod divisor_projection_tests;

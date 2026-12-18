@@ -41,11 +41,12 @@ impl RecoveryJoins {
         }
         // A whole refusal absorbs every selected path. Only field pairs can
         // require traversal or allocate a new result to keep shared.
-        let (RecoveryNode::Fields(ar, af), RecoveryNode::Fields(br, bf)) = (a.as_ref(), b.as_ref())
+        let (RecoveryNode::Fields { fields: af, .. }, RecoveryNode::Fields { fields: bf, .. }) =
+            (a.as_ref(), b.as_ref())
         else {
             return ResultRecovery::whole(left.refusal() | right.refusal());
         };
-        self.union_fields([a, b], *ar | *br, af, bf)
+        self.union_fields([a, b], left.refusal() | right.refusal(), af, bf)
     }
 
     fn union_fields(
@@ -70,7 +71,7 @@ impl RecoveryJoins {
         }
         let mut fields = left.clone();
         fields.union_assign(right, self);
-        let result = Arc::new(RecoveryNode::Fields(refusal, fields));
+        let result = RecoveryNode::fields(refusal, fields);
         self.pairs.insert(
             key,
             Joined {

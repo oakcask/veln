@@ -35,6 +35,29 @@ pub(crate) fn check_function_body(
     check_function_body_with_facts(function, environment, variant_diagnostics).diagnostics
 }
 
+#[cfg(test)]
+pub(crate) fn observe_checked_body_recovery<T>(
+    function: &Function,
+    environment: &TypeEnvironment,
+    observe: impl FnOnce(&[Binding], &[Diagnostic], &crate::semantic_model::ResultRecovery, bool) -> T,
+) -> T {
+    let mut variant_diagnostics = VariantDiagnosticInterner::default();
+    let mut checker =
+        FunctionChecker::for_source_declaration(function, environment, &mut variant_diagnostics);
+    checker.check_body();
+    checker.check_unavailable_constructor_patterns();
+    let Some(BodyLineKind::Expr { expr }) = function.body.last().map(|line| &line.kind) else {
+        panic!("expected a trailing expression to observe");
+    };
+    let tail = checker.expression_argument_refusal(expr, None);
+    observe(
+        &checker.bindings,
+        &checker.diagnostics,
+        &tail.selected_recovery,
+        tail.evaluation,
+    )
+}
+
 #[cfg(feature = "typing-oracle")]
 pub(crate) fn observe_body(
     function: &Function,

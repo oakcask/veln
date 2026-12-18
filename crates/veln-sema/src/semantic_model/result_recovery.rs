@@ -13,10 +13,24 @@ pub(crate) use joins::RecoveryJoins;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ResultRecovery(Option<Arc<RecoveryNode>>);
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 enum RecoveryNode {
     Whole(ValueRefusal),
-    Fields(ValueRefusal, RecoveryFields),
+    Fields {
+        refusal: ValueRefusal,
+        fields: RecoveryFields,
+        divisors: OnceLock<ResultRecovery>,
+    },
+}
+
+impl RecoveryNode {
+    fn fields(refusal: ValueRefusal, fields: RecoveryFields) -> Arc<Self> {
+        Arc::new(Self::Fields {
+            refusal,
+            fields,
+            divisors: OnceLock::new(),
+        })
+    }
 }
 
 /// A zero-divisor result is not an open contextual hole: a caller's expected
@@ -70,7 +84,7 @@ impl ResultRecovery {
     pub(crate) fn refusal(&self) -> ValueRefusal {
         match self.0.as_deref() {
             None => ValueRefusal::None,
-            Some(RecoveryNode::Whole(refusal) | RecoveryNode::Fields(refusal, _)) => *refusal,
+            Some(RecoveryNode::Whole(refusal) | RecoveryNode::Fields { refusal, .. }) => *refusal,
         }
     }
 
@@ -79,10 +93,10 @@ impl ResultRecovery {
             Self::default()
         } else {
             let refusal = fields.iter().map(|(_, fact)| fact.refusal()).max().unwrap();
-            Self(Some(Arc::new(RecoveryNode::Fields(
+            Self(Some(RecoveryNode::fields(
                 refusal,
                 RecoveryFields::new(fields),
-            ))))
+            )))
         }
     }
 
@@ -94,7 +108,7 @@ impl ResultRecovery {
         matches!(self.0.as_deref(), Some(RecoveryNode::Whole(_)))
     }
 
-    fn shares_root(&self, other: &Self) -> bool {
+    pub(crate) fn shares_root(&self, other: &Self) -> bool {
         match (&self.0, &other.0) {
             (Some(a), Some(b)) => Arc::ptr_eq(a, b),
             (None, None) => true,
@@ -105,7 +119,11 @@ impl ResultRecovery {
     fn is_divisor_only(&self) -> bool {
         match self.0.as_deref() {
             Some(RecoveryNode::Whole(ValueRefusal::ZeroDivisor)) => true,
-            Some(RecoveryNode::Fields(ValueRefusal::ZeroDivisor, fields)) => fields.only_divisors(),
+            Some(RecoveryNode::Fields {
+                refusal: ValueRefusal::ZeroDivisor,
+                fields,
+                ..
+            }) => fields.only_divisors(),
             _ => false,
         }
     }
@@ -114,22 +132,35 @@ impl ResultRecovery {
         if self.is_divisor_only() {
             return self.clone();
         }
-        let mut divisors = Vec::new();
-        if let Some(RecoveryNode::Fields(ValueRefusal::ZeroDivisor, fields)) = self.0.as_deref() {
-            fields.visit(&mut |name, fact| {
-                let fact = fact.only_divisor_refusals();
-                if fact.has_recovery() {
-                    divisors.push((name.to_string(), fact));
-                }
-            });
-        }
-        Self::record(divisors)
+        let Some(RecoveryNode::Fields {
+            refusal: ValueRefusal::ZeroDivisor,
+            fields,
+            divisors,
+        }) = self.0.as_deref()
+        else {
+            return Self::default();
+        };
+        // A mixed node may appear on many paths or in many branches. Its
+        // projection belongs to the input node and points only to projected
+        // descendants or already pure subgraphs, never back to the input.
+        divisors
+            .get_or_init(|| {
+                let mut projected = Vec::new();
+                fields.visit(&mut |name, fact| {
+                    let fact = fact.only_divisor_refusals();
+                    if fact.has_recovery() {
+                        projected.push((name.to_string(), fact));
+                    }
+                });
+                Self::record(projected)
+            })
+            .clone()
     }
 
     pub(crate) fn field(&self, name: &str) -> Self {
         match self.0.as_deref() {
             Some(RecoveryNode::Whole(_)) => self.clone(),
-            Some(RecoveryNode::Fields(_, fields)) => fields.get(name),
+            Some(RecoveryNode::Fields { fields, .. }) => fields.get(name),
             None => Self::default(),
         }
     }
@@ -148,9 +179,14 @@ impl ResultRecovery {
     fn collect_nodes(&self, seen: &mut std::collections::HashSet<*const ()>) {
         if let Some(node) = &self.0
             && seen.insert(Arc::as_ptr(node).cast())
-            && let RecoveryNode::Fields(_, fields) = node.as_ref()
+            && let RecoveryNode::Fields {
+                fields, divisors, ..
+            } = node.as_ref()
         {
             fields.collect_nodes(seen);
+            if let Some(projection) = divisors.get() {
+                projection.collect_nodes(seen);
+            }
         }
     }
 }

@@ -9,10 +9,14 @@ struct Work {
     retained: usize,
 }
 
-fn infer(source: String) -> (PrivateBindings, PrivateExprInference, Work) {
+fn parse_module(source: String) -> veln_ast::SurfaceModule {
     let parsed = veln_syntax::parse(&SourceFile::new("main.veln", source));
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = veln_ast::lower_surface_ast(&parsed.tree);
+    veln_ast::lower_surface_ast(&parsed.tree)
+}
+
+fn infer(source: String) -> (PrivateBindings, PrivateExprInference, Work) {
+    let module = parse_module(source);
     let function = &module.functions[0];
     let signatures = FunctionSignatureMap::default();
     let mut bindings = private_function_body_bindings(function, &signatures);
@@ -32,15 +36,23 @@ fn infer(source: String) -> (PrivateBindings, PrivateExprInference, Work) {
         &mut 0,
     );
     let visits = take_field_work();
-    let retained = ResultRecovery::count_nodes(bindings.iter().flat_map(|binding| {
+    let retained = ResultRecovery::count_nodes(
+        binding_recovery_roots(&bindings)
+            .chain([&result.recovery_only, &result.selection_prefix_refusal])
+            .chain(result.selected_constraints.iter()),
+    );
+    (bindings, result, Work { visits, retained })
+}
+
+fn binding_recovery_roots(bindings: &[Binding]) -> impl Iterator<Item = &ResultRecovery> {
+    bindings.iter().flat_map(|binding| {
         [
             &binding.private_recovery_only,
             &binding.selection_prefix_refusal,
         ]
         .into_iter()
         .chain(binding.private_selected_constraints.iter())
-    }));
-    (bindings, result, Work { visits, retained })
+    })
 }
 
 #[test]
@@ -192,4 +204,188 @@ fn record_maps(width: usize, repeats: usize, distinct: bool) -> Work {
     assert_eq!(result.value_refusal(), ValueRefusal::None);
     assert!(!result.accepted);
     work
+}
+
+#[derive(Clone, Copy, Debug)]
+enum DeepTree {
+    SingleRefused,
+    JoinedRefused,
+    JoinedAdmitted,
+}
+
+impl DeepTree {
+    fn chains(self) -> &'static [char] {
+        match self {
+            Self::SingleRefused => &['a'],
+            Self::JoinedRefused | Self::JoinedAdmitted => &['a', 'b'],
+        }
+    }
+
+    fn zero_divisors(self) -> usize {
+        match self {
+            Self::SingleRefused => 1,
+            Self::JoinedRefused => 2,
+            Self::JoinedAdmitted => 0,
+        }
+    }
+
+    fn source(self, depth: usize, return_annotation: &str) -> String {
+        let divisor = usize::from(self.zero_divisors() == 0);
+        let mut text = format!(
+            "type Tree\n Leaf(value: Int)\n Branch(left: Tree, right: Tree)\nend\n\
+             fn producer(flag: Bool, x: Int){return_annotation}\n"
+        );
+        for name in self.chains() {
+            writeln!(text, " let {name}_0 = Leaf(x / {divisor})").unwrap();
+            for prev in 0..depth {
+                writeln!(
+                    text,
+                    " let {name}_{} = Branch({name}_{prev}, {name}_{prev})",
+                    prev + 1
+                )
+                .unwrap();
+            }
+        }
+        if let Self::SingleRefused = self {
+            writeln!(text, " a_{depth}\nend").unwrap();
+        } else {
+            writeln!(text, " if flag\n  a_{depth}\n else\n  b_{depth}\n end\nend").unwrap();
+        }
+        text
+    }
+
+    fn assert_paths(self, root: &ResultRecovery, depth: usize) {
+        if self.zero_divisors() == 0 {
+            assert!(!root.has_recovery());
+            return;
+        }
+        // Check both sides of the first payload selection. Alternate sides
+        // deeper down, then distinguish the sole Leaf payload from a missing one.
+        for first in 0..2 {
+            let mut current = root.clone();
+            for level in 0..depth {
+                assert!(!current.is_whole(), "early whole refusal at level {level}");
+                current = current.field(if (first + level) % 2 == 0 { "0" } else { "1" });
+            }
+            assert!(
+                !current.field("1").has_recovery(),
+                "Leaf has no second payload"
+            );
+            let value = current.field("0");
+            assert!(value.is_whole());
+            assert_eq!(value.refusal(), ValueRefusal::ZeroDivisor);
+        }
+    }
+
+    fn assert_bound_paths(self, bindings: &[Binding], depth: usize) {
+        let last = |name| {
+            let name = format!("{name}_{depth}");
+            bindings
+                .iter()
+                .find(|binding| binding.name == name)
+                .unwrap()
+        };
+        for &name in self.chains() {
+            let binding = last(name);
+            assert_eq!(
+                binding.argument_refusal(),
+                if self.zero_divisors() == 0 {
+                    ValueRefusal::None
+                } else {
+                    ValueRefusal::ZeroDivisor
+                }
+            );
+            self.assert_paths(&binding.private_recovery_only, depth);
+            if self.zero_divisors() != 0 {
+                let selected = binding.private_selected_constraints.as_ref().unwrap();
+                self.assert_paths(selected, depth);
+            }
+        }
+        if let Self::JoinedRefused = self {
+            assert!(
+                !last('a')
+                    .private_recovery_only
+                    .shares_root(&last('b').private_recovery_only)
+            );
+        }
+    }
+}
+
+fn assert_linear_deep_tree_work(measure: impl Fn(DeepTree, usize) -> Work) {
+    for shape in [
+        DeepTree::SingleRefused,
+        DeepTree::JoinedRefused,
+        DeepTree::JoinedAdmitted,
+    ] {
+        // Fail at the first over-budget depth rather than risk running the
+        // larger inputs with an already regressed recovery implementation.
+        for depth in [256, 512, 1024] {
+            eprintln!("{shape:?} depth={depth}");
+            let work = measure(shape, depth);
+            eprintln!("{work:?}");
+            if shape.zero_divisors() == 0 {
+                assert_eq!(work.retained, 0);
+                assert_eq!(work.visits, 0);
+            } else {
+                let levels = (depth + 1) * shape.chains().len();
+                assert!(work.visits >= levels);
+                assert!(work.retained >= levels);
+                // A level contributes two ordinal edges and their map nodes.
+                // Allow constant work from the terminal join and checker queries.
+                assert!(
+                    work.visits <= 16 * levels && work.retained <= 8 * levels,
+                    "{shape:?} depth={depth}: repeated work over the saved graph: {work:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn private_constructor_chain_recovery_scales_with_depth() {
+    assert_linear_deep_tree_work(|shape, depth| {
+        let (bindings, tail, work) = infer(shape.source(depth, ""));
+        let admitted = shape.zero_divisors() == 0;
+        assert_eq!(tail.accepted, admitted);
+        assert_eq!(
+            tail.value_refusal(),
+            if admitted {
+                ValueRefusal::None
+            } else {
+                ValueRefusal::ZeroDivisor
+            }
+        );
+        shape.assert_paths(&tail.selected_argument_recovery(&bindings), depth);
+        shape.assert_bound_paths(&bindings, depth);
+        work
+    });
+}
+
+#[test]
+fn isolated_body_checker_constructor_chain_recovery_scales_with_depth() {
+    assert_linear_deep_tree_work(|shape, depth| {
+        let module = parse_module(shape.source(depth, " -> Tree"));
+        // Keep environment work outside the body checker measurement; its
+        // declared return is not discovered by private inference.
+        let environment = crate::types::TypeEnvironment::from_module(&module);
+        take_field_work();
+        crate::analysis::observe_checked_body_recovery(
+            &module.functions[0],
+            &environment,
+            |bindings, diagnostics, tail, refuses_tail| {
+                let visits = take_field_work();
+                let retained =
+                    ResultRecovery::count_nodes(binding_recovery_roots(bindings).chain([tail]));
+                assert_eq!(diagnostics.len(), shape.zero_divisors(), "{diagnostics:?}");
+                assert!(
+                    diagnostics.iter().all(|d| d.id == "type.division_by_zero"),
+                    "{diagnostics:?}"
+                );
+                assert_eq!(refuses_tail, shape.zero_divisors() != 0);
+                shape.assert_paths(tail, depth);
+                shape.assert_bound_paths(bindings, depth);
+                Work { visits, retained }
+            },
+        )
+    });
 }

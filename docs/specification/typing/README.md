@@ -2378,10 +2378,13 @@ or written parameter input, but does not infer a generic instance from a
 recovery type.
 
 A call to a resolved local function value can take its result type from the
-written function annotation, including through an alias of the annotated
-value or a binding selected by an annotated record pattern. The result type
-is evidence about the operand, not evidence that the initializer or
-invocation was admitted. For an `if` with a final `else` or a `match`, at
+written function annotation. This includes aliases and callable fields
+selected by field reads or record patterns on written record types. A
+pipeline to a resolved fixed declaration can use that declaration's written
+result type after proving the target and insertion of the piped argument.
+Neither proof uses a reported result type or admission decision as type
+evidence. The written result supplies the operand type without admitting the
+initializer or invocation. For an `if` with a final `else` or a `match`, at
 least one result arm must independently establish `Int` at the selected path.
 A healthy `Bool` arm does not establish an `Int` recorded for recovery in
 another arm. A failed block prefix, an unselected field, or a nested zero-divisor
@@ -2401,11 +2404,12 @@ use the same source as the CLI operand-path check in
 They check the unchanged observations and insert or remove individual divisor
 observations. For a division passed as an argument to a fixed call, the tests
 check that the certificate rejects a forged admission both with and without
-its matching divisor observation. They also check the converse: a written
-`Bool` callable result disproves a forged divisor observation even when the
-reported result is changed to `Int` and the operand refusal is removed. The
-[generated comparison](#generated-comparisons) varies the selected arm type
-and ordering through block tails, aliases, and decomposition.
+its matching divisor observation, including when the dividend is a call to a
+selected field or a fixed pipeline. They also check the converse: a written
+`Bool` result disproves a forged divisor observation even when the reported
+result is changed to `Int` or omitted for a pipeline and the operand refusal
+is removed. The [generated comparison](#generated-comparisons) varies the
+selected arm type and ordering through block tails, aliases, and decomposition.
 
 For an annotated local function value, the direct call certificate also
 follows the resolved binding to a fixed source call in its initializer. If

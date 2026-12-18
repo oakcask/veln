@@ -1,4 +1,4 @@
-:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, check_recovery/4, check_argument_block_refusal/6, remember_refused_callable/3, explicit/2]).
+:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, fixed_pipeline_result/6, check_recovery/4, check_argument_block_refusal/6, remember_refused_callable/3, explicit/2]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -47,7 +47,8 @@ index(Index,Path,Fact) :-
     ; Fact = node(F,Id,K,Children,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
         index_handler_node(Index,Fact),
         ( Fact = node(_,_,binary('PipeGreater'),[_,Right],_,_,_) ->
-            store(Index,Path,pipeline_rhs(Right),true)
+            store(Index,Path,pipeline_rhs(Right),true),
+            store(Index,Path,pipeline_children(Id),Children)
         ; K = prefix(Op), Children = [Child] ->
             store(Index,Path,prefix_operand(Id),Child),
             ( Op == 'Negate' -> store(Index,Path,negated_operand(Id),Child) ; true )
@@ -215,18 +216,35 @@ check_pipeline(Rules,I,Path,Body,node(F,N,binary('PipeGreater'),Children,Context
           pipeline_target_form(I,F,Right,Shape),
           once(derive(Rules,pipeline_target_refusal(Shape),_)) -> Status = refused
         ; invalid(Path,N,pipeline_target_refusal(Right,Actual,PipeEffects)) )
-    ; Children = [Left,Right], trie_lookup(I,pipeline_call(Right),site(C,Written,Effects)),
-      trie_lookup(I,node(Right),value(F,call,RightContext,RightActual)),
-      trie_lookup(I,node(C),value(F,name([_|_]),_,_)),
-      trie_lookup(I,pipeline_decision(Right),Decision),
-      once(derive(Rules,pipeline_arguments(Left,Written,Arguments),_)) ->
+    ; pipeline_invocation(Rules,I,F,Children,rhs(Right,C,Decision),Arguments,Effects) ->
         check_invocation(Rules,I,Path,Body,Decision,node(F,N,call,[C|Arguments],Context,Actual,Effects),Status),
         ( memberchk(Status,[admitted,refused]) ->
+            trie_lookup(I,node(Right),value(F,call,RightContext,RightActual)),
             ( RightContext == none, RightActual == none, PipeEffects == [] -> true
             ; invalid(Path,N,pipeline_observation(RightContext,RightActual,PipeEffects)) )
         ; true ),
         Role = rhs(Right,C,Decision)
     ; Status = unsupported, Role = none ).
+
+pipeline_invocation(Rules,I,F,[Left,Right],rhs(Right,C,Decision),Arguments,Effects) :-
+    \+ trie_lookup(I,refused_pipeline_target(Right),true),
+    trie_lookup(I,pipeline_call(Right),site(C,Written,Effects)),
+    trie_lookup(I,node(Right),value(F,call,_,_)),
+    trie_lookup(I,node(C),value(F,name([_|_]),_,_)),
+    trie_lookup(I,pipeline_decision(Right),Decision),
+    once(derive(Rules,pipeline_arguments(Left,Written,Arguments),_)).
+
+% Only the resolved fixed declaration supplies the type. Argument admission
+% and the types or hints reported on either side of the pipeline are not premises.
+fixed_pipeline_result(Rules,I,Path,F,N,Result) :-
+    trie_lookup(I,pipeline_children(N),Children),
+    pipeline_invocation(Rules,I,F,Children,rhs(_,C,decision(Symbol,some(D),_,_,_)),_,_),
+    \+ trie_lookup(I,local_target(C),_),
+    \+ trie_lookup(I,binders(D),_), \+ trie_lookup(I,inferred_result(D),true),
+    invocation_name(I,Path,F,C,some(D),Symbol,Name),
+    trie_lookup(I,signature(D),signature(Name,_,Return,_)),
+    declared_target(Rules,I,F,C,D,Name),
+    ground_type(Return,Result).
 
 % Syntactic eligibility uses resolved core forms, not the right-hand
 % expression's type or the checker diagnostic's textual reason.
