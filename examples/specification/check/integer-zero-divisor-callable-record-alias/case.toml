@@ -1,0 +1,170 @@
+# A refused generic call's written payload type supplies divisor evidence
+# directly or through a field of an unannotated record and a local alias.
+# Zero is diagnosed for both operators, with or without explicit type
+# arguments. Nonzero divisors do not suppress the argument error or turn
+# diagnostic-only evidence into a callable binding.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 14
+
+# Implicit call, selected through the record alias.
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `Bool`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 14
+column = 20
+
+# The implicit record and its field alias still lack ordinary types.
+[[diagnostics]]
+id = "type.local_inference_incomplete"
+
+[diagnostics.span]
+file = "main.veln"
+line = 16
+column = 8
+
+[[diagnostics]]
+id = "type.local_inference_incomplete"
+
+[diagnostics.span]
+file = "main.veln"
+line = 17
+column = 8
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file": "main.veln", "start": {"line": 20, "column": 10, "offset": 254}, "end": {"line": 20, "column": 11, "offset": 255}}
+
+[[json_assert]]
+path = "diagnostics.1.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 20, "column": 4, "offset": 248}, "end": {"line": 20, "column": 11, "offset": 255}}}]
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file": "main.veln", "start": {"line": 21, "column": 10, "offset": 265}, "end": {"line": 21, "column": 11, "offset": 266}}
+
+[[json_assert]]
+path = "diagnostics.2.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 21, "column": 4, "offset": 259}, "end": {"line": 21, "column": 11, "offset": 266}}}]
+
+# Explicit call, selected through the record alias.
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `Bool`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 27
+column = 26
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.6.span"
+equals = {"file": "main.veln", "start": {"line": 33, "column": 10, "offset": 432}, "end": {"line": 33, "column": 11, "offset": 433}}
+
+[[json_assert]]
+path = "diagnostics.6.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 33, "column": 4, "offset": 426}, "end": {"line": 33, "column": 11, "offset": 433}}}]
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.7.span"
+equals = {"file": "main.veln", "start": {"line": 34, "column": 10, "offset": 443}, "end": {"line": 34, "column": 11, "offset": 444}}
+
+[[json_assert]]
+path = "diagnostics.7.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 34, "column": 4, "offset": 437}, "end": {"line": 34, "column": 11, "offset": 444}}}]
+
+# Implicit call, using the payload directly.
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `Bool`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 40
+column = 20
+
+[[json_assert]]
+path = "diagnostics.9.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.9.span"
+equals = {"file": "main.veln", "start": {"line": 44, "column": 10, "offset": 569}, "end": {"line": 44, "column": 11, "offset": 570}}
+
+[[json_assert]]
+path = "diagnostics.9.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 44, "column": 4, "offset": 563}, "end": {"line": 44, "column": 11, "offset": 570}}}]
+
+[[json_assert]]
+path = "diagnostics.10.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.10.span"
+equals = {"file": "main.veln", "start": {"line": 45, "column": 10, "offset": 580}, "end": {"line": 45, "column": 11, "offset": 581}}
+
+[[json_assert]]
+path = "diagnostics.10.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 45, "column": 4, "offset": 574}, "end": {"line": 45, "column": 11, "offset": 581}}}]
+
+# Explicit call, using the payload directly.
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `Bool`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 51
+column = 26
+
+[[json_assert]]
+path = "diagnostics.12.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.12.span"
+equals = {"file": "main.veln", "start": {"line": 55, "column": 10, "offset": 712}, "end": {"line": 55, "column": 11, "offset": 713}}
+
+[[json_assert]]
+path = "diagnostics.12.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 55, "column": 4, "offset": 706}, "end": {"line": 55, "column": 11, "offset": 713}}}]
+
+[[json_assert]]
+path = "diagnostics.13.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.13.span"
+equals = {"file": "main.veln", "start": {"line": 56, "column": 10, "offset": 723}, "end": {"line": 56, "column": 11, "offset": 724}}
+
+[[json_assert]]
+path = "diagnostics.13.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 56, "column": 4, "offset": 717}, "end": {"line": 56, "column": 11, "offset": 724}}}]

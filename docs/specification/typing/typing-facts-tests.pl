@@ -2995,6 +2995,69 @@ test(valid_sibling_pattern_keeps_divisor_evidence) :-
     catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
     assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
 
+whole_pattern_divisor_facts(Form,Field,Facts,PatternSite,Right) :-
+    ( Form == partial_match -> Generics = "<T>", Payload = "T"
+    ; Generics = "", Payload = "{valid: Int}" ),
+    ( memberchk(Form,[literal_let,literal_match]) -> Pattern = "Pair(n, {valid: 1})"
+    ; format(string(Pattern), 'Pair(n, {~w: x})', [Field]) ),
+    whole_pattern_divisor_body(Form,Pattern,Body),
+    ( Form == partial_match ->
+        Helper = "fn make<T>(seed: T) -> {valid: Int}\n  {valid: 2}\nend\n", Params = ""
+    ; Helper = "fn make<T>(seed: T) -> Pair\n  Pair(1, {valid: 2})\nend\n", Params = "p: Pair" ),
+    format(string(Source), 'type Pair~s~n  Pair(n: Int, m: ~s)~nend~n~spub fn f(~s) -> Int~n~s~nend~nfn good(x: Int) -> Int~n  x~nend~nfn bad(x: Bool) -> Int~n  x~nend~n', [Generics,Payload,Helper,Params,Body]),
+    module_facts(Source,Facts),
+    memberchk(signature(F,f,_,int,[],true),Facts),
+    memberchk(node(F,_,binary('Divide'),[_,Right],_,_,_),Facts),
+    ( memberchk(arm(_,PatternSite,variant(['Pair'],_)),Facts) -> true
+    ; memberchk(decompose(PatternSite,_,_),Facts) ).
+
+whole_pattern_divisor_body(Form,Pattern,Body) :-
+    memberchk(Form,[let,literal_let]), !,
+    format(string(Body), '  let ~s = p~n  n / 0', [Pattern]).
+whole_pattern_divisor_body(annotated_let,Pattern,Body) :- !,
+    format(string(Body), '  let ~s: Pair = make(true)~n  n / 0', [Pattern]).
+whole_pattern_divisor_body(nested_let,Pattern,Body) :- !,
+    format(string(Body), '  let {pair: ~s} = {pair: p}~n  n / 0', [Pattern]).
+whole_pattern_divisor_body(alias_match,Pattern,Body) :- !,
+    format(string(Body), '  let pair = Pair()~n  match pair~n    ~s => n / 0~n    _ => 1~n  end', [Pattern]).
+whole_pattern_divisor_body(Form,Pattern,Body) :-
+    whole_pattern_divisor_input(Form,Input),
+    format(string(Body), '  match ~s~n    ~s => n / 0~n    _ => 1~n  end', [Input,Pattern]).
+
+whole_pattern_divisor_input(match,"Pair(1, {valid: 2})").
+whole_pattern_divisor_input(literal_match,"Pair(1, {valid: 2})").
+whole_pattern_divisor_input(match_missing_args,"Pair()").
+whole_pattern_divisor_input(unsupported_match,"make(true)").
+whole_pattern_divisor_input(partial_match,"Pair(1, make(true))").
+
+test(invalid_constructor_pattern_rejects_forged_divisor,
+     [forall(member(Form,[let,literal_let,annotated_let,nested_let,match,match_missing_args]))]) :-
+    whole_pattern_divisor_facts(Form,invalid,Facts,Site,Right),
+    Refusal = refused_divisor(Right,'Divide'),
+    assertion(\+ memberchk(Refusal,Facts)),
+    certificate(Facts,Summary),
+    assertion(\+ sub_string(Summary,_,_,_,'- refused binary:')),
+    catch(certificate([Refusal|Facts],_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-conflicting_divisor_pattern('Divide',Site)).
+
+test(valid_constructor_pattern_requires_observed_divisor,
+     [forall(member(Form,[let,annotated_let,nested_let,match,literal_match,match_missing_args]))]) :-
+    whole_pattern_divisor_facts(Form,valid,Facts,_,Right),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- refused binary: 1\n")),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
+
+test(unreconstructed_constructor_pattern_cannot_certify_divisor,
+     [forall(member(Form,[unsupported_match,partial_match]))]) :-
+    whole_pattern_divisor_facts(Form,valid,Facts,_,Right),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    forall(member(Observation,[Facts,WithoutDiagnostic]),
+           ( certificate(Observation,Summary),
+             assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")),
+             assertion(\+ sub_string(Summary,_,_,_,'- refused binary:')) )).
+
 test(nonzero_does_not_certify_wrong_constructor_arity) :-
     constructor_dividend_facts(""-"Int","",1,Facts,Ctor,_,Right),
     assertion(memberchk(node(_,Ctor,call,[_Callee],_,_,_),Facts)),

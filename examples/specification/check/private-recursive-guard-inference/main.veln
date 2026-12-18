@@ -1,0 +1,17 @@
+fn f(base: Bool)
+	let guarded = if base
+		false
+	else
+		f(true)
+	end
+	if guarded
+		true
+	else
+		false
+	end
+end
+
+pub fn main() -> ()
+	f(false)
+	()
+end

@@ -2411,13 +2411,19 @@ compares valid payload projections with wrong owners, impossible tags, wrong
 arities, duplicate bindings, and results that depend on ordinary type
 arguments. The `examples/specification/check/integer-zero-divisor-compound-payloads/` check
 compares direct destructuring with later field selection, local invocation,
-and `?`. Before checking an `Int` projection from a constructor arm, the
-certificate checks the entire constructor arm for repeated binding names.
-When it can reconstruct the payload types from a written scrutinee type,
-it also looks for incompatible literals and for absent or repeated labels
-in nested record patterns. It uses these contradictions to reject a divisor
-observation, not to check general pattern admission. An unreconstructed type
-or path is not proof that the arm is invalid. The certificate does not
+and `?`. The check in
+`examples/specification/check/integer-zero-divisor-callable-record-alias/`
+checks the CLI diagnostic after saving and reading a selected callable.
+
+Before proving a constructor payload path in a `let` or `match`, the
+certificate checks the whole pattern against the independently reconstructed
+subject type. It uses written types or the selected constructor's declaration,
+not admission of the constructor arguments. A known absent record field in a
+sibling payload refutes the selection, even if the requested payload is a
+fixed `Int`. A divisor refusal observed at that use contradicts the pattern.
+When the certificate cannot reconstruct a required premise, it does not
+certify a divisor decision with or without the observation. The certificate is
+not a general pattern admission check. It does not
 establish that diagnostic-only pattern selection withholds checked bindings
 or that a failed generic call withholds its instance, invocation effects,
 and tentative constraints. The semantic tests in
@@ -2785,8 +2791,10 @@ divisor refusal that withdraws a dependent result. The semantic regressions in
 whether a compatible or incompatible argument admits an instance and its
 invocation effects. The tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
-separately check recursive branches that lose or retain independent evidence
-when a divisor is refused.
+separately check recursive branches and waiting guards that lose or retain
+independent evidence when a divisor is refused. The check in
+`examples/specification/check/private-recursive-guard-inference/` checks an
+omitted return with a compatible guard that needs the provisional result.
 The comparison does not classify unresolved type names from spelling alone.
 Selection paths are bounded to eight steps; other composite signatures, heterogeneous
 joins and contextual back-propagation beyond [closed wrappers](#closed-private-wrappers)

@@ -2,10 +2,10 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
-:- use_module('source-payloads.pl',[variant_payloads/5,selected_payloads/6]).
+:- use_module('source-payloads.pl',[variant_payloads/5]).
 :- use_module('selection-boundary.pl',[blocked_call/5,blocked_value/4]).
 :- use_module('direct-calls.pl',[fixed_pipeline_result/6]).
-:- use_module(library(pairs),[pairs_keys/2]).
+:- use_module(library(pairs),[pairs_keys/2,pairs_keys_values/3]).
 
 % Only explicit peer witnesses supply context to an omitted call. The
 % ordinary operator judgement still works from completed operand types.
@@ -181,8 +181,7 @@ shape_int_evidence(local(Key,_),Rules,I,Path,F,Id,Steps,Evidence) :- !,
     ( trie_lookup(I,divisor_parameter(F,Key),Wire), \+ trie_lookup(I,omitted_parameter(F,Key),true) ->
         declared_int(Rules,I,Id,Wire,Steps,Evidence)
     ; trie_lookup(I,divisor_binding(Key),binding(Origin,Prefix)),
-      append(Prefix,Steps,Selected),
-      binding_int(Origin,Rules,I,Path,F,Selected,Evidence) ).
+      binding_int(Origin,Rules,I,Path,F,Prefix,Steps,Evidence) ).
 shape_int_evidence(field(Label),Rules,I,Path,F,Id,Steps,Evidence) :- !,
     trie_lookup(I,field_base(Id),Base), int_evidence(Rules,I,Path,F,Base,[field(Label)|Steps],Evidence).
 shape_int_evidence(record(_),Rules,I,Path,F,Id,Steps,Evidence) :- !,
@@ -257,7 +256,9 @@ written_local_origin(_,I,_,F,Key,written(Wire)) :-
     trie_lookup(I,divisor_parameter(F,Key),Wire),
     \+ trie_lookup(I,omitted_parameter(F,Key),true).
 written_local_origin(Rules,I,Path,F,Key,Type) :-
-    trie_lookup(I,divisor_binding(Key),binding(let(Init,Annotated),Steps)),
+    Origin = let(Init,Annotated),
+    trie_lookup(I,divisor_binding(Key),binding(Origin,Steps)),
+    binding_pattern_status(pattern_context(Rules,I,Path,F),Origin,Steps,Status), Status == compatible,
     ( Annotated == true ->
         trie_lookup(I,node(Init),value(F,_,_,_)),
         trie_lookup(I,resolved_local_annotation(Init),Wire),
@@ -287,12 +288,14 @@ written_projection(Rules,I,projected(Type),Steps,projected(Selected)) :-
 
 % Instantiate the selected declaration with its own binders as placeholders.
 % A fixed part of a payload stays fixed even when other parts are unresolved.
-constructor_payload_templates(Rules,I,selected(resolved(Owner),_,Tag),Bs,Ts) :-
-    trie_lookup(I,payloads(Owner,Tag),descriptor(_,_,_,Bs,_)),
-    selected_payloads(Rules,I,adt(owner(resolved,Owner),Owner,Bs),Owner,Tag,Ts).
-constructor_payload_templates(Rules,_,selected(builtin,Owner,Tag),Bs,Ts) :-
-    Base = adt(builtin,Owner,Bs), modeled_feature(constructor(Base)),
-    payload_placeholders(Bs,0), once(derive(Rules,constructor_payloads(Base,Tag,Ts),_)).
+constructor_payload_templates(Rules,I,Selection,Bs,Ts) :-
+    selected_constructor_base(I,Selection,Base,Tag), Base = adt(_,_,Bs),
+    pattern_payloads(Rules,I,Base,[Tag],Ts).
+
+selected_constructor_base(I,selected(resolved(Owner),_,Tag),adt(owner(resolved,Owner),Owner,Bs),Tag) :-
+    trie_lookup(I,payloads(Owner,Tag),descriptor(_,_,_,Bs,_)).
+selected_constructor_base(_,selected(builtin,Owner,Tag),Base,Tag) :-
+    Base = adt(builtin,Owner,Bs), modeled_feature(constructor(Base)), payload_placeholders(Bs,0).
 
 payload_placeholders([], _).
 payload_placeholders([rigid(builtin,N)|Bs],J) :-
@@ -323,45 +326,60 @@ generic_argument_int(Rules,I,Path,F,Arg,Steps,Evidence) :-
         \+ trie_lookup(I,omitted_parameter(F,Key),true) ) -> Evidence = established
     ; Evidence = unknown ).
 
-binding_int(let(Init,Annotated),Rules,I,Path,F,Steps,Evidence) :-
-    trie_lookup(I,node(Init),value(F,_,_,_)),
-    ( Annotated == true ->
-        trie_lookup(I,resolved_local_annotation(Init),Wire), declared_int(Rules,I,Init,Wire,Steps,Evidence)
-    ; int_evidence(Rules,I,Path,F,Init,Steps,Evidence) ).
-binding_int(subject(Match,Arm),Rules,I,Path,F,Steps,Evidence) :-
+binding_int(Origin,Rules,I,Path,F,Prefix,Steps,Evidence) :-
+    binding_subject(I,F,Origin,Site,Subject),
+    binding_pattern_status(pattern_context(Rules,I,Path,F),Origin,Prefix,Status),
+    ( Status == incompatible -> Evidence = blocked(invalid_pattern(Site))
+    ; Status == unknown -> Evidence = unknown
+    ; append(Prefix,Steps,Selected),
+      subject_int(Subject,Rules,I,Path,F,Selected,Evidence) ).
+
+binding_subject(_,_,let(Init,true),Init,annotation(Init)).
+binding_subject(_,_,let(Init,false),Init,expression(Init)).
+binding_subject(I,F,subject(Match,Arm),Arm,expression(Input)) :-
     trie_lookup(I,node(Match),value(F,match,_,_)),
-    trie_lookup(I,numeric_shape_children(Match),[Input|_]),
-    ( member(payload(_,_,_),Steps), invalid_constructor_arm(Rules,I,Path,F,Match,Arm,Input) ->
-        Evidence = blocked(invalid_pattern(Arm))
-    ; int_evidence(Rules,I,Path,F,Input,Steps,Evidence) ).
+    trie_lookup(I,numeric_shape_children(Match),[Input|_]).
 
-% Check the whole constructor arm before projecting one of its payloads.
-% Derive negative evidence only from the source pattern and a written
-% scrutinee type; neither a recovered read nor a missing type proves a
-% selection invalid. Several reads in an arm share the same check.
-invalid_constructor_arm(Rules,I,Path,F,Match,Arm,Input) :-
-    Key = divisor_pattern_invalid(Match,Arm),
-    ( trie_lookup(I,Key,Invalid) -> true
-    ; trie_lookup(I,arm(Match,Arm),Pattern),
-      ( Pattern = variant(_,_),
-        ( duplicate_pattern_binding(Pattern)
-        ; written_pattern_subject(Rules,I,Path,F,Input,Type),
-          incompatible_pattern(Rules,I,Type,Pattern) ) -> Invalid = true
-      ; Invalid = false ),
-      trie_insert(I,Key,Invalid) ),
-    Invalid == true.
+subject_int(annotation(Init),Rules,I,_,F,Steps,Evidence) :-
+    trie_lookup(I,node(Init),value(F,_,_,_)),
+    trie_lookup(I,resolved_local_annotation(Init),Wire),
+    declared_int(Rules,I,Init,Wire,Steps,Evidence).
+subject_int(expression(Id),Rules,I,Path,F,Steps,Evidence) :-
+    int_evidence(Rules,I,Path,F,Id,Steps,Evidence).
 
-written_pattern_subject(Rules,I,Path,F,Input,Type) :-
-    trie_lookup(I,node(Input),value(F,Kind,_,_)),
-    ( Kind = local(Key,_) ->
-        written_local_type(Rules,I,Path,F,Key,Written),
-        ( Written = written(Wire) -> once(observed_type(Wire,Type))
-        ; Written = projected(Type) )
-    ; Kind == call, written_call_result(Rules,I,Path,F,Input,Type) ).
+% All bindings through a constructor need the same whole-pattern witness.
+% Keep a contradiction distinct from missing evidence: only a compatible
+% pattern can authorize a projection and only an incompatibility refutes it.
+binding_pattern_status(Context,Origin,Prefix,Status) :-
+    ( memberchk(payload(_,_,_),Prefix) ->
+        Context = pattern_context(_,I,Path,F), Key = divisor_pattern_status(F,Origin),
+        ( trie_lookup(I,Key,Cached) ->
+            ( Cached == checking -> mismatch(Path,Origin,cyclic_divisor_pattern)
+            ; Status = Cached )
+        ; trie_insert(I,Key,checking),
+          ( origin_pattern(I,Origin,Pattern), binding_subject(I,F,Origin,_,Subject) ->
+              whole_pattern_status(Context,Origin,Subject,Pattern,Status)
+          ; Status = unknown ),
+          trie_update(I,Key,Status) )
+    ; Status = compatible ).
 
-duplicate_pattern_binding(Pattern) :-
+origin_pattern(I,let(Id,Annotated),Pattern) :- trie_lookup(I,decompose(Id),let(Annotated,Pattern)).
+origin_pattern(I,subject(Match,Arm),Pattern) :- trie_lookup(I,arm(Match,Arm),Pattern).
+
+whole_pattern_status(Context,Origin,Subject,Pattern,Status) :-
     findall(Name,pattern_binding_name(Pattern,Name),Names),
-    sort(Names,Unique), \+ same_length(Names,Unique).
+    ( \+ unique_labels(Names) -> Status = incompatible
+    ; member(Name,Names), \+ valid_pattern_binding_name(Name) -> Status = incompatible
+    ; Origin = let(_,_), pattern_tests_literal(Pattern) -> Status = incompatible
+    ; pattern_status(Context,Subject,Pattern,Status) ).
+
+% A literal test belongs to a match arm, not a let destructuring pattern,
+% even when the subject supplies the literal's type.
+pattern_tests_literal(Literal) :- modeled_feature(literal(Literal)).
+pattern_tests_literal(fields(Fields)) :-
+    member(_-Child,Fields), pattern_tests_literal(Child).
+pattern_tests_literal(variant(_,Args)) :-
+    member(Child,Args), pattern_tests_literal(Child).
 
 pattern_binding_name(binding(_,Name),Name).
 pattern_binding_name(fields(Fields),Name) :-
@@ -369,19 +387,120 @@ pattern_binding_name(fields(Fields),Name) :-
 pattern_binding_name(variant(_,Args),Name) :-
     member(Child,Args), pattern_binding_name(Child,Name).
 
-incompatible_pattern(Rules,I,Type,variant(Names,Args)) :-
-    pattern_payloads(Rules,I,Type,Names,Payloads),
-    same_length(Args,Payloads),
-    nth0(N,Args,Child), nth0(N,Payloads,T), incompatible_pattern(Rules,I,T,Child).
-incompatible_pattern(Rules,I,record(Expected),fields(Fields)) :-
-    pairs_keys(Fields,Labels), sort(Labels,Unique),
-    ( \+ same_length(Labels,Unique)
-    ; member(Label-Child,Fields),
-      ( memberchk(Label-T,Expected) -> incompatible_pattern(Rules,I,T,Child)
-      ; true ) ).
-incompatible_pattern(_,_,T,Literal) :-
-    memberchk(Literal,[int,bool,float,string]),
-    type_term(T), T \= rigid(_,_), T \== Literal.
+valid_pattern_binding_name(Name) :- sub_atom(Name,0,1,_,First), char_type(First,ascii), char_type(First,lower).
+
+unique_labels(Labels) :- sort(Labels,Unique), same_length(Labels,Unique).
+
+pattern_status(_,_,binding(_,_),compatible) :- !.
+pattern_status(_,_,wildcard,compatible) :- !.
+pattern_status(Context,Subject,Pattern,Status) :-
+    ( pattern_shape(Context,Subject,Shape) -> shape_pattern_status(Context,Shape,Pattern,Status)
+    ; Status = unknown ).
+
+% Reconstruct the subject without consulting its result, hint or retained
+% bindings. A selected constructor supplies its own nominal type and tag;
+% generic arguments can remain placeholders. Value-argument admission (even
+% arity) is not needed to check a fixed part of the declared payload shape.
+pattern_shape(_,type(T),type(T)).
+pattern_shape(pattern_context(_,I,_,F),annotation(Id),type(T)) :-
+    trie_lookup(I,node(Id),value(F,_,_,_)),
+    trie_lookup(I,resolved_local_annotation(Id),Wire), once(observed_type(Wire,T)).
+pattern_shape(Context,expression(Id),Shape) :-
+    Context = pattern_context(_,I,Path,F), Key = divisor_pattern_shape(F,Id),
+    ( trie_lookup(I,Key,Cached) ->
+        ( Cached == checking -> mismatch(Path,Id,cyclic_divisor_pattern_subject)
+        ; Found = Cached )
+    ; trie_insert(I,Key,checking),
+      ( trie_lookup(I,node(Id),value(F,K,_,_)), expression_pattern_shape(K,Context,Id,S) ->
+          Found = some(S)
+      ; Found = none ),
+      trie_update(I,Key,Found) ),
+    Found = some(Shape).
+
+expression_pattern_shape(record(_),_,Id,literal_record(Id)).
+expression_pattern_shape(K,_,_,type(K)) :- modeled_feature(literal(K)).
+expression_pattern_shape(K,pattern_context(_,I,_,_),Id,type(singleton(Base,Tag))) :-
+    ( K == call ; K = name(_) ),
+    trie_lookup(I,selected_constructor(Id),Selection),
+    selected_constructor_base(I,Selection,Base,Tag).
+expression_pattern_shape(call,pattern_context(Rules,I,Path,F),Id,type(T)) :-
+    written_call_result(Rules,I,Path,F,Id,T).
+expression_pattern_shape(K,pattern_context(Rules,I,Path,F),Id,type(T)) :-
+    ( K = local(_,_) ; K = field(_) ),
+    written_expression_type(Rules,I,Path,F,Id,[],Written),
+    ( Written = written(Wire) -> once(observed_type(Wire,T)) ; Written = projected(T) ).
+% A plain unannotated alias can also preserve a source constructor's shape.
+% Do not cross a destructuring pattern here without its compatibility proof.
+expression_pattern_shape(local(Key,_),Context,_,Shape) :-
+    Context = pattern_context(_,I,_,_),
+    trie_lookup(I,divisor_binding(Key),binding(let(Init,false),[])),
+    pattern_shape(Context,expression(Init),Shape).
+
+shape_pattern_status(Context,Shape,fields(Fields),Status) :- !,
+    pairs_keys(Fields,Labels),
+    ( \+ unique_labels(Labels) -> Status = incompatible
+    ; pattern_fields(Context,Shape,Fields,Status) ).
+shape_pattern_status(Context,type(T),variant(Names,Args),Status) :- !,
+    Context = pattern_context(Rules,I,_,_),
+    ( pattern_payloads(Rules,I,T,Names,Payloads) ->
+        ( same_length(Args,Payloads) ->
+            pairs_keys_values(Children,Args,Payloads),
+            foldl(payload_pattern_status(Context),Children,compatible,Status)
+        ; Status = incompatible )
+    ; impossible_pattern_tag(Rules,I,T,Names) -> Status = incompatible
+    ; Status = unknown ).
+shape_pattern_status(_,literal_record(_),_,incompatible) :- !.
+shape_pattern_status(_,type(T),Literal,Status) :-
+    ( T = rigid(_,_) -> Status = unknown
+    ; T == Literal -> Status = compatible
+    ; Status = incompatible ).
+
+% If the tag is known to be impossible, a missing payload template cannot
+% turn that contradiction into a gap. An unreconstructed owner or template
+% is otherwise not enough to decide whether a constructor fits.
+impossible_pattern_tag(_,_,T,_) :-
+    ( modeled_feature(literal(T)) ; T = record(_) ; T = fn(_,_,_,_) ).
+impossible_pattern_tag(Rules,I,T,Names) :-
+    last(Names,Tag),
+    ( T = singleton(_,Only) -> Tag \== Only
+    ; T = finite_set(_,Tags) -> \+ memberchk(Tag,Tags)
+    ; T = adt(owner(resolved,Owner),Owner,_), trie_lookup(I,source_adt(Owner),universe(_,Tags)) ->
+        \+ memberchk(Tag,Tags)
+    ; T = adt(builtin,_,_), modeled_feature(constructor(T)),
+      \+ once(derive(Rules,constructor_payloads(T,Tag,_),_)) ).
+
+pattern_fields(Context,type(record(Expected)),Fields,Status) :- !,
+    keysort(Fields,Sorted), sorted_pattern_fields(Context,Expected,Sorted,Status).
+pattern_fields(Context,literal_record(Id),Fields,Status) :- !,
+    foldl(literal_pattern_field(Context,Id),Fields,compatible,Status).
+pattern_fields(_,type(rigid(_,_)),_,unknown) :- !.
+pattern_fields(_,_,_,incompatible).
+
+% Both lists are sorted; do not search a wide declared record once per field.
+sorted_pattern_fields(_,_,[],compatible) :- !.
+sorted_pattern_fields(Context,[Label-T|Expected],[Field-P|Fields],Status) :- !,
+    compare(Order,Label,Field),
+    ( Order == (<) -> sorted_pattern_fields(Context,Expected,[Field-P|Fields],Status)
+    ; Order == (>) -> Status = incompatible
+    ; pattern_status(Context,type(T),P,Here),
+      ( Here == incompatible -> Status = incompatible
+      ; sorted_pattern_fields(Context,Expected,Fields,Rest), pattern_conjunction(Here,Rest,Status) ) ).
+sorted_pattern_fields(_,[],[_|_],incompatible).
+
+literal_pattern_field(_,_,_,incompatible,incompatible) :- !.
+literal_pattern_field(Context,Id,Label-P,Before,Status) :-
+    Context = pattern_context(_,I,_,_),
+    ( trie_lookup(I,literal_field(Id,Label),child(Child)) ->
+        pattern_status(Context,expression(Child),P,Here), pattern_conjunction(Before,Here,Status)
+    ; Status = incompatible ).
+
+payload_pattern_status(_,_,incompatible,incompatible) :- !.
+payload_pattern_status(Context,P-T,Before,Status) :-
+    pattern_status(Context,type(T),P,Here), pattern_conjunction(Before,Here,Status).
+
+pattern_conjunction(compatible,Status,Status).
+pattern_conjunction(unknown,Status,Combined) :-
+    ( Status == incompatible -> Combined = incompatible ; Combined = unknown ).
 
 declared_int(Rules,I,Id,Wire,Steps,Evidence) :-
     once(observed_type(Wire,Type)),
@@ -473,6 +592,7 @@ divisor_gate(Rules,I,F,Path,Op,Left,Right,Gate) :-
     ; once(derive_scoped(Rules,I,divisor_admission(Op,Ref),_)) -> Gate = admitted
     ; divisor_operand_types(Rules,I,Path,F,Left,Right,Evidence),
       ( Evidence == established -> mismatch(Path,Right,missing_divisor_refusal(Op,Evaluation))
+      ; Evidence = blocked(invalid_pattern(_)) -> Gate = gap
       ; Evidence = blocked(_) -> Gate = refused
       ; Gate = gap ) ).
 

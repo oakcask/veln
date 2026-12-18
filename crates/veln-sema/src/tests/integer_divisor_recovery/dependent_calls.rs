@@ -155,6 +155,105 @@ fn private_wrappers_do_not_publish_a_provisional_refused_result() {
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
 
+#[test]
+fn recursive_guards_use_a_branch_seed_without_publishing_a_refused_result() {
+    let mut mismatches = Vec::new();
+    for (case, prelude, guard, arm, has_return, refused) in [
+        (
+            "waiting guard with an independent arm",
+            "",
+            "wrapper(true, n)",
+            "false",
+            true,
+            false,
+        ),
+        (
+            "guard refused after the callee's omitted return is checked",
+            "fn bad(n: Int)\n n / 0\nend\n",
+            "bad(n) == n",
+            "false",
+            false,
+            true,
+        ),
+        (
+            "waiting guard without an independent arm",
+            "",
+            "wrapper(true, n)",
+            "wrapper(true, n)",
+            false,
+            false,
+        ),
+    ] {
+        let independent_caller = if refused { "relay(1)" } else { "" };
+        let source = format!(
+            "{prelude}fn wrapper(flag: Bool, n: Int)\n              let guarded = if flag\n {arm}\n else\n {guard}\n end\n              if guarded\n {arm}\n else\n {arm}\n end\nend\n             fn relay(value)\n value\nend\n             fn keep<T>(value: T) -> T effects [net]\n value\nend\n             fn caller(n: Int) -> ()\n relay(wrapper(false, n))\n              keep(wrapper(false, n))\n {independent_caller}\n ()\nend\n"
+        );
+        eprintln!("{case}");
+        let (fixture, diagnostics) = analyze(&source);
+        let wrapper = fixture.environment.function("wrapper").unwrap();
+        let relay = fixture.environment.function("relay").unwrap();
+        let caller = fixture.environment.function("caller").unwrap();
+        let instances = facts(&fixture, "caller");
+        let generic_arguments = instances
+            .generic
+            .values()
+            .map(|instance| {
+                (
+                    instance.target_name.as_str(),
+                    instance.ordinary_arguments.as_slice(),
+                )
+            })
+            .collect::<Vec<_>>();
+        let relay_type = if has_return {
+            Type::bool()
+        } else if refused {
+            Type::int()
+        } else {
+            Type::Unknown
+        };
+        let wrapper_type = if has_return {
+            Type::bool()
+        } else {
+            Type::Unknown
+        };
+        let parameters = std::slice::from_ref(&relay_type);
+        let expected = (
+            &wrapper_type,
+            refused,
+            parameters,
+            &relay_type,
+            if has_return {
+                vec![("keep", parameters)]
+            } else {
+                vec![]
+            },
+            if has_return { vec!["net"] } else { vec![] },
+        );
+        let observed = (
+            &wrapper.return_type,
+            wrapper.refused_divisor_return,
+            relay.params.as_slice(),
+            &relay.return_type,
+            generic_arguments,
+            caller
+                .effects
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+        );
+        let diagnosed_divisor = diagnostics.iter().any(|d| d.id == "type.division_by_zero");
+        if observed != expected
+            || diagnosed_divisor != refused
+            || (has_return && !diagnostics.is_empty())
+        {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected {expected:?}\nobserved {observed:?}\n{diagnostics:#?}"
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
 fn wrapper_relay_publication_mismatch(
     fixture: &Fixture,
     diagnostics: &[Diagnostic],

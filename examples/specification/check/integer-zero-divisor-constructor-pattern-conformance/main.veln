@@ -1,0 +1,25 @@
+type Pair
+	Pair(n: Int, m: { valid : Int })
+end
+
+pub fn invalid_let(p: Pair) -> Int
+	let Pair(n, { invalid: x }) = p
+	n / 0
+end
+
+pub fn valid_let(p: Pair) -> Int
+	let Pair(n, { valid: x }) = p
+	n / 0
+end
+
+pub fn invalid_match() -> Int
+	match Pair(1, { valid: 2 })
+		Pair(n, { invalid: x }) => n / 0
+	end
+end
+
+pub fn valid_match() -> Int
+	match Pair(1, { valid: 2 })
+		Pair(n, { valid: x }) => n / 0
+	end
+end

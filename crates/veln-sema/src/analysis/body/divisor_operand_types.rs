@@ -39,9 +39,16 @@ fn payload_template(constructor: AdtConstructor, index: usize) -> Type {
 pub(super) struct OperandEvidence {
     missing: ResultRecovery,
     extra: IntBranchEvidence,
-    // An exact diagnostic-only shape can be selected directly. Unlike
-    // `extra`, it is not combined with evidence from other branches.
-    written_type: Option<Arc<Type>>,
+    diagnostic: Option<DiagnosticSelection>,
+}
+
+// Exact diagnostic-only shapes survive a field save/read. Unlike `extra`,
+// they are not combined with evidence from other branches. Share the sparse
+// field map so an alias or projection does not copy the enclosing record.
+#[derive(Clone)]
+enum DiagnosticSelection {
+    Written(Arc<Type>),
+    Fields(Arc<BTreeMap<String, Self>>),
 }
 
 impl OperandEvidence {
@@ -49,20 +56,31 @@ impl OperandEvidence {
         Self {
             missing: self.missing.field(name),
             extra: self.extra.field(name),
-            written_type: None,
+            diagnostic: None,
         }
     }
 
     pub(super) fn written_type(&self) -> Option<&Type> {
-        self.written_type.as_deref()
+        match &self.diagnostic {
+            Some(DiagnosticSelection::Written(ty)) => Some(ty),
+            _ => None,
+        }
     }
 
     pub(super) fn record_field(&self, name: &str) -> Self {
-        let selected = self.field(name);
-        match self.written_type().and_then(|ty| ty.record_field(name)) {
-            Some(ty) => selected.with_diagnostic_selection(ty),
-            None => selected,
+        let mut selected = self.field(name);
+        match &self.diagnostic {
+            Some(DiagnosticSelection::Written(ty)) => {
+                if let Some(ty) = ty.record_field(name) {
+                    selected = selected.with_diagnostic_selection(ty);
+                }
+            }
+            Some(DiagnosticSelection::Fields(fields)) => {
+                selected.diagnostic = fields.get(name).cloned();
+            }
+            None => {}
         }
+        selected
     }
 
     pub(super) fn diagnostic_pattern_payload(ty: &Type) -> Self {
@@ -77,7 +95,7 @@ impl OperandEvidence {
         {
             // Keep exact tags on nominal selections. Witnessing their type
             // arguments here would let an impossible tag lend them to a join.
-            self.written_type = Some(Arc::new(ty.clone()));
+            self.diagnostic = Some(DiagnosticSelection::Written(Arc::new(ty.clone())));
         }
         self
     }
@@ -123,15 +141,19 @@ impl OperandEvidence {
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        !self.missing.has_recovery() && self.extra.is_empty() && self.written_type.is_none()
+        !self.missing.has_recovery() && self.extra.is_empty() && self.diagnostic.is_none()
     }
 
     fn from_fields(fields: impl IntoIterator<Item = (String, Self)>) -> Self {
         let mut missing = Vec::new();
         let mut extra = BTreeMap::new();
+        let mut diagnostic = BTreeMap::new();
         for (name, field) in fields {
             if !field.extra.is_empty() {
                 extra.insert(name.clone(), field.extra);
+            }
+            if let Some(selection) = field.diagnostic {
+                diagnostic.insert(name.clone(), selection);
             }
             if field.missing.has_recovery() {
                 missing.push((name, field.missing));
@@ -140,7 +162,8 @@ impl OperandEvidence {
         Self {
             missing: ResultRecovery::record(missing),
             extra: IntBranchEvidence::new(false, extra),
-            written_type: None,
+            diagnostic: (!diagnostic.is_empty())
+                .then(|| DiagnosticSelection::Fields(Arc::new(diagnostic))),
         }
     }
 
@@ -246,9 +269,9 @@ impl IntTypeEvidence {
         }
         let mut projected = evidence.for_reported_type(reported);
         if *reported == Type::Unknown {
-            projected.written_type = written
+            projected.diagnostic = written
                 .and_then(|written| written.pattern_type)
-                .map(|ty| Arc::new(ty.clone()));
+                .map(|ty| DiagnosticSelection::Written(Arc::new(ty.clone())));
         }
         self.record(node, projected);
     }
@@ -256,7 +279,7 @@ impl IntTypeEvidence {
     pub(super) fn has_extra_result(&self, node: NodeId) -> bool {
         self.expressions
             .get(&node)
-            .is_some_and(|evidence| !evidence.extra.is_empty() || evidence.written_type.is_some())
+            .is_some_and(|evidence| !evidence.extra.is_empty() || evidence.diagnostic.is_some())
     }
 
     pub(super) fn forward_selected_result(&mut self, node: NodeId, selected: Option<NodeId>) {
@@ -292,9 +315,12 @@ impl IntTypeEvidence {
     // assignment. Keep the evidence from checking its actual input.
     pub(super) fn retain_reported_shape(&mut self, node: NodeId, actual: &Type, reported: &Type) {
         if actual != reported && has_int_evidence_paths(reported) {
+            let operand = self.expression(node);
             let mut evidence = IntBranchEvidence::default();
-            self.observe_result(node, actual, &mut evidence);
-            self.record_observed_result(node, reported, &evidence);
+            operand.observe(actual, &mut evidence);
+            let mut projected = evidence.for_reported_type(reported);
+            projected.diagnostic = operand.diagnostic;
+            self.record(node, projected);
         }
     }
 
@@ -361,7 +387,7 @@ impl IntTypeEvidence {
                 evidence.observe(actual, &selected.missing);
             }
             let mut projected = evidence.for_reported_type(reported);
-            projected.written_type = selected.written_type;
+            projected.diagnostic = selected.diagnostic;
             self.record(node, projected);
         }
     }
@@ -662,7 +688,7 @@ impl IntBranchEvidence {
             OperandEvidence {
                 missing: ResultRecovery::whole(true),
                 extra: self.clone(),
-                written_type: None,
+                diagnostic: None,
             }
         } else {
             OperandEvidence::default()

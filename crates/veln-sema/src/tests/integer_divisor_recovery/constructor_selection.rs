@@ -123,44 +123,66 @@ fn check_constructor_publication(
 
 #[test]
 fn diagnostic_only_callable_payload_cannot_complete_its_argument() {
-    let source = "\
-type Wrapped
- Wrap(fn(Vec<Int>) -> Int effects [fs])
-end
-fn observe(v: Vec<Int>) -> Int effects [fs]
- 1
-end
-fn fixed<T>(seed: T, required: Int) -> Wrapped effects [net]
- Wrap(observe)
-end
-fn empty<T>() -> Vec<T>
- []
-end
-fn caller() -> Vec<Bool>
- let xs = empty()
- match fixed(true, false)
-  Wrapped::Wrap(f) => f(xs) % 0
- end
- let actual: Vec<Bool> = xs
- actual
-end
-";
-    let (fixture, diagnostics) = analyze(source);
-    assert_eq!(
-        diagnostic_ids(&diagnostics),
-        ["type.mismatch", "type.remainder_by_zero"],
-        "{diagnostics:#?}"
-    );
-    let signature = fixture.environment.function("caller").unwrap();
-    assert!(signature.effects.is_empty(), "{:?}", signature.effects);
-    let checked = facts(&fixture, "caller");
-    let instances = checked.generic.values().collect::<Vec<_>>();
-    assert_eq!(
-        instances.len(),
-        1,
-        "expected only the independent empty call"
-    );
-    assert_eq!(instances[0].target_name, "empty");
-    assert_eq!(instances[0].ordinary_arguments, [Type::bool()]);
-    assert!(checked.pattern_bindings.is_empty());
+    let mut mismatches = Vec::new();
+    for (case, body, expected_diagnostics) in [
+        (
+            "direct rejected callable",
+            "f(xs) % 0",
+            &["type.mismatch", "type.remainder_by_zero"][..],
+        ),
+        (
+            "rejected callable through a record and alias",
+            "begin\n let record = {f: f}\n let alias = record.f\n alias(xs) / 0\n end",
+            &[
+                "type.mismatch",
+                "type.division_by_zero",
+                "type.local_inference_incomplete",
+                "type.local_inference_incomplete",
+            ][..],
+        ),
+    ] {
+        eprintln!("{case}");
+        let source = format!(
+            "\
+            type Wrapped\n Wrap(fn(Vec<Int>) -> Int effects [fs])\nend\n\
+            fn observe(v: Vec<Int>) -> Int effects [fs]\n 1\nend\n\
+            fn fixed<T>(seed: T, required: Int) -> Wrapped effects [net]\n Wrap(observe)\nend\n\
+            fn empty<T>() -> Vec<T>\n []\nend\n\
+            fn caller() -> Vec<Bool>\n let xs = empty()\n match fixed(true, false)\n \
+            Wrapped::Wrap(f) => {body}\n end\n let actual: Vec<Bool> = xs\n actual\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let signature = fixture.environment.function("caller").unwrap();
+        let checked = facts(&fixture, "caller");
+        let instances = checked
+            .generic
+            .values()
+            .map(|instance| {
+                (
+                    instance.target_name.as_str(),
+                    instance.ordinary_arguments.as_slice(),
+                )
+            })
+            .collect::<Vec<_>>();
+        let expected_arguments = [Type::bool()];
+        let expected = (
+            expected_diagnostics,
+            &[][..],
+            vec![("empty", &expected_arguments[..])],
+            0,
+        );
+        let ids = diagnostic_ids(&diagnostics);
+        let observed = (
+            ids.as_slice(),
+            signature.effects.as_slice(),
+            instances,
+            checked.pattern_bindings.len(),
+        );
+        if observed != expected {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected {expected:?}\nobserved {observed:?}\n{diagnostics:#?}"
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }

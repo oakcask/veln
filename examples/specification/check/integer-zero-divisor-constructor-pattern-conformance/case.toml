@@ -1,0 +1,55 @@
+# A missing record field invalidates the whole constructor pattern, even
+# though the selected Int is a different payload. The matching patterns in
+# the same let and match positions establish Int and diagnose the divisor.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 4
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.field_missing"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 6, "column": 16, "offset": 99}, "end": {"line": 6, "column": 26, "offset": 109}}
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file": "main.veln", "start": {"line": 12, "column": 6, "offset": 198}, "end": {"line": 12, "column": 7, "offset": 199}}
+
+[[json_assert]]
+path = "diagnostics.1.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 12, "column": 2, "offset": 194}, "end": {"line": 12, "column": 7, "offset": 199}}}]
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.field_missing"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file": "main.veln", "start": {"line": 17, "column": 13, "offset": 276}, "end": {"line": 17, "column": 23, "offset": 286}}
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file": "main.veln", "start": {"line": 23, "column": 32, "offset": 397}, "end": {"line": 23, "column": 33, "offset": 398}}
+
+[[json_assert]]
+path = "diagnostics.3.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 23, "column": 28, "offset": 393}, "end": {"line": 23, "column": 33, "offset": 398}}}]

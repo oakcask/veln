@@ -2030,8 +2030,11 @@ An argument that is still waiting for a recursive result is not a refused
 divisor value. It does not block independent type evidence in the same
 expression. For instance, if `identity<Bool>` takes and returns `Bool`,
 `true or identity<Bool>(f())` can establish an omitted `Bool` return for `f`.
-If a waiting input is later found to depend on a refused divisor, it cannot
-support an inferred result that needs that input. A selected independent
+An independent `if` arm can likewise supply a provisional return type while a
+compatible guard waits. This does not admit the guard or the `if` evaluation.
+An expected type with no contributing arm does not seed the return. If
+rechecking finds that the guard requires a refused divisor, the dependent
+return is withdrawn before it can constrain callers. A selected independent
 branch or field can still supply type evidence; it does not make the
 refused evaluation admissible. An ordinary recursive argument mismatch does
 not by itself withdraw an independently established result. For example,
@@ -4974,9 +4977,11 @@ same pattern requirements apply to an explicit call with the same fixed type.
 A selected fixed payload can supply evidence through a record field, the
 written return type of a local callable, or the success type selected by `?`.
 For example, for `Box({n: Int})`, both `Box(r) => r.n / 0` and
-`Box({n: n}) => n / 0` establish `Int`. Diagnostic-only selection supplies
-neither an ordinary type for the pattern binding nor a value that can constrain
-an omitted private return. An ADT known only this way does not supply a nominal
+`Box({n: n}) => n / 0` establish `Int`. Saving a diagnostic-only callable in a
+record field and binding a local alias to that field preserves its written
+result for the divisor diagnostic. The alias does not gain an ordinary type
+from this evidence, and its invocation cannot complete argument types. Such
+selection supplies no value that can constrain an omitted private return. An ADT known only this way does not supply a nominal
 type to a branch join or supply payload evidence for a different tag. For example, a written `Result<Int, String>::Err`
 recovered from an outer constructor does not establish `Int` for an `Ok(n)`
 arm just because a sibling branch has a recovery-only `Ok` value.

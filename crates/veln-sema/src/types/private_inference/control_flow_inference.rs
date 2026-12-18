@@ -56,7 +56,8 @@ pub(super) fn infer_private_match_type(
         Some(scope),
         expected,
         context,
-    );
+    )
+    .outcome(context);
     let selection_was_pending = selection.is_pending();
     let mut result = selection.finish(result, rejected_selection, context);
     if refused_scrutinee && rejected_selection == ValueRefusal::None {
@@ -184,7 +185,7 @@ pub(super) fn infer_private_if_result_type(
     {
         guards.observe(&context.infer_expected_outcome(guard, &Type::bool()));
     }
-    let result = infer_private_control_flow_results(
+    let results = infer_private_control_flow_results(
         std::iter::once(then_branch)
             .chain(else_if_branches.iter().map(|branch| &branch.expr))
             .chain(else_branch.as_deref())
@@ -193,11 +194,17 @@ pub(super) fn infer_private_if_result_type(
         expected,
         context,
     );
-    let guards_pending = guards.is_pending();
-    let mut result = guards.finish(result, ValueRefusal::None, context);
-    if guards_pending {
+    let has_branch_value = results.has_branch_value && !results.join_failed;
+    let pending_guard = guards.is_pending();
+    let mut result = guards.finish(results.outcome(context), ValueRefusal::None, context);
+    // Waiting for a compatible guard suspends evaluation, not the type
+    // supplied by an independent arm. That type can seed a recursive return
+    // for rechecking. An expected shape alone cannot seed it.
+    if pending_guard && (!has_branch_value || !result.awaiting_private_return) {
         result.may_contribute = false;
-        result.selected_constraints = None;
+        result.selected_constraints = result
+            .selected_constraints
+            .filter(|fact| fact.has_recovery());
     }
     result
 }
@@ -207,7 +214,7 @@ fn infer_private_control_flow_results<'a>(
     mut scope: Option<PrivateMatchScope>,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> PrivateExprInference {
+) -> ControlFlowResults {
     let mut results = ControlFlowResults::new(expected, context);
     for (branch, pattern) in branches {
         let binding_count = context.bindings.len();
@@ -236,7 +243,7 @@ fn infer_private_control_flow_results<'a>(
         *context.failures += 1;
         context.accepted = false;
     }
-    results.outcome(context)
+    results
 }
 
 struct ControlFlowResults {

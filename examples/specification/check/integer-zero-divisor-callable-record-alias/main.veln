@@ -1,0 +1,59 @@
+type Hold
+	Hold(fn() -> Int)
+end
+
+fn one() -> Int
+	1
+end
+
+fn fixed<T>(seed: T, n: Int) -> Hold
+	Hold(one)
+end
+
+pub fn implicit_record() -> Int
+	match fixed(true, false)
+		Hold(f) => begin
+			let r = { f: f }
+			let g = r.f
+			g() / 1
+			g() % 1
+			g() % 0
+			g() / 0
+		end
+	end
+end
+
+pub fn explicit_record() -> Int
+	match fixed<Bool>(true, false)
+		Hold(f) => begin
+			let r = { f: f }
+			let g = r.f
+			g() / 1
+			g() % 1
+			g() % 0
+			g() / 0
+		end
+	end
+end
+
+pub fn implicit_direct() -> Int
+	match fixed(true, false)
+		Hold(f) => begin
+			f() / 1
+			f() % 1
+			f() % 0
+			f() / 0
+		end
+	end
+end
+
+pub fn explicit_direct() -> Int
+	match fixed<Bool>(true, false)
+		Hold(f) => begin
+			f() / 1
+			f() % 1
+			f() % 0
+			f() / 0
+		end
+	end
+end
