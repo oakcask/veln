@@ -243,15 +243,13 @@ impl<'a> FunctionChecker<'a> {
         expected: Option<&ExpectedType>,
     ) -> Type {
         let ty = self.infer_begin_body(body, expected);
-        let evidence = &mut self.divisor_admission.operand_types;
-        let recovery = body
-            .last()
-            .and_then(|line| match &line.kind {
-                BodyLineKind::Expr { expr } => Some(evidence.expression_recovery(expr.node_id)),
-                _ => None,
-            })
-            .unwrap_or_default();
-        evidence.record_expression_recovery(expr.node_id, recovery);
+        let tail = body.last().and_then(|line| match &line.kind {
+            BodyLineKind::Expr { expr } => Some(expr.node_id),
+            _ => None,
+        });
+        self.divisor_admission
+            .operand_types
+            .forward_selected_result(expr.node_id, tail);
         ty
     }
 
@@ -495,9 +493,9 @@ impl<'a> FunctionChecker<'a> {
         let before_handle = self.inferred_effects.len();
         let (resolved, argument_effects) = self.infer_handler_entries(expr, entries, before_handle);
         let body_ty = self.infer_expr(body, expected);
-        let evidence = &mut self.divisor_admission.operand_types;
-        let recovery = evidence.expression_recovery(body.node_id);
-        evidence.record_expression_recovery(expr.node_id, recovery);
+        self.divisor_admission
+            .operand_types
+            .forward_selected_result(expr.node_id, Some(body.node_id));
         let retained = self.inferred_effects.split_off(before_handle);
         self.inferred_effects.extend(Self::retain_handler_effects(
             expr,

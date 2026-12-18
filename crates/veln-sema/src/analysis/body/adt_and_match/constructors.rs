@@ -183,11 +183,9 @@ impl<'a> FunctionChecker<'a> {
         let diagnostic_count = self.diagnostics.len();
         let actual = self.infer_expr(arg, Some(&arg_expected));
         if let Some(evidence) = success_evidence {
-            let recovery = self
-                .divisor_admission
+            self.divisor_admission
                 .operand_types
-                .expression_recovery(arg.node_id);
-            evidence.observe(&actual, &recovery);
+                .observe_result(arg.node_id, &actual, evidence);
         }
         if self.diagnostics.len() != diagnostic_count {
             return false;

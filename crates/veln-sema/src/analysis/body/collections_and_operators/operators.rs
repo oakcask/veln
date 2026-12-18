@@ -426,7 +426,7 @@ impl<'a> FunctionChecker<'a> {
         }
         self.divisor_admission
             .operand_types
-            .forward_pipeline(node_id, right.node_id);
+            .forward_selected_result(node_id, Some(right.node_id));
         ty
     }
 

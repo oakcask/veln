@@ -49,3 +49,18 @@ end
 pub fn admitted_call() -> Int
 	fixed(true, 1) % 0
 end
+
+pub fn fixed_block_tail() -> Int
+	(begin
+		fixed(true, false)
+	end) / 0
+end
+
+pub fn fixed_branch_success(flag: Bool) -> Result<Int, String>
+	(if flag
+		result(true, false)
+	else
+		Ok(true)
+	end)? / 0
+	Ok(1)
+end

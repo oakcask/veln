@@ -51,12 +51,10 @@ impl<'a> FunctionChecker<'a> {
         let diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
         let actual = self.infer_expr(branch_expr, expected.or(recovery_expected.as_ref()));
-        result.operand_evidence.observe(
+        self.divisor_admission.operand_types.observe_result(
+            branch_expr.node_id,
             &actual,
-            &self
-                .divisor_admission
-                .operand_types
-                .expression_recovery(branch_expr.node_id),
+            &mut result.operand_evidence,
         );
         if self.diagnostics.len() != diagnostic_count
             && expected.is_none_or(|expected| {

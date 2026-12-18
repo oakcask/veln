@@ -88,9 +88,36 @@ impl IntTypeEvidence {
         self.fixed_int_results.contains_key(&node)
     }
 
-    pub(super) fn forward_pipeline(&mut self, node: NodeId, call: NodeId) {
-        self.record_expression_recovery(node, self.expression_recovery(call));
-        self.record_fixed_int_result(node, self.fixed_int_results.get(&call).copied());
+    pub(super) fn forward_selected_result(&mut self, node: NodeId, selected: Option<NodeId>) {
+        let recovery = selected
+            .map(|id| self.expression_recovery(id))
+            .unwrap_or_default();
+        self.record_expression_recovery(node, recovery);
+        self.record_fixed_int_result(
+            node,
+            selected.and_then(|id| self.fixed_int_results.get(&id).copied()),
+        );
+    }
+
+    pub(super) fn observe_result(
+        &self,
+        node: NodeId,
+        actual: &Type,
+        evidence: &mut IntBranchEvidence,
+    ) {
+        evidence.observe(actual, &self.expression_recovery(node));
+        if let Some(&success_projections) = self.fixed_int_results.get(&node) {
+            // Add the independent written type as a witness, not as a
+            // contribution to the ordinary branch or payload type join.
+            let mut selected = evidence;
+            for _ in 0..success_projections {
+                selected = selected
+                    .fields
+                    .entry(RESULT_SUCCESS.to_owned())
+                    .or_default();
+            }
+            selected.int = true;
+        }
     }
 
     // An expected record shape may be returned after checking its fields,
