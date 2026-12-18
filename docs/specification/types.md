@@ -1898,8 +1898,10 @@ returns its input. If `n` has type `Int`, `relay(bad(n))` can determine the
 type of `bad`'s parameter, but it admits neither call and supplies no type
 constraint for `relay`'s parameter. Calling the producer through a local
 alias or saving the call's result in an annotated binding does not restore
-that result as evidence for `relay`. An independent `relay(true)` can
-determine `Bool` in either call order.
+that result as evidence for `relay`. Refusal follows the binding that a use
+resolves to. A clean shadowing binding supplies its own type, but after its
+scope ends a use of the original binding still carries the refusal.
+An independent `relay(true)` can determine `Bool` in either call order.
 
 The same restriction holds through multiple private calls, regardless of
 where the callee is declared. A wrapper returning `bad(x) + 1` cannot infer
@@ -1919,21 +1921,22 @@ unresolved. Passing the recursive call to a function with a written return
 type does not supply new evidence if the call still needs the unresolved
 argument. A branch in the same recursive group that supplies `x: Int`
 independently can establish `Int` without clearing the divisor error.
-Likewise, `true or identity<Bool>(f())` can establish `Bool` for an omitted
-return of `f` from the Boolean operator, not from the written type argument.
-The recursive argument must resolve and pass its parameter check before the
-call is accepted. An incompatible or refused argument cannot establish the
-result this way. The check in
+For example, if `f` returns `identity<Bool>(f())`, the explicit instance
+cannot establish `f`'s omitted return on its own. But if `f` returns
+`true or identity<Bool>(f())`, the Boolean operator supplies independent
+`Bool` evidence while the call waits for its recursive argument. The call
+is not admitted until the argument resolves and passes the parameter check.
+If a waiting argument resolves to an incompatible type, the provisional
+result does not supply a return type to callers. A refused argument also
+cannot supply this evidence. The check in
 `examples/specification/check/integer-zero-divisor-admission/` exercises the
-recursive Boolean control.
+accepted Boolean result. The semantic tests in
+`crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs` also
+cover the unresolved and incompatible cases.
 
-A handler construction or `perform` argument can retain an independent
-`Int` block tail or branch while another part of that argument rejects a zero
-divisor. The retained type does not admit the construction or operation. A
-private result that depends on that invocation cannot be inferred from the
-recovered type, and a dependent caller does not report a mismatch against it.
-The check in `examples/specification/check/integer-zero-divisor-effect-arguments/`
-exercises both invocation boundaries.
+A private result that depends on a
+[refused effect invocation](effects.md#refused-effect-arguments) cannot be
+inferred from the recovered type of a handler application or `perform`.
 
 An explicitly typed compiler-known call such as
 `task::spawn_with<Int, Int>(entry, x / 0)` does not establish `Task<Int>` as

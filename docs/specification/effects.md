@@ -951,6 +951,21 @@ examples check missing public effects and private-wrapper provenance; the
 [`declared control`](../../examples/specification/check/generic-handler-context-effects-declared/)
 accepts the same calls with `stdio` declared.
 
+### Refused effect arguments
+
+An argument to `perform` or to a handler construction must be admitted,
+not just have the expected parameter type. If an earlier statement or one
+branch of the argument contains a [refused integer divisor](types.md#constant-integer-divisor-admission),
+a clean block tail or another branch can still supply type context. The
+operation or construction is nevertheless refused. Independent argument
+evaluation effects remain required, and the recovered type cannot supply
+[an omitted private return](types.md#inference-rules) that depends on that
+invocation. The check in
+`examples/specification/check/integer-zero-divisor-effect-arguments/` observes
+both failures at the divisor without a derived mismatch at the caller.
+
+### Schema expressions
+
 Schema expressions supply their declared result types during the same
 completion. For a binary `Packet` schema with `length: UInt8`,
 `noisy(xs, encode Packet from {length: 1})` selects

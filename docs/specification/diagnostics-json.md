@@ -530,7 +530,9 @@ or a comparison depends on the refused result, it cannot create a new type
 conflict with independent argument evidence. The check in
 `examples/specification/check/integer-zero-divisor-dependent-calls/`
 observes only the original divisor diagnostics when private and ordinary
-generic calls use those results.
+generic calls use those results. The same diagnostic boundary applies when
+[a handler construction or operation argument is refused](effects.md#refused-effect-arguments)
+even if its block tail or independent branch has the expected type.
 
 Semantic annotation failures retain their original diagnostics even when the
 annotation parses and its recovered type or the block tail fits the argument.

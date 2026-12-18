@@ -175,6 +175,7 @@ check need not infer which headings are normative.
 | types | Schema predicate operators | The model does not evaluate schema predicates. |
 | types | References | Evidence routes are not judgments. |
 | effects | Representative usage | The example combines effect operations and execution. |
+| effects | Refused effect arguments | Handler and operation certificates do not derive divisor refusal through an independent tail or branch. |
 | effects | Scoped host adapters | Handler execution is not modeled. |
 | effects | Limits | Runtime effect boundaries require more than label comparisons. |
 | effects | References | Evidence routes are not judgments. |
@@ -2157,7 +2158,12 @@ inner row. These enclosing contexts require a successfully checked body and
 exclude deferred computations.
 
 When a construction argument is refused, only admission is checked; the
-failed expression's recovered type and row are not specified here.
+failed expression's recovered type and row are not specified here. These
+handler and operation comparisons do not derive refusal from a zero divisor
+in an argument with an independent block tail or branch. The
+semantic tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/required_inputs.rs` check
+admission and the dependent private result separately.
 Unsupported subtrees and other enclosing effect contexts, including
 pipelines and rejected invocations, remain unchecked here. This does not
 model handler execution or clause dispatch.
@@ -2597,12 +2603,15 @@ This checks positive scalar constraints, not completeness of inference or the
 absence of every invalid constraint. It takes local call admission as input,
 not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
-The comparison does not prove that the compiler withholds an earlier
-provisional result from a recursive group that loses its only independent
-witness. The semantic tests in
+The comparison does not check provisional recursive results. In particular,
+it does not prove that independent scalar evidence can seed an omitted
+return while an explicit generic call waits for a recursive argument, or
+that a later incompatible argument invalidates that seed. The semantic tests
+in `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs` check
+these boundaries. The tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
-check that boundary separately, including a group that still has an
-independent branch.
+separately check recursive branches that lose or retain independent evidence
+when a divisor is refused.
 The comparison does not classify unresolved type names from spelling alone.
 Selection paths are bounded to eight steps; other composite signatures, heterogeneous
 joins and contextual back-propagation beyond [closed wrappers](#closed-private-wrappers)
