@@ -1,4 +1,4 @@
-use super::super::analysis_fixture::{analyze, facts};
+use super::super::analysis_fixture::{Fixture, analyze, facts};
 use super::divisor_diagnostic_id;
 use crate::semantic_model::Type;
 
@@ -317,69 +317,94 @@ fn effect_arguments_require_admission_even_with_independent_type_evidence() {
                 "{declarations}fn wrap(x: Int)\n {body}\nend\npub fn demo(x: Int) -> {result}\n wrap(x)\nend\n"
             );
             let (fixture, diagnostics) = analyze(&source);
-            let wrap = fixture.environment.function("wrap").unwrap();
-            let ids = diagnostics
-                .iter()
-                .map(|d| d.id.as_str())
-                .collect::<Vec<_>>();
-            let observed = (wrap.return_type.clone(), wrap.refused_divisor_return, ids);
-            let expected = if refused {
-                (Type::Unknown, true, vec!["type.division_by_zero"])
-            } else {
-                (Type::int(), false, vec![])
-            };
-            if observed != expected {
-                mismatches.push(format!(
-                    "{effect}: {case}\n{source}\nexpected {expected:?}\nobserved {observed:?}"
-                ));
+            if let Some(mismatch) =
+                effect_argument_publication_mismatch(&fixture, &diagnostics, refused)
+            {
+                mismatches.push(format!("{effect}: {case}\n{source}\n{mismatch}"));
             }
             #[cfg(feature = "typing-oracle")]
+            for mismatch in
+                effect_argument_admission_mismatches(&fixture, effect == "construction", !refused)
             {
-                use crate::typing_oracle::observations::{HandlerEntryObservation, observe};
-
-                let bodies = observe(&fixture);
-                let dependent = bodies
-                    .last()
-                    .unwrap()
-                    .decisions
-                    .values()
-                    .find(|d| d.target == "wrap");
-                if dependent.map(|d| d.admitted) != Some(!refused) {
-                    mismatches.push(format!("{effect}: {case}\n{source}\nexpected dependent call admission {}\nobserved {dependent:?}", !refused));
-                }
-                let wrap_body = &bodies[bodies.len() - 2];
-                let selection = if effect == "construction" {
-                    wrap_body
-                        .handler_entries
-                        .values()
-                        .find_map(|entry| match entry {
-                            HandlerEntryObservation::Selected(handler) => {
-                                Some((&handler.parameters, handler.admitted))
-                            }
-                            _ => None,
-                        })
-                } else {
-                    wrap_body
-                        .performed
-                        .values()
-                        .next()
-                        .map(|op| (&op.parameters, op.admitted))
-                };
-                let actual = selection.map(|(params, admitted)| {
-                    (
-                        params
-                            .iter()
-                            .map(|param| param.display_name())
-                            .collect::<Vec<_>>(),
-                        admitted,
-                    )
-                });
-                let expected = Some((vec!["Int".to_owned()], !refused));
-                if actual != expected {
-                    mismatches.push(format!("{effect}: {case}\n{source}\nexpected parameter context and admission {expected:?}\nobserved {actual:?}"));
-                }
+                mismatches.push(format!("{effect}: {case}\n{source}\n{mismatch}"));
             }
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn effect_argument_publication_mismatch(
+    fixture: &Fixture,
+    diagnostics: &[veln_diagnostics::Diagnostic],
+    refused: bool,
+) -> Option<String> {
+    let wrap = fixture.environment.function("wrap").unwrap();
+    let observed = (
+        &wrap.return_type,
+        wrap.refused_divisor_return,
+        super::diagnostic_ids(diagnostics),
+    );
+    let expected = if refused {
+        (&Type::Unknown, true, vec!["type.division_by_zero"])
+    } else {
+        (&Type::int(), false, vec![])
+    };
+    (observed != expected).then(|| format!("expected {expected:?}\nobserved {observed:?}"))
+}
+
+#[cfg(feature = "typing-oracle")]
+fn effect_argument_admission_mismatches(
+    fixture: &Fixture,
+    construction: bool,
+    admitted: bool,
+) -> Vec<String> {
+    use crate::typing_oracle::observations::{HandlerEntryObservation, observe};
+
+    let bodies = observe(fixture);
+    let mut mismatches = Vec::new();
+    let dependent = bodies
+        .last()
+        .unwrap()
+        .decisions
+        .values()
+        .find(|d| d.target == "wrap");
+    if dependent.map(|d| d.admitted) != Some(admitted) {
+        mismatches.push(format!(
+            "expected dependent call admission {admitted}\nobserved {dependent:?}"
+        ));
+    }
+    let wrap_body = &bodies[bodies.len() - 2];
+    let selection = if construction {
+        wrap_body
+            .handler_entries
+            .values()
+            .find_map(|entry| match entry {
+                HandlerEntryObservation::Selected(handler) => {
+                    Some((&handler.parameters, handler.admitted))
+                }
+                _ => None,
+            })
+    } else {
+        wrap_body
+            .performed
+            .values()
+            .next()
+            .map(|op| (&op.parameters, op.admitted))
+    };
+    let actual = selection.map(|(params, admitted)| {
+        (
+            params
+                .iter()
+                .map(|param| param.display_name())
+                .collect::<Vec<_>>(),
+            admitted,
+        )
+    });
+    let expected = Some((vec!["Int".to_owned()], admitted));
+    if actual != expected {
+        mismatches.push(format!(
+            "expected parameter context and admission {expected:?}\nobserved {actual:?}"
+        ));
+    }
+    mismatches
 }

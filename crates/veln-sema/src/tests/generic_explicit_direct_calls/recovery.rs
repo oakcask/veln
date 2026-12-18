@@ -237,7 +237,7 @@ fn generic_explicit_success_commits_argument_local_alias_completion_without_revi
 
 #[test]
 fn explicit_call_awaits_a_recursive_argument_without_lending_its_result() {
-    use crate::tests::analysis_fixture::{analyze, facts};
+    use crate::tests::analysis_fixture::analyze;
 
     let mut mismatches = Vec::new();
     for (case, declarations, body, result, diagnostic) in [
@@ -294,46 +294,66 @@ fn explicit_call_awaits_a_recursive_argument_without_lending_its_result() {
         eprintln!("{case}");
         let source = format!("{IDENTITY}{declarations}{body}");
         let (fixture, diagnostics) = analyze(&source);
-        let function = fixture.environment.function("f").unwrap();
-        let accepted = result == Type::bool();
-        let ids = diagnostics
-            .iter()
-            .map(|d| d.id.as_str())
-            .collect::<Vec<_>>();
-        let args = facts(&fixture, "f")
-            .generic
-            .values()
-            .map(|instance| instance.ordinary_arguments.as_slice().to_vec())
-            .collect::<Vec<_>>();
-        // The seedless case is unresolved, not a new source diagnostic. Its
-        // provisional explicit instance is not evidence of a completed input.
-        let valid = function.return_type == result
-            && diagnostic.is_none_or(|id| ids.contains(&id))
-            && (!accepted || (ids.is_empty() && args == [vec![Type::bool()]]));
-        if !valid {
-            mismatches.push(format!("{case}\n{source}\nexpected {result:?}, {diagnostic:?}, accepted {accepted}\nobserved {:?}, {ids:?}, {args:?}", function.return_type));
+        if let Some(mismatch) =
+            recursive_result_publication_mismatch(&fixture, &diagnostics, &result, diagnostic)
+        {
+            mismatches.push(format!("{case}\n{source}\n{mismatch}"));
         }
         #[cfg(feature = "typing-oracle")]
+        if let Some(mismatch) = recursive_call_admission_mismatch(&fixture, result == Type::bool())
         {
-            use crate::typing_oracle::observations::{Evidence, observe};
-
-            let f_index = fixture
-                .functions
-                .iter()
-                .position(|f| f.name.as_deref() == Some("f"))
-                .unwrap();
-            let observations = observe(&fixture);
-            let decision = observations[f_index]
-                .decisions
-                .values()
-                .find(|d| matches!(d.target.as_str(), "identity" | "first"));
-            let all_accepted = decision.is_some_and(|d| {
-                d.admitted && d.arguments.iter().all(|(_, e)| *e == Evidence::Accepted)
-            });
-            if all_accepted != accepted {
-                mismatches.push(format!("{case}\n{source}\nexpected accepted input evidence {accepted}\nobserved {decision:?}"));
-            }
+            mismatches.push(format!("{case}\n{source}\n{mismatch}"));
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn recursive_result_publication_mismatch(
+    fixture: &crate::tests::analysis_fixture::Fixture,
+    diagnostics: &[veln_diagnostics::Diagnostic],
+    result: &Type,
+    diagnostic: Option<&str>,
+) -> Option<String> {
+    use crate::tests::analysis_fixture::facts;
+
+    let function = fixture.environment.function("f").unwrap();
+    let accepted = *result == Type::bool();
+    let ids = diagnostics
+        .iter()
+        .map(|d| d.id.as_str())
+        .collect::<Vec<_>>();
+    let args = facts(fixture, "f")
+        .generic
+        .values()
+        .map(|instance| instance.ordinary_arguments.as_slice().to_vec())
+        .collect::<Vec<_>>();
+    // The seedless case is unresolved, not a new source diagnostic. Its
+    // provisional explicit instance is not evidence of a completed input.
+    let valid = function.return_type == *result
+        && diagnostic.is_none_or(|id| ids.contains(&id))
+        && (!accepted || (ids.is_empty() && args == [vec![Type::bool()]]));
+    (!valid).then(|| format!("expected {result:?}, {diagnostic:?}, accepted {accepted}\nobserved {:?}, {ids:?}, {args:?}", function.return_type))
+}
+
+#[cfg(feature = "typing-oracle")]
+fn recursive_call_admission_mismatch(
+    fixture: &crate::tests::analysis_fixture::Fixture,
+    accepted: bool,
+) -> Option<String> {
+    use crate::typing_oracle::observations::{Evidence, observe};
+
+    let f_index = fixture
+        .functions
+        .iter()
+        .position(|f| f.name.as_deref() == Some("f"))
+        .unwrap();
+    let observations = observe(fixture);
+    let decision = observations[f_index]
+        .decisions
+        .values()
+        .find(|d| matches!(d.target.as_str(), "identity" | "first"));
+    let all_accepted = decision
+        .is_some_and(|d| d.admitted && d.arguments.iter().all(|(_, e)| *e == Evidence::Accepted));
+    (all_accepted != accepted)
+        .then(|| format!("expected accepted input evidence {accepted}\nobserved {decision:?}"))
 }
