@@ -1,0 +1,15 @@
+fn keep(x: Int) -> Int
+	x
+end
+
+fn producer(x: Int)
+	let rec = {bad: x % 0, value: (match x / 0
+		_ => x
+	end)}
+	let {value: value, bad: _} = rec
+	keep(value)
+end
+
+pub fn demo(x: Int) -> Bool
+	producer(x)
+end

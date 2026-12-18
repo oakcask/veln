@@ -182,7 +182,7 @@ fn query_checked_effect_argument(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
-    infer_checked_effect_argument_type(
+    let (argument, refused_divisor) = infer_checked_effect_argument_type(
         expr,
         expected,
         context.current_module,
@@ -208,8 +208,9 @@ fn query_checked_effect_argument(
             handlers: context.handlers,
             companion_access_targets: context.companion_effect_access_targets,
         },
-    )
-    .map(|argument| {
+    );
+    notify_divisor_refusal(context, refused_divisor);
+    argument.map(|argument| {
         if !argument.accepted
             && let Some(incomplete) = context.incomplete_argument
         {
@@ -219,6 +220,12 @@ fn query_checked_effect_argument(
     })
 }
 
+pub(super) fn notify_divisor_refusal(context: &ExprEffectContext<'_>, refused: bool) {
+    if refused && let Some(refusal) = context.divisor_refusal {
+        refusal.set(true);
+    }
+}
+
 fn type_for_effect_perform(
     effect: &[String],
     operation: &str,
@@ -226,7 +233,13 @@ fn type_for_effect_perform(
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
     let signature = effect_operation_for_path(effect, operation, context)?;
-    checked_declared_arguments(&signature.params, args, context)?;
+    let call = check_declared_argument_list(
+        &signature.params,
+        EffectCallArguments::positional(args),
+        None,
+        context,
+    )?;
+    call.is_admitted().then_some(())?;
     Some(signature.return_type.clone())
 }
 
@@ -343,7 +356,11 @@ fn type_for_effect_call(
     // Test the selected value before extracting its callable shape. A local
     // can have written parameter and result types even if its initializer was
     // refused; neither invocation nor an enclosing handler is then admitted.
-    if binding.is_some_and(effect_binding_is_rejected) {
+    if let Some(binding) = binding.filter(|binding| effect_binding_is_rejected(binding)) {
+        notify_divisor_refusal(
+            context,
+            binding.argument_refusal() == crate::semantic_model::ValueRefusal::ZeroDivisor,
+        );
         return None;
     }
     let target = effect_value_type_for_expr(callee, context);
@@ -379,6 +396,7 @@ fn type_for_resolved_effect_call(
 ) -> Option<Type> {
     if let Some(EffectValueType::Function(signature)) = target {
         if signature.refused_divisor_return {
+            notify_divisor_refusal(context, true);
             return None;
         }
         if matches!(callee.kind, ExprKind::NamePath { .. })
@@ -400,7 +418,9 @@ fn type_for_resolved_effect_call(
         }
     }
 
-    if let Some((constructed, _)) = effect_constructor_call(callee, args, expected, context) {
+    if let Some(constructed) =
+        super::constructor_context::type_for_effect_constructor(callee, args, expected, context)
+    {
         return Some(constructed);
     }
     type_for_callable_effect_call(target?.callable()?, args, context)
@@ -493,12 +513,31 @@ pub(super) fn inferred_ordinary_call_effects(
     expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
 ) -> Option<(Vec<String>, EffectCallContext)> {
-    let (progress, bindings) = infer_effect_call_instance(signature, args, expected, context)?;
-    let admission = progress.argument_admission()?;
-    Some((
-        signature.effects.clone(),
-        EffectCallContext::admitted(progress.instance.params.clone(), bindings, admission),
-    ))
+    let check = infer_effect_call_instance(signature, args, expected, context);
+    if let Some(progress) = check.progress
+        && let Some(admission) = progress.argument_admission()
+    {
+        return Some((
+            signature.effects.clone(),
+            EffectCallContext::admitted(
+                progress.instance.params.clone(),
+                check.bindings,
+                admission,
+            ),
+        ));
+    }
+    check.recovery.map(|(params, completions)| {
+        (
+            Vec::new(),
+            EffectCallContext::refused(params, check.bindings, completions),
+        )
+    })
+}
+
+struct EffectInstanceCheck {
+    progress: Option<crate::call_resolution::generic::InstanceProgress>,
+    bindings: Option<PrivateBindings>,
+    recovery: Option<(crate::semantic_model::TypeArgs, ScopedArgumentCompletions)>,
 }
 
 fn infer_effect_call_instance(
@@ -506,13 +545,10 @@ fn infer_effect_call_instance(
     args: EffectCallArguments<'_>,
     expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
-) -> Option<(
-    crate::call_resolution::generic::InstanceProgress,
-    Option<PrivateBindings>,
-)> {
+) -> EffectInstanceCheck {
     let arguments = args.iter().collect::<Vec<_>>();
     if let Some(mut bindings) = incomplete_effect_call_bindings(&arguments, context.bindings) {
-        let progress = infer_checked_effect_call_instance(
+        let (progress, recovery, refused_divisor) = infer_checked_effect_call_instance(
             signature,
             &arguments,
             expected,
@@ -541,10 +577,16 @@ fn infer_effect_call_instance(
                 handlers: context.handlers,
                 companion_access_targets: context.companion_effect_access_targets,
             },
-        )?;
-        return Some((progress, Some(bindings)));
+        );
+        notify_divisor_refusal(context, refused_divisor);
+        return EffectInstanceCheck {
+            progress,
+            bindings: Some(bindings),
+            recovery,
+        };
     }
     let mut rejected = vec![false; arguments.len()];
+    let refused_divisor = std::cell::Cell::new(false);
     // Use the same bounded sibling completion and context-change retries as
     // type inference. In particular an aggregate of scheme references is
     // pending evidence, not an aggregate of rigid declaration types.
@@ -556,20 +598,35 @@ fn infer_effect_call_instance(
         |index, param, retry| {
             let mut context = context.clone();
             context.retry_generic_arguments = retry;
+            context.divisor_refusal = Some(&refused_divisor);
             let actual = effect_call_argument_evidence(arguments[index], param, &context);
             rejected[index] = actual.is_none() && !param.contains_unknown();
             actual
         },
-    )?;
-    context.explicit_calls.restrict_recursive_progress(
-        context.bindings.caller(),
-        signature,
-        &mut progress,
     );
+    notify_divisor_refusal(context, refused_divisor.get());
+    if let Some(progress) = &mut progress {
+        context.explicit_calls.restrict_recursive_progress(
+            context.bindings.caller(),
+            signature,
+            progress,
+        );
+    }
+    let recovery = if refused_divisor.get() {
+        progress
+            .as_ref()
+            .map(|progress| (progress.instance.params.clone(), Vec::new()))
+    } else {
+        None
+    };
     // Result-only holes can still complete later, without changing concrete
     // invocation effects. A failed query under a complete argument context,
     // however, is rejection rather than evidence for a pending result.
-    (!rejected.iter().any(|rejected| *rejected)).then_some((progress, None))
+    EffectInstanceCheck {
+        progress: progress.filter(|_| !rejected.iter().any(|rejected| *rejected)),
+        bindings: None,
+        recovery,
+    }
 }
 
 fn type_for_inferred_effect_call(
@@ -578,18 +635,20 @@ fn type_for_inferred_effect_call(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
-    infer_effect_call_instance(signature, args, Some(expected), context).map(|(progress, _)| {
-        if !progress.arguments_accepted()
-            && let Some(incomplete) = context.incomplete_argument
-        {
-            incomplete.set(true);
-        }
-        if context.retry_generic_arguments {
-            progress.into_result_type()
-        } else {
-            progress.instance.result
-        }
-    })
+    infer_effect_call_instance(signature, args, Some(expected), context)
+        .progress
+        .map(|progress| {
+            if !progress.arguments_accepted()
+                && let Some(incomplete) = context.incomplete_argument
+            {
+                incomplete.set(true);
+            }
+            if context.retry_generic_arguments {
+                progress.into_result_type()
+            } else {
+                progress.instance.result
+            }
+        })
 }
 
 fn type_for_explicit_effect_call(
@@ -631,19 +690,41 @@ pub(super) fn checked_declared_arguments(
     args: &[Expr],
     context: &ExprEffectContext<'_>,
 ) -> Option<EffectCallContext> {
+    check_declared_argument_list(params, EffectCallArguments::positional(args), None, context)
+        .filter(EffectCallContext::is_admitted)
+}
+
+pub(super) fn check_declared_argument_list(
+    params: &[Type],
+    args: EffectCallArguments<'_>,
+    row: Option<&str>,
+    context: &ExprEffectContext<'_>,
+) -> Option<EffectCallContext> {
     if params.len() != args.len() {
         return None;
     }
     let arguments = args.iter().collect::<Vec<_>>();
     let mut bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
-    let comparisons =
-        callable_argument_comparisons(params, None, None, &arguments, bindings.as_mut(), context)?;
-    let admission = checked_callable_row_substitutions(None, &comparisons, context.adts)?;
-    Some(EffectCallContext::admitted(
-        params.to_vec().into(),
-        bindings,
-        &admission,
-    ))
+    let checked =
+        callable_argument_comparisons(params, None, row, &arguments, bindings.as_mut(), context);
+    notify_divisor_refusal(context, checked.refused_divisor);
+    if checked.refused_divisor {
+        return Some(super::callable_effects::refused_argument_context(
+            params,
+            None,
+            row,
+            args.len(),
+            bindings,
+            checked.completions,
+        ));
+    }
+    let comparisons = checked.types?;
+    let admission = checked_callable_row_substitutions(row, &comparisons, context.adts)?;
+    let params = comparisons
+        .iter()
+        .map(|(param, _)| instantiate_effect_rows_in_type(param, &admission))
+        .collect();
+    Some(EffectCallContext::admitted(params, bindings, &admission))
 }
 
 fn type_for_effect_schema_call(

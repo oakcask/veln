@@ -1,6 +1,6 @@
 use super::effect_argument_types::{
-    callable_argument_comparisons, checked_callable_row_substitutions,
-    type_for_effect_call_argument,
+    callable_argument_comparisons, check_declared_argument_list,
+    checked_callable_row_substitutions, notify_divisor_refusal, type_for_effect_call_argument,
 };
 use super::*;
 use crate::effect_rows::{
@@ -14,7 +14,7 @@ pub(in crate::types) fn effect_constructor_call(
     args: EffectCallArguments<'_>,
     expected: &Type,
     context: &ExprEffectContext<'_>,
-) -> Option<(Type, EffectCallContext)> {
+) -> Option<EffectCallContext> {
     let constructor = resolve_effect_constructor(callee, expected, context)?;
     if args.len() != constructor.variant.payload_fields.len() {
         return None;
@@ -22,6 +22,84 @@ pub(in crate::types) fn effect_constructor_call(
     let unknown_args = vec![Type::Unknown; constructor.descriptor.type_parameters.len()];
     let expected_args = crate::adt::unification::adt_args(expected, constructor.descriptor)
         .unwrap_or(&unknown_args);
+    if expected_args.is_empty() {
+        let params = constructor_params(constructor, expected_args)?;
+        let row = effect_row_in_type(expected);
+        return check_declared_argument_list(&params, args, row.as_deref(), context);
+    }
+    let refused_divisor = std::cell::Cell::new(false);
+    let query = ExprEffectContext {
+        divisor_refusal: Some(&refused_divisor),
+        ..context.clone()
+    };
+    let admitted = admitted_constructor(constructor, args, expected, expected_args, &query);
+    notify_divisor_refusal(context, refused_divisor.get());
+    if let Some((_, call)) = admitted {
+        Some(call)
+    } else if refused_divisor.get() {
+        // A failed payload cannot donate evidence for a constructor parameter.
+        // Its written carrier context and concrete payload declarations remain.
+        let params = constructor_params(constructor, expected_args)?;
+        let row = effect_row_in_type(expected);
+        let call = check_declared_argument_list(&params, args, row.as_deref(), context)
+            .filter(EffectCallContext::refuses_divisor)
+            .unwrap_or_else(|| {
+                super::callable_effects::refused_argument_context(
+                    &params,
+                    None,
+                    row.as_deref(),
+                    args.len(),
+                    None,
+                    Vec::new(),
+                )
+            });
+        Some(call)
+    } else {
+        None
+    }
+}
+
+// A nested type query only needs an admitted constructor result. Check
+// payloads before preparing captures, so a refused subtree does not trigger a
+// new capture scan at every enclosing constructor.
+pub(super) fn type_for_effect_constructor(
+    callee: &Expr,
+    args: EffectCallArguments<'_>,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    let constructor = resolve_effect_constructor(callee, expected, context)?;
+    if args.len() != constructor.variant.payload_fields.len() {
+        return None;
+    }
+    let unknown_args = vec![Type::Unknown; constructor.descriptor.type_parameters.len()];
+    let expected_args = crate::adt::unification::adt_args(expected, constructor.descriptor)
+        .unwrap_or(&unknown_args);
+    admitted_constructor(constructor, args, expected, expected_args, context).map(|(ty, _)| ty)
+}
+
+fn constructor_params(
+    constructor: crate::adt::descriptors::AdtConstructor<'_>,
+    actual_args: &[Type],
+) -> Option<Vec<Type>> {
+    (0..constructor.variant.payload_fields.len())
+        .map(|index| {
+            crate::adt::type_operations::payload_type_with_resolved_args(
+                constructor,
+                index,
+                |index| actual_args[index].clone(),
+            )
+        })
+        .collect()
+}
+
+fn admitted_constructor(
+    constructor: crate::adt::descriptors::AdtConstructor<'_>,
+    args: EffectCallArguments<'_>,
+    expected: &Type,
+    expected_args: &[Type],
+    context: &ExprEffectContext<'_>,
+) -> Option<(Type, EffectCallContext)> {
     let EffectConstructorPayloads {
         mut actual_args,
         comparisons: payload_comparisons,
@@ -31,16 +109,10 @@ pub(in crate::types) fn effect_constructor_call(
     complete_constructor_type_args(&mut actual_args, expected_args);
     let result =
         crate::adt::type_operations::refined_constructed_type_from_args(constructor, &actual_args);
-    let params = (0..args.len())
-        .map(|index| {
-            crate::adt::type_operations::payload_type_with_resolved_args(
-                constructor,
-                index,
-                |index| actual_args[index].clone(),
-            )
-            .map(|ty| instantiate_effect_rows_in_type(&ty, &row_substitutions))
-        })
-        .collect::<Option<Vec<_>>>()?;
+    let params = constructor_params(constructor, &actual_args)?
+        .into_iter()
+        .map(|ty| instantiate_effect_rows_in_type(&ty, &row_substitutions))
+        .collect::<Vec<_>>();
     let bindings = complete_constructor_bindings(args, &params, context)?;
     Some((
         result,
@@ -89,7 +161,8 @@ fn complete_constructor_bindings(
     let mut bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
     if let Some(bindings) = bindings.as_mut() {
         let comparisons =
-            callable_argument_comparisons(params, None, None, &arguments, Some(bindings), context)?;
+            callable_argument_comparisons(params, None, None, &arguments, Some(bindings), context)
+                .types?;
         checked_callable_row_substitutions(None, &comparisons, context.adts)?;
     }
     Some(bindings)

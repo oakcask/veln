@@ -39,6 +39,12 @@ pub(in crate::types::effect_call_resolution) fn checked_callable_row_substitutio
 // Keep contextual argument completion separate from row solving and admission.
 // Both paths compare the same parameter/actual pairs; only incomplete lexical
 // monotypes need the binding journal and shared checked-argument inference.
+pub(in crate::types) struct ArgumentComparisons<'a> {
+    pub(in crate::types) types: Option<Vec<(&'a Type, Type)>>,
+    pub(in crate::types) refused_divisor: bool,
+    pub(in crate::types) completions: ScopedArgumentCompletions,
+}
+
 pub(in crate::types::effect_call_resolution) fn callable_argument_comparisons<'a>(
     params: &'a [Type],
     variadic: Option<&'a Type>,
@@ -46,10 +52,10 @@ pub(in crate::types::effect_call_resolution) fn callable_argument_comparisons<'a
     arguments: &[&Expr],
     bindings: Option<&mut PrivateBindings>,
     context: &ExprEffectContext<'_>,
-) -> Option<Vec<(&'a Type, Type)>> {
+) -> ArgumentComparisons<'a> {
     let mut comparisons = Vec::new();
     if let Some(bindings) = bindings {
-        let actuals = infer_checked_effect_call_arguments(
+        let (actuals, refused_divisor, completions) = infer_checked_effect_call_arguments(
             params,
             variadic,
             row,
@@ -79,25 +85,45 @@ pub(in crate::types::effect_call_resolution) fn callable_argument_comparisons<'a
                 handlers: context.handlers,
                 companion_access_targets: context.companion_effect_access_targets,
             },
-        )?;
+        );
+        let Some(actuals) = actuals else {
+            return ArgumentComparisons {
+                types: None,
+                refused_divisor,
+                completions,
+            };
+        };
         for (index, actual) in actuals.into_iter().enumerate() {
-            comparisons.push((params.get(index).or(variadic)?, actual));
+            // Checked inference only returns complete evidence with a parameter.
+            comparisons.push((params.get(index).or(variadic).unwrap(), actual));
+        }
+        if let Some(first) = arguments.first() {
+            replay_row_arguments(first, row, &mut comparisons, context);
+        }
+        ArgumentComparisons {
+            types: Some(comparisons),
+            refused_divisor,
+            completions,
         }
     } else {
-        // Type and invocation-effect queries must gather the same row-masked
-        // evidence. Missing evidence rejects the call, never skips a parameter.
-        return effect_call_argument_comparisons(
+        let refused_divisor = std::cell::Cell::new(false);
+        let query = ExprEffectContext {
+            divisor_refusal: Some(&refused_divisor),
+            ..context.clone()
+        };
+        let types = effect_call_argument_comparisons(
             arguments.iter().copied(),
             params,
             variadic,
             row,
-            context,
+            &query,
         );
+        ArgumentComparisons {
+            types,
+            refused_divisor: refused_divisor.get(),
+            completions: Vec::new(),
+        }
     }
-    if let Some(first) = arguments.first() {
-        replay_row_arguments(first, row, &mut comparisons, context);
-    }
-    Some(comparisons)
 }
 
 pub(in crate::types::effect_call_resolution) fn effect_call_argument_comparisons<'a, 'e>(

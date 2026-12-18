@@ -33,6 +33,10 @@ pub(crate) struct NumericShapePlace<'a> {
     pub(crate) fields: Vec<String>,
 }
 
+// Each row contains only contextual writes visible to that argument, keyed
+// by indices in the disposable capture (not in the enclosing function).
+pub(crate) type ScopedArgumentCompletions = Vec<Vec<(usize, Type)>>;
+
 pub(crate) struct PrivateBindings {
     // Immutable syntax summaries survive subset remapping and type rollback.
     pub(crate) reference_dependencies: std::rc::Rc<ReferenceDependencies>,
@@ -273,6 +277,54 @@ impl PrivateBindings {
         self.inference_transactions
             .last()
             .is_some_and(|(start, _)| self.inference_changes.len() > *start)
+    }
+
+    pub(super) fn inference_change_count(&self) -> usize {
+        self.inference_changes.len()
+    }
+
+    // Recover only the completed types read by each argument's last query.
+    // The journal stores the old type at each write, so the first write at
+    // or after the argument's start gives its type at that boundary. Retain
+    // no full snapshots and do not replay a retry's writes in source order.
+    pub(super) fn scoped_argument_completions(
+        &mut self,
+        arguments: &[&Expr],
+        before: &[Option<usize>],
+    ) -> ScopedArgumentCompletions {
+        let (start, _) = *self
+            .inference_transactions
+            .last()
+            .expect("argument transaction");
+        let mut edits = BTreeMap::<usize, Vec<(usize, &Type)>>::new();
+        for (offset, (index, old)) in self.inference_changes[start..].iter().enumerate() {
+            edits.entry(*index).or_default().push((start + offset, old));
+        }
+        let result = if edits.is_empty() {
+            Vec::new()
+        } else {
+            arguments
+                .iter()
+                .zip(before)
+                .map(|(arg, before)| {
+                    let Some(before) = before else {
+                        return Vec::new();
+                    };
+                    referenced_binding_indices([*arg], self)
+                        .filter_map(|index| {
+                            let writes = edits.get(&index)?;
+                            let next = writes.partition_point(|(position, _)| position < before);
+                            (next > 0).then(|| {
+                                let ty = writes.get(next).map_or(&self[index].ty, |(_, ty)| *ty);
+                                (index, ty.clone())
+                            })
+                        })
+                        .collect()
+                })
+                .collect()
+        };
+        self.rollback_inference_transaction();
+        result
     }
 
     pub(crate) fn set_inferred_type(&mut self, index: usize, ty: Type) {

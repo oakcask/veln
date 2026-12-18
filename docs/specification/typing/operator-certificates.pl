@@ -2,6 +2,7 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
+:- use_module('selection-boundary.pl',[blocked_value/4]).
 
 % Only explicit peer witnesses supply context to an omitted call. The
 % ordinary operator judgement still works from completed operand types.
@@ -127,6 +128,10 @@ check_divisor_observation(Rules,I,Path,Right,Observed) :-
     Ref = source_integer(F,Right), integer_evaluation(Rules,I,Path,Ref,Evaluation),
     ( Evaluation \== missing, once(derive_scoped(Rules,I,divisor_admission(Op,Ref),_)) ->
         mismatch(Path,Right,divisor_refusal(Op,Evaluation,Observed))
+    ; true ),
+    % A final resolution failure at either operand is not just missing type evidence.
+    ( member(Id,[Left,Right]), blocked_value(I,F,Id,Reason) ->
+        mismatch(Path,Right,conflicting_divisor_operand_selection(Op,Id,Reason))
     ; true ),
     ( trie_lookup(I,body_failure(F),Failed) ->
         ( Failed == true -> true

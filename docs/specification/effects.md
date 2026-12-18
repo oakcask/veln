@@ -968,15 +968,24 @@ a clean block tail or another branch can still supply type context. The
 operation or construction is nevertheless refused. A later handler entry
 can complete a local that the refused construction tried to complete. This
 also applies when the earlier entry used the local in a nested block.
-Independent argument evaluation effects remain required. For example, if a
-handler declares a `Vec<Int>` parameter, an argument `noisy([])` to that
-parameter can infer its item type from that context and contribute `noisy`'s
-effects even if a later construction argument has a refused divisor. This
-does not admit the handler or commit contextual generic instances from its
-arguments. The recovered type cannot supply
+Independent argument evaluation effects remain required. A known parameter
+can contextualize an argument such as `noisy([])`, even if another argument
+has a refused divisor. A local completed by an earlier construction argument
+can supply context to a later one, including within a block. A later completion
+does not admit an earlier argument that was checked without it. For inferred
+ordinary calls, independent bounds, such as a later argument's `Int` bound on
+`T`, can supply a type context for a sibling argument. A refused value cannot
+supply that bound merely because it has a recovery type.
+
+These contexts apply to the argument list only. They do not admit the enclosing
+operation, construction, or call, publish a generic instance from that refused
+invocation, or complete the outer local. The recovered type cannot supply
 [an omitted private return](types.md#inference-rules) that depends on that
 invocation. A public caller must declare any retained effect that remains after
-the [ordered effect calculation](#ordered-handler-applications).
+the [ordered effect calculation](#ordered-handler-applications). The example in
+`examples/specification/check/integer-zero-divisor-argument-contexts/`
+checks the missing argument effect through private wrappers for handler
+construction, `perform`, a source constructor, and an inferred call.
 
 A function type annotation does not admit a local callable whose initializer
 was refused. For example, if `make` returns `fn(Int) -> Int`, then

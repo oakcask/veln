@@ -2338,10 +2338,11 @@ observation separately from result derivation. The observation must name the
 right operand of the matching operator in a failed function body or handler
 clause. Module initializers do not supply executable divisor observations.
 The owner failure is required even when operand type facts are missing. An
-operand type refusal on that same operator contradicts divisor refusal, even
-with missing type facts. A known non-`Int` operand or a divisor proved
-nonzero or without a constant value also disproves the observation. Missing type or
-syntax evidence cannot establish refusal. `Float` division does not use the
+operand type refusal on that same operator or a final value-resolution
+failure at either operand contradicts divisor refusal, even with missing type
+facts. A known non-`Int` operand or a divisor proved nonzero or without a
+constant value also disproves the observation. Missing type or syntax evidence
+alone cannot establish refusal. `Float` division does not use the
 divisor judgement, and predicate arithmetic is outside this comparison.
 
 For an annotated local function value, the direct call certificate also

@@ -152,7 +152,7 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
             independent_argument_context(params, variadic, row, args.len()),
         ));
     }
-    let admitted = checked_callable_effect_context(
+    Some(checked_callable_effect_context(
         params,
         variadic,
         row,
@@ -160,16 +160,7 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
         bindings,
         context,
         result_context,
-    );
-    let Some((row_substitutions, call_context)) = admitted else {
-        return Some((
-            Vec::new(),
-            independent_argument_context(params, variadic, row, args.len()),
-        ));
-    };
-    Some((
-        instantiate_effect_rows(effects, &row_substitutions),
-        call_context,
+        effects,
     ))
 }
 
@@ -211,19 +202,43 @@ fn independent_argument_context(
     row: Option<&str>,
     count: usize,
 ) -> EffectCallContext {
+    EffectCallContext::parameters(independent_argument_params(params, variadic, row, count))
+}
+
+pub(super) fn refused_argument_context(
+    params: &[Type],
+    variadic: Option<&Type>,
+    row: Option<&str>,
+    count: usize,
+    bindings: Option<PrivateBindings>,
+    completions: ScopedArgumentCompletions,
+) -> EffectCallContext {
+    EffectCallContext::refused(
+        independent_argument_params(params, variadic, row, count),
+        bindings,
+        completions,
+    )
+}
+
+fn independent_argument_params(
+    params: &[Type],
+    variadic: Option<&Type>,
+    row: Option<&str>,
+    count: usize,
+) -> crate::semantic_model::TypeArgs {
     let params = argument_params(params, variadic, count);
-    let params = match row {
+    match row {
         Some(row) => params
             .iter()
             .map(|param| mask_call_bound_effect_row(param, row))
             .collect(),
         None => params,
-    };
-    EffectCallContext::parameters(params)
+    }
 }
 
 // Admit arguments, row bounds, and the result as one transaction. Only an
 // accepted instance exports completed bindings and row-substituted parameters.
+#[allow(clippy::too_many_arguments)]
 fn checked_callable_effect_context(
     params: &[Type],
     variadic: Option<&Type>,
@@ -232,36 +247,48 @@ fn checked_callable_effect_context(
     mut bindings: Option<PrivateBindings>,
     context: &ExprEffectContext<'_>,
     result_context: Option<(&Type, &Type)>,
-) -> Option<(crate::types::admission::Admission, EffectCallContext)> {
-    let comparisons = callable_argument_comparisons(
-        params,
-        variadic,
-        row,
-        arguments,
-        bindings.as_mut(),
-        context,
-    )?;
-    let row_substitutions = checked_callable_row_substitutions(row, &comparisons, context.adts)?;
-    if let Some((result, expected)) = result_context
-        && !crate::type_relations::is_assignable_with_registry(
-            expected,
-            &instantiate_effect_rows_in_type(result, &row_substitutions),
-            context.adts,
-        )
-    {
-        return None;
+    effects: &[String],
+) -> (Vec<String>, EffectCallContext) {
+    let checked =
+        callable_argument_comparisons(params, variadic, row, arguments, bindings.as_mut(), context);
+    if checked.refused_divisor {
+        return (
+            Vec::new(),
+            refused_argument_context(
+                params,
+                variadic,
+                row,
+                arguments.len(),
+                bindings,
+                checked.completions,
+            ),
+        );
     }
-    let call_context = EffectCallContext::admitted(
-        // Argument-effect traversal must use the admitted row instance,
-        // not send the unresolved declaration row back into nested calls.
-        comparisons
-            .iter()
-            .map(|(param, _)| instantiate_effect_rows_in_type(param, &row_substitutions))
-            .collect(),
-        bindings,
-        &row_substitutions,
-    );
-    Some((row_substitutions, call_context))
+    if let Some(comparisons) = checked.types
+        && let Some(admission) = checked_callable_row_substitutions(row, &comparisons, context.adts)
+        && result_context.is_none_or(|(result, expected)| {
+            crate::type_relations::is_assignable_with_registry(
+                expected,
+                &instantiate_effect_rows_in_type(result, &admission),
+                context.adts,
+            )
+        })
+    {
+        let call_context = EffectCallContext::admitted(
+            // The accepted row instance is also the argument-effect context.
+            comparisons
+                .iter()
+                .map(|(param, _)| instantiate_effect_rows_in_type(param, &admission))
+                .collect(),
+            bindings,
+            &admission,
+        );
+        return (instantiate_effect_rows(effects, &admission), call_context);
+    }
+    (
+        Vec::new(),
+        independent_argument_context(params, variadic, row, arguments.len()),
+    )
 }
 
 fn pure_row_free_call_wraps_call(

@@ -30,7 +30,10 @@ pub(crate) fn infer_checked_effect_argument_type(
     adts: &AdtRegistry,
     retry_generic_arguments: bool,
     effect_declarations: EffectArgumentDeclarations<'_>,
-) -> Option<crate::call_resolution::generic::InstanceArgument> {
+) -> (
+    Option<crate::call_resolution::generic::InstanceArgument>,
+    bool,
+) {
     let (outcome, failures) = infer_effect_argument(
         expr,
         Some(expected),
@@ -43,12 +46,15 @@ pub(crate) fn infer_checked_effect_argument_type(
         retry_generic_arguments,
         effect_declarations,
     );
-    (failures == 0 && outcome.may_contribute && outcome.ty != Type::Unknown).then_some(
-        crate::call_resolution::generic::InstanceArgument {
-            ty: outcome.ty,
-            accepted: outcome.accepted,
-        },
-    )
+    let contributes = failures == 0
+        && outcome.may_contribute
+        && outcome.ty != Type::Unknown
+        && !(outcome.divisor_refused && outcome.has_rejected_value());
+    let argument = contributes.then_some(crate::call_resolution::generic::InstanceArgument {
+        ty: outcome.ty,
+        accepted: outcome.accepted,
+    });
+    (argument, outcome.divisor_refused)
 }
 
 // Value provenance must survive the read-only effect visitor's Type boundary.
@@ -380,7 +386,11 @@ pub(crate) fn infer_checked_effect_call_instance(
     adts: &AdtRegistry,
     retry_generic_arguments: bool,
     effect_declarations: EffectArgumentDeclarations<'_>,
-) -> Option<crate::call_resolution::generic::InstanceProgress> {
+) -> (
+    Option<crate::call_resolution::generic::InstanceProgress>,
+    Option<(crate::semantic_model::TypeArgs, ScopedArgumentCompletions)>,
+    bool,
+) {
     let mut failures = 0;
     let type_parameters = bindings.caller_type_parameters();
     let mut context = PrivateSignatureInferContext {
@@ -404,7 +414,14 @@ pub(crate) fn infer_checked_effect_call_instance(
         divisor_refused: false,
         in_defer: effect_declarations.in_defer,
     };
-    call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context).0
+    let (progress, status, recovery) = call_inference::infer_private_ordinary_instance(
+        signature,
+        args,
+        expected,
+        true,
+        &mut context,
+    );
+    (progress, recovery, status.refuses_divisor())
 }
 
 // Known ordinary parameters share the same lexical monotypes across siblings
@@ -424,7 +441,7 @@ pub(crate) fn infer_checked_effect_call_arguments(
     adts: &AdtRegistry,
     retry_generic_arguments: bool,
     effect_declarations: EffectArgumentDeclarations<'_>,
-) -> Option<Vec<Type>> {
+) -> (Option<Vec<Type>>, bool, ScopedArgumentCompletions) {
     with_checked_effect_arguments(
         current_module,
         current_package,
@@ -515,18 +532,39 @@ fn checked_argument_evidence(
     row: Option<&str>,
     args: &[&Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<Vec<Type>> {
-    let actuals = args
-        .iter()
-        .enumerate()
-        .map(|(index, arg)| {
-            let param = params.get(index).or(variadic)?;
-            let masked = row.map(|row| crate::effect_rows::mask_call_bound_effect_row(param, row));
-            let outcome = context.infer_outcome(arg, Some(masked.as_ref().unwrap_or(param)));
-            (outcome.is_complete_argument()).then_some(outcome.ty)
-        })
-        .collect::<Option<Vec<_>>>()?;
-    replay_checked_argument_evidence(params, variadic, row, args, actuals, context)
+) -> (Option<Vec<Type>>, bool, ScopedArgumentCompletions) {
+    let mut actuals = Vec::with_capacity(args.len());
+    let mut complete = true;
+    let mut refused_divisor = false;
+    let mut before = Vec::with_capacity(args.len());
+    context.bindings.begin_inference_transaction();
+    for (index, arg) in args.iter().enumerate() {
+        let param = params.get(index).or(variadic);
+        let masked = param
+            .zip(row)
+            .map(|(param, row)| crate::effect_rows::mask_call_bound_effect_row(param, row));
+        before.push(Some(context.bindings.inference_change_count()));
+        context.bindings.begin_inference_transaction();
+        let outcome = context.infer_outcome(arg, masked.as_ref().or(param));
+        refused_divisor |= outcome.divisor_refused;
+        if param.is_some() && outcome.is_complete_argument() {
+            context.bindings.commit_inference_transaction();
+            actuals.push(outcome.ty);
+        } else {
+            context.bindings.rollback_inference_transaction();
+            complete = false;
+        }
+    }
+    let completions = if refused_divisor {
+        context.bindings.scoped_argument_completions(args, &before)
+    } else {
+        context.bindings.commit_inference_transaction();
+        Vec::new()
+    };
+    let comparisons = complete
+        .then(|| replay_checked_argument_evidence(params, variadic, row, args, actuals, context))
+        .flatten();
+    (comparisons, refused_divisor, completions)
 }
 
 fn replay_checked_argument_evidence(

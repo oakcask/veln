@@ -309,6 +309,7 @@ impl PrivatePayloadInferencePlan {
         // producer. Transport only value-dependent negative evidence by path;
         // independently admitted sibling payloads stay eligible for selection.
         let refused_input = outcome.argument_refusal() != ValueRefusal::None;
+        let selection_prefix_refusal = outcome.selection_prefix_for_binding();
         let constraints = outcome
             .recovery_only
             .union(&outcome.selected_constraints.unwrap_or_default());
@@ -316,7 +317,7 @@ impl PrivatePayloadInferencePlan {
             refused_input,
             recovery: outcome.recovery_only,
             constraints,
-            selection_prefix_refusal: outcome.selection_prefix_refusal,
+            selection_prefix_refusal,
         };
         if !outcome.may_contribute || facts.recovery.is_whole() {
             return (None, facts);

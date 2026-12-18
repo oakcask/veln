@@ -163,64 +163,53 @@ pub(super) fn effect_operation_for_path<'a>(
     .find(|candidate| candidate.name == operation)
 }
 
-pub(super) struct HandlerArgumentCheck<'a> {
-    pub(super) call: Option<EffectCallContext>,
-    pub(super) refused_divisor: bool,
-    pub(super) effect_params: &'a [Type],
-}
-
-// Admission controls contextual completion. Effect recovery uses the resolved
-// declaration even after an ordinary argument error, but not when construction
-// requires a refused divisor input. Both traversals make this distinction.
-pub(super) fn check_effect_handler_arguments<'a>(
-    handler: &'a HandlerSignature,
+// An ordinary arity/type error leaves the resolved handler active but does
+// not supply argument context. A divisor refusal instead retains argument
+// context without admitting the handler, including its mask and own effects.
+pub(super) fn check_effect_handler_arguments(
+    handler: &HandlerSignature,
     entry: &veln_ast::HandlerApplication,
     context: &ExprEffectContext<'_>,
-) -> HandlerArgumentCheck<'a> {
-    let call =
-        effect_argument_types::checked_declared_arguments(&handler.params, &entry.args, context);
-    let refused_divisor = call.is_none()
-        && !entry.args.is_empty()
-        && infer_effect_handler_divisor_refusal(
-            &handler.params,
-            &entry.args,
-            context.current_module,
-            context.current_package,
-            context.uses,
-            context.bindings,
-            context.argument_types.get_or_init(|| {
-                CheckedEffectArgumentTypes::new(
-                    context
-                        .functions
-                        .iter()
-                        .map(crate::types::FunctionPublication::from),
-                    context.explicit_calls,
-                )
-            }),
-            context.adts,
-            context.retry_generic_arguments,
-            EffectArgumentDeclarations {
-                in_defer: context.in_defer,
-                value_environment: context.value_environment,
-                functions: EffectFunctionResolver::new(context),
-                effects: context.user_effects,
-                handlers: context.handlers,
-                companion_access_targets: context.companion_effect_access_targets,
-            },
-        );
-    // A divisor refusal disables the handler, not independent argument
-    // evaluation. Its declared contexts need no additional admission query.
-    // Keep the existing context-free recovery for ordinary argument errors.
-    let effect_params = if call.is_some() || refused_divisor {
-        handler.params.as_slice()
-    } else {
-        &[]
-    };
-    HandlerArgumentCheck {
-        call,
-        refused_divisor,
-        effect_params,
-    }
+) -> Option<EffectCallContext> {
+    let call = effect_argument_types::check_declared_argument_list(
+        &handler.params,
+        EffectCallArguments::positional(&entry.args),
+        None,
+        context,
+    );
+    // The read-only query may stop at an earlier ordinary error. Preserve
+    // the handler's existing refusal classification for mixed errors.
+    call.or_else(|| {
+        (!entry.args.is_empty()
+            && infer_effect_handler_divisor_refusal(
+                &handler.params,
+                &entry.args,
+                context.current_module,
+                context.current_package,
+                context.uses,
+                context.bindings,
+                context.argument_types.get_or_init(|| {
+                    CheckedEffectArgumentTypes::new(
+                        context
+                            .functions
+                            .iter()
+                            .map(crate::types::FunctionPublication::from),
+                        context.explicit_calls,
+                    )
+                }),
+                context.adts,
+                context.retry_generic_arguments,
+                EffectArgumentDeclarations {
+                    in_defer: context.in_defer,
+                    value_environment: context.value_environment,
+                    functions: EffectFunctionResolver::new(context),
+                    effects: context.user_effects,
+                    handlers: context.handlers,
+                    companion_access_targets: context.companion_effect_access_targets,
+                },
+            ))
+        .then(|| EffectCallContext::refused(handler.params.clone().into(), None, Vec::new()))
+    })
 }
 
 pub(super) fn effect_perform_context(
@@ -230,7 +219,12 @@ pub(super) fn effect_perform_context(
     context: &ExprEffectContext<'_>,
 ) -> Option<EffectCallContext> {
     let operation = effect_operation_for_path(effect, operation, context)?;
-    effect_argument_types::checked_declared_arguments(&operation.params, args, context)
+    effect_argument_types::check_declared_argument_list(
+        &operation.params,
+        EffectCallArguments::positional(args),
+        None,
+        context,
+    )
 }
 
 // Patterns and schema declarations supply input context, independently of the
@@ -261,7 +255,8 @@ pub(super) fn effect_match_scrutinee_context(
         &arguments,
         bindings.as_mut(),
         context,
-    )?;
+    )
+    .types?;
     let admission = effect_argument_types::checked_callable_row_substitutions(
         None,
         &comparisons,

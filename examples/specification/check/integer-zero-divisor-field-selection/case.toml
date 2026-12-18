@@ -1,0 +1,31 @@
+# The refused scrutinee still has an independently selected arm type. Binding
+# that field cannot admit the dependent calls, with or without a refused sibling.
+# The public caller must not report a derived Bool/Int mismatch.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 2
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 6
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 6

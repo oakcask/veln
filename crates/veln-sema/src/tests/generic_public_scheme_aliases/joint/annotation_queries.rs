@@ -84,6 +84,7 @@ fn assert_annotation_queries(
         in_defer: false,
         retry_generic_arguments: true,
         incomplete_argument: None,
+        divisor_refusal: None,
         uses: &environment.uses,
         current_module: nominal.then_some("main"),
         current_package: None,
@@ -188,7 +189,7 @@ fn assert_private_annotation_query(
     accepted: bool,
     source: &str,
 ) {
-    let queried = infer_checked_effect_argument_type(
+    let (queried, _) = infer_checked_effect_argument_type(
         argument,
         &Type::int(),
         context.current_module,
@@ -214,8 +215,8 @@ fn assert_private_annotation_query(
             handlers: &[],
             companion_access_targets: context.companion_effect_access_targets,
         },
-    )
-    .unwrap();
+    );
+    let queried = queried.unwrap();
     assert_eq!(queried.ty, Type::int(), "{source}");
     assert_eq!(queried.accepted, accepted, "{source}");
 }

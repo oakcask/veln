@@ -81,6 +81,7 @@ impl FunctionEffectContext<'_> {
             in_defer: self.in_defer,
             retry_generic_arguments: true,
             incomplete_argument: None,
+            divisor_refusal: None,
             uses: self.uses,
             current_module,
             current_package,

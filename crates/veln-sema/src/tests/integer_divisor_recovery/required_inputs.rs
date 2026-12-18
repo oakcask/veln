@@ -3,6 +3,7 @@ use super::divisor_diagnostic_id;
 use crate::semantic_model::Type;
 
 mod bound_block_prefix;
+mod record_field_evaluation;
 
 #[test]
 fn required_inputs_control_result_evidence_after_binding() {

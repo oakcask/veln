@@ -311,33 +311,40 @@ fn visit_nested_effect_regions(
                 effect_operator_operand_type(expr, expected, &expr_context, Some(lexical));
             let call = effect_region_call_context(expr, expected, &expr_context);
             if let Some(call) = &call {
-                // Share admitted completion with the expression collector,
-                // scoped to this expression. A rejected call may still supply
-                // known parameters, but complete_bindings then does nothing.
                 call.complete_bindings(bindings);
             }
-            let mut visit_child = |child: &Expr, child_expected: Option<&Type>| {
-                visit_nested_effect_regions(
-                    child,
-                    region_nodes,
-                    child_expected,
-                    current_module,
-                    current_package,
-                    context,
-                    bindings,
-                    handled_effects,
-                    track_handled_effects,
-                    visit,
-                    lexical,
-                );
-                false
-            };
             visit_effect_region_children(
                 expr,
                 expected,
                 call.as_ref().map(|call| call.params().as_slice()),
                 operand.as_ref(),
-                &mut visit_child,
+                |child, child_expected, argument_index| {
+                    if !region_nodes.contains(&child.node_id) {
+                        return false;
+                    }
+                    let mut visit_child =
+                        |bindings: &mut PrivateBindings, child_expected: Option<&Type>| {
+                            visit_nested_effect_regions(
+                                child,
+                                region_nodes,
+                                child_expected,
+                                current_module,
+                                current_package,
+                                context,
+                                bindings,
+                                handled_effects,
+                                track_handled_effects,
+                                visit,
+                                lexical,
+                            );
+                        };
+                    if let Some((call, index)) = call.as_ref().zip(argument_index) {
+                        call.visit_argument_region(index, bindings, visit_child);
+                    } else {
+                        visit_child(bindings, child_expected);
+                    }
+                    false
+                },
             );
         }
     }
@@ -374,35 +381,46 @@ fn visit_handler_effect_regions(
             context.companion_effect_access_targets,
         );
         let expr_context = context.expression_context(current_module, current_package, bindings);
-        let check =
-            handler.map(|handler| check_effect_handler_arguments(handler, entry, &expr_context));
+        let call = handler
+            .and_then(|handler| check_effect_handler_arguments(handler, entry, &expr_context));
         let handled_effect = handler
             .filter(|_| {
-                track_handled_effects && check.as_ref().is_some_and(|check| !check.refused_divisor)
+                track_handled_effects
+                    && !call
+                        .as_ref()
+                        .is_some_and(EffectCallContext::refuses_divisor)
             })
             .map(|h| h.effect.clone());
-        let effect_params = check.as_ref().map_or(&[][..], |check| check.effect_params);
-        let call = check.and_then(|check| check.call);
         bindings.begin_inference_transaction();
         if let Some(call) = &call {
             call.complete_bindings(bindings);
         }
         for (index, arg) in entry.args.iter().enumerate() {
-            visit_nested_effect_regions(
-                arg,
-                region_nodes,
-                effect_params.get(index),
-                current_module,
-                current_package,
-                context,
-                bindings,
-                handled_effects,
-                track_handled_effects,
-                visit,
-                lexical,
-            );
+            if !region_nodes.contains(&arg.node_id) {
+                continue;
+            }
+            let mut visit_arg = |bindings: &mut PrivateBindings, expected: Option<&Type>| {
+                visit_nested_effect_regions(
+                    arg,
+                    region_nodes,
+                    expected,
+                    current_module,
+                    current_package,
+                    context,
+                    bindings,
+                    handled_effects,
+                    track_handled_effects,
+                    visit,
+                    lexical,
+                );
+            };
+            if let Some(call) = &call {
+                call.visit_argument_region(index, bindings, visit_arg);
+            } else {
+                visit_arg(bindings, None);
+            }
         }
-        if call.is_some() {
+        if call.as_ref().is_some_and(EffectCallContext::is_admitted) {
             bindings.commit_inference_transaction();
         } else {
             // Nested argument regions may complete an outer local. The
@@ -569,17 +587,21 @@ fn visit_effect_region_children(
     expected: Option<&Type>,
     call_params: Option<&[Type]>,
     operand: Option<&Type>,
-    mut visit: impl FnMut(&Expr, Option<&Type>) -> bool,
+    mut visit: impl FnMut(&Expr, Option<&Type>, Option<usize>) -> bool,
 ) {
     match &expr.kind {
         ExprKind::SchemaEncode { value, .. } => {
-            visit(value, call_params.and_then(|params| params.first()));
+            visit(
+                value,
+                call_params.and_then(|params| params.first()),
+                Some(0),
+            );
         }
         ExprKind::Perform { args, .. } => {
             visit_effect_region_arguments(args, call_params, 0, &mut visit);
         }
         ExprKind::Call { callee, args } => {
-            visit(callee, None);
+            visit(callee, None, None);
             visit_effect_region_arguments(args, call_params, 0, &mut visit);
         }
         ExprKind::Binary {
@@ -592,33 +614,38 @@ fn visit_effect_region_children(
             let ExprKind::Call { callee, args } = &right.kind else {
                 unreachable!()
             };
-            visit(left, call_params.and_then(|params| params.first()));
-            visit(callee, None);
+            visit(left, call_params.and_then(|params| params.first()), Some(0));
+            visit(callee, None, None);
             visit_effect_region_arguments(args, call_params, 1, &mut visit);
         }
         ExprKind::Binary { left, right, .. } => {
             visit(
                 left,
                 crate::operator_rules::operand_expected_type(left, operand),
+                None,
             );
             visit(
                 right,
                 crate::operator_rules::operand_expected_type(right, operand),
+                None,
             );
         }
         ExprKind::Prefix { expr: inner, .. } => {
             visit(
                 inner,
                 crate::operator_rules::operand_expected_type(inner, operand),
+                None,
             );
         }
         ExprKind::TypeApply { .. } => {
             expr.for_each_child(&mut |child| {
-                visit(child, None);
+                visit(child, None, None);
             });
         }
         _ => {
-            any_private_constraint_child(expr, expected, &mut visit);
+            any_private_constraint_child(expr, expected, &mut |child, expected| {
+                visit(child, expected, None)
+            });
         }
     }
 }
@@ -628,12 +655,13 @@ fn visit_effect_region_arguments(
     args: &[Expr],
     call_params: Option<&[Type]>,
     offset: usize,
-    visit: &mut impl FnMut(&Expr, Option<&Type>) -> bool,
+    visit: &mut impl FnMut(&Expr, Option<&Type>, Option<usize>) -> bool,
 ) {
     for (index, argument) in args.iter().enumerate() {
         visit(
             argument,
             call_params.and_then(|params| params.get(index + offset)),
+            Some(index + offset),
         );
     }
 }

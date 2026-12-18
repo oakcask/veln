@@ -1900,14 +1900,17 @@ as evidence that the evaluation was admitted. An annotation or a destructuring
 binding does not remove the prerequisite. A catch-all arm can supply an
 independently typed result without testing the scrutinee, but a call that
 consumes the saved `match` result still requires the scrutinee's evaluation.
-A refusal in a statement inside a field's initializer prevents a test of that
-field, but does not prevent a test of a different field. For example,
-`{ignored: _, value: 0}` can test `value` if only `ignored` has a refused
-initializer. It cannot do so if the record is the tail of a block with a
-refused earlier statement, or if a refused statement is in the initializer
-of `value` itself. In either failing test, that `match` cannot supply a
-result for an omitted private return. The tests in `crates/veln-sema/src/tests/integer_divisor_recovery/required_inputs.rs`
-compare those cases with an untested field and with a nonzero divisor.
+A field initializer's refused evaluation prevents a test of that field even
+if its selected value has an independent type. For example, a catch-all
+`match x / 0` can supply an `Int` field type independently of the scrutinee.
+Testing that field against `0` or passing the bound field to a call still
+requires the refused evaluation. Testing a clean sibling remains valid;
+refusing an additional sibling neither hides nor spreads the first field's
+refusal. In contrast, a refused statement before a block's record tail prevents
+a test of any field in that tail. The check in
+`examples/specification/check/integer-zero-divisor-field-selection/`
+observes that refusing two field initializers reports both divisors without a
+derived mismatch at the public caller.
 
 A rejected construction argument also prevents a handler application from
 supplying result evidence. For `decode`, `encode`, and `validate`, a rejected

@@ -15,6 +15,7 @@ pub(super) struct ExprEffectContext<'a> {
     // Scoped to a single argument query. Partial nested-call shapes remain
     // available to constraints, but cannot prove this argument was accepted.
     pub(super) incomplete_argument: Option<&'a std::cell::Cell<bool>>,
+    pub(super) divisor_refusal: Option<&'a std::cell::Cell<bool>>,
     pub(super) uses: &'a [UseDecl],
     pub(super) current_module: Option<&'a str>,
     pub(super) current_package: Option<&'a str>,
@@ -300,25 +301,33 @@ impl<'data> ExprEffectCollector<'_, 'data, '_> {
         if callee.callee_name_path().is_none() {
             self.collect(callee, None);
         }
-        // The capture belongs to this accepted invocation only. Rejected
-        // calls still collect independent argument effects in the old state.
-        let context = ExprEffectContext {
-            bindings: call
-                .as_ref()
-                .and_then(|call| call.bindings())
-                .unwrap_or(self.context.bindings),
-            ..self.context.clone()
-        };
-        let mut collector = ExprEffectCollector {
-            lexical_numeric_shapes: Default::default(),
-            context: &context,
-            inferred: self.inferred,
-        };
-        for (index, argument) in args.iter().enumerate() {
-            collector.collect(
-                argument,
-                call.as_ref().and_then(|call| call.params().get(index)),
-            );
+        self.collect_contextual_arguments(args.iter(), call, self.context.bindings);
+    }
+
+    fn collect_contextual_arguments<'expr>(
+        &mut self,
+        args: impl Iterator<Item = &'expr Expr>,
+        mut call: Option<EffectCallContext>,
+        bindings: &PrivateBindings,
+    ) {
+        for (index, arg) in args.enumerate() {
+            let mut collect = |captured: Option<&PrivateBindings>, expected: Option<&Type>| {
+                let context = ExprEffectContext {
+                    bindings: captured.unwrap_or(bindings),
+                    ..self.context.clone()
+                };
+                ExprEffectCollector {
+                    lexical_numeric_shapes: Default::default(),
+                    context: &context,
+                    inferred: self.inferred,
+                }
+                .collect(arg, expected);
+            };
+            if let Some(call) = &mut call {
+                call.with_argument_bindings(index, collect);
+            } else {
+                collect(None, None);
+            }
         }
     }
 
@@ -333,7 +342,7 @@ impl<'data> ExprEffectCollector<'_, 'data, '_> {
         self.context.bindings.record_defer_reference(callee);
         let segments = callee.callee_name_path()?;
         if effect_value_type_for_expr(callee, self.context).is_none()
-            && let Some((_, call)) = effect_constructor_call(
+            && let Some(call) = effect_constructor_call(
                 callee,
                 args,
                 expected.unwrap_or(&Type::Unknown),
@@ -518,21 +527,7 @@ impl<'data> ExprEffectCollector<'_, 'data, '_> {
             push_unique_effect(self.inferred, &label);
         }
         let call = effect_perform_context(effect, operation, args, self.context);
-        let context = ExprEffectContext {
-            bindings: call
-                .as_ref()
-                .and_then(|call| call.bindings())
-                .unwrap_or(self.context.bindings),
-            ..self.context.clone()
-        };
-        let mut collector = ExprEffectCollector {
-            lexical_numeric_shapes: Default::default(),
-            context: &context,
-            inferred: self.inferred,
-        };
-        for (index, arg) in args.iter().enumerate() {
-            collector.collect(arg, call.as_ref().and_then(|call| call.params().get(index)));
-        }
+        self.collect_contextual_arguments(args.iter(), call, self.context.bindings);
     }
 
     fn collect_handle(
@@ -578,12 +573,15 @@ impl<'data> ExprEffectCollector<'_, 'data, '_> {
             ..self.context.clone()
         };
         let handler = handler_for_path(&entry.handler, self.context);
-        let check = handler.map(|handler| check_effect_handler_arguments(handler, entry, &context));
-        let handler =
-            handler.filter(|_| check.as_ref().is_some_and(|check| !check.refused_divisor));
-        let effect_params = check.as_ref().map_or(&[][..], |check| check.effect_params);
-        let call = check.and_then(|check| check.call);
+        let call =
+            handler.and_then(|handler| check_effect_handler_arguments(handler, entry, &context));
+        let handler = handler.filter(|_| {
+            !call
+                .as_ref()
+                .is_some_and(EffectCallContext::refuses_divisor)
+        });
         if let Some(call) = &call
+            && call.is_admitted()
             && call.bindings().is_some()
         {
             call.complete_bindings(
@@ -592,18 +590,11 @@ impl<'data> ExprEffectCollector<'_, 'data, '_> {
                 }),
             );
         }
-        let context = ExprEffectContext {
-            bindings: bindings.as_ref().unwrap_or(self.context.bindings),
-            ..self.context.clone()
-        };
-        let mut collector = ExprEffectCollector {
-            lexical_numeric_shapes: Default::default(),
-            context: &context,
-            inferred: self.inferred,
-        };
-        for (index, arg) in entry.args.iter().enumerate() {
-            collector.collect(arg, effect_params.get(index));
-        }
+        self.collect_contextual_arguments(
+            entry.args.iter(),
+            call,
+            bindings.as_ref().unwrap_or(self.context.bindings),
+        );
         handler
     }
 

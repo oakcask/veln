@@ -2538,6 +2538,25 @@ test(divisor_observation_allows_another_operator_refusal_in_same_body) :-
     assertion(memberchk(refused_divisor(Right,'Divide'),Facts)),
     certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"refused binary: 2")).
 
+test(divisor_observation_conflicts_with_own_operand_resolution_failure) :-
+    module_facts("fn f() -> Int\n  missing / 0\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
+    memberchk(signature(F,f,[],int,[],true),Facts),
+    memberchk(node(F,_,binary('Divide'),[Left,Right],_,_,_),Facts),
+    assertion(memberchk(blocked_selection(Left,value,unresolved),Facts)),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"unsupported binary: 1")),
+    catch(certificate([refused_divisor(Right,'Divide')|Facts],_),
+          error(invalid_certificate(test,Id,Detail),_), true),
+    assertion(Id-Detail == Right-conflicting_divisor_operand_selection('Divide',Left,unresolved_selection)).
+
+test(divisor_observation_allows_unrelated_resolution_failure_in_same_body) :-
+    module_facts("fn f() -> Int\n  let _ = missing\n  1 / 0\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
+    memberchk(signature(F,f,[],int,[],true),Facts),
+    memberchk(node(F,Missing,name([missing]),_,_,_,_),Facts),
+    assertion(memberchk(blocked_selection(Missing,value,unresolved),Facts)),
+    memberchk(node(F,_,binary('Divide'),[_,Right],_,_,_),Facts),
+    assertion(memberchk(refused_divisor(Right,'Divide'),Facts)),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"refused binary: 1")).
+
 test(divisor_observation_requires_matching_position_operator_and_value,
      [forall(member(row(Expr,Child,Op,Reason),[
          row("missing / 1",right,'Divide',divisor_refusal('Divide',value(1),'Divide')),

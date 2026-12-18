@@ -7,8 +7,8 @@ pub(super) fn infer_private_ordinary_call(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let arguments = args.iter().collect::<Vec<_>>();
-    let (progress, arguments) =
-        infer_private_ordinary_instance(signature, &arguments, expected, context);
+    let (progress, arguments, _) =
+        infer_private_ordinary_instance(signature, &arguments, expected, false, context);
     if arguments.awaiting_private_return {
         return PrivateExprInference::awaiting_private_return();
     }
@@ -33,6 +33,10 @@ pub(in super::super) struct OrdinaryArgumentStatus {
 }
 
 impl OrdinaryArgumentStatus {
+    pub(in super::super) fn refuses_divisor(self) -> bool {
+        self.refusal == ValueRefusal::ZeroDivisor
+    }
+
     fn for_invocation(arguments: &[Self], has_progress: bool) -> Self {
         let refusal = arguments
             .iter()
@@ -62,10 +66,12 @@ pub(in super::super) fn infer_private_ordinary_instance(
     signature: &FunctionSignature,
     args: &[&Expr],
     expected: Option<&Type>,
+    retain_argument_context: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (
     Option<crate::call_resolution::generic::InstanceProgress>,
     OrdinaryArgumentStatus,
+    Option<(crate::semantic_model::TypeArgs, ScopedArgumentCompletions)>,
 ) {
     // Even a shape query must be able to complete a referenced lexical
     // monotype from sibling bounds. This permission belongs to this call,
@@ -90,6 +96,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
     context.bindings.begin_inference_transaction();
     let adts = context.adts;
     let mut argument_statuses = vec![OrdinaryArgumentStatus::default(); args.len()];
+    let mut argument_before = retain_argument_context.then(|| vec![None; args.len()]);
     let instance = (args.len() == signature.params.len())
         .then(|| {
             crate::call_resolution::generic::infer_instance_with_local_completion(
@@ -99,6 +106,9 @@ pub(in super::super) fn infer_private_ordinary_instance(
                 retry,
                 &local_completion,
                 |index, param, retry| {
+                    if let Some(before) = &mut argument_before {
+                        before[index] = Some(context.bindings.inference_change_count());
+                    }
                     let (argument, status) =
                         infer_private_instance_argument(args[index], param, retry, context);
                     argument_statuses[index] = status;
@@ -110,15 +120,39 @@ pub(in super::super) fn infer_private_ordinary_instance(
     if owns_shapes {
         context.independent_shapes = None;
     }
-    let progress = finish_private_ordinary_instance(
-        instance.filter(|_| *context.failures == before),
-        signature,
-        retry,
-        &local_completion,
-        context,
-    );
+    let recovery = if retain_argument_context
+        && argument_statuses
+            .iter()
+            .any(|status| status.refusal == ValueRefusal::ZeroDivisor)
+    {
+        instance
+            .as_ref()
+            .map(|progress| progress.instance.params.clone())
+    } else {
+        None
+    };
+    let (progress, recovery) = if let Some(params) = recovery {
+        let completions = context.bindings.scoped_argument_completions(
+            args,
+            argument_before
+                .as_deref()
+                .expect("retained argument boundaries"),
+        );
+        // The context is usable only for argument evaluation, not as an
+        // instance, even when the independent type constraints solved.
+        (None, Some((params, completions)))
+    } else {
+        let progress = finish_private_ordinary_instance(
+            instance.filter(|_| *context.failures == before),
+            signature,
+            retry,
+            &local_completion,
+            context,
+        );
+        (progress, None)
+    };
     let invocation = OrdinaryArgumentStatus::for_invocation(&argument_statuses, progress.is_some());
-    (progress, invocation)
+    (progress, invocation, recovery)
 }
 
 // Only the completed instance may publish local binding completions.

@@ -346,13 +346,13 @@ impl RecordFieldFacts {
             self.rejected_constraints
                 .push((field.to_owned(), constraints));
         }
+        let prefix = outcome.selection_prefix_for_binding();
         if outcome.recovery_only.has_recovery() {
             self.recovered
                 .push((field.to_owned(), outcome.recovery_only));
         }
-        if outcome.selection_prefix_refusal.has_recovery() {
-            self.refused_prefixes
-                .push((field.to_owned(), outcome.selection_prefix_refusal));
+        if prefix.has_recovery() {
+            self.refused_prefixes.push((field.to_owned(), prefix));
         }
         outcome.ty
     }

@@ -1,0 +1,65 @@
+effect Ask
+	get(xs: Vec<Int>, n: Int) -> Int
+end
+
+handler answer(xs: Vec<Int>, m: Int, n: Int) for Ask
+	get(xs, n) => m
+end
+
+handler bool_answer(xs: Vec<Bool>) for Ask
+	get(xs, n) => n
+end
+
+type Wrap
+	Box(xs: Vec<Int>, n: Int)
+end
+
+fn noisy<T>(xs: Vec<T>) -> Vec<T> effects [stdio]
+	xs
+end
+
+fn take<T>(xs: Vec<T>, n: Int, seed: T) -> Int effects [net]
+	n
+end
+
+fn from_handler() -> Int
+	let xs = []
+	handle
+		1
+	with
+		answer(xs, begin
+			let _ = noisy(xs)
+			1
+		end, 1 / 0),
+		bool_answer(xs)
+	end
+end
+
+fn from_operation() -> Int
+	perform Ask::get(noisy([]), 1 / 0)
+end
+
+fn from_constructor() -> Int
+	let _ = Box(noisy([]), 1 / 0)
+	1
+end
+
+fn from_call() -> Int
+	take(noisy([]), 1 / 0, 1)
+end
+
+pub fn handler_caller() -> Int
+	from_handler()
+end
+
+pub fn operation_caller() -> Int effects [Ask]
+	from_operation()
+end
+
+pub fn constructor_caller() -> Int
+	from_constructor()
+end
+
+pub fn call_caller() -> Int
+	from_call()
+end

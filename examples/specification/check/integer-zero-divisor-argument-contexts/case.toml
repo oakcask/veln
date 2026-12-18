@@ -1,0 +1,95 @@
+# Argument context can retain stdio without admitting its consumer. The
+# handler's scratch Vec<Int> does not escape to bool_answer; perform retains
+# Ask, and the refused call does not contribute net.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 8
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 33
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 39
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 43
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 48
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 51
+
+[[json_assert]]
+path = "diagnostics.4.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.5.span.start.line"
+equals = 55
+
+[[json_assert]]
+path = "diagnostics.5.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.6.span.start.line"
+equals = 59
+
+[[json_assert]]
+path = "diagnostics.6.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.7.span.start.line"
+equals = 63
+
+[[json_assert]]
+path = "diagnostics.7.details.effect"
+equals = "stdio"
