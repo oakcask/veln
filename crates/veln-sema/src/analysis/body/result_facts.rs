@@ -338,11 +338,17 @@ impl FunctionChecker<'_> {
         expected: Option<&Type>,
         retry_generic_arguments: bool,
     ) -> EffectExpressionResultFacts {
+        let mut bindings = self.numeric_shape_bindings(expr, &mut Default::default());
+        bindings.recovery_joins = self
+            .divisor_admission
+            .recovery_joins
+            .get_or_init(Default::default)
+            .clone();
         self.environment.expression_result_facts(
             expr,
             expected,
             self.function,
-            &self.numeric_shape_bindings(expr, &mut Default::default()),
+            &bindings,
             !self.defer_blocks.is_empty(),
             retry_generic_arguments,
         )

@@ -264,7 +264,7 @@ fn infer_private_instance_argument(
         && failures_unchanged
         && crate::type_relations::is_assignable_with_registry(param, &outcome.ty, context.adts);
     let (ty, independent) = if outcome.divisor_refused {
-        let recovery = outcome.selected_argument_recovery();
+        let recovery = outcome.selected_argument_recovery(context.bindings);
         let ty = independent_argument_type(outcome.ty, &recovery);
         let independent = ty != Type::Unknown;
         (ty, independent)

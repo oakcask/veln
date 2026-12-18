@@ -1,4 +1,6 @@
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
 
 use veln_ast::{BodyLine, Param};
 
@@ -200,6 +202,8 @@ struct DivisorAdmission {
     rejected_results: result_facts::CheckedDivisorResults,
     operand_types: divisor_operand_types::IntTypeEvidence,
     probe_candidates: HashMap<NodeId, bool>,
+    // Separate recovery queries share pure joins of their captured inputs.
+    recovery_joins: OnceCell<Rc<RefCell<crate::semantic_model::RecoveryJoins>>>,
 }
 
 struct TransparentAliasGroup {

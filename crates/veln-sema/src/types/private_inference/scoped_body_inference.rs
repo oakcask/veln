@@ -648,3 +648,6 @@ pub(crate) fn private_function_body_bindings(
     );
     bindings
 }
+
+#[cfg(test)]
+mod recovery_joins_tests;

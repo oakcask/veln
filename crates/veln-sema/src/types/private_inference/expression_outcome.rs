@@ -72,9 +72,15 @@ impl PrivateExprInference {
         }
     }
 
-    pub(super) fn selected_argument_recovery(&self) -> crate::semantic_model::ResultRecovery {
+    pub(super) fn selected_argument_recovery(
+        &self,
+        bindings: &PrivateBindings,
+    ) -> crate::semantic_model::ResultRecovery {
         match &self.selected_constraints {
-            Some(selected) => self.recovery_only.union(selected),
+            Some(selected) => bindings
+                .recovery_joins
+                .borrow_mut()
+                .union(&self.recovery_only, selected),
             None => self.recovery_only.clone(),
         }
     }

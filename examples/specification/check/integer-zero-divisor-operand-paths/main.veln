@@ -163,3 +163,11 @@ pub fn inferred_generic_payload() -> Int
 	let GenericBox(value) = GenericBox(1)
 	value / 0
 end
+
+pub fn duplicate_recovery_last() -> Int
+	{n: 1, n: missing + 1}.n / 0
+end
+
+pub fn duplicate_recovery_first() -> Int
+	{n: missing + 1, n: 1}.n / 0
+end

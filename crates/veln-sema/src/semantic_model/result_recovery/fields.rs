@@ -1,4 +1,4 @@
-use super::ResultRecovery;
+use super::{RecoveryJoins, ResultRecovery};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -103,7 +103,7 @@ impl RecoveryFields {
         }
     }
 
-    pub(super) fn union_assign(&mut self, other: &Self) {
+    pub(super) fn union_assign(&mut self, other: &Self, joins: &mut RecoveryJoins) {
         if other.0.is_none() || self.shares_root(other) {
             return;
         }
@@ -111,13 +111,13 @@ impl RecoveryFields {
             *self = other.clone();
         } else if other.len() == 1 {
             let field = other.0.as_ref().expect("singleton field tree");
-            self.insert(&field.name, &field.fact);
+            self.insert(&field.name, &field.fact, joins);
         } else if self.len() == 1 {
             let mut joined = other.clone();
-            joined.union_assign(self);
+            joined.union_assign(self, joins);
             *self = joined;
         } else {
-            *self = self.union_ranges(other);
+            *self = self.union_ranges(other, joins);
         }
     }
 
@@ -132,7 +132,7 @@ impl RecoveryFields {
     // Align key ranges, not just root positions: either version may have
     // rotated since the fork. A matching arc proves the entire range needs
     // no work, including when it appears below different roots.
-    fn union_ranges(&self, other: &Self) -> Self {
+    fn union_ranges(&self, other: &Self, joins: &mut RecoveryJoins) -> Self {
         count_field_work();
         if self.0.is_none() || self.shares_root(other) {
             return other.clone();
@@ -147,9 +147,12 @@ impl RecoveryFields {
         };
         let pivot = smaller.0.as_ref().expect("nonempty field tree");
         let (less, equal, greater) = larger.split(&pivot.name);
-        let left = pivot.children[0].union_ranges(&less);
-        let right = pivot.children[1].union_ranges(&greater);
-        let fact = equal.map_or_else(|| pivot.fact.clone(), |node| pivot.fact.union(&node.fact));
+        let left = pivot.children[0].union_ranges(&less, joins);
+        let right = pivot.children[1].union_ranges(&greater, joins);
+        let fact = equal.map_or_else(
+            || pivot.fact.clone(),
+            |node| joins.union(&pivot.fact, &node.fact),
+        );
         Self::join(left, pivot, fact, right)
     }
 
@@ -206,7 +209,7 @@ impl RecoveryFields {
         }
     }
 
-    fn insert(&mut self, name: &Arc<str>, fact: &ResultRecovery) {
+    fn insert(&mut self, name: &Arc<str>, fact: &ResultRecovery, joins: &mut RecoveryJoins) {
         count_field_work();
         let Some(root) = &mut self.0 else {
             self.0 = Some(FieldNode::new(
@@ -221,12 +224,12 @@ impl RecoveryFields {
             Ordering::Less => 0,
             Ordering::Greater => 1,
             Ordering::Equal => {
-                node.fact.union_assign(fact);
+                joins.union_assign(&mut node.fact, fact);
                 node.refresh();
                 return;
             }
         };
-        node.children[side].insert(name, fact);
+        node.children[side].insert(name, fact, joins);
         self.rebalance();
     }
 
@@ -265,7 +268,7 @@ thread_local! {
 }
 
 #[cfg(test)]
-pub(in crate::semantic_model) fn take_field_work() -> usize {
+pub(crate) fn take_field_work() -> usize {
     FIELD_WORK.with(|work| work.replace(0))
 }
 
@@ -273,6 +276,20 @@ pub(in crate::semantic_model) fn take_field_work() -> usize {
 fn count_field_work() {
     #[cfg(test)]
     FIELD_WORK.with(|work| work.set(work.get() + 1));
+}
+
+#[cfg(test)]
+impl RecoveryFields {
+    pub(super) fn collect_nodes(&self, seen: &mut std::collections::HashSet<*const ()>) {
+        if let Some(node) = &self.0
+            && seen.insert(Arc::as_ptr(node).cast())
+        {
+            node.fact.collect_nodes(seen);
+            for child in &node.children {
+                child.collect_nodes(seen);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

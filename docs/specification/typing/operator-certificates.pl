@@ -207,14 +207,13 @@ shape_int_evidence(Op,Rules,I,Path,F,Id,Steps,Evidence) :-
       once(derive(Rules,operator(Op,Types,ordinary,int),_)),
       both_int(Rules,I,Path,F,Inputs,Evidence) ).
 shape_int_evidence(call,Rules,I,Path,F,Id,Steps,Evidence) :-
-    ( written_call_result(I,F,Id,Wire) -> declared_int(Rules,I,Id,Wire,Steps,Evidence)
+    ( written_call_result(Rules,I,Path,F,Id,Result) -> selected_int(Rules,I,Id,Result,Steps,Evidence)
     ; Steps = [payload(Names,Arity,N)|Rest],
       trie_lookup(I,selected_constructor(Id),Selection),
       Selection = selected(_,Type,Tag), constructor_path(Names,Type,Tag),
-      trie_lookup(I,constructor_arguments(Id),Args), length(Args,Arity), nth0(N,Args,Arg),
       constructor_payload_templates(Rules,I,Selection,Binders,Payloads),
       length(Payloads,Arity), nth0(N,Payloads,Payload),
-      constructor_int_evidence(Rules,I,Path,F,Id,Arg,template(Payload,Payloads,Binders),Rest,Evidence) ).
+      constructor_int_evidence(Rules,I,Path,F,Id,N,template(Payload,Payloads,Binders),Rest,Evidence) ).
 shape_int_evidence(name(_),Rules,I,_,_,Id,Steps,Evidence) :-
     trie_lookup(I,module_value_reference(Id),Key), trie_lookup(I,published_module_value(Key),Wire),
     declared_int(Rules,I,Id,Wire,Steps,Evidence).
@@ -225,20 +224,50 @@ shape_int_evidence(perform(_,_),Rules,I,_,_,Id,Steps,Evidence) :-
 % A selected local function type fixes a result even if its initializer or
 % arguments were rejected. Check the declaration key, not the callee spelling,
 % decision status, or recovered type of either expression.
-written_call_result(I,F,Id,Result) :-
+written_call_result(Rules,I,Path,F,Id,Result) :-
     trie_lookup(I,call_callee(Id),Callee),
     ( trie_lookup(I,local_target(Callee),Key) ->
         \+ trie_lookup(I,pipeline_rhs(Id),true),
-        written_local_type(I,F,Key,fn(_,_,Result,_))
-    ; monomorphic_result(I,Id,_,Result) ).
+        written_local_type(Rules,I,Path,F,Key,Type), callable_result(Type,Result)
+    ; monomorphic_result(I,Id,_,Wire), once(observed_type(Wire,Result)) ).
 
-written_local_type(I,F,Key,Wire) :-
+callable_result(written(fn(_,_,Wire,_)),Result) :- once(observed_type(Wire,Result)).
+callable_result(projected(fn(_,_,Result,_)),Result).
+
+% Memoize the declaration proof per binding. Unannotated aliases only
+% forward an already written type; they do not infer a callable signature.
+written_local_type(Rules,I,Path,F,Key,Type) :-
+    Slot = written_local_type(F,Key),
+    ( trie_lookup(I,Slot,Cached) ->
+        ( Cached == checking -> mismatch(Path,Key,cyclic_written_local_type)
+        ; Found = Cached )
+    ; trie_insert(I,Slot,checking),
+      ( written_local_origin(Rules,I,Path,F,Key,T) -> Found = some(T) ; Found = none ),
+      trie_update(I,Slot,Found) ),
+    Found = some(Type).
+
+written_local_origin(_,I,_,F,Key,written(Wire)) :-
     trie_lookup(I,divisor_parameter(F,Key),Wire),
     \+ trie_lookup(I,omitted_parameter(F,Key),true).
-written_local_type(I,F,Key,Wire) :-
-    trie_lookup(I,divisor_binding(Key),binding(let(Init,true),[])),
-    trie_lookup(I,node(Init),value(F,_,_,_)),
-    trie_lookup(I,resolved_local_annotation(Init),Wire).
+written_local_origin(Rules,I,Path,F,Key,Type) :-
+    trie_lookup(I,divisor_binding(Key),binding(let(Init,Annotated),Steps)),
+    trie_lookup(I,node(Init),value(F,Kind,_,_)),
+    ( Annotated == true ->
+        trie_lookup(I,resolved_local_annotation(Init),Wire), Origin = written(Wire)
+    ; Kind = local(Alias,_), written_local_type(Rules,I,Path,F,Alias,Origin) ),
+    written_projection(Rules,I,Origin,Steps,Type).
+
+% The callable's parameters and effects are irrelevant here. Leave the
+% written type in wire form until a payload projection needs a model type.
+written_projection(_,_,Type,[],Type).
+written_projection(Rules,I,written(Wire),[field(Label)|Steps],Type) :-
+    selected_type(Rules,I,Wire,[field(Label)],Field),
+    written_projection(Rules,I,written(Field),Steps,Type).
+written_projection(Rules,I,written(Wire),Steps,projected(Selected)) :-
+    Steps = [payload(_,_,_)|_], once(observed_type(Wire,Type)),
+    selected_type(Rules,I,Type,Steps,Selected).
+written_projection(Rules,I,projected(Type),Steps,projected(Selected)) :-
+    Steps = [_|_], selected_type(Rules,I,Type,Steps,Selected).
 
 % Instantiate the selected declaration with its own binders as placeholders.
 % A fixed part of a payload stays fixed even when other parts are unresolved.
@@ -253,11 +282,13 @@ payload_placeholders([], _).
 payload_placeholders([rigid(builtin,N)|Bs],J) :-
     atom_concat('$payload_',J,N), K is J+1, payload_placeholders(Bs,K).
 
-constructor_int_evidence(Rules,I,Path,F,Id,Arg,template(Payload,Payloads,Bs),Steps,Evidence) :-
+constructor_int_evidence(Rules,I,Path,F,Id,N,template(Payload,Payloads,Bs),Steps,Evidence) :-
     ( memberchk(Payload,Bs) ->
         % Only a whole, unshared parameter has a single direct type input.
-        % Do not infer a generic instance from a partial or conflicting shape.
-        ( findall(B,(sub_term(B,Payloads), B == Payload),[_]) ->
+        % This path needs the complete argument spine; a fixed payload below
+        % only needs the already matched pattern and declaration.
+        ( trie_lookup(I,constructor_arguments(Id),Args), same_length(Payloads,Args), nth0(N,Args,Arg),
+          findall(B,(sub_term(B,Payloads), B == Payload),[_]) ->
             generic_argument_int(Rules,I,Path,F,Arg,Steps,Evidence)
         ; Evidence = unknown )
     ; selected_type(Rules,I,Payload,Steps,T), \+ memberchk(T,Bs) ->
@@ -288,6 +319,9 @@ binding_int(subject(Match),Rules,I,Path,F,Steps,Evidence) :-
 
 declared_int(Rules,I,Id,Wire,Steps,Evidence) :-
     once(observed_type(Wire,Type)),
+    selected_int(Rules,I,Id,Type,Steps,Evidence).
+
+selected_int(Rules,I,Id,Type,Steps,Evidence) :-
     ( selected_type(Rules,I,Type,Steps,T) -> leaf_int_evidence(Id,[],T,Evidence)
     ; member(payload(_,_,_),Steps) -> Evidence = unknown
     ; Evidence = blocked(non_int(Id)) ).

@@ -2362,22 +2362,22 @@ follows its resolved binding key to the initializer or scrutinee, with the
 steps contributed by its pattern. An expression block follows its tail. A
 record literal follows only the selected field. If a label is duplicated, the
 proof uses the first occurrence for recovery; it does not admit the record.
-This can expose a compiler discrepancy: for `{n: 1, n: missing + 1}.n / 0`,
-the proof requires a divisor observation based on the first field, but the
-checker currently suppresses it because the later field needs recovery. The
-certificate reports `missing_divisor_refusal` for that input.
+A later field cannot establish or hide the first field's `Int` evidence.
 
 For a supported constructor projection, the selected declaration supplies the
 payload template. A fixed `Int` payload still supplies `Int` in a `let` or
-`match` pattern if the constructor argument is ill-typed or unresolved. A
+`match` pattern even if the constructor argument is ill-typed, unresolved, or
+absent. The pattern tag and arity must match the selected declaration. A
 payload that depends on an unresolved type parameter does not supply `Int`.
 The proof can follow a whole, unshared constructor type parameter to a literal
 or written parameter input, but does not infer a generic instance from a
 recovery type.
 
 A call to a resolved local function value can take its result type from the
-binding's written function annotation. The result type is evidence about the
-operand, not evidence that the initializer or invocation was admitted. For an
+written function annotation, including through an alias of the annotated
+value or a binding selected by an annotated record pattern. The result type
+is evidence about the operand, not evidence that the initializer or
+invocation was admitted. For an
 `if` with a final `else` or a `match`, at least one result arm must independently
 establish `Int` at the selected path. A healthy `Bool` arm does not establish
 an `Int` recorded for recovery in another arm. A failed block prefix, an

@@ -1,5 +1,5 @@
 use super::{FieldNode, RecoveryFields, take_field_work};
-use crate::semantic_model::{ResultRecovery, ValueRefusal};
+use crate::semantic_model::{RecoveryJoins, ResultRecovery, ValueRefusal};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -14,12 +14,16 @@ fn retained_versions_share_the_unchanged_paths() {
         })
         .collect::<Vec<_>>();
     let mut versions = vec![RecoveryFields::default()];
+    let mut joins = RecoveryJoins::default();
     for label in &labels {
         let mut next = versions.last().unwrap().clone();
-        next.union_assign(&RecoveryFields::new(vec![(
-            label.clone(),
-            ResultRecovery::whole(ValueRefusal::ZeroDivisor),
-        )]));
+        next.union_assign(
+            &RecoveryFields::new(vec![(
+                label.clone(),
+                ResultRecovery::whole(ValueRefusal::ZeroDivisor),
+            )]),
+            &mut joins,
+        );
         versions.push(next);
     }
     let mut seen = HashSet::new();
@@ -83,14 +87,15 @@ fn shared_rejoins(count: usize) -> (usize, usize) {
     );
     let mut live = vec![joined.clone()];
     take_field_work();
+    let mut joins = RecoveryJoins::default();
     for i in 0..count {
         let (a, g) = (format!("a{i:04}"), format!("g{i:04}"));
         let mut left = joined.clone();
         let mut right = joined.clone();
-        left.union_assign(&RecoveryFields::new(vec![(a, refused.clone())]));
-        right.union_assign(&RecoveryFields::new(vec![(g, refused.clone())]));
+        left.union_assign(&RecoveryFields::new(vec![(a, refused.clone())]), &mut joins);
+        right.union_assign(&RecoveryFields::new(vec![(g, refused.clone())]), &mut joins);
         joined = left.clone();
-        joined.union_assign(&right);
+        joined.union_assign(&right, &mut joins);
         live.extend([left, right, joined.clone()]);
     }
     let work = take_field_work();

@@ -69,23 +69,6 @@ impl IntTypeEvidence {
         }
     }
 
-    pub(super) fn record_fields(&mut self, node: NodeId, fields: &[RecordField]) {
-        if !self.expressions.is_empty() {
-            let recovery = ResultRecovery::record(
-                fields
-                    .iter()
-                    .filter_map(|field| {
-                        let recovery = self.expression_recovery(field.expr.node_id);
-                        recovery
-                            .has_recovery()
-                            .then(|| (field.name.clone(), recovery))
-                    })
-                    .collect(),
-            );
-            self.record_expression_recovery(node, recovery);
-        }
-    }
-
     // An expected record shape may be returned after checking its fields,
     // even when a field failed assignment. Do not turn that reported shape
     // into independent operand evidence for a later projection.
@@ -143,8 +126,9 @@ impl IntBranchEvidence {
         }
         match actual {
             Type::Record(fields) => {
+                let mut seen = std::collections::HashSet::new();
                 for (name, ty) in fields {
-                    if *ty == Type::int() || matches!(ty, Type::Record(_)) {
+                    if seen.insert(name) && (*ty == Type::int() || matches!(ty, Type::Record(_))) {
                         if let Some(field) = self.fields.get_mut(name) {
                             field.observe(ty, &recovery.field(name));
                         } else {

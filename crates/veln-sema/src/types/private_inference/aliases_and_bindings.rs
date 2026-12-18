@@ -1,7 +1,10 @@
 use super::*;
+use crate::semantic_model::RecoveryJoins;
 use crate::types::TypeParameterIdentityContext;
 use crate::types::symbols::imported_function_is_visible;
+use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
+use std::rc::Rc;
 
 mod defer_captures;
 use defer_captures::DeferCaptures;
@@ -41,6 +44,8 @@ pub(crate) type ScopedArgumentCompletions = Vec<Vec<(usize, Type)>>;
 pub(crate) struct PrivateBindings {
     // Immutable syntax summaries survive subset remapping and type rollback.
     pub(crate) reference_dependencies: std::rc::Rc<ReferenceDependencies>,
+    // Captures share the pure joins, not contextual writes or acceptance.
+    pub(crate) recovery_joins: Rc<RefCell<RecoveryJoins>>,
     numeric_session: crate::semantic_model::BindingIdentity,
     numeric_revision: usize,
     type_write_revision: usize,
@@ -151,6 +156,7 @@ impl PrivateBindings {
     pub(crate) fn without_builtin(values: Vec<Binding>) -> Self {
         let mut bindings = Self {
             reference_dependencies: Default::default(),
+            recovery_joins: Default::default(),
             numeric_session: Default::default(),
             numeric_revision: 0,
             type_write_revision: 0,
@@ -382,6 +388,7 @@ pub(crate) fn capture_private_bindings<'e>(
             .collect(),
     );
     captured.reference_dependencies = bindings.reference_dependencies.clone();
+    captured.recovery_joins = bindings.recovery_joins.clone();
     captured.has_builtin_callsite = bindings.has_builtin_callsite;
     captured.defer_captures = bindings.defer_captures.capture(&indices);
     captured.return_context = bindings.return_context.clone();

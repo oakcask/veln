@@ -50,7 +50,7 @@ pub(crate) fn infer_checked_effect_argument_type(
         effect_declarations,
     );
     let ty = if outcome.divisor_refused {
-        let recovery = outcome.selected_argument_recovery();
+        let recovery = outcome.selected_argument_recovery(bindings);
         independent_argument_type(outcome.ty, &recovery)
     } else {
         outcome.ty
@@ -141,7 +141,9 @@ impl EffectExpressionResultFacts {
 
     pub(crate) fn selected_argument_recovery(&self) -> ResultRecovery {
         match &self.selected_constraints {
-            Some(selected) => self.recovery.union(selected),
+            Some(selected) => {
+                crate::semantic_model::RecoveryJoins::default().union(&self.recovery, selected)
+            }
             None => self.recovery.clone(),
         }
     }

@@ -1,7 +1,11 @@
 use std::sync::{Arc, OnceLock};
 
 mod fields;
+mod joins;
 use fields::RecoveryFields;
+#[cfg(test)]
+pub(crate) use fields::take_field_work;
+pub(crate) use joins::RecoveryJoins;
 
 // Sparse result provenance is separate from both the diagnostic type and
 // whole-expression acceptance. Clean values allocate nothing. A record can
@@ -90,44 +94,11 @@ impl ResultRecovery {
         matches!(self.0.as_deref(), Some(RecoveryNode::Whole(_)))
     }
 
-    // A join with no independently admitted whole value must retain every
-    // refused path. Clean siblings remain absent from the sparse result.
-    pub(crate) fn union(&self, other: &Self) -> Self {
-        let mut result = self.clone();
-        result.union_assign(other);
-        result
-    }
-
     fn shares_root(&self, other: &Self) -> bool {
         match (&self.0, &other.0) {
             (Some(a), Some(b)) => Arc::ptr_eq(a, b),
             (None, None) => true,
             _ => false,
-        }
-    }
-
-    // Share untouched paths even if previous bindings still hold all
-    // earlier versions.
-    pub(crate) fn union_assign(&mut self, other: &Self) {
-        let Some(right) = &other.0 else {
-            return;
-        };
-        let Some(left) = &mut self.0 else {
-            self.0 = Some(right.clone());
-            return;
-        };
-        if Arc::ptr_eq(left, right) {
-            return;
-        }
-        match (left.as_ref(), right.as_ref()) {
-            (RecoveryNode::Fields(_, _), RecoveryNode::Fields(right_refusal, right_fields)) => {
-                let RecoveryNode::Fields(refusal, fields) = Arc::make_mut(left) else {
-                    unreachable!();
-                };
-                *refusal |= *right_refusal;
-                fields.union_assign(right_fields);
-            }
-            _ => *self = Self::whole(self.refusal() | other.refusal()),
         }
     }
 
@@ -160,6 +131,26 @@ impl ResultRecovery {
             Some(RecoveryNode::Whole(_)) => self.clone(),
             Some(RecoveryNode::Fields(_, fields)) => fields.get(name),
             None => Self::default(),
+        }
+    }
+}
+
+#[cfg(test)]
+impl ResultRecovery {
+    pub(crate) fn count_nodes<'a>(roots: impl IntoIterator<Item = &'a Self>) -> usize {
+        let mut seen = std::collections::HashSet::new();
+        for root in roots {
+            root.collect_nodes(&mut seen);
+        }
+        seen.len()
+    }
+
+    fn collect_nodes(&self, seen: &mut std::collections::HashSet<*const ()>) {
+        if let Some(node) = &self.0
+            && seen.insert(Arc::as_ptr(node).cast())
+            && let RecoveryNode::Fields(_, fields) = node.as_ref()
+        {
+            fields.collect_nodes(seen);
         }
     }
 }

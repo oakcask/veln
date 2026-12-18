@@ -280,13 +280,20 @@ impl ControlFlowResults {
         context: &mut PrivateSignatureInferContext<'_, '_>,
     ) -> bool {
         self.evaluations.observe_evaluation(&outcome);
-        self.selection_prefix_refusal
-            .union_assign(&outcome.selection_prefix_for_binding());
-        self.refused_value_paths
-            .union_assign(&outcome.recovery_only.only_divisor_refusals());
+        let mut joins = context.bindings.recovery_joins.borrow_mut();
+        joins.union_assign(
+            &mut self.selection_prefix_refusal,
+            &outcome.selection_prefix_for_binding(),
+        );
+        joins.union_assign(
+            &mut self.refused_value_paths,
+            &outcome.recovery_only.only_divisor_refusals(),
+        );
         if let Some(selected) = &outcome.selected_constraints {
-            self.refused_value_paths
-                .union_assign(&selected.only_divisor_refusals());
+            joins.union_assign(
+                &mut self.refused_value_paths,
+                &selected.only_divisor_refusals(),
+            );
         }
         let selected_rejected = outcome
             .selected_constraints
@@ -306,7 +313,8 @@ impl ControlFlowResults {
             || selected_rejected
         {
             if pattern_accepted && selected_rejected {
-                self.selected_fields.consider(&outcome, context.adts);
+                self.selected_fields
+                    .consider(&outcome, context.adts, &mut joins);
             }
             return false;
         }
@@ -362,8 +370,10 @@ impl ControlFlowResults {
         // make a refused path in another branch evaluable. Keep those paths
         // as prerequisites rather than using them as the joined value's type.
         if self.has_branch_value {
-            self.selection_prefix_refusal
-                .union_assign(&self.refused_value_paths);
+            context.bindings.recovery_joins.borrow_mut().union_assign(
+                &mut self.selection_prefix_refusal,
+                &self.refused_value_paths,
+            );
         }
         outcome.selection_prefix_refusal = self.selection_prefix_refusal;
         self.evaluations
@@ -538,7 +548,12 @@ struct SelectedFieldResults {
 }
 
 impl SelectedFieldResults {
-    fn consider(&mut self, outcome: &PrivateExprInference, adts: &AdtRegistry) {
+    fn consider(
+        &mut self,
+        outcome: &PrivateExprInference,
+        adts: &AdtRegistry,
+        joins: &mut crate::semantic_model::RecoveryJoins,
+    ) {
         let Some(constraints) = outcome.selected_constraints.as_ref() else {
             return;
         };
@@ -549,8 +564,8 @@ impl SelectedFieldResults {
         ) {
             return;
         }
-        self.constraints.union_assign(constraints);
-        self.recovery.union_assign(&outcome.recovery_only);
+        joins.union_assign(&mut self.constraints, constraints);
+        joins.union_assign(&mut self.recovery, &outcome.recovery_only);
         if self.result.as_ref() == Some(&candidate) {
             return;
         }

@@ -12,7 +12,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 45
+length = 50
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -349,3 +349,45 @@ id = "type.division_by_zero"
 file = "main.veln"
 line = 164
 column = 10
+
+# The later duplicate's recovery does not hide the first field's Int.
+[[diagnostics]]
+id = "name.duplicate"
+[diagnostics.span]
+file = "main.veln"
+line = 168
+column = 9
+
+[[diagnostics]]
+id = "name.unresolved"
+[diagnostics.span]
+file = "main.veln"
+line = 168
+column = 12
+
+[[json_assert]]
+path = "diagnostics.47.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.47.span"
+equals = {"file": "main.veln", "start": {"line": 168, "column": 29, "offset": 2730}, "end": {"line": 168, "column": 30, "offset": 2731}}
+
+[[json_assert]]
+path = "diagnostics.47.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 168, "column": 2, "offset": 2703}, "end": {"line": 168, "column": 30, "offset": 2731}}}]
+
+# In reverse order the recovered first field cannot supply Int.
+[[diagnostics]]
+id = "name.unresolved"
+[diagnostics.span]
+file = "main.veln"
+line = 172
+column = 6
+
+[[diagnostics]]
+id = "name.duplicate"
+[diagnostics.span]
+file = "main.veln"
+line = 172
+column = 19

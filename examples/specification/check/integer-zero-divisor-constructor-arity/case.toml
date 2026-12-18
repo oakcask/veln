@@ -1,0 +1,32 @@
+# The pattern gets the declared Int payload type, but a nonzero divisor
+# does not admit the malformed construction. Core lowering checks its arity.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 2
+
+[[json_assert]]
+path = "diagnostics.0.details.facts"
+equals = {"expected_argument_count": 1, "actual_argument_count": 0}
+
+[[diagnostics]]
+id = "core.constructor_arity_mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 6
+column = 15
+
+[[diagnostics]]
+id = "core.missing_expression"
+[diagnostics.span]
+file = "main.veln"
+line = 6
+column = 15

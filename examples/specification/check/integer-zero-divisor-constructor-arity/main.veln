@@ -1,0 +1,8 @@
+type Box
+	Box(value: Int)
+end
+
+pub fn main() -> Int
+	let Box(v) = Box()
+	v / 1
+end

@@ -4856,10 +4856,10 @@ without making the expression's evaluation valid. For example, after
 reports a zero divisor but `b / 0` does not. Dot access and `match` bindings
 also use evidence for the selected field. A duplicate label is still an error;
 for type recovery, the first occurrence of that label supplies the field
-read's type. This does not guarantee independent type evidence when a later
-occurrence of the same label itself needs recovery. For example, the checker
-currently reports the duplicate label and unresolved name in
-`{n: 1, n: missing + 1}.n / 0` without also reporting a zero divisor.
+read's type and determines whether it independently establishes `Int`.
+The checker still checks the later fields. For example,
+`{n: 1, n: missing + 1}.n / 0` reports a zero divisor in addition to the
+record's errors, while `{n: missing + 1, n: 1}.n / 0` does not.
 
 At an `if` with a final `else` or a `match`, a recovery-only `Int` at the
 selected path needs an established `Int` at that path in another arm. A
@@ -4868,12 +4868,14 @@ selected path needs an established `Int` at that path in another arm. A
 A written record annotation can independently establish the types of
 destructured fields. A constructor pattern in a `let` or `match` gets a fixed
 payload type from the selected declaration, even if the supplied constructor
-argument is ill-typed or unresolved. This includes a fixed payload of a
+argument is ill-typed, unresolved, or absent. This includes a fixed payload of a
 generic constructor when another payload depends on an unresolved type
 argument. The dependent payload does not establish `Int` until that type
 argument is resolved. Similarly, given a local `f` annotated `fn(Int) -> Int`,
 `f(true) / 0` can report both the argument mismatch and the divisor error.
-The written result type supplies `Int`; it does not admit the call.
+The written result type supplies `Int`; it does not admit the call. An alias
+or a field bound by record decomposition can preserve that written result
+type without making an invalid initializer or call admissible.
 
 The checks in `examples/specification/check/integer-zero-divisor-operand-types/`
 and `examples/specification/check/integer-zero-divisor-operand-paths/`

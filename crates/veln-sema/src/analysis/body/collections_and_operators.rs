@@ -14,14 +14,28 @@ impl<'a> FunctionChecker<'a> {
             return empty_dict_type;
         }
         let mut actual_fields = Vec::new();
+        let mut selected_recovery = Vec::new();
         let mut seen_fields = BTreeMap::<String, (String, SourceSpan)>::new();
         for field in fields {
-            self.check_duplicate_record_field(field, &mut seen_fields);
-            actual_fields.push((field.name.clone(), self.infer_record_field(field, expected)));
+            let first = self.check_duplicate_record_field(field, &mut seen_fields);
+            let ty = self.infer_record_field(field, expected);
+            if first {
+                let evidence = self
+                    .divisor_admission
+                    .operand_types
+                    .expression_recovery(field.expr.node_id);
+                if evidence.has_recovery() {
+                    selected_recovery.push((field.name.clone(), evidence));
+                }
+            }
+            actual_fields.push((field.name.clone(), ty));
         }
         self.divisor_admission
             .operand_types
-            .record_fields(expr.node_id, fields);
+            .record_expression_recovery(
+                expr.node_id,
+                crate::semantic_model::ResultRecovery::record(selected_recovery),
+            );
         let actual = Type::Record(actual_fields);
         if let Some(expected) = expected
             && let Type::Record(required) = &expected.ty
@@ -64,7 +78,7 @@ impl<'a> FunctionChecker<'a> {
         &mut self,
         field: &RecordField,
         seen_fields: &mut BTreeMap<String, (String, SourceSpan)>,
-    ) {
+    ) -> bool {
         if let Some((first_node_id, first_span)) = seen_fields.get(&field.name) {
             self.diagnostics.push(duplicate_name_diagnostic(
                 &field.name,
@@ -75,11 +89,13 @@ impl<'a> FunctionChecker<'a> {
                 first_node_id.clone(),
                 first_span,
             ));
+            false
         } else {
             seen_fields.insert(
                 field.name.clone(),
                 (field.node_id.display("field"), field.span.clone()),
             );
+            true
         }
     }
 

@@ -2705,6 +2705,8 @@ test(selected_divisor_paths_and_mutations) :-
               duplicate_int_fields-[established],
               duplicate_int_first-[established],
               duplicate_bool_first-[non_int(_)],
+              duplicate_recovery_last-[established],
+              duplicate_recovery_first-[selection(_,unresolved_selection)],
               annotated_callable-[established],
               inferred_generic_payload-[established]
           ]) ),
@@ -2868,6 +2870,105 @@ test(annotated_non_integer_call_result_cannot_supply_int) :-
     catch(certificate([refused_divisor(Right,'Divide')|WithoutTypeRefusal],_),
           error(invalid_certificate(test,Id,Detail),_),true),
     assertion(Id-Detail == Right-non_int_type_evidence('Divide',Inner)).
+
+% Written callable selection and constructor payload typing do not establish
+% that the selected initializer or any invocation was admitted.
+written_callable_binding(alias,Type,"",Lines,g) :-
+    format(string(Lines),'  let f: fn(Int) -> ~s = source~n  let g = f~n',[Type]).
+written_callable_binding(pattern,Type,"",Lines,f) :-
+    format(string(Lines),'  let {fun: f}: {fun: fn(Int) -> ~s} = {fun: source}~n',[Type]).
+written_callable_binding(payload_alias,Type,Prefix,Lines,g) :-
+    format(string(Prefix),'type Wrap~n  Wrap(value: {fun: fn(Int) -> ~s})~nend~n',[Type]),
+    Lines = "  let Wrap(record): Wrap = Wrap({fun: source})\n  let {fun: f} = record\n  let g = f\n".
+
+written_callable_path_facts(Form,Type,Value,Facts,Inner,Outer,Divide,Right) :-
+    written_callable_binding(Form,Type,Prefix,Lines,Local),
+    format(string(Source),'~sfn id(n: Int) -> Int~n  n~nend~nfn source(n: Int) -> ~s~n  ~s~nend~npub fn f() -> Int~n~s  id(~w(1) / 0)~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n',
+           [Prefix,Type,Value,Lines,Local]),
+    module_facts(Source,Facts), memberchk(signature(F,f,_,int,[],true),Facts),
+    memberchk(root(F,expr,Outer),Facts),
+    memberchk(node(F,Outer,call,[_,Divide],_,_,_),Facts),
+    memberchk(node(F,Divide,binary('Divide'),[Inner,Right],_,_,_),Facts).
+
+test(written_callable_path_requires_divisor_and_argument_refusals,
+     [forall(member(Form,[alias,pattern,payload_alias]))]) :-
+    written_callable_path_facts(Form,"Int","n",Facts,_,Outer,Divide,Right),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- refused binary: 1\n")),
+    assertion(sub_string(Summary,_,_,_,"- refused call: 1\n")),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))),
+    Original = decision(Outer,id,D,true,false,[evidence(Divide,rejected)]),
+    Corrupted = decision(Outer,id,D,true,true,[evidence(Divide,accepted)]),
+    forall(member(Input,[Facts,WithoutDiagnostic]),
+           ( selectchk(Original,Input,Corrupted,Edited),
+             assert_fixed_divisor_argument_mismatch(Edited,Outer,Divide) )).
+
+test(written_bool_callable_path_rejects_forged_divisor,
+     [forall(member(Form,[alias,pattern,payload_alias]))]) :-
+    written_callable_path_facts(Form,"Bool","true",Facts,Inner,_,_,Right),
+    assertion(\+ memberchk(refused_divisor(Right,'Divide'),Facts)),
+    certificate(Facts,_),
+    % Neither a reported Int nor the absence of an operand refusal can
+    % override the selected callable's written result.
+    memberchk(node(F,Inner,call,Children,Hint,bool,Effects),Facts),
+    selectchk(node(F,Inner,call,Children,Hint,bool,Effects),Facts,
+              node(F,Inner,call,Children,Hint,int,Effects),WrongType),
+    selectchk(refused_operator_operand(Inner),WrongType,WithoutTypeRefusal),
+    catch(certificate([refused_divisor(Right,'Divide')|WithoutTypeRefusal],_),
+          error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-non_int_type_evidence('Divide',Inner)).
+
+constructor_dividend_facts(Parameters-Payload,Args,Divisor,Facts,Ctor,Left,Right) :-
+    format(string(Source),'type Box~s~n  Box(value: ~s)~nend~npub fn f() -> Int~n  let Box(v) = Box(~s)~n  v / ~d~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n',
+           [Parameters,Payload,Args,Divisor]),
+    module_facts(Source,Facts), memberchk(signature(F,f,_,int,[],_),Facts),
+    memberchk(decompose(Ctor,false,variant(['Box'],[binding(Key,v)])),Facts),
+    memberchk(selected_constructor(Ctor,resolved('Box'),'Box','Box'),Facts),
+    memberchk(root(F,expr,Divide),Facts),
+    memberchk(node(F,Divide,binary('Divide'),[Left,Right],_,_,_),Facts),
+    memberchk(node(F,Left,local(Key,v),[],_,_,_),Facts).
+
+test(fixed_constructor_payload_requires_divisor_refusal,
+     [forall(member(Args-CallStatus,[""-unsupported,"1"-contextual,"true"-incompatible_payload]))]) :-
+    constructor_dividend_facts(""-"Int",Args,0,Facts,_,_,Right),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- refused binary: 1\n")),
+    format(string(Call),'- ~w call: 1~n',[CallStatus]),
+    assertion(sub_string(Summary,_,_,_,Call)),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
+
+test(fixed_constructor_payload_requires_matching_pattern,
+     [forall(member(Mutation,[wrong_tag,wrong_arity]))]) :-
+    constructor_dividend_facts(""-"Int","",0,Facts,Ctor,_,Right),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    Pattern = variant(['Box'],[Binding]),
+    ( Mutation == wrong_tag -> Wrong = variant(['Wrong'],[Binding])
+    ; Wrong = variant(['Box'],[Binding,wildcard]) ),
+    selectchk(decompose(Ctor,false,Pattern),WithoutDiagnostic,decompose(Ctor,false,Wrong),Edited),
+    certificate(Edited,Summary),
+    assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")).
+
+test(nonzero_does_not_certify_wrong_constructor_arity) :-
+    constructor_dividend_facts(""-"Int","",1,Facts,Ctor,_,Right),
+    assertion(memberchk(node(_,Ctor,call,[_Callee],_,_,_),Facts)),
+    assertion(\+ memberchk(refused_divisor(Right,'Divide'),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- unsupported call: 1\n")),
+    assertion(sub_string(Summary,_,_,_,"- synthesized binary: 1\n")).
+
+test(unresolved_constructor_parameter_rejects_forged_divisor) :-
+    constructor_dividend_facts("<T>"-"T","missing",0,Facts,Ctor,_,Right),
+    memberchk(node(_,Ctor,call,[_,Missing],_,_,_),Facts),
+    assertion(\+ memberchk(refused_divisor(Right,'Divide'),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")),
+    catch(certificate([refused_divisor(Right,'Divide')|Facts],_),
+          error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-conflicting_divisor_operand_selection('Divide',Missing,unresolved_selection)).
 
 local_callable_divisor_facts(Divisor,Facts,Initializer,Call,Handle,Key) :-
     format(string(Source), 'effect Ask~n  value() -> Int~nend~nhandler answer(n: Int) for Ask~n  value() => begin~n    stdio::println("handler")~n    n~n  end~nend~nfn id(x: Int) -> Int~n  x~nend~nfn maker(x: Int) -> fn(Int) -> Int~n  id~nend~nfn caller(x: Int) -> Int~n  let fun: fn(Int) -> Int = maker(x / ~d)~n  handle perform Ask::value() with answer(fun(x))~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n', [Divisor]),

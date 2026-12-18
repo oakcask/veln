@@ -310,9 +310,10 @@ impl PrivatePayloadInferencePlan {
         // independently admitted sibling payloads stay eligible for selection.
         let refused_input = outcome.argument_refusal() != ValueRefusal::None;
         let selection_prefix_refusal = outcome.selection_prefix_for_binding();
-        let constraints = outcome
-            .recovery_only
-            .union(&outcome.selected_constraints.unwrap_or_default());
+        let constraints = context.bindings.recovery_joins.borrow_mut().union(
+            &outcome.recovery_only,
+            &outcome.selected_constraints.unwrap_or_default(),
+        );
         let facts = PayloadResultFacts {
             refused_input,
             recovery: outcome.recovery_only,
