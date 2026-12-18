@@ -41,6 +41,14 @@ fn bound_block_prefix_controls_dependent_call_admission() {
             0,
             false,
         ),
+        (
+            "refused evaluation before an unused binding arm",
+            "x: T",
+            "value",
+            "match begin\n x / DIVISOR\n x\n end\n unused => x\n end",
+            0,
+            false,
+        ),
     ] {
         eprintln!("{case}");
         let initializer = initializer.replace("DIVISOR", &divisor.to_string());

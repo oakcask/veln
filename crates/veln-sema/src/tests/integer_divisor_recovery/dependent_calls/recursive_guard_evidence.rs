@@ -8,6 +8,8 @@ pub(super) struct RecursiveGuardEvidence {
     relay_result: Type,
     generic_arguments: Vec<(String, Vec<Type>)>,
     caller_effects: Vec<String>,
+    #[cfg(feature = "typing-oracle")]
+    caller_decisions: Vec<(String, bool)>,
 }
 
 impl RecursiveGuardEvidence {
@@ -32,6 +34,22 @@ impl RecursiveGuardEvidence {
             relay_result,
             generic_arguments,
             caller_effects,
+            #[cfg(feature = "typing-oracle")]
+            caller_decisions: {
+                let mut decisions = Vec::new();
+                // No generic selection exists when its argument lacks usable evidence.
+                if has_return {
+                    decisions.push(("keep".into(), true));
+                }
+                decisions.push(("relay".into(), has_return));
+                if refused {
+                    decisions.push(("relay".into(), true));
+                }
+                // The fixed arguments to wrapper still check in the unseeded
+                // case. Only a refused result makes that invocation unusable.
+                decisions.extend([("wrapper".into(), !refused), ("wrapper".into(), !refused)]);
+                decisions
+            },
         }
     }
 
@@ -56,6 +74,12 @@ impl RecursiveGuardEvidence {
             relay_result: relay.return_type.clone(),
             generic_arguments,
             caller_effects: caller.effects.clone(),
+            #[cfg(feature = "typing-oracle")]
+            caller_decisions: super::call_decisions(
+                fixture,
+                &crate::typing_oracle::observations::observe(fixture),
+                "caller",
+            ),
         }
     }
 }

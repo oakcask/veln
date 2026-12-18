@@ -2030,16 +2030,17 @@ An argument that is still waiting for a recursive result is not a refused
 divisor value. It does not block independent type evidence in the same
 expression. For instance, if `identity<Bool>` takes and returns `Bool`,
 `true or identity<Bool>(f())` can establish an omitted `Bool` return for `f`.
-An independent `if` arm can likewise supply a provisional return type while a
-compatible guard waits. This does not admit the guard or the `if` evaluation.
-An expected type with no contributing arm does not seed the return. If
-rechecking finds that the guard requires a refused divisor, the dependent
-return is withdrawn before it can constrain callers. The check in
-`examples/specification/check/private-recursive-guard-inference/` shows the
-successful result without an expected type at the caller. The semantic
+An independent `if` or `match` arm can likewise supply a provisional return
+while a compatible guard or scrutinee waits. This does not admit the selection
+or the rest of the evaluation. Neither an expected type alone nor a pattern
+binding whose type depends on the pending result can seed the return. If
+rechecking finds that a guard or pattern value test requires a refused divisor,
+the dependent return is withdrawn before it can constrain callers. The check in
+`examples/specification/check/private-recursive-guard-inference/` shows
+successful returns without expected types at the caller. The semantic
 regression in `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
-checks that a call depending on a refused guard supplies no caller constraint,
-generic instance, or invocation effects.
+checks that a call depending on a refused guard or value test supplies no
+caller constraint, generic instance, or invocation effects.
 
 A selected independent branch or field can still supply type evidence; it does
 not make the refused evaluation admissible. An ordinary recursive argument

@@ -11,7 +11,32 @@ fn f(base: Bool)
 	end
 end
 
+fn tested(base: Bool)
+	let guarded = if base
+		false
+	else
+		tested(true)
+	end
+	match guarded
+		true => true
+		false => false
+	end
+end
+
+fn catch_all(base: Bool)
+	let guarded = if base
+		false
+	else
+		catch_all(true)
+	end
+	match guarded
+		_ => true
+	end
+end
+
 pub fn main() -> ()
 	f(false)
+	tested(false)
+	catch_all(false)
 	()
 end

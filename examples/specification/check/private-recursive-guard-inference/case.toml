@@ -1,5 +1,5 @@
-# The independent Bool arms seed the omitted result while the recursive
-# guard is pending. The non-tail call has no expected Bool result.
+# Independent Bool arms seed omitted results while a guard or scrutinee
+# is pending. None of the non-tail calls have an expected Bool result.
 command = ["check", "--json", "main.veln"]
 exit = 0
 

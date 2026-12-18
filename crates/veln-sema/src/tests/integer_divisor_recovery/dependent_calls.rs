@@ -161,35 +161,67 @@ fn private_wrappers_do_not_publish_a_provisional_refused_result() {
 #[test]
 fn recursive_guards_use_a_branch_seed_without_publishing_a_refused_result() {
     let mut mismatches = Vec::new();
-    for (case, prelude, guard, arm, has_return, refused) in [
+    const WAIT: &str = "wrapper(true, n)";
+    const BAD: &str = "fn bad(n: Int)\n n / 0\nend\n";
+    const DIVISOR_GUARD: &str = "bad(n) == n";
+    const IF_SEED: &str = "if guarded\n false\n else\n false\n end";
+    const MATCH_SEED: &str = "match guarded\n true => true\n false => false\n end";
+    for (case, prelude, guard, first_arm, selection, has_return, refused) in [
+        ("waiting if guard", "", WAIT, "false", IF_SEED, true, false),
         (
-            "waiting guard with an independent arm",
-            "",
-            "wrapper(true, n)",
+            "refused if guard",
+            BAD,
+            DIVISOR_GUARD,
             "false",
+            IF_SEED,
+            false,
+            true,
+        ),
+        (
+            "waiting if without an independent arm",
+            "",
+            WAIT,
+            WAIT,
+            "if guarded\n wrapper(true, n)\n else\n wrapper(true, n)\n end",
+            false,
+            false,
+        ),
+        (
+            "waiting match scrutinee",
+            "",
+            WAIT,
+            "false",
+            MATCH_SEED,
             true,
             false,
         ),
         (
-            "guard refused after the callee's omitted return is checked",
-            "fn bad(n: Int)\n n / 0\nend\n",
-            "bad(n) == n",
+            "refused match value test",
+            BAD,
+            DIVISOR_GUARD,
             "false",
+            MATCH_SEED,
             false,
             true,
         ),
         (
-            "waiting guard without an independent arm",
+            "waiting match with only a dependent arm and an expected type",
             "",
-            "wrapper(true, n)",
-            "wrapper(true, n)",
+            WAIT,
+            "false",
+            "let chosen: Bool = match guarded\n bound => bound\n end\n chosen",
             false,
             false,
         ),
     ] {
         let independent_caller = if refused { "relay(1)" } else { "" };
         let source = format!(
-            "{prelude}fn wrapper(flag: Bool, n: Int)\n              let guarded = if flag\n {arm}\n else\n {guard}\n end\n              if guarded\n {arm}\n else\n {arm}\n end\nend\n             fn relay(value)\n value\nend\n             fn keep<T>(value: T) -> T effects [net]\n value\nend\n             fn caller(n: Int) -> ()\n relay(wrapper(false, n))\n              keep(wrapper(false, n))\n {independent_caller}\n ()\nend\n"
+            "{prelude}fn wrapper(flag: Bool, n: Int)\n \
+             let guarded = if flag\n {first_arm}\n else\n {guard}\n end\n {selection}\nend\n \
+             fn relay(value)\n value\nend\n \
+             fn keep<T>(value: T) -> T effects [net]\n value\nend\n \
+             fn caller(n: Int) -> ()\n relay(wrapper(false, n))\n keep(wrapper(false, n))\n \
+             {independent_caller}\n ()\nend\n"
         );
         eprintln!("{case}");
         let (fixture, diagnostics) = analyze(&source);

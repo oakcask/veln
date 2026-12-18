@@ -12,6 +12,7 @@ pub(crate) struct PrivateMatchScope {
     bool_coverage: Option<u8>,
     recovery: crate::semantic_model::ResultRecovery,
     selected_constraints: Option<crate::semantic_model::ResultRecovery>,
+    awaiting_scrutinee: bool,
     selection_prefix_refusal: crate::semantic_model::ResultRecovery,
 }
 
@@ -62,6 +63,7 @@ impl PrivateMatchScope {
             bool_coverage,
             recovery: Default::default(),
             selected_constraints: None,
+            awaiting_scrutinee: false,
             selection_prefix_refusal: Default::default(),
         }
     }
@@ -75,6 +77,11 @@ impl PrivateMatchScope {
         self.recovery = recovery;
         self.selected_constraints = selected_constraints;
         self.selection_prefix_refusal = selection_prefix_refusal;
+        self
+    }
+
+    pub(super) fn with_pending_scrutinee(mut self, awaiting_scrutinee: bool) -> Self {
+        self.awaiting_scrutinee = awaiting_scrutinee;
         self
     }
 
@@ -103,7 +110,8 @@ impl PrivateMatchScope {
             adts,
             strict_arity,
             require_known_literals: false,
-            check_literal_type: false,
+            // A known type mismatch cannot seed a pending selection.
+            check_literal_type: self.awaiting_scrutinee,
             allow_literals: true,
             allow_captured_shadow: false,
         };
@@ -166,6 +174,13 @@ impl PrivateMatchScope {
             &mut bindings[binding_count..],
         );
         if accepted {
+            // Arm bindings read the scrutinee. They cannot turn its
+            // provisional shape into an independently inferred arm result.
+            if self.awaiting_scrutinee {
+                for binding in &mut bindings[binding_count..] {
+                    binding.awaiting_private_return = true;
+                }
+            }
             self.link_arm_refinements(pattern, arm_type, binding_count, bindings);
         }
         accepted

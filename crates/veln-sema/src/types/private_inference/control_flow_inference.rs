@@ -50,27 +50,20 @@ pub(super) fn infer_private_match_type(
         scrutinee_outcome.recovery_only,
         scrutinee_outcome.selected_constraints,
         selection_prefix_refusal,
-    );
-    let result = infer_private_control_flow_results(
+    )
+    .with_pending_scrutinee(scrutinee_outcome.awaiting_private_return);
+    let results = infer_private_control_flow_results(
         arms.iter().map(|arm| (&arm.expr, Some(&arm.pattern))),
         Some(scope),
         expected,
         context,
-    )
-    .outcome(context);
-    let selection_was_pending = selection.is_pending();
-    let mut result = selection.finish(result, rejected_selection, context);
+    );
+    let mut result = results.finish_selection(selection, rejected_selection, context);
     if refused_scrutinee && rejected_selection == ValueRefusal::None {
         // The arm's type can be independent, but selecting any of its paths
         // still requires evaluating the scrutinee (even for a catch-all).
         result.selection_prefix_refusal =
             crate::semantic_model::ResultRecovery::whole(ValueRefusal::ZeroDivisor);
-    }
-    if selection_was_pending {
-        // Arm types can guide an expected context, but cannot seed a return
-        // whose selection still depends on the missing scrutinee.
-        result.may_contribute = false;
-        result.selected_constraints = None;
     }
     result
 }
@@ -194,19 +187,7 @@ pub(super) fn infer_private_if_result_type(
         expected,
         context,
     );
-    let has_branch_value = results.has_branch_value && !results.join_failed;
-    let pending_guard = guards.is_pending();
-    let mut result = guards.finish(results.outcome(context), ValueRefusal::None, context);
-    // Waiting for a compatible guard suspends evaluation, not the type
-    // supplied by an independent arm. That type can seed a recursive return
-    // for rechecking. An expected shape alone cannot seed it.
-    if pending_guard && (!has_branch_value || !result.awaiting_private_return) {
-        result.may_contribute = false;
-        result.selected_constraints = result
-            .selected_constraints
-            .filter(|fact| fact.has_recovery());
-    }
-    result
+    results.finish_selection(guards, ValueRefusal::None, context)
 }
 
 fn infer_private_control_flow_results<'a>(
@@ -351,6 +332,27 @@ impl ControlFlowResults {
             return false;
         }
         branch_accepted
+    }
+
+    fn finish_selection(
+        self,
+        inputs: RequiredInputs,
+        refusal: ValueRefusal,
+        context: &PrivateSignatureInferContext<'_, '_>,
+    ) -> PrivateExprInference {
+        let independent_join = self.has_branch_value && !self.join_failed;
+        let pending_selection = inputs.is_pending();
+        let mut result = inputs.finish(self.outcome(context), refusal, context);
+        // Waiting suspends evaluation, but a compatible selection with an
+        // independent arm type can seed a recursive return for rechecking.
+        // Neither an expectation nor a refused evaluation is such evidence.
+        if pending_selection && (!independent_join || !result.awaiting_private_return) {
+            result.may_contribute = false;
+            result.selected_constraints = result
+                .selected_constraints
+                .filter(|fact| fact.has_recovery());
+        }
+        result
     }
 
     fn outcome(mut self, context: &PrivateSignatureInferContext<'_, '_>) -> PrivateExprInference {
