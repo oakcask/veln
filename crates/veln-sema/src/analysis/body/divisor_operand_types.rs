@@ -4,25 +4,12 @@ use super::*;
 use crate::adt::descriptors::AdtConstructor;
 use crate::semantic_model::{BindingIdentity, ResultRecovery};
 
-// Nominal argument paths describe evidence about a type, not a particular
-// value or tag. Only the resolved payload template maps positions to these
-// arguments: e.g. Err's first payload maps to Result's *second* argument.
-fn nominal_owner(identity: &str) -> String {
-    format!("<type owner {identity}>")
-}
+mod evidence_paths;
 
-fn nominal_argument(identity: &str, index: usize) -> String {
-    format!("<type argument {identity}:{index}>")
-}
-
-fn nominal_arguments(ty: &Type) -> Option<(&str, &[Type])> {
-    match ty {
-        Type::Named { identity, args, .. } | Type::VariantRefinement { identity, args, .. } => {
-            Some((identity, args))
-        }
-        _ => None,
-    }
-}
+use evidence_paths::{
+    function_child, has_int_evidence_paths, nominal_argument, nominal_arguments, nominal_owner,
+    visit_selectable_children,
+};
 
 // Use distinct holes for the parameters of the declaration, instead of its
 // context-completed arguments. A written Int and a hole filled with Int do
@@ -433,17 +420,6 @@ impl FunctionChecker<'_> {
     }
 }
 
-fn has_int_evidence_paths(ty: &Type) -> bool {
-    *ty == Type::int()
-        || matches!(ty, Type::Unknown | Type::Record(_) | Type::Function { .. })
-        || nominal_arguments(ty).is_some()
-}
-
-fn function_child(arity: usize, variadic: bool, index: usize) -> String {
-    let variadic_marker = if variadic { "+" } else { "" };
-    format!("<function {arity}{variadic_marker}:{index}>")
-}
-
 /// For each selectable path, some input must independently establish Int.
 /// Absence of missing evidence in a branch is not enough: the branch may
 /// have a different field type or may not contain the field at all.
@@ -562,7 +538,7 @@ impl IntBranchEvidence {
     ) -> WitnessFields {
         let mut fields = BTreeMap::new();
         let mut seen = std::collections::HashSet::new();
-        Self::visit_selectable_children(actual, |name, ty| {
+        visit_selectable_children(actual, |name, ty| {
             if (!matches!(actual, Type::Record(_)) || seen.insert(name.to_string()))
                 && has_int_evidence_paths(ty)
             {
@@ -592,7 +568,7 @@ impl IntBranchEvidence {
         if let Type::InferenceSlot(index) = template {
             arguments[*index].union(self);
         } else {
-            Self::visit_selectable_children(template, |name, child| {
+            visit_selectable_children(template, |name, child| {
                 self.field(name).contribute_template(child, arguments);
             });
         }
@@ -603,7 +579,7 @@ impl IntBranchEvidence {
             return parameter(*index);
         }
         let mut fields = BTreeMap::new();
-        Self::visit_selectable_children(template, |name, child| {
+        visit_selectable_children(template, |name, child| {
             let evidence = Self::from_template(child, parameter);
             if !evidence.is_empty() {
                 fields.entry(name.to_string()).or_insert(evidence);
@@ -616,34 +592,6 @@ impl IntBranchEvidence {
             observed.observe_owner(identity);
         }
         observed
-    }
-
-    fn visit_selectable_children<'a>(ty: &'a Type, mut visit: impl FnMut(&str, &'a Type)) {
-        if let Type::Record(fields) = ty {
-            for (name, child) in fields {
-                visit(name, child);
-            }
-        } else if let Some((identity, args)) = nominal_arguments(ty) {
-            for (index, child) in args.iter().enumerate() {
-                visit(&nominal_argument(identity, index), child);
-            }
-        } else if let Type::Function {
-            params,
-            variadic,
-            return_type,
-            ..
-        } = ty
-        {
-            let arity = params.len();
-            for (index, child) in params
-                .iter()
-                .chain(variadic.iter().map(Box::as_ref))
-                .chain(std::iter::once(return_type.as_ref()))
-                .enumerate()
-            {
-                visit(&function_child(arity, variadic.is_some(), index), child);
-            }
-        }
     }
 
     fn for_reported_type(&self, reported: &Type) -> OperandEvidence {
@@ -702,7 +650,7 @@ impl IntBranchEvidence {
     ) -> OperandEvidence {
         let mut evidence = Vec::new();
         let mut seen = std::collections::HashSet::new();
-        Self::visit_selectable_children(reported, |name, ty| {
+        visit_selectable_children(reported, |name, ty| {
             if !matches!(reported, Type::Record(_)) || seen.insert(name.to_string()) {
                 let selected = self.field(name).project_type(ty, projected);
                 if !selected.is_empty() {

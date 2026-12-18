@@ -1,4 +1,7 @@
+mod recursive_guard_evidence;
+
 use super::*;
+use recursive_guard_evidence::RecursiveGuardEvidence;
 
 #[test]
 fn private_wrappers_do_not_publish_a_provisional_refused_result() {
@@ -190,64 +193,17 @@ fn recursive_guards_use_a_branch_seed_without_publishing_a_refused_result() {
         );
         eprintln!("{case}");
         let (fixture, diagnostics) = analyze(&source);
-        let wrapper = fixture.environment.function("wrapper").unwrap();
-        let relay = fixture.environment.function("relay").unwrap();
-        let caller = fixture.environment.function("caller").unwrap();
-        let instances = facts(&fixture, "caller");
-        let generic_arguments = instances
-            .generic
-            .values()
-            .map(|instance| {
-                (
-                    instance.target_name.as_str(),
-                    instance.ordinary_arguments.as_slice(),
-                )
-            })
-            .collect::<Vec<_>>();
-        let relay_type = if has_return {
-            Type::bool()
-        } else if refused {
-            Type::int()
-        } else {
-            Type::Unknown
-        };
-        let wrapper_type = if has_return {
-            Type::bool()
-        } else {
-            Type::Unknown
-        };
-        let parameters = std::slice::from_ref(&relay_type);
-        let expected = (
-            &wrapper_type,
-            refused,
-            parameters,
-            &relay_type,
-            if has_return {
-                vec![("keep", parameters)]
-            } else {
-                vec![]
-            },
-            if has_return { vec!["net"] } else { vec![] },
-        );
-        let observed = (
-            &wrapper.return_type,
-            wrapper.refused_divisor_return,
-            relay.params.as_slice(),
-            &relay.return_type,
-            generic_arguments,
-            caller
-                .effects
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>(),
-        );
+        let expected = RecursiveGuardEvidence::expected(has_return, refused);
+        let observed = RecursiveGuardEvidence::observe(&fixture);
         let diagnosed_divisor = diagnostics.iter().any(|d| d.id == "type.division_by_zero");
         if observed != expected
             || diagnosed_divisor != refused
             || (has_return && !diagnostics.is_empty())
         {
             mismatches.push(format!(
-                "{case}: {source}\nexpected {expected:?}\nobserved {observed:?}\n{diagnostics:#?}"
+                "{case}: {source}\nexpected {expected:#?}\nobserved {observed:#?}\n\
+                 expected type.division_by_zero present: {refused}; diagnostics must be empty: {has_return}\n\
+                 observed diagnostics: {diagnostics:#?}"
             ));
         }
     }
