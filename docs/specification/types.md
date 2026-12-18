@@ -2030,17 +2030,23 @@ An argument that is still waiting for a recursive result is not a refused
 divisor value. It does not block independent type evidence in the same
 expression. For instance, if `identity<Bool>` takes and returns `Bool`,
 `true or identity<Bool>(f())` can establish an omitted `Bool` return for `f`.
-An independent `if` or `match` arm can likewise supply a provisional return
-while a compatible guard or scrutinee waits. This does not admit the selection
-or the rest of the evaluation. Neither an expected type alone nor a pattern
-binding whose type depends on the pending result can seed the return. If
-rechecking finds that a guard or pattern value test requires a refused divisor,
-the dependent return is withdrawn before it can constrain callers. The check in
-`examples/specification/check/private-recursive-guard-inference/` shows
-successful returns without expected types at the caller. The semantic
-regression in `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
-checks that a call depending on a refused guard or value test supplies no
-caller constraint, generic instance, or invocation effects.
+While an `if` guard or `match` scrutinee waits, compatible arms with an
+independently established result type can seed a provisional return. A pattern
+known to be incompatible contributes no arm type. A catch-all arm with an
+independent result can seed a return, but reading a binding of the pending
+scrutinee cannot. An expected type alone is not a seed either. The provisional
+return allows rechecking; it does not admit evaluation of the selection. If a
+guard or a pattern's value test requires a refused divisor, the dependent
+return cannot constrain callers.
+
+The check in `examples/specification/check/private-recursive-guard-inference/`
+shows inferred returns for an `if` and for matches with literal and catch-all
+patterns, without expected types at the caller. The semantic regression in
+`crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
+contrasts a match whose only result reads the pending binding with an
+independent arm. It also checks that a call depending on a refused guard or
+value test supplies no caller constraint, generic instance, or invocation
+effects.
 
 A selected independent branch or field can still supply type evidence; it does
 not make the refused evaluation admissible. An ordinary recursive argument

@@ -9,9 +9,12 @@ specification-coverage: usage=#check-command; behavior=#discovery-and-ownership;
 
 Use `veln check [PATH ...]` to analyze source. With no paths, it recursively
 selects owned regular `.veln` files below the selected package root. A
-directory path is searched recursively; a file path selects that file. The
-final list is sorted and deduplicated. With `--json`, the command emits the
-check diagnostic envelope; otherwise it prints diagnostics or `ok`.
+directory path is searched recursively; a file path selects that file. If
+selection includes an exact `.test.veln` companion, it also includes the
+matching production source when it is a regular file. Diagnostics in that
+source can fail the check. The final list is sorted and deduplicated. With
+`--json`, the command emits the check diagnostic envelope; otherwise it prints
+diagnostics or `ok`.
 
 ## Discovery and ownership
 

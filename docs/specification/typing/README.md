@@ -2370,6 +2370,14 @@ record literal follows only the selected field. If a label is duplicated, the
 proof uses the first occurrence for recovery; it does not admit the record.
 A later field cannot establish or hide the first field's `Int` evidence.
 
+Within one source, the certificate reuses written type information keyed by
+resolved declaration, not by a name's spelling or by the type reported for
+an expression. It indexes record labels so that field selection, callable
+result lookup and whole-pattern checking can follow child types without
+redecoding the enclosing record. Constructor payload projections share the
+reconstructed payload types for their selection. This changes how the proof
+obtains type inputs, not the divisor judgement or v56 observation format.
+
 For a supported constructor projection, the selected declaration supplies the
 payload template. A fixed `Int` payload still supplies `Int` in a `let` or
 `match` pattern even if the constructor argument is ill-typed, unresolved, or
@@ -2429,8 +2437,12 @@ The [fact tests](typing-facts-tests.pl) distinguish valid patterns, patterns
 with an absent sibling field, and subjects whose shape cannot be
 reconstructed. They remove an observed refusal on a valid selection, add one
 on an incompatible selection, and check that an unknown pattern does not
-certify refusal with or without the observation. This is not a general
-pattern admission check. The semantic tests in
+certify refusal with or without the observation. For nested written record
+fields, they also remove a refusal for an `Int` field and forge refusals for
+nonzero divisors or `Bool` fields. A separate wide-record regression bounds
+inferences in the divisor observation check, including type indexing but
+excluding fact export and other certificates. This is not a general pattern
+admission check. The semantic tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/` separately check that
 diagnostic-only selection publishes no checked bindings and a failed generic
 call publishes no instance, invocation effects, or tentative constraints.
@@ -2797,10 +2809,13 @@ divisor refusal that withdraws a dependent result. The semantic regressions in
 whether a compatible or incompatible argument admits an instance and its
 invocation effects. The tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
-separately check recursive branches and waiting guards that lose or retain
-independent evidence when a divisor is refused. The check in
-`examples/specification/check/private-recursive-guard-inference/` checks an
-omitted return with a compatible guard that needs the provisional result.
+separately check whether a waiting guard or scrutinee can use an independent
+arm. They also check that reading the pending binding alone does not seed a
+return and that a refused value test prevents publication. The check in
+`examples/specification/check/private-recursive-guard-inference/` accepts
+calls with no expected result type when a guard or scrutinee needs the
+provisional result. These checks do not extend the scalar evidence comparison
+to provisional recursive results.
 The comparison does not classify unresolved type names from spelling alone.
 Selection paths are bounded to eight steps; other composite signatures, heterogeneous
 joins and contextual back-propagation beyond [closed wrappers](#closed-private-wrappers)

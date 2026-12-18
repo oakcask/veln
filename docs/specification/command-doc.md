@@ -7,13 +7,14 @@ specification-coverage: usage=#doc-command; behavior=#metadata-and-generated-con
 
 # Doc Command
 
-Use `veln doc [PATH ...]` to generate deterministic Markdown. Path selection
-follows `check`: no paths discovers recursively, directories are recursive,
-files are explicit, and the selected paths are sorted and deduplicated.
-Exact `.test.veln` companions are excluded from the public document,
-including when explicitly named. `_test.veln` integration modules remain
-ordinary sources. If no public source remains, metadata is still emitted and
-the module section says that no source modules were selected.
+Use `veln doc [PATH ...]` to generate deterministic Markdown. With no paths,
+the command discovers sources recursively from the selected package root. It
+searches directory arguments recursively and selects explicit file arguments.
+It sorts and deduplicates the selected paths. An exact `.test.veln` companion
+is excluded even when explicitly named; naming it alone does not select its
+production source. `_test.veln` integration modules remain ordinary sources.
+If no public source remains, metadata is still emitted and the module section
+says that no source modules were selected.
 
 ## Metadata and generated content
 

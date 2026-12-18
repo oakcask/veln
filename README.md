@@ -79,8 +79,8 @@ veln --help
 | `veln check --json hello.veln` | Check source and emit structured diagnostics. |
 | `veln fmt hello.veln` | Format source files. |
 | `veln run main hello.veln` | Run the selected entry function. |
-| `veln test path/to/project` | Run tests. |
-| `veln doc path/to/project` | Generate documentation. |
+| `veln test .` | Run tests in the current package directory. |
+| `veln doc .` | Generate documentation for the current package directory. |
 | `veln repair --dry-run --json hello.veln` | Preview repair candidates. |
 | `veln explain --list` | List diagnostics with built-in explanations. |
 | `veln metrics --json path/to/project` | Report source dependency metrics. |
@@ -88,6 +88,10 @@ veln --help
 | `veln lsp` | Start the language server on stdio. |
 | `veln mcp` | Start the MCP server on stdio. |
 
+Run `check`, `run`, `test`, `doc`, and `repair` from inside the package you
+want to analyze. A path argument selects sources within that package; it does
+not select a different
+[package root](docs/specification/command-analysis.md#shared-command-analysis).
 Use `veln <command> --help` for arguments and options.
 
 ## Documentation

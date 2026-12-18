@@ -1254,12 +1254,14 @@ unsupported boundaries, and anonymous boundaries under
 The checked
 [`language-reference-resources`](../../examples/specification/mcp/language-reference-resources/)
 transcript covers language index and topic discovery, exact reads, documentation
-tool projections, search, and unknown or stale snapshot failures. The
+tool projections, search, and rejection of unknown snapshot URIs. The
 transcript reads the index URI from the resource list and follows a topic link
 in that index for `resources/read`. Its `read_doc` call uses the topic URI from
 the resource list. Successful reads do not pin a snapshot digest. A catalog
 content change rotates those URIs without changing the MCP list, read, or
-documentation-tool contracts described above.
+documentation-tool contracts described above. The server tests in
+`crates/veln-mcp/src/server/tests/language_tools.rs` also check that `read_doc`
+rejects a well-formed but noncurrent snapshot digest.
 The interactive CLI test in
 [`package_documentation_resources.rs`](../../crates/veln-cli/tests/toolchain_harness/package_documentation_resources.rs)
 follows the listed index and exact module/declaration links without pinning
