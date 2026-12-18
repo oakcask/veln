@@ -120,39 +120,68 @@ pub(in super::super) fn infer_private_ordinary_instance(
     if owns_shapes {
         context.independent_shapes = None;
     }
-    let recovery = if retain_argument_context
+    let (progress, recovery) = resolve_private_ordinary_attempt(
+        instance,
+        signature,
+        args,
+        retain_argument_context,
+        &argument_statuses,
+        argument_before.as_deref(),
+        before,
+        retry,
+        &local_completion,
+        context,
+    );
+    let invocation = OrdinaryArgumentStatus::for_invocation(&argument_statuses, progress.is_some());
+    (progress, invocation, recovery)
+}
+
+// A refused divisor retains only the argument-evaluation context. All other
+// attempts proceed through ordinary instance completion and its transaction.
+#[allow(clippy::too_many_arguments)]
+fn resolve_private_ordinary_attempt(
+    instance: Option<crate::call_resolution::generic::InstanceProgress>,
+    signature: &FunctionSignature,
+    args: &[&Expr],
+    retain_argument_context: bool,
+    argument_statuses: &[OrdinaryArgumentStatus],
+    argument_before: Option<&[Option<usize>]>,
+    failure_count_before: usize,
+    retry: bool,
+    local_completion: &[bool],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> (
+    Option<crate::call_resolution::generic::InstanceProgress>,
+    Option<(crate::semantic_model::TypeArgs, ScopedArgumentCompletions)>,
+) {
+    let recovery = (retain_argument_context
         && argument_statuses
             .iter()
-            .any(|status| status.refusal == ValueRefusal::ZeroDivisor)
-    {
+            .any(|status| status.refusal == ValueRefusal::ZeroDivisor))
+    .then(|| {
         instance
             .as_ref()
             .map(|progress| progress.instance.params.clone())
-    } else {
-        None
-    };
-    let (progress, recovery) = if let Some(params) = recovery {
+    })
+    .flatten();
+    if let Some(params) = recovery {
         let completions = context.bindings.scoped_argument_completions(
             args,
-            argument_before
-                .as_deref()
-                .expect("retained argument boundaries"),
+            argument_before.expect("retained argument boundaries"),
         );
         // The context is usable only for argument evaluation, not as an
         // instance, even when the independent type constraints solved.
         (None, Some((params, completions)))
     } else {
         let progress = finish_private_ordinary_instance(
-            instance.filter(|_| *context.failures == before),
+            instance.filter(|_| *context.failures == failure_count_before),
             signature,
             retry,
-            &local_completion,
+            local_completion,
             context,
         );
         (progress, None)
-    };
-    let invocation = OrdinaryArgumentStatus::for_invocation(&argument_statuses, progress.is_some());
-    (progress, invocation, recovery)
+    }
 }
 
 // Only the completed instance may publish local binding completions.

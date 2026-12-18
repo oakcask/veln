@@ -2,7 +2,6 @@ mod numeric_shapes;
 pub(super) use numeric_shapes::effect_operator_operand_type;
 mod call_context;
 mod callable_effects;
-mod constructor_context;
 mod effect_argument_types;
 mod explicit_calls;
 mod function_resolution;
@@ -18,7 +17,7 @@ pub(super) use callable_effects::{
     instantiate_call_effect_rows, instantiate_local_call_effect_rows,
     recovered_explicit_argument_context,
 };
-pub(super) use constructor_context::effect_constructor_call;
+pub(super) use effect_argument_types::effect_constructor_call;
 pub(super) use explicit_calls::{explicit_effect_instance, instantiate_explicit_call_effects};
 
 use super::effect_inference::EffectsByFunction;

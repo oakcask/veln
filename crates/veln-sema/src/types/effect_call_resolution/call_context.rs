@@ -1,4 +1,5 @@
 use super::*;
+use crate::effect_rows::mask_call_bound_effect_row;
 
 // Argument effects use parameter context and local completions even if an
 // invocation is refused. The completion is then scoped to this argument list;
@@ -19,6 +20,35 @@ enum ArgumentContextStatus {
 }
 
 impl EffectCallContext {
+    // Admission controls invocation effects and tentative completions, not
+    // independently known parameter context. Both effect collectors must retain
+    // that context even for an effectful consumer or a block argument; otherwise a
+    // nested call rejected by its result type is re-admitted. This context excludes
+    // call-bound rows, whether unsolved or from a rejected solution, and bindings.
+    pub(super) fn independent(
+        params: &[Type],
+        variadic: Option<&Type>,
+        row: Option<&str>,
+        count: usize,
+    ) -> Self {
+        Self::parameters(independent_argument_params(params, variadic, row, count))
+    }
+
+    pub(super) fn refused_with_params(
+        params: &[Type],
+        variadic: Option<&Type>,
+        row: Option<&str>,
+        count: usize,
+        bindings: Option<PrivateBindings>,
+        completions: ScopedArgumentCompletions,
+    ) -> Self {
+        Self::refused(
+            independent_argument_params(params, variadic, row, count),
+            bindings,
+            completions,
+        )
+    }
+
     pub(in crate::types) fn parameters(params: crate::semantic_model::TypeArgs) -> Self {
         Self {
             params,
@@ -136,4 +166,33 @@ impl EffectCallContext {
             }
         }
     }
+}
+
+fn independent_argument_params(
+    params: &[Type],
+    variadic: Option<&Type>,
+    row: Option<&str>,
+    count: usize,
+) -> crate::semantic_model::TypeArgs {
+    let params = argument_params(params, variadic, count);
+    match row {
+        Some(row) => params
+            .iter()
+            .map(|param| mask_call_bound_effect_row(param, row))
+            .collect(),
+        None => params,
+    }
+}
+
+// Match only supplied arguments: truncate missing fixed parameters, expand a
+// variadic tail, and leave extra arguments without a fabricated parameter.
+// Both collectors use get(index), so a known prefix also represents bad arity.
+fn argument_params(
+    params: &[Type],
+    variadic: Option<&Type>,
+    count: usize,
+) -> crate::semantic_model::TypeArgs {
+    (0..count)
+        .map_while(|index| params.get(index).or(variadic).cloned())
+        .collect()
 }

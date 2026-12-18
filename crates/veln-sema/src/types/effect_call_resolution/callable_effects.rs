@@ -3,9 +3,7 @@ use super::effect_argument_types::{
     inferred_ordinary_call_effects,
 };
 use super::*;
-use crate::effect_rows::{
-    instantiate_effect_rows, instantiate_effect_rows_in_type, mask_call_bound_effect_row,
-};
+use crate::effect_rows::{instantiate_effect_rows, instantiate_effect_rows_in_type};
 
 pub(in crate::types) fn instantiate_call_effect_rows(
     signature: &FunctionSignature,
@@ -16,7 +14,7 @@ pub(in crate::types) fn instantiate_call_effect_rows(
     if signature.refused_divisor_return {
         return Some((
             Vec::new(),
-            independent_argument_context(
+            EffectCallContext::independent(
                 &signature.params,
                 signature.variadic.as_ref(),
                 None,
@@ -80,7 +78,7 @@ pub(in crate::types) fn instantiate_local_call_effect_rows(
     if effect_binding_is_rejected(binding) {
         return Some((
             Vec::new(),
-            independent_argument_context(params, variadic.as_deref(), row, args.len()),
+            EffectCallContext::independent(params, variadic.as_deref(), row, args.len()),
         ));
     }
     let effects = lexical_effects_for_bare_callee(
@@ -135,7 +133,7 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
     if !arity_matches {
         return Some((
             Vec::new(),
-            independent_argument_context(params, variadic, row, args.len()),
+            EffectCallContext::independent(params, variadic, row, args.len()),
         ));
     }
     let arguments = args.iter().collect::<Vec<_>>();
@@ -149,7 +147,7 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
         // the body check at every enclosing call.
         return Some((
             Vec::new(),
-            independent_argument_context(params, variadic, row, args.len()),
+            EffectCallContext::independent(params, variadic, row, args.len()),
         ));
     }
     Some(checked_callable_effect_context(
@@ -188,52 +186,7 @@ pub(in crate::types) fn recovered_explicit_argument_context(
         &result,
         &signature.effects,
     );
-    independent_argument_context(&params, None, row.as_deref(), count)
-}
-
-// Admission controls invocation effects and tentative completions, not
-// independently known parameter context. Both effect collectors must retain
-// that context even for an effectful consumer or a block argument; otherwise a
-// nested call rejected by its result type is re-admitted. This context excludes
-// call-bound rows, whether unsolved or from a rejected solution, and bindings.
-fn independent_argument_context(
-    params: &[Type],
-    variadic: Option<&Type>,
-    row: Option<&str>,
-    count: usize,
-) -> EffectCallContext {
-    EffectCallContext::parameters(independent_argument_params(params, variadic, row, count))
-}
-
-pub(super) fn refused_argument_context(
-    params: &[Type],
-    variadic: Option<&Type>,
-    row: Option<&str>,
-    count: usize,
-    bindings: Option<PrivateBindings>,
-    completions: ScopedArgumentCompletions,
-) -> EffectCallContext {
-    EffectCallContext::refused(
-        independent_argument_params(params, variadic, row, count),
-        bindings,
-        completions,
-    )
-}
-
-fn independent_argument_params(
-    params: &[Type],
-    variadic: Option<&Type>,
-    row: Option<&str>,
-    count: usize,
-) -> crate::semantic_model::TypeArgs {
-    let params = argument_params(params, variadic, count);
-    match row {
-        Some(row) => params
-            .iter()
-            .map(|param| mask_call_bound_effect_row(param, row))
-            .collect(),
-        None => params,
-    }
+    EffectCallContext::independent(&params, None, row.as_deref(), count)
 }
 
 // Admit arguments, row bounds, and the result as one transaction. Only an
@@ -254,7 +207,7 @@ fn checked_callable_effect_context(
     if checked.refused_divisor {
         return (
             Vec::new(),
-            refused_argument_context(
+            EffectCallContext::refused_with_params(
                 params,
                 variadic,
                 row,
@@ -287,7 +240,7 @@ fn checked_callable_effect_context(
     }
     (
         Vec::new(),
-        independent_argument_context(params, variadic, row, arguments.len()),
+        EffectCallContext::independent(params, variadic, row, arguments.len()),
     )
 }
 
@@ -301,17 +254,4 @@ fn pure_row_free_call_wraps_call(
         && args
             .iter()
             .any(|arg| matches!(arg.kind, ExprKind::Call { .. }))
-}
-
-// Match only supplied arguments: truncate missing fixed parameters, expand a
-// variadic tail, and leave extra arguments without a fabricated parameter.
-// Both collectors use get(index), so a known prefix also represents bad arity.
-fn argument_params(
-    params: &[Type],
-    variadic: Option<&Type>,
-    count: usize,
-) -> crate::semantic_model::TypeArgs {
-    (0..count)
-        .map_while(|index| params.get(index).or(variadic).cloned())
-        .collect()
 }

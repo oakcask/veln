@@ -533,6 +533,27 @@ fn checked_argument_evidence(
     args: &[&Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (Option<Vec<Type>>, bool, ScopedArgumentCompletions) {
+    let (actuals, complete, refused_divisor, before) =
+        collect_checked_argument_evidence(params, variadic, row, args, context);
+    let completions = if refused_divisor {
+        context.bindings.scoped_argument_completions(args, &before)
+    } else {
+        context.bindings.commit_inference_transaction();
+        Vec::new()
+    };
+    let comparisons = complete
+        .then(|| replay_checked_argument_evidence(params, variadic, row, args, actuals, context))
+        .flatten();
+    (comparisons, refused_divisor, completions)
+}
+
+fn collect_checked_argument_evidence(
+    params: &[Type],
+    variadic: Option<&Type>,
+    row: Option<&str>,
+    args: &[&Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> (Vec<Type>, bool, bool, Vec<Option<usize>>) {
     let mut actuals = Vec::with_capacity(args.len());
     let mut complete = true;
     let mut refused_divisor = false;
@@ -555,16 +576,7 @@ fn checked_argument_evidence(
             complete = false;
         }
     }
-    let completions = if refused_divisor {
-        context.bindings.scoped_argument_completions(args, &before)
-    } else {
-        context.bindings.commit_inference_transaction();
-        Vec::new()
-    };
-    let comparisons = complete
-        .then(|| replay_checked_argument_evidence(params, variadic, row, args, actuals, context))
-        .flatten();
-    (comparisons, refused_divisor, completions)
+    (actuals, complete, refused_divisor, before)
 }
 
 fn replay_checked_argument_evidence(

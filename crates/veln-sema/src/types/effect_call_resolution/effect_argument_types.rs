@@ -1,4 +1,10 @@
+mod aggregate_arguments;
+mod constructors;
 mod row_admission;
+
+use aggregate_arguments::{type_for_effect_list, type_for_effect_record};
+pub(in crate::types) use constructors::effect_constructor_call;
+use constructors::type_for_effect_constructor;
 
 pub(super) use row_admission::{
     callable_argument_comparisons, checked_callable_row_substitutions,
@@ -243,82 +249,6 @@ fn type_for_effect_perform(
     Some(signature.return_type.clone())
 }
 
-// Keep element queries in this read-only context, just like record fields.
-// Falling back to private body inference would copy every visible binding for
-// every list argument and every contextual retry.
-fn type_for_effect_list(
-    items: &[Expr],
-    expected: &Type,
-    context: &ExprEffectContext<'_>,
-) -> Option<Type> {
-    let element = expected.vec_part().unwrap_or(&Type::Unknown);
-    if !element.contains_unknown() {
-        for item in items {
-            let actual = type_for_effect_call_argument(item, element, context)?;
-            if !crate::type_relations::is_assignable_with_registry(element, &actual, context.adts) {
-                return None;
-            }
-        }
-        return Some(Type::vec(element.clone()));
-    }
-    let mut result = Type::Unknown;
-    let mut joined: Option<crate::aggregate_type_join::AggregateTypeJoin> = None;
-    for item in items {
-        let actual = type_for_effect_call_argument(item, element, context)?;
-        if let Some(joined) = joined.as_mut() {
-            if !joined.try_join(context.adts, &actual) {
-                return None;
-            }
-        } else if result == Type::Unknown {
-            // Unknown is not a join domain. Scalars use exact equality;
-            // records and ADTs initialize a structural join from real evidence.
-            joined = crate::aggregate_type_join::AggregateTypeJoin::new(context.adts, &actual);
-            result = actual;
-        } else if actual != result && actual != Type::Unknown {
-            return None;
-        }
-    }
-    match joined {
-        Some(joined) => joined.resolved_result_type().map(Type::vec),
-        None => Some(Type::vec(result)),
-    }
-}
-
-fn type_for_effect_record(
-    fields: &[veln_ast::RecordField],
-    expected: &Type,
-    context: &ExprEffectContext<'_>,
-) -> Option<Type> {
-    if fields.is_empty()
-        && let Some(dictionary) =
-            empty_record_dictionary_context(&Type::Record(Vec::new()), Some(expected))
-    {
-        return Some(dictionary.clone());
-    }
-    if !record_fields_are_unique(fields) {
-        return None;
-    }
-    let expected_fields = match expected {
-        Type::Record(fields) => fields.as_slice(),
-        Type::Unknown => &[],
-        _ => return None,
-    };
-    fields
-        .iter()
-        .map(|field| {
-            let expected_field = expected_fields
-                .iter()
-                .find(|(name, _)| name == &field.name)
-                .map_or(&Type::Unknown, |(_, ty)| ty);
-            Some((
-                field.name.clone(),
-                type_for_effect_call_argument(&field.expr, expected_field, context)?,
-            ))
-        })
-        .collect::<Option<Vec<_>>>()
-        .map(Type::Record)
-}
-
 fn type_for_effect_pipeline(
     expr: &Expr,
     left: &Expr,
@@ -418,9 +348,7 @@ fn type_for_resolved_effect_call(
         }
     }
 
-    if let Some(constructed) =
-        super::constructor_context::type_for_effect_constructor(callee, args, expected, context)
-    {
+    if let Some(constructed) = type_for_effect_constructor(callee, args, expected, context) {
         return Some(constructed);
     }
     type_for_callable_effect_call(target?.callable()?, args, context)
@@ -547,44 +475,63 @@ fn infer_effect_call_instance(
     context: &ExprEffectContext<'_>,
 ) -> EffectInstanceCheck {
     let arguments = args.iter().collect::<Vec<_>>();
-    if let Some(mut bindings) = incomplete_effect_call_bindings(&arguments, context.bindings) {
-        let (progress, recovery, refused_divisor) = infer_checked_effect_call_instance(
-            signature,
-            &arguments,
-            expected,
-            context.current_module,
-            context.current_package,
-            context.uses,
-            &mut bindings,
-            context.argument_types.get_or_init(|| {
-                CheckedEffectArgumentTypes::new(
-                    context
-                        .functions
-                        .iter()
-                        .map(crate::types::FunctionPublication::from),
-                    context.explicit_calls,
-                )
-            }),
-            context.adts,
-            context.retry_generic_arguments,
-            EffectArgumentDeclarations {
-                in_defer: context.in_defer,
-                value_environment: context.value_environment,
-                functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
-                    context,
-                ),
-                effects: context.user_effects,
-                handlers: context.handlers,
-                companion_access_targets: context.companion_effect_access_targets,
-            },
+    if let Some(bindings) = incomplete_effect_call_bindings(&arguments, context.bindings) {
+        return infer_captured_effect_call_instance(
+            signature, &arguments, expected, context, bindings,
         );
-        notify_divisor_refusal(context, refused_divisor);
-        return EffectInstanceCheck {
-            progress,
-            bindings: Some(bindings),
-            recovery,
-        };
     }
+    infer_read_only_effect_call_instance(signature, &arguments, expected, context)
+}
+
+fn infer_captured_effect_call_instance(
+    signature: &FunctionSignature,
+    arguments: &[&Expr],
+    expected: Option<&Type>,
+    context: &ExprEffectContext<'_>,
+    mut bindings: PrivateBindings,
+) -> EffectInstanceCheck {
+    let (progress, recovery, refused_divisor) = infer_checked_effect_call_instance(
+        signature,
+        arguments,
+        expected,
+        context.current_module,
+        context.current_package,
+        context.uses,
+        &mut bindings,
+        context.argument_types.get_or_init(|| {
+            CheckedEffectArgumentTypes::new(
+                context
+                    .functions
+                    .iter()
+                    .map(crate::types::FunctionPublication::from),
+                context.explicit_calls,
+            )
+        }),
+        context.adts,
+        context.retry_generic_arguments,
+        EffectArgumentDeclarations {
+            in_defer: context.in_defer,
+            value_environment: context.value_environment,
+            functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(context),
+            effects: context.user_effects,
+            handlers: context.handlers,
+            companion_access_targets: context.companion_effect_access_targets,
+        },
+    );
+    notify_divisor_refusal(context, refused_divisor);
+    EffectInstanceCheck {
+        progress,
+        bindings: Some(bindings),
+        recovery,
+    }
+}
+
+fn infer_read_only_effect_call_instance(
+    signature: &FunctionSignature,
+    arguments: &[&Expr],
+    expected: Option<&Type>,
+    context: &ExprEffectContext<'_>,
+) -> EffectInstanceCheck {
     let mut rejected = vec![false; arguments.len()];
     let refused_divisor = std::cell::Cell::new(false);
     // Use the same bounded sibling completion and context-change retries as
@@ -709,7 +656,7 @@ pub(super) fn check_declared_argument_list(
         callable_argument_comparisons(params, None, row, &arguments, bindings.as_mut(), context);
     notify_divisor_refusal(context, checked.refused_divisor);
     if checked.refused_divisor {
-        return Some(super::callable_effects::refused_argument_context(
+        return Some(EffectCallContext::refused_with_params(
             params,
             None,
             row,
