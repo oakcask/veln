@@ -258,7 +258,7 @@ fn generic_local_scheme_aliases_rejected_handler_arguments_do_not_complete_local
         "begin\n call(xs, id, perform Supply::supply())\n end, \"bad\"",
     ] {
         let source = format!(
-            "effect Ask\n ask() -> Int\nend\nhandler answer(value: Vec<Int>, flag: Bool) for Ask\n ask() => 42\nend\neffect Supply\n supply() -> Int\nend\n{IDENTITY}fn noisy<T>(xs: Vec<Int>, callback: fn(T) -> T, n: Int) -> Vec<Int> effects [time]\n []\nend\nfn wrapper() -> ()\n let call = noisy\n let id = identity\n let xs = []\n let ys = xs\n handle perform Ask::ask() with answer({arguments})\n let fixed: Vec<String> = ys\n let good = id(xs)\n let other = id(42)\n ()\nend\npub fn entry() -> () effects [Supply]\n wrapper()\nend\n"
+            "effect Ask\n ask() -> Int\nend\nhandler answer(value: Vec<Int>, flag: Bool) for Ask\n ask() => 42\nend\neffect Supply\n supply() -> Int\nend\n{IDENTITY}fn noisy<T>(xs: Vec<Int>, callback: fn(T) -> T, n: Int) -> Vec<Int> effects [time]\n []\nend\nfn wrapper() -> ()\n let call = noisy\n let id = identity\n let xs = []\n let ys = xs\n handle perform Ask::ask() with answer({arguments})\n let fixed: Vec<String> = ys\n let good = id(xs)\n let other = id(42)\n ()\nend\npub fn entry() -> () effects [Supply, Ask]\n wrapper()\nend\n"
         );
         let (module, diagnostics) = analyze(&source);
         assert!(!diagnostics.is_empty(), "{source}");
@@ -266,7 +266,7 @@ fn generic_local_scheme_aliases_rejected_handler_arguments_do_not_complete_local
             !diagnostics.iter().any(|d| d.id == "effect.missing_public"),
             "{source}\n{diagnostics:#?}"
         );
-        assert_eq!(wrapper_effects(&module), ["Supply"], "{source}");
+        assert_eq!(wrapper_effects(&module), ["Ask", "Supply"], "{source}");
         let checked = facts(&module, "wrapper");
         assert_eq!(checked.generic.len(), 2, "{source}");
         assert!(
@@ -294,7 +294,7 @@ fn generic_local_scheme_aliases_handler_context_rejects_callback_selection() {
         );
         let (module, diagnostics) = analyze(&source);
         assert!(!diagnostics.is_empty(), "{source}");
-        assert_eq!(wrapper_effects(&module), Vec::<String>::new(), "{source}");
+        assert_eq!(wrapper_effects(&module), ["Ask"], "{source}");
         let checked = facts(&module, "wrapper");
         assert!(checked.generic.is_empty());
         assert!(checked.generic_values.is_empty());
@@ -380,7 +380,7 @@ fn generic_local_scheme_aliases_rejected_handler_context_rolls_back_known_comple
         assert!(!diagnostics.is_empty(), "{source}");
         assert_eq!(
             wrapper_effects(&module),
-            Vec::<String>::new(),
+            ["Ask"],
             "{source}\n{diagnostics:#?}"
         );
         let checked = facts(&module, "wrapper");

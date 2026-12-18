@@ -366,7 +366,11 @@ fn visit_handler_effect_regions(
     let handled_effect_count = handled_effects.len();
     for entry in entries {
         let expr_context = context.expression_context(current_module, current_package, bindings);
-        let call = effect_handler_context(entry, &expr_context);
+        let handler = handler_for_path(&entry.handler, &expr_context);
+        let call = handler.and_then(|h| admit_effect_handler_arguments(h, entry, &expr_context));
+        let handled_effect = handler
+            .filter(|_| track_handled_effects && call.is_some())
+            .map(|h| h.effect.clone());
         if let Some(call) = &call {
             call.complete_bindings(bindings);
         }
@@ -385,14 +389,10 @@ fn visit_handler_effect_regions(
                 lexical,
             );
         }
-        if track_handled_effects {
-            let expr_context =
-                context.expression_context(current_module, current_package, bindings);
-            if let Some(handler) = handler_for_path(&entry.handler, &expr_context) {
-                #[cfg(test)]
-                effect_inference_counters::record_handled_effect_stack_work(1);
-                handled_effects.push(handler.effect.clone());
-            }
+        if let Some(effect) = handled_effect {
+            #[cfg(test)]
+            effect_inference_counters::record_handled_effect_stack_work(1);
+            handled_effects.push(effect);
         }
     }
     visit_nested_effect_regions(

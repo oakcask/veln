@@ -40,6 +40,7 @@ impl PrivateExprInference {
     // refused child evaluation, even when the selected result is independent.
     pub(super) fn record_evaluation_refusal(&mut self, child_refused: bool) {
         self.divisor_refused |= child_refused || self.value_refusal() == ValueRefusal::ZeroDivisor;
+        self.awaiting_private_return &= !self.divisor_refused;
     }
 
     pub(super) fn argument_refusal(&self) -> ValueRefusal {
@@ -149,6 +150,54 @@ impl PrivateExprInference {
             awaiting_private_return: false,
             needs_constructor_context: false,
         }
+    }
+}
+
+// Operators and guards consume evaluations, not just their selected values.
+// A compatible pending input can be rechecked at the return fixed point;
+// neither a refused input nor an unrelated admission failure can wait.
+pub(super) struct RequiredInputs {
+    refusal: ValueRefusal,
+    pending: bool,
+    complete_or_pending: bool,
+    failures_before: usize,
+}
+
+impl RequiredInputs {
+    pub(super) fn new(context: &PrivateSignatureInferContext<'_, '_>) -> Self {
+        Self {
+            refusal: ValueRefusal::None,
+            pending: false,
+            complete_or_pending: true,
+            failures_before: *context.failures,
+        }
+    }
+
+    pub(super) fn observe(&mut self, input: &PrivateExprInference) {
+        self.refusal |= input.argument_refusal();
+        self.pending |= input.awaiting_private_return;
+        self.complete_or_pending &= input.accepted || input.awaiting_private_return;
+    }
+
+    pub(super) fn is_pending(&self) -> bool {
+        self.pending
+    }
+
+    pub(super) fn finish(
+        self,
+        result: PrivateExprInference,
+        refusal: ValueRefusal,
+        context: &PrivateSignatureInferContext<'_, '_>,
+    ) -> PrivateExprInference {
+        let refusal = self.refusal | refusal;
+        let mut result = result.with_required_input_refusal(refusal);
+        if self.pending && refusal == ValueRefusal::None {
+            result.accepted = false;
+            result.awaiting_private_return =
+                self.complete_or_pending && *context.failures == self.failures_before;
+            result.may_contribute &= result.awaiting_private_return;
+        }
+        result
     }
 }
 

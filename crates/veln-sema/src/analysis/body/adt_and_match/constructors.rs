@@ -76,11 +76,12 @@ impl<'a> FunctionChecker<'a> {
         let diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
         let mut type_args = ConstructorTypeArgConstraints::new(constructor);
+        let mut payloads_admitted = true;
         for (index, field) in constructor.variant.payload_fields.iter().enumerate() {
             let Some(arg) = args.get(index) else {
                 continue;
             };
-            self.infer_constructor_payload(
+            payloads_admitted &= self.infer_constructor_payload(
                 expr,
                 arg,
                 field,
@@ -94,10 +95,13 @@ impl<'a> FunctionChecker<'a> {
             self.infer_expr(arg, None);
         }
         let result = type_args.finish(expected.map(|expected| &expected.ty), constructor);
-        if self.diagnostics.len() == diagnostic_count {
-            self.commit_binding_inference_transaction();
-        } else {
+        if self.diagnostics.len() != diagnostic_count || !payloads_admitted {
             self.rollback_binding_inference_transaction();
+            // The recovery carrier is not a checked result, even when the
+            // refused payload read did not produce another diagnostic.
+            self.rejected_call_applications += 1;
+        } else {
+            self.commit_binding_inference_transaction();
         }
         result
     }
@@ -112,7 +116,7 @@ impl<'a> FunctionChecker<'a> {
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor,
         type_args: &mut ConstructorTypeArgConstraints,
-    ) {
+    ) -> bool {
         let arg_expected = self.constructor_payload_expected(
             call,
             arg,
@@ -125,7 +129,13 @@ impl<'a> FunctionChecker<'a> {
         let diagnostic_count = self.diagnostics.len();
         let actual = self.infer_expr(arg, Some(&arg_expected));
         if self.diagnostics.len() != diagnostic_count {
-            return;
+            return false;
+        }
+        // A read of a refused binding may add no diagnostics here. Track
+        // its evaluation separately from the selected payload type.
+        let refusal = self.expression_argument_refusal(arg, Some(&arg_expected.ty));
+        if refusal.whole_value {
+            return false;
         }
         let admitted_expected = expected.is_some_and(|expected| {
             matches!(expected.source, ExpectedTypeSource::AdmittedAggregate)
@@ -150,7 +160,7 @@ impl<'a> FunctionChecker<'a> {
                 &arg_expected,
                 "call_argument",
             );
-            return;
+            return false;
         }
         let has_context = (expected.is_some() && !admitted_expected)
             || (!matches!(field.ty, AdtPayloadType::TypeParameter(_))
@@ -175,6 +185,7 @@ impl<'a> FunctionChecker<'a> {
             &inferred,
             diagnostic_count,
         );
+        !refusal.evaluation
     }
 
     #[allow(clippy::too_many_arguments)]

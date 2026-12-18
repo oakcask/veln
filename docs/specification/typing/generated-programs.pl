@@ -1150,16 +1150,19 @@ check_perform_programs(Observer,Rules) :-
           ; throw(error(generated_perform_mismatch(Ts,Source),_)) ) )).
 
 check_handler_programs(Observer,Rules) :-
-    ForSupply = entry([yes,no],[no,no],[no,no]),
     ForRequest = entry([no,yes],[no,no],[yes,no]),
     forall(member(Ts-Arg,[[int]-"42",[bool]-"false",[]-""]),
-        forall(member(Pairs,[[ForSupply-supply,ForRequest-request],[ForRequest-request,ForSupply-supply]]),
-            ( pairs_keys_values(Pairs,Steps,Written), maplist(pure_argument,Ts,As),
+        ( maplist(pure_argument,Ts,As),
+          % A refused construction has no handled mask or declaration row.
+          % These generated construction arguments are pure in either case.
+          ( once(derive(Rules,handler_arguments([int],As),_)) ->
+              Failed = false, Status = admitted, ForSupply = entry([yes,no],[no,no],[no,no])
+          ; Failed = true, Status = refused, ForSupply = entry([no,no],[no,no],[no,no]) ),
+          forall(member(Pairs,[[ForSupply-supply,ForRequest-request],[ForRequest-request,ForSupply-supply]]),
+            ( pairs_keys_values(Pairs,Steps,Written),
               once(derive(Rules,handle_result(Steps,body(int,[no,yes]),T,[Supply,no]),_)),
               ( Supply == yes -> Effect = " effects [Supply]", Expected = ['Supply']
               ; Effect = "", Expected = [] ),
-              ( once(derive(Rules,handler_arguments([int],As),_)) -> Failed = false, Status = admitted
-              ; Failed = true, Status = refused ),
               maplist(handler_source_entry(Arg),Written,Applications), atomic_list_concat(Applications,',\n\t\t',List),
               format(string(Source),'effect Supply~n\tvalue() -> Int~nend~n~neffect Request~n\tvalue() -> Int~nend~n~nhandler supply(x: Int) for Supply~n\tvalue() => x~nend~n~nhandler request() for Request effects [Supply]~n\tvalue() => perform Supply::value()~nend~n~nfn sample() -> Int~s~n\thandle perform Request::value() with~n\t\t~w~n\tend~nend~n',[Effect,List]),
               ( observe(Observer,Source,Failed,Facts), memberchk(signature(F,sample,[],T,Expected,Failed),Facts),
@@ -1167,7 +1170,7 @@ check_handler_programs(Observer,Rules) :-
                 setup_call_cleanup(trie_new(I),
                     ( index_calls(I,generated,Facts), check_handle(Rules,I,generated,Node,Failed,Status) ),
                     trie_destroy(I)) -> true
-              ; throw(error(generated_handler_mismatch(Ts,Written,Source),_)) ) ))).
+              ; throw(error(generated_handler_mismatch(Ts,Written,Source),_)) ) )) )).
 
 check_handled_match_programs(Observer,Rules) :-
     forall(member(A-B,["Ask::value()"-"Log::value()","Log::value()"-"Ask::value()"]),

@@ -948,7 +948,9 @@ or a pre-annotated local. An accepted construction can complete a shared
 monomorphic local for sibling arguments, subsequent handler entries, and the
 handled body. A rejected construction exports no tentative completion or
 contextual instance; independently evaluated argument effects remain required.
-Handler owner, import, visibility, and companion access rules still apply.
+A refused construction neither adds the handler's declared effects nor
+removes its handled effect from later entries or the body. Only an admitted
+construction can do either. Handler owner, import, visibility, and companion access rules still apply.
 The handler is not yet active while evaluating its own construction arguments,
 so it does not discharge their effects. The handler-context
 [`human`](../../examples/specification/check/generic-handler-context-effects-human/)
@@ -968,7 +970,10 @@ evaluation effects remain required, and the recovered type cannot supply
 [an omitted private return](types.md#inference-rules) that depends on that
 invocation. The check in
 `examples/specification/check/integer-zero-divisor-effect-arguments/` observes
-both failures at the divisor without a derived mismatch at the caller.
+both failures at the divisor without a derived mismatch at the caller. The
+[`handler effects` check](../../examples/specification/check/integer-zero-divisor-handler-effects-human/)
+contrasts a refused construction with an admitted one and shows the origin of
+an independent argument effect.
 
 ### Schema expressions
 

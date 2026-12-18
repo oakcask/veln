@@ -593,6 +593,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         if rejected_here && outcome.may_contribute {
             *self.failures += 1;
         }
+        outcome.awaiting_private_return &= !rejected_here;
         outcome.may_contribute &= !rejected_here;
         outcome.accepted &= !rejected_here;
         self.accepted &= outcome.accepted;
@@ -617,6 +618,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         if rejected_here && outcome.may_contribute {
             *self.failures += 1;
         }
+        outcome.awaiting_private_return &= !rejected_here;
         outcome.may_contribute &= !rejected_here;
         outcome.accepted &= !rejected_here;
         self.accepted &= outcome.accepted;

@@ -13,6 +13,7 @@ pub(super) fn infer_private_prefix_outcome(
     };
     let operand_expected =
         crate::operator_rules::operand_expected_type(expr, operand_context.as_ref());
+    let mut inputs = RequiredInputs::new(context);
     let outcome = context.infer_outcome(expr, operand_expected);
     let operand_type = match op {
         veln_ast::PrefixOp::Not => Type::bool(),
@@ -30,17 +31,13 @@ pub(super) fn infer_private_prefix_outcome(
         }
         veln_ast::PrefixOp::BitwiseNot => Type::int(),
     };
-    let failures = *context.failures;
+    inputs.observe(&outcome);
     reject_private_operator_operand(&outcome, &operand_type, context);
-    let refusal = outcome.argument_refusal();
-    let mut result = private_scalar_operator_outcome(operand_type, refusal);
-    // The operator's shape can be known before its required operand is ready.
-    // Carry the dependency without certifying the prefixed argument itself.
-    result.awaiting_private_return = outcome.awaiting_private_return
-        && refusal == ValueRefusal::None
-        && *context.failures == failures;
-    result.accepted &= !result.awaiting_private_return;
-    result
+    inputs.finish(
+        PrivateExprInference::successful(operand_type),
+        ValueRefusal::None,
+        context,
+    )
 }
 
 pub(super) fn infer_private_binary_outcome(
@@ -56,13 +53,16 @@ pub(super) fn infer_private_binary_outcome(
         } else {
             (left, right)
         };
+        let mut inputs = RequiredInputs::new(context);
         let left = context.infer_outcome(first, None);
         let expected = private_nullary_equality_candidate(peer, context)
             .then_some(&left.ty)
             .filter(|ty| !ty.contains_unknown());
         let right = context.infer_outcome(peer, expected);
-        if left.may_contribute
-            && right.may_contribute
+        inputs.observe(&left);
+        inputs.observe(&right);
+        if private_operator_operand_has_evidence(&left)
+            && private_operator_operand_has_evidence(&right)
             && !crate::type_relations::equality_operands_compatible(
                 &left.ty,
                 &right.ty,
@@ -71,9 +71,10 @@ pub(super) fn infer_private_binary_outcome(
         {
             *context.failures += 1;
         }
-        return private_scalar_operator_outcome(
-            Type::bool(),
-            left.value_refusal() | right.value_refusal(),
+        return inputs.finish(
+            PrivateExprInference::successful(Type::bool()),
+            ValueRefusal::None,
+            context,
         );
     }
 
@@ -139,7 +140,7 @@ fn infer_private_contextual_binary(
     operand: &Type,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    let mut refusal = ValueRefusal::None;
+    let mut inputs = RequiredInputs::new(context);
     let mut dividend_can_be_int = false;
     for (index, expr) in [left, right].into_iter().enumerate() {
         let expected = crate::operator_rules::operand_expected_type(expr, Some(operand));
@@ -148,12 +149,9 @@ fn infer_private_contextual_binary(
         if index == 0 {
             dividend_can_be_int = private_dividend_can_be_int(&outcome.ty);
         }
-        refusal |= outcome.value_refusal();
+        inputs.observe(&outcome);
     }
-    if dividend_can_be_int {
-        refusal |= private_divisor_refusal(op, operand, right, context);
-    }
-    private_scalar_operator_outcome(private_binary_result_type(op, operand), refusal)
+    finish_private_binary(op, right, operand, dividend_can_be_int, inputs, context)
 }
 
 fn infer_private_uncontextualized_binary(
@@ -162,6 +160,7 @@ fn infer_private_uncontextualized_binary(
     right: &Expr,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
+    let mut inputs = RequiredInputs::new(context);
     let lhs = context.infer_outcome(left, None);
     let rhs = context.infer_outcome(right, None);
     let dividend_can_be_int = private_dividend_can_be_int(&lhs.ty);
@@ -172,11 +171,29 @@ fn infer_private_uncontextualized_binary(
     };
     reject_private_operator_operand(&lhs, &operand, context);
     reject_private_operator_operand(&rhs, &operand, context);
-    let mut refusal = lhs.value_refusal() | rhs.value_refusal();
-    if dividend_can_be_int {
-        refusal |= private_divisor_refusal(op, &operand, right, context);
-    }
-    private_scalar_operator_outcome(private_binary_result_type(op, &operand), refusal)
+    inputs.observe(&lhs);
+    inputs.observe(&rhs);
+    finish_private_binary(op, right, &operand, dividend_can_be_int, inputs, context)
+}
+
+fn finish_private_binary(
+    op: veln_ast::BinaryOp,
+    right: &Expr,
+    operand: &Type,
+    dividend_can_be_int: bool,
+    inputs: RequiredInputs,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    let refusal = if dividend_can_be_int {
+        private_divisor_refusal(op, operand, right, context)
+    } else {
+        ValueRefusal::None
+    };
+    inputs.finish(
+        PrivateExprInference::successful(private_binary_result_type(op, operand)),
+        refusal,
+        context,
+    )
 }
 
 fn private_dividend_can_be_int(ty: &Type) -> bool {
@@ -202,14 +219,6 @@ fn private_divisor_refusal(
         ValueRefusal::ZeroDivisor
     } else {
         ValueRefusal::None
-    }
-}
-
-fn private_scalar_operator_outcome(ty: Type, refusal: ValueRefusal) -> PrivateExprInference {
-    if refusal != ValueRefusal::None {
-        PrivateExprInference::rejected(ty).with_rejected_result(refusal)
-    } else {
-        PrivateExprInference::successful(ty)
     }
 }
 
@@ -256,11 +265,16 @@ fn reject_private_operator_operand(
     expected: &Type,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) {
-    if (outcome.may_contribute || outcome.awaiting_private_return)
+    if private_operator_operand_has_evidence(outcome)
         && !crate::type_relations::is_assignable_with_registry(expected, &outcome.ty, context.adts)
     {
         *context.failures += 1;
     }
+}
+
+fn private_operator_operand_has_evidence(outcome: &PrivateExprInference) -> bool {
+    outcome.argument_refusal() == ValueRefusal::None
+        && (outcome.may_contribute || outcome.awaiting_private_return)
 }
 
 impl PrivateSignatureInferContext<'_, '_> {

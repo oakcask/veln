@@ -1247,15 +1247,18 @@ the call or commit an instance. The recovery case in
 `examples/specification/check/integer-zero-divisor-probe-recovery/`
 observes the inner divisor error without an extra argument type mismatch.
 
-A comparison that requires a refused result does not contribute `Bool`
-as a bound. If `bad(n)` has a refused result and `n` is `Int`, then in
+A comparison that requires a refused operand evaluation does not contribute
+`Bool` as a bound. This includes an operand block whose tail has a type of
+its own but whose earlier statement refused a divisor. If `bad(n)` has a refused result and `n` is `Int`, then in
 `take(bad(n) == bad(n), n, [])` only `n` supplies a bound for `T`. The
 argument `[]` can be checked as `Vec<Int>`, but the invocation is still
 rejected. A clean selected field or block tail can itself supply a bound
 when an unselected field or earlier statement reports a divisor error.
 That error still rejects the invocation. An independent `if` branch or
 `match` arm can likewise supply a type for checking an argument without
-admitting its evaluation. For example, if `fixed` has signature
+admitting its evaluation. However, if such an `if` expression is itself a
+refused guard, the branches it controls cannot establish the enclosing
+`if` result. For example, if `fixed` has signature
 `fn(Int) -> Int`, one branch of an argument can supply `Int` even when another
 branch depends on `bad(n)`. The call to `fixed` is still rejected, so comparing
 its result with `n` does not supply a `Bool` bound to `take`. In that call to
@@ -1917,6 +1920,17 @@ See the [effect rules](effects.md#effect-labels) for which effects remain
 when an argument is refused.
 An independent `relay(true)` can determine `Bool` in either call order.
 
+Constructor payloads can provide types to one another during checking, but
+that context cannot complete a local outside the construction if any payload
+is refused. For example, after `let xs = []`, a constructor parameter of
+type `Vec<Int>` can provisionally complete `xs`. A later payload that reads a
+refused binding rolls back that completion, even if the read is followed by a
+clean tail and adds no new diagnostic. A later independent use can then
+complete `xs` as `Vec<Bool>`. Independently typed payloads still provide
+selected-value evidence for pattern bindings. The check in
+`examples/specification/check/integer-zero-divisor-required-inputs/` observes
+the independent use without a derived vector type mismatch.
+
 The same restriction holds through multiple private calls, regardless of
 where the callee is declared. A wrapper returning `bad(x) + 1` cannot infer
 an omitted `Int` return from the operator when its operand is a refused
@@ -1939,9 +1953,11 @@ For example, if `f` returns `identity<Bool>(f())`, the explicit instance
 cannot establish `f`'s omitted return on its own. But if `f` returns
 `true or identity<Bool>(f())`, the Boolean operator supplies independent
 `Bool` evidence while the call waits for its recursive argument. Placing
-`not` around the argument preserves the dependency on its operand. An explicit
-call with a call-bound effect row likewise waits before admitting the
-instance. After the argument resolves, the call must pass both parameter
+`not`, a comparison, or another Boolean operator around the argument
+preserves the dependency. An `if` guard and a fixed-signature call also pass
+on that dependency; their branches or written result cannot certify the
+argument. An explicit call with a call-bound effect row likewise waits before
+admitting the instance. After the argument resolves, the call must pass both parameter
 and row compatibility checks before it commits an instance and any inferred
 row. If an argument is refused or resolves incompatibly, the provisional
 result does not supply a return type to callers. The check at

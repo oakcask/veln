@@ -9,10 +9,13 @@ pub(super) fn infer_private_fixed_call(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    let rejected_argument_value =
-        infer_private_monomorphic_arguments(params, variadic, args, context);
-    PrivateExprInference::successful(return_type)
-        .with_rejected_result(rejected_argument_value.refusal)
+    let admission = infer_private_monomorphic_arguments(params, variadic, args, context);
+    if admission.awaiting_private_return {
+        let mut result = PrivateExprInference::rejected(return_type);
+        result.awaiting_private_return = true;
+        return result;
+    }
+    PrivateExprInference::successful(return_type).with_rejected_result(admission.refusal)
 }
 
 pub(super) struct MonomorphicArgumentAdmission {

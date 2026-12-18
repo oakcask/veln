@@ -152,11 +152,13 @@ pub(super) fn effect_operation_for_path<'a>(
 
 // Handler construction uses declared parameters, not the handled body's type.
 // Export context only after all arguments pass the shared admission boundary.
-pub(super) fn effect_handler_context(
+// Resolving a name alone doesn't install a handler. Both effect traversals
+// check construction using the bindings at this entry, before later completions.
+pub(super) fn admit_effect_handler_arguments(
+    handler: &HandlerSignature,
     entry: &veln_ast::HandlerApplication,
     context: &ExprEffectContext<'_>,
 ) -> Option<EffectCallContext> {
-    let handler = expression_effects::handler_for_path(&entry.handler, context)?;
     effect_argument_types::checked_declared_arguments(&handler.params, &entry.args, context)
 }
 

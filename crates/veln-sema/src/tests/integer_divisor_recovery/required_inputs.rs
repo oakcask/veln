@@ -18,7 +18,11 @@ fn required_inputs_control_result_evidence_after_binding() {
                     source = format!("fn produce(x: Int)\n {operation}\nend\n{source}");
                 }
                 let expected = if divisor == 0 {
-                    RequiredInputEvidence::refused(operator)
+                    let mut evidence = RequiredInputEvidence::refused(operator);
+                    if case.starts_with("handler argument,") {
+                        evidence.effects.push("Ask".into());
+                    }
+                    evidence
                 } else {
                     RequiredInputEvidence::admitted(&admitted_type)
                 };

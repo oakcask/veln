@@ -1,0 +1,26 @@
+effect Input
+	read() -> Int
+end
+
+effect Ask
+	value() -> Int
+end
+
+handler answer(offset: Int, input: Int) for Ask
+	value() => begin
+		stdio::println("handler")
+		offset + input
+	end
+end
+
+pub fn refused(x: Int) -> Int
+	handle x with answer(x / 0, x)
+end
+
+pub fn admitted(x: Int) -> Int
+	handle x with answer(x / 1, x)
+end
+
+pub fn argument_effect(x: Int) -> Int
+	handle x with answer(x / 0, perform Input::read())
+end

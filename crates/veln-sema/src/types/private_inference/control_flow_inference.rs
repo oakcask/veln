@@ -121,15 +121,13 @@ pub(super) fn infer_private_if_result_type(
     } else {
         expected.filter(|expected| !is_incomplete_compiler_covariant(expected))
     };
-    let mut rejected_condition = ValueRefusal::None;
+    let mut guards = RequiredInputs::new(context);
     for guard in
         std::iter::once(condition).chain(else_if_branches.iter().map(|branch| &branch.condition))
     {
-        rejected_condition |= context
-            .infer_expected_outcome(guard, &Type::bool())
-            .value_refusal();
+        guards.observe(&context.infer_expected_outcome(guard, &Type::bool()));
     }
-    infer_private_control_flow_results(
+    let result = infer_private_control_flow_results(
         std::iter::once(then_branch)
             .chain(else_if_branches.iter().map(|branch| &branch.expr))
             .chain(else_branch.as_deref())
@@ -137,8 +135,14 @@ pub(super) fn infer_private_if_result_type(
         None,
         expected,
         context,
-    )
-    .with_required_input_refusal(rejected_condition)
+    );
+    let guards_pending = guards.is_pending();
+    let mut result = guards.finish(result, ValueRefusal::None, context);
+    if guards_pending {
+        result.may_contribute = false;
+        result.selected_constraints = None;
+    }
+    result
 }
 
 fn infer_private_control_flow_results<'a>(

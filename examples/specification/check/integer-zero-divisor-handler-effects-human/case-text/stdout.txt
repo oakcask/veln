@@ -1,0 +1,8 @@
+main.veln:17:27: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:17:23: Division operation is here.
+main.veln:20:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:21:16: Call to `main::answer` requires this effect.
+main.veln:25:27: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:25:23: Division operation is here.
+main.veln:24:1: error[effect.missing_public]: public function uses undeclared effect `main::Input`
+  note: main.veln:25:30: Call to `main::Input::read` requires this effect.

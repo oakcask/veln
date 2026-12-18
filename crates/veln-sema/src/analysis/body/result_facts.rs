@@ -54,6 +54,7 @@ impl CheckedDivisorResults {
 pub(super) struct ArgumentRefusal {
     pub(super) evaluation: bool,
     pub(super) selected_value: bool,
+    pub(super) whole_value: bool,
 }
 
 impl FunctionChecker<'_> {
@@ -71,6 +72,7 @@ impl FunctionChecker<'_> {
         ArgumentRefusal {
             evaluation: facts.rejects_argument(),
             selected_value: facts.rejects_value(),
+            whole_value: facts.rejects_whole_value(),
         }
     }
 

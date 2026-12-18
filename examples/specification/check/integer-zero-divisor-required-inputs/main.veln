@@ -84,3 +84,48 @@ fn after_schema_try(x: Int) -> Result<(), EncodeError>
 	relay(encoded)
 	Ok(())
 end
+
+fn compare(x: Int)
+	begin
+		x / 0
+		x
+	end == x
+end
+
+pub fn use_comparison(x: Int) -> Int
+	compare(x)
+end
+
+fn guard(flag: Bool, x: Int)
+	if (if flag
+		x / 0 == 1
+	else
+		true
+	end)
+		1
+	else
+		2
+	end
+end
+
+pub fn use_guard(flag: Bool, x: Int) -> Bool
+	relay(guard(flag, x))
+end
+
+type Pair
+	Pair(xs: Vec<Int>, n: Int)
+end
+
+fn use_bool(xs: Vec<Bool>) -> ()
+	()
+end
+
+pub fn use_constructor(x: Int) -> ()
+	let refused: Int = x / 0
+	let xs = []
+	Pair(xs, begin
+		refused
+		x
+	end)
+	use_bool(xs)
+end

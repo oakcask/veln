@@ -543,7 +543,7 @@ impl<'a> FunctionChecker<'a> {
                     self.diagnostics
                         .push(handler_argument_arity_diagnostic(expr, entry, &handler));
                 }
-                let _admission = self.check_call_arguments(
+                let admission = self.check_call_arguments(
                     &entry.args,
                     &handler.params,
                     None,
@@ -568,7 +568,7 @@ impl<'a> FunctionChecker<'a> {
                 #[cfg(feature = "typing-oracle")]
                 if let Some(body) = self.observations.as_mut() {
                     let observation =
-                        match SelectedHandler::from_signature(&handler, _admission.is_some()) {
+                        match SelectedHandler::from_signature(&handler, admission.is_some()) {
                             Some(selected) => HandlerEntryObservation::Selected(selected),
                             None => HandlerEntryObservation::UnavailableSignature(
                                 EffectSignatureGap::for_signature(handler.quarantined_signature),
@@ -577,7 +577,7 @@ impl<'a> FunctionChecker<'a> {
                     body.handler_entries
                         .insert((expr.node_id, _position), observation);
                 }
-                Some((handler.effect, handler.effects, handler.qualified_name))
+                admission.map(|_| (handler.effect, handler.effects, handler.qualified_name))
             }
             HandlerPathResolution::PrivateCompanionTargetMismatch { handler, access } => {
                 self.infer_unconstrained_arguments(&entry.args);

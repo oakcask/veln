@@ -1,3 +1,4 @@
+mod constructors_and_handlers;
 mod dependent_calls;
 mod fixed_calls;
 mod required_inputs;

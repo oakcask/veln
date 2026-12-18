@@ -117,7 +117,7 @@ struct ExprEffectCollector<'context, 'data, 'output> {
     lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
 }
 
-impl ExprEffectCollector<'_, '_, '_> {
+impl<'data> ExprEffectCollector<'_, 'data, '_> {
     fn collect(&mut self, expr: &Expr, expected: Option<&Type>) {
         let previous = self.lexical_numeric_shapes.enter(expr, |name| {
             self.context
@@ -544,11 +544,12 @@ impl ExprEffectCollector<'_, '_, '_> {
     ) {
         let before_handle = self.inferred.len();
         let mut argument_effects = Vec::with_capacity(entries.len());
+        let mut handlers = Vec::with_capacity(entries.len());
         // Capture the handle's referenced locals lazily, only when an accepted
         // construction completes a monotype needed by later entries or the body.
         let mut bindings: Option<PrivateBindings> = None;
         for entry in entries {
-            self.collect_handler_arguments(expr, entry, &mut bindings);
+            handlers.push(self.collect_handler_arguments(expr, entry, &mut bindings));
             argument_effects.push(self.inferred.split_off(before_handle));
         }
         let context = ExprEffectContext {
@@ -562,10 +563,6 @@ impl ExprEffectCollector<'_, '_, '_> {
         }
         .collect(body, expected);
         let body_effects = self.inferred.split_off(before_handle);
-        let handlers = entries
-            .iter()
-            .map(|entry| handler_for_path(&entry.handler, self.context))
-            .collect::<Vec<_>>();
         let retained = ordered_handler_effects(&argument_effects, &body_effects, &handlers);
         self.push_all(&retained);
     }
@@ -575,12 +572,13 @@ impl ExprEffectCollector<'_, '_, '_> {
         expr: &Expr,
         entry: &veln_ast::HandlerApplication,
         bindings: &mut Option<PrivateBindings>,
-    ) {
+    ) -> Option<&'data HandlerSignature> {
         let context = ExprEffectContext {
             bindings: bindings.as_ref().unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
-        let call = effect_handler_context(entry, &context);
+        let handler = handler_for_path(&entry.handler, self.context);
+        let call = handler.and_then(|h| admit_effect_handler_arguments(h, entry, &context));
         if let Some(call) = &call
             && call.bindings().is_some()
         {
@@ -602,6 +600,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         for (index, arg) in entry.args.iter().enumerate() {
             collector.collect(arg, call.as_ref().and_then(|call| call.params().get(index)));
         }
+        handler.filter(|_| call.is_some())
     }
 
     fn push_all(&mut self, effects: &[String]) {

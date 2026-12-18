@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 8
+length = 11
 
 # Later condition.
 [[json_assert]]
@@ -116,3 +116,27 @@ equals = {"file": "main.veln", "start": {"line": 83, "column": 59, "offset": 128
 [[json_assert]]
 path = "diagnostics.7.related"
 equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 83, "column": 55, "offset": 1282}, "end": {"line": 83, "column": 60, "offset": 1287}}}]
+
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.8.span.start.line"
+equals = 90
+
+[[json_assert]]
+path = "diagnostics.9.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.9.span.start.line"
+equals = 101
+
+[[json_assert]]
+path = "diagnostics.10.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.10.span.start.line"
+equals = 124

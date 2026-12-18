@@ -30,7 +30,8 @@ mod expected_children;
 mod expression_inference;
 mod expression_outcome;
 use expression_outcome::{
-    PrivateExprInference, private_constructor_constraints, private_payload_constraints,
+    PrivateExprInference, RequiredInputs, private_constructor_constraints,
+    private_payload_constraints,
 };
 mod independent_shapes;
 use independent_shapes::IndependentArgumentShapes;

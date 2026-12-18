@@ -39,6 +39,8 @@ impl ExprEffectDependencyCollector<'_, '_, '_> {
     fn collect_handle(&mut self, body: &Expr, entries: &[veln_ast::HandlerApplication]) {
         for entry in entries {
             self.collect_all(&entry.args);
+            // This graph schedules effect inference, not effect attribution.
+            // Include potential dependencies before construction can be checked.
             if let Some(handler) = handler_for_path(&entry.handler, self.context)
                 && handler.visibility != Visibility::Public
             {

@@ -1,0 +1,12 @@
+# Compiler/CLI contract: a refused construction supplies no handler effects.
+# The admitted control and the independent argument evaluation retain distinct
+# effect provenance in the human diagnostic notes.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"
