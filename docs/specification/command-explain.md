@@ -9,9 +9,11 @@ specification-coverage: usage=#explain-command; behavior=#explain-command; limit
 
 Use `veln explain <DIAGNOSTIC_ID>` to print a diagnostic title, meaning, and
 repair-oriented note. Use `veln explain --list` to print one `ID - title` line
-per diagnostic with a built-in explanation. This list is not an inventory of
-all diagnostics the checker can emit. The command is read-only: it does not
-discover, parse, check, lower, compile, or run source.
+per diagnostic with a built-in explanation. The help label “List known
+diagnostics” refers to this explanation list, not to every diagnostic the
+checker can emit. For example, the checker can emit `type.division_by_zero`
+without a corresponding `explain` entry. The command is read-only: it does
+not discover, parse, check, lower, compile, or run source.
 
 Supply `--list` or one diagnostic ID. If both are supplied, `--list` takes
 precedence. More than one ID is a command-line error. Without `--list`, a

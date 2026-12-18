@@ -223,10 +223,11 @@ supported bounds. Include an independent block tail and a clean record field
 beside a refused field in the same argument. Neither an independent bound nor
 a recovered type certifies admission of the whole argument.
 Extend the [fixed-call comparison](../specification/typing/README.md#direct-calls)
-from local divisor proofs to reads of refused initializers. In a block or
-branch argument, derive evaluation refusal separately from any independent
-selected type. Apply the same distinction to a schema operand before using
-the helper's result as evidence of an omitted return.
+to general reads of refused initializers, beyond the supported
+[annotated local callable initialized by a fixed source call](../specification/typing/README.md#constant-integer-divisors).
+In a block or branch argument, derive evaluation refusal separately from any
+independent selected type. Apply the same distinction to a schema operand
+before using the helper's result as evidence of an omitted return.
 
 ### Remaining generated schema calls
 

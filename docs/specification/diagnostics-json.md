@@ -1822,12 +1822,19 @@ checks cover the divisor spans and related context for literal and computed
 zeros. A recovered `Int` alone does not produce this diagnostic. For example,
 `(true + 1) % (1 - 1)` reports the operand mismatch, not a zero divisor. If an
 independent result establishes `Int`, both the divisor and the unrelated
-error can be reported. This applies through field reads and destructuring:
-reading an independently typed field can report the divisor even if a sibling
-field reports a type error. A field with only a recovery type does not report
-it. See [constant integer divisor admission](types.md#constant-integer-divisor-admission)
-for the operand rules and checked examples. This is a static diagnostic, not
-a runtime failure record.
+error can be reported. For example, with `type Box` declaring `Box(Int)`,
+`let Box(n) = Box(true)` reports a payload `type.mismatch`, and `n / 0`
+still reports `type.division_by_zero`. The declaration fixes the payload
+type despite the mismatch. If the payload type depends on an unresolved type
+argument, the pattern binding does not establish `Int` by itself.
+
+The same distinction applies to record fields. With no record annotation,
+`{n: 1, n: true}.n / 0` reports both `name.duplicate` and
+`type.division_by_zero`. Reversing those field values still reports
+`name.duplicate`, but reports an operand mismatch instead of a zero divisor.
+See [constant integer divisor admission](types.md#constant-integer-divisor-admission)
+for the selected type rules and checked examples. These are static diagnostics,
+not runtime failure records.
 
 A type available only for recovery does not establish an additional mismatch
 at a dependent call. For example, a comparison using the result of a fixed

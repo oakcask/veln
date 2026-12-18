@@ -2362,6 +2362,11 @@ follows its resolved binding key to the initializer or scrutinee, with the
 steps contributed by its pattern. An expression block follows its tail. A
 record literal follows only the selected field. If a label is duplicated, the
 proof uses the first occurrence for recovery; it does not admit the record.
+This can expose a compiler discrepancy: for `{n: 1, n: missing + 1}.n / 0`,
+the proof requires a divisor observation based on the first field, but the
+checker currently suppresses it because the later field needs recovery. The
+certificate reports `missing_divisor_refusal` for that input.
+
 For a supported constructor projection, the selected declaration supplies the
 payload template. A fixed `Int` payload still supplies `Int` in a `let` or
 `match` pattern if the constructor argument is ill-typed or unresolved. A
@@ -2391,10 +2396,13 @@ both `Int` types and a constant zero value. The [fact tests](typing-facts-tests.
 use the same source as the CLI operand-path check in
 [Constant integer divisor admission](../types.md#constant-integer-divisor-admission).
 They check the unchanged observations and insert or remove individual divisor
-observations. For a statically refused argument to a fixed call, they also
-falsify an admitted call decision with and without the divisor observation.
-The [generated comparison](#generated-comparisons) varies the selected
-arm type and ordering through block tails, aliases, and decomposition.
+observations. For a division passed as an argument to a fixed call, the tests
+check that the certificate rejects a forged admission both with and without
+its matching divisor observation. They also check the converse: a written
+`Bool` callable result disproves a forged divisor observation even when the
+reported result is changed to `Int` and the operand refusal is removed. The
+[generated comparison](#generated-comparisons) varies the selected arm type
+and ordering through block tails, aliases, and decomposition.
 
 For an annotated local function value, the direct call certificate also
 follows the resolved binding to a fixed source call in its initializer. If
