@@ -101,6 +101,57 @@ impl PrivateMatchScope {
         uses: &[UseDecl],
         adts: &AdtRegistry,
     ) -> bool {
+        let (accepted, arm_type) =
+            self.select_arm_pattern(pattern, bindings, current_module, uses, adts);
+        let binding_count = bindings.len();
+        record_scoped_binding_count(bindings);
+        collect_typed_pattern_bindings(
+            pattern,
+            arm_type.as_ref().unwrap_or(&self.ty),
+            current_module,
+            uses,
+            adts,
+            bindings,
+        );
+        apply_result_recovery_to_pattern(
+            pattern,
+            Some(&self.ty),
+            &self.recovery,
+            &mut bindings[binding_count..],
+        );
+        apply_selected_constraints_to_pattern(
+            pattern,
+            Some(&self.ty),
+            self.selected_constraints.as_ref(),
+            &mut bindings[binding_count..],
+        );
+        apply_selection_prefix_refusal_to_pattern(
+            pattern,
+            Some(&self.ty),
+            &self.selection_prefix_refusal,
+            &mut bindings[binding_count..],
+        );
+        if accepted {
+            // Arm bindings read the scrutinee. They cannot turn its
+            // provisional shape into an independently inferred arm result.
+            if self.awaiting_scrutinee {
+                for binding in &mut bindings[binding_count..] {
+                    binding.awaiting_private_return = true;
+                }
+            }
+            self.link_arm_refinements(pattern, arm_type, binding_count, bindings);
+        }
+        accepted
+    }
+
+    fn select_arm_pattern(
+        &mut self,
+        pattern: &Pattern,
+        bindings: &PrivateBindings,
+        current_module: Option<&str>,
+        uses: &[UseDecl],
+        adts: &AdtRegistry,
+    ) -> (bool, Option<Type>) {
         let strict_arity =
             self.place.is_some() && matches!(self.ty, Type::VariantRefinement { .. });
         let mut context = MatchPatternContext {
@@ -145,45 +196,7 @@ impl PrivateMatchScope {
                 _ => {}
             }
         }
-        let binding_count = bindings.len();
-        record_scoped_binding_count(bindings);
-        collect_typed_pattern_bindings(
-            pattern,
-            arm_type.as_ref().unwrap_or(&self.ty),
-            current_module,
-            uses,
-            adts,
-            bindings,
-        );
-        apply_result_recovery_to_pattern(
-            pattern,
-            Some(&self.ty),
-            &self.recovery,
-            &mut bindings[binding_count..],
-        );
-        apply_selected_constraints_to_pattern(
-            pattern,
-            Some(&self.ty),
-            self.selected_constraints.as_ref(),
-            &mut bindings[binding_count..],
-        );
-        apply_selection_prefix_refusal_to_pattern(
-            pattern,
-            Some(&self.ty),
-            &self.selection_prefix_refusal,
-            &mut bindings[binding_count..],
-        );
-        if accepted {
-            // Arm bindings read the scrutinee. They cannot turn its
-            // provisional shape into an independently inferred arm result.
-            if self.awaiting_scrutinee {
-                for binding in &mut bindings[binding_count..] {
-                    binding.awaiting_private_return = true;
-                }
-            }
-            self.link_arm_refinements(pattern, arm_type, binding_count, bindings);
-        }
-        accepted
+        (accepted, arm_type)
     }
 
     // Typed locals can be collected for recovery. Stable-place links, however,
