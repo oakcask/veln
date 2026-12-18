@@ -55,6 +55,55 @@ fn pending_composites_seed_rechecking_only_with_independent_types() {
             false,
         ),
         (
+            "an annotated pending local has only contextual evidence",
+            "Vec<Int>",
+            "let seed: Vec<Int> = if base\n []\n else\n [f(true)]\n end\n fixed(seed)",
+            Type::Unknown,
+            false,
+        ),
+        (
+            "the pending generic result parameter is filled only by context",
+            "Vec<Int>",
+            "fixed(collect(if base\n 1\n else\n f(true)\n end))",
+            Type::Unknown,
+            false,
+        ),
+        (
+            "an explicit type argument is not independent argument evidence",
+            "Int",
+            "identity<Int>(f(true))",
+            Type::Unknown,
+            false,
+        ),
+        (
+            "a known incompatible explicit generic argument cannot seed rechecking",
+            "Int",
+            "identity<Int>(if base\n true\n else\n f(true)\n end)",
+            Type::Unknown,
+            true,
+        ),
+        (
+            "a sibling constructor payload independently supplies the type argument",
+            "Tagged<Int>",
+            "fixed(Tagged(if base\n 1\n else\n f(true)\n end, [1]))",
+            Type::int(),
+            false,
+        ),
+        (
+            "a constructor needs a type argument filled only by context",
+            "Tagged<Int>",
+            "fixed(Tagged(if base\n 1\n else\n f(true)\n end, []))",
+            Type::Unknown,
+            false,
+        ),
+        (
+            "a constructor cannot hide an incompatible pending payload",
+            "Option<Int>",
+            "fixed(Some(if base\n true\n else\n f(true)\n end))",
+            Type::Unknown,
+            true,
+        ),
+        (
             "recursion without an independent arm",
             "Int",
             "fixed(if base\n f(true)\n else\n f(true)\n end)",
@@ -142,6 +191,8 @@ fn pending_composites_seed_rechecking_only_with_independent_types() {
         let source = format!(
             "fn fixed(value: {fixed_param}) -> Int\n 1\nend\nfn as_bool(value: Int) -> Bool\n true\nend\n\
              fn empty<T>() -> Vec<T>\n []\nend\nfn identity<T>(x: T) -> T\n x\nend\n\
+             fn collect<T>(value: Int) -> Vec<T>\n []\nend\n\
+             type Tagged<T>\n Tagged(Int, Vec<T>)\nend\n\
              fn f(base: Bool)\n {body}\nend\n\
              pub fn caller(base: Bool) -> ()\n f(base)\n ()\nend\n"
         );
@@ -163,79 +214,103 @@ fn pending_composites_seed_rechecking_only_with_independent_types() {
 }
 
 #[test]
-fn later_refused_argument_withdraws_a_fixed_call_seed() {
-    for (
-        case,
-        divisor,
-        independent_caller,
-        wrapper_result,
-        relay_result,
-        wrapper_effects,
-        caller_effects,
-    ) in [
+fn rechecking_withdraws_a_refused_pending_call_seed() {
+    let seed = "if flag\n n\n else\n if flag\n wrapper(true, n)\n else\n bad(n)\n end\n end";
+    for (path, param, body, successful_wrapper_effects, successful_wrapper_instances) in [
+        ("fixed", "Int", format!("fixed({seed})"), &["fs"][..], 0),
         (
-            "nonzero",
-            "2 - 1",
-            "",
-            Type::int(),
-            Type::int(),
-            &["fs"][..],
-            &["fs", "net", "time"][..],
-        ),
-        (
-            "zero",
-            "1 - 1",
-            "relay(true)",
-            Type::Unknown,
-            Type::bool(),
-            &[][..],
-            &["time"][..],
+            "local, inferred and explicit generic, then constructor",
+            "Option<Int>",
+            format!("let seed = {seed}\n fixed(Some(identity<Int>(identity(seed))))"),
+            &["fs", "net"][..],
+            2,
         ),
     ] {
-        // The first return scan sees `wrapper` and `bad` as pending. The `n`
-        // arm seeds the fixed call, but the `bad` arm can later refuse it.
-        let source = format!(
-            "fn fixed(n: Int) -> Int effects [fs]\n n\nend\n\
-             fn wrapper(flag: Bool, n: Int)\n fixed(if flag\n n\n else\n if flag\n wrapper(true, n)\n else\n bad(n)\n end\n end)\nend\n\
-             fn bad(n: Int)\n n / ({divisor})\nend\n\
-             fn independent() -> () effects [time]\n ()\nend\n\
-             fn keep<T>(n: T, evaluated: ()) -> T effects [net]\n n\nend\n\
-             fn relay(value)\n value\nend\n\
-             fn caller(flag: Bool, n: Int) -> ()\n\
-             relay(wrapper(flag, n))\n keep(wrapper(flag, n), independent())\n {independent_caller}\n ()\nend\n"
-        );
-        let (fixture, diagnostics) = analyze(&source);
-        let wrapper = fixture.environment.function("wrapper").unwrap();
-        let relay = fixture.environment.function("relay").unwrap();
-        let caller = fixture.environment.function("caller").unwrap();
-        let refused = wrapper_result == Type::Unknown;
-        assert_eq!(
-            wrapper.return_type, wrapper_result,
-            "{case}: {diagnostics:#?}"
-        );
-        assert_eq!(wrapper.refused_divisor_return, refused, "{case}");
-        assert_eq!(
-            relay.params.as_slice(),
-            std::slice::from_ref(&relay_result),
-            "{case}: {diagnostics:#?}"
-        );
-        assert_eq!(relay.return_type, relay_result, "{case}");
-        assert_eq!(wrapper.effects, wrapper_effects, "{case}");
-        assert_eq!(caller.effects, caller_effects, "{case}");
-        let expected_instances = if refused {
-            vec![]
-        } else {
-            vec![vec![Type::int()]]
-        };
-        let instances = facts(&fixture, "caller")
-            .generic
-            .values()
-            .map(|instance| instance.ordinary_arguments.as_slice().to_vec())
-            .collect::<Vec<_>>();
-        assert_eq!(instances, expected_instances, "{case}");
-        assert_rechecked_diagnostics(&diagnostics, refused, case);
-        #[cfg(feature = "typing-oracle")]
-        assert_rechecked_call_decisions(&fixture, refused, case);
+        for (divisor, refused, independent_caller, wrapper_result, relay_result, caller_effects) in [
+            (
+                "2 - 1",
+                false,
+                "",
+                Type::int(),
+                Type::int(),
+                &["fs", "net", "time"][..],
+            ),
+            (
+                "1 - 1",
+                true,
+                "relay(true)",
+                Type::Unknown,
+                Type::bool(),
+                &["time"][..],
+            ),
+        ] {
+            let case = format!("{path}: {divisor}");
+            // The first return scan sees `wrapper` and `bad` as pending. The
+            // `n` arm seeds rechecking, but the `bad` arm can later refuse it.
+            let source = format!(
+                "fn fixed(value: {param}) -> Int effects [fs]\n 1\nend\n\
+                 fn identity<T>(n: T) -> T effects [net]\n n\nend\n\
+                 fn wrapper(flag: Bool, n: Int)\n {body}\nend\n\
+                 fn bad(n: Int)\n n / ({divisor})\nend\n\
+                 fn independent() -> () effects [time]\n ()\nend\n\
+                 fn keep<T>(n: T, evaluated: ()) -> T effects [net]\n n\nend\n\
+                 fn relay(value)\n value\nend\n\
+                 fn caller(flag: Bool, n: Int) -> ()\n\
+                 relay(wrapper(flag, n))\n keep(wrapper(flag, n), independent())\n {independent_caller}\n ()\nend\n"
+            );
+            let (fixture, diagnostics) = analyze(&source);
+            let wrapper = fixture.environment.function("wrapper").unwrap();
+            let relay = fixture.environment.function("relay").unwrap();
+            let caller = fixture.environment.function("caller").unwrap();
+            assert_eq!(
+                wrapper.return_type, wrapper_result,
+                "{case}: {diagnostics:#?}"
+            );
+            assert_eq!(wrapper.refused_divisor_return, refused, "{case}");
+            assert_eq!(
+                relay.params.as_slice(),
+                std::slice::from_ref(&relay_result),
+                "{case}: {diagnostics:#?}"
+            );
+            assert_eq!(relay.return_type, relay_result, "{case}");
+            assert_eq!(
+                wrapper.effects,
+                if refused {
+                    &[]
+                } else {
+                    successful_wrapper_effects
+                },
+                "{case}"
+            );
+            assert_eq!(caller.effects, caller_effects, "{case}");
+            let instance_arguments = |function| {
+                facts(&fixture, function)
+                    .generic
+                    .values()
+                    .map(|instance| instance.ordinary_arguments.as_slice().to_vec())
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                instance_arguments("caller"),
+                vec![vec![Type::int()]; usize::from(!refused)],
+                "{case}"
+            );
+            assert_eq!(
+                instance_arguments("wrapper"),
+                vec![
+                    vec![Type::int()];
+                    if refused {
+                        0
+                    } else {
+                        successful_wrapper_instances
+                    }
+                ],
+                "{case}"
+            );
+            assert_rechecked_diagnostics(&diagnostics, refused, &case);
+            #[cfg(feature = "typing-oracle")]
+            assert_rechecked_call_decisions(&fixture, refused, &case);
+        }
     }
 }
 

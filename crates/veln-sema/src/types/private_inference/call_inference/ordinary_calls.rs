@@ -9,11 +9,19 @@ pub(super) fn infer_private_ordinary_call(
     let arguments = args.iter().collect::<Vec<_>>();
     let (progress, arguments, _) =
         infer_private_ordinary_instance(signature, &arguments, expected, false, context);
-    if arguments.awaiting_private_return {
-        return PrivateExprInference::awaiting_private_return();
-    }
     let mut refusal = arguments.refusal;
     let ty = if let Some(progress) = progress {
+        if arguments.awaiting_private_return {
+            // A checked instance shape can seed rechecking without admitting
+            // the call or publishing argument-local completions.
+            let ty = progress.instance.result;
+            return PrivateExprInference {
+                may_contribute: arguments.independent_type && !ty.contains_unknown(),
+                ty,
+                contextual_type: arguments.contextual_result,
+                ..PrivateExprInference::awaiting_private_return()
+            };
+        }
         context.accepted &= progress.arguments_accepted();
         if context.retry_generic_arguments {
             progress.into_result_type()
@@ -71,6 +79,10 @@ impl OrdinaryArgumentStatus {
             refusal,
             complete: false,
             awaiting_private_return,
+            independent_type: awaiting_private_return
+                && arguments
+                    .iter()
+                    .any(|status| status.awaiting_private_return && status.independent_type),
             ..Self::default()
         }
     }
@@ -172,7 +184,7 @@ fn summarize_private_ordinary_arguments(
     context: &PrivateSignatureInferContext<'_, '_>,
 ) -> OrdinaryArgumentStatus {
     let mut invocation = OrdinaryArgumentStatus::for_invocation(arguments, has_progress);
-    invocation.contextual_result = expected.is_some()
+    invocation.contextual_result = (expected.is_some() || invocation.awaiting_private_return)
         && has_progress
         && context
             .signatures_by_path
@@ -185,6 +197,7 @@ fn summarize_private_ordinary_arguments(
                 .zip(arguments)
                 .filter_map(|(param, status)| status.independent_type.then_some(param)),
         );
+    invocation.independent_type &= !invocation.contextual_result;
     invocation
 }
 
@@ -333,10 +346,21 @@ fn infer_private_instance_argument(
             .filter(|fact| fact.is_whole())
             .map_or(ValueRefusal::None, |fact| fact.refusal());
     let complete = outcome.is_complete_argument() && !outcome.ty.contains_unknown();
-    let independent_type = complete && outcome.has_independent_type_evidence();
     let awaiting_private_return = outcome.awaiting_private_return
         && failures_unchanged
         && crate::type_relations::is_assignable_with_registry(param, &outcome.ty, context.adts);
+    let independent_type = (complete || awaiting_private_return) && outcome.has_independent_type();
+    // An independent bound from a refused argument may still contextualize
+    // its siblings. The enclosing invocation itself cannot donate a result.
+    let call_refusal = if outcome.divisor_refused {
+        ValueRefusal::ZeroDivisor
+    } else if awaiting_private_return {
+        // A pending selected path can lack a bound without refusing the
+        // evaluation. Only real recovery or divisor refusal is negative here.
+        outcome.value_refusal()
+    } else {
+        rejected_value
+    };
     let (ty, independent) = if outcome.divisor_refused {
         let recovery = outcome.selected_argument_recovery(context.bindings);
         let ty = independent_argument_type(outcome.ty, &recovery);
@@ -351,13 +375,6 @@ fn infer_private_instance_argument(
             accepted: outcome.accepted,
         },
     );
-    // An independent bound from a refused argument may still contextualize
-    // its siblings. The enclosing invocation itself cannot donate a result.
-    let call_refusal = if outcome.divisor_refused {
-        ValueRefusal::ZeroDivisor
-    } else {
-        rejected_value
-    };
     (
         argument,
         OrdinaryArgumentStatus {

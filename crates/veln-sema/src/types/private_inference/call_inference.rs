@@ -447,7 +447,11 @@ fn infer_private_explicit_call(
         if admission.awaiting_private_return
             && private_explicit_result_may_wait(&instance.result, None, expected, context)
         {
-            PrivateExprInference::awaiting_private_return()
+            PrivateExprInference {
+                ty: instance.result.as_type().clone(),
+                may_contribute: admission.has_independent_pending_argument,
+                ..PrivateExprInference::awaiting_private_return()
+            }
         } else {
             PrivateExprInference::successful(instance.result.as_type().clone())
                 .with_rejected_result(admission.refusal)

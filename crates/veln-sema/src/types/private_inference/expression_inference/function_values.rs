@@ -129,6 +129,8 @@ fn private_local_value_type(
                 .as_ref()
                 .is_some_and(|fact| !fact.has_recovery()),
             selected_constraints,
+            recovery_only: bindings[index].private_recovery_only.clone(),
+            selection_prefix_refusal: bindings[index].selection_prefix_refusal.clone(),
             ..PrivateExprInference::awaiting_private_return()
         };
     }

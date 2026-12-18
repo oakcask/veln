@@ -2817,7 +2817,7 @@ not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
 The comparison does not check [provisional recursive results](../types.md#inference-rules).
 It does not decide whether an independent arm can seed rechecking through a
-waiting guard, scrutinee, fixed call, or aggregate. It also does not distinguish
+waiting selection, local binding, call, or aggregate. It also does not distinguish
 a later ordinary argument mismatch from a divisor refusal that withdraws a
 dependent result. The compiler checks cited in the inference rules contrast
 independent seeds with pending bindings and context-only types. They also

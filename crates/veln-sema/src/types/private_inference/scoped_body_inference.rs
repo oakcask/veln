@@ -461,24 +461,39 @@ fn bind_private_let_pattern(
     }
     let bindings = &mut context.bindings[count..];
     apply_result_recovery_to_pattern(pattern, Some(ty), &initializer.recovery_only, bindings);
-    apply_selected_constraints_to_pattern(
-        pattern,
-        Some(ty),
-        initializer.selected_constraints.as_ref(),
-        bindings,
-    );
+    let awaiting_private_return = pattern_accepted && initializer.awaiting_private_return;
+    if awaiting_private_return {
+        // An empty selected path is positive evidence here, not the absence
+        // of provenance. Preserve it even for a scalar initializer.
+        let constraints = if initializer.contextual_type {
+            crate::semantic_model::ResultRecovery::whole(ValueRefusal::Recovery)
+        } else {
+            initializer.signature_constraint_recovery()
+        };
+        crate::semantic_model::apply_result_paths_to_pattern(
+            pattern,
+            Some(ty),
+            &constraints,
+            bindings,
+            |binding, fact| {
+                binding.awaiting_private_return = true;
+                binding.private_selected_constraints = Some(fact.clone());
+            },
+        );
+    } else {
+        apply_selected_constraints_to_pattern(
+            pattern,
+            Some(ty),
+            initializer.selected_constraints.as_ref(),
+            bindings,
+        );
+    }
     apply_selection_prefix_refusal_to_pattern(
         pattern,
         Some(ty),
         &initializer.selection_prefix_for_binding(),
         bindings,
     );
-    let awaiting_private_return = pattern_accepted && initializer.awaiting_private_return;
-    if awaiting_private_return {
-        for binding in bindings {
-            binding.awaiting_private_return = true;
-        }
-    }
     (accepted, awaiting_private_return)
 }
 

@@ -1,5 +1,5 @@
-# Independent arms must survive a fixed call or an aggregate until the
-# recursive return can be rechecked. The caller supplies no expected result.
+# Independent arms survive bindings, calls and aggregates until the recursive
+# return can be rechecked. The caller supplies no expected result.
 command = ["check", "--json", "main.veln"]
 exit = 0
 

@@ -23,7 +23,7 @@ pub(super) fn infer_private_fixed_call(
 pub(super) struct MonomorphicArgumentAdmission {
     pub(super) admitted: bool,
     pub(super) awaiting_private_return: bool,
-    has_independent_pending_argument: bool,
+    pub(super) has_independent_pending_argument: bool,
     pub(super) refusal: ValueRefusal,
 }
 

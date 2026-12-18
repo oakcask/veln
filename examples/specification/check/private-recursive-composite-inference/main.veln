@@ -41,10 +41,55 @@ fn record(base: Bool)
 	end }
 end
 
+fn local(base: Bool)
+	let seed = if base
+		1
+	else
+		local(true)
+	end
+	seed
+end
+
+fn id<T>(value: T) -> T
+	value
+end
+
+fn inferred_generic(base: Bool)
+	id(if base
+		1
+	else
+		inferred_generic(true)
+	end)
+end
+
+fn explicit_generic(base: Bool)
+	id<Int>(if base
+		1
+	else
+		explicit_generic(true)
+	end)
+end
+
+fn from_option(value: Option<Int>) -> Int
+	1
+end
+
+fn constructor(base: Bool)
+	from_option(Some(if base
+		1
+	else
+		constructor(true)
+	end))
+end
+
 pub fn caller(base: Bool) -> ()
 	through_if(base)
 	through_match(0)
 	vector(base)
 	record(base)
+	local(base)
+	inferred_generic(base)
+	explicit_generic(base)
+	constructor(base)
 	()
 end
