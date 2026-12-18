@@ -1,6 +1,8 @@
 # Compiler/CLI contract: a refused construction supplies no handler effects.
 # The admitted control and independent argument evaluations (including a
 # context-selected generic call) retain distinct effect provenance.
+# Arity recovery still uses the resolved handler when only a surplus argument
+# has a refused divisor; neither recovery admits the entry.
 command = ["check", "main.veln"]
 exit = 1
 

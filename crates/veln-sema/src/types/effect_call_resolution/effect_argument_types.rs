@@ -537,11 +537,13 @@ fn infer_read_only_effect_call_instance(
     // Use the same bounded sibling completion and context-change retries as
     // type inference. In particular an aggregate of scheme references is
     // pending evidence, not an aggregate of rigid declaration types.
-    let mut progress = crate::call_resolution::generic::infer_instance_with_evidence(
+    let attempt = crate::call_resolution::generic::infer_instance_attempt(
         signature,
         expected,
         context.adts,
         context.retry_generic_arguments,
+        &[],
+        None,
         |index, param, retry| {
             let mut context = context.clone();
             context.retry_generic_arguments = retry;
@@ -552,6 +554,14 @@ fn infer_read_only_effect_call_instance(
         },
     );
     notify_divisor_refusal(context, refused_divisor.get());
+    if refused_divisor.get() {
+        return EffectInstanceCheck {
+            progress: None,
+            bindings: None,
+            recovery: Some((attempt.into_recovery_params(), Vec::new())),
+        };
+    }
+    let mut progress = attempt.into_progress();
     if let Some(progress) = &mut progress {
         context.explicit_calls.restrict_recursive_progress(
             context.bindings.caller(),
@@ -559,20 +569,13 @@ fn infer_read_only_effect_call_instance(
             progress,
         );
     }
-    let recovery = if refused_divisor.get() {
-        progress
-            .as_ref()
-            .map(|progress| (progress.instance.params.clone(), Vec::new()))
-    } else {
-        None
-    };
     // Result-only holes can still complete later, without changing concrete
     // invocation effects. A failed query under a complete argument context,
     // however, is rejection rather than evidence for a pending result.
     EffectInstanceCheck {
         progress: progress.filter(|_| !rejected.iter().any(|rejected| *rejected)),
         bindings: None,
-        recovery,
+        recovery: None,
     }
 }
 

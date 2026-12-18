@@ -117,6 +117,70 @@ fn reverse_order_divisor_return_replay_checks_each_body_a_bounded_number_of_time
 }
 
 #[test]
+fn reverse_order_admitted_returns_only_recheck_callers_of_settled_results() {
+    fn work(wrappers: usize) -> private_inference_counters::Snapshot {
+        let mut text = String::new();
+        for index in (1..=wrappers).rev() {
+            // The written result of fixed does not admit the call until the
+            // omitted return of its argument is known.
+            text.push_str(&format!(
+                "fn wrap_{index}(x: Int)\n fixed(wrap_{}(x))\nend\n",
+                index - 1,
+            ));
+        }
+        text.push_str("fn wrap_0(x: Int)\n x / 1\nend\nfn fixed(x: Int) -> Int\n x\nend\n");
+        let source = SourceFile::new("main.veln", text);
+        let parsed = parse(&source);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let module = lower_surface_ast(&parsed.tree);
+
+        private_inference_counters::reset();
+        let environment = TypeEnvironment::from_module(&module);
+        let diagnostics = crate::pipeline::analyze_surface_module_with_environment_for_test(
+            &module,
+            &environment,
+        );
+        assert!(
+            diagnostics.is_empty(),
+            "{wrappers} wrappers: {diagnostics:#?}"
+        );
+        for index in 0..=wrappers {
+            let name = format!("wrap_{index}");
+            let signature = environment
+                .function(&name)
+                .unwrap_or_else(|| panic!("{name} missing"));
+            assert_eq!(
+                signature.return_type,
+                crate::semantic_model::Type::int(),
+                "{wrappers} wrappers: {name}"
+            );
+        }
+        private_inference_counters::snapshot()
+    }
+
+    let (small, large) = (work(32), work(64));
+    eprintln!(
+        "admitted reverse chains (32/64 wrappers): body scans {}/{}, full snapshots {}/{}, signatures in full snapshots {}/{}",
+        small.body_return_scans,
+        large.body_return_scans,
+        small.body_return_snapshots,
+        large.body_return_snapshots,
+        small.body_return_snapshot_signatures,
+        large.body_return_snapshot_signatures,
+    );
+    assert!(
+        small.body_return_scans >= 33 && large.body_return_scans <= 2 * small.body_return_scans,
+        "body scans must grow at most linearly: 32 wrappers: {small:#?}; 64 wrappers: {large:#?}"
+    );
+    assert!(
+        small.body_return_snapshots > 0
+            && large.body_return_snapshots == small.body_return_snapshots
+            && large.body_return_snapshot_signatures <= 2 * small.body_return_snapshot_signatures,
+        "full signature rebuilds must not grow with depth: 32 wrappers: {small:#?}; 64 wrappers: {large:#?}"
+    );
+}
+
+#[test]
 fn fully_annotated_private_modules_skip_private_inference_preparation() {
     private_inference_counters::reset();
     let module = merged_modules(
@@ -139,6 +203,7 @@ fn fully_annotated_private_modules_skip_private_inference_preparation() {
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
     assert_eq!(counters.signature_lookup_steps, 0, "{counters:#?}");
     assert_eq!(counters.body_return_scans, 0, "{counters:#?}");
+    assert_eq!(counters.body_return_snapshots, 0, "{counters:#?}");
     assert_eq!(counters.call_site_discovery_scans, 0, "{counters:#?}");
     assert_eq!(counters.call_site_scans, 0, "{counters:#?}");
     assert_eq!(
@@ -408,7 +473,9 @@ fn prelude_callback_return_inference_skips_unrelated_annotated_helpers() {
     let counters = private_inference_counters::snapshot();
 
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-    assert_eq!(counters.body_return_scans, 3, "{counters:#?}");
+    // Neither body reads a changing private return. The partial callback
+    // result does not trigger a rescan of its own body.
+    assert_eq!(counters.body_return_scans, 2, "{counters:#?}");
     assert_eq!(counters.call_site_discovery_scans, 15, "{counters:#?}");
     assert_eq!(counters.call_site_scans, 3, "{counters:#?}");
     assert_eq!(

@@ -6,6 +6,7 @@ impl FunctionChecker<'_> {
         call: &OrdinaryCall<'_>,
         inference: &mut OrdinaryArguments,
     ) -> bool {
+        let checkpoint = ArgumentCheckCheckpoint::new(self);
         self.probe_ordinary_constraints(call, inference);
         let mut pending = (0..call.args.len()).collect::<Vec<_>>();
         loop {
@@ -24,7 +25,31 @@ impl FunctionChecker<'_> {
                 .constraints
                 .discard_argument_bounds(&inference.rejected_bounds);
             inference.rejected_bounds.clear();
-            match inference.constraints.solve(&self.environment.adts) {
+            let solved = inference.constraints.solve(&self.environment.adts);
+            if inference.refused_argument && !deferred.is_empty() && self.retry_generic_arguments {
+                let context = match &solved {
+                    Ok(next)
+                        if *next != inference.solution && self.has_argument_binding_writes() =>
+                    {
+                        Some(next.clone())
+                    }
+                    Err(_) => Some(
+                        inference
+                            .constraints
+                            .solve_independent(&self.environment.adts),
+                    ),
+                    _ => None,
+                };
+                if let Some(context) = context {
+                    self.recheck_refused_ordinary_arguments(call, inference, context, checkpoint);
+                    if let Err(failure) = solved {
+                        self.report_ordinary_constraint_failure(call, failure);
+                        return false;
+                    }
+                    return true;
+                }
+            }
+            match solved {
                 Ok(next)
                     if self.retry_generic_arguments
                         && !deferred.is_empty()
@@ -46,6 +71,50 @@ impl FunctionChecker<'_> {
                 }
             }
         }
+    }
+
+    fn has_argument_binding_writes(&self) -> bool {
+        let start = self.binding_inference_transactions.last().unwrap().start;
+        self.binding_inference_changes[start..]
+            .iter()
+            .any(|change| {
+                matches!(
+                    change,
+                    BindingInferenceChange::Binding { .. }
+                        | BindingInferenceChange::AliasGroup { .. }
+                        | BindingInferenceChange::PendingGenericCall { .. }
+                )
+            })
+    }
+
+    // Independent constraints can flow backwards; contextual binding writes
+    // cannot. Restart the refused list from its entry state and check once in
+    // source order under the solved parameter context, without a new solve.
+    fn recheck_refused_ordinary_arguments(
+        &mut self,
+        call: &OrdinaryCall<'_>,
+        inference: &mut OrdinaryArguments,
+        solution: Vec<Type>,
+        checkpoint: ArgumentCheckCheckpoint,
+    ) {
+        self.rollback_binding_inference_transaction();
+        self.begin_binding_inference_transaction();
+        checkpoint.restore(self, call);
+        // This is not an attempt to commit another instance. Preserve the
+        // known refusal even if recovery checks under a different context.
+        inference.ordered_recovery = true;
+        inference.solution = solution;
+        inference.contexts.fill(None);
+        inference.actuals.fill(None);
+        let (params, _) = generic::instantiate(call.function, &inference.solution);
+        let mut deferred = Vec::new();
+        for index in 0..call.args.len() {
+            if self.infer_ordinary_argument(call, inference, &params, index) {
+                deferred.push(index);
+            }
+        }
+        inference.incomplete = !deferred.is_empty();
+        self.restore_deferred_ordinary_diagnostics(inference, deferred);
     }
 
     fn probe_ordinary_constraints(
@@ -79,5 +148,47 @@ impl FunctionChecker<'_> {
         // Probe bounds are provisional: an unprobed argument may supply a
         // wider lower bound. Gather it under holes before using the joined
         // candidate to complete arguments that actually need context.
+    }
+}
+
+// Restore observations affected by actual argument checks, not the type-only
+// discovery caches. This is used only for a refused list requiring a retry.
+struct ArgumentCheckCheckpoint {
+    effects: usize,
+    rejected: usize,
+    unresolved: usize,
+    annotations_accepted: bool,
+}
+
+impl ArgumentCheckCheckpoint {
+    fn new(checker: &FunctionChecker<'_>) -> Self {
+        Self {
+            effects: checker.inferred_effects.len(),
+            rejected: checker.rejected_call_applications,
+            unresolved: checker.unresolved_call_results,
+            annotations_accepted: checker.annotations_accepted,
+        }
+    }
+
+    fn restore(self, checker: &mut FunctionChecker<'_>, call: &OrdinaryCall<'_>) {
+        checker.inferred_effects.truncate(self.effects);
+        checker.rejected_call_applications = self.rejected;
+        checker.unresolved_call_results = self.unresolved;
+        checker.annotations_accepted = self.annotations_accepted;
+        checker.diagnostics.truncate(call.diagnostic_start);
+        checker
+            .suppressed_diagnostic_indices
+            .split_off(&call.diagnostic_start);
+        checker.checked_call_types = Default::default();
+        #[cfg(feature = "typing-oracle")]
+        if let Some(observations) = &mut checker.observations {
+            for arg in call.args {
+                let mut pending = vec![arg];
+                while let Some(expr) = pending.pop() {
+                    observations.decisions.remove(&expr.node_id);
+                    expr.for_each_child(&mut |child| pending.push(child));
+                }
+            }
+        }
     }
 }

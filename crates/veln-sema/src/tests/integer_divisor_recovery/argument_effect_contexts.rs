@@ -279,6 +279,135 @@ fn generic_argument_effect_context_requires_independent_type_evidence() {
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
 
+#[test]
+fn refused_generic_argument_context_respects_lexical_completion_order() {
+    let mut mismatches = Vec::new();
+    for (name, parameters, arguments, type_args, admit_noisy) in [
+        (
+            "completion before read",
+            "xs: Vec<Int>, first: T",
+            "xs, noisy(xs)",
+            "",
+            true,
+        ),
+        (
+            "completion after read",
+            "first: T, xs: Vec<Int>",
+            "noisy(xs), xs",
+            "",
+            false,
+        ),
+        (
+            "explicit context, completion after read",
+            "first: T, xs: Vec<Int>",
+            "noisy(xs), xs",
+            "<Int>",
+            false,
+        ),
+    ] {
+        eprintln!("{name}");
+        let source = format!(
+            "fn noisy<T>(xs: Vec<T>) -> Int effects [stdio]\n 1\nend\n\
+             fn take<T>({parameters}, seed: T, n: Int) -> Int effects [net]\n n\nend\n\
+             fn keep(xs: Vec<Bool>) -> Int\n 1\nend\n\
+             fn helper() -> Int\n let xs = []\n let _ = take{type_args}({arguments}, 1, 1 / 0)\n keep(xs)\nend\n\
+             pub fn main() -> Int\n helper()\nend\n"
+        );
+        let (effects, errors) = if admit_noisy {
+            (&["stdio"][..], &[ZERO_DIVISOR][..])
+        } else {
+            (&[][..], &[ZERO_DIVISOR, "type.generic_ambiguity"][..])
+        };
+        let mut failures = Vec::new();
+        let fixture = check_effects(&source, effects, errors, &mut failures);
+        let checked = facts(&fixture, "helper");
+        record(
+            &mut failures,
+            "published outer instance",
+            checked.generic.values().any(|i| i.target_name == "take"),
+            false,
+        );
+        record(
+            &mut failures,
+            "completed xs type",
+            checked
+                .completed_locals
+                .values()
+                .map(|ty| ty.as_type().clone())
+                .collect::<Vec<_>>(),
+            vec![Type::vec(Type::bool())],
+        );
+        #[cfg(feature = "typing-oracle")]
+        {
+            let helper = observe_helper(&fixture);
+            check_noisy(&helper, admit_noisy, &mut failures);
+            for (target, admitted) in [("take", false), ("keep", true)] {
+                record(
+                    &mut failures,
+                    target,
+                    helper
+                        .decisions
+                        .values()
+                        .find(|call| call.target == target)
+                        .map(|call| call.admitted),
+                    Some(admitted),
+                );
+            }
+        }
+        if !failures.is_empty() {
+            mismatches.push(format!("{name}:\n{source}\n{}", failures.join("\n")));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
+fn mismatched_slot_does_not_erase_an_independent_generic_effect_context() {
+    let mut mismatches = Vec::new();
+    for (case, other, errors) in [
+        ("matching slot", "true", &[ZERO_DIVISOR][..]),
+        ("mismatched slot", "1", &[ZERO_DIVISOR, "type.mismatch"][..]),
+    ] {
+        eprintln!("{case}");
+        let source = format!(
+            "{VECTOR_NOISY}\
+             fn take<T>(xs: Vec<T>, n: Int, seed: T, other: Bool) -> Int effects [net]\n n\nend\n\
+             fn helper() -> Int\n take(noisy([]), 1 / 0, 1, {other})\nend\n\
+             pub fn main() -> Int\n helper()\nend\n"
+        );
+        let mut failures = Vec::new();
+        let fixture = check_effects(&source, &["stdio"], errors, &mut failures);
+        record(
+            &mut failures,
+            "published outer instance",
+            facts(&fixture, "helper")
+                .generic
+                .values()
+                .any(|i| i.target_name == "take"),
+            false,
+        );
+        #[cfg(feature = "typing-oracle")]
+        {
+            let helper = observe_helper(&fixture);
+            check_noisy(&helper, true, &mut failures);
+            record(
+                &mut failures,
+                "take admission",
+                helper
+                    .decisions
+                    .values()
+                    .find(|call| call.target == "take")
+                    .map(|call| call.admitted),
+                Some(false),
+            );
+        }
+        if !failures.is_empty() {
+            mismatches.push(format!("{case}:\n{source}\n{}", failures.join("\n")));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
 fn check_effects(
     source: &str,
     effects: &[&str],

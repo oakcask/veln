@@ -1,5 +1,6 @@
 # Compiler/CLI contract: resolved nested calls govern handler installation and
 # therefore effect discharge and missing-effect provenance through private wrappers.
+# The direct provider construction isolates its own missing concurrency report.
 # Task and provider calls are compile-time inputs; no host operation is executed.
 command = ["check", "main.veln"]
 exit = 1

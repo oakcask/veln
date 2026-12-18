@@ -56,7 +56,7 @@ impl PrivateExprInference {
     pub(super) fn selection_prefix_for_binding(&self) -> crate::semantic_model::ResultRecovery {
         if self.divisor_refused
             && !self.selection_prefix_refusal.has_recovery()
-            && !self.has_rejected_value()
+            && self.value_refusal() != ValueRefusal::ZeroDivisor
         {
             crate::semantic_model::ResultRecovery::whole(ValueRefusal::ZeroDivisor)
         } else {

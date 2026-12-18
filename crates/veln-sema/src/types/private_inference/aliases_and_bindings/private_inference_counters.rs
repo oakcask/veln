@@ -3,6 +3,8 @@ use super::Cell;
 thread_local! {
     static SIGNATURE_LOOKUP_STEPS: Cell<usize> = const { Cell::new(0) };
     static BODY_RETURN_SCANS: Cell<usize> = const { Cell::new(0) };
+    static BODY_RETURN_SNAPSHOTS: Cell<usize> = const { Cell::new(0) };
+    static BODY_RETURN_SNAPSHOT_SIGNATURES: Cell<usize> = const { Cell::new(0) };
     static CALL_SITE_DISCOVERY_SCANS: Cell<usize> = const { Cell::new(0) };
     static CALL_SITE_SCANS: Cell<usize> = const { Cell::new(0) };
     static CALLSITE_BUILTIN_PRESENCE_STEPS: Cell<usize> = const { Cell::new(0) };
@@ -16,6 +18,8 @@ thread_local! {
 pub(crate) struct Snapshot {
     pub(crate) signature_lookup_steps: usize,
     pub(crate) body_return_scans: usize,
+    pub(crate) body_return_snapshots: usize,
+    pub(crate) body_return_snapshot_signatures: usize,
     pub(crate) call_site_discovery_scans: usize,
     pub(crate) call_site_scans: usize,
     pub(crate) callsite_builtin_presence_steps: usize,
@@ -28,6 +32,8 @@ pub(crate) struct Snapshot {
 pub(crate) fn reset() {
     SIGNATURE_LOOKUP_STEPS.set(0);
     BODY_RETURN_SCANS.set(0);
+    BODY_RETURN_SNAPSHOTS.set(0);
+    BODY_RETURN_SNAPSHOT_SIGNATURES.set(0);
     CALL_SITE_DISCOVERY_SCANS.set(0);
     CALL_SITE_SCANS.set(0);
     CALLSITE_BUILTIN_PRESENCE_STEPS.set(0);
@@ -41,6 +47,8 @@ pub(crate) fn snapshot() -> Snapshot {
     Snapshot {
         signature_lookup_steps: SIGNATURE_LOOKUP_STEPS.get(),
         body_return_scans: BODY_RETURN_SCANS.get(),
+        body_return_snapshots: BODY_RETURN_SNAPSHOTS.get(),
+        body_return_snapshot_signatures: BODY_RETURN_SNAPSHOT_SIGNATURES.get(),
         call_site_discovery_scans: CALL_SITE_DISCOVERY_SCANS.get(),
         call_site_scans: CALL_SITE_SCANS.get(),
         callsite_builtin_presence_steps: CALLSITE_BUILTIN_PRESENCE_STEPS.get(),
@@ -57,6 +65,11 @@ pub(crate) fn record_signature_lookup_step() {
 
 pub(crate) fn record_body_return_scan() {
     BODY_RETURN_SCANS.set(BODY_RETURN_SCANS.get() + 1);
+}
+
+pub(crate) fn record_body_return_snapshot(signatures: usize) {
+    BODY_RETURN_SNAPSHOTS.set(BODY_RETURN_SNAPSHOTS.get() + 1);
+    BODY_RETURN_SNAPSHOT_SIGNATURES.set(BODY_RETURN_SNAPSHOT_SIGNATURES.get() + signatures);
 }
 
 pub(crate) fn record_call_site_discovery_scan() {

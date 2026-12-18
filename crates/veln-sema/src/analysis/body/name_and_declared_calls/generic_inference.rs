@@ -241,15 +241,17 @@ impl FunctionChecker<'_> {
             self.inferred_effects.truncate(effects_before);
         } else {
             inference.deferred_diagnostics[index].clear();
-            self.commit_binding_inference_transaction();
-            inference.actuals[index] = Some((
-                actual,
-                self.diagnostics.len() == diagnostics_before
-                    && self.rejected_call_applications == rejected_before
-                    && self.unresolved_call_results == unresolved_before
-                    && annotations_accepted
-                    && !refusal.evaluation,
-            ));
+            let accepted = self.diagnostics.len() == diagnostics_before
+                && self.rejected_call_applications == rejected_before
+                && self.unresolved_call_results == unresolved_before
+                && annotations_accepted
+                && !refusal.evaluation;
+            if inference.ordered_recovery && !accepted {
+                self.rollback_binding_inference_transaction();
+            } else {
+                self.commit_binding_inference_transaction();
+            }
+            inference.actuals[index] = Some((actual, accepted));
         }
         self.finish_ordinary_checked_calls(checked_before, !incomplete);
         incomplete
@@ -603,6 +605,7 @@ struct OrdinaryArguments {
     deferred_diagnostics: Vec<Vec<Diagnostic>>,
     incomplete: bool,
     refused_argument: bool,
+    ordered_recovery: bool,
     rejected_bounds: HashSet<usize>,
 }
 
@@ -625,6 +628,7 @@ impl OrdinaryArguments {
             deferred_diagnostics: (0..call.args.len()).map(|_| Vec::new()).collect(),
             incomplete: false,
             refused_argument: false,
+            ordered_recovery: false,
             rejected_bounds: HashSet::new(),
         }
     }
@@ -649,10 +653,15 @@ impl OrdinaryArguments {
         adts: &crate::adt::registry::AdtRegistry,
     ) -> bool {
         if rejected_value {
-            self.rejected_bounds.insert(index);
+            if !self.ordered_recovery {
+                self.rejected_bounds.insert(index);
+            }
             return false;
         }
         let incomplete = ordinary_argument_is_incomplete(parameter, actual, diagnostics);
+        if self.ordered_recovery {
+            return incomplete;
+        }
         // A divisor diagnostic can belong to an unselected field or an
         // earlier statement. The result check above decides whether its
         // value is refused; diagnostics still prevent invocation admission.

@@ -1,0 +1,37 @@
+fn noisy<T>(xs: Vec<T>) -> Int effects [stdio]
+	1
+end
+
+fn noisy_vec<T>(xs: Vec<T>) -> Vec<T> effects [stdio]
+	xs
+end
+
+fn take<T>(first: T, xs: Vec<Int>, seed: T, n: Int) -> Int effects [net]
+	n
+end
+
+fn take_with_flag<T>(xs: Vec<T>, n: Int, seed: T, flag: Bool) -> Int effects [net]
+	n
+end
+
+fn keep(xs: Vec<Bool>) -> Int
+	1
+end
+
+fn late_completion() -> Int
+	let xs = []
+	let _ = take(noisy(xs), xs, 1, 1 / 0)
+	keep(xs)
+end
+
+fn mismatched_slot() -> Int
+	take_with_flag(noisy_vec([]), 1 / 0, 1, 1)
+end
+
+pub fn call_late() -> Int
+	late_completion()
+end
+
+pub fn call_mismatched() -> Int
+	mismatched_slot()
+end

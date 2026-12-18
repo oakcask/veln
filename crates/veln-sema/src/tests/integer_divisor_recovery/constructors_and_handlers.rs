@@ -123,6 +123,70 @@ fn divisor_refusal_disables_handler_declaration_effects() {
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
 
+#[test]
+fn handler_arity_recovery_only_considers_required_divisors() {
+    let mut mismatches = Vec::new();
+    for (case, args, effects, zero_divisor) in [
+        (
+            "nonzero surplus keeps the mask and declaration row",
+            "x, perform Input::read() / 1",
+            ["Input", "stdio"],
+            false,
+        ),
+        (
+            "refused surplus keeps the mask and declaration row",
+            "x, perform Input::read() / 0",
+            ["Input", "stdio"],
+            true,
+        ),
+        (
+            "refused required slot drops the mask and declaration row",
+            "x / 0, perform Input::read()",
+            ["Ask", "Input"],
+            true,
+        ),
+    ] {
+        eprintln!("{case}");
+        let source = format!(
+            "effect Input\n read() -> Int\nend\n\
+             effect Ask\n value() -> Int\nend\n\
+             handler answer(n: Int) for Ask\n value() => begin\n\
+              stdio::println(\"handler\")\n n\n end\nend\n\
+             pub fn demo(x: Int) -> Int\n handle perform Ask::value() with answer({args})\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let mut actual_effects = fixture
+            .environment
+            .function("demo")
+            .unwrap()
+            .effects
+            .clone();
+        actual_effects.sort();
+        let mut ids = diagnostic_ids(&diagnostics);
+        ids.sort_unstable();
+        let mut expected_ids = vec![
+            "core.call_arity_mismatch",
+            "effect.missing_public",
+            "effect.missing_public",
+        ];
+        if zero_divisor {
+            expected_ids.push("type.division_by_zero");
+        }
+        if actual_effects != effects || ids != expected_ids {
+            mismatches.push(format!("{case}: {source}\nexpected {effects:?}, {expected_ids:?}\nobserved {actual_effects:?}, {diagnostics:#?}"));
+        }
+        // Retaining the old mask for recovery must not admit the invalid entry.
+        #[cfg(feature = "typing-oracle")]
+        if handler_admission(&fixture) != Some(false) {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected selected but unadmitted handler, observed {:?}",
+                handler_admission(&fixture)
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
 #[cfg(feature = "typing-oracle")]
 fn handler_admission(fixture: &super::Fixture) -> Option<bool> {
     use crate::typing_oracle::observations::{HandlerEntryObservation, observe};

@@ -667,7 +667,11 @@ test(collection_without_witness, [forall(member(case(Failed,Child,Extra),[
         node(1,2,vec,[3],T,T,[]),Child|Extra],Statuses), assertion(Statuses == [unsupported]).
 
 private_match_prefix(Prefix,Tail,Pattern,Facts) :-
-    format(string(Source),"fn choose(x: Int)\n match begin\n ~s~s\n end\n ~s => 1\n _ => 2\n end\nend\n",[Prefix,Tail,Pattern]),
+    format(string(Arms)," ~s => 1\n _ => 2\n",[Pattern]),
+    private_match_prefix_facts(Prefix,Tail,Arms,Facts).
+
+private_match_prefix_facts(Prefix,Tail,Arms,Facts) :-
+    format(string(Source),"fn choose(x: Int)\n match begin\n ~s~s\n end\n~s end\nend\n",[Prefix,Tail,Arms]),
     module_facts(Source,Facts).
 
 test(private_match_scrutinee_evaluation,
@@ -686,6 +690,66 @@ test(corrupt_private_match_refusal,
     private_match_prefix("x / 0\n ","{bad: x / 0, field: x}","{bad: _, field: 0}",Facts),
     selectchk(signature(F,choose,Ps,none,[],true),Facts,signature(F,choose,Ps,int,[],true),Changed),
     private_comparison(Changed,_).
+
+private_joined_match_scrutinee(Divisor,Pattern,Facts) :-
+    format(string(Source),"fn choose(flag: Bool, x: Int)\n let rec = if flag\n {bad: begin\n x % 0\n x\n end, value: x}\n else\n match x / ~d\n _ => {bad: x, value: x}\n end\n end\n match rec\n ~s => x\n _ => x\n end\nend\n",[Divisor,Pattern]),
+    module_facts(Source,Facts).
+
+test(private_joined_match_selection_prerequisite,
+     [forall(member(case(Divisor,Pattern,Status),[
+        case(0,"{value: 0}",excluded), case(1,"{value: 0}",supported),
+        case(0,"{value: _}",supported)
+     ]))]) :-
+    private_joined_match_scrutinee(Divisor,Pattern,Facts),
+    exclude(division_refusal_fact,Facts,WithoutRefusalFact),
+    private_comparison(WithoutRefusalFact,Statuses), assertion(Statuses == [Status]).
+
+division_refusal_fact(refused_divisor(_,'Divide')).
+
+test(corrupt_private_joined_match_result,
+     [throws(error(invalid_certificate(test,result(_),rejected_only(int)),_))]) :-
+    private_joined_match_scrutinee(0,"{value: 0}",Facts),
+    selectchk(signature(F,choose,Ps,none,[],true),Facts,signature(F,choose,Ps,int,[],true),Changed),
+    private_comparison(Changed,_).
+
+match_prefix_lines(Count,Refusal,Prefix) :-
+    with_output_to(string(Prefix),forall(between(1,Count,Line),
+        ( ( Line == Refusal -> Divisor = 0 ; Divisor = 1 ),
+          format("x / ~d\n ",[Divisor]) ))).
+
+match_literal_arms(Count,Arms) :-
+    with_output_to(string(Arms),
+        ( forall(between(1,Count,Literal),format(" ~d => 1\n",[Literal])), writeln(" _ => 2") )).
+
+test(late_private_match_prefix_refusal) :-
+    match_prefix_lines(32,31,Prefix), match_literal_arms(32,Arms),
+    private_match_prefix_facts(Prefix,"x",Arms,Facts),
+    % The proof must find the non-final line without the diagnostic as evidence.
+    selectchk(refused_divisor(_,'Divide'),Facts,WithoutDiagnostic),
+    private_comparison(WithoutDiagnostic,Statuses), assertion(Statuses == [excluded]).
+
+test(private_match_prefix_without_value_test,
+     [forall(member(Pattern,["_","unexamined"]))]) :-
+    match_prefix_lines(32,31,Prefix), format(string(Arms)," ~s => 1\n",[Pattern]),
+    private_match_prefix_facts(Prefix,"x",Arms,Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [supported]).
+
+match_prefix_inferences(PrefixCount-ArmCount,Inferences) :-
+    match_prefix_lines(PrefixCount,none,Prefix), match_literal_arms(ArmCount,Arms),
+    private_match_prefix_facts(Prefix,"x",Arms,Facts),
+    statistics(inferences,Before),
+    private_comparison(Facts,Statuses),
+    statistics(inferences,After), Inferences is After-Before,
+    assertion(Statuses == [supported]).
+
+test(private_match_prefix_work_is_additive) :-
+    Small = 32, Large = 128,
+    match_prefix_inferences(Small-Small,_), % Warm up the proof before counting.
+    maplist(match_prefix_inferences,[Small-Small,Large-Small,Small-Large,Large-Large],
+        [Base,MorePrefix,MoreArms,MoreBoth]),
+    % Growing both axes must not multiply the costs of growing them separately.
+    IndependentWork is MorePrefix + MoreArms - 2*Base,
+    assertion(2*(MoreBoth - Base) =< 3*IndependentWork).
 
 conditional_source(A,B,Facts) :-
     format(string(Source),"type State\n  Ready\n  Closed\n  Failed\nend\nfn choose(flag: Bool, first: State::Ready, second: State::Closed)\n  if flag\n    ~s\n  else\n    ~s\n  end\nend\n",[A,B]),

@@ -2726,10 +2726,19 @@ tail detects a discarded division or remainder with a provably zero `Int`
 divisor in a scrutinee block. A literal, constructor, or record with a tested
 field cannot use arm types to justify a published result after this prefix
 fails, even when the tested field is independent of a refused sibling. The
-check stops at the first wildcard or binding arm. It neither tests wildcard
-fields nor derives arbitrary field or payload values from a failed block.
-It does not trace a refused field initializer through a saved record and a
-destructuring binding. The compiler check in
+comparison also follows a simple unannotated local to an `if` initializer
+with two branches. If either branch consists of a `match` whose scrutinee is
+an independently proved refused division or remainder, testing a value of
+the local cannot justify a result. A refusal confined to a record field
+does not establish this whole-selection prerequisite. The
+[fact tests](typing-facts-tests.pl) remove the recorded divisor refusal to
+check the independent witness and replace the omitted return with `Int` to
+check that the proof rejects false publication.
+
+The search stops at the first wildcard or binding arm. It neither tests
+wildcard fields nor derives arbitrary field or payload values from a failed
+block. It does not trace a refused field initializer through a saved record
+and a destructuring binding. The compiler check in
 `examples/specification/check/integer-zero-divisor-field-selection/` exercises
 that boundary separately.
 

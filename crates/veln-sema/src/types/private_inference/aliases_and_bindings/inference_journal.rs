@@ -16,10 +16,10 @@ impl PrivateBindings {
         self.inference_changes.len()
     }
 
-    // Recover only the completed types read by each argument's last query.
+    // Recover only the completed types read by each argument's ordered query.
     // The journal stores the old type at each write, so the first write at
     // or after the argument's start gives its type at that boundary. Retain
-    // no full snapshots and do not replay a retry's writes in source order.
+    // no full snapshots; the caller checks these arguments in source order.
     pub(in super::super) fn scoped_argument_completions(
         &mut self,
         arguments: &[&Expr],

@@ -42,8 +42,16 @@ fn state_context(cell: io_provider::State<Int>) -> Int
 	handle perform Ask::value() with from_value(io_provider::update(cell, (), step))
 end
 
-pub fn accepted(cell: io_provider::State<Int>) -> Int effects [concurrency]
-	task_context() + state_context(cell)
+pub fn accepted_task() -> Int effects [concurrency]
+	task_context()
+end
+
+pub fn accepted_update(cell: io_provider::State<Int>) -> Int effects [concurrency]
+	state_context(cell)
+end
+
+pub fn report_update_concurrency(cell: io_provider::State<Int>) -> Int
+	handle perform Ask::value() with from_value(io_provider::update(cell, (), step))
 end
 
 fn output_on_pure_body() -> Int

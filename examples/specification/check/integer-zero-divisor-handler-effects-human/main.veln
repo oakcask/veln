@@ -40,3 +40,15 @@ end
 pub fn contextual_argument_effect() -> Int
 	helper()
 end
+
+pub fn clean_surplus(x: Int) -> Int
+	handle perform Ask::value() with answer(x, x, perform Input::read() / 1)
+end
+
+pub fn refused_surplus(x: Int) -> Int
+	handle perform Ask::value() with answer(x, x, perform Input::read() / 0)
+end
+
+pub fn refused_required(x: Int) -> Int
+	handle perform Ask::value() with answer(x / 0, x, perform Input::read())
+end

@@ -10,3 +10,25 @@ main.veln:37:44: error[type.division_by_zero]: division divisor is zero
   note: main.veln:37:40: Division operation is here.
 main.veln:40:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
   note: main.veln:41:2: Call to `helper` requires this effect.
+main.veln:45:35: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 3
+  note: main.veln:9:1: Handler declared here.
+main.veln:44:1: error[effect.missing_public]: public function uses undeclared effect `main::Input`
+  note: main.veln:45:48: Call to `main::Input::read` requires this effect.
+main.veln:44:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:45:35: Call to `main::answer` requires this effect.
+main.veln:49:35: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 3
+  note: main.veln:9:1: Handler declared here.
+main.veln:49:72: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:49:48: Division operation is here.
+main.veln:48:1: error[effect.missing_public]: public function uses undeclared effect `main::Input`
+  note: main.veln:49:48: Call to `main::Input::read` requires this effect.
+main.veln:48:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:49:35: Call to `main::answer` requires this effect.
+main.veln:53:35: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 3
+  note: main.veln:9:1: Handler declared here.
+main.veln:53:46: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:53:42: Division operation is here.
+main.veln:52:1: error[effect.missing_public]: public function uses undeclared effect `main::Input`
+  note: main.veln:53:52: Call to `main::Input::read` requires this effect.
+main.veln:52:1: error[effect.missing_public]: public function uses undeclared effect `main::Ask`
+  note: main.veln:53:9: Call to `main::Ask::value` requires this effect.

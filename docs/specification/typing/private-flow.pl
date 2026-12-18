@@ -68,21 +68,35 @@ connect_tail(G,I,Rules,Path,slot(V,_)) :-
 
 % A value test depends on the evaluation before the scrutinee's tail.
 % Inspect the prefix independently of any refusal in the tail's fields.
-% This witness covers a direct match tail with a direct divisor in its
-% scrutinee block's non-final, non-deferred lines.
+% These witnesses cover a direct match tail: a refused non-final block line,
+% or a whole-result prerequisite in a joined local's initializer.
 refused_match_prefix(G,I,Rules,Path,F,N) :-
     trie_lookup(G,scrutinee(N),match(Base,Arms)),
     match_tests_value(I,N,Arms),
+    refused_scrutinee_prefix(G,I,Rules,Path,F,Base).
+
+refused_scrutinee_prefix(_,I,Rules,Path,F,Base) :-
     trie_lookup(I,node(Base),value(F,begin,_,_)),
     trie_lookup(I,numeric_shape_children(Base),Lines),
     append(_, [Line,_|_], Lines),
     \+ trie_lookup(I,defer_line(Line),true),
     direct_divisor_refusal(Rules,I,Path,F,Line).
+refused_scrutinee_prefix(G,I,Rules,Path,F,Base) :-
+    trie_lookup(I,node(Base),value(F,local(K,_),_,_)),
+    trie_lookup(G,initializer(F,K),Init),
+    trie_lookup(G,conditional(Init),[_,Then,Else]),
+    member(Branch,[Then,Else]), trie_lookup(G,single_line(Branch),Selection),
+    % Crossing the inner match requires evaluating its scrutinee even if an
+    % arm can supply the joined local's type without testing that scrutinee.
+    trie_lookup(G,scrutinee(Selection),match(Input,_)),
+    direct_divisor_refusal(Rules,I,Path,F,Input).
 
 match_tests_value(I,N,[Arm|Rest]) :-
     trie_lookup(I,arm(N,Arm),Pattern),
     \+ untested_pattern(Pattern),
-    ( pattern_tests_value(Pattern) ; match_tests_value(I,N,Rest) ).
+    % Once a value test is known, further arms cannot change whether the
+    % scrutinee prefix needs to be evaluated.
+    ( pattern_tests_value(Pattern) -> true ; match_tests_value(I,N,Rest) ).
 
 untested_pattern(wildcard).
 untested_pattern(binding(_,_)).
@@ -434,7 +448,8 @@ connect(G,I,Fact) :-
     ; Fact = root(F,Kind,N) ->
         ( Kind == expr -> trie_update(G,tail(F),expr(N))
         ; trie_update(G,tail(F),other),
-          ( Kind = let(binding(K,_),none) -> edge(G,N,alias,binding(K))
+          ( Kind = let(binding(K,_),none) ->
+              trie_insert(G,initializer(F,K),N), edge(G,N,alias,binding(K))
           ; Kind = let(binding(K,_),some(_)),
             trie_lookup(I,node(N),value(F,_,adt(builtin,Owner,_),_)),
             memberchk(Owner,['Option','List','Result']) ->

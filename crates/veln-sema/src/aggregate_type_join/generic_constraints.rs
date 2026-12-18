@@ -129,6 +129,15 @@ impl GenericTypeConstraints {
         self.parameters.iter().map(|bounds| bounds.solve(adts)).collect()
     }
 
+    // This is argument-checking context only: a conflicting binder is still
+    // unsolved, but unrelated binders do not depend on it.
+    pub(crate) fn solve_independent(&self, adts: &AdtRegistry) -> Vec<Type> {
+        self.parameters
+            .iter()
+            .map(|bounds| bounds.solve(adts).unwrap_or(Type::Unknown))
+            .collect()
+    }
+
     pub(crate) fn discard_argument_bounds(&mut self, arguments: &HashSet<usize>) {
         if arguments.is_empty() {
             return;

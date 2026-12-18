@@ -442,54 +442,36 @@ fn io_provider_update_result_controls_handler_eligibility() {
                  handler answer(n: Int) for Ask\n value() => n\nend\n\
                  fn step(value: Int, context: ()) -> {{state: Int, result: {result_type}}}\n\
                    {{state: value, result: {result}}}\nend\n\
-                 fn helper(cell: State<Int>) -> Int\n\
-                   handle perform Ask::value() with answer(update(cell, (), step))\nend\n\
-                 pub fn demo(cell: State<Int>) -> Int effects [concurrency]\n helper(cell)\nend\n\
-                 pub fn direct(cell: State<Int>) -> Int effects [concurrency]\n\
+                 fn evidence(cell: State<Int>) -> Int\n\
                    handle perform Ask::value() with answer(update(cell, (), step))\nend\n"
             ),
         );
-        let (fixture, diagnostics) =
-            crate::tests::analysis_fixture::from_module(standard_io_provider_module(&source));
-        for function in ["helper", "demo", "direct"] {
-            let mut actual = fixture
-                .environment
-                .function(function)
-                .unwrap()
-                .effects
-                .clone();
-            actual.sort();
-            // An ordinary type mismatch does not admit the entry. The
-            // resolved handler still supplies the effect recovery mask.
-            let expected: &[&str] = if function == "helper" {
-                &[]
-            } else {
-                &["concurrency"]
+        let lowered = lower_checked_surface_module(&standard_io_provider_module(&source));
+        // Inspect the construction itself rather than requiring any particular
+        // effect row from the private wrapper.
+        let actual = lowered.core.as_ref().is_some_and(|core| {
+            let [statement] = evidence_core(core).body.statements.as_slice() else {
+                return false;
             };
-            if actual != expected {
-                mismatches.push(format!(
-                    "{case}: {function} expected {expected:?}, got {actual:?}\n{diagnostics:#?}"
-                ));
-            }
-        }
-        let expected: &[&str] = if admitted { &[] } else { &["type.mismatch"; 2] };
-        let actual: Vec<_> = diagnostics.iter().map(|d| d.id.as_str()).collect();
-        if actual != expected {
-            mismatches.push(format!("{case}: expected {expected:?}\n{diagnostics:#?}"));
-        }
-        #[cfg(feature = "typing-oracle")]
-        {
-            use crate::typing_oracle::observations::{HandlerEntryObservation, observe};
-            let bodies = observe(&fixture);
-            for (index, function) in [(2, "helper"), (4, "direct")] {
-                let entry = bodies[index].handler_entries.values().next();
-                if !matches!(entry, Some(HandlerEntryObservation::Selected(entry)) if entry.admitted == admitted)
-                {
-                    mismatches.push(format!(
-                        "{case}: {function} expected handler admission {admitted}\n{diagnostics:#?}"
-                    ));
-                }
-            }
+            let CoreStmtKind::Return { expr } = &statement.kind else {
+                return false;
+            };
+            let CoreExprKind::Handle { entries, .. } = &expr.kind else {
+                return false;
+            };
+            let [entry] = entries.as_slice() else {
+                return false;
+            };
+            matches!(entry.providers.as_slice(), [provider] if provider.operation == "value")
+                && matches!(entry.context_args.as_slice(), [argument] if argument.ty == CoreType::int())
+        });
+        let expected_ids: &[&str] = if admitted { &[] } else { &["type.mismatch"] };
+        let actual_ids: Vec<_> = lowered.diagnostics.iter().map(|d| d.id.as_str()).collect();
+        if (actual, actual_ids.as_slice()) != (admitted, expected_ids) {
+            mismatches.push(format!(
+                "{case}: expected construction {admitted} and diagnostics {expected_ids:?}; got construction {actual} and {:#?}",
+                lowered.diagnostics,
+            ));
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));

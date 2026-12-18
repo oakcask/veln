@@ -975,7 +975,9 @@ sibling has a refused divisor. This applies to calls, `perform`, source
 constructor payloads, and handler construction. In an inferred ordinary call,
 an independent `Int` bound on `T` can provide that context through a
 `Vec<T>` parameter even when the bound comes from a later argument. A
-recovery type alone cannot supply the bound.
+recovery type that depends on the refused divisor cannot supply the bound.
+A mismatch in a slot that does not constrain `T` does not discard the
+independent bound.
 
 Context from a local completion is lexical: an earlier argument can complete
 `xs` for `noisy(xs)` in a later argument, including within a block. Completing
@@ -992,7 +994,11 @@ entry follows the [ordered effect calculation](#ordered-handler-applications).
 A public caller must declare the effects left after that calculation. The
 example in `examples/specification/check/integer-zero-divisor-argument-contexts/`
 checks retained `stdio` through private wrappers without requiring the refused
-ordinary call's `net` effect.
+ordinary call's `net` effect. The check in
+`examples/specification/check/integer-zero-divisor-ordered-generic-arguments/`
+observes both boundaries: a later local completion does not admit the earlier
+call, whereas an independent bound still supports an argument's effect when
+another slot mismatches.
 
 A function type annotation does not admit a local callable whose initializer
 was refused. For example, if `make` returns `fn(Int) -> Int`, then

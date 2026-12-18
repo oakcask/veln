@@ -456,8 +456,9 @@ pub(crate) fn infer_checked_effect_call_arguments(
 }
 
 // A failed construction may still use its resolved declaration for effect
-// recovery. Determine whether the refusal actually depends on a zero divisor,
-// under the same ordered argument contexts and binding scope as construction.
+// recovery. Probe only the supplied required inputs, in construction order.
+// Surplus expressions still receive diagnostics and contribute their own
+// effects, but cannot disable the resolved handler's mask or declaration row.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn infer_effect_handler_divisor_refusal(
     params: &[Type],
@@ -471,6 +472,10 @@ pub(crate) fn infer_effect_handler_divisor_refusal(
     retry_generic_arguments: bool,
     effect_declarations: EffectArgumentDeclarations<'_>,
 ) -> bool {
+    let args = &args[..args.len().min(params.len())];
+    if args.is_empty() {
+        return false;
+    }
     let mut captures = capture_private_bindings(args, bindings);
     with_checked_effect_arguments(
         current_module,

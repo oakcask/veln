@@ -108,6 +108,22 @@ impl ResultRecovery {
         }
     }
 
+    pub(crate) fn only_divisor_refusals(&self) -> Self {
+        match self.0.as_deref() {
+            Some(RecoveryNode::Whole(ValueRefusal::ZeroDivisor)) => self.clone(),
+            Some(RecoveryNode::Fields(ValueRefusal::ZeroDivisor, fields)) => Self::record(
+                fields
+                    .iter()
+                    .filter_map(|(name, fact)| {
+                        let fact = fact.only_divisor_refusals();
+                        fact.has_recovery().then(|| (name.clone(), fact))
+                    })
+                    .collect(),
+            ),
+            _ => Self::default(),
+        }
+    }
+
     pub(crate) fn field(&self, name: &str) -> Self {
         match self.0.as_deref() {
             Some(RecoveryNode::Whole(_)) => self.clone(),

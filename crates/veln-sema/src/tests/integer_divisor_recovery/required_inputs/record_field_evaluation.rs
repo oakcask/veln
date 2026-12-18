@@ -53,6 +53,8 @@ fn record_fields_retain_their_own_selection_prerequisites() {
             remainder,
             division,
             tested_field,
+            false,
+            false,
             admitted,
             ids,
         ));
@@ -60,11 +62,67 @@ fn record_fields_retain_their_own_selection_prerequisites() {
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
 
+#[test]
+fn joined_record_fields_preserve_value_evidence_and_selection_prerequisites() {
+    let mut mismatches = Vec::new();
+    for tested_field in [None, Some("value")] {
+        for (case, remainder, division, prefix, admitted, ids) in [
+            (
+                "both branches refused",
+                0,
+                0,
+                true,
+                false,
+                &["type.remainder_by_zero", "type.division_by_zero"][..],
+            ),
+            (
+                "only selection refused",
+                1,
+                0,
+                true,
+                false,
+                &["type.division_by_zero"],
+            ),
+            (
+                "only discarded prefix refused",
+                0,
+                1,
+                true,
+                true,
+                &["type.remainder_by_zero", "type.mismatch"],
+            ),
+            (
+                "only discarded value refused",
+                0,
+                1,
+                false,
+                true,
+                &["type.remainder_by_zero", "type.mismatch"],
+            ),
+        ] {
+            mismatches.extend(record_field_case_mismatches(
+                case,
+                remainder,
+                division,
+                tested_field,
+                true,
+                prefix,
+                admitted,
+                ids,
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[allow(clippy::too_many_arguments)]
 fn record_field_case_mismatches(
     case: &str,
     remainder: i32,
     division: i32,
     tested_field: Option<&str>,
+    joined: bool,
+    prefix: bool,
     admitted: bool,
     ids: &[&str],
 ) -> Vec<String> {
@@ -74,11 +132,22 @@ fn record_field_case_mismatches(
     } else {
         "let {value: value, bad: _} = rec\n keep(value)".into()
     };
+    let bad = if prefix {
+        format!("begin\n x % {remainder}\n x\n end")
+    } else {
+        format!("x % {remainder}")
+    };
+    let initializer = if joined {
+        format!(
+            "if flag\n {{bad: {bad}, value: x}}\n else\n match x / {division}\n _ => {{bad: x, value: x}}\n end\n end"
+        )
+    } else {
+        format!("{{bad: {bad}, value: (match x / {division}\n _ => x\n end)}}")
+    };
     let source = format!(
         "fn keep(x: Int) -> Int\n x\nend\n\
-         fn producer(x: Int)\n let rec = {{bad: x % {remainder}, value: (match x / {division}\n \
-         _ => x\n end)}}\n {selection}\nend\n\
-         pub fn demo(x: Int) -> Bool\n producer(x)\nend\n"
+         fn producer(flag: Bool, x: Int)\n let rec = {initializer}\n {selection}\nend\n\
+         pub fn demo(flag: Bool, x: Int) -> Bool\n producer(flag, x)\nend\n"
     );
     let (fixture, diagnostics) = analyze(&source);
     let producer = fixture.environment.function("producer").unwrap();

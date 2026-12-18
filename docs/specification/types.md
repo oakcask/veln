@@ -1238,8 +1238,8 @@ no bound. Rigid enclosing parameters compare by declaration identity.
 The complete set of independently available contributions constrains one
 instance, including contributions that arrive after an initially unresolved
 prefix. Reordering independent contributions does not change the selected type.
-A diagnostic recovery type from a rejected argument does not supply a bound
-for completing other arguments. For example, in a call to
+A diagnostic recovery type that depends on a refused constant integer divisor
+does not supply a bound for completing other arguments. For example, in a call to
 `take<T>(first: T, second: T, rest: Vec<T>)`, a second argument of type `Bool`
 can supply the element type for `[]` even if the first argument is
 `1 / (1 / 0)`. This context checks the remaining arguments; it does not admit
@@ -1906,9 +1906,12 @@ not of a clean sibling. For example, if `x` is `Int`, a `match x / 0` with
 only a wildcard arm returning `x` can supply an `Int` field type without
 proving that the field's initializer can be evaluated. Testing that field
 against `0` or passing the bound field to a call still requires its
-initializer. Refusing another field does not remove that prerequisite or
-extend it to a clean field. A clean field can still supply private result
-evidence without clearing the original diagnostics. The check in
+initializer. Across a branch join, keep prerequisites on the paths that
+require them. A refusal before a branch selects its entire result applies to
+every field of that result. A refusal in one field does not extend to a clean
+sibling, and one branch's independent type does not clear another branch's
+prerequisite. A clean field can still supply private result evidence without
+clearing the original diagnostics. The check in
 `examples/specification/check/integer-zero-divisor-field-selection/`
 observes both divisor errors without a derived mismatch at the public caller.
 

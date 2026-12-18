@@ -1,6 +1,7 @@
 # The refused scrutinee still has an independently selected arm type. Binding
 # that field cannot admit the dependent calls, with or without a refused sibling.
-# The public caller must not report a derived Bool/Int mismatch.
+# A join cannot hide a whole-branch prerequisite behind a refused field.
+# Neither public caller reports a derived Bool/Int mismatch.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -12,7 +13,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 2
+length = 4
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -29,3 +30,19 @@ equals = "type.division_by_zero"
 [[json_assert]]
 path = "diagnostics.1.span.start.line"
 equals = 6
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 20
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 24

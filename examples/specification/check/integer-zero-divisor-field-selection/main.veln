@@ -13,3 +13,24 @@ end
 pub fn demo(x: Int) -> Bool
 	producer(x)
 end
+
+fn joined(flag: Bool, x: Int)
+	let rec = if flag
+		{bad: begin
+			x % 0
+			x
+		end, value: x}
+	else
+		match x / 0
+			_ => {bad: x, value: x}
+		end
+	end
+	match rec
+		{value: 0} => x
+		_ => x
+	end
+end
+
+pub fn joined_caller(flag: Bool, x: Int) -> Bool
+	joined(flag, x)
+end

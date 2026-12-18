@@ -587,10 +587,14 @@ impl<'a> FunctionChecker<'a> {
         );
         #[cfg(feature = "typing-oracle")]
         self.observe_selected_handler(expr, _position, &handler, admission.is_some());
+        // All expressions were checked above, but an arity error preserves
+        // the resolved mask unless a declared construction input was refused.
         let refused_divisor = admission.is_none()
-            && entry.args.iter().enumerate().any(|(index, arg)| {
-                self.argument_has_refused_divisor(arg, handler.params.get(index))
-            });
+            && entry
+                .args
+                .iter()
+                .zip(&handler.params)
+                .any(|(arg, param)| self.argument_has_refused_divisor(arg, Some(param)));
         (!refused_divisor).then_some((handler.effect, handler.effects, handler.qualified_name))
     }
 

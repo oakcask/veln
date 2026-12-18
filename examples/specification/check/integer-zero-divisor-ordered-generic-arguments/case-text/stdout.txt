@@ -1,0 +1,23 @@
+main.veln:23:15: error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined
+  note: main.veln:1:1: Function `noisy` declares 1 ordinary type parameter(s).
+  note: main.veln:1:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:23:21: Argument 1 contributes to this call's type constraints.
+  note: main.veln:9:1: Expected result `Int` constrains this call here.
+  note: main.veln:9:9: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:23:15: Argument 1 contributes to this call's type constraints.
+  note: main.veln:23:26: Argument 2 contributes to this call's type constraints.
+  note: main.veln:23:30: Argument 3 contributes to this call's type constraints.
+  note: main.veln:23:33: Argument 4 contributes to this call's type constraints.
+main.veln:23:37: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:23:33: Division operation is here.
+main.veln:28:36: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:28:32: Division operation is here.
+main.veln:28:42: error[type.mismatch]: expected `Bool`, but found `Int`
+  note: main.veln:13:19: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:28:17: Argument 1 contributes to this call's type constraints.
+  note: main.veln:28:32: Argument 2 contributes to this call's type constraints.
+  note: main.veln:28:39: Argument 3 contributes to this call's type constraints.
+  note: main.veln:28:42: Argument 4 contributes to this call's type constraints.
+  note: main.veln:27:1: Expected result `Int` constrains this call here.
+main.veln:35:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:36:2: Call to `mismatched_slot` requires this effect.

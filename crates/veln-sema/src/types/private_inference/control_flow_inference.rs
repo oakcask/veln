@@ -23,11 +23,13 @@ pub(super) fn infer_private_match_type(
     };
     let mut selection = RequiredInputs::new(context);
     let scrutinee_outcome = context.infer_outcome(scrutinee, scrutinee_expected.as_ref());
-    let rejected_selection = match_selection_refusal(arms, &scrutinee_outcome);
     if scrutinee_outcome.awaiting_private_return {
         selection.observe(&scrutinee_outcome);
     }
     let selection_prefix_refusal = scrutinee_outcome.selection_prefix_for_binding();
+    let rejected_selection =
+        match_selection_refusal(arms, &scrutinee_outcome, &selection_prefix_refusal);
+    let refused_scrutinee = scrutinee_outcome.divisor_refused;
     let scrutinee_type = scrutinee_outcome.ty;
     context.bindings.match_refinements.prepare_module_root(
         scrutinee,
@@ -57,6 +59,12 @@ pub(super) fn infer_private_match_type(
     );
     let selection_was_pending = selection.is_pending();
     let mut result = selection.finish(result, rejected_selection, context);
+    if refused_scrutinee && rejected_selection == ValueRefusal::None {
+        // The arm's type can be independent, but selecting any of its paths
+        // still requires evaluating the scrutinee (even for a catch-all).
+        result.selection_prefix_refusal =
+            crate::semantic_model::ResultRecovery::whole(ValueRefusal::ZeroDivisor);
+    }
     if selection_was_pending {
         // Arm types can guide an expected context, but cannot seed a return
         // whose selection still depends on the missing scrutinee.
@@ -69,18 +77,14 @@ pub(super) fn infer_private_match_type(
 // Selection tests consume the scrutinee, not just the type of its tail.
 // Where an aggregate exposes independent paths, inspect only the parts the
 // patterns actually test.
-fn match_selection_refusal(arms: &[MatchArm], scrutinee: &PrivateExprInference) -> ValueRefusal {
-    let unlocated_refusal = scrutinee.divisor_refused
-        && !scrutinee.has_rejected_value()
-        && !scrutinee.selection_prefix_refusal.has_recovery();
+fn match_selection_refusal(
+    arms: &[MatchArm],
+    scrutinee: &PrivateExprInference,
+    prefix: &crate::semantic_model::ResultRecovery,
+) -> ValueRefusal {
     selection_tests(arms).fold(ValueRefusal::None, |refusal, pattern| {
-        let prefix = if unlocated_refusal && pattern_tests_value(pattern) {
-            ValueRefusal::ZeroDivisor
-        } else {
-            pattern_refusal(pattern, &scrutinee.selection_prefix_refusal, true)
-        };
         refusal
-            | prefix
+            | pattern_refusal(pattern, prefix, true)
             | pattern_refusal(pattern, &scrutinee.recovery_only, false)
             | scrutinee
                 .selected_constraints
@@ -238,6 +242,7 @@ struct ControlFlowResults {
     recovery_only: ValueRefusal,
     selected_fields: SelectedFieldResults,
     selection_prefix_refusal: crate::semantic_model::ResultRecovery,
+    refused_value_paths: crate::semantic_model::ResultRecovery,
     evaluations: RequiredInputs,
 }
 
@@ -260,6 +265,7 @@ impl ControlFlowResults {
             recovery_only: ValueRefusal::None,
             selected_fields: SelectedFieldResults::default(),
             selection_prefix_refusal: Default::default(),
+            refused_value_paths: Default::default(),
             evaluations: RequiredInputs::new(context),
         }
     }
@@ -276,7 +282,15 @@ impl ControlFlowResults {
         self.evaluations.observe_evaluation(&outcome);
         self.selection_prefix_refusal = self
             .selection_prefix_refusal
-            .union(&outcome.selection_prefix_refusal);
+            .union(&outcome.selection_prefix_for_binding());
+        self.refused_value_paths = self
+            .refused_value_paths
+            .union(&outcome.recovery_only.only_divisor_refusals());
+        if let Some(selected) = &outcome.selected_constraints {
+            self.refused_value_paths = self
+                .refused_value_paths
+                .union(&selected.only_divisor_refusals());
+        }
         let selected_rejected = outcome
             .selected_constraints
             .as_ref()
@@ -347,7 +361,15 @@ impl ControlFlowResults {
             } else {
                 None
             };
-        outcome.selection_prefix_refusal = self.selection_prefix_refusal;
+        // An independent branch can establish the result type. It cannot
+        // make a refused path in another branch evaluable. Keep those paths
+        // as prerequisites rather than using them as the joined value's type.
+        outcome.selection_prefix_refusal = if self.has_branch_value {
+            self.selection_prefix_refusal
+                .union(&self.refused_value_paths)
+        } else {
+            self.selection_prefix_refusal
+        };
         self.evaluations
             .defer_result(outcome, self.has_branch_value, context)
     }

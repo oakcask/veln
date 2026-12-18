@@ -91,21 +91,45 @@ pub(crate) fn infer_instance_with_evidence(
     retry: bool,
     infer: impl FnMut(usize, &Type, bool) -> Option<InstanceArgument>,
 ) -> Option<InstanceProgress> {
-    infer_instance_with_local_completion(function, expected, adts, retry, &[], infer)
+    infer_instance_attempt(function, expected, adts, retry, &[], None, infer).into_progress()
 }
 
 // A no-retry shape query may still need to complete a captured monotype from
 // sibling bounds. Retry only those pending arguments, not unrelated subtrees.
 // Already accepted independent arguments and unaccepted shape evidence retain
 // the same meaning as in the ordinary retry loop.
-pub(crate) fn infer_instance_with_local_completion(
+pub(crate) enum InstanceAttempt {
+    Checked(InstanceProgress),
+    // Solved parameter context is not proof of argument assignability. A
+    // mismatch in one slot need not erase context for the other arguments.
+    Refused(TypeArgs),
+}
+
+impl InstanceAttempt {
+    pub(crate) fn into_progress(self) -> Option<InstanceProgress> {
+        match self {
+            Self::Checked(progress) => Some(progress),
+            Self::Refused(_) => None,
+        }
+    }
+
+    pub(crate) fn into_recovery_params(self) -> TypeArgs {
+        match self {
+            Self::Checked(progress) => progress.instance.params,
+            Self::Refused(params) => params,
+        }
+    }
+}
+
+pub(crate) fn infer_instance_attempt(
     function: &FunctionSignature,
     expected: Option<&Type>,
     adts: &crate::adt::registry::AdtRegistry,
     retry: bool,
     local_completion: &[bool],
+    stop_before_retry: Option<&std::cell::Cell<bool>>,
     mut infer: impl FnMut(usize, &Type, bool) -> Option<InstanceArgument>,
-) -> Option<InstanceProgress> {
+) -> InstanceAttempt {
     use crate::aggregate_type_join::GenericTypeConstraints;
     #[cfg(test)]
     inference_work::record_instance_query();
@@ -114,7 +138,13 @@ pub(crate) fn infer_instance_with_local_completion(
     if let Some(expected) = expected {
         constraints.contribute(&result_template, expected, None, adts);
     }
-    let mut solution = constraints.solve(adts).ok()?;
+    let recovery = |constraints: &GenericTypeConstraints| {
+        InstanceAttempt::Refused(instantiate(function, &constraints.solve_independent(adts)).0)
+    };
+    let lexical_fence = || stop_before_retry.is_some_and(std::cell::Cell::get);
+    let Ok(mut solution) = constraints.solve(adts) else {
+        return recovery(&constraints);
+    };
     let mut arguments = PendingInstanceArguments::new(templates.len());
     let (initial_params, _) = instantiate(function, &solution);
     if retry && needs_independent_probe(&initial_params) {
@@ -125,7 +155,9 @@ pub(crate) fn infer_instance_with_local_completion(
             adts,
             &mut infer,
         );
-        constraints.solve(adts).ok()?;
+        if lexical_fence() || constraints.solve(adts).is_err() {
+            return recovery(&constraints);
+        }
         // A probe's partial answer is not a fixed parameter context. Query all
         // arguments with the written result context before completing holes
         // with a candidate selected from the full set of independent bounds.
@@ -144,7 +176,12 @@ pub(crate) fn infer_instance_with_local_completion(
             argument_can_retry,
             &mut infer,
         );
-        let next = constraints.solve(adts).ok()?;
+        if lexical_fence() {
+            return recovery(&constraints);
+        }
+        let Ok(next) = constraints.solve(adts) else {
+            return recovery(&constraints);
+        };
         let can_retry = arguments.pending.iter().copied().any(argument_can_retry);
         if !can_retry || next == solution {
             solution = next;
@@ -152,7 +189,18 @@ pub(crate) fn infer_instance_with_local_completion(
         }
         solution = next;
     }
-    validated_instance_progress(function, expected, adts, &solution, &arguments)
+    let (params, result) = instantiate(function, &solution);
+    let actuals = &arguments.actuals;
+    if params.iter().zip(actuals).any(|(param, actual)| {
+        !crate::type_relations::is_assignable_with_registry(param, actual, adts)
+    }) || expected.is_some_and(|expected| {
+        !crate::type_relations::is_assignable_with_registry(expected, &result, adts)
+    }) {
+        return InstanceAttempt::Refused(params);
+    }
+    InstanceAttempt::Checked(instance_progress(
+        function, adts, solution, &arguments, params, result,
+    ))
 }
 
 // Each argument is queried again only when its parameter or retry context changes.
@@ -242,26 +290,21 @@ impl PendingInstanceArguments {
     }
 }
 
-fn validated_instance_progress(
+fn instance_progress(
     function: &FunctionSignature,
-    expected: Option<&Type>,
     adts: &crate::adt::registry::AdtRegistry,
-    solution: &[Type],
+    solution: Vec<Type>,
     arguments: &PendingInstanceArguments,
-) -> Option<InstanceProgress> {
+    params: TypeArgs,
+    result: Type,
+) -> InstanceProgress {
     let actuals = &arguments.actuals;
     let arguments_accepted = arguments.accepted.iter().all(|accepted| *accepted);
     let complete = arguments_accepted
         && !solution.iter().any(Type::contains_unknown)
         && !actuals.iter().any(Type::contains_unknown);
-    let (params, result) = instantiate(function, solution);
-    if params.iter().zip(actuals).any(|(param, actual)| {
-        !crate::type_relations::is_assignable_with_registry(param, actual, adts)
-    }) || expected.is_some_and(|expected| {
-        !crate::type_relations::is_assignable_with_registry(expected, &result, adts)
-    }) {
-        return None;
-    }
+    let result_can_complete =
+        !complete && unresolved_parameters_occur_in_result(function, &solution);
     let argument_admission = crate::types::admission::admit(
         true,
         arguments_accepted && !actuals.iter().any(Type::contains_unknown),
@@ -269,22 +312,22 @@ fn validated_instance_progress(
         &Default::default(),
         adts,
     )
-    .filter(|_| complete || unresolved_parameters_occur_in_result(function, solution));
-    Some(InstanceProgress {
+    .filter(|_| complete || result_can_complete);
+    InstanceProgress {
         argument_admission,
-        ordinary_arguments: solution.to_vec(),
+        ordinary_arguments: solution,
         instance: CallInstanceShape { params, result },
         admission: if complete {
             InstanceAdmission::Complete
         } else if arguments_accepted
             && !actuals.iter().any(Type::contains_unknown)
-            && unresolved_parameters_occur_in_result(function, solution)
+            && result_can_complete
         {
             InstanceAdmission::ArgumentsAcceptedResultPending
         } else {
             InstanceAdmission::ShapeOnly
         },
-    })
+    }
 }
 
 pub(crate) fn unresolved_parameters_occur_in_result(
