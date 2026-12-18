@@ -1315,11 +1315,16 @@ declaration. Rejected construction does not export tentative monotype
 completion or contextual generic instances. The handler argument-error
 [`human`](../../examples/specification/check/generic-handler-argument-errors-human/)
 and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-json/)
-examples check the primary count and related declaration context. A rejected
-entry does not discharge effects required by the handled body. If a public
-caller omits such an effect, `effect.missing_public` is a separate diagnostic.
-When the effect reaches that caller through a private wrapper, the
-`effect_provenance` note identifies the wrapper call, not the rejected handler.
+examples check the primary count and related declaration context. After an
+arity or type error, a resolved handler still participates in the
+[ordered effect calculation](effects.md#ordered-handler-applications).
+The arity examples therefore do not report a missing `Ask` effect from the
+handled body. In contrast, a construction that requires a refused divisor
+input does not discharge the handled effect or add the declaration's effects.
+An independent construction argument can still cause `effect.missing_public`;
+the related `effect_provenance` note identifies the call that contributes the
+effect. See [refused effect arguments](effects.md#refused-effect-arguments)
+for the diagnostic examples.
 
 A wrong operation argument count reports `core.call_arity_mismatch` at the
 whole `perform` expression. `details.facts.expected_argument_count` and

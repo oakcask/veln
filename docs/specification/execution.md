@@ -771,10 +771,13 @@ are rejected before folding. A zero divisor discovered at runtime, such as a
 zero read from a binding, still fails during execution. A computed invalid
 shift count can fold to a scalar while the failing shift remains executable.
 Both kinds of runtime failure preserve earlier output and unwind registered
-cleanup. The [run JSON contract](run-json.md#runtime-failures) distinguishes
-an unlocated division failure from a located remainder or folded-count shift
-failure. At the lower-level JVM boundary, a residual typed-IR division with
-an immediate zero divisor retains the divisor span and the operation span
+cleanup in the failing task. For failures that reach the run entry, the
+[run JSON contract](run-json.md#runtime-failures) distinguishes an unlocated
+division failure from a located remainder or folded-count shift failure.
+[`task::join`](effects.md#concurrency-calls) instead reports a spawned
+task's JVM division exception as `Err(JoinError)`.
+At the lower-level JVM boundary, a residual typed-IR division with an
+immediate zero divisor retains the divisor span and the operation span
 in a `runtime.division_by_zero` trace. The backend regression injects that IR
 after source checking; it does not admit a constant-zero source divisor or
 change the failure produced by division by a zero read from a binding.

@@ -175,7 +175,7 @@ check need not infer which headings are normative.
 | types | Schema predicate operators | The model does not evaluate schema predicates. |
 | types | References | Evidence routes are not judgments. |
 | effects | Representative usage | The example combines effect operations and execution. |
-| effects | Refused effect arguments | Handler and operation certificates do not derive divisor refusal through an independent tail or branch. |
+| effects | Refused effect arguments | The ordered handler application certificate covers supported divisor refusals through an independent tail or branch; the operation certificate does not. |
 | effects | Scoped host adapters | Handler execution is not modeled. |
 | effects | Limits | Runtime effect boundaries require more than label comparisons. |
 | effects | References | Evidence routes are not judgments. |
@@ -2177,8 +2177,12 @@ rows and an enclosing private function's inferred row without supplying a
 written effect row. A mutation that drops a retained effect must fail the row
 comparison. The generated controls cover argument evaluation, application
 order, and a handler declaration that contributes an effect even with a pure
-handled body. Separate observations check local completion and entry admission
-when a refused construction has a nested argument with a shared local.
+handled body. Separate generated comparisons check local completion and entry
+admission when a refused construction has a nested argument with a shared
+local. The generator also checks `task::spawn_with(job, 1)` and
+`channel::recv(input)` as inferred construction arguments with written
+callback and receiver types. These signature comparisons do not extend the
+local row certificate to arbitrary compiler-known calls.
 
 A call through an [annotated local callable with a refused initializer](#constant-integer-divisors)
 has a separate admission check. That check does not derive the retained row.

@@ -219,18 +219,20 @@ case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.
 
-An ordinary `Int` division that evaluates its divisor to zero at runtime
-uses the general runtime failure shape. Its `error.kind` is `"runtime"` and
-`details` contains only `phase: "runtime"`. The division contributes neither
-a divisor span nor a related operation note. Without a valid structured
+When a runtime `Int` division by zero escapes to the entry as a JVM
+arithmetic exception, the report uses the general runtime failure shape.
+Its `error.kind` is `"runtime"` and `details` contains only `phase: "runtime"`.
+The division contributes neither a divisor span nor a related operation note. Without a valid structured
 runtime message, the report falls back to the first nonempty captured stderr
 line, such as `java.lang.ArithmeticException: / by zero`.
 Captured output includes output produced before the failure and from
 registered cleanup, but not from later statements. The checked
 [`integer-division-binding-zero-json`](../../examples/specification/run/integer-division-binding-zero-json/)
 case demonstrates this with a divisor read from a binding. Division by zero
-during contract predicate arithmetic also uses the general runtime failure
-shape.
+during contract predicate arithmetic uses the same shape when it reaches the
+entry. A spawned task's JVM division exception instead becomes an
+[`Err(JoinError)` at `task::join`](effects.md#concurrency-calls),
+not a division failure record for the command.
 
 A remainder divisor discovered to be zero at runtime uses
 `details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric

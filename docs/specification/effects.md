@@ -968,18 +968,10 @@ a clean block tail or another branch can still supply type context. The
 operation or construction is nevertheless refused. A later handler entry
 can complete a local that the refused construction tried to complete. This
 also applies when the earlier entry used the local in a nested block.
-Independent argument evaluation effects remain required, and the recovered type cannot supply
-[an omitted private return](types.md#inference-rules) that depends on that
-invocation. The check in
-`examples/specification/check/integer-zero-divisor-effect-arguments/` observes
-both failures at the divisor without a derived mismatch at the caller. In a
-public caller, an independent construction argument effect still needs to be
-declared if no admitted handler discharges it. The human check in
-`examples/specification/check/integer-zero-divisor-handler-effects-human/`
-shows the difference and identifies the argument effect's origin. The
-check at `examples/specification/check/integer-zero-divisor-handler-completion/`
-observes completion by the second handler and retention of the independent
-argument effect in its private caller.
+Independent argument evaluation effects remain required, and the recovered
+type cannot supply [an omitted private return](types.md#inference-rules) that
+depends on that invocation. A public caller must declare any retained effect
+that remains after the [ordered effect calculation](#ordered-handler-applications).
 
 A function type annotation does not admit a local callable whose initializer
 was refused. For example, if `make` returns `fn(Int) -> Int`, then
@@ -987,6 +979,14 @@ was refused. For example, if `make` returns `fn(Int) -> Int`, then
 handler construction. The refused entry neither discharges the body's effect
 nor adds its own declaration effects. An earlier admitted entry can still
 remove a matching effect from the refused entry's arguments or the body.
+
+The check in `examples/specification/check/integer-zero-divisor-effect-arguments/`
+observes the divisor errors without a derived caller mismatch. The human check
+in `examples/specification/check/integer-zero-divisor-handler-effects-human/`
+identifies the retained argument effect's origin. The check in
+`examples/specification/check/integer-zero-divisor-handler-completion/`
+observes local completion by the second entry without losing the first
+entry's independent argument effect.
 
 ### Schema expressions
 

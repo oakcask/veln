@@ -145,10 +145,11 @@ cases with `failure.kind: "contract"`. The failure details use
 - `node_id`: the contract node identifier
 - `span`: the source span for the failed clause
 
-Integer division or remainder by a zero discovered at runtime, including
-during a runtime contract predicate, terminates the case with
-`failure.kind: "runtime"`. A shift by a computed count outside `0..63` has
-the same failure kind. The failure message reports the process exit status,
+When an integer division or remainder failure from a runtime zero divisor
+reaches the case entry, the case terminates with `failure.kind: "runtime"`.
+This includes failures during runtime contract predicates. A shift failure
+from a computed count outside `0..63` has the same failure kind if it reaches
+the case entry. The failure message reports the process exit status,
 and its details use the general runtime-failure shape. Unlike `veln run --json`,
 `veln test --json` does not project `runtime.remainder_by_zero` or
 `runtime.invalid_shift_count` detail records.

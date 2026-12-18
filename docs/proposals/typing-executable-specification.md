@@ -214,11 +214,12 @@ its own constraint.
 Check remaining pipeline invocations outside the direct call domain. Retain the [operator refusal evidence boundary](../specification/typing/README.md#operator-results)
 when extending to operands whose type is missing. Keep missing body or
 operand observations separate from independently diagnosed refusals. Extend
-comparison beyond the local divisor judgement to omitted private returns
-and ordinary generic bounds that depend on a refused divisor result.
-Distinguish a dependent operator result from an independent tail or argument
-without using a recovered type as evidence of admission. Extend the
-[fixed-call comparison](../specification/typing/README.md#direct-calls)
+the comparison of omitted private returns beyond the
+[tested scrutinee prefixes](../specification/typing/README.md#private-conditional-results)
+and extend comparison to ordinary generic bounds that depend on a refused
+divisor result. Distinguish a dependent operator result from an independent
+tail or argument without using a recovered type as evidence of admission.
+Extend the [fixed-call comparison](../specification/typing/README.md#direct-calls)
 from local divisor proofs to reads of refused initializers. In a block or
 branch argument, derive evaluation refusal separately from any independent
 selected type. Apply the same distinction to a schema operand before using
@@ -245,7 +246,8 @@ Determine which formatter-only sources lack a typing command that selects the
 operation's fixture and which remaining inputs can still provide a checked project
 or selected operation. Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
 to richer construction expressions beyond literals, fixed calls, admitted operations,
-written parameter reads and selected nongeneric nullary source variants. For nested applications, cover enclosing contexts
+supported integer expressions, written parameter reads, and selected nongeneric
+nullary source variants. For nested applications, cover enclosing contexts
 beyond resolved handled bodies and accepted ordinary arguments only when
 an independent retained-row judgment is available.
 Beyond bounded sequential blocks and explicit

@@ -123,13 +123,15 @@ is specified by
 Runtime contract failures use contract failure details; returned `Err(value)`
 uses result failure details. In ordinary expressions and runtime contract
 predicates, integer division or remainder by a zero discovered at runtime
-terminates the selected case as a general runtime failure, not a contract
-failure. `Float` division by zero does not fail the case by itself; it can
+terminates the selected case as a general runtime failure if the failure
+reaches the case entry. A spawned task's JVM division exception instead
+becomes [`Err(JoinError)` at `task::join`](effects.md#concurrency-calls).
+`Float` division by zero does not fail the case by itself; it can
 produce a [non-finite value](types.md#operators-and-diagnostics). Closed scalar
 expressions use the shared
 [typed-IR folding boundary](types.md#closed-scalar-expression-folding). A shift
 by a computed count outside `0..63` also terminates the case as a general
-runtime failure. See [Test JSON](test-json.md#cases) for the failure projection.
+runtime failure if it reaches the case entry. See [Test JSON](test-json.md#cases) for the failure projection.
 A runtime expectation passes only when the actual structured failure matches.
 A different failure or successful execution fails with
 `reason: "expected_runtime_failure"`. Missing Java is a case error with

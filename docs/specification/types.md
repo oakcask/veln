@@ -1892,9 +1892,16 @@ rejected value. Wildcards and bindings within a pattern do not test their
 fields or payloads. Reading a bound value retains its refusal, but selecting
 an independent field or payload can still supply private type evidence.
 A wholly rejected scrutinee does not supply a record or constructor to inspect.
-An untestable part of the selected value and a failed evaluation before it
-are distinct. A wildcard can ignore a rejected sibling field, but it cannot
-restore a scrutinee whose earlier statement failed.
+A divisor refusal in an earlier statement of the scrutinee block prevents a
+value test even if the tail has the shape the pattern requires. A refusal in
+a statement inside a field's initializer prevents a test of that field, but
+does not prevent a test of a different field. For example, `{ignored: _, value: 0}` can test `value` if
+only `ignored` has a refused initializer. It cannot do so if the record is
+the tail of a block with a refused earlier statement, or if a refused
+statement is in the initializer of `value` itself. In either failing test,
+that `match` cannot supply a result for an omitted private return. The
+tests in `crates/veln-sema/src/tests/integer_divisor_recovery/required_inputs.rs`
+compare those cases with an untested field and with a nonzero divisor.
 
 A rejected construction argument also prevents a handler application from
 supplying result evidence. For `decode`, `encode`, and `validate`, a rejected
@@ -1974,24 +1981,30 @@ call-bound effect row likewise waits before admitting the instance. After the
 argument resolves, the call must pass both parameter and row compatibility
 checks before it commits an instance and any inferred row. A provisional
 return that fails this recheck cannot constrain callers, including callers
-that reach it through another inferred return. The check at
-`examples/specification/check/integer-zero-divisor-admission/` exercises the
-accepted Boolean results. Semantic regressions in
-`crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs` also
-cover the unresolved and incompatible cases.
+that reach it through another inferred return. A projected independent
+field can supply the initial return type, but it does not waive the recheck
+of a pending sibling. For example, `{pending: identity<Bool>(f()), seed: true}.seed`
+can establish `Bool` for `f`. Replacing `identity<Bool>` with `identity<Int>`
+makes the recursive argument incompatible with the call, so that provisional
+`Bool` is not published. The examples in
+`examples/specification/check/integer-zero-divisor-admission/` and the tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
+check accepted, unresolved, and incompatible recursive results.
 
 A private result that depends on a
 [refused effect invocation](effects.md#refused-effect-arguments) cannot be
 inferred from the recovered type of a handler application or `perform`.
 
-An explicitly typed compiler-known call such as
-`task::spawn_with<Int, Int>(entry, x / 0)` does not establish `Task<Int>` as
-an omitted return. Explicit type arguments determine the context for checking
-operands, but they do not admit the rejected operand. With a compatible `entry`
-and `x / 1` instead, the invocation supplies `Task<Int>`; a caller expecting
-`Int` then reports a result mismatch. The check in
-`examples/specification/check/integer-zero-divisor-value-recovery/`
-distinguishes these outcomes.
+A compiler-known call such as `task::spawn_with(entry, x / 0)` does not
+establish `Task<Int>` as an omitted return, with or without explicit type
+arguments. A written type argument supplies context, not admission for the
+rejected operand. With a compatible `entry` and `x / 1` instead, the
+invocation supplies `Task<Int>`; a caller expecting `Int` then reports a
+result mismatch. The check in
+`examples/specification/check/integer-zero-divisor-value-recovery/` covers the
+explicitly typed call. The tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/constructors_and_handlers.rs`
+also contrast inferred task calls with accepted and refused inputs.
 
 The [aggregate rules `aggregate_unresolved`, `aggregate_independent` and `member_clean`](typing/README.md#selected-aggregate-callers)
 check selected joint members against an independent caller.

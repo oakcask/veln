@@ -219,8 +219,9 @@ and supplied context, and publishes the returned replacement and result as one
 transition. Its callback is pure. In a handler construction argument, the
 update supplies the type of the callback's `result` field, not the expected
 handler parameter type. For example, an update returning `Bool` cannot supply
-an `Int` parameter, and that handler entry does not
-[discharge the handled effect](effects.md#ordered-handler-applications).
+an `Int` parameter. The type mismatch rejects the construction, but the
+resolved declaration still participates in
+[effect recovery](effects.md#ordered-handler-applications).
 Attempting to update the same cell reentrantly fails at runtime instead of
 waiting on itself.
 

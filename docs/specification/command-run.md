@@ -218,9 +218,13 @@ a Veln diagnostic identifier, divisor location, or related operation note.
 A shift with a count discovered to be outside `0..63` at runtime fails with
 `runtime.invalid_shift_count`. If folding reduces the count to an out-of-range
 constant, the diagnostic identifies the original count expression and includes
-the complete shift as related context. In both failures, earlier output is
-retained, registered cleanup runs, and later statements do not execute. The
-[run JSON contract](run-json.md#runtime-failures) defines their report shapes.
+the complete shift as related context. Both failures unwind registered
+cleanup and stop later statements in the failing task. Earlier output is
+retained. If the failure reaches the entry, the command fails and the
+[run JSON contract](run-json.md#runtime-failures) defines its report shape.
+If a spawned task instead fails with the JVM division exception,
+[`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)`
+and the caller can continue.
 
 ## Limits
 
