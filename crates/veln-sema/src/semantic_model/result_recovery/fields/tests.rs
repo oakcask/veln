@@ -1,5 +1,5 @@
-use super::{FieldNode, RecoveryFields, take_field_work};
-use crate::semantic_model::{RecoveryJoins, ResultRecovery, ValueRefusal};
+use super::{FieldNode, RecoveryFields, RecoveryNode, ResultRecovery, take_field_work};
+use crate::semantic_model::{RecoveryJoins, ValueRefusal};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -16,13 +16,13 @@ fn retained_versions_share_the_unchanged_paths() {
     let mut versions = vec![RecoveryFields::default()];
     let mut joins = RecoveryJoins::default();
     for label in &labels {
-        let mut next = versions.last().unwrap().clone();
-        next.union_assign(
-            &RecoveryFields::new(vec![(
+        let next = join_fields(
+            &mut joins,
+            versions.last().unwrap().clone(),
+            RecoveryFields::new(vec![(
                 label.clone(),
                 ResultRecovery::whole(ValueRefusal::ZeroDivisor),
             )]),
-            &mut joins,
         );
         versions.push(next);
     }
@@ -90,12 +90,17 @@ fn shared_rejoins(count: usize) -> (usize, usize) {
     let mut joins = RecoveryJoins::default();
     for i in 0..count {
         let (a, g) = (format!("a{i:04}"), format!("g{i:04}"));
-        let mut left = joined.clone();
-        let mut right = joined.clone();
-        left.union_assign(&RecoveryFields::new(vec![(a, refused.clone())]), &mut joins);
-        right.union_assign(&RecoveryFields::new(vec![(g, refused.clone())]), &mut joins);
-        joined = left.clone();
-        joined.union_assign(&right, &mut joins);
+        let left = join_fields(
+            &mut joins,
+            joined.clone(),
+            RecoveryFields::new(vec![(a, refused.clone())]),
+        );
+        let right = join_fields(
+            &mut joins,
+            joined.clone(),
+            RecoveryFields::new(vec![(g, refused.clone())]),
+        );
+        joined = join_fields(&mut joins, left.clone(), right.clone());
         live.extend([left, right, joined.clone()]);
     }
     let work = take_field_work();
@@ -105,4 +110,26 @@ fn shared_rejoins(count: usize) -> (usize, usize) {
     }
     assert_eq!(joined.len(), 5 + 2 * count);
     (work, seen.len())
+}
+
+fn join_fields(
+    joins: &mut RecoveryJoins,
+    left: RecoveryFields,
+    right: RecoveryFields,
+) -> RecoveryFields {
+    let root = |fields: RecoveryFields| {
+        if fields.len() == 0 {
+            ResultRecovery::default()
+        } else {
+            ResultRecovery(Some(RecoveryNode::fields(
+                ValueRefusal::ZeroDivisor,
+                fields,
+            )))
+        }
+    };
+    let joined = joins.union(&root(left), &root(right));
+    let Some(RecoveryNode::Fields { fields, .. }) = joined.0.as_deref() else {
+        panic!("expected joined fields");
+    };
+    fields.clone()
 }

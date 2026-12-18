@@ -141,7 +141,7 @@ impl ResultRecovery {
                 Some(cached) => DivisorProjection::Ready(cached),
                 None => DivisorProjection::Pending(fields, divisors),
             },
-            _ => DivisorProjection::Ready(&Self(None)),
+            _ => DivisorProjection::Ready(&NO_RECOVERY),
         }
     }
 
@@ -198,6 +198,35 @@ impl ResultRecovery {
         }
     }
 }
+
+impl Drop for ResultRecovery {
+    fn drop(&mut self) {
+        let Some(mut node) = self.0.take().and_then(Arc::into_inner) else {
+            return;
+        };
+        // Release only uniquely owned nodes. Move both field payloads and
+        // initialized projections onto the same work list, so the last
+        // owner of a deep graph needs no corresponding native stack.
+        let mut work = Vec::new();
+        loop {
+            if let RecoveryNode::Fields {
+                fields, divisors, ..
+            } = node
+            {
+                fields.release(&mut work);
+                if let Some(mut projected) = divisors.into_inner() {
+                    work.extend(projected.0.take());
+                }
+            }
+            let Some(next) = std::iter::from_fn(|| work.pop()).find_map(Arc::into_inner) else {
+                break;
+            };
+            node = next;
+        }
+    }
+}
+
+static NO_RECOVERY: ResultRecovery = ResultRecovery(None);
 
 enum DivisorProjection<'a> {
     Ready(&'a ResultRecovery),

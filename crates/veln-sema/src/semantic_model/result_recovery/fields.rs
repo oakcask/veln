@@ -1,4 +1,4 @@
-use super::{RecoveryJoins, ResultRecovery};
+use super::{RecoveryNode, ResultRecovery, joins::JoinWork};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use std::sync::Arc;
 pub(super) struct RecoveryFields(Option<Arc<FieldNode>>);
 
 #[derive(Clone, Debug)]
-struct FieldNode {
+pub(super) struct FieldNode {
     name: Arc<str>,
     fact: ResultRecovery,
     // Left and right children, in lexical field order.
@@ -103,57 +103,12 @@ impl RecoveryFields {
         }
     }
 
-    pub(super) fn union_assign(&mut self, other: &Self, joins: &mut RecoveryJoins) {
-        if other.0.is_none() || self.shares_root(other) {
-            return;
-        }
-        if self.0.is_none() {
-            *self = other.clone();
-        } else if other.len() == 1 {
-            let field = other.0.as_ref().expect("singleton field tree");
-            self.insert(&field.name, &field.fact, joins);
-        } else if self.len() == 1 {
-            let mut joined = other.clone();
-            joined.union_assign(self, joins);
-            *self = joined;
-        } else {
-            *self = self.union_ranges(other, joins);
-        }
-    }
-
     fn shares_root(&self, other: &Self) -> bool {
         match (&self.0, &other.0) {
             (Some(a), Some(b)) => Arc::ptr_eq(a, b),
             (None, None) => true,
             _ => false,
         }
-    }
-
-    // Align key ranges, not just root positions: either version may have
-    // rotated since the fork. A matching arc proves the entire range needs
-    // no work, including when it appears below different roots.
-    fn union_ranges(&self, other: &Self, joins: &mut RecoveryJoins) -> Self {
-        count_field_work();
-        if self.0.is_none() || self.shares_root(other) {
-            return other.clone();
-        }
-        if other.0.is_none() {
-            return self.clone();
-        }
-        let (smaller, larger) = if self.len() <= other.len() {
-            (self, other)
-        } else {
-            (other, self)
-        };
-        let pivot = smaller.0.as_ref().expect("nonempty field tree");
-        let (less, equal, greater) = larger.split(&pivot.name);
-        let left = pivot.children[0].union_ranges(&less, joins);
-        let right = pivot.children[1].union_ranges(&greater, joins);
-        let fact = equal.map_or_else(
-            || pivot.fact.clone(),
-            |node| joins.union(&pivot.fact, &node.fact),
-        );
-        Self::join(left, pivot, fact, right)
     }
 
     /// Partition by key while retaining any subtree lying entirely on one
@@ -209,30 +164,6 @@ impl RecoveryFields {
         }
     }
 
-    fn insert(&mut self, name: &Arc<str>, fact: &ResultRecovery, joins: &mut RecoveryJoins) {
-        count_field_work();
-        let Some(root) = &mut self.0 else {
-            self.0 = Some(FieldNode::new(
-                name.clone(),
-                fact.clone(),
-                Default::default(),
-            ));
-            return;
-        };
-        let node = Arc::make_mut(root);
-        let side = match name.cmp(&node.name) {
-            Ordering::Less => 0,
-            Ordering::Greater => 1,
-            Ordering::Equal => {
-                joins.union_assign(&mut node.fact, fact);
-                node.refresh();
-                return;
-            }
-        };
-        node.children[side].insert(name, fact, joins);
-        self.rebalance();
-    }
-
     fn rebalance(&mut self) {
         let node = Arc::make_mut(self.0.as_mut().expect("balance has a root"));
         node.refresh();
@@ -259,6 +190,81 @@ impl RecoveryFields {
         pivot_node.children[1 - side].0 = Some(root);
         pivot_node.refresh();
         self.0 = Some(pivot);
+    }
+}
+
+// A field union suspends at a common key until the payload's recovery pair
+// finishes. The range splits still align keys across different AVL shapes
+// and skip shared subtrees, just as for a single shallow join.
+pub(super) enum FieldStep {
+    Merge(RecoveryFields, RecoveryFields),
+    Assemble {
+        pivot: Arc<FieldNode>,
+        joined_payload: bool,
+    },
+}
+
+impl FieldStep {
+    pub(super) fn run(self, work: &mut JoinWork) {
+        match self {
+            Self::Merge(left, right) => Self::merge(left, right, work),
+            Self::Assemble {
+                pivot,
+                joined_payload,
+            } => {
+                let right = work.maps.pop().expect("joined right range");
+                let left = work.maps.pop().expect("joined left range");
+                let fact = if joined_payload {
+                    work.facts.pop().expect("joined field payload")
+                } else {
+                    pivot.fact.clone()
+                };
+                work.maps
+                    .push(RecoveryFields::join(left, &pivot, fact, right));
+            }
+        }
+    }
+
+    fn merge(left: RecoveryFields, right: RecoveryFields, work: &mut JoinWork) {
+        count_field_work();
+        if left.0.is_none() || left.shares_root(&right) {
+            work.maps.push(right);
+            return;
+        }
+        if right.0.is_none() {
+            work.maps.push(left);
+            return;
+        }
+        let (smaller, larger) = if left.len() <= right.len() {
+            (left, right)
+        } else {
+            (right, left)
+        };
+        let pivot = smaller.0.expect("nonempty field tree");
+        let (less, equal, greater) = larger.split(&pivot.name);
+        work.fields(Self::Assemble {
+            pivot: pivot.clone(),
+            joined_payload: equal.is_some(),
+        });
+        if let Some(node) = equal {
+            work.payload(pivot.fact.clone(), node.fact.clone());
+        }
+        work.fields(Self::Merge(pivot.children[1].clone(), greater));
+        work.fields(Self::Merge(pivot.children[0].clone(), less));
+    }
+}
+
+impl RecoveryFields {
+    // Only AVL edges use the stack here. Enqueue payload edges so dropping
+    // a field cannot recursively descend into another map.
+    pub(super) fn release(self, work: &mut Vec<Arc<RecoveryNode>>) {
+        if let Some(node) = self.0.and_then(Arc::into_inner) {
+            let [left, right] = node.children;
+            left.release(work);
+            right.release(work);
+            let mut fact = node.fact;
+            work.extend(fact.0.take());
+        }
     }
 }
 

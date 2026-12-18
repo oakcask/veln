@@ -1,6 +1,7 @@
 use super::fields::take_field_work;
-use super::{ResultRecovery, ValueRefusal};
+use super::{RecoveryJoins, RecoveryNode, ResultRecovery, ValueRefusal};
 use std::fmt::Write;
+use std::sync::{Arc, Weak};
 use std::time::Instant;
 use veln_ast::lower_surface_ast;
 use veln_source::SourceFile;
@@ -200,14 +201,16 @@ fn shared_mixed_tree(depth: usize) -> (ResultRecovery, ResultRecovery) {
         ("zero".into(), pure.clone()),
         ("ordinary".into(), ordinary),
     ]);
-    // Pair(zero, ordinary), then Branch(previous, previous) at every level.
-    let root = (0..depth).fold(mixed, |previous, _| {
+    (nested_tree(depth, mixed), pure)
+}
+
+fn nested_tree(depth: usize, leaf: ResultRecovery) -> ResultRecovery {
+    (0..depth).fold(leaf, |previous, _| {
         ResultRecovery::record(vec![
             ("left".into(), previous.clone()),
             ("right".into(), previous),
         ])
-    });
-    (root, pure)
+    })
 }
 
 fn measure_projection(root: &ResultRecovery, depth: usize) -> ResultRecovery {
@@ -251,10 +254,8 @@ fn assert_projected_paths(
 }
 
 fn assert_projection_lifetime(root: ResultRecovery, projected: ResultRecovery) {
-    use std::sync::Arc;
-
-    let input = Arc::downgrade(root.0.as_ref().unwrap());
-    let output = Arc::downgrade(projected.0.as_ref().unwrap());
+    let input = weak_root(&root);
+    let output = weak_root(&projected);
     drop(projected);
     assert!(
         output.upgrade().is_some(),
@@ -271,4 +272,89 @@ fn assert_projection_lifetime(root: ResultRecovery, projected: ResultRecovery) {
         output.upgrade().is_none(),
         "no cache owns the dead projection"
     );
+}
+
+fn weak_root(result: &ResultRecovery) -> Weak<RecoveryNode> {
+    Arc::downgrade(result.0.as_ref().unwrap())
+}
+
+fn on_small_stack(test: impl FnOnce() + Send + 'static) {
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(test)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn cold_join_of_distinct_deep_roots_shares_matching_payloads() {
+    on_small_stack(|| {
+        let depth = 8192;
+        let field = |name: &str, refusal| {
+            ResultRecovery::record(vec![(name.into(), ResultRecovery::whole(refusal))])
+        };
+        let left = nested_tree(depth, field("bad_divisor", ValueRefusal::ZeroDivisor));
+        let right = nested_tree(depth, field("other_error", ValueRefusal::Recovery));
+        let mut joins = RecoveryJoins::default();
+        let joined = joins.union(&left, &right);
+        assert!(joined.shares_root(&joins.union(&right, &left)));
+        let mut payload = joined.clone();
+        for level in 0..depth {
+            let child = payload.field("left");
+            assert!(child.shares_root(&payload.field("right")), "level {level}");
+            payload = child;
+        }
+        assert_eq!(
+            payload.field("bad_divisor").refusal(),
+            ValueRefusal::ZeroDivisor
+        );
+        assert_eq!(
+            payload.field("other_error").refusal(),
+            ValueRefusal::Recovery
+        );
+        assert!(!payload.field("clean").has_recovery());
+        let roots = [&left, &right, &joined].map(weak_root);
+        drop((left, right, joined));
+        assert!(
+            roots.iter().all(|root| root.upgrade().is_none()),
+            "live cache must not own roots"
+        );
+        assert_eq!(
+            payload.refusal(),
+            ValueRefusal::ZeroDivisor,
+            "independent owner keeps the leaf live"
+        );
+    });
+}
+
+#[test]
+fn dropping_deep_mixed_root_releases_cached_projection_except_for_shared_subtree() {
+    on_small_stack(|| {
+        let depth = 16384;
+        let (mixed, pure) = shared_mixed_tree(depth);
+        let projection = mixed.only_divisor_refusals();
+        assert!(mixed.only_divisor_refusals().shares_root(&projection));
+        let shared = projection.field("right");
+        let [mixed, projection, pure] = [mixed, projection, pure].map(|fact| weak_root(&fact));
+        assert!(mixed.upgrade().is_none(), "last mixed owner was dropped");
+        assert!(
+            projection.upgrade().is_none(),
+            "last projection owner was dropped"
+        );
+        assert!(
+            pure.upgrade().is_some(),
+            "independently owned projection preserves its descendant"
+        );
+        let weak_shared = weak_root(&shared);
+        drop(shared);
+        assert!(
+            weak_shared.upgrade().is_none(),
+            "last owner of the shared subtree was dropped"
+        );
+        assert!(
+            pure.upgrade().is_none(),
+            "release reached the bottom of the graph"
+        );
+    });
 }
