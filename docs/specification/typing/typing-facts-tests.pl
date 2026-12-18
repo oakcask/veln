@@ -2542,6 +2542,30 @@ test(nested_divisor_certificate_work,
     format(string(Count), '~w binary: ~d', [Status,Depth]),
     assertion(sub_string(Summary,_,_,_,Count)).
 
+% Count the new proof stage, including its lazy declaration index, without
+% imposing a wall-clock budget on parsing or other corpus checks.
+test(wide_declared_divisor_fields_certificate_work) :-
+    Width = 128, numlist(1,Width,Fields),
+    maplist(wide_divisor_field,Fields,Types,Pattern,Operations),
+    atomics_to_string(Types,", ",Type), atomics_to_string(Pattern,", ",Bindings),
+    atomics_to_string(Operations,Body),
+    format(string(Source), 'fn f(x: {~s}) -> ()~n  let {~s} = x~n~s  ()~nend~n', [Type,Bindings,Body]),
+    module_facts(Source,Facts),
+    findall(Right,member(refused_divisor(Right,'Divide'),Facts),Refusals),
+    assertion(length(Refusals,Width)),
+    rules(Raw), index_rules(Raw,Rules), Budget is 400 * Width,
+    setup_call_cleanup(trie_new(I),
+        ( direct_calls:index_calls(I,test,Facts),
+          call_with_inference_limit(operator_certificates:check_divisor_observations(Rules,I,test,Facts),
+                                    Budget,Result),
+          assertion(Result \== inference_limit_exceeded) ),
+        trie_destroy(I)).
+
+wide_divisor_field(N,Type,Binding,Operation) :-
+    format(string(Type), 'f~d: Int', [N]),
+    format(string(Binding), 'f~d: v~d', [N,N]),
+    format(string(Operation), '  let _ = v~d / 0~n', [N]).
+
 test(no_literal_refusal_without_matching_event) :-
     operator_value_facts(Facts),
     exclude(is_literal_refusal,Facts,Edited), certificate(Edited,Summary),
@@ -2741,6 +2765,29 @@ independent_divisor_conflict(I,F,Left,Op,Blocker,Detail) :-
     ; Blocker = operator_operand(Id) -> Detail = conflicting_divisor_operand_type(Op,Id)
     ; Blocker = selection(Id,Reason) -> Detail = conflicting_divisor_operand_selection(Op,Id,Reason)
     ; Blocker = non_int(Id), Detail = non_int_type_evidence(Op,Id) ).
+
+test(nested_written_field_divisor_observation_mutations,
+     [forall(member(row(Type,Divisor,Mutation),[
+         row('Int',0,remove), row('Int',1,nonzero), row('Bool',0,non_int)
+     ]))]) :-
+    format(string(Source), 'fn f(x: {inner: {n: ~w, spare: Int}, flag: Bool}) -> Int~n  let {inner: y} = x~n  y.n / ~d~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n', [Type,Divisor]),
+    module_facts(Source,Facts), certificate(Facts,_),
+    memberchk(node(F,_,binary('Divide'),[Left,Right],_,_,_),Facts),
+    nested_written_field_mutation(Mutation,F,Left,Right,Facts,Edited,Detail),
+    catch(certificate(Edited,_),error(invalid_certificate(test,Id,Reason),_),true),
+    assertion(Id-Reason == Right-Detail).
+
+nested_written_field_mutation(remove,_,_,Right,Facts,Edited,missing_divisor_refusal('Divide',value(0))) :-
+    selectchk(refused_divisor(Right,'Divide'),Facts,Edited).
+nested_written_field_mutation(nonzero,_,_,Right,Facts,[refused_divisor(Right,'Divide')|Facts],
+                              divisor_refusal('Divide',value(1),'Divide')).
+nested_written_field_mutation(non_int,F,Left,Right,Facts,[refused_divisor(Right,'Divide')|Edited],
+                              non_int_type_evidence('Divide',Origin)) :-
+    memberchk(node(F,Origin,local(_,x),_,_,_,_),Facts),
+    % Hide the two reported contradictions. Only the declaration can refute Int.
+    selectchk(refused_operator_operand(Left),Facts,Rest),
+    selectchk(node(F,Left,field(n),Ids,Hint,bool,Effects),Rest,
+              node(F,Left,field(n),Ids,Hint,int,Effects),Edited).
 
 test(divisor_observation_allows_unrelated_resolution_failure_in_same_body) :-
     module_facts("fn f() -> Int\n  let _ = missing\n  1 / 0\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),

@@ -2,9 +2,11 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
+:- use_module('divisor-type-views.pl').
 :- use_module('source-payloads.pl',[variant_payloads/5]).
 :- use_module('selection-boundary.pl',[blocked_call/5,blocked_value/4]).
 :- use_module('direct-calls.pl',[fixed_pipeline_result/6]).
+:- use_module(library(assoc),[list_to_assoc/2,get_assoc/3]).
 :- use_module(library(pairs),[pairs_keys/2,pairs_keys_values/3]).
 
 % Only explicit peer witnesses supply context to an omitted call. The
@@ -80,10 +82,12 @@ fixed_float_shape(if,Rules,I,F,Id,Next) :-
     fixed_float_peer(Rules,I,F,Then,Next), fixed_float_peer(Rules,I,F,Else,Next).
 
 monomorphic_result(I,N,Params,T) :-
+    monomorphic_declaration(I,N,D), trie_lookup(I,signature(D),signature(_,Params,T,_)).
+
+monomorphic_declaration(I,N,D) :-
     trie_lookup(I,decision(N),decision(_,some(D),_,_,_)),
     \+ trie_lookup(I,local_target(N),_), \+ trie_lookup(I,pipeline_rhs(N),true),
-    \+ trie_lookup(I,binders(D),_), \+ trie_lookup(I,inferred_result(D),true),
-    trie_lookup(I,signature(D),signature(_,Params,T,_)).
+    \+ trie_lookup(I,binders(D),_), \+ trie_lookup(I,inferred_result(D),true).
 
 strict_operand_operator(_,prefix('Negate')).
 strict_operand_operator(Rules,binary(Op)) :-
@@ -178,8 +182,9 @@ source_int_evidence(Rules,I,Path,F,Id,Steps,Evidence) :-
 shape_int_evidence(K,_,_,_,_,Id,Steps,Evidence) :-
     modeled_feature(literal(K)), !, leaf_int_evidence(Id,Steps,K,Evidence).
 shape_int_evidence(local(Key,_),Rules,I,Path,F,Id,Steps,Evidence) :- !,
-    ( trie_lookup(I,divisor_parameter(F,Key),Wire), \+ trie_lookup(I,omitted_parameter(F,Key),true) ->
-        declared_int(Rules,I,Id,Wire,Steps,Evidence)
+    ( \+ trie_lookup(I,omitted_parameter(F,Key),true),
+      parameter_view(I,F,Key,View) ->
+        view_int(Rules,I,Id,View,Steps,Evidence)
     ; trie_lookup(I,divisor_binding(Key),binding(Origin,Prefix)),
       binding_int(Origin,Rules,I,Path,F,Prefix,Steps,Evidence) ).
 shape_int_evidence(field(Label),Rules,I,Path,F,Id,Steps,Evidence) :- !,
@@ -202,8 +207,8 @@ shape_int_evidence(match,Rules,I,Path,F,Id,Steps,Evidence) :- !,
     trie_lookup(I,numeric_shape_children(Id),[_|Arms]),
     any_int(Rules,I,Path,F,Arms,Steps,Evidence).
 shape_int_evidence(binary('PipeGreater'),Rules,I,Path,F,Id,Steps,Evidence) :- !,
-    fixed_pipeline_result(Rules,I,Path,F,Id,Result),
-    selected_int(Rules,I,Id,Result,Steps,Evidence).
+    modeled_type_view(I,pipeline(Id),fixed_pipeline_result(Rules,I,Path,F,Id),View),
+    view_int(Rules,I,Id,View,Steps,Evidence).
 shape_int_evidence(Op,Rules,I,Path,F,Id,Steps,Evidence) :-
     numeric_type_inputs(I,Id,Op,Inputs), !,
     ( Steps \== [] -> Evidence = blocked(non_int(Id))
@@ -213,19 +218,22 @@ shape_int_evidence(Op,Rules,I,Path,F,Id,Steps,Evidence) :-
       once(derive(Rules,operator(Op,Types,ordinary,int),_)),
       both_int(Rules,I,Path,F,Inputs,Evidence) ).
 shape_int_evidence(call,Rules,I,Path,F,Id,Steps,Evidence) :-
-    ( written_call_result(Rules,I,Path,F,Id,Result) -> selected_int(Rules,I,Id,Result,Steps,Evidence)
+    ( written_call_result(Rules,I,Path,F,Id,View) ->
+        view_int(Rules,I,Id,View,Steps,Evidence)
     ; Steps = [payload(Names,Arity,N)|Rest],
       trie_lookup(I,selected_constructor(Id),Selection),
       Selection = selected(_,Type,Tag), constructor_path(Names,Type,Tag),
-      constructor_payload_templates(Rules,I,Selection,Binders,Payloads),
-      length(Payloads,Arity), nth0(N,Payloads,Payload),
-      constructor_int_evidence(Rules,I,Path,F,Id,N,template(Payload,Payloads,Binders),Rest,Evidence) ).
+      constructor_template(Rules,I,Selection,Arity,N,Template),
+      constructor_int_evidence(Rules,I,Path,F,Id,N,Arity,Template,Rest,Evidence) ).
 shape_int_evidence(name(_),Rules,I,_,_,Id,Steps,Evidence) :-
-    trie_lookup(I,module_value_reference(Id),Key), trie_lookup(I,published_module_value(Key),Wire),
-    declared_int(Rules,I,Id,Wire,Steps,Evidence).
+    trie_lookup(I,module_value_reference(Id),Key), Slot = published_module_value(Key),
+    written_type_view(I,Slot,trie_lookup(I,Slot),View), view_int(Rules,I,Id,View,Steps,Evidence).
 shape_int_evidence(perform(_,_),Rules,I,_,_,Id,Steps,Evidence) :-
-    trie_lookup(I,performed(Id),operation(_,_,_,Wire,_)),
-    declared_int(Rules,I,Id,Wire,Steps,Evidence).
+    written_type_view(I,performed(Id),operation_return(I,Id),View),
+    view_int(Rules,I,Id,View,Steps,Evidence).
+
+operation_return(I,Id,Wire) :- trie_lookup(I,performed(Id),operation(_,_,_,Wire,_)).
+signature_return(I,D,Wire) :- trie_lookup(I,signature(D),signature(_,_,Wire,_)).
 
 % A selected local function type fixes a result even if its initializer or
 % arguments were rejected. Check the declaration key, not the callee spelling,
@@ -234,11 +242,9 @@ written_call_result(Rules,I,Path,F,Id,Result) :-
     trie_lookup(I,call_callee(Id),Callee),
     ( trie_lookup(I,local_target(Callee),Key) ->
         \+ trie_lookup(I,pipeline_rhs(Id),true),
-        written_local_type(Rules,I,Path,F,Key,Type), callable_result(Type,Result)
-    ; monomorphic_result(I,Id,_,Wire), once(observed_type(Wire,Result)) ).
-
-callable_result(written(fn(_,_,Wire,_)),Result) :- once(observed_type(Wire,Result)).
-callable_result(projected(fn(_,_,Result,_)),Result).
+        written_local_type(Rules,I,Path,F,Key,View), view_call_result(I,View,Result)
+    ; monomorphic_declaration(I,Id,D),
+      written_type_view(I,signature(D),signature_return(I,D),Result), view_shape(I,Result,_) ).
 
 % Memoize the declaration proof per binding. Unannotated aliases only
 % forward an already written type; they do not infer a callable signature.
@@ -252,45 +258,57 @@ written_local_type(Rules,I,Path,F,Key,Type) :-
       trie_update(I,Slot,Found) ),
     Found = some(Type).
 
-written_local_origin(_,I,_,F,Key,written(Wire)) :-
-    trie_lookup(I,divisor_parameter(F,Key),Wire),
-    \+ trie_lookup(I,omitted_parameter(F,Key),true).
+written_local_origin(_,I,_,F,Key,View) :-
+    \+ trie_lookup(I,omitted_parameter(F,Key),true), parameter_view(I,F,Key,View).
+
 written_local_origin(Rules,I,Path,F,Key,Type) :-
     Origin = let(Init,Annotated),
     trie_lookup(I,divisor_binding(Key),binding(Origin,Steps)),
     binding_pattern_status(pattern_context(Rules,I,Path,F),Origin,Steps,Status), Status == compatible,
     ( Annotated == true ->
         trie_lookup(I,node(Init),value(F,_,_,_)),
-        trie_lookup(I,resolved_local_annotation(Init),Wire),
-        written_projection(Rules,I,written(Wire),Steps,Type)
+        annotation_view(I,Init,View), selected_view(Rules,I,View,Steps,Type)
     ; written_expression_type(Rules,I,Path,F,Init,Steps,Type) ).
+
+% Retrieve the declaration on cache miss, never for every read.
+parameter_view(I,F,Key,View) :-
+    Slot = divisor_parameter(F,Key),
+    written_type_view(I,Slot,trie_lookup(I,Slot),View), View \== absent.
+
+annotation_view(I,Init,View) :-
+    Slot = resolved_local_annotation(Init), written_type_view(I,Slot,trie_lookup(I,Slot),View).
 
 % Reads and record patterns select the same path through the written type.
 written_expression_type(Rules,I,Path,F,Id,Steps,Type) :-
     trie_lookup(I,node(Id),value(F,Kind,_,_)),
     ( Kind = local(Alias,_) ->
         written_local_type(Rules,I,Path,F,Alias,Origin),
-        written_projection(Rules,I,Origin,Steps,Type)
+        selected_view(Rules,I,Origin,Steps,Type)
     ; Kind = field(Label), trie_lookup(I,field_base(Id),Base),
       written_expression_type(Rules,I,Path,F,Base,[field(Label)|Steps],Type) ).
 
-% The callable's parameters and effects are irrelevant here. Leave the
-% written type in wire form until a payload projection needs a model type.
-written_projection(_,_,Type,[],Type).
-written_projection(Rules,I,written(Wire),[field(Label)|Steps],Type) :-
-    selected_type(Rules,I,Wire,[field(Label)],Field),
-    written_projection(Rules,I,written(Field),Steps,Type).
-written_projection(Rules,I,written(Wire),Steps,projected(Selected)) :-
-    Steps = [payload(_,_,_)|_], once(observed_type(Wire,Type)),
-    selected_type(Rules,I,Type,Steps,Selected).
-written_projection(Rules,I,projected(Type),Steps,projected(Selected)) :-
-    Steps = [_|_], selected_type(Rules,I,Type,Steps,Selected).
-
 % Instantiate the selected declaration with its own binders as placeholders.
 % A fixed part of a payload stays fixed even when other parts are unresolved.
-constructor_payload_templates(Rules,I,Selection,Bs,Ts) :-
-    selected_constructor_base(I,Selection,Base,Tag), Base = adt(_,_,Bs),
-    pattern_payloads(Rules,I,Base,[Tag],Ts).
+constructor_template(Rules,I,Selection,Arity,N,Template) :-
+    Key = divisor_constructor_templates(Selection),
+    ( trie_lookup(I,Key,Found) -> true
+    ; ( selected_constructor_base(I,Selection,Base,Tag), Base = adt(_,_,Bs),
+        pattern_payloads(Rules,I,Base,[Tag],Ts) ->
+          length(Ts,Count), index_constructor_templates(I,Selection,Ts,Bs), Found = arity(Count)
+      ; Found = none ),
+      trie_insert(I,Key,Found) ),
+    Found = arity(Arity), trie_lookup(I,divisor_constructor_template(Selection,N),Template).
+
+index_constructor_templates(I,Selection,Ts,Bs) :-
+    % A bare binder is an input only if it occurs exactly once across the
+    % payloads. Index occurrences once, including uses nested in a template.
+    findall(B,(sub_term(B,Ts), B = rigid(_,_)),Uses), msort(Uses,Sorted),
+    clumped(Sorted,Counts), list_to_assoc(Counts,Occurrences),
+    forall(nth0(N,Ts,T),
+           ( ( memberchk(T,Bs) ->
+                 ( get_assoc(T,Occurrences,1) -> Template = argument ; Template = unknown )
+             ; index_model_type(I,T,View), Template = fixed(View,Bs) ),
+             trie_insert(I,divisor_constructor_template(Selection,N),Template) ) ).
 
 selected_constructor_base(I,selected(resolved(Owner),_,Tag),adt(owner(resolved,Owner),Owner,Bs),Tag) :-
     trie_lookup(I,payloads(Owner,Tag),descriptor(_,_,_,Bs,_)).
@@ -301,18 +319,18 @@ payload_placeholders([], _).
 payload_placeholders([rigid(builtin,N)|Bs],J) :-
     atom_concat('$payload_',J,N), K is J+1, payload_placeholders(Bs,K).
 
-constructor_int_evidence(Rules,I,Path,F,Id,N,template(Payload,Payloads,Bs),Steps,Evidence) :-
-    ( memberchk(Payload,Bs) ->
-        % Only a whole, unshared parameter has a single direct type input.
-        % This path needs the complete argument spine; a fixed payload below
-        % only needs the already matched pattern and declaration.
-        ( trie_lookup(I,constructor_arguments(Id),Args), same_length(Payloads,Args), nth0(N,Args,Arg),
-          findall(B,(sub_term(B,Payloads), B == Payload),[_]) ->
-            generic_argument_int(Rules,I,Path,F,Arg,Steps,Evidence)
-        ; Evidence = unknown )
-    ; selected_type(Rules,I,Payload,Steps,T), \+ memberchk(T,Bs) ->
-        leaf_int_evidence(Id,[],T,Evidence)
+% Only a generic input needs a complete argument spine. The fixed part of a
+% payload comes from the declaration even when value arguments were refused.
+constructor_int_evidence(Rules,I,Path,F,Id,N,Arity,argument,Steps,Evidence) :-
+    ( trie_lookup(I,constructor_arguments(Id),Args), length(Args,Arity), nth0(N,Args,Arg) ->
+        generic_argument_int(Rules,I,Path,F,Arg,Steps,Evidence)
     ; Evidence = unknown ).
+constructor_int_evidence(Rules,I,_,_,Id,_,_,fixed(View,Bs),Steps,Evidence) :-
+    ( selected_view(Rules,I,View,Steps,Selected), view_shape(I,Selected,Shape),
+      \+ (Shape = type(T), memberchk(T,Bs)) ->
+        shape_int(Id,Shape,Evidence)
+    ; Evidence = unknown ).
+constructor_int_evidence(_,_,_,_,_,_,_,unknown,_,unknown).
 
 % Type evidence alone is not enough to infer an instance from a value. A
 % literal or a written parameter can supply Int; a call or operator may have
@@ -322,8 +340,8 @@ generic_argument_int(Rules,I,Path,F,Arg,Steps,Evidence) :-
     ( Argument \== established -> Evidence = Argument
     ; trie_lookup(I,node(Arg),value(F,K,_,_)),
       ( modeled_feature(literal(K))
-      ; K = local(Key,_), trie_lookup(I,divisor_parameter(F,Key),_),
-        \+ trie_lookup(I,omitted_parameter(F,Key),true) ) -> Evidence = established
+      ; K = local(Key,_), \+ trie_lookup(I,omitted_parameter(F,Key),true),
+        parameter_view(I,F,Key,_) ) -> Evidence = established
     ; Evidence = unknown ).
 
 binding_int(Origin,Rules,I,Path,F,Prefix,Steps,Evidence) :-
@@ -342,8 +360,7 @@ binding_subject(I,F,subject(Match,Arm),Arm,expression(Input)) :-
 
 subject_int(annotation(Init),Rules,I,_,F,Steps,Evidence) :-
     trie_lookup(I,node(Init),value(F,_,_,_)),
-    trie_lookup(I,resolved_local_annotation(Init),Wire),
-    declared_int(Rules,I,Init,Wire,Steps,Evidence).
+    annotation_view(I,Init,View), view_int(Rules,I,Init,View,Steps,Evidence).
 subject_int(expression(Id),Rules,I,Path,F,Steps,Evidence) :-
     int_evidence(Rules,I,Path,F,Id,Steps,Evidence).
 
@@ -401,10 +418,11 @@ pattern_status(Context,Subject,Pattern,Status) :-
 % bindings. A selected constructor supplies its own nominal type and tag;
 % generic arguments can remain placeholders. Value-argument admission (even
 % arity) is not needed to check a fixed part of the declared payload shape.
-pattern_shape(_,type(T),type(T)).
-pattern_shape(pattern_context(_,I,_,F),annotation(Id),type(T)) :-
+pattern_shape(_,literal(T),literal(T)).
+pattern_shape(_,indexed(View),indexed(View)).
+pattern_shape(pattern_context(_,I,_,F),annotation(Id),indexed(View)) :-
     trie_lookup(I,node(Id),value(F,_,_,_)),
-    trie_lookup(I,resolved_local_annotation(Id),Wire), once(observed_type(Wire,T)).
+    annotation_view(I,Id,View), view_shape(I,View,_).
 pattern_shape(Context,expression(Id),Shape) :-
     Context = pattern_context(_,I,Path,F), Key = divisor_pattern_shape(F,Id),
     ( trie_lookup(I,Key,Cached) ->
@@ -418,17 +436,17 @@ pattern_shape(Context,expression(Id),Shape) :-
     Found = some(Shape).
 
 expression_pattern_shape(record(_),_,Id,literal_record(Id)).
-expression_pattern_shape(K,_,_,type(K)) :- modeled_feature(literal(K)).
-expression_pattern_shape(K,pattern_context(_,I,_,_),Id,type(singleton(Base,Tag))) :-
+expression_pattern_shape(K,_,_,literal(K)) :- modeled_feature(literal(K)).
+expression_pattern_shape(K,pattern_context(_,I,_,_),Id,indexed(View)) :-
     ( K == call ; K = name(_) ),
     trie_lookup(I,selected_constructor(Id),Selection),
-    selected_constructor_base(I,Selection,Base,Tag).
-expression_pattern_shape(call,pattern_context(Rules,I,Path,F),Id,type(T)) :-
-    written_call_result(Rules,I,Path,F,Id,T).
-expression_pattern_shape(K,pattern_context(Rules,I,Path,F),Id,type(T)) :-
+    modeled_type_view(I,constructor(Selection),constructor_pattern_type(I,Selection),View),
+    view_shape(I,View,_).
+expression_pattern_shape(call,pattern_context(Rules,I,Path,F),Id,indexed(View)) :-
+    written_call_result(Rules,I,Path,F,Id,View).
+expression_pattern_shape(K,pattern_context(Rules,I,Path,F),Id,indexed(View)) :-
     ( K = local(_,_) ; K = field(_) ),
-    written_expression_type(Rules,I,Path,F,Id,[],Written),
-    ( Written = written(Wire) -> once(observed_type(Wire,T)) ; Written = projected(T) ).
+    written_expression_type(Rules,I,Path,F,Id,[],View), view_shape(I,View,_).
 % A plain unannotated alias can also preserve a source constructor's shape.
 % Do not cross a destructuring pattern here without its compatibility proof.
 expression_pattern_shape(local(Key,_),Context,_,Shape) :-
@@ -436,30 +454,39 @@ expression_pattern_shape(local(Key,_),Context,_,Shape) :-
     trie_lookup(I,divisor_binding(Key),binding(let(Init,false),[])),
     pattern_shape(Context,expression(Init),Shape).
 
+constructor_pattern_type(I,Selection,singleton(Base,Tag)) :-
+    selected_constructor_base(I,Selection,Base,Tag).
+
 shape_pattern_status(Context,Shape,fields(Fields),Status) :- !,
     pairs_keys(Fields,Labels),
     ( \+ unique_labels(Labels) -> Status = incompatible
     ; pattern_fields(Context,Shape,Fields,Status) ).
-shape_pattern_status(Context,type(T),variant(Names,Args),Status) :- !,
+shape_pattern_status(Context,indexed(View),variant(Names,Args),Status) :- !,
     Context = pattern_context(Rules,I,_,_),
-    ( pattern_payloads(Rules,I,T,Names,Payloads) ->
+    ( view_payloads(Rules,I,View,Names,Payloads) ->
         ( same_length(Args,Payloads) ->
             pairs_keys_values(Children,Args,Payloads),
             foldl(payload_pattern_status(Context),Children,compatible,Status)
         ; Status = incompatible )
-    ; impossible_pattern_tag(Rules,I,T,Names) -> Status = incompatible
-    ; Status = unknown ).
-shape_pattern_status(_,literal_record(_),_,incompatible) :- !.
-shape_pattern_status(_,type(T),Literal,Status) :-
-    ( T = rigid(_,_) -> Status = unknown
-    ; T == Literal -> Status = compatible
+    ; pattern_test_type(I,View,T) ->
+        ( impossible_pattern_tag(Rules,I,T,Names) -> Status = incompatible ; Status = unknown )
     ; Status = incompatible ).
+shape_pattern_status(Context,indexed(View),Literal,Status) :- !,
+    Context = pattern_context(_,I,_,_),
+    ( view_shape(I,View,type(rigid(_,_))) -> Status = unknown
+    ; view_shape(I,View,type(Literal)) -> Status = compatible
+    ; Status = incompatible ).
+shape_pattern_status(_,literal(T),T,compatible) :- !.
+shape_pattern_status(_,_,_,incompatible).
+
+pattern_test_type(I,View,T) :-
+    ( view_shape(I,View,type(T)) -> true ; view_nominal(I,View,T) ).
 
 % If the tag is known to be impossible, a missing payload template cannot
 % turn that contradiction into a gap. An unreconstructed owner or template
 % is otherwise not enough to decide whether a constructor fits.
 impossible_pattern_tag(_,_,T,_) :-
-    ( modeled_feature(literal(T)) ; T = record(_) ; T = fn(_,_,_,_) ).
+    modeled_feature(literal(T)).
 impossible_pattern_tag(Rules,I,T,Names) :-
     last(Names,Tag),
     ( T = singleton(_,Only) -> Tag \== Only
@@ -469,23 +496,21 @@ impossible_pattern_tag(Rules,I,T,Names) :-
     ; T = adt(builtin,_,_), modeled_feature(constructor(T)),
       \+ once(derive(Rules,constructor_payloads(T,Tag,_),_)) ).
 
-pattern_fields(Context,type(record(Expected)),Fields,Status) :- !,
-    keysort(Fields,Sorted), sorted_pattern_fields(Context,Expected,Sorted,Status).
+pattern_fields(Context,indexed(View),Fields,Status) :- !,
+    Context = pattern_context(_,I,_,_), view_shape(I,View,Shape),
+    ( Shape == record -> foldl(indexed_pattern_field(Context,View),Fields,compatible,Status)
+    ; Shape = type(rigid(_,_)) -> Status = unknown
+    ; Status = incompatible ).
 pattern_fields(Context,literal_record(Id),Fields,Status) :- !,
     foldl(literal_pattern_field(Context,Id),Fields,compatible,Status).
-pattern_fields(_,type(rigid(_,_)),_,unknown) :- !.
 pattern_fields(_,_,_,incompatible).
 
-% Both lists are sorted; do not search a wide declared record once per field.
-sorted_pattern_fields(_,_,[],compatible) :- !.
-sorted_pattern_fields(Context,[Label-T|Expected],[Field-P|Fields],Status) :- !,
-    compare(Order,Label,Field),
-    ( Order == (<) -> sorted_pattern_fields(Context,Expected,[Field-P|Fields],Status)
-    ; Order == (>) -> Status = incompatible
-    ; pattern_status(Context,type(T),P,Here),
-      ( Here == incompatible -> Status = incompatible
-      ; sorted_pattern_fields(Context,Expected,Fields,Rest), pattern_conjunction(Here,Rest,Status) ) ).
-sorted_pattern_fields(_,[],[_|_],incompatible).
+indexed_pattern_field(_,_,_,incompatible,incompatible) :- !.
+indexed_pattern_field(Context,View,Label-P,Before,Status) :-
+    Context = pattern_context(_,I,_,_),
+    ( view_field(I,View,Label,Child) ->
+        pattern_status(Context,indexed(Child),P,Here), pattern_conjunction(Before,Here,Status)
+    ; Status = incompatible ).
 
 literal_pattern_field(_,_,_,incompatible,incompatible) :- !.
 literal_pattern_field(Context,Id,Label-P,Before,Status) :-
@@ -495,29 +520,41 @@ literal_pattern_field(Context,Id,Label-P,Before,Status) :-
     ; Status = incompatible ).
 
 payload_pattern_status(_,_,incompatible,incompatible) :- !.
-payload_pattern_status(Context,P-T,Before,Status) :-
-    pattern_status(Context,type(T),P,Here), pattern_conjunction(Before,Here,Status).
+payload_pattern_status(Context,P-View,Before,Status) :-
+    pattern_status(Context,indexed(View),P,Here), pattern_conjunction(Before,Here,Status).
 
 pattern_conjunction(compatible,Status,Status).
 pattern_conjunction(unknown,Status,Combined) :-
     ( Status == incompatible -> Combined = incompatible ; Combined = unknown ).
 
-declared_int(Rules,I,Id,Wire,Steps,Evidence) :-
-    once(observed_type(Wire,Type)),
-    selected_int(Rules,I,Id,Type,Steps,Evidence).
-
-selected_int(Rules,I,Id,Type,Steps,Evidence) :-
-    ( selected_type(Rules,I,Type,Steps,T) -> leaf_int_evidence(Id,[],T,Evidence)
+view_int(Rules,I,Id,View,Steps,Evidence) :-
+    view_shape(I,View,_),
+    ( selected_view(Rules,I,View,Steps,Selected), view_shape(I,Selected,Shape) ->
+        shape_int(Id,Shape,Evidence)
     ; member(payload(_,_,_),Steps) -> Evidence = unknown
     ; Evidence = blocked(non_int(Id)) ).
 
-selected_type(_,_,T,[],T).
-selected_type(Rules,I,record(Fields),[field(Label)|Steps],T) :-
-    once(derive(Rules,binding_type(record(Fields),[field(Label)],U),_)),
-    selected_type(Rules,I,U,Steps,T).
-selected_type(Rules,I,Type,[payload(Names,Arity,N)|Steps],T) :-
-    pattern_payloads(Rules,I,Type,Names,Ts),
-    length(Ts,Arity), nth0(N,Ts,U), selected_type(Rules,I,U,Steps,T).
+shape_int(_,type(int),established) :- !.
+shape_int(Id,_,blocked(non_int(Id))).
+
+% Written callable selection can follow record fields without a modeled
+% whole type. Int evidence checks its modeled root separately; a nominal
+% payload always needs a modeled base and its exact pattern arity.
+selected_view(_,_,View,[],View).
+selected_view(Rules,I,View,[field(Label)|Steps],Selected) :-
+    view_field(I,View,Label,Child), selected_view(Rules,I,Child,Steps,Selected).
+selected_view(Rules,I,View,[payload(Names,Arity,N)|Steps],Selected) :-
+    view_payloads(Rules,I,View,Names,Payloads),
+    length(Payloads,Arity), nth0(N,Payloads,Child), selected_view(Rules,I,Child,Steps,Selected).
+
+view_payloads(Rules,I,View,Names,Payloads) :-
+    Key = divisor_type_payloads(View,Names),
+    ( trie_lookup(I,Key,Found) -> true
+    ; ( view_nominal(I,View,T), pattern_payloads(Rules,I,T,Names,Types) ->
+          maplist(index_model_type(I),Types,Children), Found = some(Children)
+      ; Found = none ),
+      trie_insert(I,Key,Found) ),
+    Found = some(Payloads).
 
 pattern_payloads(Rules,I,Type,Names,Ts) :-
     ( variant_payloads(Rules,I,Type,Names,Ts) -> true
