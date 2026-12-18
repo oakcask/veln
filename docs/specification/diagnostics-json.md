@@ -1315,7 +1315,11 @@ declaration. Rejected construction does not export tentative monotype
 completion or contextual generic instances. The handler argument-error
 [`human`](../../examples/specification/check/generic-handler-argument-errors-human/)
 and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-json/)
-examples check the primary count and related declaration context.
+examples check the primary count and related declaration context. A rejected
+entry does not discharge effects required by the handled body. If a public
+caller omits such an effect, `effect.missing_public` is a separate diagnostic.
+When the effect reaches that caller through a private wrapper, the
+`effect_provenance` note identifies the wrapper call, not the rejected handler.
 
 A wrong operation argument count reports `core.call_arity_mismatch` at the
 whole `perform` expression. `details.facts.expected_argument_count` and
@@ -1811,7 +1815,12 @@ reports the original divisor error without that derived mismatch.
 Independent mismatches are still reported. The check in
 `examples/specification/check/integer-zero-divisor-value-recovery/`
 reports a mismatch when an admitted `task::spawn_with` result has type
-`Task<Int>` but the caller expects `Int`.
+`Task<Int>` but the caller expects `Int`. Likewise, an omitted private return
+from a `match` cannot cause a caller result mismatch if a literal test requires
+a scrutinee block with a discarded divisor error. The
+[`dependent-call check`](../../examples/specification/check/integer-zero-divisor-dependent-calls/)
+reports the divisor error in that case and a result mismatch in the nonzero
+control.
 
 Function and test contract predicates and hole `satisfy` predicates retain
 `type.remainder_by_zero` for literal zero divisors, with the same diagnostic

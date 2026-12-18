@@ -222,9 +222,9 @@ case covers the located folded-count projection.
 An ordinary `Int` division that evaluates its divisor to zero at runtime
 uses the general runtime failure shape. Its `error.kind` is `"runtime"` and
 `details` contains only `phase: "runtime"`. The division contributes neither
-a divisor span nor a related operation note. The usual message selection
-applies: when the first nonempty captured stderr line is
-`java.lang.ArithmeticException: / by zero`, that line supplies the message.
+a divisor span nor a related operation note. Without a valid structured
+runtime message, the report falls back to the first nonempty captured stderr
+line, such as `java.lang.ArithmeticException: / by zero`.
 Captured output includes output produced before the failure and from
 registered cleanup, but not from later statements. The checked
 [`integer-division-binding-zero-json`](../../examples/specification/run/integer-division-binding-zero-json/)

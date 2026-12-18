@@ -857,10 +857,18 @@ observable socket operations rather than ambient fake selectors.
 ## Source-Error Guard
 
 Specification examples reject unexpected source diagnostics unless the manifest
-sets `source_errors = "expected"` or the command expectation intentionally
-checks a source diagnostic. The failure message includes the diagnostic
-locations and identifiers needed to clean the example or mark the source error
-as intentional.
+sets `source_errors = "expected"` or the harness recognizes the command as
+expecting a source error. A nonzero expected exit is sufficient for `check`,
+`doc`, `fmt`, and `repair`. For `run`, the implicit exception requires both a
+nonzero expected exit and a stderr substring expectation containing
+`runnable entry retains user-defined effect` or
+`error[core.callsite_contract_call_unsupported]`.
+A `run --json` assertion on a diagnostic ID does not count as that exception.
+For example, the
+[`constant-zero division case`](../../examples/specification/run/integer-division-constant-zero-json/)
+sets `source_errors = "expected"` as well as asserting the diagnostic ID.
+An unexpected diagnostic reports its location and identifier so the author
+can fix the source or mark the error as intentional.
 
 For normal `check`, `run`, and `test` cases, the harness does not run an
 independent whole-project analysis before the CLI invocation. It asks the real

@@ -1963,11 +1963,12 @@ cannot establish `f`'s omitted return on its own. But if `f` returns
 preserves the dependency. An `if` guard, a `match` scrutinee, and a local
 whose initializer depends on the recursive result pass on that dependency.
 Neither a fixed-signature call nor an inferred generic call certifies a
-pending argument from the shape of its result. An explicit call with a call-bound effect row likewise waits before
-admitting the instance. After the argument resolves, the call must pass both
-parameter and row compatibility checks before it commits an instance and any
-inferred row. If an argument is refused or resolves incompatibly, the
-provisional result does not supply a return type to callers. The check at
+pending argument from the shape of its result. An explicit call with a
+call-bound effect row likewise waits before admitting the instance. After the
+argument resolves, the call must pass both parameter and row compatibility
+checks before it commits an instance and any inferred row. A provisional
+return that fails this recheck cannot constrain callers, including callers
+that reach it through another inferred return. The check at
 `examples/specification/check/integer-zero-divisor-admission/` exercises the
 accepted Boolean results. Semantic regressions in
 `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs` also

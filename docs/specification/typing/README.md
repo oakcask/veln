@@ -2163,8 +2163,11 @@ inner row. These enclosing contexts require a successfully checked body and
 exclude deferred computations.
 
 When a construction is refused, the local certificate checks admission,
-not the failed expression's recovered type or row. A separate
-[generated comparison](#generated-comparisons) checks the enclosing function
+not the failed expression's recovered type or row. This includes a direct
+argument call through an [annotated local callable with a refused initializer](#constant-integer-divisors).
+The comparison checks that neither the call nor the handler entry is admitted;
+it does not derive the failed application's retained row from that refusal.
+A separate [generated comparison](#generated-comparisons) checks the enclosing function
 signature in both orders of a two-entry list. If a construction with pure
 arguments is refused for a wrong type or arity, that entry must not mask an
 effect required by the other handler. This comparison does not test retaining
@@ -2290,6 +2293,8 @@ interprets one literal negation. A computed count remains in the type-only
 comparison; an invalid literal needs its specific diagnostic at the right
 operand to count as refused. Missing token evidence does not certify literal
 admission.
+
+### Constant integer divisors
 
 For `Divide` and `Remainder` with completed `Int` operands, the model checks
 `divisor_admission(Op, Expr)` or `divisor_refusal(Op, Expr)` separately from

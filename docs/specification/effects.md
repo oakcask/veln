@@ -976,6 +976,13 @@ declared if no admitted handler discharges it. The human check in
 `examples/specification/check/integer-zero-divisor-handler-effects-human/`
 shows the difference and identifies the argument effect's origin.
 
+A function type annotation does not admit a local callable whose initializer
+was refused. For example, if `make` returns `fn(Int) -> Int`, then
+`let f: fn(Int) -> Int = make(x / 0)` does not make `f(x)` supply a value to a
+handler construction. The refused entry neither discharges the body's effect
+nor adds its own declaration effects. An earlier admitted entry can still
+remove a matching effect from the refused entry's arguments or the body.
+
 ### Schema expressions
 
 Admitted schema expressions supply their declared result types during the
@@ -2071,12 +2078,14 @@ The [`task_spawn_explicit_item`, `task_spawn_with_explicit_item`, and `task_spaw
 compare those slots for compact primitive and immutable written types with
 complete jobs and closed builtin rows. Written type arguments do not admit a
 rejected context expression. For example, if `x` is `Int`,
-`task::spawn_with<Int, Int>(job, x / 0)` contributes no task invocation effects
-and [no result evidence for an omitted return](types.md#inference-rules).
-The context value may be an anonymous record or any existing named type
-accepted by the job. Numbered
-multi-argument task spawn calls are not standard task operations; callers
-carry multiple values through one context argument. Arguments are frozen
+`task::spawn_with<Int, Int>(job, x / 0)` with a pure `job` still requires
+`concurrency` during effect inference, but supplies neither an admitted
+`Task<Int>` argument to a handler nor
+[result evidence for an omitted return](types.md#inference-rules).
+With `x / 1` instead, an otherwise compatible call can supply both. The context
+value may be an anonymous record or any existing named type accepted by the job.
+Numbered multi-argument task spawn calls are not standard task operations;
+callers carry multiple values through one context argument. Arguments are frozen
 before crossing into the task, and the result value is frozen before it
 crosses back through the task handle.
 The [`task_join_signature` rule](typing/README.md#task-join-invocations)
