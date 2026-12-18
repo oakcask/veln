@@ -2034,10 +2034,16 @@ An independent `if` arm can likewise supply a provisional return type while a
 compatible guard waits. This does not admit the guard or the `if` evaluation.
 An expected type with no contributing arm does not seed the return. If
 rechecking finds that the guard requires a refused divisor, the dependent
-return is withdrawn before it can constrain callers. A selected independent
-branch or field can still supply type evidence; it does not make the
-refused evaluation admissible. An ordinary recursive argument mismatch does
-not by itself withdraw an independently established result. For example,
+return is withdrawn before it can constrain callers. The check in
+`examples/specification/check/private-recursive-guard-inference/` shows the
+successful result without an expected type at the caller. The semantic
+regression in `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
+checks that a call depending on a refused guard supplies no caller constraint,
+generic instance, or invocation effects.
+
+A selected independent branch or field can still supply type evidence; it does
+not make the refused evaluation admissible. An ordinary recursive argument
+mismatch does not by itself withdraw an independently established result. For example,
 if `f` returns `{pending: identity<Int>(f()), seed: true}.seed`, the recursive
 argument to `identity<Int>` is incompatible with `Bool`. The call is
 rejected, but a caller expecting `Int` still sees the inferred `Bool` result
@@ -4977,14 +4983,18 @@ same pattern requirements apply to an explicit call with the same fixed type.
 A selected fixed payload can supply evidence through a record field, the
 written return type of a local callable, or the success type selected by `?`.
 For example, for `Box({n: Int})`, both `Box(r) => r.n / 0` and
-`Box({n: n}) => n / 0` establish `Int`. Saving a diagnostic-only callable in a
-record field and binding a local alias to that field preserves its written
-result for the divisor diagnostic. The alias does not gain an ordinary type
-from this evidence, and its invocation cannot complete argument types. Such
-selection supplies no value that can constrain an omitted private return. An ADT known only this way does not supply a nominal
-type to a branch join or supply payload evidence for a different tag. For example, a written `Result<Int, String>::Err`
-recovered from an outer constructor does not establish `Int` for an `Ok(n)`
-arm just because a sibling branch has a recovery-only `Ok` value.
+`Box({n: n}) => n / 0` establish `Int`. If `Hold(f)` selects a diagnostic-only
+`fn() -> Int` payload, saving it with `let r = {f: f}` and reading it with
+`let g = r.f` still establishes `Int` for `g() / 0`. This evidence does not
+publish a checked callable binding or admit its invocation. The written type
+cannot complete argument types, contribute invocation effects, or constrain
+an omitted private return.
+
+An ADT known only through this selection does not supply a nominal type to a
+branch join or payload evidence for a different tag. For example, a written
+`Result<Int, String>::Err` recovered from an outer constructor does not
+establish `Int` for an `Ok(n)` arm just because a sibling branch has a
+recovery-only `Ok` value.
 
 For `?`, the operand's independently established `Result` success type
 supplies the corresponding type of the propagated value. For example,

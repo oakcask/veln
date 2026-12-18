@@ -216,13 +216,15 @@ when extending to operands whose type is missing. Keep missing body or
 operand observations separate from independently diagnosed refusals. The
 [current divisor check](../specification/typing/README.md#constant-integer-divisors)
 already follows written callable fields bound to locals and resolved pipelines
-with a fixed written result. Extend the comparison to operands whose types
-need independent evidence beyond these and the other supported paths,
-including fixed written results of refused ordinary generic calls and the
-success projection of `?`. Distinguish a fixed written result from a result
-that depends on tentative type arguments. Check a fixed result selected by a
-block tail, a branch, or a field read, including when every branch arm is
-refused and there is no reported `Int` result at the selected path. For `?`,
+with a fixed written result. For a refused ordinary generic call, extend the
+comparison to its fixed written result, distinct from a result that depends
+on tentative type arguments. Follow that fixed result through a block tail,
+branch, field read, or compatible constructor pattern, including when every
+branch arm is refused and there is no reported `Int` result at the selected
+path. In particular, compare the diagnostic when a fixed callable payload
+from such a call is saved in a record field and invoked through a local
+alias. Keep unknown pattern premises separate from proven incompatibility.
+Extend the comparison to success projections as well. For `?`,
 distinguish a written `Result` success type from a contextual success type
 on `Err`. Check that saving the `Err` in an unannotated local or alias does
 not turn that contextual type into independent evidence at a branch join.

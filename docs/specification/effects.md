@@ -986,9 +986,12 @@ completions do not escape it, including to the next handler entry. Argument
 context does not admit the enclosing invocation or publish its instance or
 [dependent omitted return](types.md#inference-rules).
 
-An ordinary refused call does not contribute its invocation effects. A
-resolved `perform` still contributes its nominal effect to static effect
-checking; it does not gain admission or a usable result. A refused handler
+An ordinary refused call does not contribute its invocation effects. This
+also applies when a [diagnostic-only callable](types.md#constant-integer-divisor-admission)
+is saved in a record field and invoked through a local alias. Its written
+result can support a divisor diagnostic, but does not make the call contribute
+the callable's effects. A resolved `perform` still contributes its nominal
+effect to static effect checking; it does not gain admission or a usable result. A refused handler
 entry follows the [ordered effect calculation](#ordered-handler-applications).
 A public caller must declare the effects left after that calculation. The
 example in `examples/specification/check/integer-zero-divisor-argument-contexts/`

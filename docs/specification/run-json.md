@@ -131,12 +131,12 @@ such a blocker. Their runtime behavior is specified by the
 The gate examines the selected entry closure. It includes reachable
 declarations, aliases, type and constructor paths, handler bindings and
 clauses, written imports, source-path-derived module identities, and loaded
-direct dependencies. An invalid path or declaration outside that closure, an
-unused import path, an unselected source path, or an unloaded manifest
-dependency does not block an otherwise valid selected entry. Recovery
-ambiguity remains a diagnostic error and is not converted into a recovered
-name. The whole-project named-generic and function variance gate above is the
-exception to this reachability rule.
+direct dependencies. An unused import path, an unselected source path, or an
+unloaded manifest dependency does not block an otherwise valid entry. An
+invalid declaration outside the closure does not block the entry unless it
+falls under the module immutable value checks or the whole-project
+named-generic and function variance gate described above. Recovery ambiguity
+remains a diagnostic error and is not converted into a recovered name.
 
 ## Runtime failures
 

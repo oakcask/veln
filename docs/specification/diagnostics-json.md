@@ -528,9 +528,12 @@ and `examples/specification/check/integer-zero-divisor-required-inputs/`
 corroborate these diagnostic boundaries. If an omitted private return
 or a comparison depends on the refused result, it cannot create a new type
 conflict with independent argument evidence. A private function can still
-have a written return type or a result inferred from an independent branch.
-A caller that expects an incompatible type still reports a mismatch in those
-cases. The diagnostics in
+have a written return type or an independently inferred result. A caller that
+expects an incompatible type still reports a mismatch in those cases. An
+independent `if` arm can provisionally supply a return type while a compatible
+guard waits. If rechecking finds that the guard requires a refused divisor,
+the dependent return is withdrawn and does not cause a caller type mismatch.
+The diagnostics in
 `examples/specification/check/integer-zero-divisor-private-return-scoping-human/`
 distinguish those callers from one that depends on a refused return. The same
 refusal boundary applies when a
@@ -1830,8 +1833,13 @@ bindings do not establish `Int` for the divisor check. This includes errors
 in a sibling payload pattern. For example, if `Pair` carries `Int` and
 `{n: Int}`, `Pair(n, {n: true}) => n / 0` reports a pattern type mismatch
 but does not report `type.division_by_zero` for `n / 0`. The exclusion also
-applies when the operand invokes a callable obtained from an invalid pattern. A type
-argument supplied only by context likewise does not establish `Int` through
+applies when the operand invokes a callable obtained from an invalid pattern.
+A record pattern that names an absent field in a sibling payload reports
+`type.field_missing` and does not establish `Int` for the operator, in either
+a `let` or a `match`. The check in
+`examples/specification/check/integer-zero-divisor-constructor-pattern-conformance/`
+contrasts those diagnostics with the divisor errors for matching fields.
+A type argument supplied only by context likewise does not establish `Int` through
 a valid pattern. The
 `examples/specification/check/integer-zero-divisor-pattern-selection/`
 and `examples/specification/check/integer-zero-divisor-constructor-provenance/`
@@ -1848,7 +1856,12 @@ when all arms fail and the ordinary join has no established result type. A
 matching constructor pattern can also select a fixed payload from a failed
 call's written ADT result. An `Int` selected through a field, local callable
 result, or `?` from that payload can trigger the divisor diagnostic without
-admitting the scrutinee or the pattern binding. The
+admitting the scrutinee or the pattern binding. The callable's written
+result also survives saving it in a record field and invoking a local alias
+of that field. The check in
+`examples/specification/check/integer-zero-divisor-callable-record-alias/`
+observes the same divisor diagnostics for direct and aliased calls; the
+original argument error remains. The
 [`fixed generic call`](../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
 and [`compound payload`](../../examples/specification/check/integer-zero-divisor-compound-payloads/)
 checks verify that the original call diagnostic remains whether or not the

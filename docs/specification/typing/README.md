@@ -2415,19 +2415,25 @@ and `?`. The check in
 `examples/specification/check/integer-zero-divisor-callable-record-alias/`
 checks the CLI diagnostic after saving and reading a selected callable.
 
-Before proving a constructor payload path in a `let` or `match`, the
-certificate checks the whole pattern against the independently reconstructed
-subject type. It uses written types or the selected constructor's declaration,
-not admission of the constructor arguments. A known absent record field in a
-sibling payload refutes the selection, even if the requested payload is a
-fixed `Int`. A divisor refusal observed at that use contradicts the pattern.
-When the certificate cannot reconstruct a required premise, it does not
-certify a divisor decision with or without the observation. The certificate is
-not a general pattern admission check. It does not
-establish that diagnostic-only pattern selection withholds checked bindings
-or that a failed generic call withholds its instance, invocation effects,
-and tentative constraints. The semantic tests in
-`crates/veln-sema/src/tests/integer_divisor_recovery/` check those boundaries.
+Before proving an `Int` type through a constructor payload in a `let` or
+`match`, the certificate checks the whole pattern against the independently
+reconstructed subject. It uses written types or the selected constructor's
+declaration, not admission of the constructor arguments. A known absent
+record field in a sibling payload refutes the selection, even if the
+requested payload is a fixed `Int`. A divisor refusal observed at that use
+is inconsistent with the pattern. If a required premise is missing and no
+contradiction is known, the pattern does not prove or refute the operand
+type. A reported refusal does not fill in that premise.
+
+The [fact tests](typing-facts-tests.pl) distinguish valid patterns, patterns
+with an absent sibling field, and subjects whose shape cannot be
+reconstructed. They remove an observed refusal on a valid selection, add one
+on an incompatible selection, and check that an unknown pattern does not
+certify refusal with or without the observation. This is not a general
+pattern admission check. The semantic tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/` separately check that
+diagnostic-only selection publishes no checked bindings and a failed generic
+call publishes no instance, invocation effects, or tentative constraints.
 See [private inference](../types.md#inference-rules) for the distinction
 between independent type evidence and rejected evaluation.
 
