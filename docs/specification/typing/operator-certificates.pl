@@ -494,18 +494,19 @@ pattern_test_type(I,View,T) :-
 % import scope, the qualifier does not independently select that declaration.
 distinct_pattern_owner(I,T,[Qualifier,Tag]) :-
     \+ trie_lookup(I,scoped_source_types,true),
-    nominal_owner(T,Subject),
-    trie_lookup(I,source_adt(Subject),_),
+    nominal_owner(I,T,Subject),
     declared_pattern_owner(I,Qualifier,Tag,Owner),
     Subject \== Owner.
 
-declared_pattern_owner(I,Name,Tag,Owner) :-
-    Owner = Name,
-    trie_lookup(I,source_adt(Owner),universe(_,Tags)), memberchk(Tag,Tags).
+declared_pattern_owner(I,Name,Tag,owner(resolved,Name)) :-
+    trie_lookup(I,source_adt(Name),universe(_,Tags)), memberchk(Tag,Tags).
 
-nominal_owner(adt(owner(resolved,Id),_,_),Id).
-nominal_owner(singleton(Base,_),Id) :- nominal_owner(Base,Id).
-nominal_owner(finite_set(Base,_),Id) :- nominal_owner(Base,Id).
+nominal_owner(I,adt(owner(resolved,Id),_,_),owner(resolved,Id)) :-
+    trie_lookup(I,source_adt(Id),_).
+nominal_owner(_,T,owner(builtin,Name)) :-
+    T = adt(builtin,Name,_), modeled_feature(constructor(T)).
+nominal_owner(I,singleton(Base,_),Owner) :- nominal_owner(I,Base,Owner).
+nominal_owner(I,finite_set(Base,_),Owner) :- nominal_owner(I,Base,Owner).
 
 % If the tag is known to be impossible, a missing payload template cannot
 % turn that contradiction into a gap. An unreconstructed owner or template

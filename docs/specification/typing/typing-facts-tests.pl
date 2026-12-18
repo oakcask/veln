@@ -3168,8 +3168,16 @@ qualified_same_tag_divisor(Owner,Facts,Arm,Right) :-
     memberchk(arm(_,Arm,variant([Owner,'Same'],_)),Facts),
     memberchk(node(_,Arm,binary('Divide'),[_,Right],_,_,_),Facts).
 
-test(qualified_divisor_pattern_rejects_distinct_owner_with_same_tag) :-
-    qualified_same_tag_divisor('B',Facts,Arm,Right),
+distinct_owner_same_tag_divisor(source,Facts,Arm,Right) :-
+    qualified_same_tag_divisor('B',Facts,Arm,Right).
+distinct_owner_same_tag_divisor(builtin,Facts,Arm,Right) :-
+    module_facts("type B\n  Some(Int)\nend\nfn f(x: Option<Int>) -> Int\n  match x\n    B::Some(n) => n / 0\n    _ => 1\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
+    memberchk(arm(_,Arm,variant(['B','Some'],_)),Facts),
+    memberchk(node(_,Arm,binary('Divide'),[_,Right],_,_,_),Facts).
+
+test(qualified_divisor_pattern_rejects_distinct_owner_with_same_tag,
+     [forall(member(From,[source,builtin]))]) :-
+    distinct_owner_same_tag_divisor(From,Facts,Arm,Right),
     Refusal = refused_divisor(Right,'Divide'),
     assertion(\+ memberchk(Refusal,Facts)),
     certificate(Facts,_),
