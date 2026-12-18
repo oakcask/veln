@@ -455,18 +455,6 @@ impl<'a> FunctionChecker<'a> {
         direct_refined_match_validation: bool,
         domain: &RefinedMatchDomain<'_>,
     ) -> bool {
-        let complete_alias_group = match domain.stable_place {
-            Some(StableMatchPlace::AliasGroup(group)) => Some(group),
-            _ => None,
-        };
-        let complete_stable_place = match domain.stable_place {
-            Some(StableMatchPlace::StablePlace(place)) => Some(place),
-            _ => None,
-        };
-        let complete_binding = match &pattern.kind {
-            PatternKind::Binding(name) => Some(name.as_str()),
-            _ => None,
-        };
         let mut all_admitted = true;
         let diagnostics_before = self.diagnostics.len();
         let mut completed = Vec::new();
@@ -486,68 +474,92 @@ impl<'a> FunctionChecker<'a> {
             domain.failed_input,
             direct_refined_match_validation,
         ) {
-            if !valid_value_binding_name(&binding.name) {
-                self.push_invalid_binding_recovery(binding);
-                all_admitted = false;
-                continue;
-            }
-            if !self.declare_local_name(
-                &binding.name,
-                binding.node_id.display("pattern"),
-                binding.span,
-                "pattern binding",
-                false,
-            ) {
-                all_admitted = false;
-                continue;
-            }
-            let binding_type = binding.ty;
-            if let Ok(ty) = crate::semantic_model::GroundType::try_from(binding_type.clone()) {
-                completed.push((binding.node_id, ty));
-            }
-            let mut admitted = Binding::new(binding.name, binding_type.clone());
-            admitted.transparent_alias_group = if complete_binding == Some(admitted.name.as_str()) {
-                if complete_stable_place.is_some() {
-                    None
-                } else {
-                    complete_alias_group
-                        .or_else(|| self.fresh_transparent_alias_group(binding_type.clone()))
-                }
-            } else {
-                self.fresh_transparent_alias_group(binding_type)
-            };
-            if complete_binding == Some(admitted.name.as_str()) {
-                admitted.stable_place = complete_stable_place;
-            }
-            self.push_binding(admitted);
-            self.divisor_admission.operand_types.bind(
-                self.bindings.last().expect("registered pattern binding"),
-                binding.operand_evidence,
-            );
+            all_admitted &=
+                self.declare_match_binding(binding, pattern, domain.stable_place, &mut completed);
         }
+        let publish = all_admitted && self.diagnostics.len() == diagnostics_before;
         #[cfg(feature = "typing-oracle")]
-        let observed = self.observed_patterns.take();
-        if all_admitted && self.diagnostics.len() == diagnostics_before {
-            #[cfg(feature = "typing-oracle")]
-            for (node_id, selected) in observed.into_iter().flatten() {
-                let previous = self
-                    .checked_call_types
-                    .selected_patterns
-                    .insert(node_id, selected);
-                if !self.binding_inference_transactions.is_empty() {
-                    self.binding_inference_changes
-                        .push(BindingInferenceChange::SelectedPattern { node_id, previous });
-                }
-            }
-            for (node_id, ty) in completed {
-                let previous = self.checked_call_types.pattern_bindings.insert(node_id, ty);
-                if !self.binding_inference_transactions.is_empty() {
-                    self.binding_inference_changes
-                        .push(BindingInferenceChange::PatternBinding { node_id, previous });
-                }
-            }
+        self.finish_match_pattern_observations(publish);
+        if publish {
+            self.publish_match_binding_types(completed);
         }
         all_admitted
+    }
+
+    fn declare_match_binding(
+        &mut self,
+        binding: PatternBinding,
+        pattern: &Pattern,
+        stable_place: Option<StableMatchPlace>,
+        completed: &mut Vec<(NodeId, crate::semantic_model::GroundType)>,
+    ) -> bool {
+        if !valid_value_binding_name(&binding.name) {
+            self.push_invalid_binding_recovery(binding);
+            return false;
+        }
+        if !self.declare_local_name(
+            &binding.name,
+            binding.node_id.display("pattern"),
+            binding.span,
+            "pattern binding",
+            false,
+        ) {
+            return false;
+        }
+        if let Ok(ty) = crate::semantic_model::GroundType::try_from(binding.ty.clone()) {
+            completed.push((binding.node_id, ty));
+        }
+        // Only a binding of the entire scrutinee inherits its place or alias.
+        let inherited_place = stable_place.filter(
+            |_| matches!(&pattern.kind, PatternKind::Binding(name) if *name == binding.name),
+        );
+        let mut admitted = Binding::new(binding.name, binding.ty.clone());
+        match inherited_place {
+            Some(StableMatchPlace::StablePlace(place)) => admitted.stable_place = Some(place),
+            Some(StableMatchPlace::AliasGroup(group)) => {
+                admitted.transparent_alias_group = Some(group);
+            }
+            None => {
+                admitted.transparent_alias_group = self.fresh_transparent_alias_group(binding.ty);
+            }
+        }
+        self.push_binding(admitted);
+        self.divisor_admission.operand_types.bind(
+            self.bindings.last().expect("registered pattern binding"),
+            binding.operand_evidence,
+        );
+        true
+    }
+
+    #[cfg(feature = "typing-oracle")]
+    fn finish_match_pattern_observations(&mut self, publish: bool) {
+        let observed = self.observed_patterns.take();
+        if !publish {
+            return;
+        }
+        for (node_id, selected) in observed.into_iter().flatten() {
+            let previous = self
+                .checked_call_types
+                .selected_patterns
+                .insert(node_id, selected);
+            if !self.binding_inference_transactions.is_empty() {
+                self.binding_inference_changes
+                    .push(BindingInferenceChange::SelectedPattern { node_id, previous });
+            }
+        }
+    }
+
+    fn publish_match_binding_types(
+        &mut self,
+        completed: Vec<(NodeId, crate::semantic_model::GroundType)>,
+    ) {
+        for (node_id, ty) in completed {
+            let previous = self.checked_call_types.pattern_bindings.insert(node_id, ty);
+            if !self.binding_inference_transactions.is_empty() {
+                self.binding_inference_changes
+                    .push(BindingInferenceChange::PatternBinding { node_id, previous });
+            }
+        }
     }
 
     pub(super) fn infer_match_arm_result(

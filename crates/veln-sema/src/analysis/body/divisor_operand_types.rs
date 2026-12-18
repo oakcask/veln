@@ -430,6 +430,21 @@ impl IntBranchEvidence {
         if let Some(observed) = key.and_then(|key| clean.get(&key)) {
             return observed.clone();
         }
+        let mut result = Self::new(false, Self::observe_fields(actual, missing, clean));
+        if let Some((identity, _)) = nominal_arguments(actual) {
+            result.observe_owner(identity);
+        }
+        if let Some(key) = key {
+            clean.insert(key, result.clone());
+        }
+        result
+    }
+
+    fn observe_fields<'a>(
+        actual: &'a Type,
+        missing: &ResultRecovery,
+        clean: &mut HashMap<(&'a str, *const Type), Self>,
+    ) -> WitnessFields {
         let mut fields = BTreeMap::new();
         let mut seen = std::collections::HashSet::new();
         Self::visit_selectable_children(actual, |name, ty| {
@@ -442,14 +457,7 @@ impl IntBranchEvidence {
                 }
             }
         });
-        let mut result = Self::new(false, fields);
-        if let Some((identity, _)) = nominal_arguments(actual) {
-            result.observe_owner(identity);
-        }
-        if let Some(key) = key {
-            clean.insert(key, result.clone());
-        }
-        result
+        fields
     }
 
     fn observe_owner(&mut self, identity: &str) {
