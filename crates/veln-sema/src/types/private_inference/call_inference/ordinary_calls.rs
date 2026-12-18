@@ -26,7 +26,8 @@ pub(super) fn infer_private_ordinary_call(
         // cannot turn this failed evaluation into a private return constraint.
         if refusal == ValueRefusal::None
             && args.len() == signature.params.len()
-            && crate::call_resolution::generic::fixed_int_evidence_type(signature).is_some()
+            && crate::call_resolution::generic::fixed_refused_result_type(signature, context.adts)
+                .is_some()
         {
             refusal = ValueRefusal::Recovery;
         }

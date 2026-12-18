@@ -21,23 +21,42 @@ pub(crate) fn instantiate(function: &FunctionSignature, arguments: &[Type]) -> (
     instantiate_arguments(function, arguments.iter())
 }
 
-// Return a written result with an independently selectable Int. The entire
-// written type must be concrete without solving ordinary type arguments.
-pub(crate) fn fixed_int_evidence_type(function: &FunctionSignature) -> Option<&Type> {
+pub(crate) struct FixedRefusedResult<'a> {
+    pub(crate) pattern_type: Option<&'a Type>,
+    pub(crate) operand_type: Option<&'a Type>,
+}
+
+// Only a concrete written result, independent of ordinary type arguments,
+// can supply a diagnostic shape after invocation failed. A pattern needs the
+// exact owner and possible tags, not a witness for a contextual result type.
+pub(crate) fn fixed_refused_result_type<'a>(
+    function: &'a FunctionSignature,
+    adts: &crate::adt::registry::AdtRegistry,
+) -> Option<FixedRefusedResult<'a>> {
     let result = &function.return_type;
     if *result == Type::int() {
-        return Some(result);
+        return Some(FixedRefusedResult {
+            pattern_type: None,
+            operand_type: Some(result),
+        });
     }
+    let nominal = adts.descriptor_for_type(result).is_some();
+    let has_int_path = written_result_has_int_path(result);
+    if !nominal && !has_int_path {
+        return None;
+    }
+    let written = fixed_written_result_type(function)?;
+    Some(FixedRefusedResult {
+        pattern_type: nominal.then_some(written),
+        operand_type: has_int_path.then_some(written),
+    })
+}
+
+fn written_result_has_int_path(result: &Type) -> bool {
     let mut selectable = vec![result];
     while let Some(ty) = selectable.pop() {
         if *ty == Type::int() {
-            let unsolved = function
-                .type_parameters
-                .iter()
-                .map(|parameter| (parameter.identity.as_str(), &Type::Unknown))
-                .collect();
-            return crate::semantic_model::type_is_ground(&substitute(result, &unsolved))
-                .then_some(result);
+            return true;
         }
         if let Type::Record(fields) = ty {
             selectable.extend(fields.iter().map(|(_, field)| field));
@@ -46,7 +65,18 @@ pub(crate) fn fixed_int_evidence_type(function: &FunctionSignature) -> Option<&T
             selectable.push(success);
         }
     }
-    None
+    false
+}
+
+fn fixed_written_result_type(function: &FunctionSignature) -> Option<&Type> {
+    let parameters: std::collections::HashSet<_> = function
+        .type_parameters
+        .iter()
+        .map(|parameter| parameter.identity.as_str())
+        .collect();
+    let result = &function.return_type;
+    crate::semantic_model::type_is_ground_without_parameters(result, |id| parameters.contains(id))
+        .then_some(result)
 }
 
 fn instantiate_arguments<'a>(

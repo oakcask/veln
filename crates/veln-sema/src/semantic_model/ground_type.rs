@@ -60,7 +60,7 @@ pub(crate) fn type_is_ground(ty: &Type) -> bool {
 }
 
 pub(crate) fn types_are_ground<'a>(types: impl IntoIterator<Item = &'a Type>) -> bool {
-    ground_types_work(types).is_some()
+    ground_types_work(types, |_| false).is_some()
 }
 
 // Validate owned structure once and shared argument trees once per allocation.
@@ -68,10 +68,20 @@ pub(crate) fn types_are_ground<'a>(types: impl IntoIterator<Item = &'a Type>) ->
 // even when the displayed refinement's arguments themselves are concrete.
 #[cfg(test)]
 fn ground_type_work(ty: &Type) -> Option<usize> {
-    ground_types_work(std::iter::once(ty))
+    ground_types_work(std::iter::once(ty), |_| false)
 }
 
-fn ground_types_work<'a>(types: impl IntoIterator<Item = &'a Type>) -> Option<usize> {
+pub(crate) fn type_is_ground_without_parameters(
+    ty: &Type,
+    is_parameter: impl Fn(&str) -> bool,
+) -> bool {
+    ground_types_work(std::iter::once(ty), is_parameter).is_some()
+}
+
+fn ground_types_work<'a>(
+    types: impl IntoIterator<Item = &'a Type>,
+    is_parameter: impl Fn(&str) -> bool,
+) -> Option<usize> {
     let mut pending = types.into_iter().collect::<Vec<_>>();
     let mut seen_arguments = std::collections::HashSet::new();
     let mut visits = 0;
@@ -81,7 +91,10 @@ fn ground_types_work<'a>(types: impl IntoIterator<Item = &'a Type>) -> Option<us
         VALIDATION_WORK.set(VALIDATION_WORK.get() + 1);
         match node {
             Type::Unknown | Type::InferenceSlot(_) | Type::RecoverySlot(_) => return None,
-            Type::Named { args, .. } => {
+            Type::Named { identity, args, .. } => {
+                if args.is_empty() && is_parameter(identity) {
+                    return None;
+                }
                 if seen_arguments.insert(std::ptr::from_ref(&**args)) {
                     pending.extend(args.iter());
                 }
@@ -170,7 +183,7 @@ where
 impl TryFrom<TypeArgs> for GroundArguments {
     type Error = Type;
     fn try_from(types: TypeArgs) -> Result<Self, Self::Error> {
-        if ground_types_work(types.iter()).is_some() {
+        if types_are_ground(types.iter()) {
             Ok(Self(types))
         } else {
             // Failure-only search retains the original incomplete subtree.
@@ -219,7 +232,10 @@ mod tests {
                 ty = Type::named("Pair", vec![ty.clone(), ty]);
             }
             assert_eq!(ground_type_work(&ty), Some(2 * depth + 1));
-            assert_eq!(ground_types_work([&ty, &ty]), Some(2 * depth + 2));
+            assert_eq!(
+                ground_types_work([&ty, &ty], |_| false),
+                Some(2 * depth + 2)
+            );
             let shared: TypeArgs = vec![ty.clone(), ty.clone()].into();
             let allocation = shared.allocation_ptr();
             let accepted_arguments = GroundArguments::try_from(shared).unwrap();

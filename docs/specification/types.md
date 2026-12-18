@@ -4908,8 +4908,9 @@ The written result type supplies `Int`; it does not admit the call. A local
 alias can preserve that type, including one bound by reading or destructuring
 a field of a written record type. For example, if `r` is declared as
 `{f: fn(Int) -> Int}`, then `let f = r.f` supplies the dividend type for
-`f(1) / 0`. A pipeline to a resolved function with a fixed written result
-also supplies that result type: `(1 |> plus(2)) / 0` reports a zero divisor
+`f(1) / 0`. Calling a function bound by an invalid constructor pattern does
+not establish its result type for this diagnostic. A pipeline to a resolved
+function with a fixed written result also supplies that result type: `(1 |> plus(2)) / 0` reports a zero divisor
 when `plus` takes two `Int` arguments and returns `Int`. If the selected
 callable instead returns `Bool`, the checker reports an operand type mismatch,
 not a zero-divisor diagnostic.
@@ -4924,8 +4925,13 @@ that supplies the first argument, or when the failed call is the tail of a
 `begin` block. A handler expression preserves this evidence from its body.
 Evidence from a fixed written result follows the selected path: if `fixed`
 instead returns `{n: Int}`, `fixed(true, false).n / 0` reports both errors.
-A field that depends on an unresolved or provisional type argument does not
-supply this evidence. With a nonzero divisor the argument mismatch remains.
+If the written result is instead an ADT `Box` with a constructor `Box(Int)`,
+`match fixed(true, false)` can supply `Int` for `Box(n) => n / 0`, even
+when the failed scrutinee has no ordinary result type. The constructor must
+match the written owner, a possible tag, and the declared payload count.
+A wrong value argument count or a written result that depends on a type
+parameter cannot establish that type through this path. With a nonzero
+divisor the argument mismatch remains.
 The written type does not admit the call, publish its instance or invocation
 effects, or make its tentative constraints available to inference.
 

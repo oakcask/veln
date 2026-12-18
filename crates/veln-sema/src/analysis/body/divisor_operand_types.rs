@@ -39,6 +39,9 @@ fn payload_template(constructor: AdtConstructor, index: usize) -> Type {
 pub(super) struct OperandEvidence {
     missing: ResultRecovery,
     extra: IntBranchEvidence,
+    // Preserve the declaration's owner and possible tags even when the
+    // ordinary result type is Unknown.
+    written_nominal: Option<Arc<Type>>,
 }
 
 impl OperandEvidence {
@@ -46,6 +49,23 @@ impl OperandEvidence {
         Self {
             missing: self.missing.field(name),
             extra: self.extra.field(name),
+            written_nominal: None,
+        }
+    }
+
+    pub(super) fn written_nominal(&self) -> Option<&Type> {
+        self.written_nominal.as_deref()
+    }
+
+    pub(super) fn diagnostic_pattern_payload(ty: &Type) -> Self {
+        if *ty == Type::int() {
+            return IntBranchEvidence::new(true, BTreeMap::new()).for_reported_type(&Type::Unknown);
+        }
+        // A nested ADT can be selected again using its exact type. Do not
+        // export its type arguments as untagged witnesses for a branch join.
+        Self {
+            written_nominal: nominal_arguments(ty).map(|_| Arc::new(ty.clone())),
+            ..Self::unwitnessed()
         }
     }
 
@@ -90,7 +110,7 @@ impl OperandEvidence {
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        !self.missing.has_recovery() && self.extra.is_empty()
+        !self.missing.has_recovery() && self.extra.is_empty() && self.written_nominal.is_none()
     }
 
     fn from_fields(fields: impl IntoIterator<Item = (String, Self)>) -> Self {
@@ -107,6 +127,7 @@ impl OperandEvidence {
         Self {
             missing: ResultRecovery::record(missing),
             extra: IntBranchEvidence::new(false, extra),
+            written_nominal: None,
         }
     }
 
@@ -138,6 +159,26 @@ impl IntTypeEvidence {
         self.record(node, evidence);
     }
 
+    pub(super) fn project_callable_binding_result(
+        &mut self,
+        node: NodeId,
+        binding: &Binding,
+        arity: usize,
+        variadic: bool,
+    ) {
+        let result = self.bindings.get(&binding.identity).map_or_else(
+            OperandEvidence::default,
+            |evidence| {
+                evidence.field(&function_child(
+                    arity,
+                    variadic,
+                    arity + usize::from(variadic),
+                ))
+            },
+        );
+        self.record(node, result);
+    }
+
     pub(super) fn forget_binding(&mut self, binding: &Binding) {
         if !self.bindings.is_empty() {
             self.bindings.remove(&binding.identity);
@@ -167,19 +208,25 @@ impl IntTypeEvidence {
         &mut self,
         node: NodeId,
         reported: &Type,
-        written: Option<&Type>,
+        written: Option<crate::call_resolution::generic::FixedRefusedResult<'_>>,
     ) {
         let mut evidence = IntBranchEvidence::default();
-        if let Some(ty) = written {
+        if let Some(ty) = written.as_ref().and_then(|written| written.operand_type) {
             evidence.observe(ty, &ResultRecovery::default());
         }
-        self.record_observed_result(node, reported, &evidence);
+        let mut projected = evidence.for_reported_type(reported);
+        if *reported == Type::Unknown {
+            projected.written_nominal = written
+                .and_then(|written| written.pattern_type)
+                .map(|ty| Arc::new(ty.clone()));
+        }
+        self.record(node, projected);
     }
 
     pub(super) fn has_extra_result(&self, node: NodeId) -> bool {
-        self.expressions
-            .get(&node)
-            .is_some_and(|evidence| !evidence.extra.is_empty())
+        self.expressions.get(&node).is_some_and(|evidence| {
+            !evidence.extra.is_empty() || evidence.written_nominal.is_some()
+        })
     }
 
     pub(super) fn forward_selected_result(&mut self, node: NodeId, selected: Option<NodeId>) {
@@ -327,6 +374,11 @@ fn has_int_evidence_paths(ty: &Type) -> bool {
     *ty == Type::int()
         || matches!(ty, Type::Unknown | Type::Record(_) | Type::Function { .. })
         || nominal_arguments(ty).is_some()
+}
+
+fn function_child(arity: usize, variadic: bool, index: usize) -> String {
+    let variadic_marker = if variadic { "+" } else { "" };
+    format!("<function {arity}{variadic_marker}:{index}>")
 }
 
 /// For each selectable path, some input must independently establish Int.
@@ -520,17 +572,13 @@ impl IntBranchEvidence {
         } = ty
         {
             let arity = params.len();
-            let variadic_marker = if variadic.is_some() { "+" } else { "" };
             for (index, child) in params
                 .iter()
                 .chain(variadic.iter().map(Box::as_ref))
                 .chain(std::iter::once(return_type.as_ref()))
                 .enumerate()
             {
-                visit(
-                    &format!("<function {arity}{variadic_marker}:{index}>"),
-                    child,
-                );
+                visit(&function_child(arity, variadic.is_some(), index), child);
             }
         }
     }
@@ -577,6 +625,7 @@ impl IntBranchEvidence {
             OperandEvidence {
                 missing: ResultRecovery::whole(true),
                 extra: self.clone(),
+                written_nominal: None,
             }
         } else {
             OperandEvidence::default()

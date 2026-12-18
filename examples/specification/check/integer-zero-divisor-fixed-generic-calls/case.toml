@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 57
+length = 89
 
 [[diagnostics]]
 id = "type.mismatch"
@@ -506,3 +506,298 @@ id = "type.mismatch"
 [diagnostics.span]
 line = 158
 column = 22
+
+# Implicit type argument rollback retains a concrete written ADT for diagnostics only. Explicit and monomorphic calls provide controls.
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 192
+column = 24
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 193
+column = 17
+
+[[json_assert]]
+path = "diagnostics.58.span"
+equals = {"file": "main.veln", "start": {"line": 193, "column": 17, "offset": 3340}, "end": {"line": 193, "column": 18, "offset": 3341}}
+
+[[json_assert]]
+path = "diagnostics.58.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 193, "column": 13, "offset": 3336}, "end": {"line": 193, "column": 18, "offset": 3341}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 196
+column = 24
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 200
+column = 24
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 201
+column = 17
+
+[[json_assert]]
+path = "diagnostics.61.span"
+equals = {"file": "main.veln", "start": {"line": 201, "column": 17, "offset": 3464}, "end": {"line": 201, "column": 18, "offset": 3465}}
+
+[[json_assert]]
+path = "diagnostics.61.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 201, "column": 13, "offset": 3460}, "end": {"line": 201, "column": 18, "offset": 3465}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 204
+column = 24
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 212
+column = 30
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 213
+column = 17
+
+[[json_assert]]
+path = "diagnostics.64.span"
+equals = {"file": "main.veln", "start": {"line": 213, "column": 17, "offset": 3635}, "end": {"line": 213, "column": 18, "offset": 3636}}
+
+[[json_assert]]
+path = "diagnostics.64.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 213, "column": 13, "offset": 3631}, "end": {"line": 213, "column": 18, "offset": 3636}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 216
+column = 30
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 220
+column = 30
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 221
+column = 17
+
+[[json_assert]]
+path = "diagnostics.67.span"
+equals = {"file": "main.veln", "start": {"line": 221, "column": 17, "offset": 3771}, "end": {"line": 221, "column": 18, "offset": 3772}}
+
+[[json_assert]]
+path = "diagnostics.67.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 221, "column": 13, "offset": 3767}, "end": {"line": 221, "column": 18, "offset": 3772}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 224
+column = 30
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 232
+column = 24
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 233
+column = 17
+
+[[json_assert]]
+path = "diagnostics.70.span"
+equals = {"file": "main.veln", "start": {"line": 233, "column": 17, "offset": 3945}, "end": {"line": 233, "column": 18, "offset": 3946}}
+
+[[json_assert]]
+path = "diagnostics.70.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 233, "column": 13, "offset": 3941}, "end": {"line": 233, "column": 18, "offset": 3946}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 236
+column = 24
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 240
+column = 24
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 241
+column = 17
+
+[[json_assert]]
+path = "diagnostics.73.span"
+equals = {"file": "main.veln", "start": {"line": 241, "column": 17, "offset": 4069}, "end": {"line": 241, "column": 18, "offset": 4070}}
+
+[[json_assert]]
+path = "diagnostics.73.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 241, "column": 13, "offset": 4065}, "end": {"line": 241, "column": 18, "offset": 4070}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 244
+column = 24
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 253
+column = 17
+
+[[json_assert]]
+path = "diagnostics.75.span"
+equals = {"file": "main.veln", "start": {"line": 253, "column": 17, "offset": 4230}, "end": {"line": 253, "column": 18, "offset": 4231}}
+
+[[json_assert]]
+path = "diagnostics.75.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 253, "column": 13, "offset": 4226}, "end": {"line": 253, "column": 18, "offset": 4231}}}]
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 261
+column = 17
+
+[[json_assert]]
+path = "diagnostics.76.span"
+equals = {"file": "main.veln", "start": {"line": 261, "column": 17, "offset": 4346}, "end": {"line": 261, "column": 18, "offset": 4347}}
+
+[[json_assert]]
+path = "diagnostics.76.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 261, "column": 13, "offset": 4342}, "end": {"line": 261, "column": 18, "offset": 4347}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `Bool`"
+[diagnostics.span]
+file = "main.veln"
+line = 272
+column = 24
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Other`, but found `Box`"
+[diagnostics.span]
+file = "main.veln"
+line = 272
+column = 8
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 276
+column = 24
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 280
+column = 26
+
+[[diagnostics]]
+id = "core.call_arity_mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 284
+column = 8
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 288
+column = 25
+
+# Joining two refused calls must not widen their tag evidence to the base ADT.
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 297
+column = 21
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 299
+column = 22
+
+# A diagnostic-only projection must not escape a duplicate binding or borrow
+# Int from a payload refinement whose tag does not match the later pattern.
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 319
+column = 25
+
+[[diagnostics]]
+id = "name.duplicate"
+[diagnostics.span]
+file = "main.veln"
+line = 320
+column = 11
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 325
+column = 17
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 326
+column = 37

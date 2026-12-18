@@ -122,6 +122,14 @@ impl<'a> FunctionChecker<'a> {
         else {
             return None;
         };
+        self.divisor_admission
+            .operand_types
+            .project_callable_binding_result(
+                expr.node_id,
+                binding,
+                params.len(),
+                variadic.is_some(),
+            );
         #[cfg(feature = "typing-oracle")]
         self.observe_local_call_target(callee, name, binding_index);
         let type_origin = self.bindings[binding_index].type_origin.clone();

@@ -10,6 +10,12 @@ end
 fn fixed_record<T>(seed: T, required: Int) -> {n: Int} effects [net]
  {n: required}
 end
+type Box
+ Box(Int)
+end
+fn fixed_box<T>(seed: T, required: Int) -> Box effects [net]
+ Box(required)
+end
 fn conflict<T>(left: T, right: T, independent: Bool) -> Int effects [net]
  1
 end
@@ -21,31 +27,46 @@ end
 #[test]
 fn fixed_generic_divisor_evidence_does_not_admit_the_failed_value() {
     let mut mismatches = Vec::new();
-    for (call, failed_arguments) in [
-        ("fixed(observe(), false)", 1),
-        ("fixed<Bool>(observe(), false)", 1),
-        ("(observe() |> fixed(false))", 1),
-        ("conflict(true, 1, observe())", 1),
-        ("fixed_record(observe(), false).n", 1),
+    for (dividend, after_operation, failed_arguments) in [
+        ("fixed(observe(), false)", "", 1),
+        ("fixed<Bool>(observe(), false)", "", 1),
+        ("(observe() |> fixed(false))", "", 1),
+        ("conflict(true, 1, observe())", "", 1),
+        ("fixed_record(observe(), false).n", "", 1),
+        (
+            "(match fixed_box(observe(), false)\n Box::Box(n) => n",
+            "\n end)",
+            1,
+        ),
         (
             "(if observe()\n fixed(true, false)\n else\n fixed(false, true)\n end)",
+            "",
             2,
         ),
-        ("fixed(observe(), 1)", 0),
+        ("fixed(observe(), 1)", "", 0),
     ] {
         for divisor in [0, 1] {
-            eprintln!("checking {call} / {divisor}");
+            let expr = format!("{dividend} / {divisor}{after_operation}");
+            eprintln!("checking {expr}");
             let source = format!(
-                "{DECLARATIONS}fn producer()\n {call} / {divisor}\nend\n\
-                 fn consumer() -> ()\n keep({call} / {divisor})\n ()\nend\n\
-                 fn saved() -> ()\n let value = {call} / {divisor}\n keep(value)\n ()\nend\n"
+                "{DECLARATIONS}fn producer()\n {expr}\nend\n\
+                 fn consumer() -> ()\n keep({expr})\n ()\nend\n\
+                 fn saved() -> ()\n let value = {expr}\n keep(value)\n ()\nend\n"
             );
             let (fixture, diagnostics) = analyze(&source);
-            let expected = CallOutcome::expected(failed_arguments, divisor == 0);
+            let mut expected = CallOutcome::expected(failed_arguments, divisor == 0);
+            if !after_operation.is_empty() && divisor == 0 {
+                // In the match, the result depends on selecting an arm of a
+                // rejected scrutinee, not just the type of a direct operand.
+                expected
+                    .diagnostic_ids
+                    .push("type.private_inference_incomplete");
+                expected.diagnostic_ids.sort_unstable();
+            }
             let observed = CallOutcome::observe(&fixture, &diagnostics);
             if observed != expected {
                 mismatches.push(format!(
-                    "{call} / {divisor}: expected {expected:?}, got {observed:?}\n{diagnostics:#?}"
+                    "{expr}: expected {expected:?}, got {observed:?}\n{diagnostics:#?}"
                 ));
             }
         }
@@ -60,6 +81,9 @@ struct CallOutcome<'a> {
     // Producer, inline consumer, consumer of a local binding.
     effects: [Vec<&'a str>; 3],
     generic_instances: [Vec<&'a str>; 3],
+    checked_pattern_bindings: [usize; 3],
+    #[cfg(feature = "typing-oracle")]
+    selected_patterns: [usize; 3],
 }
 
 const CALLERS: [&str; 3] = ["producer", "consumer", "saved"];
@@ -76,6 +100,10 @@ impl<'a> CallOutcome<'a> {
                 .clone(),
             effects: CALLERS.map(|caller| sorted(effects(fixture, caller))),
             generic_instances: CALLERS.map(|caller| sorted(generic_targets(fixture, caller))),
+            checked_pattern_bindings: CALLERS
+                .map(|caller| facts(fixture, caller).pattern_bindings.len()),
+            #[cfg(feature = "typing-oracle")]
+            selected_patterns: CALLERS.map(|caller| facts(fixture, caller).selected_patterns.len()),
         }
     }
 
@@ -111,6 +139,9 @@ impl<'a> CallOutcome<'a> {
                 (true, true) => [vec!["fixed"], vec![], vec!["fixed"]],
                 (false, _) => [vec![], vec![], vec![]],
             },
+            checked_pattern_bindings: [0; 3],
+            #[cfg(feature = "typing-oracle")]
+            selected_patterns: [0; 3],
         }
     }
 }
@@ -142,12 +173,12 @@ fn generic_targets<'a>(fixture: &'a Fixture, caller: &str) -> Vec<&'a str> {
 #[test]
 fn fixed_generic_divisor_evidence_does_not_publish_tentative_binding_completion() {
     let mut mismatches = Vec::new();
-    for (call, suffix) in [
-        ("fixed", ""),
-        ("fixed_record", ".n"),
-        ("fixed_result", "?).n"),
+    for (prefix, call, suffix) in [
+        ("", "fixed", ""),
+        ("", "fixed_record", ".n"),
+        ("(", "fixed_result", "?).n"),
+        ("(match ", "fixed_box", "\n Box::Box(n) => n\n end)"),
     ] {
-        let open = if call == "fixed_result" { "(" } else { "" };
         for (op, divisor) in [("/", 1), ("/", 0), ("%", 0)] {
             let case = format!("{call}(){suffix} {op} {divisor}");
             let source = format!(
@@ -162,7 +193,7 @@ end
                  fn caller() -> Result<Int, String>
  let xs = empty()
 \
-                 {open}{call}(begin
+                 {prefix}{call}(begin
  let speculative: Vec<Int> = xs
  observe()
  end, false){suffix} {op} {divisor}

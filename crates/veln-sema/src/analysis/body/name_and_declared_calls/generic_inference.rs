@@ -125,7 +125,7 @@ impl FunctionChecker<'_> {
         } else {
             let written = (args.len() == function.params.len()
                 && self.environment.supports_ordinary_generic_call(function))
-            .then(|| generic::fixed_int_evidence_type(function))
+            .then(|| generic::fixed_refused_result_type(function, &self.environment.adts))
             .flatten();
             evidence.record_refused_call_result(expr.node_id, &result, written);
         }

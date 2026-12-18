@@ -6,7 +6,10 @@ mod checking_context;
 mod ground_type;
 #[cfg(test)]
 pub(crate) use ground_type::take_validation_work as take_ground_validation_work;
-pub(crate) use ground_type::{GroundArguments, GroundType, type_is_ground, types_are_ground};
+pub(crate) use ground_type::{
+    GroundArguments, GroundType, type_is_ground, type_is_ground_without_parameters,
+    types_are_ground,
+};
 mod result_pattern;
 mod result_recovery;
 pub(crate) use result_pattern::apply_result_paths_to_pattern;

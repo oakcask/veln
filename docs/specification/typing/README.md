@@ -2404,7 +2404,10 @@ leaves this comparison unsupported. In particular, the written-result proof
 for a fixed nongeneric call does not cover a failed ordinary generic call. The
 v56 divisor certificate cannot use the generic declaration's fixed written
 result as evidence of `Int`. This leaves a join of failed generic calls and a
-field selected from a failed generic call's fixed result outside the proof.
+field or constructor payload selected from a failed generic call's fixed
+result outside the proof. The
+`examples/specification/check/integer-zero-divisor-fixed-generic-calls/`
+check distinguishes those selections from inputs without a fixed result.
 The certificate also does not establish that the failed generic call withheld
 its instance, invocation effects, and tentative constraints. The semantic
 tests in

@@ -57,7 +57,22 @@ impl FunctionChecker<'_> {
             scrutinee_type,
             self.function.module_name.as_deref(),
         ) else {
-            if scrutinee_type != &Type::Unknown {
+            if scrutinee_type == &Type::Unknown {
+                if let Some(written) = context.evidence.and_then(OperandEvidence::written_nominal) {
+                    let mut bindings = Vec::new();
+                    if self
+                        .diagnostic_pattern_bindings(pattern, written, &mut bindings)
+                        .is_some()
+                    {
+                        let mut names = std::collections::HashSet::new();
+                        if bindings.iter().all(|binding| {
+                            valid_value_binding_name(&binding.name) && names.insert(&binding.name)
+                        }) {
+                            return bindings;
+                        }
+                    }
+                }
+            } else {
                 self.report_constructor_pattern_mismatch(pattern, name, scrutinee_type);
             }
             return self.unknown_pattern_bindings(args, context);
@@ -91,6 +106,72 @@ impl FunctionChecker<'_> {
             constructor,
             resolved.is_some(),
         )
+    }
+
+    // Select evidence only. If any part of the pattern does not fit, discard
+    // this tentative selection and use the ordinary Unknown recovery bindings.
+    fn diagnostic_pattern_bindings(
+        &self,
+        pattern: &Pattern,
+        ty: &Type,
+        bindings: &mut Vec<PatternBinding>,
+    ) -> Option<()> {
+        match &pattern.kind {
+            PatternKind::Binding(name) => bindings.push(PatternBinding {
+                name: name.clone(),
+                ty: Type::Unknown,
+                operand_evidence: OperandEvidence::diagnostic_pattern_payload(ty),
+                node_id: pattern.node_id,
+                span: pattern.span.clone(),
+            }),
+            PatternKind::Constructor { name, args, .. } => {
+                let module = self.function.module_name.as_deref();
+                let descriptor = self
+                    .environment
+                    .adts
+                    .descriptor_for_type_prefer_module(ty, module)?;
+                let constructor = self.environment.adts.constructor_for_descriptor(
+                    name,
+                    descriptor,
+                    module,
+                    &self.resolution_uses,
+                )?;
+                if invalid_qualified_constructor_pattern(name)
+                    || self.environment.adts.descriptor_is_quarantined(descriptor)
+                    || args.len() != constructor.variant.payload_fields.len()
+                    || matches!(ty, Type::VariantRefinement { variants, .. }
+                        if !variants.contains(&constructor.variant.name))
+                {
+                    return None;
+                }
+                for (index, child) in args.iter().enumerate() {
+                    let payload = adt::payload_type(ty, constructor, index)?;
+                    self.diagnostic_pattern_bindings(child, &payload, bindings)?;
+                }
+            }
+            PatternKind::Record(fields) => {
+                let mut seen = std::collections::HashSet::new();
+                for field in fields {
+                    if !seen.insert(&field.name) {
+                        return None;
+                    }
+                    self.diagnostic_pattern_bindings(
+                        &field.pattern,
+                        ty.record_field(&field.name)?,
+                        bindings,
+                    )?;
+                }
+            }
+            PatternKind::Wildcard => {}
+            _ => {
+                if literal_or_unit_pattern_is_compatible(pattern, ty, &self.environment.adts)
+                    != Some(true)
+                {
+                    return None;
+                }
+            }
+        }
+        Some(())
     }
 
     fn bind_known_constructor_payloads(

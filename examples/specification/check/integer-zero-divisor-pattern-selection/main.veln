@@ -137,3 +137,44 @@ pub fn recovery_collection(box: Box) -> Int
 		_ => 1
 	end
 end
+
+type Holder
+	Hold(fn() -> Int)
+	Empty
+end
+
+fn wrong_callable_arity(holder: Holder::Hold) -> Int
+	match holder
+		Hold(f, _) => f() / 0
+		_ => 1
+	end
+	match holder
+		Hold(f, _) => f() / 1
+		_ => 1
+	end
+	match holder
+		Hold(f, _) => f() % 0
+		_ => 1
+	end
+	match holder
+		Hold(f, _) => f() % 1
+		_ => 1
+	end
+	1
+end
+
+fn valid_callable(holder: Holder::Hold) -> Int
+	match holder
+		Hold(f) => f() / 0
+	end
+	match holder
+		Hold(f) => f() / 1
+	end
+	match holder
+		Hold(f) => f() % 0
+	end
+	match holder
+		Hold(f) => f() % 1
+	end
+	1
+end

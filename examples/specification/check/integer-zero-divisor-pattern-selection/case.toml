@@ -13,7 +13,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 14
+length = 20
 
 [[diagnostics]]
 id = "type.mismatch"
@@ -128,3 +128,63 @@ id = "type.mismatch"
 file = "main.veln"
 line = 83
 column = 12
+
+# A wrong-arity function payload must not supply result evidence through invocation. A valid selection does.
+
+[[diagnostics]]
+id = "type.constructor_pattern_arity"
+[diagnostics.span]
+file = "main.veln"
+line = 148
+column = 3
+
+[[diagnostics]]
+id = "type.constructor_pattern_arity"
+[diagnostics.span]
+file = "main.veln"
+line = 152
+column = 3
+
+[[diagnostics]]
+id = "type.constructor_pattern_arity"
+[diagnostics.span]
+file = "main.veln"
+line = 156
+column = 3
+
+[[diagnostics]]
+id = "type.constructor_pattern_arity"
+[diagnostics.span]
+file = "main.veln"
+line = 160
+column = 3
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 168
+column = 20
+
+[[json_assert]]
+path = "diagnostics.18.span"
+equals = {"file": "main.veln", "start": {"line": 168, "column": 20, "offset": 2014}, "end": {"line": 168, "column": 21, "offset": 2015}}
+
+[[json_assert]]
+path = "diagnostics.18.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 168, "column": 14, "offset": 2008}, "end": {"line": 168, "column": 21, "offset": 2015}}}]
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 174
+column = 20
+
+[[json_assert]]
+path = "diagnostics.19.span"
+equals = {"file": "main.veln", "start": {"line": 174, "column": 20, "offset": 2094}, "end": {"line": 174, "column": 21, "offset": 2095}}
+
+[[json_assert]]
+path = "diagnostics.19.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 174, "column": 14, "offset": 2088}, "end": {"line": 174, "column": 21, "offset": 2095}}}]

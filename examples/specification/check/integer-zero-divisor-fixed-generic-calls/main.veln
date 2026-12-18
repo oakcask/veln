@@ -158,3 +158,178 @@ pub fn no_arm_establishes_int_remainder(flag: Bool) -> Int
 		dependent(missing, true)
 	end) % 0
 end
+
+type Box
+	Box(Int)
+	Empty
+end
+
+type Other
+	Other(Int)
+end
+
+type Wrapped<T>
+	Wrapped(T)
+end
+
+fn fixed_box<T>(seed: T, required: Int) -> Box
+	Box(required)
+end
+
+fn monomorphic_box(required: Int) -> Box
+	Box(required)
+end
+
+fn fixed_empty<T>(seed: T, required: Int) -> Box::Empty
+	Empty
+end
+
+fn dependent_box<T>(seed: T, required: Int) -> Wrapped<T>
+	Wrapped(seed)
+end
+
+pub fn implicit_pattern() -> Int
+	match fixed_box(true, false)
+		Box(n) => n / 0
+		_ => 1
+	end
+	match fixed_box(true, false)
+		Box(n) => n / 1
+		_ => 1
+	end
+	match fixed_box(true, false)
+		Box(n) => n % 0
+		_ => 1
+	end
+	match fixed_box(true, false)
+		Box(n) => n % 1
+		_ => 1
+	end
+	1
+end
+
+pub fn explicit_pattern() -> Int
+	match fixed_box<Bool>(true, false)
+		Box(n) => n / 0
+		_ => 1
+	end
+	match fixed_box<Bool>(true, false)
+		Box(n) => n / 1
+		_ => 1
+	end
+	match fixed_box<Bool>(true, false)
+		Box(n) => n % 0
+		_ => 1
+	end
+	match fixed_box<Bool>(true, false)
+		Box(n) => n % 1
+		_ => 1
+	end
+	1
+end
+
+pub fn monomorphic_pattern() -> Int
+	match monomorphic_box(false)
+		Box(n) => n / 0
+		_ => 1
+	end
+	match monomorphic_box(false)
+		Box(n) => n / 1
+		_ => 1
+	end
+	match monomorphic_box(false)
+		Box(n) => n % 0
+		_ => 1
+	end
+	match monomorphic_box(false)
+		Box(n) => n % 1
+		_ => 1
+	end
+	1
+end
+
+pub fn admitted_pattern() -> Int
+	match fixed_box(true, 2)
+		Box(n) => n / 0
+		_ => 1
+	end
+	match fixed_box(true, 2)
+		Box(n) => n / 1
+		_ => 1
+	end
+	match fixed_box(true, 2)
+		Box(n) => n % 0
+		_ => 1
+	end
+	match fixed_box(true, 2)
+		Box(n) => n % 1
+		_ => 1
+	end
+	1
+end
+
+pub fn missing_pattern_evidence() -> Int
+	match fixed_box(true, false)
+		Other(n) => n / 0
+		_ => 1
+	end
+	match fixed_box(true, false)
+		Box(n, _) => n % 0
+		_ => 1
+	end
+	match fixed_empty(true, false)
+		Box(n) => n / 0
+		_ => 1
+	end
+	match fixed_box(true)
+		Box(n) => n % 0
+		_ => 1
+	end
+	match dependent_box(2, false)
+		Wrapped(n) => n / 0
+		_ => 1
+	end
+	1
+end
+
+pub fn joined_impossible_tag(flag: Bool) -> Int
+	match if flag
+		fixed_empty(true, false)
+	else
+		fixed_empty(false, true)
+	end
+		Box(n) => n / 0
+		Empty => 1
+	end
+end
+
+type Pair
+	Pair(Int, Int)
+end
+
+fn fixed_pair<T>(seed: T, required: Int) -> Pair
+	Pair(required, required)
+end
+
+fn fixed_err<T>(seed: T, required: Int) -> Wrapped<Result<Int, String>::Err>
+	Wrapped(Err("x"))
+end
+
+pub fn duplicate_bindings() -> Int
+	match fixed_pair(true, false)
+		Pair(n, n) => n / 0
+	end
+end
+
+pub fn joined_payload_tag(flag: Bool) -> Int
+	let recovery = true + 1
+	let Wrapped(err) = fixed_err(true, false)
+	match if flag
+		err
+	else
+		Ok(recovery)
+	end
+		Ok(n) => n % 0
+		_ => 1
+	end
+end
