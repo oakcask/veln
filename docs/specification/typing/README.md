@@ -2193,7 +2193,10 @@ has a separate admission check. That check does not derive the retained row.
 The operation certificate does not derive divisor refusal through a block
 with an independent tail or from a refused branch. Complex combinations of
 these shapes, pipelines, and rejected invocations remain outside the handler
-row comparison. These checks do not model execution or clause dispatch.
+row comparison. It also does not reconstruct the lexical local completions
+or inferred sibling bounds that can retain
+[argument effects during refusal](../effects.md#refused-effect-arguments).
+These checks do not model execution or clause dispatch.
 
 ## Hole context and recovery
 
@@ -2338,12 +2341,16 @@ observation separately from result derivation. The observation must name the
 right operand of the matching operator in a failed function body or handler
 clause. Module initializers do not supply executable divisor observations.
 The owner failure is required even when operand type facts are missing. An
-operand type refusal on that same operator or a final value-resolution
-failure at either operand contradicts divisor refusal, even with missing type
-facts. A known non-`Int` operand or a divisor proved nonzero or without a
-constant value also disproves the observation. Missing type or syntax evidence
-alone cannot establish refusal. `Float` division does not use the
-divisor judgement, and predicate arithmetic is outside this comparison.
+operand type refusal on the same operator contradicts divisor refusal even
+when operand types are missing. So does a final unresolved or ambiguous
+value selection at either operand's name or explicit type application. An
+unrelated lookup failure in the same body does not contradict it. A known
+non-`Int` operand or a divisor proved nonzero or without a constant value
+also disproves the observation. Missing type or syntax evidence alone cannot
+establish refusal. `Float` division does not use the divisor judgement, and
+predicate arithmetic is outside this comparison. The
+[facts tests](typing-facts-tests.pl) include a fabricated divisor refusal at
+an operator whose dividend failed value resolution.
 
 For an annotated local function value, the direct call certificate also
 follows the resolved binding to a fixed source call in its initializer. If
@@ -2721,6 +2728,10 @@ field cannot use arm types to justify a published result after this prefix
 fails, even when the tested field is independent of a refused sibling. The
 check stops at the first wildcard or binding arm. It neither tests wildcard
 fields nor derives arbitrary field or payload values from a failed block.
+It does not trace a refused field initializer through a saved record and a
+destructuring binding. The compiler check in
+`examples/specification/check/integer-zero-divisor-field-selection/` exercises
+that boundary separately.
 
 ### Private vector contributed bounds
 

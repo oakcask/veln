@@ -1892,25 +1892,25 @@ rejected value. Wildcards and bindings within a pattern do not test their
 fields or payloads. Reading a bound value retains its refusal, but selecting
 an independent field or payload can still supply private type evidence.
 A wholly rejected scrutinee does not supply a record or constructor to inspect.
-A divisor refusal in an earlier statement of the scrutinee block prevents a
-value test even if the tail has the shape the pattern requires. Saving the
-block's result in a local binding preserves that prerequisite: a later value
-test or a call that consumes the saved result cannot use its recovered type
-as evidence that the evaluation was admitted. An annotation or a destructuring
-binding does not remove the prerequisite. A catch-all arm can supply an
-independently typed result without testing the scrutinee, but a call that
-consumes the saved `match` result still requires the scrutinee's evaluation.
-A field initializer's refused evaluation prevents a test of that field even
-if its selected value has an independent type. For example, a catch-all
-`match x / 0` can supply an `Int` field type independently of the scrutinee.
-Testing that field against `0` or passing the bound field to a call still
-requires the refused evaluation. Testing a clean sibling remains valid;
-refusing an additional sibling neither hides nor spreads the first field's
-refusal. In contrast, a refused statement before a block's record tail prevents
-a test of any field in that tail. The check in
+A catch-all can supply an independent result type without testing the scrutinee,
+but using that result as a call argument still requires scrutinee evaluation.
+
+A divisor refusal in a block prefix prevents a value test of the block's
+result, including a test of any field in a record tail. Saving the result in
+a local preserves that prerequisite. Neither a type annotation nor a
+destructuring binding makes later tests or calls using the saved result
+independent of its evaluation.
+
+A refusal confined to a field initializer prevents tests of that field but
+not of a clean sibling. For example, if `x` is `Int`, a `match x / 0` with
+only a wildcard arm returning `x` can supply an `Int` field type without
+proving that the field's initializer can be evaluated. Testing that field
+against `0` or passing the bound field to a call still requires its
+initializer. Refusing another field does not remove that prerequisite or
+extend it to a clean field. A clean field can still supply private result
+evidence without clearing the original diagnostics. The check in
 `examples/specification/check/integer-zero-divisor-field-selection/`
-observes that refusing two field initializers reports both divisors without a
-derived mismatch at the public caller.
+observes both divisor errors without a derived mismatch at the public caller.
 
 A rejected construction argument also prevents a handler application from
 supplying result evidence. For `decode`, `encode`, and `validate`, a rejected

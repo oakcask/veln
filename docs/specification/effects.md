@@ -274,8 +274,9 @@ that carries the refusal, even if the read reports no additional diagnostic.
 An independent tail or branch can still supply the argument's type for
 checking, but the callee contributes no invocation effects. This applies to
 monomorphic calls and to explicit or inferred generic calls. Independent
-argument-evaluation effects still contribute. The
-[type inference rules](types.md#inferred-generic-direct-calls) distinguish
+argument-evaluation effects still contribute, including when checking an
+argument requires [context from the refused argument list](#refused-effect-arguments).
+The [type inference rules](types.md#inferred-generic-direct-calls) distinguish
 such type evidence from admission. The check at
 `examples/specification/check/integer-zero-divisor-lexical-arguments/`
 reports the divisor error without requiring the refused call's declared
@@ -968,24 +969,30 @@ a clean block tail or another branch can still supply type context. The
 operation or construction is nevertheless refused. A later handler entry
 can complete a local that the refused construction tried to complete. This
 also applies when the earlier entry used the local in a nested block.
-Independent argument evaluation effects remain required. A known parameter
-can contextualize an argument such as `noisy([])`, even if another argument
-has a refused divisor. A local completed by an earlier construction argument
-can supply context to a later one, including within a block. A later completion
-does not admit an earlier argument that was checked without it. For inferred
-ordinary calls, independent bounds, such as a later argument's `Int` bound on
-`T`, can supply a type context for a sibling argument. A refused value cannot
-supply that bound merely because it has a recovery type.
+Independent argument-evaluation effects remain required. A known `Vec<Int>`
+parameter can complete `noisy([])` and retain `noisy`'s effects even if a
+sibling has a refused divisor. This applies to calls, `perform`, source
+constructor payloads, and handler construction. In an inferred ordinary call,
+an independent `Int` bound on `T` can provide that context through a
+`Vec<T>` parameter even when the bound comes from a later argument. A
+recovery type alone cannot supply the bound.
 
-These contexts apply to the argument list only. They do not admit the enclosing
-operation, construction, or call, publish a generic instance from that refused
-invocation, or complete the outer local. The recovered type cannot supply
-[an omitted private return](types.md#inference-rules) that depends on that
-invocation. A public caller must declare any retained effect that remains after
-the [ordered effect calculation](#ordered-handler-applications). The example in
-`examples/specification/check/integer-zero-divisor-argument-contexts/`
-checks the missing argument effect through private wrappers for handler
-construction, `perform`, a source constructor, and an inferred call.
+Context from a local completion is lexical: an earlier argument can complete
+`xs` for `noisy(xs)` in a later argument, including within a block. Completing
+`xs` later does not retroactively admit a rejected `noisy(xs)` or add its
+invocation effects. If the enclosing argument list is refused, local
+completions do not escape it, including to the next handler entry. Argument
+context does not admit the enclosing invocation or publish its instance or
+[dependent omitted return](types.md#inference-rules).
+
+An ordinary refused call does not contribute its invocation effects. A
+resolved `perform` still contributes its nominal effect to static effect
+checking; it does not gain admission or a usable result. A refused handler
+entry follows the [ordered effect calculation](#ordered-handler-applications).
+A public caller must declare the effects left after that calculation. The
+example in `examples/specification/check/integer-zero-divisor-argument-contexts/`
+checks retained `stdio` through private wrappers without requiring the refused
+ordinary call's `net` effect.
 
 A function type annotation does not admit a local callable whose initializer
 was refused. For example, if `make` returns `fn(Int) -> Int`, then

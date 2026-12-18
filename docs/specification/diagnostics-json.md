@@ -527,10 +527,9 @@ checks in `examples/specification/check/integer-zero-divisor-value-recovery/`
 and `examples/specification/check/integer-zero-divisor-required-inputs/`
 corroborate these diagnostic boundaries. If an omitted private return
 or a comparison depends on the refused result, it cannot create a new type
-conflict with independent argument evidence. The check in
-`examples/specification/check/integer-zero-divisor-dependent-calls/`
-observes only the original divisor diagnostics when private and ordinary
-generic calls use those results. The same diagnostic boundary applies when
+conflict with independent argument evidence. In
+`examples/specification/check/integer-zero-divisor-dependent-calls/`, only
+the nonzero control has a caller type mismatch. The same boundary applies when
 [a handler construction or operation argument is refused](effects.md#refused-effect-arguments)
 even if its block tail or independent branch has the expected type.
 

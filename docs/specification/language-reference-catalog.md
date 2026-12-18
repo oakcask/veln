@@ -136,9 +136,12 @@ monomorphic locals after rejected inferred calls. Matching invariant structural
 holes complete from independent equal contributions in either order without
 widening concrete conflicts. Partially inferred list elements and `?`
 propagation retain independently known sibling and value types. Typed parameters,
-locals, and constructors supply the same lower bounds. A provisional singleton
-or record-width candidate does not fix the context for a later independent
-contribution; all lower bounds still participate in the join. Explicit type
+locals, and constructors can supply lower bounds, but a diagnostic recovery type
+alone cannot supply a [generic argument bound](types.md#inferred-generic-direct-calls).
+Independent argument bounds can still provide context without admitting a call
+that requires a refused value. A provisional singleton or record-width
+candidate does not fix the context for a later independent contribution;
+all lower bounds still participate in the join. Explicit type
 arguments and complete expected-result projections remain fixed and reject
 incompatible bounds. Completing a monomorphic local inside an argument block
 preserves the enclosing generic result type and does not hide unrelated errors.
