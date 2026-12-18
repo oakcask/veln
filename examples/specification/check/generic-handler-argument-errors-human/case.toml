@@ -1,5 +1,5 @@
 # Compiler/CLI contract: rejected handler arity exports no provisional instance;
-# report the application count and the handler declaration as related context.
+# report the application count and declaration, and do not discharge Ask.
 command = ["check", "main.veln"]
 exit = 1
 
