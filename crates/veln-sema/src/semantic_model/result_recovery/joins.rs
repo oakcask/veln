@@ -1,6 +1,6 @@
 use super::{
     RecoveryNode, ResultRecovery, ValueRefusal,
-    fields::{FieldStep, RecoveryFields},
+    fields::{FieldAssembly, FieldMerge, FieldSplit, RecoveryFields},
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
@@ -50,7 +50,8 @@ impl RecoveryJoins {
                     Ok(fact) => work.facts.push(fact),
                     Err(pending) => work.merge_pair(pending),
                 },
-                Step::Fields(step) => step.run(&mut work),
+                Step::MergeFields(left, right) => work.merge_fields(left, right),
+                Step::AssembleFields(assembly) => work.assemble_fields(assembly),
                 Step::Remember(pair) => {
                     let fields = work.maps.pop().expect("joined field map");
                     work.facts.push(self.remember(pair, fields));
@@ -117,15 +118,16 @@ struct PendingPair {
 
 enum Step {
     Payload(ResultRecovery, ResultRecovery),
-    Fields(FieldStep),
+    MergeFields(RecoveryFields, RecoveryFields),
+    AssembleFields(FieldAssembly),
     Remember(PendingPair),
 }
 
 #[derive(Default)]
-pub(super) struct JoinWork {
+struct JoinWork {
     pending: Vec<Step>,
-    pub(super) facts: Vec<ResultRecovery>,
-    pub(super) maps: Vec<RecoveryFields>,
+    facts: Vec<ResultRecovery>,
+    maps: Vec<RecoveryFields>,
 }
 
 impl JoinWork {
@@ -135,17 +137,38 @@ impl JoinWork {
             RecoveryNode::Whole(_) => unreachable!("only field pairs need traversal"),
         });
         self.pending.push(Step::Remember(pair));
-        self.fields(FieldStep::Merge(left, right));
+        self.pending.push(Step::MergeFields(left, right));
     }
 
-    pub(super) fn fields(&mut self, step: FieldStep) {
-        self.pending.push(Step::Fields(step));
+    fn merge_fields(&mut self, left: RecoveryFields, right: RecoveryFields) {
+        match RecoveryFields::merge(left, right) {
+            FieldMerge::Shared(fields) => self.maps.push(fields),
+            FieldMerge::Split(FieldSplit {
+                ranges,
+                payload,
+                assembly,
+            }) => {
+                self.pending.push(Step::AssembleFields(assembly));
+                if let Some((a, b)) = payload {
+                    self.pending.push(Step::Payload(a, b));
+                }
+                for (a, b) in ranges.into_iter().rev() {
+                    self.pending.push(Step::MergeFields(a, b));
+                }
+            }
+        }
     }
 
-    pub(super) fn payload(&mut self, left: ResultRecovery, right: ResultRecovery) {
-        self.pending.push(Step::Payload(left, right));
+    fn assemble_fields(&mut self, assembly: FieldAssembly) {
+        let right = self.maps.pop().expect("joined right range");
+        let left = self.maps.pop().expect("joined left range");
+        let fact = assembly
+            .needs_payload()
+            .then(|| self.facts.pop().expect("joined field payload"));
+        self.maps.push(assembly.finish(left, right, fact));
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

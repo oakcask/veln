@@ -26,68 +26,15 @@ fn fixed_generic_divisor_evidence_does_not_admit_the_failed_value() {
         ("fixed(observe(), 1)", true),
     ] {
         for divisor in [0, 1] {
+            eprintln!("checking {call} / {divisor}");
             let source = format!(
                 "{DECLARATIONS}fn producer()\n {call} / {divisor}\nend\n\
                  fn consumer() -> ()\n keep({call} / {divisor})\n ()\nend\n\
                  fn saved() -> ()\n let value = {call} / {divisor}\n keep(value)\n ()\nend\n"
             );
             let (fixture, diagnostics) = analyze(&source);
-            let admitted = succeeds && divisor != 0;
-            let mut expected_ids = Vec::new();
-            for _ in 0..3 {
-                if !succeeds {
-                    expected_ids.push("type.mismatch");
-                }
-                if divisor == 0 {
-                    expected_ids.push("type.division_by_zero");
-                }
-            }
-            expected_ids.sort_unstable();
-            let producer = fixture.environment.function("producer").unwrap();
-            let mut expected_effects = vec!["fs"];
-            if succeeds {
-                expected_effects.push("net");
-            }
-            let mut consumer_effects = expected_effects.clone();
-            if admitted {
-                consumer_effects.push("time");
-            }
-            let mut observed_ids = diagnostic_ids(&diagnostics);
-            observed_ids.sort_unstable();
-            let mut producer_calls = generic_targets(&fixture, "producer");
-            producer_calls.sort_unstable();
-            let mut consumer_calls = generic_targets(&fixture, "consumer");
-            consumer_calls.sort_unstable();
-            let mut saved_calls = generic_targets(&fixture, "saved");
-            saved_calls.sort_unstable();
-            let expected = (
-                expected_ids,
-                if admitted { Type::int() } else { Type::Unknown },
-                expected_effects,
-                consumer_effects.clone(),
-                consumer_effects,
-                if succeeds { vec!["fixed"] } else { vec![] },
-                if admitted {
-                    vec!["fixed", "keep"]
-                } else {
-                    vec![]
-                },
-                match (admitted, succeeds) {
-                    (true, _) => vec!["fixed", "keep"],
-                    (false, true) => vec!["fixed"],
-                    _ => vec![],
-                },
-            );
-            let observed = (
-                observed_ids,
-                producer.return_type.clone(),
-                effects(&fixture, "producer"),
-                effects(&fixture, "consumer"),
-                effects(&fixture, "saved"),
-                producer_calls,
-                consumer_calls,
-                saved_calls,
-            );
+            let expected = CallOutcome::expected(succeeds, divisor == 0);
+            let observed = CallOutcome::observe(&fixture, &diagnostics);
             if observed != expected {
                 mismatches.push(format!(
                     "{call} / {divisor}: expected {expected:?}, got {observed:?}\n{diagnostics:#?}"
@@ -98,17 +45,84 @@ fn fixed_generic_divisor_evidence_does_not_admit_the_failed_value() {
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
 
+#[derive(Debug, PartialEq)]
+struct CallOutcome<'a> {
+    diagnostic_ids: Vec<&'a str>,
+    inferred_result: Type,
+    // Producer, inline consumer, consumer of a local binding.
+    effects: [Vec<&'a str>; 3],
+    generic_instances: [Vec<&'a str>; 3],
+}
+
+const CALLERS: [&str; 3] = ["producer", "consumer", "saved"];
+
+impl<'a> CallOutcome<'a> {
+    fn observe(fixture: &'a Fixture, diagnostics: &'a [Diagnostic]) -> Self {
+        Self {
+            diagnostic_ids: sorted(diagnostic_ids(diagnostics)),
+            inferred_result: fixture
+                .environment
+                .function(CALLERS[0])
+                .unwrap()
+                .return_type
+                .clone(),
+            effects: CALLERS.map(|caller| sorted(effects(fixture, caller))),
+            generic_instances: CALLERS.map(|caller| sorted(generic_targets(fixture, caller))),
+        }
+    }
+
+    fn expected(succeeds: bool, zero: bool) -> Self {
+        let admitted = succeeds && !zero;
+        let producer_effects = if succeeds {
+            vec!["fs", "net"]
+        } else {
+            vec!["fs"]
+        };
+        let consuming_effects = if admitted {
+            vec!["fs", "net", "time"]
+        } else {
+            producer_effects.clone()
+        };
+        Self {
+            diagnostic_ids: sorted(
+                [
+                    (!succeeds).then_some(["type.mismatch"; 3]),
+                    zero.then_some(["type.division_by_zero"; 3]),
+                ]
+                .into_iter()
+                .flatten()
+                .flatten()
+                .collect(),
+            ),
+            inferred_result: if admitted { Type::int() } else { Type::Unknown },
+            effects: [
+                producer_effects,
+                consuming_effects.clone(),
+                consuming_effects,
+            ],
+            generic_instances: match (succeeds, zero) {
+                (true, false) => [vec!["fixed"], vec!["fixed", "keep"], vec!["fixed", "keep"]],
+                (true, true) => [vec!["fixed"], vec![], vec!["fixed"]],
+                (false, _) => [vec![], vec![], vec![]],
+            },
+        }
+    }
+}
+
+fn sorted<T: Ord>(mut values: Vec<T>) -> Vec<T> {
+    values.sort_unstable();
+    values
+}
+
 fn effects<'a>(fixture: &'a Fixture, caller: &str) -> Vec<&'a str> {
-    let mut effects = fixture
+    fixture
         .environment
         .function(caller)
         .unwrap()
         .effects
         .iter()
         .map(String::as_str)
-        .collect::<Vec<_>>();
-    effects.sort_unstable();
-    effects
+        .collect()
 }
 
 fn generic_targets<'a>(fixture: &'a Fixture, caller: &str) -> Vec<&'a str> {

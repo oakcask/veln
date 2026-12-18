@@ -1,4 +1,4 @@
-use super::{RecoveryNode, ResultRecovery, joins::JoinWork};
+use super::{RecoveryNode, ResultRecovery};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -193,47 +193,48 @@ impl RecoveryFields {
     }
 }
 
-// A field union suspends at a common key until the payload's recovery pair
-// finishes. The range splits still align keys across different AVL shapes
-// and skip shared subtrees, just as for a single shallow join.
-pub(super) enum FieldStep {
-    Merge(RecoveryFields, RecoveryFields),
-    Assemble {
-        pivot: Arc<FieldNode>,
-        joined_payload: bool,
-    },
+// The range splits align keys across different AVL shapes and skip shared
+// subtrees. At a common key the caller joins the payload before assembly.
+pub(super) enum FieldMerge {
+    Shared(RecoveryFields),
+    Split(FieldSplit),
 }
 
-impl FieldStep {
-    pub(super) fn run(self, work: &mut JoinWork) {
-        match self {
-            Self::Merge(left, right) => Self::merge(left, right, work),
-            Self::Assemble {
-                pivot,
-                joined_payload,
-            } => {
-                let right = work.maps.pop().expect("joined right range");
-                let left = work.maps.pop().expect("joined left range");
-                let fact = if joined_payload {
-                    work.facts.pop().expect("joined field payload")
-                } else {
-                    pivot.fact.clone()
-                };
-                work.maps
-                    .push(RecoveryFields::join(left, &pivot, fact, right));
-            }
-        }
+pub(super) struct FieldSplit {
+    pub(super) ranges: [(RecoveryFields, RecoveryFields); 2],
+    pub(super) payload: Option<(ResultRecovery, ResultRecovery)>,
+    pub(super) assembly: FieldAssembly,
+}
+
+pub(super) struct FieldAssembly {
+    pivot: Arc<FieldNode>,
+    joined_payload: bool,
+}
+
+impl FieldAssembly {
+    pub(super) fn needs_payload(&self) -> bool {
+        self.joined_payload
     }
 
-    fn merge(left: RecoveryFields, right: RecoveryFields, work: &mut JoinWork) {
+    pub(super) fn finish(
+        self,
+        left: RecoveryFields,
+        right: RecoveryFields,
+        fact: Option<ResultRecovery>,
+    ) -> RecoveryFields {
+        let fact = fact.unwrap_or_else(|| self.pivot.fact.clone());
+        RecoveryFields::join(left, &self.pivot, fact, right)
+    }
+}
+
+impl RecoveryFields {
+    pub(super) fn merge(left: Self, right: Self) -> FieldMerge {
         count_field_work();
         if left.0.is_none() || left.shares_root(&right) {
-            work.maps.push(right);
-            return;
+            return FieldMerge::Shared(right);
         }
         if right.0.is_none() {
-            work.maps.push(left);
-            return;
+            return FieldMerge::Shared(left);
         }
         let (smaller, larger) = if left.len() <= right.len() {
             (left, right)
@@ -242,19 +243,20 @@ impl FieldStep {
         };
         let pivot = smaller.0.expect("nonempty field tree");
         let (less, equal, greater) = larger.split(&pivot.name);
-        work.fields(Self::Assemble {
-            pivot: pivot.clone(),
-            joined_payload: equal.is_some(),
-        });
-        if let Some(node) = equal {
-            work.payload(pivot.fact.clone(), node.fact.clone());
-        }
-        work.fields(Self::Merge(pivot.children[1].clone(), greater));
-        work.fields(Self::Merge(pivot.children[0].clone(), less));
+        let payload = equal.map(|node| (pivot.fact.clone(), node.fact.clone()));
+        FieldMerge::Split(FieldSplit {
+            ranges: [
+                (pivot.children[0].clone(), less),
+                (pivot.children[1].clone(), greater),
+            ],
+            assembly: FieldAssembly {
+                pivot,
+                joined_payload: payload.is_some(),
+            },
+            payload,
+        })
     }
-}
 
-impl RecoveryFields {
     // Only AVL edges use the stack here. Enqueue payload edges so dropping
     // a field cannot recursively descend into another map.
     pub(super) fn release(self, work: &mut Vec<Arc<RecoveryNode>>) {

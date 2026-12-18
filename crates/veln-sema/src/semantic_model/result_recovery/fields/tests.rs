@@ -89,17 +89,8 @@ fn shared_rejoins(count: usize) -> (usize, usize) {
     take_field_work();
     let mut joins = RecoveryJoins::default();
     for i in 0..count {
-        let (a, g) = (format!("a{i:04}"), format!("g{i:04}"));
-        let left = join_fields(
-            &mut joins,
-            joined.clone(),
-            RecoveryFields::new(vec![(a, refused.clone())]),
-        );
-        let right = join_fields(
-            &mut joins,
-            joined.clone(),
-            RecoveryFields::new(vec![(g, refused.clone())]),
-        );
+        let left = extend_fields(&mut joins, &joined, format!("a{i:04}"), &refused);
+        let right = extend_fields(&mut joins, &joined, format!("g{i:04}"), &refused);
         joined = join_fields(&mut joins, left.clone(), right.clone());
         live.extend([left, right, joined.clone()]);
     }
@@ -110,6 +101,19 @@ fn shared_rejoins(count: usize) -> (usize, usize) {
     }
     assert_eq!(joined.len(), 5 + 2 * count);
     (work, seen.len())
+}
+
+fn extend_fields(
+    joins: &mut RecoveryJoins,
+    tree: &RecoveryFields,
+    label: String,
+    refused: &ResultRecovery,
+) -> RecoveryFields {
+    join_fields(
+        joins,
+        tree.clone(),
+        RecoveryFields::new(vec![(label, refused.clone())]),
+    )
 }
 
 fn join_fields(
