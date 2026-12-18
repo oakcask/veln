@@ -240,8 +240,6 @@ fn finish_private_ordinary_instance(
     Some(progress)
 }
 
-// A probe owns its tentative binding completion and failure state. Keep this
-// argument-level rollback separate from the enclosing call's acceptance journal.
 fn infer_private_instance_argument(
     arg: &Expr,
     param: &Type,
@@ -251,32 +249,7 @@ fn infer_private_instance_argument(
     Option<crate::call_resolution::generic::InstanceArgument>,
     OrdinaryArgumentStatus,
 ) {
-    // A local-completion retry may revisit this argument under a new bound,
-    // but does not grant independent descendants a fresh contextual budget.
-    // Nested calls decide their own local-completion needs from their captures.
-    let nested_retry = context.retry_generic_arguments && retry;
-    let previous = std::mem::replace(&mut context.retry_generic_arguments, nested_retry);
-    let before = *context.failures;
-    let accepted = std::mem::replace(&mut context.accepted, true);
-    let saved_divisor_refused = std::mem::take(&mut context.divisor_refused);
-    context.bindings.begin_inference_transaction();
-    let outcome = context.infer_outcome(arg, (param != &Type::Unknown).then_some(param));
-    context.retry_generic_arguments = previous;
-    context.accepted = accepted;
-    context.divisor_refused = saved_divisor_refused;
-    // Accepted independent evidence may include a concrete same-scope use
-    // (for example, an annotated read in a sibling block). Keep those writes
-    // in the enclosing call's journal even for a no-retry probe. Discarding
-    // them would leave block locals incomplete while retaining the call shape.
-    // The parent still rolls all writes back if its instance is rejected.
-    if !outcome.accepted || (outcome.ty.contains_unknown() && *context.failures == before) {
-        context.bindings.rollback_inference_transaction();
-    } else {
-        context.bindings.commit_inference_transaction();
-    }
-    if !retry {
-        *context.failures = before;
-    }
+    let (outcome, failures_unchanged) = probe_private_instance_argument(arg, param, retry, context);
     // A partial selection can also describe a contextual hole in a record:
     // keep its independent fields available for the next query. Recovery-only
     // evidence, or refusal of the whole selected value, is not a bound.
@@ -288,7 +261,7 @@ fn infer_private_instance_argument(
             .map_or(ValueRefusal::None, |fact| fact.refusal());
     let complete = outcome.is_complete_argument() && !outcome.ty.contains_unknown();
     let awaiting_private_return = outcome.awaiting_private_return
-        && *context.failures == before
+        && failures_unchanged
         && crate::type_relations::is_assignable_with_registry(param, &outcome.ty, context.adts);
     let (ty, independent) = if outcome.divisor_refused {
         let recovery = outcome.selected_argument_recovery();
@@ -319,4 +292,41 @@ fn infer_private_instance_argument(
             awaiting_private_return,
         },
     )
+}
+
+// A probe owns its tentative binding completion and failure state. Keep this
+// argument-level rollback separate from the enclosing call's acceptance journal.
+fn probe_private_instance_argument(
+    arg: &Expr,
+    param: &Type,
+    retry: bool,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> (PrivateExprInference, bool) {
+    // A local-completion retry may revisit this argument under a new bound,
+    // but does not grant independent descendants a fresh contextual budget.
+    // Nested calls decide their own local-completion needs from their captures.
+    let nested_retry = context.retry_generic_arguments && retry;
+    let previous = std::mem::replace(&mut context.retry_generic_arguments, nested_retry);
+    let before = *context.failures;
+    let accepted = std::mem::replace(&mut context.accepted, true);
+    let saved_divisor_refused = std::mem::take(&mut context.divisor_refused);
+    context.bindings.begin_inference_transaction();
+    let outcome = context.infer_outcome(arg, (param != &Type::Unknown).then_some(param));
+    context.retry_generic_arguments = previous;
+    context.accepted = accepted;
+    context.divisor_refused = saved_divisor_refused;
+    // Accepted independent evidence may include a concrete same-scope use
+    // (for example, an annotated read in a sibling block). Keep those writes
+    // in the enclosing call's journal even for a no-retry probe. Discarding
+    // them would leave block locals incomplete while retaining the call shape.
+    // The parent still rolls all writes back if its instance is rejected.
+    if !outcome.accepted || (outcome.ty.contains_unknown() && *context.failures == before) {
+        context.bindings.rollback_inference_transaction();
+    } else {
+        context.bindings.commit_inference_transaction();
+    }
+    if !retry {
+        *context.failures = before;
+    }
+    (outcome, *context.failures == before)
 }

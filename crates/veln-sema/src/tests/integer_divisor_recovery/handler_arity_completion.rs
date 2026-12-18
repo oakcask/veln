@@ -63,29 +63,9 @@ fn handler_arity_and_required_divisor_refusal_preserve_ordered_argument_effects(
         );
         eprintln!("{case}");
         let (fixture, diagnostics) = analyze(&source);
-        let mut expected_ids = vec![
-            "effect.missing_public",
-            "effect.missing_public",
-            "type.division_by_zero",
-        ];
-        if arity_error {
-            expected_ids.insert(0, "core.call_arity_mismatch");
-        }
-        let mut actual_ids = diagnostic_ids(&diagnostics);
-        actual_ids.sort_unstable();
-        for name in std::iter::once("helper").chain((!caller.is_empty()).then_some("caller")) {
-            let mut actual = fixture.environment.function(name).unwrap().effects.clone();
-            actual.sort_unstable();
-            if actual != effects {
-                mismatches.push(format!(
-                    "{case}: {name} expected row {effects:?}, got {actual:?}\n{source}"
-                ));
-            }
-        }
-        if actual_ids != expected_ids {
-            mismatches.push(format!(
-                "{case}: expected diagnostics {expected_ids:?}, got {diagnostics:#?}\n{source}"
-            ));
+        check_effect_rows(&fixture, (case, &source), caller, &effects, &mut mismatches);
+        if let Some(mismatch) = diagnostic_mismatch(&diagnostics, arity_error) {
+            mismatches.push(format!("{case}: {mismatch}\n{source}"));
         }
         let published = &facts(&fixture, "helper").generic;
         if !published.is_empty() {
@@ -100,6 +80,42 @@ fn handler_arity_and_required_divisor_refusal_preserve_ordered_argument_effects(
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn diagnostic_mismatch(
+    diagnostics: &[veln_diagnostics::Diagnostic],
+    arity_error: bool,
+) -> Option<String> {
+    let mut expected_ids = vec![
+        "effect.missing_public",
+        "effect.missing_public",
+        "type.division_by_zero",
+    ];
+    if arity_error {
+        expected_ids.insert(0, "core.call_arity_mismatch");
+    }
+    let mut actual_ids = diagnostic_ids(diagnostics);
+    actual_ids.sort_unstable();
+    (actual_ids != expected_ids)
+        .then(|| format!("expected diagnostics {expected_ids:?}, got {diagnostics:#?}"))
+}
+
+fn check_effect_rows(
+    fixture: &super::Fixture,
+    (case, source): (&str, &str),
+    caller: &str,
+    effects: &[&str],
+    mismatches: &mut Vec<String>,
+) {
+    for name in std::iter::once("helper").chain((!caller.is_empty()).then_some("caller")) {
+        let mut actual = fixture.environment.function(name).unwrap().effects.clone();
+        actual.sort_unstable();
+        if actual != effects {
+            mismatches.push(format!(
+                "{case}: {name} expected row {effects:?}, got {actual:?}\n{source}"
+            ));
+        }
+    }
 }
 
 #[cfg(feature = "typing-oracle")]
@@ -121,16 +137,8 @@ fn handler_admission_mismatch(fixture: &super::Fixture) -> Option<String> {
             _ => None,
         })
         .collect::<Vec<_>>();
-    let argument = |target: &str| {
-        let call = body.decisions.values().find(|d| d.target == target)?;
-        let ty = body.expressions[&call.arguments.first()?.0]
-            .synthesized
-            .as_ref()
-            .map(|ty| ty.display_name());
-        Some((call.admitted, ty))
-    };
-    let noisy = argument("noisy");
-    let discard = argument("discard");
+    let noisy = argument_observation(body, "noisy");
+    let discard = argument_observation(body, "discard");
     (entries != [Some(false)]
         || noisy != Some((true, Some("Vec<Int>".into())))
         || discard != Some((true, Some("Vec<Bool>".into()))))
@@ -140,4 +148,17 @@ fn handler_admission_mismatch(fixture: &super::Fixture) -> Option<String> {
              got {entries:?}, {noisy:?}, {discard:?}"
         )
     })
+}
+
+#[cfg(feature = "typing-oracle")]
+fn argument_observation(
+    body: &crate::typing_oracle::observations::Body,
+    target: &str,
+) -> Option<(bool, Option<String>)> {
+    let call = body.decisions.values().find(|d| d.target == target)?;
+    let ty = body.expressions[&call.arguments.first()?.0]
+        .synthesized
+        .as_ref()
+        .map(|ty| ty.display_name());
+    Some((call.admitted, ty))
 }

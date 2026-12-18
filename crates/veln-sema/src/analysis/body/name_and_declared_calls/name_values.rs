@@ -13,36 +13,8 @@ impl FunctionChecker<'_> {
         {
             return ty;
         }
-        match self.environment.module_value_path_in_owner(
-            segments,
-            self.function.module_name.as_deref(),
-            self.function.package_name.as_deref(),
-        ) {
-            ModuleValueLookup::Available(value) => {
-                let ty = value.ty().as_type().clone();
-                if segments.len() > 1
-                    && self.active_stable_place_refinements()
-                    && let Some(refinement) =
-                        self.qualified_module_value_stable_refinement(segments)
-                {
-                    return transparent_alias_presented_type(&ty, refinement);
-                }
-                #[cfg(feature = "typing-oracle")]
-                if let Some(body) = self.observations.as_mut() {
-                    body.read_module_value(expr.node_id, value);
-                }
-                return ty;
-            }
-            ModuleValueLookup::Recovery(value) => {
-                let ty = value.recovery_type().clone();
-                self.record_int_type_evidence(expr.node_id, &ty, false);
-                return ty;
-            }
-            ModuleValueLookup::Unavailable => return Type::Unknown,
-            ModuleValueLookup::Ambiguous => {
-                return self.ambiguous_module_value(segments, expr);
-            }
-            ModuleValueLookup::Missing => {}
+        if let Some(ty) = self.infer_module_value_name(segments, expr) {
+            return ty;
         }
         if segments.len() == 1
             && let Some(ty) = self.infer_expected_nullary_constructor(segments, expr, expected)
@@ -71,6 +43,38 @@ impl FunctionChecker<'_> {
                 Type::Unknown
             }
             ConstructorLookup::Missing => self.infer_non_constructor_name(segments, expr, expected),
+        }
+    }
+
+    fn infer_module_value_name(&mut self, segments: &[String], expr: &Expr) -> Option<Type> {
+        match self.environment.module_value_path_in_owner(
+            segments,
+            self.function.module_name.as_deref(),
+            self.function.package_name.as_deref(),
+        ) {
+            ModuleValueLookup::Available(value) => {
+                let ty = value.ty().as_type().clone();
+                if segments.len() > 1
+                    && self.active_stable_place_refinements()
+                    && let Some(refinement) =
+                        self.qualified_module_value_stable_refinement(segments)
+                {
+                    return Some(transparent_alias_presented_type(&ty, refinement));
+                }
+                #[cfg(feature = "typing-oracle")]
+                if let Some(body) = self.observations.as_mut() {
+                    body.read_module_value(expr.node_id, value);
+                }
+                Some(ty)
+            }
+            ModuleValueLookup::Recovery(value) => {
+                let ty = value.recovery_type().clone();
+                self.record_int_type_evidence(expr.node_id, &ty, false);
+                Some(ty)
+            }
+            ModuleValueLookup::Unavailable => Some(Type::Unknown),
+            ModuleValueLookup::Ambiguous => Some(self.ambiguous_module_value(segments, expr)),
+            ModuleValueLookup::Missing => None,
         }
     }
 
@@ -290,13 +294,22 @@ impl FunctionChecker<'_> {
         if let Some(function) = self.bindings[index].generic_scheme.clone() {
             return Some(self.infer_declared_function_value(&function, expr, expected));
         }
+        Some(self.infer_monomorphic_local_binding(index, expr, expected))
+    }
+
+    fn infer_monomorphic_local_binding(
+        &mut self,
+        index: usize,
+        expr: &Expr,
+        expected: Option<&ExpectedType>,
+    ) -> Type {
         let current = self.binding_type(index);
         if let Some(dictionary) = crate::types::empty_record_dictionary_context(
             &current,
             expected.map(|expected| &expected.ty),
         ) {
             self.set_binding_type(index, dictionary.clone());
-            return Some(dictionary.clone());
+            return dictionary.clone();
         }
         let evidence = &mut self.divisor_admission.operand_types;
         let recovery = evidence.binding_recovery(&self.bindings[index]);
@@ -308,8 +321,8 @@ impl FunctionChecker<'_> {
             let mut constrained = current;
             adt::merge_type_holes(&mut constrained, &expected.ty);
             self.set_binding_type(index, constrained.clone());
-            return Some(constrained);
+            return constrained;
         }
-        Some(current)
+        current
     }
 }

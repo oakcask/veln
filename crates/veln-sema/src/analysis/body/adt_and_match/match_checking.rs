@@ -10,15 +10,8 @@ impl<'a> FunctionChecker<'a> {
     ) -> Type {
         let diagnostics_before = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
-        let (inferred_scrutinee_type, failed_scrutinee) =
+        let (scrutinee_type, failed_scrutinee, stable_place) =
             self.checked_match_scrutinee(expr, scrutinee, arms);
-        let stable_place = self.stable_match_place(scrutinee);
-        let scrutinee_type = match stable_place {
-            Some(StableMatchPlace::StablePlace(place)) => {
-                self.stable_place_match_type(place, inferred_scrutinee_type)
-            }
-            _ => inferred_scrutinee_type,
-        };
         let mut refined_coverage = stable_place
             .is_some()
             .then(|| self.refined_match_coverage(scrutinee, &scrutinee_type))
@@ -81,7 +74,7 @@ impl<'a> FunctionChecker<'a> {
         expr: &Expr,
         scrutinee: &Expr,
         arms: &[MatchArm],
-    ) -> (Type, bool) {
+    ) -> (Type, bool, Option<StableMatchPlace>) {
         let rejected_before = self.rejected_call_applications;
         let diagnostics_before = self.diagnostics.len();
         let inferred_scrutinee_type = self.infer_match_scrutinee(expr, scrutinee, arms);
@@ -92,7 +85,14 @@ impl<'a> FunctionChecker<'a> {
             .map_or(inferred_scrutinee_type, |group| {
                 self.alias_group_match_type(group)
             });
-        (inferred_scrutinee_type, failed_scrutinee)
+        let stable_place = self.stable_match_place(scrutinee);
+        let scrutinee_type = match stable_place {
+            Some(StableMatchPlace::StablePlace(place)) => {
+                self.stable_place_match_type(place, inferred_scrutinee_type)
+            }
+            _ => inferred_scrutinee_type,
+        };
+        (scrutinee_type, failed_scrutinee, stable_place)
     }
 
     fn check_match_domain_exhaustiveness(

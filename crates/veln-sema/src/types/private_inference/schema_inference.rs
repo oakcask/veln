@@ -66,17 +66,7 @@ fn infer_private_field_access(
         Some(base_outcome.signature_constraint_recovery().field(field))
     };
     let base_type = base_outcome.ty;
-    let projected = base_type.record_field(field);
-    let missing = projected.is_none() && base_type != Type::Unknown;
-    let projected = projected.unwrap_or(&Type::Unknown);
-    let ty = context
-        .bindings
-        .match_refinements
-        .inferred_field_refinement(expr, base, field)
-        .map_or_else(
-            || projected.clone(),
-            |fact| private_refinement_presentation(projected, fact),
-        );
+    let (ty, missing) = private_field_projection(expr, base, field, &base_type, context);
     let mut outcome = if missing {
         PrivateExprInference::rejected(ty)
     } else {
@@ -101,6 +91,27 @@ fn infer_private_field_access(
     outcome.accepted &=
         !outcome.has_rejected_value() && !outcome.selection_prefix_refusal.has_recovery();
     outcome
+}
+
+fn private_field_projection(
+    expr: &Expr,
+    base: &Expr,
+    field: &str,
+    base_type: &Type,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> (Type, bool) {
+    let projected = base_type.record_field(field);
+    let missing = projected.is_none() && base_type != &Type::Unknown;
+    let projected = projected.unwrap_or(&Type::Unknown);
+    let ty = context
+        .bindings
+        .match_refinements
+        .inferred_field_refinement(expr, base, field)
+        .map_or_else(
+            || projected.clone(),
+            |fact| private_refinement_presentation(projected, fact),
+        );
+    (ty, missing)
 }
 
 fn enclosing_result_error(context: &PrivateSignatureInferContext<'_, '_>) -> Option<Type> {

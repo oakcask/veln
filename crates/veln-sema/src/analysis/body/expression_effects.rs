@@ -138,112 +138,109 @@ impl<'a> FunctionChecker<'a> {
         } else {
             #[cfg(test)]
             crate::call_resolution::generic::inference_work::record_checker_visit();
-            if let Some(inferred) = self.infer_atomic_expr(expr, expected) {
-                inferred
-            } else {
-                match &expr.kind {
-                    ExprKind::Call { callee, args } => {
-                        let ty = self.infer_call(expr, callee, args, expected);
-                        #[cfg(test)]
-                        super::call_observations::record(expr, &ty);
-                        ty
-                    }
-                    ExprKind::Perform {
-                        effect,
-                        effect_span,
-                        operation,
-                        operation_span,
-                        args,
-                    } => self.infer_perform(
-                        expr,
-                        effect,
-                        effect_span,
-                        operation,
-                        operation_span,
-                        args,
-                    ),
-                    ExprKind::Handle { body, entries } => {
-                        self.infer_handle(expr, body, entries, expected)
-                    }
-                    ExprKind::SchemaDecode {
-                        schema,
-                        input,
-                        base,
-                    } => self.infer_schema_decode(expr, schema, input, base),
-                    ExprKind::SchemaEncode { schema, value } => {
-                        self.infer_schema_encode(expr, schema, value)
-                    }
-                    ExprKind::SchemaValidate {
-                        schema,
-                        schema_spans,
-                        value,
-                        base,
-                    } => self.infer_schema_validate(expr, schema, schema_spans, value, base),
-                    ExprKind::FieldAccess {
-                        base,
-                        field,
-                        field_span,
-                    } => self.infer_field_access(expr, base, field, field_span),
-                    ExprKind::Try {
-                        expr: inner,
-                        question_span,
-                    } => {
-                        self.infer_try_with_defer_restriction(expr, inner, question_span, expected)
-                    }
-                    ExprKind::Record(_) | ExprKind::Dict(_) | ExprKind::List(_) => {
-                        self.infer_constructed_aggregate(expr, expected)
-                    }
-                    ExprKind::Match { scrutinee, arms } => {
-                        self.infer_match(expr, scrutinee, arms, expected)
-                    }
-                    ExprKind::If {
-                        condition,
-                        then_branch,
-                        else_if_branches,
-                        else_branch,
-                    } => self.infer_if(
-                        expr,
-                        condition,
-                        then_branch,
-                        else_if_branches,
-                        else_branch,
-                        expected,
-                    ),
-                    ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
-                        let ty = self.infer_begin_body(body, expected);
-                        let evidence = &mut self.divisor_admission.operand_types;
-                        let recovery = body
-                            .last()
-                            .and_then(|line| match &line.kind {
-                                BodyLineKind::Expr { expr } => {
-                                    Some(evidence.expression_recovery(expr.node_id))
-                                }
-                                _ => None,
-                            })
-                            .unwrap_or_default();
-                        evidence.record_expression_recovery(expr.node_id, recovery);
-                        ty
-                    }
-                    ExprKind::Prefix { .. } | ExprKind::Binary { .. } => {
-                        self.infer_numeric_operator(expr, expected)
-                    }
-                    ExprKind::Missing
-                    | ExprKind::Hole { .. }
-                    | ExprKind::NamePath { .. }
-                    | ExprKind::StringLiteral(_)
-                    | ExprKind::IntLiteral(_)
-                    | ExprKind::FloatLiteral { .. }
-                    | ExprKind::BoolLiteral(_)
-                    | ExprKind::Unit
-                    | ExprKind::TypeApply { .. } => unreachable!("atomic expression handled above"),
-                }
-            }
+            self.infer_atomic_expr(expr, expected)
+                .unwrap_or_else(|| self.infer_composite_expr(expr, expected))
         };
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {
             body.expression(expr, expected.map(|e| &e.ty), &ty);
             body.current_call = previous.flatten();
         }
+        ty
+    }
+
+    fn infer_composite_expr(&mut self, expr: &Expr, expected: Option<&ExpectedType>) -> Type {
+        match &expr.kind {
+            ExprKind::Call { callee, args } => {
+                let ty = self.infer_call(expr, callee, args, expected);
+                #[cfg(test)]
+                super::call_observations::record(expr, &ty);
+                ty
+            }
+            ExprKind::Perform {
+                effect,
+                effect_span,
+                operation,
+                operation_span,
+                args,
+            } => self.infer_perform(expr, effect, effect_span, operation, operation_span, args),
+            ExprKind::Handle { body, entries } => self.infer_handle(expr, body, entries, expected),
+            ExprKind::SchemaDecode {
+                schema,
+                input,
+                base,
+            } => self.infer_schema_decode(expr, schema, input, base),
+            ExprKind::SchemaEncode { schema, value } => {
+                self.infer_schema_encode(expr, schema, value)
+            }
+            ExprKind::SchemaValidate {
+                schema,
+                schema_spans,
+                value,
+                base,
+            } => self.infer_schema_validate(expr, schema, schema_spans, value, base),
+            ExprKind::FieldAccess {
+                base,
+                field,
+                field_span,
+            } => self.infer_field_access(expr, base, field, field_span),
+            ExprKind::Try {
+                expr: inner,
+                question_span,
+            } => self.infer_try_with_defer_restriction(expr, inner, question_span, expected),
+            ExprKind::Record(_) | ExprKind::Dict(_) | ExprKind::List(_) => {
+                self.infer_constructed_aggregate(expr, expected)
+            }
+            ExprKind::Match { scrutinee, arms } => {
+                self.infer_match(expr, scrutinee, arms, expected)
+            }
+            ExprKind::If {
+                condition,
+                then_branch,
+                else_if_branches,
+                else_branch,
+            } => self.infer_if(
+                expr,
+                condition,
+                then_branch,
+                else_if_branches,
+                else_branch,
+                expected,
+            ),
+            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
+                self.infer_block_result(expr, body, expected)
+            }
+            ExprKind::Prefix { .. } | ExprKind::Binary { .. } => {
+                self.infer_numeric_operator(expr, expected)
+            }
+            ExprKind::Missing
+            | ExprKind::Hole { .. }
+            | ExprKind::NamePath { .. }
+            | ExprKind::StringLiteral(_)
+            | ExprKind::IntLiteral(_)
+            | ExprKind::FloatLiteral { .. }
+            | ExprKind::BoolLiteral(_)
+            | ExprKind::Unit
+            | ExprKind::TypeApply { .. } => unreachable!("atomic expression handled above"),
+        }
+    }
+
+    fn infer_block_result(
+        &mut self,
+        expr: &Expr,
+        body: &[BodyLine],
+        expected: Option<&ExpectedType>,
+    ) -> Type {
+        let ty = self.infer_begin_body(body, expected);
+        let evidence = &mut self.divisor_admission.operand_types;
+        let recovery = body
+            .last()
+            .and_then(|line| match &line.kind {
+                BodyLineKind::Expr { expr } => Some(evidence.expression_recovery(expr.node_id)),
+                _ => None,
+            })
+            .unwrap_or_default();
+        evidence.record_expression_recovery(expr.node_id, recovery);
         ty
     }
 

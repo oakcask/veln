@@ -60,6 +60,14 @@ pub(super) fn type_for_effect_record(
         Type::Unknown => &[],
         _ => return None,
     };
+    type_for_effect_record_fields(fields, expected_fields, context)
+}
+
+fn type_for_effect_record_fields(
+    fields: &[veln_ast::RecordField],
+    expected_fields: &[(String, Type)],
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
     // Query all fields regardless of order. In a refused evaluation each
     // independent field can still supply a bound; a refused field supplies
     // only the label, never a diagnostic recovery type.

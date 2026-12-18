@@ -520,44 +520,49 @@ pub(crate) fn recover_refused_effect_handler_arguments(
         adts,
         retry_generic_arguments,
         effect_declarations,
-        |context| {
-            let mut refused = false;
-            let mut before = Vec::new();
-            context.bindings.begin_inference_transaction();
-            for (index, arg) in args.iter().enumerate() {
-                let param = params.get(index);
-                if param.is_none() && !refused {
-                    break;
-                }
-                before.push(Some(context.bindings.inference_change_count()));
-                context.bindings.begin_inference_transaction();
-                let outcome = if let Some(param) = param {
-                    context.infer_expected_outcome(arg, param)
-                } else {
-                    context.infer_outcome(arg, None)
-                };
-                refused |=
-                    param.is_some() && outcome.argument_refusal() == ValueRefusal::ZeroDivisor;
-                if outcome.is_complete_argument() && !outcome.ty.contains_unknown() {
-                    context.bindings.commit_inference_transaction();
-                } else {
-                    context.bindings.rollback_inference_transaction();
-                }
-            }
-            if !refused {
-                context.bindings.rollback_inference_transaction();
-                return None;
-            }
-            let arguments = args.iter().collect::<Vec<_>>();
-            Some(
-                context
-                    .bindings
-                    .scoped_argument_completions(&arguments, &before),
-            )
-        },
+        |context| probe_refused_handler_arguments(params, args, context),
     )?;
     let bindings = (!completions.is_empty()).then_some(captures);
     Some((bindings, completions))
+}
+
+fn probe_refused_handler_arguments(
+    params: &[Type],
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<ScopedArgumentCompletions> {
+    let mut refused = false;
+    let mut before = Vec::new();
+    context.bindings.begin_inference_transaction();
+    for (index, arg) in args.iter().enumerate() {
+        let param = params.get(index);
+        if param.is_none() && !refused {
+            break;
+        }
+        before.push(Some(context.bindings.inference_change_count()));
+        context.bindings.begin_inference_transaction();
+        let outcome = if let Some(param) = param {
+            context.infer_expected_outcome(arg, param)
+        } else {
+            context.infer_outcome(arg, None)
+        };
+        refused |= param.is_some() && outcome.argument_refusal() == ValueRefusal::ZeroDivisor;
+        if outcome.is_complete_argument() && !outcome.ty.contains_unknown() {
+            context.bindings.commit_inference_transaction();
+        } else {
+            context.bindings.rollback_inference_transaction();
+        }
+    }
+    if !refused {
+        context.bindings.rollback_inference_transaction();
+        return None;
+    }
+    let arguments = args.iter().collect::<Vec<_>>();
+    Some(
+        context
+            .bindings
+            .scoped_argument_completions(&arguments, &before),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
