@@ -176,11 +176,13 @@ independently. Fewer lines do not establish a faster build.
   without incremental compilation under the test profile. Compare the same
   test targets before and after the prototype, including linking and peak
   memory. Keep instrumentation, toolchain and parallelism fixed. Run builds
-  serially. To reproduce CI build conditions, check the
-  `workflow-scripts/run-nextest.sh`. The standalone
-  `veln-sema` suite uses one Cargo build job in both plain and coverage runs
-  to stay within the CI memory guard. This does not change test execution
-  parallelism or the build settings for other suites.
+  serially. To reproduce the standalone `package-veln-sema` CI build, use
+  the overrides in `workflow-scripts/run-nextest.sh`.
+  Both plain and coverage runs use one Cargo build job and disable incremental
+  compilation. They set `profile.test.package.veln-sema.opt-level=0` to bound
+  the cold build. This optimization override applies to `veln-sema`, not its
+  dependencies. The overrides do not change test execution parallelism or
+  build settings for other suites.
 - **Execution:** Sum nextest JUnit testcase durations by binary across shards.
   Estimate saved work from removable inputs separately from avoided process
   launches and fixture initializations. Do not count startup twice when using

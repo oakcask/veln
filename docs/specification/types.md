@@ -2039,13 +2039,19 @@ return allows rechecking; it does not admit evaluation of the selection. A
 fixed-signature call can use its written result as a provisional type when a
 waiting argument has independent type evidence and the call's inputs are
 otherwise compatible. It does not commit argument constraints or invocation
-effects while that argument waits. A vector or dictionary can preserve a
-provisional element or key and value type from its member joins. A record
-needs an independent type for every field to establish the whole type; a
-projection can instead use its selected field. Context that only fills in a
-waiting component cannot supply the missing evidence. If rechecking finds a
-refused divisor in a required input, the dependent result cannot constrain
-callers.
+effects while that argument waits. A vector can use an independently typed
+member to seed its element type, provided no known member type conflicts
+with the join. A dictionary needs independent evidence for both the key and
+value types. A record needs an independent type for every field to establish
+the whole type; a projection can instead use its selected field.
+
+Context that only fills in a waiting component cannot supply the missing
+evidence. For example, when a fixed parameter expects `Vec<Int>`, neither an
+empty vector arm nor a call to `empty<T>() -> Vec<T>` with `T` solved only by
+that expectation can seed an omitted recursive return. By contrast, a call
+to `identity(1)` can supply its own `Int` evidence to an arm. If rechecking
+finds a refused divisor in a required input, the dependent result cannot
+constrain callers.
 
 The check in `examples/specification/check/private-recursive-guard-inference/`
 shows inferred returns for an `if` and for matches with literal and catch-all

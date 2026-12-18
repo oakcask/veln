@@ -2432,20 +2432,24 @@ Before proving an `Int` type through a constructor payload in a `let` or
 reconstructed subject. It uses written types or the selected constructor's
 declaration, not admission of the constructor arguments. A known absent
 record field in a sibling payload refutes the selection, even if the
-requested payload is a fixed `Int`. In an unqualified source namespace, a
-qualified head whose declared type and tag identify a different nominal owner
-also refutes the selection, even when both types declare the same tag. A
-divisor refusal observed at either use is inconsistent with the pattern. A
-qualifier that could be an alias does not establish its target without
-independent scope evidence. If a required premise is missing and no
-contradiction is known, the pattern does not prove or refute the operand
-type. A reported refusal does not fill in that premise.
+requested payload is a fixed `Int`. In unscoped source facts, a qualified
+head can also refute the selection if its declared type and tag establish a
+nominal owner different from the subject's. This applies to both source ADT
+subjects and modeled builtin subjects: `B::Some(n)` does not select a builtin
+`Option<Int>` payload even if the source type `B` declares `Some(Int)`. A
+divisor refusal observed through either incompatible pattern is inconsistent
+with the pattern. In scoped project facts, a short declaration ID and a
+matching tag do not establish the owner of a qualifier that could be an
+import alias. If a required premise is missing and no contradiction is known,
+the pattern does not prove or refute the operand type. A reported refusal
+does not fill in that premise.
 
 The [fact tests](typing-facts-tests.pl) distinguish valid patterns, patterns
 with an absent sibling field, and subjects whose shape cannot be
 reconstructed. They remove an observed refusal on a valid selection, add one
-on an incompatible selection, and check that an unknown pattern does not
-certify refusal with or without the observation. For nested written record
+on an incompatible selection (including a same-tag owner mismatch), and
+check that a pattern with an unknown owner, including a project alias, does
+not certify refusal with or without the observation. For nested written record
 fields, they also remove a refusal for an `Int` field and forge refusals for
 nonzero divisors or `Bool` fields. Wide-record regressions cover parameter,
 pipeline, and effect-operation results. They vary the record width and the
@@ -2811,20 +2815,16 @@ absence of every invalid constraint. It takes local call admission as input,
 not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
 The comparison does not check [provisional recursive results](../types.md#inference-rules).
-It does not decide whether a waiting recursive input permits an independent
-scalar result, or distinguish a later ordinary argument mismatch from a
-divisor refusal that withdraws a dependent result. The semantic regressions in
-`crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs` check
-whether a compatible or incompatible argument admits an instance and its
-invocation effects. The tests in
-`crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls.rs`
-separately check whether a waiting guard or scrutinee can use an independent
-arm. They also check that reading the pending binding alone does not seed a
-return and that a refused value test prevents publication. The check in
-`examples/specification/check/private-recursive-guard-inference/` accepts
-calls with no expected result type when a guard or scrutinee needs the
-provisional result. These checks do not extend the scalar evidence comparison
-to provisional recursive results.
+It does not decide whether an independent arm can seed rechecking through a
+waiting guard, scrutinee, fixed call, or aggregate. It also does not distinguish
+a later ordinary argument mismatch from a divisor refusal that withdraws a
+dependent result. The compiler checks cited in the inference rules contrast
+independent seeds with pending bindings and context-only types. They also
+check that divisor refusal in a required input prevents dependent publication.
+The generic call regressions in
+`crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs`
+separately compare instance admission and invocation effects for compatible
+and incompatible arguments.
 The comparison does not classify unresolved type names from spelling alone.
 Selection paths are bounded to eight steps; other composite signatures, heterogeneous
 joins and contextual back-propagation beyond [closed wrappers](#closed-private-wrappers)
