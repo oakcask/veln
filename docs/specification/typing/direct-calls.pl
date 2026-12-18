@@ -157,14 +157,15 @@ index(Index,Path,Fact) :-
     ; Fact = instance(Id,Ts,Rows,T) -> store(Index,Path,instance(Id),instance(Ts,Rows,T))
     ; true ).
 
-% The wire repeats the declaration at every selection. Reinsert directly:
-% an identical value fails without copying the old signature out of the trie;
-% a different value for the same resolved operation is a conflict.
+% The wire repeats the declaration at every selection. Compare its ground
+% signature explicitly: SWI-Prolog versions differ on reinserting a trie key
+% with the same value. The shared type view still decodes the result once.
 index_operation_signature(I,Path,Id,Effect,Name,Params,Result) :-
-    Key = operation_signature(Effect,Name),
-    ignore(catch(trie_insert(I,Key,signature(Params,Result)),
-                 error(permission_error(modify,trie_key,Key),_),
-                 invalid(Path,Id,conflicting_operation_signature(Effect,Name)))).
+    Key = operation_signature(Effect,Name), Signature = signature(Params,Result),
+    ( trie_lookup(I,Key,Previous) ->
+        ( Previous == Signature -> true
+        ; invalid(Path,Id,conflicting_operation_signature(Effect,Name)) )
+    ; trie_insert(I,Key,Signature) ).
 
 % Type evidence uses lexical declaration keys, not the types of pattern reads.
 % These origins must be available before checking diagnostic observations.
