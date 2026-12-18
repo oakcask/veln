@@ -1825,8 +1825,15 @@ independent result establishes `Int`, both the divisor and the unrelated
 error can be reported. For example, with `type Box` declaring `Box(Int)`,
 `let Box(n) = Box(true)` reports a payload `type.mismatch`, and `n / 0`
 still reports `type.division_by_zero`. The declaration fixes the payload
-type despite the mismatch. If the payload type depends on an unresolved type
-argument, the pattern binding does not establish `Int` by itself.
+type despite the mismatch. A pattern with an incompatible owner, impossible
+variant, or wrong payload count can recover bindings without reporting a zero
+divisor at their uses. For example, matching a `Box` value with `Box(n, _)`
+reports the pattern error but does not report `type.division_by_zero` for
+`n / 0`. A type argument supplied only by context likewise does not establish
+`Int` through a valid pattern. The
+`examples/specification/check/integer-zero-divisor-pattern-selection/`
+and `examples/specification/check/integer-zero-divisor-constructor-provenance/`
+checks verify both which diagnostics are emitted and their spans.
 
 The same distinction applies to record fields. Without a record annotation,
 `{n: 1, n: missing + 1}.n / 0` reports `name.duplicate`, `name.unresolved`,

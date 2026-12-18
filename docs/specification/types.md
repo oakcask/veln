@@ -4875,27 +4875,32 @@ has no established result type. The written type is evidence for the divisor
 diagnostic, not an input to the ordinary join.
 
 A written record annotation can independently establish the types of
-destructured fields. A constructor pattern in a `let` or `match` gets a fixed
-payload type from the selected declaration, even if the supplied constructor
-argument is ill-typed, unresolved, or absent. The constructor must belong to
-the input's type, its tag must be possible for that type, and the pattern
-must have the declared number of payloads. A recovery binding from an invalid
-selection does not establish `Int`, even when its reported type is `Int`.
-For example, if `Box` declares one
-`Int` payload, `let Box(n) = Box()` can supply `Int` for `n`, but a nonzero
-subsequent divisor does not admit the malformed construction. The check in
-`examples/specification/check/integer-zero-divisor-constructor-arity/` covers
-that boundary. The same type rule applies to a fixed payload of a generic
-constructor even when another payload depends on an unresolved type argument.
+destructured fields. For a constructor pattern in a `let` or `match`, the
+input's nominal type must be independently established. The constructor
+must belong to that type, its tag must be possible, and the pattern must
+have the declared number of payloads. If selection fails, its recovery
+bindings do not establish `Int` for this check. A later match does not
+turn an ADT type obtained only through such a binding into evidence for a
+fixed payload.
+
+A valid selection can use a fixed payload type from the declaration even
+if the constructor argument is ill-typed, unresolved, or absent. For
+example, if `Box` declares one `Int` payload, `let Box(n) = Box()` supplies
+the type for `n / 0` without admitting `Box()`. Conversely, matching a
+`Box` value with `Box(n, _)` does not establish `Int` for `n / 0`. A fixed
+payload of a generic constructor also supplies its type when another
+payload depends on an unresolved type argument.
+
 Where a payload depends on a type argument, the argument needs independent
-evidence, not merely a type filled in from context. With `Wrap(v: T)`,
-`let Wrap(e) = Wrap(Err("x"))` does not establish the success type of `e` any
-more than `let e = Err("x")` does. Matching the same wrapped value also does
-not establish that type. An annotation `Box<Result<Int, String>>` on the
-binding, or an independent `Ok(42)` payload, does. A payload template can
-also establish a type argument from a written function signature. A vector
-or dictionary literal does not establish an argument type solely by using
-a recovery binding as an element, key, or value.
+evidence, not merely a type filled in from context. If `Box<T>` declares
+`Wrap(v: T)`, `let Wrap(e) = Wrap(Err("x"))` does not establish the success
+type of `e` any more than `let e = Err("x")` does. Matching the same wrapped
+value also does not establish that type. In contrast, matching
+`Wrap(Ok(42))` or annotating the `let` pattern with `Box<Result<Int, String>>`
+establishes an `Int` success type. A written function signature used as a
+constructor argument can also establish a type argument. A vector or
+dictionary literal does not establish an argument type solely by using a
+recovery binding as an element, key, or value.
 
 Similarly, given a local `f` annotated `fn(Int) -> Int`,
 `f(true) / 0` can report both the argument mismatch and the divisor error.
@@ -4955,10 +4960,13 @@ argument or a private result constraint. The checks in
 `examples/specification/check/integer-zero-divisor-branch-propagation/`, and
 `examples/specification/check/integer-zero-divisor-fixed-generic-calls/`
 exercise these type boundaries. The
-[constructor provenance](../../examples/specification/check/integer-zero-divisor-constructor-provenance/) and
-[pattern selection](../../examples/specification/check/integer-zero-divisor-pattern-selection/)
+`examples/specification/check/integer-zero-divisor-constructor-provenance/` and
+`examples/specification/check/integer-zero-divisor-pattern-selection/`
 checks distinguish independent payload types from contextual types and
-invalid selections. The check in
+invalid selections. The
+`examples/specification/check/integer-zero-divisor-constructor-arity/`
+shows that a fixed payload type does not admit a malformed construction.
+The check in
 `examples/specification/check/integer-zero-divisors-human/` also verifies
 human messages for the zero divisor and the related operation.
 

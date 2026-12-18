@@ -2163,8 +2163,11 @@ from the task crosses the join boundary as that runtime failure instead of
 becoming a join error. Failure message text does not change this
 classification. An `Int` division-by-zero failure discovered at runtime is a
 host arithmetic failure at this boundary and returns `Err(JoinError)`.
-Remainder-by-zero and invalid-shift failures use the ordinary runtime-failure
-boundary. The JVM regression in
+The task still runs its registered cleanup. The returned join error does not
+carry cleanup failures attached to the arithmetic exception. Returning that
+`Err` from the entry therefore does not project the task's cleanup failures
+as related notes. Remainder-by-zero and invalid-shift failures use the
+ordinary runtime-failure boundary. The JVM regression in
 `crates/veln-backend-jvm/src/tests/constant_folding.rs` checks that joining a
 task that divides by a zero read from a binding returns an error result and
 lets the caller continue.

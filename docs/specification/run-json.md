@@ -222,23 +222,25 @@ reduces a closed count expression to an out-of-range value but leaves the
 failing shift executable, `count_span` identifies that original count
 expression and `operation_span` identifies the complete shift. The first
 related object has `kind: "operation"` and the same operation span. Captured
-output includes output from registered cleanup. Other host failures keep the
-generic runtime shape. The same projection applies when a schema field or
-schema-level predicate evaluates an invalid dynamic shift; the checked
+output includes output from registered cleanup. The same projection applies
+when a schema field or schema-level predicate evaluates an invalid dynamic
+shift; the checked
 [`schema-runtime-refinement-predicate-invalid-shift-json`](../../examples/specification/run/schema-runtime-refinement-predicate-invalid-shift-json/)
 case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.
 
 When a runtime `Int` division by zero escapes to the entry as a JVM
-arithmetic exception without a valid located operator trace, the report uses
-the general runtime failure shape.
-Its `error.kind` is `"runtime"` and `details` contains only `phase: "runtime"`.
-The division contributes neither a divisor span nor a related operation note.
-Without a valid structured runtime message, the report uses the first nonblank
-captured stderr line, such as `java.lang.ArithmeticException: / by zero`.
-If stderr has no such line, the report uses `run process exited with status`
-followed by the process status.
+arithmetic exception without a valid located operator trace, `error.kind` is
+`"runtime"`. The division contributes neither a diagnostic ID nor a divisor
+span or related operation note. Without a valid structured runtime message,
+the report uses the first nonblank captured stderr line, such as
+`java.lang.ArithmeticException: / by zero`. If stderr has no such line, the
+message is `run process exited with status` followed by the process status.
+The fallback normally reports only `phase: "runtime"` in `details`. If the
+selected message matches the invalid shift count format, the fallback also
+reports the unlocated invalid-shift fields above. Those fields describe the
+selected message, not necessarily the JVM exception that ended the run.
 Captured output includes output produced before the failure and from
 registered cleanup, but not from later statements. The checked
 [`integer-division-binding-zero-json`](../../examples/specification/run/integer-division-binding-zero-json/)

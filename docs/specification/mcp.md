@@ -1255,9 +1255,11 @@ The checked
 [`language-reference-resources`](../../examples/specification/mcp/language-reference-resources/)
 transcript covers language index and topic discovery, exact reads, documentation
 tool projections, search, and unknown or stale snapshot failures. The
-transcript takes exact read URIs from the resource list instead of pinning a
-snapshot digest. A catalog content change rotates those URIs without changing
-the MCP list, read, or documentation-tool contracts described above.
+transcript reads the index URI from the resource list and follows a topic link
+in that index for `resources/read`. Its `read_doc` call uses the topic URI from
+the resource list. Successful reads do not pin a snapshot digest. A catalog
+content change rotates those URIs without changing the MCP list, read, or
+documentation-tool contracts described above.
 The interactive CLI test in
 [`package_documentation_resources.rs`](../../crates/veln-cli/tests/toolchain_harness/package_documentation_resources.rs)
 follows the listed index and exact module/declaration links without pinning

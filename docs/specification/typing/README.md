@@ -2419,11 +2419,14 @@ non-admission of a consuming call based on that refusal. The separate
 reconstructing the origin of the success type. It cannot distinguish a type
 supplied by context to a bare `Err`, directly or through an unannotated
 constructor pattern, from independent success evidence in a branch arm.
-A pattern projection without a resolved selection may also be unsupported;
-that does not prove that recovery bindings cannot cause a divisor diagnostic.
-The [constructor provenance](../../../examples/specification/check/integer-zero-divisor-constructor-provenance/)
-and [pattern selection](../../../examples/specification/check/integer-zero-divisor-pattern-selection/)
-checks observe the diagnostic sets directly.
+If the proof cannot resolve a pattern's payload path, it may leave the
+projection unsupported rather than prove that a divisor diagnostic is absent.
+The `examples/specification/check/integer-zero-divisor-constructor-provenance/`
+check distinguishes contextual and independent payload types through `?`.
+The `examples/specification/check/integer-zero-divisor-pattern-selection/`
+check compares the complete diagnostic sets for invalid patterns and valid
+patterns with failed inputs. These are direct CLI checks, not coverage of a
+new model rule or observation field.
 
 The missing-observation check runs only when both reported operand types are
 `Int` and the operator typing rule applies. It then requires an observation at
