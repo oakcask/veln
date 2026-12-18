@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#running-the-check; behavior=#assignment-rules; limits=#scope-and-failures
-update-when: The executable typing rules, resolved term shapes, rule IDs, fixture outcomes, versioned compiler observations, certificate or generated comparison scope, projection format, or local verification commands change.
+update-when: The executable typing rules, resolved term shapes, rule IDs, fixture outcomes, versioned compiler observations, certificate or generated comparison scope, projection format, verification commands, or typing-check time limits change.
 ---
 
 # Executable typing model
@@ -14,13 +14,14 @@ the rules, not independent evidence.
 
 ## Running the check
 
-With Rust and SWI-Prolog installed, run the same check as `test--typing-specification`
-from the repository root. It checks the fixtures, tests the projection and
-prints the rule view. The second command compares compiler decisions:
+With Rust and SWI-Prolog installed, run the fixture and compiler-comparison
+checks from the repository root. The first command checks the fixtures, tests
+the projection, and prints the rule view. The second compares compiler
+decisions using the same Cargo profile as `test--typing-specification`:
 
 ```sh
 node workflow-scripts/check-typing-executable.mjs
-cargo run --locked -p veln-repo-typing-oracle
+cargo run --locked --profile test -p veln-repo-typing-oracle
 ```
 
 For a single operation use:
@@ -128,9 +129,11 @@ The typing workflow retains the same Markdown summary as a
 `typing-coverage-<revision>` artifact. When comparing two revisions, inspect
 both denominators, the missing IDs and the unsupported expression categories:
 a changed corpus or a new rule can lower a percentage without losing checks.
-The workflow also exports the same corpus in a second process and compares
-the two streams byte for byte. This checks export order and IDs independently
-of the coverage counts.
+The typing workflow also exports the same corpus in a second process and
+compares the two streams byte for byte. This checks export order and IDs
+independently of the coverage counts. The seven-minute CI job limit covers
+the cold build, checks, and both exports. The coverage step has its own
+shorter bound.
 
 The expression report counts every unmodeled node by status, expression kind
 and reason. `facts` indicates a missing boundary observation, such as the
@@ -380,12 +383,13 @@ outside the relation.
   declared features, even if both operands are identical.
 - An invalid input shape, empty fixture group or file, invalid rule source,
   exhausted proof search depth or timeout fails the check, not the judgement.
-  Corpus verification (`--certificates` or `--coverage`) has a 25-second limit inside the
-  workflow's 30-second bound. Other commands have a ten-second limit.
-  The depth limit for `outcome/3` is 512.
-- The comparison does not resolve names, infer whole function bodies or
-  compare diagnostics. Passing fixtures and comparisons show finite agreement,
-  not equivalence to the implementation or a proof for all inputs.
+  The executable limits `--certificates` and `--coverage` to 45 seconds and
+  other commands to ten seconds. CI also gives the Prolog coverage step a
+  50-second outer limit. The depth limit for `outcome/3` is 512.
+- The comparison does not resolve names, infer whole function bodies, or
+  check human or JSON diagnostic rendering. Some certificates check specific
+  refusal observations. Passing fixtures and comparisons show finite
+  agreement, not equivalence to the implementation or a proof for all inputs.
 
 ## Observing a checked function body
 
@@ -2377,12 +2381,11 @@ A call to a resolved local function value can take its result type from the
 written function annotation, including through an alias of the annotated
 value or a binding selected by an annotated record pattern. The result type
 is evidence about the operand, not evidence that the initializer or
-invocation was admitted. For an
-`if` with a final `else` or a `match`, at least one result arm must independently
-establish `Int` at the selected path. A healthy `Bool` arm does not establish
-an `Int` recorded for recovery in another arm. A failed block prefix, an
-unselected field, or a nested zero-divisor refusal does not itself contradict
-the selected type.
+invocation was admitted. For an `if` with a final `else` or a `match`, at
+least one result arm must independently establish `Int` at the selected path.
+A healthy `Bool` arm does not establish an `Int` recorded for recovery in
+another arm. A failed block prefix, an unselected field, or a nested zero-divisor
+refusal does not itself contradict the selected type.
 
 The proof does not use operand type hints, recovered expression types,
 retained match binding types, or the divisor observation to establish `Int`.

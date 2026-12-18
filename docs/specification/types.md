@@ -4868,7 +4868,12 @@ selected path needs an established `Int` at that path in another arm. A
 A written record annotation can independently establish the types of
 destructured fields. A constructor pattern in a `let` or `match` gets a fixed
 payload type from the selected declaration, even if the supplied constructor
-argument is ill-typed, unresolved, or absent. This includes a fixed payload of a
+argument is ill-typed, unresolved, or absent. The pattern must match the tag
+and payload count of the declaration. For example, if `Box` declares one
+`Int` payload, `let Box(n) = Box()` can supply `Int` for `n`, but a nonzero
+subsequent divisor does not admit the malformed construction. The check in
+`examples/specification/check/integer-zero-divisor-constructor-arity/` covers
+that boundary. The same type rule applies to a fixed payload of a
 generic constructor when another payload depends on an unresolved type
 argument. The dependent payload does not establish `Int` until that type
 argument is resolved. Similarly, given a local `f` annotated `fn(Int) -> Int`,

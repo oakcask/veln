@@ -2151,7 +2151,10 @@ becoming a join error. Failure message text does not change this
 classification. An `Int` division-by-zero failure discovered at runtime is a
 host arithmetic failure at this boundary and returns `Err(JoinError)`.
 Remainder-by-zero and invalid-shift failures use the ordinary runtime-failure
-boundary.
+boundary. The JVM regression in
+`crates/veln-backend-jvm/src/tests/constant_folding.rs` checks that joining a
+task that divides by a zero read from a binding returns an error result and
+lets the caller continue.
 
 `task::join_error_is_cancelled` takes the `JoinError` value, not the task
 handle. It returns `true` for a cancelled join outcome and `false` for other

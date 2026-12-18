@@ -778,9 +778,10 @@ division failure from a located remainder or folded-count shift failure.
 task's JVM division exception as `Err(JoinError)`.
 At the lower-level JVM boundary, a residual typed-IR division with an
 immediate zero divisor retains the divisor span and the operation span
-in a `runtime.division_by_zero` trace. The backend regression injects that IR
-after source checking; it does not admit a constant-zero source divisor or
-change the failure produced by division by a zero read from a binding.
+in a `runtime.division_by_zero` trace. The regression in the backend
+`constant_folding.rs` file cited above injects that IR after source checking.
+It does not admit a constant-zero source divisor or change the failure
+produced by division by a zero read from a binding.
 
 An accepted module immutable value declaration reaches checked core and typed
 IR. Both representations retain its package, module, and name identity, its

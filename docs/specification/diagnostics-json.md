@@ -1828,10 +1828,10 @@ still reports `type.division_by_zero`. The declaration fixes the payload
 type despite the mismatch. If the payload type depends on an unresolved type
 argument, the pattern binding does not establish `Int` by itself.
 
-The same distinction applies to record fields. With no record annotation,
-`{n: 1, n: true}.n / 0` reports both `name.duplicate` and
-`type.division_by_zero`. Reversing those field values still reports
-`name.duplicate`, but reports an operand mismatch instead of a zero divisor.
+The same distinction applies to record fields. Without a record annotation,
+`{n: 1, n: missing + 1}.n / 0` reports `name.duplicate`, `name.unresolved`,
+and `type.division_by_zero`. Reversing the fields still reports the two name
+errors but not a zero divisor: the first field supplies only a recovery type.
 See [constant integer divisor admission](types.md#constant-integer-divisor-admission)
 for the selected type rules and checked examples. These are static diagnostics,
 not runtime failure records.
