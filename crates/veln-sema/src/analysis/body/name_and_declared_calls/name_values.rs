@@ -124,6 +124,9 @@ impl FunctionChecker<'_> {
             })
             .unwrap_or_else(|| vec![Type::Unknown; constructor.descriptor.type_parameters.len()]);
         let inferred = adt::refined_constructed_type_from_args(constructor, &inferred_args);
+        self.divisor_admission
+            .operand_types
+            .record_constructed_type(expr.node_id, &inferred, &[]);
         if inferred.contains_unknown() {
             let inferred_base = adt::constructed_type_from_args(constructor, &inferred_args);
             if adt::nullary_constructor_needs_context(&inferred, expected.is_some(), constructor) {
@@ -309,6 +312,9 @@ impl FunctionChecker<'_> {
             expected.map(|expected| &expected.ty),
         ) {
             self.set_binding_type(index, dictionary.clone());
+            self.divisor_admission
+                .operand_types
+                .record_constructed_type(expr.node_id, dictionary, &[]);
             return dictionary.clone();
         }
         self.divisor_admission

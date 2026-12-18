@@ -527,3 +527,66 @@ fn lexical_divisor_recovery_tracks_the_visible_binding_across_scope_exit() {
     arguments.sort();
     assert_eq!(arguments, ["Bool", "String"]);
 }
+
+#[test]
+fn fixed_pattern_type_does_not_admit_failed_match_arguments() {
+    let mut mismatches = Vec::new();
+    for (case, payload, operation, ids, admitted) in [
+        (
+            "failed input with zero division",
+            "true",
+            "/ 0",
+            &["type.mismatch", "type.division_by_zero"][..],
+            false,
+        ),
+        (
+            "failed input with zero remainder",
+            "true",
+            "% 0",
+            &["type.mismatch", "type.remainder_by_zero"][..],
+            false,
+        ),
+        (
+            "failed input with nonzero divisor",
+            "true",
+            "/ 1",
+            &["type.mismatch"][..],
+            false,
+        ),
+        (
+            "checked input with nonzero divisor",
+            "x",
+            "/ 1",
+            &[][..],
+            true,
+        ),
+    ] {
+        let source = format!(
+            "type Box<T>\n Box(n: Int, tag: T)\nend\n\
+             fn keep<T>(value: T) -> T\n value\nend\n\
+             fn caller(x: Int)\n keep(match Box({payload}, false)\n\
+               Box(n, _) => n {operation}\n end)\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let result = &fixture.environment.function("caller").unwrap().return_type;
+        let instances = facts(&fixture, "caller")
+            .generic
+            .values()
+            .map(|instance| instance.ordinary_arguments.to_vec())
+            .collect::<Vec<_>>();
+        let observed = (diagnostic_ids(&diagnostics), result.clone(), instances);
+        let expected = if admitted {
+            (ids.to_vec(), Type::int(), vec![vec![Type::int()]])
+        } else {
+            let mut ids = ids.to_vec();
+            ids.push("type.private_inference_incomplete");
+            (ids, Type::Unknown, vec![])
+        };
+        if observed != expected {
+            mismatches.push(format!(
+                "{case}: expected {expected:?}, got {observed:?}\n{source}"
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}

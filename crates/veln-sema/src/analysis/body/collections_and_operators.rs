@@ -1,3 +1,4 @@
+use super::divisor_operand_types::IntBranchEvidence;
 use super::*;
 
 mod operator_diagnostics;
@@ -68,6 +69,9 @@ impl<'a> FunctionChecker<'a> {
                 &expected.ty,
             );
         }
+        self.divisor_admission
+            .operand_types
+            .record_constructed_type(expr.node_id, &expected.ty, &[]);
         Some(expected.ty.clone())
     }
 
@@ -158,6 +162,8 @@ impl<'a> FunctionChecker<'a> {
         let mut value_type = expected_value.clone();
         let mut joined_keys = None;
         let mut joined_values = None;
+        let [mut key_evidence, mut value_evidence] =
+            [IntBranchEvidence::default(), IntBranchEvidence::default()];
         for entry in entries {
             key_type = self.infer_dict_member(
                 &entry.key,
@@ -169,6 +175,7 @@ impl<'a> FunctionChecker<'a> {
                 expr,
                 "Dict key type inferred here.",
                 "dict_key",
+                &mut key_evidence,
             );
             value_type = self.infer_dict_member(
                 &entry.value,
@@ -180,6 +187,7 @@ impl<'a> FunctionChecker<'a> {
                 expr,
                 "Dict value type inferred here.",
                 "dict_value",
+                &mut value_evidence,
             );
         }
         if let Some(joined) = joined_keys {
@@ -194,12 +202,16 @@ impl<'a> FunctionChecker<'a> {
             };
             value_type = resolved;
         }
-        self.materialize_dict_type(
+        let reported = self.materialize_dict_type(
             key_type,
             value_type,
             expected,
             self.diagnostics.len() != diagnostic_count,
-        )
+        );
+        self.divisor_admission
+            .operand_types
+            .record_constructed_type(expr.node_id, &reported, &[key_evidence, value_evidence]);
+        reported
     }
 
     fn check_ambiguous_empty_dict(
@@ -251,6 +263,7 @@ impl<'a> FunctionChecker<'a> {
         dict_expr: &Expr,
         origin_message: &'static str,
         constraint: &'static str,
+        evidence: &mut IntBranchEvidence,
     ) -> Type {
         let item_expected = self.dict_member_expected(
             item,
@@ -264,6 +277,9 @@ impl<'a> FunctionChecker<'a> {
         let item_diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
         let actual = self.infer_expr(item, Some(&item_expected));
+        self.divisor_admission
+            .operand_types
+            .observe_result(item.node_id, &actual, evidence);
         if self.diagnostics.len() != item_diagnostic_count {
             self.rollback_binding_inference_transaction();
             return current_type.clone();

@@ -9,28 +9,17 @@ pub(crate) fn apply_result_paths_to_pattern(
     pattern: &Pattern,
     fact: &ResultRecovery,
     bindings: &mut [Binding],
-    store: impl FnMut(&mut Binding, &ResultRecovery),
-) {
-    apply_selected_paths_to_pattern(pattern, fact, bindings, ResultRecovery::field, store);
-}
-
-pub(crate) fn apply_selected_paths_to_pattern<F>(
-    pattern: &Pattern,
-    fact: &F,
-    bindings: &mut [Binding],
-    select: impl Fn(&F, &str) -> F,
-    mut store: impl FnMut(&mut Binding, &F),
+    mut store: impl FnMut(&mut Binding, &ResultRecovery),
 ) {
     let mut by_name = bindings
         .iter_mut()
         .map(|binding| (binding.name.clone(), binding))
         .collect::<HashMap<_, _>>();
-    fn apply<F>(
+    fn apply(
         pattern: &Pattern,
-        fact: &F,
+        fact: &ResultRecovery,
         by_name: &mut HashMap<String, &mut Binding>,
-        select: &impl Fn(&F, &str) -> F,
-        store: &mut impl FnMut(&mut Binding, &F),
+        store: &mut impl FnMut(&mut Binding, &ResultRecovery),
     ) {
         match &pattern.kind {
             PatternKind::Binding(name) => {
@@ -40,28 +29,16 @@ pub(crate) fn apply_selected_paths_to_pattern<F>(
             }
             PatternKind::Record(fields) => {
                 for field in fields {
-                    apply(
-                        &field.pattern,
-                        &select(fact, &field.name),
-                        by_name,
-                        select,
-                        store,
-                    );
+                    apply(&field.pattern, &fact.field(&field.name), by_name, store);
                 }
             }
             PatternKind::Constructor { args, .. } => {
                 for (index, arg) in args.iter().enumerate() {
-                    apply(
-                        arg,
-                        &select(fact, &index.to_string()),
-                        by_name,
-                        select,
-                        store,
-                    );
+                    apply(arg, &fact.field(&index.to_string()), by_name, store);
                 }
             }
             _ => {}
         }
     }
-    apply(pattern, fact, &mut by_name, &select, &mut store);
+    apply(pattern, fact, &mut by_name, &mut store);
 }

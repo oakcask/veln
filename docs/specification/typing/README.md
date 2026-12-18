@@ -2417,8 +2417,13 @@ it does not certify the presence or absence of a divisor refusal, or the
 non-admission of a consuming call based on that refusal. The separate
 [postfix projection comparison](#postfix-projection) checks types without
 reconstructing the origin of the success type. It cannot distinguish a type
-supplied by context to a bare `Err` or an unannotated local from independent
-success evidence in a branch arm.
+supplied by context to a bare `Err`, directly or through an unannotated
+constructor pattern, from independent success evidence in a branch arm.
+A pattern projection without a resolved selection may also be unsupported;
+that does not prove that recovery bindings cannot cause a divisor diagnostic.
+The [constructor provenance](../../../examples/specification/check/integer-zero-divisor-constructor-provenance/)
+and [pattern selection](../../../examples/specification/check/integer-zero-divisor-pattern-selection/)
+checks observe the diagnostic sets directly.
 
 The missing-observation check runs only when both reported operand types are
 `Int` and the operator typing rule applies. It then requires an observation at

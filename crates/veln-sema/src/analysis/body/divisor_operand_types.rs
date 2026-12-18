@@ -1,11 +1,36 @@
 use std::sync::Arc;
 
 use super::*;
+use crate::adt::descriptors::AdtConstructor;
 use crate::semantic_model::{BindingIdentity, ResultRecovery};
 
-// A Result type argument is not a constructor payload path. In particular,
-// selecting the Err payload must not select evidence about the success type.
-const RESULT_SUCCESS: &str = "<result success>";
+// Nominal argument paths describe evidence about a type, not a particular
+// value or tag. Only the resolved payload template maps positions to these
+// arguments: e.g. Err's first payload maps to Result's *second* argument.
+fn nominal_owner(identity: &str) -> String {
+    format!("<type owner {identity}>")
+}
+
+fn nominal_argument(identity: &str, index: usize) -> String {
+    format!("<type argument {identity}:{index}>")
+}
+
+fn nominal_arguments(ty: &Type) -> Option<(&str, &[Type])> {
+    match ty {
+        Type::Named { identity, args, .. } | Type::VariantRefinement { identity, args, .. } => {
+            Some((identity, args))
+        }
+        _ => None,
+    }
+}
+
+// Use distinct holes for the parameters of the declaration, instead of its
+// context-completed arguments. A written Int and a hole filled with Int do
+// not provide the same evidence.
+fn payload_template(constructor: AdtConstructor, index: usize) -> Type {
+    adt::payload_type_with_resolved_args(constructor, index, Type::InferenceSlot)
+        .expect("selected constructor payload")
+}
 
 /// Diagnostic-only type evidence. Missing paths qualify the reported type;
 /// extra paths preserve an independently known Int even if the normal type
@@ -17,15 +42,72 @@ pub(super) struct OperandEvidence {
 }
 
 impl OperandEvidence {
-    fn field(&self, name: &str) -> Self {
+    pub(super) fn field(&self, name: &str) -> Self {
         Self {
             missing: self.missing.field(name),
             extra: self.extra.field(name),
         }
     }
 
+    pub(super) fn unwitnessed() -> Self {
+        Self {
+            missing: ResultRecovery::whole(true),
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn constructor_payload(
+        &self,
+        constructor: AdtConstructor,
+        index: usize,
+        owner: &Type,
+        payload: &Type,
+    ) -> Self {
+        if self.is_empty() {
+            return Self::default();
+        }
+        let (identity, args) = nominal_arguments(owner).expect("resolved constructor owner");
+        if self.missing.is_whole() && !self.extra.field(&nominal_owner(identity)).established {
+            // A later selection does not restore an owner supplied only by
+            // recovery, such as a nested ADT read from an invalid pattern.
+            return Self::unwitnessed();
+        }
+        if args.is_empty() {
+            return Self::default();
+        }
+        // Read evidence only for the nominal parameters used by this slot.
+        // Fixed parts come from the declaration, even if the input failed.
+        let evidence =
+            IntBranchEvidence::from_template(&payload_template(constructor, index), &|i| {
+                let mut observed = IntBranchEvidence::default();
+                if let Some(actual) = args.get(i) {
+                    self.field(&nominal_argument(identity, i))
+                        .observe(actual, &mut observed);
+                }
+                observed
+            });
+        evidence.for_reported_type(payload)
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         !self.missing.has_recovery() && self.extra.is_empty()
+    }
+
+    fn from_fields(fields: impl IntoIterator<Item = (String, Self)>) -> Self {
+        let mut missing = Vec::new();
+        let mut extra = BTreeMap::new();
+        for (name, field) in fields {
+            if !field.extra.is_empty() {
+                extra.insert(name.clone(), field.extra);
+            }
+            if field.missing.has_recovery() {
+                missing.push((name, field.missing));
+            }
+        }
+        Self {
+            missing: ResultRecovery::record(missing),
+            extra: IntBranchEvidence::new(false, extra),
+        }
     }
 
     fn observe(&self, actual: &Type, observed: &mut IntBranchEvidence) {
@@ -41,42 +123,9 @@ pub(super) struct IntTypeEvidence {
 }
 
 impl IntTypeEvidence {
-    pub(super) fn bind_pattern(
-        &mut self,
-        pattern: &Pattern,
-        bindings: &mut [Binding],
-        evidence: &OperandEvidence,
-        failed_input: bool,
-    ) {
-        if failed_input {
-            // A later numeric context is not independent evidence for an
-            // open binding from a failed input (such as a generic payload).
-            for binding in bindings
-                .iter()
-                .filter(|binding| binding.ty == Type::Unknown)
-            {
-                self.bindings.insert(
-                    binding.identity.clone(),
-                    OperandEvidence {
-                        missing: ResultRecovery::whole(true),
-                        ..OperandEvidence::default()
-                    },
-                );
-            }
-        }
+    pub(super) fn bind(&mut self, binding: &Binding, evidence: OperandEvidence) {
         if !evidence.is_empty() {
-            crate::semantic_model::apply_selected_paths_to_pattern(
-                pattern,
-                evidence,
-                bindings,
-                OperandEvidence::field,
-                |binding, selected| {
-                    if !selected.is_empty() {
-                        self.bindings
-                            .insert(binding.identity.clone(), selected.clone());
-                    }
-                },
-            );
+            self.bindings.insert(binding.identity.clone(), evidence);
         }
     }
 
@@ -159,23 +208,7 @@ impl IntTypeEvidence {
     }
 
     pub(super) fn record_fields(&mut self, node: NodeId, fields: Vec<(String, OperandEvidence)>) {
-        let mut missing = Vec::new();
-        let mut extra = BTreeMap::new();
-        for (name, evidence) in fields {
-            if !evidence.extra.is_empty() {
-                extra.insert(name.clone(), evidence.extra);
-            }
-            if evidence.missing.has_recovery() {
-                missing.push((name, evidence.missing));
-            }
-        }
-        self.record(
-            node,
-            OperandEvidence {
-                missing: ResultRecovery::record(missing),
-                extra: IntBranchEvidence::new(false, extra),
-            },
-        );
+        self.record(node, OperandEvidence::from_fields(fields));
     }
 
     // An expected record shape may be reported even when a field failed
@@ -188,19 +221,44 @@ impl IntTypeEvidence {
         }
     }
 
-    pub(super) fn record_result_success(
+    pub(super) fn record_constructed_type(
         &mut self,
         node: NodeId,
-        success_type: &Type,
-        evidence: &IntBranchEvidence,
+        reported: &Type,
+        arguments: &[IntBranchEvidence],
     ) {
-        self.record_fields(
+        let (identity, args) = nominal_arguments(reported).expect("constructed nominal type");
+        let empty = IntBranchEvidence::default();
+        // The constructor establishes the owner; only the projected payload
+        // witnesses (not expected type arguments) establish its arguments.
+        self.record(
             node,
-            vec![(
-                RESULT_SUCCESS.to_string(),
-                evidence.for_reported_type(success_type),
-            )],
+            OperandEvidence::from_fields(args.iter().enumerate().map(|(index, ty)| {
+                let evidence = arguments.get(index).unwrap_or(&empty).for_reported_type(ty);
+                (nominal_argument(identity, index), evidence)
+            })),
         );
+    }
+
+    pub(super) fn observe_constructor_payload(
+        &self,
+        node: NodeId,
+        actual: &Type,
+        constructor: AdtConstructor,
+        index: usize,
+        arguments: &mut [IntBranchEvidence],
+    ) {
+        if arguments.is_empty() || !has_int_evidence_paths(actual) {
+            return;
+        }
+        let template = payload_template(constructor, index);
+        if let Type::InferenceSlot(index) = template {
+            self.observe_result(node, actual, &mut arguments[index]);
+        } else {
+            let mut evidence = IntBranchEvidence::default();
+            self.observe_result(node, actual, &mut evidence);
+            evidence.contribute_template(&template, arguments);
+        }
     }
 
     pub(super) fn project_result_success(
@@ -210,7 +268,9 @@ impl IntTypeEvidence {
         actual: Option<&Type>,
         reported: &Type,
     ) {
-        let selected = self.expression(inner).field(RESULT_SUCCESS);
+        let selected = self
+            .expression(inner)
+            .field(&nominal_argument(Type::COMPILER_RESULT_IDENTITY, 0));
         if actual == Some(reported) {
             self.record(node, selected);
         } else {
@@ -249,7 +309,7 @@ impl FunctionChecker<'_> {
             .get(&expr.node_id);
         (*ty == Type::int() && evidence.is_none_or(|evidence| !evidence.missing.has_recovery()))
             || ((*ty == Type::Unknown || *ty == Type::int())
-                && evidence.is_some_and(|evidence| evidence.extra.int))
+                && evidence.is_some_and(|evidence| evidence.extra.established))
     }
 
     pub(super) fn record_int_type_evidence(&mut self, node: NodeId, ty: &Type, established: bool) {
@@ -265,8 +325,8 @@ impl FunctionChecker<'_> {
 
 fn has_int_evidence_paths(ty: &Type) -> bool {
     *ty == Type::int()
-        || matches!(ty, Type::Unknown | Type::Record(_))
-        || adt::propagation_result_parts(ty).is_some()
+        || matches!(ty, Type::Unknown | Type::Record(_) | Type::Function { .. })
+        || nominal_arguments(ty).is_some()
 }
 
 /// For each selectable path, some input must independently establish Int.
@@ -274,20 +334,22 @@ fn has_int_evidence_paths(ty: &Type) -> bool {
 /// have a different field type or may not contain the field at all.
 #[derive(Clone, Default)]
 pub(super) struct IntBranchEvidence {
-    int: bool,
-    fields: Option<Arc<BTreeMap<String, Self>>>,
+    // At a result path this witnesses Int. A nominal owner key uses
+    // the same bit to witness the declaration's identity.
+    established: bool,
+    fields: Option<Arc<WitnessFields>>,
 }
 
 impl IntBranchEvidence {
-    fn new(int: bool, fields: BTreeMap<String, Self>) -> Self {
+    fn new(established: bool, fields: BTreeMap<String, Self>) -> Self {
         Self {
-            int,
+            established,
             fields: (!fields.is_empty()).then(|| Arc::new(fields)),
         }
     }
 
     fn is_empty(&self) -> bool {
-        !self.int && self.fields.is_none()
+        !self.established && self.fields.is_none()
     }
 
     fn field(&self, name: &str) -> Self {
@@ -299,56 +361,208 @@ impl IntBranchEvidence {
     }
 
     fn union(&mut self, other: &Self) {
-        self.int |= other.int;
+        self.established |= other.established;
         let Some(right) = &other.fields else { return };
-        let Some(left) = &mut self.fields else {
-            self.fields = Some(right.clone());
-            return;
-        };
-        if !Arc::ptr_eq(left, right) {
-            let left = Arc::make_mut(left);
-            for (name, child) in right.iter() {
-                left.entry(name.clone())
-                    .and_modify(|current| current.union(child))
-                    .or_insert_with(|| child.clone());
+        match &self.fields {
+            None => self.fields = Some(right.clone()),
+            Some(left) if !Arc::ptr_eq(left, right) => {
+                self.fields = Some(Self::union_fields(left, right, &mut HashMap::new()));
+            }
+            _ => {}
+        }
+    }
+
+    fn union_fields(
+        left: &Arc<WitnessFields>,
+        right: &Arc<WitnessFields>,
+        joined: &mut HashMap<WitnessPair, Arc<WitnessFields>>,
+    ) -> Arc<WitnessFields> {
+        if Arc::ptr_eq(left, right) {
+            return left.clone();
+        }
+        let key = (Arc::as_ptr(left), Arc::as_ptr(right));
+        if let Some(fields) = joined.get(&key) {
+            return fields.clone();
+        }
+        let mut fields = left.as_ref().clone();
+        for (name, rhs) in right.iter() {
+            let Some(lhs) = fields.get_mut(name) else {
+                fields.insert(name.clone(), rhs.clone());
+                continue;
+            };
+            lhs.established |= rhs.established;
+            match (&lhs.fields, &rhs.fields) {
+                (Some(a), Some(b)) => lhs.fields = Some(Self::union_fields(a, b, joined)),
+                (None, Some(b)) => lhs.fields = Some(b.clone()),
+                _ => {}
             }
         }
+        let fields = Arc::new(fields);
+        joined.insert(key, fields.clone());
+        fields
     }
 
     fn observe(&mut self, actual: &Type, missing: &ResultRecovery) {
-        if missing.is_whole() {
-            return;
-        }
-        if *actual == Type::int() {
-            self.int = true;
-        } else if let Type::Record(fields) = actual {
-            let mut seen = std::collections::HashSet::new();
-            for (name, ty) in fields {
-                if seen.insert(name) {
-                    self.observe_field(name, ty, missing);
-                }
-            }
-        } else if let Some((success, _)) = adt::propagation_result_parts(actual) {
-            self.observe_field(RESULT_SUCCESS, success, missing);
+        if *actual == Type::int() && !missing.is_whole() {
+            self.established = true;
+        } else {
+            let observed = Self::observe_type(actual, missing, &mut HashMap::new());
+            self.union(&observed);
         }
     }
 
-    fn observe_field(&mut self, name: &str, ty: &Type, missing: &ResultRecovery) {
-        if has_int_evidence_paths(ty) {
-            let mut field = self.field(name);
-            field.observe(ty, &missing.field(name));
-            if !field.is_empty() {
-                let fields = self.fields.get_or_insert_with(Default::default);
-                Arc::make_mut(fields).insert(name.to_string(), field);
+    fn observe_type<'a>(
+        actual: &'a Type,
+        missing: &ResultRecovery,
+        clean: &mut HashMap<(&'a str, *const Type), Self>,
+    ) -> Self {
+        if missing.is_whole() {
+            return Self::default();
+        }
+        if *actual == Type::int() {
+            return Self::new(true, BTreeMap::new());
+        }
+        // Named type arguments share storage. Reuse a clean subtree even
+        // when it occurs at more than one argument path in this value.
+        let key = nominal_arguments(actual)
+            .filter(|(_, args)| !args.is_empty() && !missing.has_recovery())
+            .map(|(identity, args)| (identity, args.as_ptr()));
+        if let Some(observed) = key.and_then(|key| clean.get(&key)) {
+            return observed.clone();
+        }
+        let mut fields = BTreeMap::new();
+        let mut seen = std::collections::HashSet::new();
+        Self::visit_selectable_children(actual, |name, ty| {
+            if (!matches!(actual, Type::Record(_)) || seen.insert(name.to_string()))
+                && has_int_evidence_paths(ty)
+            {
+                let field = Self::observe_type(ty, &missing.field(name), clean);
+                if !field.is_empty() {
+                    fields.insert(name.to_string(), field);
+                }
+            }
+        });
+        let mut result = Self::new(false, fields);
+        if let Some((identity, _)) = nominal_arguments(actual) {
+            result.observe_owner(identity);
+        }
+        if let Some(key) = key {
+            clean.insert(key, result.clone());
+        }
+        result
+    }
+
+    fn observe_owner(&mut self, identity: &str) {
+        let fields = self.fields.get_or_insert_with(Default::default);
+        Arc::make_mut(fields)
+            .entry(nominal_owner(identity))
+            .or_default()
+            .established = true;
+    }
+
+    /// Project each independently witnessed payload path onto the parameter
+    /// it constrains. The template is finite, even for recursive ADTs.
+    fn contribute_template(&self, template: &Type, arguments: &mut [Self]) {
+        if self.is_empty() {
+            return;
+        }
+        if let Type::InferenceSlot(index) = template {
+            arguments[*index].union(self);
+        } else {
+            Self::visit_selectable_children(template, |name, child| {
+                self.field(name).contribute_template(child, arguments);
+            });
+        }
+    }
+
+    fn from_template(template: &Type, parameter: &impl Fn(usize) -> Self) -> Self {
+        if let Type::InferenceSlot(index) = template {
+            return parameter(*index);
+        }
+        let mut fields = BTreeMap::new();
+        Self::visit_selectable_children(template, |name, child| {
+            let evidence = Self::from_template(child, parameter);
+            if !evidence.is_empty() {
+                fields.entry(name.to_string()).or_insert(evidence);
+            }
+        });
+        let mut observed = Self::new(*template == Type::int(), fields);
+        if !observed.established
+            && let Some((identity, _)) = nominal_arguments(template)
+        {
+            observed.observe_owner(identity);
+        }
+        observed
+    }
+
+    fn visit_selectable_children<'a>(ty: &'a Type, mut visit: impl FnMut(&str, &'a Type)) {
+        if let Type::Record(fields) = ty {
+            for (name, child) in fields {
+                visit(name, child);
+            }
+        } else if let Some((identity, args)) = nominal_arguments(ty) {
+            for (index, child) in args.iter().enumerate() {
+                visit(&nominal_argument(identity, index), child);
+            }
+        } else if let Type::Function {
+            params,
+            variadic,
+            return_type,
+            ..
+        } = ty
+        {
+            let arity = params.len();
+            let variadic_marker = if variadic.is_some() { "+" } else { "" };
+            for (index, child) in params
+                .iter()
+                .chain(variadic.iter().map(Box::as_ref))
+                .chain(std::iter::once(return_type.as_ref()))
+                .enumerate()
+            {
+                visit(
+                    &format!("<function {arity}{variadic_marker}:{index}>"),
+                    child,
+                );
             }
         }
     }
 
     fn for_reported_type(&self, reported: &Type) -> OperandEvidence {
-        if let Type::Record(fields) = reported {
-            self.for_reported_fields(fields.iter().map(|(name, ty)| (name.as_str(), ty)))
-        } else if let Some((success, _)) = adt::propagation_result_parts(reported) {
-            self.for_reported_fields([(RESULT_SUCCESS, success)])
+        self.project_type(reported, &mut HashMap::new())
+    }
+
+    fn project_type<'a>(
+        &self,
+        reported: &'a Type,
+        projected: &mut HashMap<ReportedProjection<'a>, OperandEvidence>,
+    ) -> OperandEvidence {
+        if *reported == Type::int() {
+            return if self.established {
+                OperandEvidence::default()
+            } else {
+                OperandEvidence::unwitnessed()
+            };
+        }
+        if let Some((identity, args)) = nominal_arguments(reported) {
+            if !self.field(&nominal_owner(identity)).established {
+                return OperandEvidence::unwitnessed();
+            }
+            if args.is_empty() {
+                return OperandEvidence::default();
+            }
+            let key = (
+                identity,
+                args.as_ptr(),
+                self.fields.as_ref().map(Arc::as_ptr),
+            );
+            if let Some(evidence) = projected.get(&key) {
+                return evidence.clone();
+            }
+            let evidence = self.project_fields(reported, projected);
+            projected.insert(key, evidence.clone());
+            evidence
+        } else if matches!(reported, Type::Record(_) | Type::Function { .. }) {
+            self.project_fields(reported, projected)
         } else if *reported == Type::Unknown {
             // A subsequent lexical read can fill this hole. Keep its origin
             // (notably the unwitnessed success of Err) across that completion.
@@ -357,35 +571,30 @@ impl IntBranchEvidence {
                 extra: self.clone(),
             }
         } else {
-            OperandEvidence {
-                missing: ResultRecovery::whole(*reported == Type::int() && !self.int),
-                ..OperandEvidence::default()
-            }
+            OperandEvidence::default()
         }
     }
 
-    fn for_reported_fields<'a>(
+    fn project_fields<'a>(
         &self,
-        fields: impl IntoIterator<Item = (&'a str, &'a Type)>,
+        reported: &'a Type,
+        projected: &mut HashMap<ReportedProjection<'a>, OperandEvidence>,
     ) -> OperandEvidence {
-        let mut missing = Vec::new();
-        let mut extra = BTreeMap::new();
+        let mut evidence = Vec::new();
         let mut seen = std::collections::HashSet::new();
-        for (name, ty) in fields {
-            if !seen.insert(name) {
-                continue;
+        Self::visit_selectable_children(reported, |name, ty| {
+            if !matches!(reported, Type::Record(_)) || seen.insert(name.to_string()) {
+                let selected = self.field(name).project_type(ty, projected);
+                if !selected.is_empty() {
+                    evidence.push((name.to_string(), selected));
+                }
             }
-            let selected = self.field(name).for_reported_type(ty);
-            if selected.missing.has_recovery() {
-                missing.push((name.to_string(), selected.missing));
-            }
-            if !selected.extra.is_empty() {
-                extra.insert(name.to_string(), selected.extra);
-            }
-        }
-        OperandEvidence {
-            missing: ResultRecovery::record(missing),
-            extra: Self::new(false, extra),
-        }
+        });
+        OperandEvidence::from_fields(evidence)
     }
 }
+
+// A projection cache is local to one reported type and immutable witness.
+type WitnessFields = BTreeMap<String, IntBranchEvidence>;
+type WitnessPair = (*const WitnessFields, *const WitnessFields);
+type ReportedProjection<'a> = (&'a str, *const Type, Option<*const WitnessFields>);

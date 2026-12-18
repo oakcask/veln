@@ -1,4 +1,5 @@
 use super::*;
+use crate::analysis::body::divisor_operand_types::IntBranchEvidence;
 
 impl<'a> FunctionChecker<'a> {
     pub(in crate::analysis::body) fn infer_list(
@@ -33,6 +34,7 @@ impl<'a> FunctionChecker<'a> {
             Type::Unknown
         };
         let mut joined_items = None;
+        let mut element_evidence = IntBranchEvidence::default();
         for item in items {
             self.infer_list_item(
                 expr,
@@ -42,6 +44,7 @@ impl<'a> FunctionChecker<'a> {
                 contextual_item,
                 &mut item_type,
                 &mut joined_items,
+                &mut element_evidence,
             );
         }
         if let Some(joined) = joined_items {
@@ -51,7 +54,7 @@ impl<'a> FunctionChecker<'a> {
             item_type = resolved;
         }
         let actual = Type::vec(item_type);
-        if let Some(expected) = expected
+        let reported = if let Some(expected) = expected
             && expected.ty.vec_part().is_some()
             && !expected.ty.contains_unknown()
             && (self.diagnostics.len() != diagnostic_count || !actual.contains_variant_refinement())
@@ -59,7 +62,11 @@ impl<'a> FunctionChecker<'a> {
             expected.ty.clone()
         } else {
             actual
-        }
+        };
+        self.divisor_admission
+            .operand_types
+            .record_constructed_type(expr.node_id, &reported, &[element_evidence]);
+        reported
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -72,6 +79,7 @@ impl<'a> FunctionChecker<'a> {
         contextual_item: bool,
         item_type: &mut Type,
         joined_items: &mut Option<AggregateTypeJoin>,
+        evidence: &mut IntBranchEvidence,
     ) {
         let item_expected = self.list_item_expectation(
             list,
@@ -84,6 +92,9 @@ impl<'a> FunctionChecker<'a> {
         let diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
         let actual = self.infer_expr(item, Some(&item_expected));
+        self.divisor_admission
+            .operand_types
+            .observe_result(item.node_id, &actual, evidence);
         let pending = self.diagnostics.len() != diagnostic_count
             && actual.contains_unknown()
             && self.diagnostics[diagnostic_count..]

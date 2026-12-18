@@ -1,0 +1,130 @@
+# The exact diagnostic set distinguishes an invalid pattern (owner, arity,
+# or tag) from a valid pattern whose scrutinee failed its payload check.
+# Neither a nested match nor a collection literal supplies evidence from
+# a wrong-arity binding.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 14
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 12
+column = 3
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 16
+column = 3
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 20
+column = 3
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 24
+column = 3
+
+[[diagnostics]]
+id = "type.match_impossible_variant"
+[diagnostics.span]
+file = "main.veln"
+line = 52
+column = 3
+
+[[diagnostics]]
+id = "type.match_impossible_variant"
+[diagnostics.span]
+file = "main.veln"
+line = 56
+column = 3
+
+[[diagnostics]]
+id = "type.match_impossible_variant"
+[diagnostics.span]
+file = "main.veln"
+line = 60
+column = 3
+
+[[diagnostics]]
+id = "type.match_impossible_variant"
+[diagnostics.span]
+file = "main.veln"
+line = 64
+column = 3
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 71
+column = 12
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 72
+column = 17
+
+[[json_assert]]
+path = "diagnostics.9.span"
+equals = {"file": "main.veln", "start": {"line": 72, "column": 17, "offset": 794}, "end": {"line": 72, "column": 18, "offset": 795}}
+
+[[json_assert]]
+path = "diagnostics.9.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 72, "column": 13, "offset": 790}, "end": {"line": 72, "column": 18, "offset": 795}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 75
+column = 12
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 79
+column = 12
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 80
+column = 17
+
+[[json_assert]]
+path = "diagnostics.12.span"
+equals = {"file": "main.veln", "start": {"line": 80, "column": 17, "offset": 892}, "end": {"line": 80, "column": 18, "offset": 893}}
+
+[[json_assert]]
+path = "diagnostics.12.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 80, "column": 13, "offset": 888}, "end": {"line": 80, "column": 18, "offset": 893}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 83
+column = 12

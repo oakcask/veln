@@ -233,12 +233,6 @@ impl<'a> FunctionChecker<'a> {
         let (pattern_bindings_admitted, arm_plan) =
             self.prepare_match_arm_pattern(domain, arm, refined_coverage);
         self.bind_pattern_result_facts(domain.result_facts, &arm.pattern, scope.saved_bindings);
-        self.divisor_admission.operand_types.bind_pattern(
-            &arm.pattern,
-            &mut self.bindings[scope.saved_bindings..],
-            &domain.operand_evidence,
-            domain.failed_input || !pattern_bindings_admitted,
-        );
         self.push_match_arm_binding_refinement(
             domain.stable_place,
             &arm.pattern,
@@ -279,20 +273,11 @@ impl<'a> FunctionChecker<'a> {
             .as_deref()
             .and_then(|coverage| self.refined_match_arm_plan(&arm.pattern, domain.ty, coverage));
         let pattern_type = arm_plan.as_ref().map_or(domain.ty, |plan| &plan.arm_type);
-        let complete_alias_group = match domain.stable_place {
-            Some(StableMatchPlace::AliasGroup(group)) => Some(group),
-            _ => None,
-        };
-        let complete_stable_place = match domain.stable_place {
-            Some(StableMatchPlace::StablePlace(place)) => Some(place),
-            _ => None,
-        };
         let pattern_bindings_admitted = self.declare_match_pattern_bindings(
             &arm.pattern,
             pattern_type,
             direct_refined_match_validation,
-            complete_alias_group,
-            complete_stable_place,
+            domain,
         );
         if pattern_bindings_admitted
             && let (Some(coverage), Some(plan)) = (refined_coverage, arm_plan.as_ref())
@@ -463,14 +448,21 @@ impl<'a> FunctionChecker<'a> {
         })
     }
 
-    pub(in crate::analysis::body) fn declare_match_pattern_bindings(
+    fn declare_match_pattern_bindings(
         &mut self,
         pattern: &Pattern,
         scrutinee_type: &Type,
         direct_refined_match_validation: bool,
-        complete_alias_group: Option<usize>,
-        complete_stable_place: Option<usize>,
+        domain: &RefinedMatchDomain<'_>,
     ) -> bool {
+        let complete_alias_group = match domain.stable_place {
+            Some(StableMatchPlace::AliasGroup(group)) => Some(group),
+            _ => None,
+        };
+        let complete_stable_place = match domain.stable_place {
+            Some(StableMatchPlace::StablePlace(place)) => Some(place),
+            _ => None,
+        };
         let complete_binding = match &pattern.kind {
             PatternKind::Binding(name) => Some(name.as_str()),
             _ => None,
@@ -487,11 +479,11 @@ impl<'a> FunctionChecker<'a> {
         {
             self.observed_patterns = Some(Vec::new());
         }
-        for binding in self.pattern_bindings_with_recovery(
+        for binding in self.match_pattern_bindings(
             pattern,
             scrutinee_type,
-            false,
-            false,
+            &domain.operand_evidence,
+            domain.failed_input,
             direct_refined_match_validation,
         ) {
             if !valid_value_binding_name(&binding.name) {
@@ -528,6 +520,10 @@ impl<'a> FunctionChecker<'a> {
                 admitted.stable_place = complete_stable_place;
             }
             self.push_binding(admitted);
+            self.divisor_admission.operand_types.bind(
+                self.bindings.last().expect("registered pattern binding"),
+                binding.operand_evidence,
+            );
         }
         #[cfg(feature = "typing-oracle")]
         let observed = self.observed_patterns.take();

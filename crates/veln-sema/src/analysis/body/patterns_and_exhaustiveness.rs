@@ -1,3 +1,4 @@
+use super::divisor_operand_types::OperandEvidence;
 use super::*;
 use std::cell::OnceCell;
 use std::collections::HashSet;
@@ -10,6 +11,32 @@ pub(crate) use constructor_pattern_scan::{
     ConstructorPatternScanWork, reset_constructor_pattern_scan_work,
     take_constructor_pattern_scan_work,
 };
+
+#[derive(Clone, Copy)]
+struct PatternBindingContext<'a> {
+    // None means a selection failed, not that the input itself failed.
+    evidence: Option<&'a OperandEvidence>,
+    failed_input: bool,
+    recover_unknown_bare_constructor: bool,
+    check_literal_type: bool,
+    direct_refined_match_validation: bool,
+}
+
+impl PatternBindingContext<'_> {
+    fn with_evidence(self, evidence: Option<&OperandEvidence>) -> PatternBindingContext<'_> {
+        PatternBindingContext { evidence, ..self }
+    }
+
+    fn binding_evidence(&self, ty: &Type) -> OperandEvidence {
+        match self.evidence {
+            None => OperandEvidence::unwitnessed(),
+            Some(evidence) if evidence.is_empty() && self.failed_input && *ty == Type::Unknown => {
+                OperandEvidence::unwitnessed()
+            }
+            Some(evidence) => evidence.clone(),
+        }
+    }
+}
 
 struct MatchCoverageProgress {
     catches_all: bool,
@@ -286,17 +313,48 @@ impl<'a> FunctionChecker<'a> {
         &mut self,
         pattern: &Pattern,
         scrutinee_type: &Type,
+        evidence: &OperandEvidence,
+        failed_input: bool,
     ) -> Vec<PatternBinding> {
-        self.pattern_bindings_with_recovery(pattern, scrutinee_type, true, false, false)
+        self.pattern_bindings_with_recovery(
+            pattern,
+            scrutinee_type,
+            PatternBindingContext {
+                evidence: Some(evidence),
+                failed_input,
+                recover_unknown_bare_constructor: true,
+                check_literal_type: false,
+                direct_refined_match_validation: false,
+            },
+        )
     }
 
-    pub(super) fn pattern_bindings_with_recovery(
+    pub(super) fn match_pattern_bindings(
         &mut self,
         pattern: &Pattern,
         scrutinee_type: &Type,
-        recover_unknown_bare_constructor: bool,
-        check_literal_type: bool,
+        evidence: &OperandEvidence,
+        failed_input: bool,
         direct_refined_match_validation: bool,
+    ) -> Vec<PatternBinding> {
+        self.pattern_bindings_with_recovery(
+            pattern,
+            scrutinee_type,
+            PatternBindingContext {
+                evidence: Some(evidence),
+                failed_input,
+                recover_unknown_bare_constructor: false,
+                check_literal_type: false,
+                direct_refined_match_validation,
+            },
+        )
+    }
+
+    fn pattern_bindings_with_recovery(
+        &mut self,
+        pattern: &Pattern,
+        scrutinee_type: &Type,
+        context: PatternBindingContext<'_>,
     ) -> Vec<PatternBinding> {
         match &pattern.kind {
             PatternKind::Wildcard => Vec::new(),
@@ -305,7 +363,7 @@ impl<'a> FunctionChecker<'a> {
             | PatternKind::FloatLiteral { .. }
             | PatternKind::BoolLiteral(_)
             | PatternKind::Unit => {
-                if check_literal_type {
+                if context.check_literal_type {
                     self.check_literal_or_unit_pattern_type(pattern, scrutinee_type);
                 }
                 Vec::new()
@@ -313,17 +371,13 @@ impl<'a> FunctionChecker<'a> {
             PatternKind::Binding(name) => vec![PatternBinding {
                 name: name.clone(),
                 ty: scrutinee_type.clone(),
+                operand_evidence: context.binding_evidence(scrutinee_type),
                 node_id: pattern.node_id,
                 span: pattern.span.clone(),
             }],
-            PatternKind::Record(fields) => self.record_pattern_bindings(
-                pattern,
-                fields,
-                scrutinee_type,
-                recover_unknown_bare_constructor,
-                check_literal_type,
-                direct_refined_match_validation,
-            ),
+            PatternKind::Record(fields) => {
+                self.record_pattern_bindings(pattern, fields, scrutinee_type, context)
+            }
             PatternKind::Constructor { name, args, .. } => {
                 if invalid_qualified_constructor_pattern(name) {
                     self.report_invalid_qualified_constructor_pattern_mismatch(
@@ -331,9 +385,9 @@ impl<'a> FunctionChecker<'a> {
                         name,
                         scrutinee_type,
                     );
-                    return self.unknown_pattern_bindings(args, direct_refined_match_validation);
+                    return self.unknown_pattern_bindings(args, context);
                 }
-                if recover_unknown_bare_constructor
+                if context.recover_unknown_bare_constructor
                     && let [binding] = name.as_slice()
                     && args.is_empty()
                     && invalid_value_binding_name(binding)
@@ -342,34 +396,29 @@ impl<'a> FunctionChecker<'a> {
                     return vec![PatternBinding {
                         name: binding.clone(),
                         ty: scrutinee_type.clone(),
+                        operand_evidence: OperandEvidence::unwitnessed(),
                         node_id: pattern.node_id,
                         span: pattern.span.clone(),
                     }];
                 }
-                self.constructor_pattern_bindings(
-                    pattern,
-                    name,
-                    args,
-                    scrutinee_type,
-                    direct_refined_match_validation,
-                )
+                self.constructor_pattern_bindings(pattern, name, args, scrutinee_type, context)
             }
         }
     }
 
-    pub(super) fn record_pattern_bindings(
+    fn record_pattern_bindings(
         &mut self,
         pattern: &Pattern,
         fields: &[PatternField],
         scrutinee_type: &Type,
-        recover_unknown_bare_constructor: bool,
-        check_literal_type: bool,
-        direct_refined_match_validation: bool,
+        context: PatternBindingContext<'_>,
     ) -> Vec<PatternBinding> {
         let mut bindings = Vec::new();
         let mut seen_fields = BTreeMap::<String, (String, SourceSpan)>::new();
         for field in fields {
-            if let Some((first_node_id, first_span)) = seen_fields.get(&field.name) {
+            let seen = seen_fields.get(&field.name);
+            let first_occurrence = seen.is_none();
+            if let Some((first_node_id, first_span)) = seen {
                 self.diagnostics.push(duplicate_name_diagnostic(
                     &field.name,
                     "record_field",
@@ -385,13 +434,16 @@ impl<'a> FunctionChecker<'a> {
                     (field.node_id.display("field"), field.span.clone()),
                 );
             }
-            let field_type = self.record_pattern_field_type(pattern, field, scrutinee_type);
+            let (field_type, has_field) =
+                self.record_pattern_field_type(pattern, field, scrutinee_type);
+            let selected = context
+                .evidence
+                .filter(|_| first_occurrence && has_field)
+                .map(|evidence| evidence.field(&field.name));
             bindings.extend(self.pattern_bindings_with_recovery(
                 &field.pattern,
                 &field_type,
-                recover_unknown_bare_constructor,
-                check_literal_type,
-                direct_refined_match_validation,
+                context.with_evidence(selected.as_ref()),
             ));
         }
         bindings
@@ -408,14 +460,14 @@ impl<'a> FunctionChecker<'a> {
         )
     }
 
-    pub(super) fn record_pattern_field_type(
+    fn record_pattern_field_type(
         &mut self,
         pattern: &Pattern,
         field: &PatternField,
         scrutinee_type: &Type,
-    ) -> Type {
+    ) -> (Type, bool) {
         if let Some(field_type) = scrutinee_type.record_field(&field.name) {
-            return field_type.clone();
+            return (field_type.clone(), true);
         }
         if scrutinee_type != &Type::Unknown {
             self.diagnostics.push(Diagnostic::new(
@@ -442,16 +494,16 @@ impl<'a> FunctionChecker<'a> {
                 ),
             ));
         }
-        Type::Unknown
+        (Type::Unknown, false)
     }
 
-    pub(super) fn constructor_pattern_bindings(
+    fn constructor_pattern_bindings(
         &mut self,
         pattern: &Pattern,
         name: &[String],
         args: &[Pattern],
         scrutinee_type: &Type,
-        direct_refined_match_validation: bool,
+        context: PatternBindingContext<'_>,
     ) -> Vec<PatternBinding> {
         let Some(descriptor) = self.environment.adts.descriptor_for_type_prefer_module(
             scrutinee_type,
@@ -460,7 +512,7 @@ impl<'a> FunctionChecker<'a> {
             if scrutinee_type != &Type::Unknown {
                 self.report_constructor_pattern_mismatch(pattern, name, scrutinee_type);
             }
-            return self.unknown_pattern_bindings(args, direct_refined_match_validation);
+            return self.unknown_pattern_bindings(args, context);
         };
         let resolved = self.environment.adts.constructor_for_descriptor(
             name,
@@ -478,17 +530,16 @@ impl<'a> FunctionChecker<'a> {
                 )
         }) {
             let expected_payload_count = constructor.variant.payload_fields.len();
+            let resolved_shape = resolved.is_some()
+                && args.len() == expected_payload_count
+                && !self
+                    .environment
+                    .adts
+                    .descriptor_is_quarantined(constructor.descriptor);
             // Recovery may still project known payloads. Do not publish selections
             // within that subtree as resolved match inputs.
             #[cfg(feature = "typing-oracle")]
-            let suspended = if self.observed_patterns.is_some()
-                && (args.len() != expected_payload_count
-                    || resolved.is_none()
-                    || self
-                        .environment
-                        .adts
-                        .descriptor_is_quarantined(constructor.descriptor))
-            {
+            let suspended = if self.observed_patterns.is_some() && !resolved_shape {
                 self.observed_patterns.take()
             } else {
                 None
@@ -505,21 +556,36 @@ impl<'a> FunctionChecker<'a> {
             {
                 observed.push((pattern.node_id, selected));
             }
-            if direct_refined_match_validation && args.len() != expected_payload_count {
+            if context.direct_refined_match_validation && args.len() != expected_payload_count {
                 self.report_constructor_pattern_arity(pattern, constructor, args.len());
             }
+            let valid_selection = resolved_shape
+                && match scrutinee_type {
+                    Type::VariantRefinement { variants, .. } => {
+                        variants.contains(&constructor.variant.name)
+                    }
+                    _ => true,
+                };
             let bindings = args
                 .iter()
                 .enumerate()
                 .flat_map(|(index, pattern)| {
                     let ty = adt::payload_type(scrutinee_type, constructor, index)
                         .unwrap_or(Type::Unknown);
+                    let selected = context
+                        .evidence
+                        .filter(|_| valid_selection)
+                        .map(|evidence| {
+                            evidence.constructor_payload(constructor, index, scrutinee_type, &ty)
+                        });
                     self.pattern_bindings_with_recovery(
                         pattern,
                         &ty,
-                        false,
-                        true,
-                        direct_refined_match_validation,
+                        PatternBindingContext {
+                            recover_unknown_bare_constructor: false,
+                            check_literal_type: true,
+                            ..context.with_evidence(selected.as_ref())
+                        },
                     )
                 })
                 .collect();
@@ -529,11 +595,11 @@ impl<'a> FunctionChecker<'a> {
             }
             return bindings;
         }
-        if direct_refined_match_validation {
+        if context.direct_refined_match_validation {
             self.report_unresolved_refined_constructor(pattern, name, scrutinee_type);
         }
         self.report_constructor_pattern_mismatch(pattern, name, scrutinee_type);
-        self.unknown_pattern_bindings(args, direct_refined_match_validation)
+        self.unknown_pattern_bindings(args, context)
     }
 
     fn report_constructor_pattern_arity(
@@ -604,10 +670,10 @@ impl<'a> FunctionChecker<'a> {
         );
     }
 
-    pub(super) fn unknown_pattern_bindings(
+    fn unknown_pattern_bindings(
         &mut self,
         patterns: &[Pattern],
-        direct_refined_match_validation: bool,
+        context: PatternBindingContext<'_>,
     ) -> Vec<PatternBinding> {
         patterns
             .iter()
@@ -615,9 +681,12 @@ impl<'a> FunctionChecker<'a> {
                 self.pattern_bindings_with_recovery(
                     pattern,
                     &Type::Unknown,
-                    false,
-                    false,
-                    direct_refined_match_validation,
+                    PatternBindingContext {
+                        evidence: None,
+                        recover_unknown_bare_constructor: false,
+                        check_literal_type: false,
+                        ..context
+                    },
                 )
             })
             .collect()

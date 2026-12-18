@@ -1,0 +1,139 @@
+type Box
+	Box(Int)
+	Empty
+end
+
+type Other
+	Other(Int)
+end
+
+pub fn wrong_owner(other: Other) -> Int
+	match other
+		Box(n) => n / 0
+		_ => 1
+	end
+	match other
+		Box(n) => n / 1
+		_ => 1
+	end
+	match other
+		Box(n) => n % 0
+		_ => 1
+	end
+	match other
+		Box(n) => n % 1
+		_ => 1
+	end
+	1
+end
+
+pub fn wrong_arity(box: Box) -> Int
+	match box
+		Box(n, _) => n / 0
+		_ => 1
+	end
+	match box
+		Box(n, _) => n / 1
+		_ => 1
+	end
+	match box
+		Box(n, _) => n % 0
+		_ => 1
+	end
+	match box
+		Box(n, _) => n % 1
+		_ => 1
+	end
+	1
+end
+
+fn wrong_tag(box: Box::Empty) -> Int
+	match box
+		Box(n) => n / 0
+		_ => 1
+	end
+	match box
+		Box(n) => n / 1
+		_ => 1
+	end
+	match box
+		Box(n) => n % 0
+		_ => 1
+	end
+	match box
+		Box(n) => n % 1
+		_ => 1
+	end
+	1
+end
+
+pub fn failed_input() -> Int
+	match Box(true)
+		Box(n) => n / 0
+		_ => 1
+	end
+	match Box(true)
+		Box(n) => n / 1
+		_ => 1
+	end
+	match Box(true)
+		Box(n) => n % 0
+		_ => 1
+	end
+	match Box(true)
+		Box(n) => n % 1
+		_ => 1
+	end
+	1
+end
+
+type Outer
+	Outer(Box)
+end
+
+pub fn recovered_owner(flag: Bool, outer: Outer) -> Int
+	match outer
+		Outer(box, _) => begin
+			let selected = if flag
+				box
+			else
+				box
+			end
+			match selected
+				Box(n) => begin
+					n / 0
+					n % 0
+				end
+				_ => 1
+			end
+		end
+		_ => 1
+	end
+end
+
+type Batch<T>
+	Vector(Vec<T>, T)
+	Table(Dict<String, T>, T)
+end
+
+pub fn recovery_collection(box: Box) -> Int
+	match box
+		Box(n, _) => begin
+			match Vector([n], n)
+				Vector(_, m) => begin
+					m / 0
+					m % 0
+				end
+				_ => 1
+			end
+			match Table({"key": n}, n)
+				Table(_, m) => begin
+					m / 0
+					m % 0
+				end
+				_ => 1
+			end
+		end
+		_ => 1
+	end
+end

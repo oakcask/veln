@@ -1,0 +1,143 @@
+type Box<T>
+	Wrap(v: T)
+end
+
+type Envelope<T>
+	Pack(v: Result<T, String>)
+end
+
+pub fn inferred_wrap(flag: Bool) -> Result<Int, String>
+	(if flag
+		let Wrap(e) = Wrap(Err("x"))
+		e
+	else
+		Ok(true)
+	end)? / 0
+	(if flag
+		Ok(true)
+	else
+		let Wrap(e) = Wrap(Err("x"))
+		e
+	end)? / 0
+	(if flag
+		let Wrap(e) = Wrap(Err("x"))
+		e
+	else
+		Ok(true)
+	end)? / 1
+	(if flag
+		let Wrap(e) = Wrap(Err("x"))
+		e
+	else
+		Ok(true)
+	end)? % 0
+	(if flag
+		Ok(true)
+	else
+		let Wrap(e) = Wrap(Err("x"))
+		e
+	end)? % 0
+	(if flag
+		let Wrap(e) = Wrap(Err("x"))
+		e
+	else
+		Ok(true)
+	end)? % 1
+	Ok(1)
+end
+
+pub fn written_wrap(flag: Bool) -> Result<Int, String>
+	(if flag
+		let Wrap(e): Box<Result<Int, String>> = Wrap(Err("x"))
+		e
+	else
+		Ok(true)
+	end)? / 0
+	(if flag
+		let Wrap(e): Box<Result<Int, String>> = Wrap(Err("x"))
+		e
+	else
+		Ok(true)
+	end)? / 1
+	(if flag
+		let Wrap(e): Box<Result<Int, String>> = Wrap(Err("x"))
+		e
+	else
+		Ok(true)
+	end)? % 0
+	(if flag
+		let Wrap(e): Box<Result<Int, String>> = Wrap(Err("x"))
+		e
+	else
+		Ok(true)
+	end)? % 1
+	Ok(1)
+end
+
+pub fn match_inferred_payload(flag: Bool) -> Result<Int, String>
+	(if flag
+		match Wrap(Err("x"))
+			Wrap(e) => e
+		end
+	else
+		Ok(true)
+	end)? / 0
+	(if flag
+		match Wrap(Err("x"))
+			Wrap(e) => e
+		end
+	else
+		Ok(true)
+	end)? % 0
+	Ok(1)
+end
+
+pub fn match_independent_payload(flag: Bool) -> Result<Int, String>
+	(if flag
+		match Wrap(Ok(42))
+			Wrap(e) => e
+		end
+	else
+		Ok(true)
+	end)? / 0
+	(if flag
+		match Wrap(Ok(42))
+			Wrap(e) => e
+		end
+	else
+		Ok(true)
+	end)? % 0
+	Ok(1)
+end
+
+pub fn match_nested_template(flag: Bool) -> Result<Int, String>
+	(if flag
+		match Pack(Err("x"))
+			Pack(e) => e
+		end
+	else
+		Ok(true)
+	end)? / 0
+	(if flag
+		match Pack(Err("x"))
+			Pack(e) => e
+		end
+	else
+		Ok(true)
+	end)? % 0
+	Ok(1)
+end
+
+type Source<T>
+	Source(read: fn() -> T, value: Option<T>)
+end
+
+pub fn written_callable_payload(read: fn() -> Int) -> Int
+	match Source(read, None)
+		Source(_, Some(n)) => begin
+			n / 0
+			n % 0
+		end
+		_ => 1
+	end
+end

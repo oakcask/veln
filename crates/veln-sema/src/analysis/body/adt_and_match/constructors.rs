@@ -1,5 +1,4 @@
 use super::*;
-use crate::adt::descriptors::AdtVariantKind;
 use crate::aggregate_type_join::ConstructorTypeArgConstraints;
 use crate::analysis::body::divisor_operand_types::IntBranchEvidence;
 
@@ -19,14 +18,14 @@ impl<'a> FunctionChecker<'a> {
         self.observe_adt_constructor(expr.node_id, constructor, expected);
         let diagnostic_count = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
-        let is_ok = constructor.variant.kind == AdtVariantKind::ResultOk;
-        let mut success_evidence = IntBranchEvidence::default();
+        let mut argument_evidence =
+            vec![IntBranchEvidence::default(); constructor.descriptor.type_parameters.len()];
         let mut inferred_type_args = self.infer_constructor_type_args(
             expr,
             args,
             expected,
             constructor,
-            is_ok.then_some(&mut success_evidence),
+            &mut argument_evidence,
         );
         fill_unknown_constructor_type_args(&mut inferred_type_args, expected, constructor);
         let type_args = self.select_constructor_type_args(
@@ -49,7 +48,9 @@ impl<'a> FunctionChecker<'a> {
             );
         }
         let inferred = adt::refined_constructed_type_from_args(constructor, type_args);
-        self.retain_constructor_divisor_evidence(expr.node_id, &inferred, &success_evidence);
+        self.divisor_admission
+            .operand_types
+            .record_constructed_type(expr.node_id, &inferred, &argument_evidence);
         self.retain_expression_type(expr, &inferred, diagnostic_count, rejected_before);
         inferred
     }
@@ -100,30 +101,13 @@ impl<'a> FunctionChecker<'a> {
             .unwrap_or(inferred)
     }
 
-    fn retain_constructor_divisor_evidence(
-        &mut self,
-        node: NodeId,
-        inferred: &Type,
-        payload: &IntBranchEvidence,
-    ) {
-        let Some((success, _)) = adt::propagation_result_parts(inferred) else {
-            return;
-        };
-        // Only the Ok payload can establish the success type of a bare
-        // constructor. Err can use the expected success type to type-check,
-        // but contributes no independent success evidence to a branch join.
-        self.divisor_admission
-            .operand_types
-            .record_result_success(node, success, payload);
-    }
-
     fn infer_constructor_type_args(
         &mut self,
         expr: &Expr,
         args: &[Expr],
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor,
-        mut success_evidence: Option<&mut IntBranchEvidence>,
+        argument_evidence: &mut [IntBranchEvidence],
     ) -> Vec<Type> {
         let diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
@@ -141,7 +125,7 @@ impl<'a> FunctionChecker<'a> {
                 expected,
                 constructor,
                 &mut type_args,
-                success_evidence.take(),
+                argument_evidence,
             );
         }
         for arg in args.iter().skip(constructor.variant.payload_fields.len()) {
@@ -169,7 +153,7 @@ impl<'a> FunctionChecker<'a> {
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor,
         type_args: &mut ConstructorTypeArgConstraints,
-        success_evidence: Option<&mut IntBranchEvidence>,
+        argument_evidence: &mut [IntBranchEvidence],
     ) -> bool {
         let arg_expected = self.constructor_payload_expected(
             call,
@@ -182,11 +166,15 @@ impl<'a> FunctionChecker<'a> {
         );
         let diagnostic_count = self.diagnostics.len();
         let actual = self.infer_expr(arg, Some(&arg_expected));
-        if let Some(evidence) = success_evidence {
-            self.divisor_admission
-                .operand_types
-                .observe_result(arg.node_id, &actual, evidence);
-        }
+        self.divisor_admission
+            .operand_types
+            .observe_constructor_payload(
+                arg.node_id,
+                &actual,
+                constructor,
+                index,
+                argument_evidence,
+            );
         if self.diagnostics.len() != diagnostic_count {
             return false;
         }

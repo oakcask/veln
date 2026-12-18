@@ -295,6 +295,7 @@ enum StablePlaceFeasibleType {
 pub(in crate::analysis) struct PatternBinding {
     name: String,
     ty: Type,
+    operand_evidence: divisor_operand_types::OperandEvidence,
     node_id: NodeId,
     span: SourceSpan,
 }

@@ -4877,15 +4877,27 @@ diagnostic, not an input to the ordinary join.
 A written record annotation can independently establish the types of
 destructured fields. A constructor pattern in a `let` or `match` gets a fixed
 payload type from the selected declaration, even if the supplied constructor
-argument is ill-typed, unresolved, or absent. The pattern must match the tag
-and payload count of the declaration. For example, if `Box` declares one
+argument is ill-typed, unresolved, or absent. The constructor must belong to
+the input's type, its tag must be possible for that type, and the pattern
+must have the declared number of payloads. A recovery binding from an invalid
+selection does not establish `Int`, even when its reported type is `Int`.
+For example, if `Box` declares one
 `Int` payload, `let Box(n) = Box()` can supply `Int` for `n`, but a nonzero
 subsequent divisor does not admit the malformed construction. The check in
 `examples/specification/check/integer-zero-divisor-constructor-arity/` covers
-that boundary. The same type rule applies to a fixed payload of a
-generic constructor when another payload depends on an unresolved type
-argument. The dependent payload does not establish `Int` until that type
-argument is resolved. Similarly, given a local `f` annotated `fn(Int) -> Int`,
+that boundary. The same type rule applies to a fixed payload of a generic
+constructor even when another payload depends on an unresolved type argument.
+Where a payload depends on a type argument, the argument needs independent
+evidence, not merely a type filled in from context. With `Wrap(v: T)`,
+`let Wrap(e) = Wrap(Err("x"))` does not establish the success type of `e` any
+more than `let e = Err("x")` does. Matching the same wrapped value also does
+not establish that type. An annotation `Box<Result<Int, String>>` on the
+binding, or an independent `Ok(42)` payload, does. A payload template can
+also establish a type argument from a written function signature. A vector
+or dictionary literal does not establish an argument type solely by using
+a recovery binding as an element, key, or value.
+
+Similarly, given a local `f` annotated `fn(Int) -> Int`,
 `f(true) / 0` can report both the argument mismatch and the divisor error.
 The written result type supplies `Int`; it does not admit the call. A local
 alias can preserve that type, including one bound by reading or destructuring
@@ -4942,7 +4954,11 @@ argument or a private result constraint. The checks in
 `examples/specification/check/integer-zero-divisor-operand-paths/`,
 `examples/specification/check/integer-zero-divisor-branch-propagation/`, and
 `examples/specification/check/integer-zero-divisor-fixed-generic-calls/`
-exercise these type boundaries. The check in
+exercise these type boundaries. The
+[constructor provenance](../../examples/specification/check/integer-zero-divisor-constructor-provenance/) and
+[pattern selection](../../examples/specification/check/integer-zero-divisor-pattern-selection/)
+checks distinguish independent payload types from contextual types and
+invalid selections. The check in
 `examples/specification/check/integer-zero-divisors-human/` also verifies
 human messages for the zero divisor and the related operation.
 

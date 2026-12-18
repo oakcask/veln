@@ -111,7 +111,17 @@ impl<'a> FunctionChecker<'a> {
         );
         let pattern_diagnostic_count = self.diagnostics.len();
         self.check_let_pattern_supported(pattern);
-        let pattern_bindings = self.let_pattern_bindings(pattern, &binding_type);
+        let evidence = if type_origin.is_some() {
+            // The written type, not a context-completed initializer, is the
+            // evidence for an annotated binding.
+            Default::default()
+        } else {
+            self.divisor_admission
+                .operand_types
+                .expression(expr.node_id)
+        };
+        let pattern_bindings =
+            self.let_pattern_bindings(pattern, &binding_type, &evidence, initializer_failed);
         let generic_scheme = (annotation.is_none()
             && matches!(pattern.kind, PatternKind::Binding(_)))
         .then(|| self.transparent_generic_scheme(expr))
@@ -141,16 +151,6 @@ impl<'a> FunctionChecker<'a> {
         }
         if let Some(result_facts) = result_facts {
             self.bind_pattern_result_facts(&result_facts, pattern, binding_start);
-        }
-        if binding_context.type_origin.is_none() {
-            let evidence = &mut self.divisor_admission.operand_types;
-            let selected = evidence.expression(expr.node_id);
-            evidence.bind_pattern(
-                pattern,
-                &mut self.bindings[binding_start..],
-                &selected,
-                initializer_failed || binding_context.pattern_failed,
-            );
         }
     }
 
@@ -184,6 +184,9 @@ impl<'a> FunctionChecker<'a> {
         }
         let binding_index = self.bindings.len();
         self.push_binding(admitted);
+        self.divisor_admission
+            .operand_types
+            .bind(&self.bindings[binding_index], binding.operand_evidence);
         if context.omitted_annotation
             && (!context.initializer_failed || context.deferred_diagnostic.is_some())
             && !context.pattern_failed
