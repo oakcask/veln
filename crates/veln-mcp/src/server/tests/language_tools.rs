@@ -98,7 +98,8 @@ fn search_docs_discovers_cleanup_region_forms() {
         assert!(text.contains("Locals do not escape to siblings"));
         assert!(text.contains("inner"));
         assert!(text.contains("static, tooling, and executable surface"));
-        assert!(text.contains("ordered related cleanup failures"));
+        assert!(text.contains("remains primary"));
+        assert!(text.contains("cleanup failures attach to it in execution order"));
     }
 }
 
