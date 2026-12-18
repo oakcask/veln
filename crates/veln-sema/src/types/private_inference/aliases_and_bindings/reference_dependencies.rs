@@ -490,22 +490,8 @@ mod tests {
         // Intern a growing alphabet before the same 17 references. Neither
         // the candidate count nor the first relevant ID bounds useful work.
         let measurements = [1024, 2048, 4096].map(|unrelated| {
-            let mut text = String::from("fn value() -> Int\n");
             let unrelated: Vec<_> = (0..unrelated).map(|i| format!("unrelated_{i}")).collect();
-            let mut names = unrelated.iter();
-            for i in 0..17 {
-                for name in names.by_ref().take(unrelated.len() / 17) {
-                    text.push_str(name);
-                    text.push('\n');
-                }
-                text.push_str(&format!("read_{i}\n"));
-            }
-            text.push_str("begin\n");
-            for i in 0..17 {
-                text.push_str(&format!("read_{i}\n"));
-            }
-            text.push_str("end\nend\n");
-            let source = veln_source::SourceFile::new("main.veln", text);
+            let source = sparse_reference_source(&unrelated);
             let parsed = veln_syntax::parse(&source);
             assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
             let module = veln_ast::lower_surface_ast(&parsed.tree);
@@ -536,6 +522,24 @@ mod tests {
             work.references
         });
         assert_eq!(measurements, [measurements[0]; 3]);
+    }
+
+    fn sparse_reference_source(unrelated: &[String]) -> veln_source::SourceFile {
+        let mut text = String::from("fn value() -> Int\n");
+        let mut names = unrelated.iter();
+        for i in 0..17 {
+            for name in names.by_ref().take(unrelated.len() / 17) {
+                text.push_str(name);
+                text.push('\n');
+            }
+            text.push_str(&format!("read_{i}\n"));
+        }
+        text.push_str("begin\n");
+        for i in 0..17 {
+            text.push_str(&format!("read_{i}\n"));
+        }
+        text.push_str("end\nend\n");
+        veln_source::SourceFile::new("main.veln", text)
     }
 
     #[test]

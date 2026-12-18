@@ -400,7 +400,7 @@ fn recursive_call_admission_mismatch(
 
 #[test]
 fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
-    use crate::tests::analysis_fixture::{analyze, facts};
+    use crate::tests::analysis_fixture::analyze;
 
     const APPLY: &str = "fn apply<T, effect E>(f: fn(T) -> T effects [...E], x: T) -> T effects [...E]\n f(x)\nend\n";
     let mut mismatches = Vec::new();
@@ -475,21 +475,8 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
         {
             mismatches.push(format!("{case}\n{source}\n{mismatch}"));
         }
-        let function = fixture.environment.function("f").unwrap();
-        let callback_rows = facts(&fixture, "f")
-            .generic
-            .values()
-            .filter_map(|instance| match &instance.params[0] {
-                Type::Function { effects, .. } => Some(effects.as_slice()),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        let expected_rows = if accepted { vec![effects] } else { vec![] };
-        if function.effects != effects || callback_rows != expected_rows {
-            mismatches.push(format!(
-                "{case}\n{source}\nexpected effects {effects:?}, callback rows {expected_rows:?}\nobserved {:?}, {callback_rows:?}",
-                function.effects,
-            ));
+        if let Some(mismatch) = row_effect_publication_mismatch(&fixture, accepted, effects) {
+            mismatches.push(format!("{case}\n{source}\n{mismatch}"));
         }
         #[cfg(feature = "typing-oracle")]
         if let Some(mismatch) = recursive_call_admission_mismatch(&fixture, accepted) {
@@ -497,4 +484,29 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn row_effect_publication_mismatch(
+    fixture: &crate::tests::analysis_fixture::Fixture,
+    accepted: bool,
+    effects: &[&str],
+) -> Option<String> {
+    use crate::tests::analysis_fixture::facts;
+
+    let function = fixture.environment.function("f").unwrap();
+    let callback_rows = facts(fixture, "f")
+        .generic
+        .values()
+        .filter_map(|instance| match &instance.params[0] {
+            Type::Function { effects, .. } => Some(effects.as_slice()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let expected_rows = if accepted { vec![effects] } else { vec![] };
+    (function.effects != effects || callback_rows != expected_rows).then(|| {
+        format!(
+            "expected effects {effects:?}, callback rows {expected_rows:?}\nobserved {:?}, {callback_rows:?}",
+            function.effects,
+        )
+    })
 }

@@ -212,11 +212,9 @@ impl FunctionChecker<'_> {
         index: usize,
     ) -> bool {
         let parameter = params.get(index).unwrap_or(&Type::Unknown);
-        // A different binder's progress is not a reason to recheck this tree.
-        if inference.contexts[index].as_ref() == Some(parameter) {
+        if !inference.advance_argument_context(index, parameter) {
             return true;
         }
-        inference.contexts[index] = Some(parameter.clone());
         let context = call_argument_expected(parameter, &call.origin, None);
         let diagnostics_before = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
@@ -629,6 +627,16 @@ impl OrdinaryArguments {
             refused_argument: false,
             rejected_bounds: HashSet::new(),
         }
+    }
+
+    fn advance_argument_context(&mut self, index: usize, parameter: &Type) -> bool {
+        let context = &mut self.contexts[index];
+        // A different binder's progress is not a reason to recheck this tree.
+        if context.as_ref() == Some(parameter) {
+            return false;
+        }
+        *context = Some(parameter.clone());
+        true
     }
 
     fn contribute_checked_argument(

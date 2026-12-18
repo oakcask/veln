@@ -237,6 +237,7 @@ fn lexical_refusal_rejects_argument_evaluation_with_an_independent_value() {
             ),
             ("unrelated read", "begin\n evaluate()\n x\n x\n end", true),
         ] {
+            eprintln!("{target}: {case}");
             let source = format!(
                 "fn evaluate() -> () effects [fs]\n ()\nend\n\
                  fn fixed(value: Int) -> Int effects [stdio]\n value\nend\n\
@@ -244,66 +245,85 @@ fn lexical_refusal_rejects_argument_evaluation_with_an_independent_value() {
                  fn caller(flag: Bool, x: Int) -> Int\n let refused: Int = x / 0\n {call}({argument})\nend\n"
             );
             let (fixture, diagnostics) = analyze(&source);
-            let expected_effects = if admitted {
-                vec!["fs", "stdio"]
-            } else {
-                vec!["fs"]
-            };
-            let expected_instances = if admitted && target == "forward" {
-                vec![vec![Type::int()]]
-            } else {
-                vec![]
-            };
-            let mut effects = fixture
-                .environment
-                .function("caller")
-                .unwrap()
-                .effects
-                .clone();
-            effects.sort_unstable();
-            let observed = (
-                diagnostic_ids(&diagnostics),
-                effects.iter().map(String::as_str).collect::<Vec<_>>(),
-                facts(&fixture, "caller")
-                    .generic
-                    .values()
-                    .map(|instance| instance.ordinary_arguments.to_vec())
-                    .collect::<Vec<_>>(),
-            );
-            let expected = (
-                vec!["type.division_by_zero"],
-                expected_effects,
-                expected_instances,
-            );
-            if observed != expected {
-                mismatches.push(format!(
-                    "{target}: {case}: expected {expected:?}, observed {observed:?}"
-                ));
+            if let Some(mismatch) =
+                lexical_refusal_publication_mismatch(&fixture, &diagnostics, target, admitted)
+            {
+                mismatches.push(format!("{target}: {case}\n{source}\n{mismatch}"));
             }
             #[cfg(feature = "typing-oracle")]
+            if let Some(mismatch) =
+                lexical_refusal_argument_evidence_mismatch(&fixture, target, admitted)
             {
-                use crate::typing_oracle::observations::{Evidence, observe};
-                let bodies = observe(&fixture);
-                let decision = bodies
-                    .last()
-                    .unwrap()
-                    .decisions
-                    .values()
-                    .find(|d| d.target == target)
-                    .unwrap();
-                let slot = if admitted {
-                    Evidence::Accepted
-                } else {
-                    Evidence::Rejected
-                };
-                if decision.admitted != admitted
-                    || decision.arguments.len() != 1
-                    || decision.arguments[0].1 != slot
-                {
-                    mismatches.push(format!("{target}: {case}: expected admission {admitted}, slot {slot:?}; observed {decision:?}"));
-                }
+                mismatches.push(format!("{target}: {case}\n{source}\n{mismatch}"));
             }
         }
     }
-    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn lexical_refusal_publication_mismatch(
+    fixture: &Fixture,
+    diagnostics: &[Diagnostic],
+    target: &str,
+    admitted: bool,
+) -> Option<String> {
+    let expected_effects = if admitted {
+        vec!["fs", "stdio"]
+    } else {
+        vec!["fs"]
+    };
+    let expected_instances = if admitted && target == "forward" {
+        vec![vec![Type::int()]]
+    } else {
+        vec![]
+    };
+    let mut effects = fixture
+        .environment
+        .function("caller")
+        .unwrap()
+        .effects
+        .clone();
+    effects.sort_unstable();
+    let observed = (
+        diagnostic_ids(diagnostics),
+        effects.iter().map(String::as_str).collect::<Vec<_>>(),
+        facts(fixture, "caller")
+            .generic
+            .values()
+            .map(|instance| instance.ordinary_arguments.to_vec())
+            .collect::<Vec<_>>(),
+    );
+    let expected = (
+        vec!["type.division_by_zero"],
+        expected_effects,
+        expected_instances,
+    );
+    (observed != expected).then(|| format!("expected {expected:?}, observed {observed:?}"))
+}
+
+#[cfg(feature = "typing-oracle")]
+fn lexical_refusal_argument_evidence_mismatch(
+    fixture: &Fixture,
+    target: &str,
+    admitted: bool,
+) -> Option<String> {
+    use crate::typing_oracle::observations::{Evidence, observe};
+
+    let bodies = observe(fixture);
+    let decision = bodies
+        .last()
+        .unwrap()
+        .decisions
+        .values()
+        .find(|d| d.target == target)
+        .unwrap();
+    let slot = if admitted {
+        Evidence::Accepted
+    } else {
+        Evidence::Rejected
+    };
+    (decision.admitted != admitted
+        || decision.arguments.len() != 1
+        || decision.arguments[0].1 != slot)
+        .then(|| format!("expected admission {admitted}, slot {slot:?}; observed {decision:?}"))
 }
