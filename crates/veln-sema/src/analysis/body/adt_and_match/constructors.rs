@@ -16,16 +16,7 @@ impl<'a> FunctionChecker<'a> {
         let expected = expected
             .filter(|expected| adt::type_matches_descriptor(&expected.ty, constructor.descriptor));
         #[cfg(feature = "typing-oracle")]
-        if let Some(body) = self.observations.as_mut() {
-            body.constructor(
-                expr.node_id,
-                constructor,
-                &self.environment.adts,
-                expected.is_some_and(|expected| {
-                    matches!(expected.source, ExpectedTypeSource::AdmittedAggregate)
-                }),
-            );
-        }
+        self.observe_adt_constructor(expr.node_id, constructor, expected);
         let diagnostic_count = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
         let is_ok = constructor.variant.kind == AdtVariantKind::ResultOk;
@@ -38,26 +29,13 @@ impl<'a> FunctionChecker<'a> {
             is_ok.then_some(&mut success_evidence),
         );
         fill_unknown_constructor_type_args(&mut inferred_type_args, expected, constructor);
-        let expected_type_args = expected
-            .and_then(|expected| unification::adt_args(&expected.ty, constructor.descriptor));
-        let type_args = expected_type_args
-            .filter(|context_args| {
-                self.diagnostics.len() != diagnostic_count
-                    || (has_aggregate_context
-                        && *context_args != inferred_type_args
-                        && context_args.len() == inferred_type_args.len()
-                        && context_args.iter().zip(&inferred_type_args).all(
-                            |(context, inferred)| {
-                                !context.contains_unknown()
-                                    && is_assignable_nested_with_registry(
-                                        context,
-                                        inferred,
-                                        &self.environment.adts,
-                                    )
-                            },
-                        ))
-            })
-            .unwrap_or(&inferred_type_args);
+        let type_args = self.select_constructor_type_args(
+            expected,
+            constructor,
+            &inferred_type_args,
+            has_aggregate_context,
+            self.diagnostics.len() != diagnostic_count,
+        );
         if expected.is_none()
             && !has_aggregate_context
             && inferred_type_args.iter().any(Type::contains_unknown)
@@ -71,23 +49,85 @@ impl<'a> FunctionChecker<'a> {
             );
         }
         let inferred = adt::refined_constructed_type_from_args(constructor, type_args);
-        if let Some((success, _)) = adt::propagation_result_parts(&inferred) {
-            // A failed constructor can borrow the expected type arguments for
-            // recovery. Only the original Ok payload can establish the success
-            // type in that case. An admitted Err can still use normal context.
-            let evidence = &mut self.divisor_admission.operand_types;
-            if is_ok
-                || self.diagnostics.len() != diagnostic_count
+        self.retain_constructor_divisor_evidence(
+            expr.node_id,
+            &inferred,
+            is_ok,
+            self.diagnostics.len() != diagnostic_count
                 || self.rejected_call_applications != rejected_before
-                || args.len() != constructor.variant.payload_fields.len()
-            {
-                evidence.record_result_success(expr.node_id, success, &success_evidence);
-            } else {
-                evidence.record_expression_recovery(expr.node_id, Default::default());
-            }
-        }
+                || args.len() != constructor.variant.payload_fields.len(),
+            &success_evidence,
+        );
         self.retain_expression_type(expr, &inferred, diagnostic_count, rejected_before);
         inferred
+    }
+
+    #[cfg(feature = "typing-oracle")]
+    fn observe_adt_constructor(
+        &mut self,
+        node: NodeId,
+        constructor: AdtConstructor,
+        expected: Option<&ExpectedType>,
+    ) {
+        if let Some(body) = self.observations.as_mut() {
+            body.constructor(
+                node,
+                constructor,
+                &self.environment.adts,
+                expected.is_some_and(|expected| {
+                    matches!(expected.source, ExpectedTypeSource::AdmittedAggregate)
+                }),
+            );
+        }
+    }
+
+    fn select_constructor_type_args<'args>(
+        &self,
+        expected: Option<&'args ExpectedType>,
+        constructor: AdtConstructor,
+        inferred: &'args [Type],
+        has_aggregate_context: bool,
+        payload_diagnostic: bool,
+    ) -> &'args [Type] {
+        expected
+            .and_then(|expected| unification::adt_args(&expected.ty, constructor.descriptor))
+            .filter(|context| {
+                payload_diagnostic
+                    || (has_aggregate_context
+                        && *context != inferred
+                        && context.len() == inferred.len()
+                        && context.iter().zip(inferred).all(|(context, inferred)| {
+                            !context.contains_unknown()
+                                && is_assignable_nested_with_registry(
+                                    context,
+                                    inferred,
+                                    &self.environment.adts,
+                                )
+                        }))
+            })
+            .unwrap_or(inferred)
+    }
+
+    fn retain_constructor_divisor_evidence(
+        &mut self,
+        node: NodeId,
+        inferred: &Type,
+        is_ok: bool,
+        refused: bool,
+        payload: &IntBranchEvidence,
+    ) {
+        let Some((success, _)) = adt::propagation_result_parts(inferred) else {
+            return;
+        };
+        // A failed constructor can borrow the expected type arguments for
+        // recovery. Only the original Ok payload can establish the success
+        // type in that case. An admitted Err can still use normal context.
+        let evidence = &mut self.divisor_admission.operand_types;
+        if is_ok || refused {
+            evidence.record_result_success(node, success, payload);
+        } else {
+            evidence.record_expression_recovery(node, Default::default());
+        }
     }
 
     fn infer_constructor_type_args(
@@ -177,23 +217,10 @@ impl<'a> FunctionChecker<'a> {
         if admitted_expected
             && matches!(field.ty, AdtPayloadType::TypeParameter(_))
             && arg_expected.ty == Type::Unknown
-            && let Some(expected_payload) = expected
+            && let Some(required) = expected
                 .map(|expected| type_args.payload_expected(Some(&expected.ty), constructor, index))
-            && expected_payload != Type::Unknown
-            && actual != expected_payload
-            && !AggregateTypeJoin::new(&self.environment.adts, &expected_payload).is_some_and(
-                |mut joined| {
-                    joined.try_join(&self.environment.adts, &actual) && joined.has_resolved_result()
-                },
-            )
+            && self.reject_incompatible_payload_join(arg, &required, &actual, &arg_expected)
         {
-            self.check_assignable_nested(
-                arg,
-                &expected_payload,
-                &actual,
-                &arg_expected,
-                "call_argument",
-            );
             return false;
         }
         let has_context = (expected.is_some() && !admitted_expected)
@@ -220,6 +247,25 @@ impl<'a> FunctionChecker<'a> {
             diagnostic_count,
         );
         !refusal.evaluation
+    }
+
+    fn reject_incompatible_payload_join(
+        &mut self,
+        arg: &Expr,
+        required: &Type,
+        actual: &Type,
+        origin: &ExpectedType,
+    ) -> bool {
+        if *required == Type::Unknown
+            || actual == required
+            || AggregateTypeJoin::new(&self.environment.adts, required).is_some_and(|mut joined| {
+                joined.try_join(&self.environment.adts, actual) && joined.has_resolved_result()
+            })
+        {
+            return false;
+        }
+        self.check_assignable_nested(arg, required, actual, origin, "call_argument");
+        true
     }
 
     #[allow(clippy::too_many_arguments)]
