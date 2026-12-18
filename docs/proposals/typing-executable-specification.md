@@ -218,10 +218,14 @@ operand observations separate from independently diagnosed refusals. The
 already follows written callable fields bound to locals and resolved pipelines
 with a fixed written result. Extend the comparison to operands whose types
 need independent evidence beyond these and the other supported paths,
-including the success projection of `?`. Distinguish a written `Result`
-success type from a constructor success type supplied only for recovery.
-Compare the divisor observation independently of any propagation error or
-admission of the expression that uses the refused operator.
+including fixed written results of refused ordinary generic calls and the
+success projection of `?`. Distinguish a fixed written result from a result
+that depends on tentative type arguments. Check a fixed result selected by a
+block tail or a branch. For `?`, distinguish a written `Result` success type
+from a constructor success type supplied only for recovery, including when
+joining branches. Compare the divisor observation independently of any
+propagation error or admission of the expression that uses the refused
+operator.
 Extend the comparison of omitted private returns beyond the
 [tested scrutinee prefixes](../specification/typing/README.md#private-conditional-results).
 For ordinary generic calls, distinguish recovery types from independently

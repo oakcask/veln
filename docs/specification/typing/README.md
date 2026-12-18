@@ -2401,15 +2401,16 @@ It distinguishes a contradiction from a missing type premise. For example,
 an unresolved selection or an incompatible numeric operand can contradict an
 observation, whereas a call whose generic result cannot be reconstructed
 leaves this comparison unsupported. In particular, the written-result proof
-for a fixed nongeneric call is not a proof for a failed ordinary generic
-solve, even if the generic declaration writes a result that does not depend
-on its type parameters. The v56 divisor certificate does not independently
-reconstruct that witness or establish that such a failure withheld its call
-instance, effects, and tentative constraints. The checks in
-`examples/specification/check/integer-zero-divisor-fixed-generic-calls/`
-and the sema publication tests exercise those boundaries. The divisor
-certificate also does not reconstruct independent operand types through the
-success projection of `?`.
+for a fixed nongeneric call does not cover a failed ordinary generic call. The
+v56 divisor certificate cannot use the generic declaration's fixed written
+result as evidence of `Int`, even when selected through a block tail or a
+branch. It also does not establish that the failed generic call withheld its
+instance, invocation effects, and tentative constraints. The
+[constant integer divisor specification](../types.md#constant-integer-divisor-admission)
+links the CLI evidence for the divisor and argument diagnostics. The tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls.rs`
+check the withheld facts. The divisor certificate also does not reconstruct
+independent operand types through the success projection of `?`.
 When the proof needs that projection, it does not certify the presence or
 absence of a divisor refusal, or the non-admission of a consuming call based
 on that refusal. The separate [postfix projection comparison](#postfix-projection)

@@ -4893,28 +4893,35 @@ when `plus` takes two `Int` arguments and returns `Int`. If the selected
 callable instead returns `Bool`, the checker reports an operand type mismatch,
 not a zero-divisor diagnostic.
 
-If a resolved ordinary generic call has the correct argument count but an
-argument fails checking, a written result independent of the ordinary type
-parameters can still establish the operand type. For example, when
-`fixed<T>(seed: T, required: Int) -> Int` is selected, `fixed(true, false) / 0`
-reports both the argument mismatch and the zero divisor. The same applies
-with explicit type arguments or when a pipeline supplies the first argument.
-With a nonzero divisor the argument mismatch remains. A failed call does not
-establish `Int` from provisional type arguments: a written return of `T`
-that depends on an unresolved type argument is not a fixed result. This
-diagnostic evidence does not admit the invocation, publish its effects, or
-complete a binding. The check in
-`examples/specification/check/integer-zero-divisor-fixed-generic-calls/`
-contrasts failure with fixed and dependent return types.
+A refused call to a resolved ordinary-only generic function can still supply
+its written `Int` result for this diagnostic if the value argument count is
+correct. For example, when `fixed<T>(seed: T, required: Int) -> Int` is
+selected, `fixed(true, false) / 0` reports both the argument mismatch and the
+zero divisor. The same applies with explicit type arguments, with a pipeline
+that supplies the first argument, or when the failed call is the tail of a
+`begin` block. A handler expression preserves this evidence from its body.
+With a nonzero divisor the argument mismatch remains. The written `Int` can
+supply this evidence even if the type arguments cannot be solved; a written
+return of `T` cannot supply it from a provisional solution. This evidence
+neither contributes a type to the ordinary branch join nor admits the call,
+publishes its invocation effects, or completes a binding.
 
 For `?`, the operand's independently established `Result` success type
 supplies the corresponding type of the propagated value. For example,
 `value? / 0` with `value: Result<Int, Bool>` reports the zero divisor even
-if the enclosing function propagates a different error type. A fixed written
-return type can also establish the success type when the call's arguments
-fail checking, including a generic call with a fixed `Result<Int, String>`
-return. Written type evidence can also follow a selected field of the success
-value. For example, `(value?).n / 0` reports the zero divisor when `value` has type
+if the enclosing function propagates a different error type. A refused
+ordinary-only generic call can supply this evidence when the entire written
+result is concrete without solving its type parameters and the selected
+success type is `Int`. For example, if one branch ends in a refused call
+with a written `Result<Int, String>` and the other ends in `Ok(true)`, the
+written result can establish `Int` for a zero divisor after `?`. The argument
+and payload errors still stand. The check in
+`examples/specification/check/integer-zero-divisor-fixed-generic-calls/`
+covers fixed and dependent return types, a block tail, and a joined success
+projection.
+
+Written type evidence can also follow a selected field of the success value.
+For example, `(value?).n / 0` reports the zero divisor when `value` has type
 `Result<{n: Int}, Bool>`, even if error propagation fails. A failed
 constructor whose success type is `Int` only because it recovered with
 its expected type does not supply `Int`: `Ok(true)? / 0` and
