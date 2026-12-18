@@ -213,12 +213,15 @@ its own constraint.
 
 Check remaining pipeline invocations outside the direct call domain. Retain the [operator refusal evidence boundary](../specification/typing/README.md#operator-results)
 when extending to operands whose type is missing. Keep missing body or
-operand observations separate from independently diagnosed refusals. Extend
-the comparison of omitted private returns beyond the
-[tested scrutinee prefixes](../specification/typing/README.md#private-conditional-results)
-and extend comparison to ordinary generic bounds that depend on a refused
-divisor result. Distinguish a dependent operator result from an independent
-tail or argument without using a recovered type as evidence of admission.
+operand observations separate from independently diagnosed refusals. The
+[current divisor check](../specification/typing/README.md#constant-integer-divisors)
+can trace contradictions in operand type evidence through supported local
+initializers and field reads. Extend the comparison of omitted private returns
+beyond the [tested scrutinee prefixes](../specification/typing/README.md#private-conditional-results).
+For ordinary generic calls, distinguish recovery types from independently
+supported bounds. Include an independent block tail and a clean record field
+beside a refused field in the same argument. Neither an independent bound nor
+a recovered type certifies admission of the whole argument.
 Extend the [fixed-call comparison](../specification/typing/README.md#direct-calls)
 from local divisor proofs to reads of refused initializers. In a block or
 branch argument, derive evaluation refusal separately from any independent

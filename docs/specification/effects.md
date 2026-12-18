@@ -974,11 +974,9 @@ parameter can complete `noisy([])` and retain `noisy`'s effects even if a
 sibling has a refused divisor. This applies to calls, `perform`, source
 constructor payloads, and handler construction. In an inferred ordinary call,
 an independent `Int` bound on `T` can provide that context through a
-`Vec<T>` parameter even when the bound comes from a later argument or a clean
-field of a record whose other field is refused. A recovery type that depends
-on the refused divisor cannot supply the bound.
-A mismatch in a slot that does not constrain `T` does not discard the
-independent bound.
+`Vec<T>` parameter. The [generic bound rules](types.md#inferred-generic-direct-calls)
+explain how later arguments and independent fields can supply such a bound
+without admitting the invocation.
 
 Context from a local completion is lexical: an earlier argument can complete
 `xs` for `noisy(xs)` in a later argument, including within a block. Completing
@@ -1383,9 +1381,12 @@ context, but their diagnostics are still reported and their independent effects
 contribute to `A_i`. For ordinary arity or type recovery, the checker computes
 `A_i` without the declared parameter context. Refusal in a required input
 instead retains that context for [independent argument effects](#refused-effect-arguments),
-including ordered local completions from earlier arguments when the count is
-also wrong. Neither recovery admits the construction or publishes tentative
-local types.
+even when the count is also wrong. A surplus expression can use a local
+completed by an earlier argument in the same list, but receives no parameter
+context of its own. Neither recovery admits the construction or publishes
+tentative local types. The
+[`human diagnostic check`](../../examples/specification/check/integer-zero-divisor-handler-effects-human/)
+shows the arity and divisor errors alongside the retained argument effects.
 
 Starting with the body effects `R_(n+1)`, the remaining effects are `R_1`,
 where `R_i = A_i union (R_(i+1) minus M_i) union D_i`. An earlier entry can

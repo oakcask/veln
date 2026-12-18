@@ -1243,9 +1243,15 @@ does not supply a bound for completing other arguments. For example, in a call t
 `take<T>(first: T, second: T, rest: Vec<T>)`, a second argument of type `Bool`
 can supply the element type for `[]` even if the first argument is
 `1 / (1 / 0)`. This context checks the remaining arguments; it does not admit
-the call or commit an instance. If a different parameter does not match its
-argument, bounds that do not depend on that mismatch can still provide context
-for checking other arguments. This context can flow from a later argument;
+the call or commit an instance. Independent fields of a record argument can
+contribute even if using the whole record would require a refused field. For
+example, a parameter `{seed: T, bad: T}` can obtain a `Bool` bound from
+`{seed: true, bad: x / 0}` when `x` is `Int`. The recovery type of `bad`
+does not contribute or conflict with that bound. If the parameter instead
+has type `{seed: Bool, bad: T}`, this record supplies no bound for `T`. If a
+different parameter does not match its argument, bounds that do not depend on
+that mismatch can still provide context for checking other arguments. This
+context can flow from a later argument;
 a local completion in that later argument cannot retroactively admit an earlier
 use of the local. See [argument effects during refusal](effects.md#refused-effect-arguments).
 The recovery case in
@@ -4848,11 +4854,13 @@ After both operands resolve to `Int`, an ordinary executable `/` or `%`
 expression is rejected if its divisor is an integer constant expression that
 evaluates to zero. The dividend need not be constant. A type returned only for
 diagnostic recovery does not establish `Int`: `(missing + 1) / 0` reports the
-unresolved name, not a zero divisor. An independently typed result can still
-establish `Int` despite an unrelated failure, such as a block with a failed
-preceding statement and an `Int` tail. The check in
-`examples/specification/check/integer-zero-divisor-operand-types/` demonstrates
-this distinction. An integer constant expression is one of the following:
+unresolved name, not a zero divisor. Saving such a result in an unannotated
+binding does not establish its type, but a binding with a written `Int` type
+supplies that type even if its initializer reports an error. An independent
+`Int` block tail, branch result, or selected field can also supply the type
+without making the expression's evaluation valid. See the
+[`operand-type check`](../../examples/specification/check/integer-zero-divisor-operand-types/)
+for these boundaries. An integer constant expression is one of the following:
 
 - An integer literal or a parenthesized integer constant expression.
 - Unary `-` or `~` applied to an integer constant expression.
@@ -4868,9 +4876,11 @@ if evaluated with `z` equal to zero.
 
 A failed evaluation does not produce a zero value. Each nested `/` or `%`
 checks its own divisor. For example, `x / (1 / (1 - 1))` rejects the inner
-division but does not report a zero divisor for the outer division. A computed
-shift count outside `0..63` still fails at runtime if the shift is reached;
-it does not make an enclosing divisor a constant zero.
+division but does not report a zero divisor for the outer division. In
+`((x % 0) + 1) / 0`, with `x: Int`, the inner refusal does not invalidate
+the dividend's `Int` type, so both divisors are reported. A computed shift
+count outside `0..63` still fails at runtime if the shift is reached; it does
+not make an enclosing divisor a constant zero.
 
 The check applies even in a branch that will not execute. It does not depend on
 constant folding. The divisor expression is the primary diagnostic span, and

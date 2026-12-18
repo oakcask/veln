@@ -2174,9 +2174,10 @@ retained row independently of the recovery result type. It can derive a
 divisor refusal in an integer expression, including in a supported block
 or conditional with an independent result. It pairs arguments with declared
 parameters when selecting the mask and declaration row from derived refusals.
-It does not use the observed construction decision for that selection. An
-ordinary type or arity error still uses the resolved declaration for the mask
-and declaration row. Unsupported subtrees do not count as checked.
+It does not use the observed construction decision for that selection. A
+type or arity error without a required divisor refusal still uses the resolved
+declaration for the mask and declaration row. Unsupported subtrees do not
+count as checked.
 
 The [generated comparison](#generated-comparisons) checks per-node residual
 rows and an enclosing private function's inferred row without supplying a
@@ -2198,10 +2199,14 @@ has a separate admission check. That check does not derive the retained row.
 The operation certificate does not derive divisor refusal through a block
 with an independent tail or from a refused branch. Complex combinations of
 these shapes, pipelines, and rejected invocations remain outside the handler
-row comparison. It also does not reconstruct the lexical local completions
-or inferred sibling bounds that can retain
+row comparison. It also does not reconstruct inferred sibling bounds or the
+lexical local completions that can retain
 [argument effects during refusal](../effects.md#refused-effect-arguments).
-These checks do not model execution or clause dispatch.
+This includes a surplus argument that uses a completion from an earlier
+construction argument when a required input is refused. The
+[`handler effect check`](../../../examples/specification/check/integer-zero-divisor-handler-effects-human/)
+exercises that combination outside the row certificate. These checks do not
+model execution or clause dispatch.
 
 ## Hole context and recovery
 
@@ -2349,17 +2354,20 @@ The owner failure is required even when operand type facts are missing. An
 operand type refusal on the same operator contradicts divisor refusal even
 when operand types are missing. A final unresolved or ambiguous value selection
 also contradicts the observation when the operand type depends on it. The
-checker follows numeric inputs, a sequence tail or branch result, and modeled
-unannotated local initializers and record fields. It does not treat every
-descendant failure as a failed type premise. A separately typed arm or a clean
-block tail can still supply the type. A known
-non-`Int` operand or a divisor proved nonzero or without a constant value
-also disproves the observation. Missing type or syntax evidence alone cannot
-establish refusal. `Float` division does not use the divisor judgement, and
-predicate arithmetic is outside this comparison. The
-[facts tests](typing-facts-tests.pl) reject fabricated refusals when the
-dividend depends on failed lookup or an incompatible numeric operand, and
-preserve refusals with independent type evidence.
+checker follows numeric inputs, the expression tail of a sequence, and the
+result paths of a `match` or an `if` with a final `else`. A failure in a
+branch blocks the result type through this check only if every result path
+is blocked. For a simple unannotated binding, the checker follows its
+initializer. For a field read, it can follow the selected field of a record
+literal, including through such a binding. It does not follow every descendant: a failed block prefix, an
+unselected field, or a nested zero-divisor refusal is not by itself evidence
+against the operand type. A known non-`Int` operand or a divisor proved
+nonzero or without a constant value also disproves the observation. Missing
+type or syntax evidence alone cannot establish refusal. `Float` division does
+not use the divisor judgement, and predicate arithmetic is outside this
+comparison. The [facts tests](typing-facts-tests.pl) reject fabricated refusals
+when the dividend depends on failed lookup or an incompatible numeric operand,
+and preserve refusals with independent type evidence.
 
 For an annotated local function value, the direct call certificate also
 follows the resolved binding to a fixed source call in its initializer. If
@@ -2368,7 +2376,9 @@ supply the callable shape but not admission. A direct invocation of that
 local contributes no invocation effects and cannot serve as an admitted
 handler argument. This check does not trace arbitrary initializer forms.
 
-This proof starts from completed operand types. It does not certify which
+An independent refusal proof for a directly supplied argument starts from
+completed `Int` operand types and requires no contradictory evidence along
+these supported type paths. It does not certify which
 [omitted private returns](../types.md#inference-rules) or [ordinary generic
 bounds](../types.md#inferred-generic-direct-calls) depend on a refused result.
 The semantic regressions in
@@ -2578,10 +2588,12 @@ or [incompatible element](typing-fixtures/expressions/rejected/variadic-calls.pl
 prevents admission. The checker compares this local decision in both
 directions. For a fixed direct call with a `/` or `%` expression as an argument,
 completed operand types and lexical divisor evidence can independently prove
-`divisor_refusal`. Such a proof requires rejection at that argument slot and
-at the call, regardless of any recovered result type. The proof does not use
-the diagnostic observation or the reported argument evidence. This comparison
-does not derive rejection from a read of an earlier refused initializer.
+`divisor_refusal` if there is no
+[contradictory operand type evidence](#constant-integer-divisors). Such a proof
+requires rejection at that argument slot and at the call, regardless of any
+recovered result type. The proof does not use the diagnostic observation or
+the reported argument evidence. This comparison does not derive rejection
+from a read of an earlier refused initializer.
 It does not prove that a non-tail read or one refused branch rejects a whole
 argument whose selected type is independently supported. Regressions in
 `crates/veln-sema/src/tests/integer_divisor_recovery/fixed_calls.rs`

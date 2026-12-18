@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#usage; behavior=#current-contract; limits=#generation-gates
-update-when: The language-reference catalog schema, embedded build output, digest transcript, Markdown renderer, MCP publication, source authorities, build generation, or executable catalog evidence changes.
+update-when: The language-reference catalog schema, public topic descriptors or selected examples, grammar or typing projection inputs, embedded build output, digest transcript, Markdown renderer, MCP publication, build generation, or executable catalog evidence changes.
 ---
 
 # Language Reference Catalog
@@ -81,8 +81,9 @@ selects executable conditional examples with separate trace support sources. The
 own branch typing, selection, no-op fallback, and cleanup behavior. The generated
 catalog and rendered-resource digests include that descriptor text, example,
 and the updated complete grammar. The same topic explains
-[constant integer divisor admission](types.md#constant-integer-divisor-admission)
-and selects a checker example showing rejection at a constant zero divisor.
+[constant integer divisor admission](types.md#constant-integer-divisor-admission),
+including the requirement for established `Int` operand types, and selects
+a checker example showing rejection at a constant zero divisor.
 It distinguishes executable expressions from
 [module immutable value initializers](types.md#module-immutable-value-initializers),
 which retain only the literal-zero remainder check for divisors.
@@ -139,9 +140,10 @@ propagation retain independently known sibling and value types. Typed parameters
 locals, and constructors can supply lower bounds. A diagnostic recovery type
 that depends on a refused constant integer divisor cannot supply a
 [generic argument bound](types.md#inferred-generic-direct-calls).
-Independent argument bounds can still provide context without admitting a call
-that requires a refused value. A provisional singleton or record-width
-candidate does not fix the context for a later independent contribution;
+Independent argument bounds, including from a clean field of a refused record,
+can still provide context without admitting a call that requires a refused value.
+A provisional singleton or record-width candidate does not fix the context for
+a later independent contribution;
 all lower bounds still participate in the join. Explicit type
 arguments and complete expected-result projections remain fixed and reject
 incompatible bounds. Completing a monomorphic local inside an argument block
@@ -437,7 +439,10 @@ The handled body's result type does not replace those parameter contexts.
 Accepted construction can complete shared monomorphic locals for sibling
 arguments, later entries, and the handled body without exposing block locals.
 Rejected construction exports no tentative completion or contextual instance;
-independent argument effects remain required. Wrong construction arity reports
+independent argument effects remain required. The descriptor distinguishes
+ordinary arity recovery from the
+[ordered effect calculation](effects.md#ordered-handler-applications) when a
+required input is refused. Wrong construction arity reports
 `core.call_arity_mismatch` at the handler path with count facts and a declaration
 note. Handler owner, import, visibility, and companion access still apply.
 Selected instances retain their concrete types and owner through checked

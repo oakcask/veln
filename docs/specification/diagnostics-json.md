@@ -1320,13 +1320,14 @@ arity or type error, a resolved handler still participates in the
 The arity examples therefore do not report a missing `Ask` effect from the
 handled body. In contrast, a construction that requires a refused divisor
 input does not discharge the handled effect or add the declaration's effects,
-even when arity is also wrong. A refused surplus argument reports its divisor
-error alongside the arity error but does not prevent the resolved handler from
-masking the body's effect and contributing its declaration effects. An
-independent argument effect can still cause `effect.missing_public`; the
-related `effect_provenance` note identifies the call that contributes it. The human check in
-`examples/specification/check/integer-zero-divisor-handler-effects-human/`
-distinguishes refusal in a required position from refusal in a surplus one.
+even when arity is also wrong. If refusal is confined to surplus arguments,
+the divisor error still appears alongside the arity error, but the resolved
+handler keeps its mask and declaration effects. In either case, an independent
+argument effect can still cause `effect.missing_public`; the related
+`effect_provenance` note identifies the call that contributes it. The
+[`human check`](../../examples/specification/check/integer-zero-divisor-handler-effects-human/)
+distinguishes the two cases and shows that a surplus argument can retain an
+effect using an earlier local completion when a required input is refused.
 
 A wrong operation argument count reports `core.call_arity_mismatch` at the
 whole `perform` expression. `details.facts.expected_argument_count` and
@@ -1811,7 +1812,12 @@ entry has `kind: "operation"` and the span of the complete operation.
 The [`human`](../../examples/specification/check/integer-zero-divisors-human/)
 and [`JSON`](../../examples/specification/check/integer-zero-divisors-json/)
 checks cover the divisor spans and related context for literal and computed
-zeros. This is a static diagnostic, not a runtime failure record.
+zeros. A recovered `Int` alone does not produce this diagnostic. For example,
+`(true + 1) % (1 - 1)` reports the operand mismatch, not a zero divisor. If an
+independent result establishes `Int`, both the divisor and the unrelated
+error can be reported. The [`operand-type check`](../../examples/specification/check/integer-zero-divisor-operand-types/)
+covers these outcomes. This is a static diagnostic, not a runtime failure
+record.
 
 A type available only for recovery does not establish an additional mismatch
 at a dependent call. For example, a comparison using the result of a fixed

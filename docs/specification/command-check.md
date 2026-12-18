@@ -45,12 +45,12 @@ boundary.
 
 ## Analysis gates
 
-A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
-in an ordinary executable `/` or `%` expression fails semantic analysis, even
-in a branch that will not execute. Both human and JSON output report the
-divisor as the primary location and the operation as related context. See
-[diagnostics](diagnostics-json.md#diagnostic-families). If the error occurs in
-a [`veln fail` doctest](command-test.md#executable-doctests), it satisfies the
+In an ordinary executable `/` or `%` expression with two established `Int`
+operand types, a [constant zero divisor](types.md#constant-integer-divisor-admission)
+fails semantic analysis, even in a branch that will not execute. Both human
+and JSON output report the divisor as the primary location and the operation
+as related context; see [the diagnostic fields](diagnostics-json.md#diagnostic-families).
+If the error occurs in a [`veln fail` doctest](command-test.md#executable-doctests), it satisfies the
 expected analysis failure. `check` does not emit that expected diagnostic.
 
 For an ordinary function with type binders, `check` resolves each binder only
