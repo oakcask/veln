@@ -106,7 +106,10 @@ pub(super) fn io_provider_state_surface_signature(
     }
 }
 
-fn surface_state_signature(expected: Option<&Type>, first: Option<&Type>) -> (Vec<Type>, Type) {
+pub(crate) fn surface_state_signature(
+    expected: Option<&Type>,
+    first: Option<&Type>,
+) -> (Vec<Type>, Type) {
     let item = expected
         .and_then(surface_state_item)
         .or_else(|| first.map(state_item_type))

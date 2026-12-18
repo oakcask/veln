@@ -24,6 +24,7 @@ use crate::types::signatures::{
 pub(crate) mod generic;
 mod io_provider_state;
 
+pub(crate) use io_provider_state::surface_state_signature as io_provider_allocation_signature;
 use io_provider_state::{io_provider_state_core_signature, io_provider_state_surface_signature};
 
 pub(crate) struct TypeBinding<'a> {
@@ -500,7 +501,7 @@ fn lowered_function_types(function: &FunctionSignature) -> (Vec<CoreType>, CoreT
     )
 }
 
-fn is_io_provider_function(function: &FunctionSignature) -> bool {
+pub(crate) fn is_io_provider_function(function: &FunctionSignature) -> bool {
     function.package_name.as_deref() == Some(veln_stdlib::PACKAGE_NAME)
         && function.module_name.as_deref() == Some("std::io_provider")
 }

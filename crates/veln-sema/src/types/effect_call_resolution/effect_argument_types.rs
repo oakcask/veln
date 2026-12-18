@@ -349,25 +349,47 @@ fn type_for_effect_call(
         }
     }
 
-    if let Some(EffectValueType::Function(signature)) = effect_value_type_for_expr(callee, context)
-        && !signature.type_parameters.is_empty()
-    {
-        if !context.explicit_calls.supports_inference(signature)
-            || args.len() != signature.params.len()
+    let target = effect_value_type_for_expr(callee, context);
+    if let Some(EffectValueType::Function(signature)) = target {
+        if matches!(callee.kind, ExprKind::NamePath { .. })
+            && crate::call_resolution::is_io_provider_function(signature)
+            && signature.name == "state"
         {
-            return None;
+            return type_for_effect_io_provider_allocation(args, expected, context);
         }
-        return type_for_inferred_effect_call(signature, args, expected, context);
+        if !signature.type_parameters.is_empty() {
+            if !context.explicit_calls.supports_inference(signature)
+                || args.len() != signature.params.len()
+            {
+                return None;
+            }
+            return type_for_inferred_effect_call(signature, args, expected, context);
+        }
     }
 
     if let Some((constructed, _)) = effect_constructor_call(callee, args, expected, context) {
         return Some(constructed);
     }
-    type_for_callable_effect_call(
-        effect_value_type_for_expr(callee, context)?.callable()?,
-        args,
-        context,
-    )
+    type_for_callable_effect_call(target?.callable()?, args, context)
+}
+
+// The standard allocator is specialized by its initial value. The declaration
+// placeholder `State<T>` is not the type of an admitted handler argument.
+fn type_for_effect_io_provider_allocation(
+    args: EffectCallArguments<'_>,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    use crate::call_resolution::io_provider_allocation_signature;
+    use crate::type_relations::is_assignable_with_registry;
+
+    if args.len() != 1 {
+        return None;
+    }
+    let (initial_params, _) = io_provider_allocation_signature(Some(expected), None);
+    let actual = type_for_effect_call_argument(args.iter().next()?, &initial_params[0], context)?;
+    let (params, state) = io_provider_allocation_signature(Some(expected), Some(&actual));
+    is_assignable_with_registry(&params[0], &actual, context.adts).then_some(state)
 }
 
 fn type_for_callable_effect_call(
