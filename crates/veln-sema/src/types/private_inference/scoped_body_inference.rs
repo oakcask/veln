@@ -379,6 +379,41 @@ fn infer_private_let_line(
             context,
         )
     };
+    let count = context.bindings.len();
+    let (accepted, awaiting_private_return) =
+        bind_private_let_pattern(pattern, &initializer, context);
+    if context.bindings.len() > count {
+        context.bindings.link_monotype_alias(count, alias_source);
+        // Like the body checker, inherit identity only from a reliable direct
+        // lexical alias. Computed initializers and field reads are new values.
+        if initializer.accepted
+            && *context.failures == failures_before
+            && let Some(place) = refinement_source
+        {
+            context.bindings.link_match_refinement_alias(count, place);
+        }
+    }
+    if let Some(binding) = context.bindings.get_mut(count) {
+        binding.generic_scheme = scheme;
+    }
+    (
+        PrivateExprInference {
+            accepted,
+            divisor_refused: initializer.divisor_refused,
+            awaiting_private_return,
+            ..PrivateExprInference::successful(Type::unit())
+        },
+        may_contribute,
+    )
+}
+
+// Bind the pattern's recovery shape without losing the initializer evidence
+// that later local reads need to decide whether the value is available.
+fn bind_private_let_pattern(
+    pattern: &Pattern,
+    initializer: &PrivateExprInference,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> (bool, bool) {
     let ty = &initializer.ty;
     let pattern_accepted = private_let_pattern_accepted(
         pattern,
@@ -388,7 +423,8 @@ fn infer_private_let_line(
         context.uses,
         context.adts,
     );
-    context.accepted &= initializer.accepted && pattern_accepted;
+    let accepted = initializer.accepted && pattern_accepted;
+    context.accepted &= accepted;
     let count = context.bindings.len();
     if pattern_accepted {
         collect_typed_let_pattern_bindings(
@@ -416,29 +452,7 @@ fn infer_private_let_line(
             binding.awaiting_private_return = true;
         }
     }
-    if context.bindings.len() > count {
-        context.bindings.link_monotype_alias(count, alias_source);
-        // Like the body checker, inherit identity only from a reliable direct
-        // lexical alias. Computed initializers and field reads are new values.
-        if initializer.accepted
-            && *context.failures == failures_before
-            && let Some(place) = refinement_source
-        {
-            context.bindings.link_match_refinement_alias(count, place);
-        }
-    }
-    if let Some(binding) = context.bindings.get_mut(count) {
-        binding.generic_scheme = scheme;
-    }
-    (
-        PrivateExprInference {
-            accepted: initializer.accepted && pattern_accepted,
-            divisor_refused: initializer.divisor_refused,
-            awaiting_private_return,
-            ..PrivateExprInference::successful(Type::unit())
-        },
-        may_contribute,
-    )
+    (accepted, awaiting_private_return)
 }
 
 fn infer_private_local_annotation(

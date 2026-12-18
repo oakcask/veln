@@ -23,25 +23,7 @@ pub(super) fn infer_private_match_type(
     };
     let mut selection = RequiredInputs::new(context);
     let scrutinee_outcome = context.infer_outcome(scrutinee, scrutinee_expected.as_ref());
-    // Selection tests consume the scrutinee, not just the type of its tail.
-    // Where an aggregate exposes specific independent paths, inspect only
-    // the parts the patterns actually test.
-    let rejected_selection = if scrutinee_outcome.has_rejected_value() {
-        selection_tests(arms).fold(ValueRefusal::None, |refusal, pattern| {
-            refusal
-                | pattern_value_refusal(pattern, &scrutinee_outcome.recovery_only)
-                | scrutinee_outcome
-                    .selected_constraints
-                    .as_ref()
-                    .map_or(ValueRefusal::None, |fact| {
-                        pattern_value_refusal(pattern, fact)
-                    })
-        })
-    } else if scrutinee_outcome.divisor_refused && selection_tests(arms).any(pattern_tests_value) {
-        ValueRefusal::ZeroDivisor
-    } else {
-        ValueRefusal::None
-    };
+    let rejected_selection = match_selection_refusal(arms, &scrutinee_outcome);
     if scrutinee_outcome.awaiting_private_return {
         selection.observe(&scrutinee_outcome);
     }
@@ -80,6 +62,28 @@ pub(super) fn infer_private_match_type(
         result.selected_constraints = None;
     }
     result
+}
+
+// Selection tests consume the scrutinee, not just the type of its tail.
+// Where an aggregate exposes independent paths, inspect only the parts the
+// patterns actually test.
+fn match_selection_refusal(arms: &[MatchArm], scrutinee: &PrivateExprInference) -> ValueRefusal {
+    if scrutinee.has_rejected_value() {
+        selection_tests(arms).fold(ValueRefusal::None, |refusal, pattern| {
+            refusal
+                | pattern_value_refusal(pattern, &scrutinee.recovery_only)
+                | scrutinee
+                    .selected_constraints
+                    .as_ref()
+                    .map_or(ValueRefusal::None, |fact| {
+                        pattern_value_refusal(pattern, fact)
+                    })
+        })
+    } else if scrutinee.divisor_refused && selection_tests(arms).any(pattern_tests_value) {
+        ValueRefusal::ZeroDivisor
+    } else {
+        ValueRefusal::None
+    }
 }
 
 fn selection_tests(arms: &[MatchArm]) -> impl Iterator<Item = &Pattern> {

@@ -237,8 +237,6 @@ fn generic_explicit_success_commits_argument_local_alias_completion_without_revi
 
 #[test]
 fn explicit_call_awaits_a_recursive_argument_without_lending_its_result() {
-    use crate::tests::analysis_fixture::analyze;
-
     let mut mismatches = Vec::new();
     for (case, declarations, body, result, diagnostic) in [
         (
@@ -404,26 +402,47 @@ fn explicit_call_awaits_a_recursive_argument_without_lending_its_result() {
         ),
     ] {
         eprintln!("{case}");
-        let source = format!("{IDENTITY}{declarations}{body}");
-        let (fixture, diagnostics) = analyze(&source);
-        let call_count = if body.contains("identity(f())") { 2 } else { 1 };
-        if let Some(mismatch) = recursive_result_publication_mismatch(
-            &fixture,
-            &diagnostics,
+        check_recursive_explicit_call(
+            case,
+            declarations,
+            body,
             &result,
             diagnostic,
-            call_count,
-        ) {
-            mismatches.push(format!("{case}\n{source}\n{mismatch}"));
-        }
-        #[cfg(feature = "typing-oracle")]
-        if let Some(mismatch) =
-            recursive_call_admission_mismatch(&fixture, result != Type::Unknown, call_count)
-        {
-            mismatches.push(format!("{case}\n{source}\n{mismatch}"));
-        }
+            &mut mismatches,
+        );
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn check_recursive_explicit_call(
+    case: &str,
+    declarations: &str,
+    body: &str,
+    result: &Type,
+    diagnostic: Option<&str>,
+    mismatches: &mut Vec<String>,
+) {
+    use crate::tests::analysis_fixture::analyze;
+
+    let source = format!("{IDENTITY}{declarations}{body}");
+    let (fixture, diagnostics) = analyze(&source);
+    // A nested inferred identity call is a second generic call site.
+    let call_count = if body.contains("identity(f())") { 2 } else { 1 };
+    if let Some(mismatch) = recursive_result_publication_mismatch(
+        &fixture,
+        &diagnostics,
+        result,
+        diagnostic,
+        call_count,
+    ) {
+        mismatches.push(format!("{case}\n{source}\n{mismatch}"));
+    }
+    #[cfg(feature = "typing-oracle")]
+    if let Some(mismatch) =
+        recursive_call_admission_mismatch(&fixture, *result != Type::Unknown, call_count)
+    {
+        mismatches.push(format!("{case}\n{source}\n{mismatch}"));
+    }
 }
 
 fn recursive_result_publication_mismatch(

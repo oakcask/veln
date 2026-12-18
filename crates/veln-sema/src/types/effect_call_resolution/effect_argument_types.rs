@@ -366,6 +366,16 @@ fn type_for_effect_call(
         }
     }
 
+    type_for_resolved_effect_call(callee, target, args, expected, context)
+}
+
+fn type_for_resolved_effect_call(
+    callee: &Expr,
+    target: Option<EffectValueType<'_>>,
+    args: EffectCallArguments<'_>,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
     if let Some(EffectValueType::Function(signature)) = target {
         if signature.refused_divisor_return {
             return None;

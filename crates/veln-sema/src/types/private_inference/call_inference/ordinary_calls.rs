@@ -32,6 +32,29 @@ pub(in super::super) struct OrdinaryArgumentStatus {
     awaiting_private_return: bool,
 }
 
+impl OrdinaryArgumentStatus {
+    fn for_invocation(arguments: &[Self], has_progress: bool) -> Self {
+        let refusal = arguments
+            .iter()
+            .map(|status| status.refusal)
+            .max()
+            .unwrap_or_default();
+        let awaiting_private_return = refusal == ValueRefusal::None
+            && has_progress
+            && arguments
+                .iter()
+                .any(|status| status.awaiting_private_return)
+            && arguments
+                .iter()
+                .all(|status| status.complete || status.awaiting_private_return);
+        Self {
+            refusal,
+            complete: false,
+            awaiting_private_return,
+        }
+    }
+}
+
 // One call owns one binding journal across argument queries and retries. Both
 // private result inference and effect acceptance must see the same completed
 // monotypes, including transparent alias groups.
@@ -94,27 +117,8 @@ pub(in super::super) fn infer_private_ordinary_instance(
         &local_completion,
         context,
     );
-    let refusal = argument_statuses
-        .iter()
-        .map(|status| status.refusal)
-        .max()
-        .unwrap_or_default();
-    let awaiting_private_return = refusal == ValueRefusal::None
-        && progress.is_some()
-        && argument_statuses
-            .iter()
-            .any(|status| status.awaiting_private_return)
-        && argument_statuses
-            .iter()
-            .all(|status| status.complete || status.awaiting_private_return);
-    (
-        progress,
-        OrdinaryArgumentStatus {
-            refusal,
-            complete: false,
-            awaiting_private_return,
-        },
-    )
+    let invocation = OrdinaryArgumentStatus::for_invocation(&argument_statuses, progress.is_some());
+    (progress, invocation)
 }
 
 // Only the completed instance may publish local binding completions.

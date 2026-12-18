@@ -1,4 +1,4 @@
-use super::{Type, analyze, diagnostic_ids};
+use super::{Diagnostic, Fixture, Type, analyze, diagnostic_ids};
 
 #[test]
 fn constructor_completion_requires_payload_evaluation() {
@@ -206,95 +206,165 @@ fn handler_eligibility_uses_invocation_admission_not_the_call_result_type() {
         ),
     ] {
         eprintln!("{case}");
-        let clause = if effectful {
-            "begin\n stdio::println(\"handler\")\n 1\n end"
-        } else {
-            "1"
-        };
-        let handle = if outer.is_empty() {
-            format!("handle {body} with answer({argument})")
-        } else {
-            format!("handle {body} with\n {outer}answer({argument})\nend")
-        };
-        let declared = if effects.contains(&"concurrency") {
-            " effects [concurrency]"
-        } else {
-            ""
-        };
-        let source = format!(
-            "effect Ask\n value() -> Int\nend\n\
-             handler answer(arg: {parameter}) for Ask\n value() => {clause}\nend\n\
-             handler fallback() for Ask\n value() => 0\nend\n\
-             fn id(x: Int) -> Int\n x\nend\n\
-             fn maker(x: Int) -> fn(Int) -> Int\n id\nend\n\
-             fn helper(x: Int) -> Int\n {setup}\n {handle}\nend\n\
-             pub fn demo(x: Int) -> Int{declared}\n helper(x)\nend\n\
-             pub fn direct(x: Int) -> Int{declared}\n {setup}\n {handle}\nend\n"
+        let source = handler_invocation_source(
+            parameter,
+            argument,
+            setup,
+            body,
+            outer,
+            effectful,
+            effects.contains(&"concurrency"),
         );
         let (fixture, diagnostics) = analyze(&source);
-        for function in ["helper", "demo", "direct"] {
-            let mut actual = fixture
-                .environment
-                .function(function)
-                .unwrap()
-                .effects
-                .clone();
-            actual.sort();
-            if actual != effects {
-                mismatches.push(format!("{case}: {function} expected {effects:?}, got {actual:?}\n{source}\n{diagnostics:#?}"));
-            }
-        }
-        let mut expected_ids = Vec::new();
-        if !admitted {
-            expected_ids.extend(["type.division_by_zero"; 2]);
-        }
-        if effects.iter().any(|effect| *effect != "concurrency") {
-            expected_ids.extend(["effect.missing_public"; 2]);
-        }
-        expected_ids.sort_unstable();
-        let mut ids = diagnostic_ids(&diagnostics);
-        ids.sort_unstable();
-        if ids != expected_ids {
-            mismatches.push(format!(
-                "{case}: expected {expected_ids:?}\n{source}\n{diagnostics:#?}"
-            ));
-        }
+        check_handler_effect_publication(
+            &fixture,
+            &diagnostics,
+            case,
+            &source,
+            admitted,
+            effects,
+            &mut mismatches,
+        );
         #[cfg(feature = "typing-oracle")]
-        {
-            use crate::typing_oracle::observations::{HandlerEntryObservation, observe};
-            let bodies = observe(&fixture);
-            for (idx, function) in [(2, "helper"), (4, "direct")] {
-                if argument.starts_with("fun(") {
-                    let decision = bodies[idx]
-                        .decisions
-                        .values()
-                        .find(|call| call.target == "fun");
-                    if decision.map(|call| call.admitted) != Some(admitted) {
-                        mismatches.push(format!("{case}: {function} expected local invocation admission {admitted}\n{source}"));
-                    }
-                }
-                let mut entries: Vec<_> = bodies[idx]
-                    .handler_entries
-                    .iter()
-                    .map(|((_, position), entry)| {
-                        let admitted = match entry {
-                            HandlerEntryObservation::Selected(entry) => Some(entry.admitted),
-                            _ => None,
-                        };
-                        (*position, admitted)
-                    })
-                    .collect();
-                entries.sort_unstable();
-                let expected = if outer.is_empty() {
-                    vec![(0, Some(admitted))]
-                } else {
-                    vec![(0, Some(true)), (1, Some(admitted))]
-                };
-                if entries != expected {
-                    mismatches.push(format!("{case}: {function} expected handler entries {expected:?}, got {entries:?}\n{source}"));
-                }
-            }
-        }
+        check_handler_invocation_admission(
+            &fixture,
+            case,
+            &source,
+            argument.starts_with("fun("),
+            !outer.is_empty(),
+            admitted,
+            &mut mismatches,
+        );
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn handler_invocation_source(
+    parameter: &str,
+    argument: &str,
+    setup: &str,
+    body: &str,
+    outer: &str,
+    effectful: bool,
+    declares_concurrency: bool,
+) -> String {
+    let clause = if effectful {
+        "begin\n stdio::println(\"handler\")\n 1\n end"
+    } else {
+        "1"
+    };
+    let handle = if outer.is_empty() {
+        format!("handle {body} with answer({argument})")
+    } else {
+        format!("handle {body} with\n {outer}answer({argument})\nend")
+    };
+    let declared = if declares_concurrency {
+        " effects [concurrency]"
+    } else {
+        ""
+    };
+    format!(
+        "effect Ask\n value() -> Int\nend\n\
+         handler answer(arg: {parameter}) for Ask\n value() => {clause}\nend\n\
+         handler fallback() for Ask\n value() => 0\nend\n\
+         fn id(x: Int) -> Int\n x\nend\n\
+         fn maker(x: Int) -> fn(Int) -> Int\n id\nend\n\
+         fn helper(x: Int) -> Int\n {setup}\n {handle}\nend\n\
+         pub fn demo(x: Int) -> Int{declared}\n helper(x)\nend\n\
+         pub fn direct(x: Int) -> Int{declared}\n {setup}\n {handle}\nend\n"
+    )
+}
+
+fn check_handler_effect_publication(
+    fixture: &Fixture,
+    diagnostics: &[Diagnostic],
+    case: &str,
+    source: &str,
+    admitted: bool,
+    effects: &[&str],
+    mismatches: &mut Vec<String>,
+) {
+    for function in ["helper", "demo", "direct"] {
+        let mut actual = fixture
+            .environment
+            .function(function)
+            .unwrap()
+            .effects
+            .clone();
+        actual.sort();
+        if actual != effects {
+            mismatches.push(format!("{case}: {function} expected {effects:?}, got {actual:?}\n{source}\n{diagnostics:#?}"));
+        }
+    }
+    let mut expected_ids = Vec::new();
+    if !admitted {
+        expected_ids.extend(["type.division_by_zero"; 2]);
+    }
+    if effects.iter().any(|effect| *effect != "concurrency") {
+        expected_ids.extend(["effect.missing_public"; 2]);
+    }
+    expected_ids.sort_unstable();
+    let mut ids = diagnostic_ids(diagnostics);
+    ids.sort_unstable();
+    if ids != expected_ids {
+        mismatches.push(format!(
+            "{case}: expected {expected_ids:?}\n{source}\n{diagnostics:#?}"
+        ));
+    }
+}
+
+#[cfg(feature = "typing-oracle")]
+fn check_handler_invocation_admission(
+    fixture: &Fixture,
+    case: &str,
+    source: &str,
+    invokes_local: bool,
+    has_fallback: bool,
+    admitted: bool,
+    mismatches: &mut Vec<String>,
+) {
+    use crate::typing_oracle::observations::observe;
+
+    let bodies = observe(fixture);
+    let expected = if has_fallback {
+        vec![(0, Some(true)), (1, Some(admitted))]
+    } else {
+        vec![(0, Some(admitted))]
+    };
+    for (idx, function) in [(2, "helper"), (4, "direct")] {
+        let body = &bodies[idx];
+        if invokes_local {
+            let decision = body.decisions.values().find(|call| call.target == "fun");
+            if decision.map(|call| call.admitted) != Some(admitted) {
+                mismatches.push(format!(
+                    "{case}: {function} expected local invocation admission {admitted}\n{source}"
+                ));
+            }
+        }
+        let entries = handler_entry_admissions(body);
+        if entries != expected {
+            mismatches.push(format!("{case}: {function} expected handler entries {expected:?}, got {entries:?}\n{source}"));
+        }
+    }
+}
+
+#[cfg(feature = "typing-oracle")]
+fn handler_entry_admissions(
+    body: &crate::typing_oracle::observations::Body,
+) -> Vec<(usize, Option<bool>)> {
+    use crate::typing_oracle::observations::HandlerEntryObservation;
+
+    let mut entries: Vec<_> = body
+        .handler_entries
+        .iter()
+        .map(|((_, position), entry)| {
+            let admitted = match entry {
+                HandlerEntryObservation::Selected(entry) => Some(entry.admitted),
+                _ => None,
+            };
+            (*position, admitted)
+        })
+        .collect();
+    entries.sort_unstable();
+    entries
 }
