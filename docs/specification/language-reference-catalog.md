@@ -83,8 +83,9 @@ catalog and rendered-resource digests include that descriptor text, example,
 and the updated complete grammar. The same topic explains
 [constant integer divisor admission](types.md#constant-integer-divisor-admission),
 including the requirement for established `Int` operand types. It includes
-source from `examples/specification/check/integer-zero-divisors-human/`
-to illustrate static rejection.
+`examples/specification/check/integer-zero-divisors-human/main.veln`
+to illustrate static rejection. The same case also checks `recovery.veln`,
+which is not selected for publication in this topic.
 It distinguishes executable expressions from
 [module immutable value initializers](types.md#module-immutable-value-initializers),
 which retain only the literal-zero remainder check for divisors.

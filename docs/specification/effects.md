@@ -1370,13 +1370,19 @@ examples check this rejection without exporting a contextual instance.
 
 For a list, let `A_i` be the effects retained from entry `i`'s context
 arguments. For a resolved handler, `M_i` contains its handled effect and
-`D_i` contains its handler declaration effects. Both sets are empty if
-handler lookup fails or a required construction input is refused because of
-a constant zero divisor. A supplied argument is required here if its position
-corresponds to a declared construction parameter. A divisor refusal in a
-surplus argument leaves the resolved handler's mask and declaration effects
-intact. A surplus expression has no parameter context of its own. Its
-diagnostics and independent evaluation effects still contribute to checking.
+`D_i` contains its handler declaration effects. A supplied argument is
+required here if its position corresponds to a declared construction
+parameter. Compute the sets for static checking as follows:
+
+| Construction outcome | Handled-effect mask `M_i` and declaration effects `D_i` |
+| --- | --- |
+| Handler lookup fails | Both sets are empty. |
+| A required argument is refused because of a constant zero divisor | Both sets are empty, even if the argument count is also wrong. |
+| The handler resolves and no required argument has that refusal | Retain both sets, including after an ordinary arity or type error or a divisor refusal confined to surplus arguments. |
+
+Retaining these sets does not admit a rejected construction. A surplus
+expression has no parameter context of its own. Its diagnostics and
+independent evaluation effects still contribute to checking.
 
 If a required argument has a refused divisor, its refusal does not discard
 parameter context for [independent argument effects](#refused-effect-arguments),
@@ -1386,7 +1392,8 @@ refusal in either a required or a surplus argument prevents construction and
 does not publish tentative local types outside the argument list. The human
 check in
 `examples/specification/check/integer-zero-divisor-handler-recovery-context-human/`
-shows required and surplus refusals directly and through a private wrapper.
+contrasts an ordinary type mismatch with required and surplus divisor
+refusals, both directly and through a private wrapper.
 The semantic tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/handler_arity_completion.rs`
 also check a refused required input with wrong arity, including a surplus

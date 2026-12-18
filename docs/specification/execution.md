@@ -1004,11 +1004,12 @@ handler list while preserving the specified dispatch and reply outcomes. The
 owns their source-visible dispatch and outcome contract. Cleanup registered by
 handler frames follows the same complete-list unwind. Every inner-to-outer
 cleanup runs after a successful body even when an inner cleanup fails; the
-first cleanup failure becomes primary and later failures are ordered related
-failures. An existing contract or runtime failure
-remains primary while every cleanup failure is attached in execution order.
-Only after the complete list unwinds does the surrounding handler become active
-again. The checked
+first cleanup failure becomes primary and later failures attach in execution
+order. An existing contract or runtime failure remains primary while every
+cleanup failure attaches in execution order. The
+[run report](run-json.md#envelope) distinguishes structured related notes from
+attachments that appear only in stderr. Only after the complete list unwinds
+does the surrounding handler become active again. The checked
 [`multiple-handler-cleanup-failure-precedence`](../../examples/specification/test/multiple-handler-cleanup-failure-precedence/)
 case compares those flat and nested outcomes through scoped Veln host fakes and
 JVM execution.

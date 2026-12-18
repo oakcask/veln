@@ -221,11 +221,15 @@ need independent evidence beyond these and the other supported paths,
 including fixed written results of refused ordinary generic calls and the
 success projection of `?`. Distinguish a fixed written result from a result
 that depends on tentative type arguments. Check a fixed result selected by a
-block tail or a branch. For `?`, distinguish a written `Result` success type
-from a constructor success type supplied only for recovery, including when
-joining branches. Compare the divisor observation independently of any
-propagation error or admission of the expression that uses the refused
-operator.
+block tail, a branch, or a field read, including when every branch arm is
+refused and there is no reported `Int` result at the selected path. For `?`,
+distinguish a written `Result` success type from a contextual success type
+on `Err`. Check that saving the `Err` in an unannotated local or alias does
+not turn that contextual type into independent evidence at a branch join.
+Use the [current specification's checked examples](../specification/types.md#constant-integer-divisor-admission)
+to distinguish these cases in the comparison. Compare the divisor observation
+independently of any propagation error or admission of the expression that
+uses the refused operator.
 Extend the comparison of omitted private returns beyond the
 [tested scrutinee prefixes](../specification/typing/README.md#private-conditional-results).
 For ordinary generic calls, distinguish recovery types from independently
