@@ -20,8 +20,8 @@ function runSuite(args, status = 0) {
   }
 }
 
-for (const [suite, packages, scope] of [
-  ["package-veln-sema", "veln-sema", ["-p", "veln-sema", "--jobs", "1"]],
+for (const [suite, packages, scope, environment = []] of [
+  ["package-veln-sema", "veln-sema", ["-p", "veln-sema"], ["env", "CARGO_BUILD_JOBS=1"]],
   ["package-veln-cli", "veln-cli", ["-p", "veln-cli"]],
   ["toolchain", "veln-cli", ["-p", "veln-cli", "--test", "toolchain_harness"]],
   ["repository-example", "veln-repo-fuzz veln-repo-workflow-scripts", ["-p", "veln-repo-fuzz", "-p", "veln-repo-workflow-scripts"]],
@@ -35,7 +35,7 @@ for (const [suite, packages, scope] of [
       const result = runSuite([suite, coverage, packages, ...testArgs]);
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(result.stdout.split("\0").slice(0, -1), [
-        ...command, "--locked", ...scope, "--no-tests", "pass", ...testArgs,
+        ...environment, ...command, "--locked", ...scope, "--no-tests", "pass", ...testArgs,
       ]);
     });
   }

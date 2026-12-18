@@ -25,6 +25,7 @@ for package in "${selected_packages[@]}"; do
   scope+=(-p "$package")
 done
 
+build_environment=()
 case "$suite" in
   package-*)
     if [ "$suite" != "package-$packages" ]; then
@@ -32,9 +33,9 @@ case "$suite" in
       exit 64
     fi
     if [ "$packages" = veln-sema ]; then
-      # Keep concurrent LLVM code generation for the semantic test crate
-      # within the CI memory guard without changing its test profile.
-      scope+=(--jobs 1)
+      # Override ci-run's Cargo jobserver limit inside the guard. Nextest's
+      # --jobs controls test execution, not LLVM code generation.
+      build_environment=(env CARGO_BUILD_JOBS=1)
     fi
     ;;
   toolchain)
@@ -74,4 +75,4 @@ case "$coverage" in
 esac
 
 # A selected maintenance package can have no tests; its build must still pass.
-exec bash scripts/ci-run "${command[@]}" --locked "${scope[@]}" --no-tests pass "$@"
+exec bash scripts/ci-run "${build_environment[@]}" "${command[@]}" --locked "${scope[@]}" --no-tests pass "$@"
