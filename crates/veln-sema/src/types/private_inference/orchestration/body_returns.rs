@@ -7,13 +7,7 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone)]
 pub(in crate::types::private_inference) struct BodyReturnReads {
     omitted: Arc<BTreeMap<FunctionKey, usize>>,
-    current: Arc<Mutex<CurrentReads>>,
-}
-
-#[derive(Default)]
-struct CurrentReads {
-    callees: BTreeSet<usize>,
-    awaited_explicit_argument: bool,
+    current: Arc<Mutex<BTreeSet<usize>>>,
 }
 
 impl BodyReturnReads {
@@ -21,7 +15,7 @@ impl BodyReturnReads {
         if signature.visibility == Visibility::Private
             && let Some(index) = self.omitted.get(&signature_key(signature))
         {
-            self.current.lock().unwrap().callees.insert(*index);
+            self.current.lock().unwrap().insert(*index);
         }
     }
 
@@ -33,16 +27,11 @@ impl BodyReturnReads {
             && self.omitted.contains_key(&signature_key(signature))
     }
 
-    pub(in crate::types::private_inference) fn record_awaited_explicit_argument(&self) {
-        self.current.lock().unwrap().awaited_explicit_argument = true;
-    }
-
-    fn finish(&self, caller: usize, dependents: &mut BTreeMap<usize, BTreeSet<usize>>) -> bool {
+    fn finish(&self, caller: usize, dependents: &mut BTreeMap<usize, BTreeSet<usize>>) {
         let current = std::mem::take(&mut *self.current.lock().unwrap());
-        for callee in current.callees {
+        for callee in current {
             dependents.entry(callee).or_default().insert(caller);
         }
-        current.awaited_explicit_argument
     }
 }
 
@@ -153,7 +142,7 @@ impl<'a> BodyReturnPass<'a> {
         index: usize,
         snapshot: &BodyReturnSnapshot,
         dependents: &mut BTreeMap<usize, BTreeSet<usize>>,
-    ) -> (Type, ValueRefusal) {
+    ) -> PrivateTailEvidence {
         let evidence = infer_private_function_tail_evidence(
             self.omitted[&index],
             &self.uses,
@@ -161,9 +150,9 @@ impl<'a> BodyReturnPass<'a> {
             &snapshot.returns,
             self.adts,
         );
-        let awaited = self.reads.finish(index, dependents);
+        self.reads.finish(index, dependents);
         let mut provisional = self.provisional.borrow_mut();
-        if awaited && evidence.0 != Type::Unknown {
+        if evidence.awaiting_private_return && evidence.ty != Type::Unknown {
             provisional.insert(index);
         } else {
             provisional.remove(&index);
@@ -172,8 +161,8 @@ impl<'a> BodyReturnPass<'a> {
     }
 
     // A scalar result can seed a circular return, but the tentative shape
-    // must not survive when an awaited explicit argument resolves to a known
-    // refusal. Recheck only these seeds, before call-site inference uses them.
+    // must not survive if the dependent evaluation does not become admitted.
+    // Recheck only these seeds, before call-site inference uses them.
     fn recheck_provisional(
         &self,
         functions: &mut [FunctionSignature],
@@ -184,13 +173,14 @@ impl<'a> BodyReturnPass<'a> {
         provisional
             .into_iter()
             .filter_map(|index| {
-                let (inferred, refusal) = self.infer(index, snapshot, &mut state.dependents);
-                if inferred != Type::Unknown || refusal == ValueRefusal::None {
+                let evidence = self.infer(index, snapshot, &mut state.dependents);
+                let signature = &mut functions[index];
+                if evidence.accepted && evidence.ty == signature.return_type {
                     return None;
                 }
-                let signature = &mut functions[index];
+                self.provisional.borrow_mut().remove(&index);
                 signature.return_type = Type::Unknown;
-                signature.refused_divisor_return = refusal == ValueRefusal::ZeroDivisor;
+                signature.refused_divisor_return = evidence.refusal == ValueRefusal::ZeroDivisor;
                 // Don't recreate a disproved seed from peers that depended on it.
                 state.replay.unstable.insert(index);
                 Some((index, true))
@@ -208,9 +198,13 @@ impl<'a> BodyReturnPass<'a> {
         unresolved
             .into_iter()
             .filter_map(|index| {
-                let (inferred, refusal) = self.infer(index, snapshot, dependents);
-                let refusal_changed =
-                    update_private_body_return(&mut functions[index], inferred, refusal, false)?;
+                let evidence = self.infer(index, snapshot, dependents);
+                let refusal_changed = update_private_body_return(
+                    &mut functions[index],
+                    evidence.ty,
+                    evidence.refusal,
+                    false,
+                )?;
                 Some((index, refusal_changed))
             })
             .collect()
@@ -237,9 +231,15 @@ impl<'a> BodyReturnPass<'a> {
             if replay.unstable.contains(&index) {
                 continue;
             }
-            let (inferred, refusal) = self.infer(index, snapshot, dependents);
+            let evidence = self.infer(index, snapshot, dependents);
             let had_result = functions[index].return_type != Type::Unknown;
-            if replay.update(index, &mut functions[index], inferred, refusal, dependents) {
+            if replay.update(
+                index,
+                &mut functions[index],
+                evidence.ty,
+                evidence.refusal,
+                dependents,
+            ) {
                 let signature = &functions[index];
                 snapshot.apply_replayed_return(index, signature, aliases);
                 if had_result && signature.return_type == Type::Unknown {

@@ -121,7 +121,7 @@ pub(crate) fn surface_state_signature(
     (vec![item], state)
 }
 
-fn surface_update_signature(
+pub(crate) fn surface_update_signature(
     expected: Option<&Type>,
     evidence: CallArgumentEvidence<'_, Type>,
 ) -> (Vec<Type>, Type) {

@@ -235,6 +235,8 @@ pub(crate) struct Binding {
     // Selected-value signature eligibility survives local transport separately
     // from diagnostic recovery. None leaves ordinary local inference unchanged.
     pub(crate) private_selected_constraints: Option<super::ResultRecovery>,
+    // A scratch binding whose initializer needs the private return fixed point.
+    pub(crate) awaiting_private_return: bool,
 }
 
 #[derive(Clone)]
@@ -273,6 +275,7 @@ impl Clone for Binding {
             is_diagnosed_unknown: self.is_diagnosed_unknown,
             private_recovery_only: self.private_recovery_only.clone(),
             private_selected_constraints: self.private_selected_constraints.clone(),
+            awaiting_private_return: self.awaiting_private_return,
         }
     }
 }
@@ -317,6 +320,7 @@ impl Binding {
             is_diagnosed_unknown: false,
             private_recovery_only: Default::default(),
             private_selected_constraints: None,
+            awaiting_private_return: false,
         }
     }
 
@@ -338,6 +342,7 @@ impl Binding {
             is_diagnosed_unknown: false,
             private_recovery_only: Default::default(),
             private_selected_constraints: None,
+            awaiting_private_return: false,
         }
     }
 
@@ -359,6 +364,7 @@ impl Binding {
             is_diagnosed_unknown: false,
             private_recovery_only: Default::default(),
             private_selected_constraints: None,
+            awaiting_private_return: false,
         }
     }
 
@@ -380,6 +386,7 @@ impl Binding {
             is_diagnosed_unknown: true,
             private_recovery_only: Default::default(),
             private_selected_constraints: None,
+            awaiting_private_return: false,
         }
     }
 }

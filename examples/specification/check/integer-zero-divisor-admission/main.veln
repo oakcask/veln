@@ -62,3 +62,13 @@ end
 fn recursive_fixed_argument()
 	true or identity<Bool>(same(recursive_fixed_argument()))
 end
+
+fn recursive_selected_argument()
+	true or identity<Bool>(identity(begin
+		let pending = recursive_selected_argument()
+		match pending
+			true => false
+			false => true
+		end
+	end))
+end

@@ -155,13 +155,20 @@ fn constructor_tail_can_use_expected(
     )
 }
 
+pub(super) struct PrivateTailEvidence {
+    pub(super) ty: Type,
+    pub(super) refusal: ValueRefusal,
+    pub(super) awaiting_private_return: bool,
+    pub(super) accepted: bool,
+}
+
 pub(super) fn infer_private_function_tail_evidence(
     function: &veln_ast::Function,
     uses: &[UseDecl],
     signatures_by_path: &FunctionSignatureMap,
     returns_by_path: &BTreeMap<FunctionKey, Type>,
     adts: &AdtRegistry,
-) -> (Type, ValueRefusal) {
+) -> PrivateTailEvidence {
     #[cfg(test)]
     private_inference_counters::record_body_return_scan();
 
@@ -185,12 +192,22 @@ pub(super) fn infer_private_function_tail_evidence(
     // Do not substitute body-wide admission here: independent clean tails can
     // still contribute despite a rejected statement elsewhere in the body.
     let refusal = outcome.value_refusal();
-    let ty = if refusal == ValueRefusal::None {
+    let ty = if refusal == ValueRefusal::None
+        && (!outcome.awaiting_private_return || outcome.may_contribute)
+    {
         outcome.ty
     } else {
         Type::Unknown
     };
-    (ty, refusal)
+    PrivateTailEvidence {
+        ty,
+        refusal,
+        // Only recheck a type that depends on settling the wait. A discarded
+        // pending statement does not make an independently typed tail provisional.
+        awaiting_private_return: outcome.awaiting_private_return
+            && outcome.selected_constraints.is_none(),
+        accepted: outcome.accepted,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -238,6 +255,7 @@ pub(super) fn infer_private_body_lines(
     let binding_count = context.bindings.len();
     let mut tail = PrivateExprInference::successful(Type::unit());
     let mut body_may_contribute = true;
+    let mut evaluations = RequiredInputs::new(context);
     for (index, line) in body.iter().enumerate() {
         let line_expected = (index + 1 == body.len()).then_some(expected).flatten();
         let (line_tail, line_may_contribute) = if context.expected_is_admitted
@@ -266,6 +284,7 @@ pub(super) fn infer_private_body_lines(
         } else {
             infer_private_body_line(line, line_expected, context)
         };
+        evaluations.observe(&line_tail);
         tail = line_tail;
         body_may_contribute &= line_may_contribute;
     }
@@ -283,6 +302,7 @@ pub(super) fn infer_private_body_lines(
     }
     tail.may_contribute &= body_may_contribute;
     tail.accepted &= context.accepted;
+    tail.awaiting_private_return = evaluations.can_wait(context);
     tail
 }
 
@@ -347,55 +367,60 @@ fn infer_private_let_line(
             )
         })
         .flatten();
-    let (ty, may_contribute, initializer_accepted, recovery_only, selected_constraints) =
-        if let Some(scheme) = &scheme {
-            // Retaining a scheme is not monotype selection. Bypass the value
-            // query so an inert transparent alias does not reject its block.
-            (scheme.ty(), true, true, Default::default(), None)
-        } else {
-            infer_private_let_initializer(
-                expr,
-                annotation_type,
-                matches!(pattern.kind, PatternKind::Binding(_)),
-                context,
-            )
-        };
+    let (initializer, may_contribute) = if let Some(scheme) = &scheme {
+        // Retaining a scheme is not monotype selection. Bypass the value
+        // query so an inert transparent alias does not reject its block.
+        (PrivateExprInference::successful(scheme.ty()), true)
+    } else {
+        infer_private_let_initializer(
+            expr,
+            annotation_type,
+            matches!(pattern.kind, PatternKind::Binding(_)),
+            context,
+        )
+    };
+    let ty = &initializer.ty;
     let pattern_accepted = private_let_pattern_accepted(
         pattern,
-        &ty,
+        ty,
         context.bindings,
         context.current_module,
         context.uses,
         context.adts,
     );
-    context.accepted &= initializer_accepted && pattern_accepted;
+    context.accepted &= initializer.accepted && pattern_accepted;
     let count = context.bindings.len();
     if pattern_accepted {
         collect_typed_let_pattern_bindings(
             pattern,
-            &ty,
+            ty,
             context.current_module,
             context.uses,
             context.adts,
             context.bindings,
         );
     } else {
-        // Keep the existing private-signature recovery shape for rejected
-        // declarations. This cannot certify an invocation: rejection remains
-        // in the enclosing query, independently of all recovered local types.
-        collect_pattern_bindings(pattern, &ty, context.bindings);
+        // Keep the recovery shape without admitting the declaration.
+        collect_pattern_bindings(pattern, ty, context.bindings);
     }
-    apply_result_recovery_to_pattern(pattern, &recovery_only, &mut context.bindings[count..]);
+    let bindings = &mut context.bindings[count..];
+    apply_result_recovery_to_pattern(pattern, &initializer.recovery_only, bindings);
     apply_selected_constraints_to_pattern(
         pattern,
-        selected_constraints.as_ref(),
-        &mut context.bindings[count..],
+        initializer.selected_constraints.as_ref(),
+        bindings,
     );
+    let awaiting_private_return = pattern_accepted && initializer.awaiting_private_return;
+    if awaiting_private_return {
+        for binding in bindings {
+            binding.awaiting_private_return = true;
+        }
+    }
     if context.bindings.len() > count {
         context.bindings.link_monotype_alias(count, alias_source);
         // Like the body checker, inherit identity only from a reliable direct
         // lexical alias. Computed initializers and field reads are new values.
-        if initializer_accepted
+        if initializer.accepted
             && *context.failures == failures_before
             && let Some(place) = refinement_source
         {
@@ -406,7 +431,12 @@ fn infer_private_let_line(
         binding.generic_scheme = scheme;
     }
     (
-        PrivateExprInference::successful(Type::unit()),
+        PrivateExprInference {
+            accepted: initializer.accepted && pattern_accepted,
+            divisor_refused: initializer.divisor_refused,
+            awaiting_private_return,
+            ..PrivateExprInference::successful(Type::unit())
+        },
         may_contribute,
     )
 }
@@ -464,20 +494,14 @@ fn infer_private_let_initializer(
     annotation_type: Option<Type>,
     single_binding: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> (
-    Type,
-    bool,
-    bool,
-    crate::semantic_model::ResultRecovery,
-    Option<crate::semantic_model::ResultRecovery>,
-) {
+) -> (PrivateExprInference, bool) {
     match annotation_type {
         Some(annotation_type) => {
             // A call can admit its arguments before its fixed result is
             // compared with this annotation. Keep completion tentative through
             // that comparison, including inside disposable numeric snapshots.
             context.bindings.begin_inference_transaction();
-            let actual = context.infer_outcome(expr, Some(&annotation_type));
+            let mut actual = context.infer_outcome(expr, Some(&annotation_type));
             let may_contribute = crate::type_relations::is_assignable_nested_with_registry(
                 &annotation_type,
                 &actual.ty,
@@ -508,24 +532,16 @@ fn infer_private_let_initializer(
             } else {
                 None
             };
-            (
-                annotation_type,
-                may_contribute,
-                accepted,
-                actual.recovery_only,
-                selected,
-            )
+            actual.ty = annotation_type;
+            actual.accepted = accepted;
+            actual.awaiting_private_return &= may_contribute;
+            actual.selected_constraints = selected;
+            (actual, may_contribute)
         }
-        None => {
-            let actual = context.infer_unannotated_initializer_outcome(expr, single_binding);
-            (
-                actual.ty,
-                true,
-                actual.accepted,
-                actual.recovery_only,
-                actual.selected_constraints,
-            )
-        }
+        None => (
+            context.infer_unannotated_initializer_outcome(expr, single_binding),
+            true,
+        ),
     }
 }
 

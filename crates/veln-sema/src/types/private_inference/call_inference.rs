@@ -495,15 +495,6 @@ fn infer_private_explicit_call(
                 .with_rejected_result(admission.refusal)
         }
     };
-    if outcome.awaiting_private_return
-        && let Some(reads) = context
-            .signatures_by_path
-            .and_then(|map| map.body_return_reads.as_ref())
-    {
-        // An independent source may seed the fixed point, but the written
-        // result alone must not type a seedless cycle. Recheck after the seed.
-        reads.record_awaited_explicit_argument();
-    }
     if let Some(independent_result) = independent_result {
         outcome.ty = independent_result;
     }

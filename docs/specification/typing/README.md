@@ -2319,6 +2319,14 @@ operand or a divisor proved nonzero or without a constant value disproves the
 observation, even if the other operand's type is unavailable. Missing type or
 syntax evidence cannot establish refusal. `Float` division does not use the
 divisor judgement, and predicate arithmetic is outside this comparison.
+
+For an annotated local function value, the direct call certificate also
+follows the resolved binding to a fixed source call in its initializer. If
+that call requires a statically refused divisor argument, the annotation can
+supply the callable shape but not admission. A direct invocation of that
+local contributes no invocation effects and cannot serve as an admitted
+handler argument. This check does not trace arbitrary initializer forms.
+
 This proof starts from completed operand types. It does not certify which
 [omitted private returns](../types.md#inference-rules) or [ordinary generic
 bounds](../types.md#inferred-generic-direct-calls) depend on a refused result.
@@ -2679,6 +2687,14 @@ For example, branches that bind `value` to `Ready` and `Closed` and return
 `Vec` and the `Some` wrapper. The comparison reconstructs those shapes without
 using the recorded local, branch or slot type. Annotated locals, longer branch
 bodies, other aggregate shapes and match patterns need separate witnesses.
+
+A literal pattern requires the scrutinee to be evaluated before an arm's
+result can contribute. The private result comparison for a direct `match`
+tail detects a discarded division or remainder with a provably zero `Int`
+divisor in a scrutinee block. Its arm types cannot support a published
+result, even when the block's own tail has a type. The check stops looking
+for literal tests at the first wildcard or binding arm; it does not infer
+arbitrary constructor or field selection from a failed evaluation.
 
 ### Private vector contributed bounds
 

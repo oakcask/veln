@@ -55,6 +55,27 @@ pub(super) enum EffectValueType<'a> {
     Function(&'a FunctionSignature),
 }
 
+fn effect_callee_binding<'a>(
+    path: &[String],
+    context: &ExprEffectContext<'a>,
+) -> Option<&'a Binding> {
+    let [name] = path else {
+        return None;
+    };
+    context
+        .bindings
+        .visible_index(name)
+        .map(|index| &context.bindings[index])
+}
+
+fn effect_binding_is_rejected(binding: &Binding) -> bool {
+    binding.private_recovery_only.has_recovery()
+        || binding
+            .private_selected_constraints
+            .as_ref()
+            .is_some_and(|fact| fact.has_recovery())
+}
+
 struct EffectCallableType<'a> {
     params: &'a [Type],
     variadic: Option<&'a Type>,
@@ -106,11 +127,7 @@ pub(super) fn effect_value_type_for_expr<'a>(
 ) -> Option<EffectValueType<'a>> {
     let segments = expr.callee_name_path()?;
     match segments {
-        [name] => context
-            .bindings
-            .iter()
-            .rev()
-            .find(|binding| binding.name == *name)
+        [_] => effect_callee_binding(segments, context)
             .map(|binding| {
                 binding
                     .generic_scheme

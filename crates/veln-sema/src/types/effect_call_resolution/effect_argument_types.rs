@@ -112,6 +112,7 @@ fn query_effect_call_argument(
         ExprKind::Record(fields) => type_for_effect_record(fields, expected, context),
         ExprKind::List(items) => type_for_effect_list(items, expected, context),
         ExprKind::Call { callee, args } => type_for_effect_call(
+            expr,
             callee,
             EffectCallArguments::positional(args),
             expected,
@@ -160,13 +161,10 @@ fn type_for_contextual_effect_argument(
         }
         return Some(evidence.ty);
     }
-    let rejected_local = expr.callee_name_path().is_some_and(|path| {
-        matches!(path, [name] if context.bindings.visible_index(name).is_some_and(|index| {
-            let binding = &context.bindings[index];
-            binding.private_recovery_only.has_recovery()
-                || binding.private_selected_constraints.as_ref().is_some_and(|fact| fact.has_recovery())
-        }))
-    });
+    let rejected_local = expr
+        .callee_name_path()
+        .and_then(|path| effect_callee_binding(path, context))
+        .is_some_and(effect_binding_is_rejected);
     // Recovery-shaped locals must pass the shared value-admission query. A
     // Type-only shortcut would forget the initializer's negative provenance.
     (!rejected_local)
@@ -176,45 +174,49 @@ fn type_for_contextual_effect_argument(
             (!ty.contains_unknown() || expected.contains_unknown())
                 && empty_record_dictionary_context(ty, Some(expected)).is_none()
         })
-        .or_else(|| {
-            infer_checked_effect_argument_type(
-                expr,
-                expected,
-                context.current_module,
-                context.current_package,
-                context.uses,
-                context.bindings,
-                context.argument_types.get_or_init(|| {
-                    CheckedEffectArgumentTypes::new(
-                        context
-                            .functions
-                            .iter()
-                            .map(crate::types::FunctionPublication::from),
-                        context.explicit_calls,
-                    )
-                }),
-                context.adts,
-                context.retry_generic_arguments,
-                EffectArgumentDeclarations {
-                    in_defer: context.in_defer,
-                    value_environment: context.value_environment,
-                    functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
-                        context,
-                    ),
-                    effects: context.user_effects,
-                    handlers: context.handlers,
-                    companion_access_targets: context.companion_effect_access_targets,
-                },
+        .or_else(|| query_checked_effect_argument(expr, expected, context))
+}
+
+fn query_checked_effect_argument(
+    expr: &Expr,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    infer_checked_effect_argument_type(
+        expr,
+        expected,
+        context.current_module,
+        context.current_package,
+        context.uses,
+        context.bindings,
+        context.argument_types.get_or_init(|| {
+            CheckedEffectArgumentTypes::new(
+                context
+                    .functions
+                    .iter()
+                    .map(crate::types::FunctionPublication::from),
+                context.explicit_calls,
             )
-            .map(|argument| {
-                if !argument.accepted
-                    && let Some(incomplete) = context.incomplete_argument
-                {
-                    incomplete.set(true);
-                }
-                argument.ty
-            })
-        })
+        }),
+        context.adts,
+        context.retry_generic_arguments,
+        EffectArgumentDeclarations {
+            in_defer: context.in_defer,
+            value_environment: context.value_environment,
+            functions: EffectFunctionResolver::new(context),
+            effects: context.user_effects,
+            handlers: context.handlers,
+            companion_access_targets: context.companion_effect_access_targets,
+        },
+    )
+    .map(|argument| {
+        if !argument.accepted
+            && let Some(incomplete) = context.incomplete_argument
+        {
+            incomplete.set(true);
+        }
+        argument.ty
+    })
 }
 
 fn type_for_effect_perform(
@@ -317,6 +319,7 @@ fn type_for_effect_pipeline(
         return None;
     }
     type_for_effect_call(
+        right,
         callee,
         EffectCallArguments {
             piped: Some(left),
@@ -328,34 +331,53 @@ fn type_for_effect_pipeline(
 }
 
 fn type_for_effect_call(
+    expr: &Expr,
     callee: &Expr,
     args: EffectCallArguments<'_>,
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
+    let path = callee.callee_name_path();
+    let binding = path.and_then(|path| effect_callee_binding(path, context));
+    // Test the selected value before extracting its callable shape. A local
+    // can have written parameter and result types even if its initializer was
+    // refused; neither invocation nor an enclosing handler is then admitted.
+    if binding.is_some_and(effect_binding_is_rejected) {
+        return None;
+    }
+    let target = effect_value_type_for_expr(callee, context);
     if matches!(callee.kind, ExprKind::TypeApply { .. }) {
         if let Some(instance) = explicit_effect_instance(callee, context) {
             return type_for_explicit_effect_call(&instance, args, context);
         }
-        // A failed application of a named scheme is not a monomorphic call,
-        // even when its declaration has a fixed result type. Compiler-known
-        // typed calls and constructors keep their separate fallback below.
-        if matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().any(|binding| binding.name == *name))
-            || matches!(effect_value_type_for_expr(callee, context),
-                Some(EffectValueType::Function(signature))
-                    if context.explicit_calls.supports_scheme(signature))
+        // Failed application of a named scheme must not become a monomorphic
+        // call. Compiler-known typed calls and constructors are separate.
+        if binding.is_some()
+            || matches!(target, Some(EffectValueType::Function(signature))
+                if context.explicit_calls.supports_scheme(signature))
         {
             return None;
         }
+        if target.is_none() && path.is_some_and(crate::effects::is_concurrency_call) {
+            // The shared checked query resolves the compiler-known signature,
+            // validates the written types in their owner, and checks the operands.
+            // This path is not a user-defined scheme or a name-only effect lookup.
+            return query_checked_effect_argument(expr, expected, context);
+        }
     }
 
-    let target = effect_value_type_for_expr(callee, context);
     if let Some(EffectValueType::Function(signature)) = target {
+        if signature.refused_divisor_return {
+            return None;
+        }
         if matches!(callee.kind, ExprKind::NamePath { .. })
             && crate::call_resolution::is_io_provider_function(signature)
-            && signature.name == "state"
         {
-            return type_for_effect_io_provider_allocation(args, expected, context);
+            match signature.name.as_str() {
+                "state" => return type_for_effect_io_provider_allocation(args, expected, context),
+                "update" => return type_for_effect_io_provider_update(args, expected, context),
+                _ => {}
+            }
         }
         if !signature.type_parameters.is_empty() {
             if !context.explicit_calls.supports_inference(signature)
@@ -390,6 +412,37 @@ fn type_for_effect_io_provider_allocation(
     let actual = type_for_effect_call_argument(args.iter().next()?, &initial_params[0], context)?;
     let (params, state) = io_provider_allocation_signature(Some(expected), Some(&actual));
     is_assignable_with_registry(&params[0], &actual, context.adts).then_some(state)
+}
+
+// The update result comes from the callback, not the declaration's `R` or
+// the surrounding handler's expected type. Check all three actuals against
+// the same specialized signature used when checking the body.
+fn type_for_effect_io_provider_update(
+    args: EffectCallArguments<'_>,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    use crate::call_resolution::{CallArgumentEvidence, io_provider_update_signature};
+
+    if args.len() != 3 {
+        return None;
+    }
+    let mut args = args.iter();
+    let mut operand = || type_for_effect_call_argument(args.next()?, &Type::Unknown, context);
+    let cell = operand()?;
+    let value = operand()?;
+    let step = operand()?;
+    let (params, result) = io_provider_update_signature(
+        Some(expected),
+        CallArgumentEvidence {
+            first: Some(&cell),
+            second: Some(&value),
+            third: Some(&step),
+        },
+    );
+    let comparisons: Vec<_> = params.iter().zip([cell, value, step]).collect();
+    checked_callable_row_substitutions(None, &comparisons, context.adts)?;
+    Some(result)
 }
 
 fn type_for_callable_effect_call(

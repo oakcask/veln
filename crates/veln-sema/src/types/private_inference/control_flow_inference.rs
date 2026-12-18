@@ -21,31 +21,30 @@ pub(super) fn infer_private_match_type(
         MatchScrutineePatternInference::Uninferred
         | MatchScrutineePatternInference::Ambiguous(_) => None,
     };
+    let mut selection = RequiredInputs::new(context);
     let scrutinee_outcome = context.infer_outcome(scrutinee, scrutinee_expected.as_ref());
-    // A rejected test prevents selection of a result, even from a later
-    // fallback. An unconditional arm ends the selection tests; bindings
-    // themselves only pass value provenance to the arm that uses them.
+    // Selection tests consume the scrutinee, not just the type of its tail.
+    // Where an aggregate exposes specific independent paths, inspect only
+    // the parts the patterns actually test.
     let rejected_selection = if scrutinee_outcome.has_rejected_value() {
-        arms.iter()
-            .take_while(|arm| {
-                !matches!(
-                    arm.pattern.kind,
-                    PatternKind::Wildcard | PatternKind::Binding(_)
-                )
-            })
-            .fold(ValueRefusal::None, |refusal, arm| {
-                refusal
-                    | pattern_value_refusal(&arm.pattern, &scrutinee_outcome.recovery_only)
-                    | scrutinee_outcome
-                        .selected_constraints
-                        .as_ref()
-                        .map_or(ValueRefusal::None, |fact| {
-                            pattern_value_refusal(&arm.pattern, fact)
-                        })
-            })
+        selection_tests(arms).fold(ValueRefusal::None, |refusal, pattern| {
+            refusal
+                | pattern_value_refusal(pattern, &scrutinee_outcome.recovery_only)
+                | scrutinee_outcome
+                    .selected_constraints
+                    .as_ref()
+                    .map_or(ValueRefusal::None, |fact| {
+                        pattern_value_refusal(pattern, fact)
+                    })
+        })
+    } else if scrutinee_outcome.divisor_refused && selection_tests(arms).any(pattern_tests_value) {
+        ValueRefusal::ZeroDivisor
     } else {
         ValueRefusal::None
     };
+    if scrutinee_outcome.awaiting_private_return {
+        selection.observe(&scrutinee_outcome);
+    }
     let scrutinee_type = scrutinee_outcome.ty;
     context.bindings.match_refinements.prepare_module_root(
         scrutinee,
@@ -66,13 +65,40 @@ pub(super) fn infer_private_match_type(
         scrutinee_outcome.recovery_only,
         scrutinee_outcome.selected_constraints,
     );
-    infer_private_control_flow_results(
+    let result = infer_private_control_flow_results(
         arms.iter().map(|arm| (&arm.expr, Some(&arm.pattern))),
         Some(scope),
         expected,
         context,
-    )
-    .with_required_input_refusal(rejected_selection)
+    );
+    let selection_was_pending = selection.is_pending();
+    let mut result = selection.finish(result, rejected_selection, context);
+    if selection_was_pending {
+        // Arm types can guide an expected context, but cannot seed a return
+        // whose selection still depends on the missing scrutinee.
+        result.may_contribute = false;
+        result.selected_constraints = None;
+    }
+    result
+}
+
+fn selection_tests(arms: &[MatchArm]) -> impl Iterator<Item = &Pattern> {
+    arms.iter().map(|arm| &arm.pattern).take_while(|pattern| {
+        !matches!(
+            pattern.kind,
+            PatternKind::Wildcard | PatternKind::Binding(_)
+        )
+    })
+}
+
+fn pattern_tests_value(pattern: &Pattern) -> bool {
+    match &pattern.kind {
+        PatternKind::Wildcard | PatternKind::Binding(_) => false,
+        PatternKind::Record(fields) => fields
+            .iter()
+            .any(|field| pattern_tests_value(&field.pattern)),
+        _ => true,
+    }
 }
 
 fn pattern_value_refusal(

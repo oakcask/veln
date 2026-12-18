@@ -666,6 +666,21 @@ test(collection_without_witness, [forall(member(case(Failed,Child,Extra),[
     private_comparison([signature(1,f,[],T,[],Failed),omitted(1,[],true),root(1,expr,2),
         node(1,2,vec,[3],T,T,[]),Child|Extra],Statuses), assertion(Statuses == [unsupported]).
 
+private_match_prefix(Divisor,Facts) :-
+    format(string(Source),"fn choose(x: Int)\n match begin\n x / ~d\n x\n end\n 0 => 1\n _ => 2\n end\nend\n",[Divisor]),
+    module_facts(Source,Facts).
+
+test(private_match_scrutinee_evaluation,
+     [forall(member(Divisor-Status,[0-excluded,1-supported]))]) :-
+    private_match_prefix(Divisor,Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [Status]).
+
+test(corrupt_private_match_refusal,
+     [throws(error(invalid_certificate(test,result(_),rejected_only(int)),_))]) :-
+    private_match_prefix(0,Facts),
+    selectchk(signature(F,choose,Ps,none,[],true),Facts,signature(F,choose,Ps,int,[],true),Changed),
+    private_comparison(Changed,_).
+
 conditional_source(A,B,Facts) :-
     format(string(Source),"type State\n  Ready\n  Closed\n  Failed\nend\nfn choose(flag: Bool, first: State::Ready, second: State::Closed)\n  if flag\n    ~s\n  else\n    ~s\n  end\nend\n",[A,B]),
     module_facts(Source,Facts).
@@ -2536,6 +2551,36 @@ test(fixed_call_accepts_nonzero_or_dynamic_divisor_argument,
      [forall(member(Expr,["2 / (2 - 1)","2 / x"]))]) :-
     fixed_divisor_argument_facts(Expr,Facts,_,_), certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"admitted call: 1")).
+
+local_callable_divisor_facts(Divisor,Facts,Initializer,Call,Handle,Key) :-
+    format(string(Source), 'effect Ask~n  value() -> Int~nend~nhandler answer(n: Int) for Ask~n  value() => begin~n    stdio::println("handler")~n    n~n  end~nend~nfn id(x: Int) -> Int~n  x~nend~nfn maker(x: Int) -> fn(Int) -> Int~n  id~nend~nfn caller(x: Int) -> Int~n  let fun: fn(Int) -> Int = maker(x / ~d)~n  handle perform Ask::value() with answer(fun(x))~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n', [Divisor]),
+    module_facts(Source,Facts),
+    memberchk(root(F,let(binding(Key,fun),some(_)),Initializer),Facts),
+    memberchk(node(F,Handle,handle(1),[_,Call],_,_,_),Facts).
+
+test(local_callable_requires_evaluated_initializer,
+     [forall(member(Divisor-Admitted-Status,[0-false-"refused call: 2",1-true-"admitted call: 3"]))]) :-
+    local_callable_divisor_facts(Divisor,Facts,_,Call,Handle,_),
+    assertion(memberchk(decision(Call,fun,none,true,Admitted,_),Facts)),
+    assertion(memberchk(handler_entry(Handle,0,_,_,[int],[stdio],[Call],Admitted),Facts)),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,Status)).
+
+test(refused_local_callable_rejects_corrupted_observations,
+     [forall(member(Edit,[admission,effects,handler]))]) :-
+    local_callable_divisor_facts(0,Facts,Initializer,Call,Handle,Key),
+    ( Edit == admission ->
+        selectchk(decision(Call,fun,none,true,false,Evidence),Facts,
+                  decision(Call,fun,none,true,true,Evidence),Changed),
+        Site = Call, Detail = local_callable_refusal(Key,Initializer,true,[])
+    ; Edit == effects ->
+        selectchk(node(F,Call,call,Args,Hint,Type,[]),Facts,
+                  node(F,Call,call,Args,Hint,Type,[stdio]),Changed),
+        Site = Call, Detail = local_callable_refusal(Key,Initializer,false,[stdio])
+    ; selectchk(handler_entry(Handle,0,H,E,Ps,Row,[Call],false),Facts,
+                handler_entry(Handle,0,H,E,Ps,Row,[Call],true),Changed),
+      Site = Handle, Detail = handler_admission(entry(0),false,true) ),
+    catch(certificate(Changed,_),error(invalid_certificate(test,N,Problem),_),true),
+    assertion(N-Problem == Site-Detail).
 
 test(zero_divisor_requires_its_own_diagnostic,
      [throws(error(invalid_certificate(test,_,missing_divisor_refusal('Divide',value(0))),_))]) :-

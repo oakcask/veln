@@ -636,3 +636,78 @@ fn assert_joined_ir_state_initializers(evidence: &IrFunction, cases: &[(&str, Co
 fn record_type_for_case(item_type: &CoreType) -> CoreType {
     item_type.vec_part().unwrap_or(item_type).clone()
 }
+
+#[test]
+fn io_provider_update_result_controls_handler_eligibility() {
+    let mut mismatches = Vec::new();
+    for (case, result_type, result, expected_effects, admitted) in [
+        ("matching callback result", "Int", "value", &[][..], true),
+        (
+            "mismatched callback result",
+            "Bool",
+            "true",
+            &["std::io_provider::Ask"][..],
+            false,
+        ),
+    ] {
+        eprintln!("{case}");
+        let source = SourceFile::new(
+            "io_provider.veln",
+            format!(
+                "mod std.io_provider\n\
+                 pub type State<T>\nend\n\
+                 pub fn update(cell: State<T>, context: C, action: fn(T, C) -> {{state: T, result: R}}) -> R effects [concurrency]\n\
+                   prelude_builtin::io_provider_state_update(cell, context, action)\nend\n\
+                 effect Ask\n value() -> Int\nend\n\
+                 handler answer(n: Int) for Ask\n value() => n\nend\n\
+                 fn step(value: Int, context: ()) -> {{state: Int, result: {result_type}}}\n\
+                   {{state: value, result: {result}}}\nend\n\
+                 fn helper(cell: State<Int>) -> Int\n\
+                   handle perform Ask::value() with answer(update(cell, (), step))\nend\n\
+                 pub fn demo(cell: State<Int>) -> Int effects [concurrency]\n helper(cell)\nend\n\
+                 pub fn direct(cell: State<Int>) -> Int effects [concurrency]\n\
+                   handle perform Ask::value() with answer(update(cell, (), step))\nend\n"
+            ),
+        );
+        let (fixture, diagnostics) =
+            crate::tests::analysis_fixture::from_module(standard_io_provider_module(&source));
+        for function in ["helper", "demo", "direct"] {
+            let mut actual = fixture
+                .environment
+                .function(function)
+                .unwrap()
+                .effects
+                .clone();
+            actual.sort();
+            // The helper has no new effect from specialization. The public
+            // entry points also carry their written concurrency row.
+            let mut expected = expected_effects.to_vec();
+            if function != "helper" {
+                expected.insert(0, "concurrency");
+            }
+            if actual != expected {
+                mismatches.push(format!(
+                    "{case}: {function} expected {expected:?}, got {actual:?}\n{diagnostics:#?}"
+                ));
+            }
+        }
+        if admitted && !diagnostics.is_empty() {
+            mismatches.push(format!("{case}: expected no diagnostics\n{diagnostics:#?}"));
+        }
+        #[cfg(feature = "typing-oracle")]
+        {
+            use crate::typing_oracle::observations::{HandlerEntryObservation, observe};
+            let bodies = observe(&fixture);
+            for (index, function) in [(2, "helper"), (4, "direct")] {
+                let entry = bodies[index].handler_entries.values().next();
+                if !matches!(entry, Some(HandlerEntryObservation::Selected(entry)) if entry.admitted == admitted)
+                {
+                    mismatches.push(format!(
+                        "{case}: {function} expected handler admission {admitted}\n{diagnostics:#?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}

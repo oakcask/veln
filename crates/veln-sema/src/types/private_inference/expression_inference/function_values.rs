@@ -100,6 +100,12 @@ fn private_local_value_type(
             bindings.caller(),
         );
     }
+    if bindings[index].awaiting_private_return {
+        return PrivateExprInference {
+            ty: bindings[index].ty.clone(),
+            ..PrivateExprInference::awaiting_private_return()
+        };
+    }
     let recovery = bindings[index].private_recovery_only.clone();
     let selected_constraints = bindings[index].private_selected_constraints.clone();
     let accepted = !recovery.has_recovery()

@@ -7,8 +7,11 @@ pub(super) fn infer_private_ordinary_call(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let arguments = args.iter().collect::<Vec<_>>();
-    let (progress, rejected_argument_value) =
+    let (progress, arguments) =
         infer_private_ordinary_instance(signature, &arguments, expected, context);
+    if arguments.awaiting_private_return {
+        return PrivateExprInference::awaiting_private_return();
+    }
     let ty = if let Some(progress) = progress {
         context.accepted &= progress.arguments_accepted();
         if context.retry_generic_arguments {
@@ -19,7 +22,14 @@ pub(super) fn infer_private_ordinary_call(
     } else {
         Type::Unknown
     };
-    PrivateExprInference::successful(ty).with_rejected_result(rejected_argument_value)
+    PrivateExprInference::successful(ty).with_rejected_result(arguments.refusal)
+}
+
+#[derive(Clone, Copy, Default)]
+pub(in super::super) struct OrdinaryArgumentStatus {
+    refusal: ValueRefusal,
+    complete: bool,
+    awaiting_private_return: bool,
 }
 
 // One call owns one binding journal across argument queries and retries. Both
@@ -32,7 +42,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (
     Option<crate::call_resolution::generic::InstanceProgress>,
-    ValueRefusal,
+    OrdinaryArgumentStatus,
 ) {
     // Even a shape query must be able to complete a referenced lexical
     // monotype from sibling bounds. This permission belongs to this call,
@@ -56,7 +66,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
     let before = *context.failures;
     context.bindings.begin_inference_transaction();
     let adts = context.adts;
-    let mut rejected_arguments = vec![ValueRefusal::None; args.len()];
+    let mut argument_statuses = vec![OrdinaryArgumentStatus::default(); args.len()];
     let instance = (args.len() == signature.params.len())
         .then(|| {
             crate::call_resolution::generic::infer_instance_with_local_completion(
@@ -66,9 +76,9 @@ pub(in super::super) fn infer_private_ordinary_instance(
                 retry,
                 &local_completion,
                 |index, param, retry| {
-                    let (argument, rejected_value) =
+                    let (argument, status) =
                         infer_private_instance_argument(args[index], param, retry, context);
-                    rejected_arguments[index] = rejected_value;
+                    argument_statuses[index] = status;
                     argument
                 },
             )
@@ -84,9 +94,26 @@ pub(in super::super) fn infer_private_ordinary_instance(
         &local_completion,
         context,
     );
+    let refusal = argument_statuses
+        .iter()
+        .map(|status| status.refusal)
+        .max()
+        .unwrap_or_default();
+    let awaiting_private_return = refusal == ValueRefusal::None
+        && progress.is_some()
+        && argument_statuses
+            .iter()
+            .any(|status| status.awaiting_private_return)
+        && argument_statuses
+            .iter()
+            .all(|status| status.complete || status.awaiting_private_return);
     (
         progress,
-        rejected_arguments.into_iter().max().unwrap_or_default(),
+        OrdinaryArgumentStatus {
+            refusal,
+            complete: false,
+            awaiting_private_return,
+        },
     )
 }
 
@@ -127,7 +154,7 @@ fn infer_private_instance_argument(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (
     Option<crate::call_resolution::generic::InstanceArgument>,
-    ValueRefusal,
+    OrdinaryArgumentStatus,
 ) {
     // A local-completion retry may revisit this argument under a new bound,
     // but does not grant independent descendants a fresh contextual budget.
@@ -164,6 +191,10 @@ fn infer_private_instance_argument(
             .as_ref()
             .filter(|fact| fact.is_whole())
             .map_or(ValueRefusal::None, |fact| fact.refusal());
+    let complete = outcome.is_complete_argument() && !outcome.ty.contains_unknown();
+    let awaiting_private_return = outcome.awaiting_private_return
+        && *context.failures == before
+        && crate::type_relations::is_assignable_with_registry(param, &outcome.ty, context.adts);
     let argument = (outcome.may_contribute && rejected_value == ValueRefusal::None).then_some(
         crate::call_resolution::generic::InstanceArgument {
             ty: outcome.ty,
@@ -177,5 +208,12 @@ fn infer_private_instance_argument(
     } else {
         rejected_value
     };
-    (argument, call_refusal)
+    (
+        argument,
+        OrdinaryArgumentStatus {
+            refusal: call_refusal,
+            complete,
+            awaiting_private_return,
+        },
+    )
 }

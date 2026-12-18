@@ -1257,9 +1257,13 @@ rejected. A clean selected field or block tail can itself supply a bound
 when an unselected field or earlier statement reports a divisor error.
 That error still rejects the invocation. An independent `if` branch or
 `match` arm can likewise supply a type for checking an argument without
-admitting its evaluation. This does not apply to the guard itself: if an
-`if` guard requires a refused evaluation, the branches cannot establish that
-`if` expression's result. For example, if `fixed` has signature
+admitting its evaluation. This does not apply to a test that selects a
+branch or arm. If an `if` guard or a `match` pattern test requires a refused
+evaluation, the branch or arm cannot establish the result. For example, a
+literal pattern cannot select a result from a scrutinee block with a refused
+statement, even if the block tail independently has the required type. A
+pattern that tests an independent field can still select that field's type
+when a different field is refused. For example, if `fixed` has signature
 `fn(Int) -> Int`, one branch of an argument can supply `Int` even when another
 branch depends on `bad(n)`. The call to `fixed` is still rejected, so comparing
 its result with `n` does not supply a `Bool` bound to `take`. In that call to
@@ -1956,9 +1960,10 @@ cannot establish `f`'s omitted return on its own. But if `f` returns
 `true or identity<Bool>(f())`, the Boolean operator supplies independent
 `Bool` evidence while the call waits for its recursive argument. Placing
 `not`, a comparison, or another Boolean operator around the argument
-preserves the dependency. An `if` guard and a fixed-signature call also pass
-on that dependency; their branches or written result cannot certify the
-argument. An explicit call with a call-bound effect row likewise waits before
+preserves the dependency. An `if` guard, a `match` scrutinee, and a local
+whose initializer depends on the recursive result pass on that dependency.
+Neither a fixed-signature call nor an inferred generic call certifies a
+pending argument from the shape of its result. An explicit call with a call-bound effect row likewise waits before
 admitting the instance. After the argument resolves, the call must pass both
 parameter and row compatibility checks before it commits an instance and any
 inferred row. If an argument is refused or resolves incompatibly, the

@@ -1,0 +1,68 @@
+use io_provider from "std"
+
+effect Ask
+	value() -> Int
+end
+
+handler from_task(t: Task<Int>) for Ask
+	value() => 1
+end
+
+handler from_task_with_output(t: Task<Int>) for Ask
+	value() => begin
+		stdio::println("handler")
+		1
+	end
+end
+
+handler from_value(n: Int) for Ask
+	value() => n
+end
+
+handler from_value_with_output(n: Int) for Ask
+	value() => begin
+		stdio::println("handler")
+		n
+	end
+end
+
+fn entry(x: Int) -> Int
+	x
+end
+
+fn step(value: Int, context: ()) -> {state: Int, result: Int}
+	{state: value, result: value}
+end
+
+fn task_context() -> Int
+	handle perform Ask::value() with from_task(task::spawn_with<Int, Int>(entry, 1))
+end
+
+fn state_context(cell: io_provider::State<Int>) -> Int
+	handle perform Ask::value() with from_value(io_provider::update(cell, (), step))
+end
+
+pub fn accepted(cell: io_provider::State<Int>) -> Int effects [concurrency]
+	task_context() + state_context(cell)
+end
+
+fn output_on_pure_body() -> Int
+	handle 1 with from_task_with_output(task::spawn_with<Int, Int>(entry, 1))
+end
+
+pub fn report_missing_stdio() -> Int effects [concurrency]
+	output_on_pure_body()
+end
+
+fn maker(x: Int) -> fn(Int) -> Int
+	entry
+end
+
+fn refused(x: Int) -> Int
+	let fun: fn(Int) -> Int = maker(x / 0)
+	handle perform Ask::value() with from_value_with_output(fun(x))
+end
+
+pub fn report_unhandled_ask(x: Int) -> Int
+	refused(x)
+end

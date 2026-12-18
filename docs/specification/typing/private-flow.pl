@@ -8,6 +8,7 @@
 :- use_module('function-values.pl',[callable_parameters/3]).
 :- use_module('constructor-certificates.pl',[constructor_node/5,inferred_declaration/4,payload_contribution/4]).
 :- use_module('direct-calls.pl',[explicit/2]).
+:- use_module('operator-certificates.pl',[direct_divisor_refusal/5]).
 
 % Each vertex has a finite set of scalar witnesses at bounded field paths.
 % Recursive callers share the table, but separate sources never share IDs.
@@ -33,7 +34,7 @@ compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
     maplist(connect(G,Index),Facts),
     maplist(seed_explicit_scalar(G,Index,Rules,Path),Facts),
     saved_callbacks(G,Index,Rules,Path,Facts),
-    maplist(connect_tail(G,Rules),Slots),
+    maplist(connect_tail(G,Index,Rules,Path),Slots),
     callback_inputs(G,Index,Rules,Facts),
     check_producers(G,Rules,Index,Path,Facts),
     maplist(compare_slot(G,Index,Rules,Path),Slots,Statuses).
@@ -56,12 +57,31 @@ slot(Facts,I,Path,V,T) :-
 
 mark_slot(G,slot(V,_)) :- trie_insert(G,omitted(V),true).
 
-connect_tail(G,Rules,slot(V,_)) :-
+connect_tail(G,I,Rules,Path,slot(V,_)) :-
     ( V = result(F), trie_lookup(G,tail(F),Tail) ->
-        ( Tail = expr(N) -> edge(G,N,result,V)
+        ( Tail = expr(N) ->
+            ( once(refused_match_prefix(G,I,Rules,Path,F,N)) -> exclude(G,V)
+            ; edge(G,N,result,V) )
         ; Tail == other, once(derive(Rules,synth([],body(empty),T,row([],[])),_)),
           expectation(G,T,V) )
     ; true ).
+
+% A literal pattern reads the scrutinee, not merely its final line's type.
+% This comparison covers an omitted result with a direct match tail whose
+% scrutinee block discards a statically refused Int division or remainder.
+refused_match_prefix(G,I,Rules,Path,F,N) :-
+    trie_lookup(G,scrutinee(N),match(Base,Arms)),
+    literal_selection(I,N,Arms),
+    trie_lookup(I,node(Base),value(F,begin,_,_)),
+    trie_lookup(I,numeric_shape_children(Base),Lines),
+    append(_, [Line,_|_], Lines),
+    \+ trie_lookup(I,defer_line(Line),true),
+    direct_divisor_refusal(Rules,I,Path,F,Line).
+
+literal_selection(I,N,[Arm|Rest]) :-
+    trie_lookup(I,arm(N,Arm),Pattern),
+    ( memberchk(Pattern,[int,bool,float,string,unit]) -> true
+    ; Pattern \== wildcard, Pattern \= binding(_,_), literal_selection(I,N,Rest) ).
 
 % Store terminal declaration identities for unannotated simple bindings.
 % Roots are in source order, and each local read names its resolved key.
@@ -454,7 +474,8 @@ node(G,I,N,Form,Cs,A) :-
     ; memberchk(Form,[begin,branch]), last(Cs,Tail), \+ trie_lookup(I,decompose(Tail),_) ->
         edge(G,Tail,block,N)
     ; Form == if, length(Cs,L), L mod 2 =:= 1 -> branches(G,N,Cs)
-    ; Form == match, Cs = [Base|Arms] -> maplist(arm(G,I,Base,N),Arms)
+    ; Form == match, Cs = [Base|Arms] ->
+        trie_insert(G,scrutinee(N),match(Base,Arms)), maplist(arm(G,I,Base,N),Arms)
     ; Form == call, Cs = [Callee|Args],
       trie_lookup(I,decision(N),decision(Name,some(F),Arity,Admitted,_)) ->
         ( Admitted == false ->

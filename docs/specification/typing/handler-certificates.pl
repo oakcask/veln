@@ -1,4 +1,4 @@
-:- module(handler_certificates,[index_handler_node/2,remember_handler_root/6,check_handle/6,mark_handler_body_scope/2,residual_call_effects/4]).
+:- module(handler_certificates,[index_handler_node/2,index_handler_arguments/5,check_refused_handler_argument/3,remember_handler_root/6,check_handle/6,mark_handler_body_scope/2,residual_call_effects/4]).
 :- use_module('typing-model.pl').
 :- use_module('observed-types.pl').
 :- use_module('type-terms.pl').
@@ -16,6 +16,16 @@ index_handler_node(I,node(F,N,K,Children,_,Actual,Effects)) :-
         forall(member(C,Children),trie_update(I,handler_child(C),true))
     ; true ).
 index_handler_node(_,_).
+
+% This is an admission-only obligation. A refused argument supplies no
+% value to its construction; its independent evaluation effects are separate.
+index_handler_arguments(I,N,Pos,Args,Observed) :-
+    forall(member(Arg,Args),trie_insert(I,handler_argument_owner(Arg),entry(N,Pos,Observed))).
+
+check_refused_handler_argument(I,Path,Arg) :-
+    ( trie_lookup(I,handler_argument_owner(Arg),entry(N,Pos,Observed)) ->
+        compare_admission(Path,decision(N,entry(Pos),false,Observed))
+    ; true ).
 
 % The per-use row is retained at the call's node. A handler's own argument
 % effects and declaration effects have different sites, hence do not add

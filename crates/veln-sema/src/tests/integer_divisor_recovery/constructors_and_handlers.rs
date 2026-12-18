@@ -133,3 +133,168 @@ fn handler_admission(fixture: &super::Fixture) -> Option<bool> {
         _ => None,
     }
 }
+
+#[test]
+fn handler_eligibility_uses_invocation_admission_not_the_call_result_type() {
+    let mut mismatches = Vec::new();
+    for (case, parameter, argument, setup, body, outer, effectful, admitted, effects) in [
+        (
+            "typed concurrency discharges Ask",
+            "Task<Int>",
+            "task::spawn_with<Int, Int>(id, 1)",
+            "",
+            "perform Ask::value()",
+            "",
+            false,
+            true,
+            &["concurrency"][..],
+        ),
+        (
+            "typed concurrency with pure body retains handler effects",
+            "Task<Int>",
+            "task::spawn_with<Int, Int>(id, 1)",
+            "",
+            "1",
+            "",
+            true,
+            true,
+            &["concurrency", "stdio"][..],
+        ),
+        (
+            "typed concurrency with refused context argument",
+            "Task<Int>",
+            "task::spawn_with<Int, Int>(id, x / 0)",
+            "",
+            "perform Ask::value()",
+            "",
+            true,
+            false,
+            &["Ask", "concurrency"][..],
+        ),
+        (
+            "recovery callable cannot discharge Ask or contribute stdio",
+            "Int",
+            "fun(x)",
+            "let fun: fn(Int) -> Int = maker(x / 0)",
+            "perform Ask::value()",
+            "",
+            true,
+            false,
+            &["Ask"][..],
+        ),
+        (
+            "admitted callable discharges Ask and contributes stdio",
+            "Int",
+            "fun(x)",
+            "let fun: fn(Int) -> Int = maker(x / 1)",
+            "perform Ask::value()",
+            "",
+            true,
+            true,
+            &["stdio"][..],
+        ),
+        (
+            "earlier handler still discharges Ask in a refused entry's argument and body",
+            "Int",
+            "fun(perform Ask::value() + time::monotonic_ms())",
+            "let fun: fn(Int) -> Int = maker(x / 0)",
+            "perform Ask::value()",
+            "fallback(),\n ",
+            true,
+            false,
+            &["time"][..],
+        ),
+    ] {
+        eprintln!("{case}");
+        let clause = if effectful {
+            "begin\n stdio::println(\"handler\")\n 1\n end"
+        } else {
+            "1"
+        };
+        let handle = if outer.is_empty() {
+            format!("handle {body} with answer({argument})")
+        } else {
+            format!("handle {body} with\n {outer}answer({argument})\nend")
+        };
+        let declared = if effects.contains(&"concurrency") {
+            " effects [concurrency]"
+        } else {
+            ""
+        };
+        let source = format!(
+            "effect Ask\n value() -> Int\nend\n\
+             handler answer(arg: {parameter}) for Ask\n value() => {clause}\nend\n\
+             handler fallback() for Ask\n value() => 0\nend\n\
+             fn id(x: Int) -> Int\n x\nend\n\
+             fn maker(x: Int) -> fn(Int) -> Int\n id\nend\n\
+             fn helper(x: Int) -> Int\n {setup}\n {handle}\nend\n\
+             pub fn demo(x: Int) -> Int{declared}\n helper(x)\nend\n\
+             pub fn direct(x: Int) -> Int{declared}\n {setup}\n {handle}\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        for function in ["helper", "demo", "direct"] {
+            let mut actual = fixture
+                .environment
+                .function(function)
+                .unwrap()
+                .effects
+                .clone();
+            actual.sort();
+            if actual != effects {
+                mismatches.push(format!("{case}: {function} expected {effects:?}, got {actual:?}\n{source}\n{diagnostics:#?}"));
+            }
+        }
+        let mut expected_ids = Vec::new();
+        if !admitted {
+            expected_ids.extend(["type.division_by_zero"; 2]);
+        }
+        if effects.iter().any(|effect| *effect != "concurrency") {
+            expected_ids.extend(["effect.missing_public"; 2]);
+        }
+        expected_ids.sort_unstable();
+        let mut ids = diagnostic_ids(&diagnostics);
+        ids.sort_unstable();
+        if ids != expected_ids {
+            mismatches.push(format!(
+                "{case}: expected {expected_ids:?}\n{source}\n{diagnostics:#?}"
+            ));
+        }
+        #[cfg(feature = "typing-oracle")]
+        {
+            use crate::typing_oracle::observations::{HandlerEntryObservation, observe};
+            let bodies = observe(&fixture);
+            for (idx, function) in [(2, "helper"), (4, "direct")] {
+                if argument.starts_with("fun(") {
+                    let decision = bodies[idx]
+                        .decisions
+                        .values()
+                        .find(|call| call.target == "fun");
+                    if decision.map(|call| call.admitted) != Some(admitted) {
+                        mismatches.push(format!("{case}: {function} expected local invocation admission {admitted}\n{source}"));
+                    }
+                }
+                let mut entries: Vec<_> = bodies[idx]
+                    .handler_entries
+                    .iter()
+                    .map(|((_, position), entry)| {
+                        let admitted = match entry {
+                            HandlerEntryObservation::Selected(entry) => Some(entry.admitted),
+                            _ => None,
+                        };
+                        (*position, admitted)
+                    })
+                    .collect();
+                entries.sort_unstable();
+                let expected = if outer.is_empty() {
+                    vec![(0, Some(admitted))]
+                } else {
+                    vec![(0, Some(true)), (1, Some(admitted))]
+                };
+                if entries != expected {
+                    mismatches.push(format!("{case}: {function} expected handler entries {expected:?}, got {entries:?}\n{source}"));
+                }
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}

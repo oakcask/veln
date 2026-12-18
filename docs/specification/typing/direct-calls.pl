@@ -1,4 +1,4 @@
-:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, check_recovery/4, check_argument_block_refusal/6, explicit/2]).
+:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, check_recovery/4, check_argument_block_refusal/6, remember_refused_callable/3, explicit/2]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -88,7 +88,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,schema_selection_failure(Id),Reason)
     ; Fact = handler_entry(Id,Pos,Name,Effect,Ps,Retained,Args,Admitted) ->
         store(Index,Path,handler_entry(Id,Pos),entry(Name,Effect,Ps,Retained,Args,Admitted)),
-        trie_update(Index,nominal_effect(Effect),true)
+        trie_update(Index,nominal_effect(Effect),true),
+        index_handler_arguments(Index,Id,Pos,Args,Admitted)
     ; Fact = handler_selection_failure(Id,Pos,Reason) ->
         store(Index,Path,handler_selection_failure(Id,Pos),Reason)
     ; Fact = handler_signature_gap(Id,Pos,Reason) ->
@@ -224,24 +225,27 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
       ( RowKind == builtin ; Mode == fixed ) ->
         ( matches_arity(Ps,Ids) -> Count = true ; Count = false ),
         ( Count == Arity -> true ; invalid(Path,Id,arity(Count,Arity)) ),
-        ( arguments(Index,F,Ids,Ps,Evidence,Mode,Args) -> true
-        ; invalid(Path,Id,arguments(Name,Ids,Ps,Evidence)) ),
-        check_fixed_divisor_arguments(Rules,Index,Path,F,Id,Mode,Admitted,Evidence),
-        ( Actual == none -> Status = missing
-        ; \+ complete(Actual,Result) -> invalid(Path,Id,result(Result,Actual))
-        ; maplist(argument,Args,As), invocation_inputs(Index,Key,Ps,Result,As),
-          supported(Mode,Ps,Result,As,Context) ->
-          Goal = synth(direct(Key,Ps,Result,Row),call(Key,As),Result,Row),
-          ( once(derive_scoped(Rules,Index,Goal,_)) -> Decision = accepted ; Decision = rejected ),
-          ( Decision == accepted, Admitted == true -> Status = admitted,
-              expected_call_effects(Rules,RowKind,Labels,Expected),
-              index_fixed_arguments(Index,F,Id,Mode,Ids,Ps)
-          ; Decision == rejected, Admitted == false -> Status = refused, Expected = []
-          ; invalid(Path,Id,admission(Goal,Decision,Admitted)) ),
-          sort(Effects,Observed),
-          ( Observed == Expected -> true
-          ; invalid(Path,Id,direct_effects(Expected,Observed)) )
-        ; Status = unsupported )
+        ( Key = local(K), trie_lookup(Index,refused_callable(F,K),Initializer) ->
+            check_refused_local_call(Index,Path,Id,K,Initializer,Actual,Result,Admitted,Effects),
+            Status = refused
+        ; ( arguments(Index,F,Ids,Ps,Evidence,Mode,Args) -> true
+          ; invalid(Path,Id,arguments(Name,Ids,Ps,Evidence)) ),
+          check_fixed_divisor_arguments(Rules,Index,Path,F,Id,Mode,Admitted,Evidence),
+          ( Actual == none -> Status = missing
+          ; \+ complete(Actual,Result) -> invalid(Path,Id,result(Result,Actual))
+          ; maplist(argument,Args,As), invocation_inputs(Index,Key,Ps,Result,As),
+            supported(Mode,Ps,Result,As,Context) ->
+            Goal = synth(direct(Key,Ps,Result,Row),call(Key,As),Result,Row),
+            ( once(derive_scoped(Rules,Index,Goal,_)) -> Decision = accepted ; Decision = rejected ),
+            ( Decision == accepted, Admitted == true -> Status = admitted,
+                expected_call_effects(Rules,RowKind,Labels,Expected),
+                index_fixed_arguments(Index,F,Id,Mode,Ids,Ps)
+            ; Decision == rejected, Admitted == false -> Status = refused, Expected = []
+            ; invalid(Path,Id,admission(Goal,Decision,Admitted)) ),
+            sort(Effects,Observed),
+            ( Observed == Expected -> true
+            ; invalid(Path,Id,direct_effects(Expected,Observed)) )
+          ; Status = unsupported ) )
     ; Status = unsupported ).
 
 % This comparison covers only direct arguments of a fixed call. It does
@@ -250,10 +254,26 @@ check_fixed_divisor_arguments(Rules,I,Path,F,N,fixed,Admitted,Evidence) :-
     trie_lookup(I,node(N),value(F,call,_,_)), !,
     forall(member(evidence(Arg,S),Evidence),
            ( direct_divisor_refusal(Rules,I,Path,F,Arg) ->
-               ( S == rejected, Admitted == false -> true
+               ( S == rejected, Admitted == false -> trie_update(I,divisor_refused_call(N),true)
                ; invalid(Path,N,divisor_argument_refusal(Arg,S,Admitted)) )
            ; true )).
 check_fixed_divisor_arguments(_,_,_,_,_,_,_,_).
+
+% Publish the refusal witness only after visiting the exact annotated root.
+% The callable's written type still supplies context, not an evaluated value.
+remember_refused_callable(I,root(F,let(binding(K,_),some(_)),N),node(F,N,call,_,_,_,_)) :-
+    trie_lookup(I,divisor_refused_call(N),true),
+    trie_lookup(I,resolved_local_annotation(N),fn(_,_,_,_)),
+    trie_lookup(I,decision(N),decision(_,some(_),_,_,_)), !,
+    trie_insert(I,refused_callable(F,K),N).
+remember_refused_callable(_,_,_).
+
+check_refused_local_call(I,Path,N,K,Initializer,Actual,Result,Admitted,Effects) :-
+    ( Admitted == false, Effects == [] -> true
+    ; invalid(Path,N,local_callable_refusal(K,Initializer,Admitted,Effects)) ),
+    ( ( Actual == none ; complete(Actual,Result) ) -> true
+    ; invalid(Path,N,result(Result,Actual)) ),
+    check_refused_handler_argument(I,Path,N).
 
 % A selected source signature fixes value arity before substitution or row
 % solving. The result, instance and invocation effects are observations,

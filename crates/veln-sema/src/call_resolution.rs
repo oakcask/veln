@@ -24,8 +24,11 @@ use crate::types::signatures::{
 pub(crate) mod generic;
 mod io_provider_state;
 
-pub(crate) use io_provider_state::surface_state_signature as io_provider_allocation_signature;
 use io_provider_state::{io_provider_state_core_signature, io_provider_state_surface_signature};
+pub(crate) use io_provider_state::{
+    surface_state_signature as io_provider_allocation_signature,
+    surface_update_signature as io_provider_update_signature,
+};
 
 pub(crate) struct TypeBinding<'a> {
     pub(crate) name: &'a str,

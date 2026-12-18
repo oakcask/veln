@@ -284,6 +284,48 @@ fn explicit_call_awaits_a_recursive_argument_without_lending_its_result() {
             None,
         ),
         (
+            "recursive argument in a match scrutinee",
+            "",
+            "fn f()\n true or identity<Bool>(match f()\n true => false\n false => true\n end)\nend\n",
+            Type::bool(),
+            None,
+        ),
+        (
+            "recursive argument transported by a block local",
+            "",
+            "fn f()\n true or identity<Bool>(begin\n let pending = f()\n pending\n end)\nend\n",
+            Type::bool(),
+            None,
+        ),
+        (
+            "recursive argument to an inferred call",
+            "",
+            "fn f()\n true or identity<Bool>(identity(f()))\nend\n",
+            Type::bool(),
+            None,
+        ),
+        (
+            "inferred call cannot seed a wrapped explicit argument",
+            "",
+            "fn f()\n identity<Bool>(identity(f()))\nend\n",
+            Type::Unknown,
+            None,
+        ),
+        (
+            "block comparison fails after the return seed",
+            "",
+            "fn f()\n true or identity<Bool>(begin\n let pending = f()\n pending == 1\n end)\nend\n",
+            Type::Unknown,
+            Some("type.local_inference_incomplete"),
+        ),
+        (
+            "refusal is not a deferred block argument",
+            "",
+            "fn f(x: Int)\n true or identity<Bool>(begin\n x / 0\n let pending = f(x)\n pending\n end)\nend\n",
+            Type::Unknown,
+            Some("type.division_by_zero"),
+        ),
+        (
             "fixed call cannot seed a wrapped explicit argument",
             "fn fixed(x: Bool) -> Bool\n x\nend\n",
             "fn f()\n identity<Bool>(fixed(f()))\nend\n",
@@ -364,13 +406,19 @@ fn explicit_call_awaits_a_recursive_argument_without_lending_its_result() {
         eprintln!("{case}");
         let source = format!("{IDENTITY}{declarations}{body}");
         let (fixture, diagnostics) = analyze(&source);
-        if let Some(mismatch) =
-            recursive_result_publication_mismatch(&fixture, &diagnostics, &result, diagnostic)
-        {
+        let call_count = if body.contains("identity(f())") { 2 } else { 1 };
+        if let Some(mismatch) = recursive_result_publication_mismatch(
+            &fixture,
+            &diagnostics,
+            &result,
+            diagnostic,
+            call_count,
+        ) {
             mismatches.push(format!("{case}\n{source}\n{mismatch}"));
         }
         #[cfg(feature = "typing-oracle")]
-        if let Some(mismatch) = recursive_call_admission_mismatch(&fixture, result != Type::Unknown)
+        if let Some(mismatch) =
+            recursive_call_admission_mismatch(&fixture, result != Type::Unknown, call_count)
         {
             mismatches.push(format!("{case}\n{source}\n{mismatch}"));
         }
@@ -383,6 +431,7 @@ fn recursive_result_publication_mismatch(
     diagnostics: &[veln_diagnostics::Diagnostic],
     result: &Type,
     diagnostic: Option<&str>,
+    call_count: usize,
 ) -> Option<String> {
     use crate::tests::analysis_fixture::facts;
 
@@ -407,7 +456,10 @@ fn recursive_result_publication_mismatch(
     let valid = function.return_type == *result
         && ids.iter().copied().eq(diagnostic)
         && if accepted {
-            instances == [(std::slice::from_ref(result), result)]
+            instances.len() == call_count
+                && instances
+                    .iter()
+                    .all(|instance| *instance == (std::slice::from_ref(result), result))
         } else {
             instances.is_empty()
         };
@@ -418,6 +470,7 @@ fn recursive_result_publication_mismatch(
 fn recursive_call_admission_mismatch(
     fixture: &crate::tests::analysis_fixture::Fixture,
     accepted: bool,
+    call_count: usize,
 ) -> Option<String> {
     use crate::typing_oracle::observations::{Evidence, observe};
 
@@ -427,17 +480,56 @@ fn recursive_call_admission_mismatch(
         .position(|f| f.name.as_deref() == Some("f"))
         .unwrap();
     let observations = observe(fixture);
-    let decision = observations[f_index].decisions.values().find(|d| {
-        matches!(
-            d.target.as_str(),
-            "identity" | "first" | "predicate" | "apply"
-        )
-    });
-    let valid = decision.is_some_and(|d| {
-        d.admitted == accepted
-            && (!accepted || d.arguments.iter().all(|(_, e)| *e == Evidence::Accepted))
-    });
-    (!valid).then(|| format!("expected accepted input evidence {accepted}\nobserved {decision:?}"))
+    let body = &fixture.functions[f_index].body;
+    let [
+        veln_ast::BodyLine {
+            kind: veln_ast::BodyLineKind::Expr { expr },
+            ..
+        },
+    ] = body.as_slice()
+    else {
+        panic!("expected one tail expression: {body:#?}");
+    };
+    let mut sites = Vec::new();
+    generic_call_sites(expr, &mut sites);
+    let observed = sites
+        .iter()
+        .map(|(span, id, callee)| {
+            (
+                *span,
+                observations[f_index].decisions.get(id),
+                observations[f_index].instances.contains_key(callee),
+            )
+        })
+        .collect::<Vec<_>>();
+    let valid = observed.len() == call_count
+        && observed.iter().all(|(_, decision, instance)| {
+            *instance == accepted
+                && decision.is_some_and(|decision| {
+                    decision.admitted == accepted
+                        && (!accepted
+                            || decision
+                                .arguments
+                                .iter()
+                                .all(|(_, e)| *e == Evidence::Accepted))
+                })
+        });
+    (!valid).then(|| format!("expected {call_count} call sites with admission and instance {accepted}\nobserved {observed:#?}"))
+}
+
+#[cfg(feature = "typing-oracle")]
+fn generic_call_sites(
+    expr: &veln_ast::Expr,
+    sites: &mut Vec<(usize, veln_ast::NodeId, veln_ast::NodeId)>,
+) {
+    if let veln_ast::ExprKind::Call { callee, .. } = &expr.kind
+        && callee.callee_name_path().is_some_and(|path| {
+            matches!(path, [name] if matches!(name.as_str(), "identity" | "first" | "predicate" | "apply"))
+        })
+    {
+        sites.push((expr.span.start.offset, expr.node_id, callee.node_id));
+    }
+    expr.for_each_child(&mut |child| generic_call_sites(child, sites));
 }
 
 #[test]
@@ -521,7 +613,7 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
             Type::Unknown
         };
         if let Some(mismatch) =
-            recursive_result_publication_mismatch(&fixture, &diagnostics, &result, diagnostic)
+            recursive_result_publication_mismatch(&fixture, &diagnostics, &result, diagnostic, 1)
         {
             mismatches.push(format!("{case}\n{source}\n{mismatch}"));
         }
@@ -529,7 +621,7 @@ fn row_explicit_call_awaits_and_rechecks_recursive_arguments() {
             mismatches.push(format!("{case}\n{source}\n{mismatch}"));
         }
         #[cfg(feature = "typing-oracle")]
-        if let Some(mismatch) = recursive_call_admission_mismatch(&fixture, accepted) {
+        if let Some(mismatch) = recursive_call_admission_mismatch(&fixture, accepted, 1) {
             mismatches.push(format!("{case}\n{source}\n{mismatch}"));
         }
     }

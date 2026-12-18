@@ -183,6 +183,13 @@ impl RequiredInputs {
         self.pending
     }
 
+    pub(super) fn can_wait(&self, context: &PrivateSignatureInferContext<'_, '_>) -> bool {
+        self.pending
+            && self.complete_or_pending
+            && self.refusal == ValueRefusal::None
+            && *context.failures == self.failures_before
+    }
+
     pub(super) fn finish(
         self,
         result: PrivateExprInference,
@@ -193,8 +200,7 @@ impl RequiredInputs {
         let mut result = result.with_required_input_refusal(refusal);
         if self.pending && refusal == ValueRefusal::None {
             result.accepted = false;
-            result.awaiting_private_return =
-                self.complete_or_pending && *context.failures == self.failures_before;
+            result.awaiting_private_return = self.can_wait(context);
             result.may_contribute &= result.awaiting_private_return;
         }
         result

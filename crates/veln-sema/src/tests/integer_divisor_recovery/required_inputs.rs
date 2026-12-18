@@ -512,3 +512,36 @@ fn schema_helper_result_requires_operand_evaluation_not_just_its_selected_type()
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }
+
+#[test]
+fn private_match_result_requires_a_testable_scrutinee() {
+    for (divisor, result, expected_diagnostic) in [
+        (0, Type::Unknown, "type.division_by_zero"),
+        (1, Type::int(), "type.mismatch"),
+    ] {
+        let source = format!(
+            "fn producer(x: Int)\n match begin\n x / {divisor}\n x\n end\n \
+             0 => 1\n _ => 2\n end\nend\n\
+             pub fn demo(x: Int) -> Bool\n producer(x)\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let producer = fixture.environment.function("producer").unwrap();
+        assert_eq!(producer.return_type, result, "{source}");
+        assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+        assert_eq!(diagnostics[0].id, expected_diagnostic, "{source}");
+        #[cfg(feature = "typing-oracle")]
+        {
+            let observations = crate::typing_oracle::observations::observe(&fixture);
+            let demo = fixture
+                .functions
+                .iter()
+                .position(|f| f.name.as_deref() == Some("demo"))
+                .unwrap();
+            let decisions = &observations[demo].decisions;
+            assert_eq!(decisions.len(), 1, "{source}\n{decisions:#?}");
+            let decision = decisions.values().next().unwrap();
+            assert_eq!(decision.target, "producer", "{source}");
+            assert_eq!(decision.admitted, divisor != 0, "{source}\n{decision:#?}");
+        }
+    }
+}
