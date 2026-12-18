@@ -119,14 +119,16 @@ impl FunctionChecker<'_> {
         self.finish_ordinary_checked_calls(checked_before, accepted);
         // Keep the fixed written return for divisor checking alone. It must
         // not change the result consumed by inference or admit a call.
-        let fixed = (!accepted
-            && args.len() == function.params.len()
-            && self.environment.supports_ordinary_generic_call(function))
-        .then(|| generic::fixed_int_result_depth(function))
-        .flatten();
-        self.divisor_admission
-            .operand_types
-            .record_fixed_int_result(expr.node_id, fixed);
+        let evidence = &mut self.divisor_admission.operand_types;
+        if accepted {
+            evidence.forward_selected_result(expr.node_id, None);
+        } else {
+            let written = (args.len() == function.params.len()
+                && self.environment.supports_ordinary_generic_call(function))
+            .then(|| generic::fixed_int_evidence_type(function))
+            .flatten();
+            evidence.record_refused_call_result(expr.node_id, &result, written);
+        }
         (result, pending)
     }
 

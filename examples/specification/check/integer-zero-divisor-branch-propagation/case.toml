@@ -12,7 +12,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 12
+length = 22
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -121,3 +121,89 @@ equals = {"file": "main.veln", "start": {"line": 79, "column": 10, "offset": 116
 [[json_assert]]
 path = "diagnostics.11.related"
 equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 75, "column": 2, "offset": 1117}, "end": {"line": 79, "column": 11, "offset": 1162}}}]
+
+# An unannotated local does not supply independent success evidence.
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 88
+column = 6
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 94
+column = 6
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 100
+column = 6
+
+# An alias and reversed branch order do not change that result.
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 107
+column = 6
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 114
+column = 6
+
+# The written success type supplies Int, but only zero divisors are refused.
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 128
+column = 6
+
+[[json_assert]]
+path = "diagnostics.18.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.18.span"
+equals = {"file": "main.veln", "start": {"line": 129, "column": 10, "offset": 1825}, "end": {"line": 129, "column": 11, "offset": 1826}}
+
+[[json_assert]]
+path = "diagnostics.18.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 124, "column": 2, "offset": 1746}, "end": {"line": 129, "column": 11, "offset": 1826}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 134
+column = 6
+
+[[json_assert]]
+path = "diagnostics.20.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.20.span"
+equals = {"file": "main.veln", "start": {"line": 135, "column": 10, "offset": 1907}, "end": {"line": 135, "column": 11, "offset": 1908}}
+
+[[json_assert]]
+path = "diagnostics.20.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 130, "column": 2, "offset": 1828}, "end": {"line": 135, "column": 11, "offset": 1908}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 140
+column = 6

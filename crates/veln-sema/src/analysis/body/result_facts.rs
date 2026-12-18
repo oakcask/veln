@@ -293,7 +293,7 @@ impl FunctionChecker<'_> {
                 || self
                     .divisor_admission
                     .operand_types
-                    .has_fixed_int_result(value.node_id)
+                    .has_extra_result(value.node_id)
             {
                 return true;
             }

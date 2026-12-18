@@ -444,7 +444,7 @@ mod stable_places;
 
 struct RefinedMatchDomain<'a> {
     result_facts: &'a crate::types::EffectExpressionResultFacts,
-    operand_recovery: crate::semantic_model::ResultRecovery,
+    operand_evidence: super::divisor_operand_types::OperandEvidence,
     failed_input: bool,
     ty: &'a Type,
     stable_place: Option<StableMatchPlace>,

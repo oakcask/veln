@@ -64,3 +64,97 @@ pub fn fixed_branch_success(flag: Bool) -> Result<Int, String>
 	end)? / 0
 	Ok(1)
 end
+
+pub fn all_arms_refused(flag: Bool) -> Int
+	(if flag
+		fixed(true, false)
+	else
+		fixed(false, true)
+	end) / 0
+end
+
+pub fn all_arms_refused_remainder(flag: Bool) -> Int
+	(if flag
+		fixed(true, false)
+	else
+		fixed(false, true)
+	end) % 0
+end
+
+pub fn all_arms_refused_nonzero(flag: Bool) -> Int
+	(if flag
+		fixed(true, false)
+	else
+		fixed(false, true)
+	end) / 1
+end
+
+pub fn one_arm_admitted(flag: Bool) -> Int
+	(if flag
+		fixed(true, false)
+	else
+		fixed(false, 1)
+	end) / 0
+end
+
+pub fn no_arm_establishes_int(flag: Bool) -> Int
+	(if flag
+		dependent(missing, false)
+	else
+		dependent(missing, true)
+	end) / 0
+end
+
+fn fixed_record<T>(seed: T, required: Int) -> {n: Int}
+	{n: required}
+end
+
+fn fixed_success_record<T>(seed: T, required: Int) -> Result<{n: Int}, String>
+	Ok({n: required})
+end
+
+fn monomorphic_success_record(required: Int) -> Result<{n: Int}, String>
+	Ok({n: required})
+end
+
+fn dependent_record<T>(value: T, required: Int) -> {n: T}
+	{n: value}
+end
+
+fn dependent_success_record<T>(value: T, required: Int) -> Result<{n: T}, String>
+	Ok({n: value})
+end
+
+pub fn fixed_record_field() -> ()
+	fixed_record(true, false).n / 0
+	fixed_record(true, false).n % 0
+	fixed_record(true, false).n / 1
+	()
+end
+
+pub fn fixed_success_field() -> Result<Int, String>
+	(fixed_success_record(true, false)?).n / 0
+	(fixed_success_record(true, false)?).n % 0
+	(fixed_success_record(true, false)?).n % 1
+	Ok(1)
+end
+
+pub fn monomorphic_success_field() -> Result<Int, String>
+	(monomorphic_success_record(false)?).n / 0
+	(monomorphic_success_record(false)?).n % 1
+	Ok(1)
+end
+
+pub fn unresolved_record_fields() -> Result<Int, String>
+	dependent_record(missing, false).n / 0
+	(dependent_success_record(missing, false)?).n % 0
+	Ok(1)
+end
+
+pub fn no_arm_establishes_int_remainder(flag: Bool) -> Int
+	(if flag
+		dependent(missing, false)
+	else
+		dependent(missing, true)
+	end) % 0
+end

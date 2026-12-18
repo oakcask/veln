@@ -144,11 +144,11 @@ impl<'a> FunctionChecker<'a> {
         }
         if binding_context.type_origin.is_none() {
             let evidence = &mut self.divisor_admission.operand_types;
-            let recovery = evidence.expression_recovery(expr.node_id);
+            let selected = evidence.expression(expr.node_id);
             evidence.bind_pattern(
                 pattern,
                 &mut self.bindings[binding_start..],
-                &recovery,
+                &selected,
                 initializer_failed || binding_context.pattern_failed,
             );
         }

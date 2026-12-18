@@ -1833,12 +1833,13 @@ The same distinction applies to record fields. Without a record annotation,
 and `type.division_by_zero`. Reversing the fields still reports the two name
 errors but not a zero divisor: the first field supplies only a recovery type.
 A failed ordinary generic invocation can report an argument error and a
-zero-divisor error if its fixed written result establishes `Int`. This can
-also apply when a block tail or a branch supplies the selected result. For
-`?`, an error-type mismatch and a zero-divisor diagnostic can both appear
-if the operand's `Result` success type independently establishes `Int`.
-If a failed constructor supplies `Int` only through its expected success
-type, the checker does not report a zero divisor. See
+zero-divisor error if its fixed written result establishes `Int`. Selecting
+a record field or a `Result` success value can preserve this evidence, even
+when all arms fail and the ordinary join has no established result type.
+An error-type mismatch at `?` also does not erase independent evidence from
+its success type. In contrast, `Err` does not establish `Int` just because
+context supplies that success type. Reading an unannotated local or alias
+bound to that `Err` does not make the type independent. See
 [constant integer divisor admission](types.md#constant-integer-divisor-admission)
 for the selected type rules and checked examples. These are static diagnostics,
 not runtime failure records.

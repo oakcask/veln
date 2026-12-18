@@ -1,7 +1,9 @@
 use std::sync::{Arc, OnceLock};
 
+mod deferred;
 mod fields;
 mod joins;
+use deferred::DeferredJoin;
 use fields::RecoveryFields;
 #[cfg(test)]
 pub(crate) use fields::take_field_work;
@@ -16,6 +18,7 @@ pub(crate) struct ResultRecovery(Option<Arc<RecoveryNode>>);
 #[derive(Debug)]
 enum RecoveryNode {
     Whole(ValueRefusal),
+    Deferred(DeferredJoin),
     Fields {
         refusal: ValueRefusal,
         fields: RecoveryFields,
@@ -24,6 +27,14 @@ enum RecoveryNode {
 }
 
 impl RecoveryNode {
+    fn has_divisor(&self) -> bool {
+        match self {
+            Self::Whole(refusal) => *refusal == ValueRefusal::ZeroDivisor,
+            Self::Fields { fields, .. } => fields.has_divisor(),
+            Self::Deferred(join) => join.has_divisor,
+        }
+    }
+
     fn fields(refusal: ValueRefusal, fields: RecoveryFields) -> Arc<Self> {
         Arc::new(Self::Fields {
             refusal,
@@ -85,6 +96,7 @@ impl ResultRecovery {
         match self.0.as_deref() {
             None => ValueRefusal::None,
             Some(RecoveryNode::Whole(refusal) | RecoveryNode::Fields { refusal, .. }) => *refusal,
+            Some(RecoveryNode::Deferred(join)) => join.refusal,
         }
     }
 
@@ -116,6 +128,10 @@ impl ResultRecovery {
         }
     }
 
+    fn has_divisor(&self) -> bool {
+        self.0.as_deref().is_some_and(RecoveryNode::has_divisor)
+    }
+
     fn is_divisor_only(&self) -> bool {
         match self.0.as_deref() {
             Some(RecoveryNode::Whole(ValueRefusal::ZeroDivisor)) => true,
@@ -124,11 +140,15 @@ impl ResultRecovery {
                 fields,
                 ..
             }) => fields.only_divisors(),
+            Some(RecoveryNode::Deferred(join)) => join.only_divisors,
             _ => false,
         }
     }
 
     fn divisor_projection(&self) -> DivisorProjection<'_> {
+        if !self.has_divisor() {
+            return DivisorProjection::Ready(&NO_RECOVERY);
+        }
         if self.is_divisor_only() {
             return DivisorProjection::Ready(self);
         }
@@ -141,7 +161,10 @@ impl ResultRecovery {
                 Some(cached) => DivisorProjection::Ready(cached),
                 None => DivisorProjection::Pending(fields, divisors),
             },
-            _ => DivisorProjection::Ready(&NO_RECOVERY),
+            Some(RecoveryNode::Deferred(join)) => {
+                DivisorProjection::Ready(join.divisors.get_or_init(|| join.project()))
+            }
+            _ => unreachable!("only mixed divisor paths need projection"),
         }
     }
 
@@ -194,6 +217,7 @@ impl ResultRecovery {
         match self.0.as_deref() {
             Some(RecoveryNode::Whole(_)) => self.clone(),
             Some(RecoveryNode::Fields { fields, .. }) => fields.get(name),
+            Some(RecoveryNode::Deferred(join)) => join.field(name),
             None => Self::default(),
         }
     }
@@ -209,13 +233,16 @@ impl Drop for ResultRecovery {
         // owner of a deep graph needs no corresponding native stack.
         let mut work = Vec::new();
         loop {
-            if let RecoveryNode::Fields {
-                fields, divisors, ..
-            } = node
-            {
-                fields.release(&mut work);
-                if let Some(mut projected) = divisors.into_inner() {
-                    work.extend(projected.0.take());
+            match node {
+                RecoveryNode::Whole(_) => {}
+                RecoveryNode::Deferred(join) => join.release(&mut work),
+                RecoveryNode::Fields {
+                    fields, divisors, ..
+                } => {
+                    fields.release(&mut work);
+                    if let Some(mut projected) = divisors.into_inner() {
+                        work.extend(projected.0.take());
+                    }
                 }
             }
             let Some(next) = std::iter::from_fn(|| work.pop()).find_map(Arc::into_inner) else {
@@ -255,13 +282,18 @@ impl ResultRecovery {
     fn collect_nodes(&self, seen: &mut std::collections::HashSet<*const ()>) {
         if let Some(node) = &self.0
             && seen.insert(Arc::as_ptr(node).cast())
-            && let RecoveryNode::Fields {
-                fields, divisors, ..
-            } = node.as_ref()
         {
-            fields.collect_nodes(seen);
-            if let Some(projection) = divisors.get() {
-                projection.collect_nodes(seen);
+            match node.as_ref() {
+                RecoveryNode::Whole(_) => {}
+                RecoveryNode::Deferred(join) => join.collect_nodes(seen),
+                RecoveryNode::Fields {
+                    fields, divisors, ..
+                } => {
+                    fields.collect_nodes(seen);
+                    if let Some(projection) = divisors.get() {
+                        projection.collect_nodes(seen);
+                    }
+                }
             }
         }
     }

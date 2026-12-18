@@ -21,28 +21,32 @@ pub(crate) fn instantiate(function: &FunctionSignature, arguments: &[Type]) -> (
     instantiate_arguments(function, arguments.iter())
 }
 
-// Count the success projections needed to reach Int. The entire written
-// result must be known without any solution for the ordinary arguments.
-pub(crate) fn fixed_int_result_depth(function: &FunctionSignature) -> Option<usize> {
-    let mut selected = &function.return_type;
-    let mut depth = 0;
-    while let Some((success, _)) = crate::adt::type_operations::propagation_result_parts(selected) {
-        selected = success;
-        depth += 1;
+// Return a written result with an independently selectable Int. The entire
+// written type must be concrete without solving ordinary type arguments.
+pub(crate) fn fixed_int_evidence_type(function: &FunctionSignature) -> Option<&Type> {
+    let result = &function.return_type;
+    if *result == Type::int() {
+        return Some(result);
     }
-    if *selected != Type::int() {
-        return None;
+    let mut selectable = vec![result];
+    while let Some(ty) = selectable.pop() {
+        if *ty == Type::int() {
+            let unsolved = function
+                .type_parameters
+                .iter()
+                .map(|parameter| (parameter.identity.as_str(), &Type::Unknown))
+                .collect();
+            return crate::semantic_model::type_is_ground(&substitute(result, &unsolved))
+                .then_some(result);
+        }
+        if let Type::Record(fields) = ty {
+            selectable.extend(fields.iter().map(|(_, field)| field));
+        } else if let Some((success, _)) = crate::adt::type_operations::propagation_result_parts(ty)
+        {
+            selectable.push(success);
+        }
     }
-    if depth == 0 {
-        return Some(0);
-    }
-    let unsolved = function
-        .type_parameters
-        .iter()
-        .map(|parameter| (parameter.identity.as_str(), &Type::Unknown))
-        .collect();
-    let result = substitute(&function.return_type, &unsolved);
-    crate::semantic_model::type_is_ground(&result).then_some(depth)
+    None
 }
 
 fn instantiate_arguments<'a>(

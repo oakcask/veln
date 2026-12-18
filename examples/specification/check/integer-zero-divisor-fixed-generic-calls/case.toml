@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 22
+length = 57
 
 [[diagnostics]]
 id = "type.mismatch"
@@ -203,3 +203,306 @@ equals = {"file": "main.veln", "start": {"line": 64, "column": 10, "offset": 101
 [[json_assert]]
 path = "diagnostics.21.related"
 equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 60, "column": 2, "offset": 956}, "end": {"line": 64, "column": 11, "offset": 1014}}}]
+
+# Independent written results survive a join with no admitted arm.
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 70
+column = 15
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 72
+column = 16
+
+[[json_assert]]
+path = "diagnostics.24.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.24.span"
+equals = {"file": "main.veln", "start": {"line": 73, "column": 9, "offset": 1136}, "end": {"line": 73, "column": 10, "offset": 1137}}
+
+[[json_assert]]
+path = "diagnostics.24.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 69, "column": 2, "offset": 1071}, "end": {"line": 73, "column": 10, "offset": 1137}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 78
+column = 15
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 80
+column = 16
+
+[[json_assert]]
+path = "diagnostics.27.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.27.span"
+equals = {"file": "main.veln", "start": {"line": 81, "column": 9, "offset": 1262}, "end": {"line": 81, "column": 10, "offset": 1263}}
+
+[[json_assert]]
+path = "diagnostics.27.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 77, "column": 2, "offset": 1197}, "end": {"line": 81, "column": 10, "offset": 1263}}}]
+
+# With a nonzero divisor only the argument mismatches remain.
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 86
+column = 15
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 88
+column = 16
+
+# One admitted arm still establishes Int.
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 94
+column = 15
+
+[[json_assert]]
+path = "diagnostics.31.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.31.span"
+equals = {"file": "main.veln", "start": {"line": 97, "column": 9, "offset": 1499}, "end": {"line": 97, "column": 10, "offset": 1500}}
+
+[[json_assert]]
+path = "diagnostics.31.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 93, "column": 2, "offset": 1437}, "end": {"line": 97, "column": 10, "offset": 1500}}}]
+
+# Unresolved dependent results do not establish Int on either arm.
+
+[[diagnostics]]
+id = "name.unresolved"
+
+[diagnostics.span]
+line = 102
+column = 13
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 102
+column = 22
+
+[[diagnostics]]
+id = "name.unresolved"
+
+[diagnostics.span]
+line = 104
+column = 13
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 104
+column = 22
+
+# A selected field of a fixed generic result retains its written type.
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 129
+column = 21
+
+[[json_assert]]
+path = "diagnostics.37.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.37.span"
+equals = {"file": "main.veln", "start": {"line": 129, "column": 32, "offset": 2159}, "end": {"line": 129, "column": 33, "offset": 2160}}
+
+[[json_assert]]
+path = "diagnostics.37.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 129, "column": 2, "offset": 2129}, "end": {"line": 129, "column": 33, "offset": 2160}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 130
+column = 21
+
+[[json_assert]]
+path = "diagnostics.39.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.39.span"
+equals = {"file": "main.veln", "start": {"line": 130, "column": 32, "offset": 2192}, "end": {"line": 130, "column": 33, "offset": 2193}}
+
+[[json_assert]]
+path = "diagnostics.39.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 130, "column": 2, "offset": 2162}, "end": {"line": 130, "column": 33, "offset": 2193}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 131
+column = 21
+
+# The same evidence survives selecting the success value and then its field.
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 136
+column = 30
+
+[[json_assert]]
+path = "diagnostics.42.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.42.span"
+equals = {"file": "main.veln", "start": {"line": 136, "column": 43, "offset": 2330}, "end": {"line": 136, "column": 44, "offset": 2331}}
+
+[[json_assert]]
+path = "diagnostics.42.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 136, "column": 2, "offset": 2289}, "end": {"line": 136, "column": 44, "offset": 2331}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 137
+column = 30
+
+[[json_assert]]
+path = "diagnostics.44.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.44.span"
+equals = {"file": "main.veln", "start": {"line": 137, "column": 43, "offset": 2374}, "end": {"line": 137, "column": 44, "offset": 2375}}
+
+[[json_assert]]
+path = "diagnostics.44.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 137, "column": 2, "offset": 2333}, "end": {"line": 137, "column": 44, "offset": 2375}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 138
+column = 30
+
+# A nongeneric declaration with the same written result is the control.
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 143
+column = 30
+
+[[json_assert]]
+path = "diagnostics.47.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.47.span"
+equals = {"file": "main.veln", "start": {"line": 143, "column": 43, "offset": 2532}, "end": {"line": 143, "column": 44, "offset": 2533}}
+
+[[json_assert]]
+path = "diagnostics.47.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 143, "column": 2, "offset": 2491}, "end": {"line": 143, "column": 44, "offset": 2533}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 144
+column = 30
+
+# A field depending on an unresolved type argument supplies no Int evidence.
+
+[[diagnostics]]
+id = "name.unresolved"
+
+[diagnostics.span]
+line = 149
+column = 19
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 149
+column = 28
+
+[[diagnostics]]
+id = "name.unresolved"
+
+[diagnostics.span]
+line = 150
+column = 28
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 150
+column = 37
+
+# Remainder context does not make unresolved dependent results into Int evidence.
+
+[[diagnostics]]
+id = "name.unresolved"
+
+[diagnostics.span]
+line = 156
+column = 13
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 156
+column = 22
+
+[[diagnostics]]
+id = "name.unresolved"
+
+[diagnostics.span]
+line = 158
+column = 13
+
+[[diagnostics]]
+id = "type.mismatch"
+
+[diagnostics.span]
+line = 158
+column = 22

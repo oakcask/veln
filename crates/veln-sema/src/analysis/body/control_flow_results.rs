@@ -99,7 +99,7 @@ impl<'a> FunctionChecker<'a> {
         let ty = result.materialize();
         self.divisor_admission
             .operand_types
-            .record_expression_recovery(expr.node_id, evidence.unestablished(&ty));
+            .record_observed_result(expr.node_id, &ty, &evidence);
         ty
     }
 

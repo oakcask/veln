@@ -23,8 +23,8 @@ impl<'a> FunctionChecker<'a> {
                 let evidence = self
                     .divisor_admission
                     .operand_types
-                    .expression_recovery(field.expr.node_id);
-                if evidence.has_recovery() {
+                    .expression(field.expr.node_id);
+                if !evidence.is_empty() {
                     selected_recovery.push((field.name.clone(), evidence));
                 }
             }
@@ -32,10 +32,7 @@ impl<'a> FunctionChecker<'a> {
         }
         self.divisor_admission
             .operand_types
-            .record_expression_recovery(
-                expr.node_id,
-                crate::semantic_model::ResultRecovery::record(selected_recovery),
-            );
+            .record_fields(expr.node_id, selected_recovery);
         let actual = Type::Record(actual_fields);
         if let Some(expected) = expected
             && let Type::Record(required) = &expected.ty

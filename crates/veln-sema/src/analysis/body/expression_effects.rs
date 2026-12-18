@@ -147,10 +147,7 @@ impl<'a> FunctionChecker<'a> {
             // an enclosing record or a later use of the binding expects Int.
             self.divisor_admission
                 .operand_types
-                .record_expression_recovery(
-                    expr.node_id,
-                    crate::semantic_model::ResultRecovery::whole(true),
-                );
+                .mark_missing_type(expr.node_id);
         }
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {

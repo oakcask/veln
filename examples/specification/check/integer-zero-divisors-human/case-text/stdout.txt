@@ -2,3 +2,22 @@ main.veln:2:10: error[type.division_by_zero]: division divisor is zero
   note: main.veln:2:2: Division operation is here.
 main.veln:6:15: error[type.remainder_by_zero]: remainder divisor is zero
   note: main.veln:6:11: Remainder operation is here.
+recovery.veln:6:6: error[type.mismatch]: expected `Int`, but found `Bool`
+recovery.veln:7:10: error[type.division_by_zero]: division divisor is zero
+  note: recovery.veln:2:2: Division operation is here.
+recovery.veln:17:15: error[type.mismatch]: expected `Int`, but found `Bool`
+  note: recovery.veln:11:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: recovery.veln:17:9: Argument 1 contributes to this call's type constraints.
+  note: recovery.veln:17:15: Argument 2 contributes to this call's type constraints.
+recovery.veln:19:16: error[type.mismatch]: expected `Int`, but found `Bool`
+  note: recovery.veln:11:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: recovery.veln:19:9: Argument 1 contributes to this call's type constraints.
+  note: recovery.veln:19:16: Argument 2 contributes to this call's type constraints.
+recovery.veln:20:9: error[type.division_by_zero]: division divisor is zero
+  note: recovery.veln:16:2: Division operation is here.
+recovery.veln:28:16: error[type.mismatch]: expected `Int`, but found `Bool`
+  note: recovery.veln:23:11: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: recovery.veln:28:10: Argument 1 contributes to this call's type constraints.
+  note: recovery.veln:28:16: Argument 2 contributes to this call's type constraints.
+recovery.veln:28:29: error[type.remainder_by_zero]: remainder divisor is zero
+  note: recovery.veln:28:2: Remainder operation is here.

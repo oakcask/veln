@@ -404,12 +404,14 @@ impl<'a> FunctionChecker<'a> {
         field_span: &SourceSpan,
     ) -> Type {
         let base_type = self.infer_expr(base, None);
-        if let Some(field_type) = base_type.record_field(field) {
-            self.divisor_admission.operand_types.record_projection(
-                expr.node_id,
-                base.node_id,
-                field,
-            );
+        let selected = base_type.record_field(field);
+        self.divisor_admission.operand_types.record_projection(
+            expr.node_id,
+            base.node_id,
+            field,
+            selected.is_some() || base_type == Type::Unknown,
+        );
+        if let Some(field_type) = selected {
             if self.active_stable_place_refinements()
                 && let Some(place) = self.inferred_stable_field_place(expr, base, field)
                 && let Some(refinement) = self.stable_place_refinement(place)

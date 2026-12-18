@@ -17,6 +17,7 @@ pub(super) struct FieldNode {
     height: u8,
     len: usize,
     only_divisors: bool,
+    has_divisor: bool,
 }
 
 impl FieldNode {
@@ -28,6 +29,7 @@ impl FieldNode {
             height: 0,
             len: 0,
             only_divisors: false,
+            has_divisor: false,
         };
         node.refresh();
         Arc::new(node)
@@ -39,6 +41,7 @@ impl FieldNode {
         self.len = 1 + left.len() + right.len();
         self.only_divisors =
             self.fact.is_divisor_only() && left.only_divisors() && right.only_divisors();
+        self.has_divisor = self.fact.has_divisor() || left.has_divisor() || right.has_divisor();
     }
 }
 
@@ -79,6 +82,10 @@ impl RecoveryFields {
 
     pub(super) fn only_divisors(&self) -> bool {
         self.0.as_ref().is_none_or(|node| node.only_divisors)
+    }
+
+    pub(super) fn has_divisor(&self) -> bool {
+        self.0.as_ref().is_some_and(|node| node.has_divisor)
     }
 
     pub(super) fn get(&self, name: &str) -> ResultRecovery {
@@ -193,48 +200,20 @@ impl RecoveryFields {
     }
 }
 
-// The range splits align keys across different AVL shapes and skip shared
-// subtrees. At a common key the caller joins the payload before assembly.
-pub(super) enum FieldMerge {
-    Shared(RecoveryFields),
-    Split(FieldSplit),
-}
-
-pub(super) struct FieldSplit {
-    pub(super) ranges: [(RecoveryFields, RecoveryFields); 2],
-    pub(super) payload: Option<(ResultRecovery, ResultRecovery)>,
-    pub(super) assembly: FieldAssembly,
-}
-
-pub(super) struct FieldAssembly {
-    pivot: Arc<FieldNode>,
-    joined_payload: bool,
-}
-
-impl FieldAssembly {
-    pub(super) fn needs_payload(&self) -> bool {
-        self.joined_payload
-    }
-
-    pub(super) fn finish(
-        self,
-        left: RecoveryFields,
-        right: RecoveryFields,
-        fact: Option<ResultRecovery>,
-    ) -> RecoveryFields {
-        let fact = fact.unwrap_or_else(|| self.pivot.fact.clone());
-        RecoveryFields::join(left, &self.pivot, fact, right)
-    }
-}
-
 impl RecoveryFields {
-    pub(super) fn merge(left: Self, right: Self) -> FieldMerge {
+    // Split around the smaller map's pivot to align keys and skip shared
+    // subtrees. Only AVL ranges recurse; payloads use the supplied shallow join.
+    pub(super) fn merge(
+        left: Self,
+        right: Self,
+        join_payload: &mut impl FnMut(&ResultRecovery, &ResultRecovery) -> ResultRecovery,
+    ) -> Self {
         count_field_work();
         if left.0.is_none() || left.shares_root(&right) {
-            return FieldMerge::Shared(right);
+            return right;
         }
         if right.0.is_none() {
-            return FieldMerge::Shared(left);
+            return left;
         }
         let (smaller, larger) = if left.len() <= right.len() {
             (left, right)
@@ -243,18 +222,13 @@ impl RecoveryFields {
         };
         let pivot = smaller.0.expect("nonempty field tree");
         let (less, equal, greater) = larger.split(&pivot.name);
-        let payload = equal.map(|node| (pivot.fact.clone(), node.fact.clone()));
-        FieldMerge::Split(FieldSplit {
-            ranges: [
-                (pivot.children[0].clone(), less),
-                (pivot.children[1].clone(), greater),
-            ],
-            assembly: FieldAssembly {
-                pivot,
-                joined_payload: payload.is_some(),
-            },
-            payload,
-        })
+        let fact = equal.map_or_else(
+            || pivot.fact.clone(),
+            |node| join_payload(&pivot.fact, &node.fact),
+        );
+        let left = Self::merge(pivot.children[0].clone(), less, join_payload);
+        let right = Self::merge(pivot.children[1].clone(), greater, join_payload);
+        Self::join(left, &pivot, fact, right)
     }
 
     // Only AVL edges use the stack here. Enqueue payload edges so dropping

@@ -7,6 +7,9 @@ end
 fn fixed<T>(seed: T, required: Int) -> Int effects [net]
  required
 end
+fn fixed_record<T>(seed: T, required: Int) -> {n: Int} effects [net]
+ {n: required}
+end
 fn conflict<T>(left: T, right: T, independent: Bool) -> Int effects [net]
  1
 end
@@ -18,12 +21,17 @@ end
 #[test]
 fn fixed_generic_divisor_evidence_does_not_admit_the_failed_value() {
     let mut mismatches = Vec::new();
-    for (call, succeeds) in [
-        ("fixed(observe(), false)", false),
-        ("fixed<Bool>(observe(), false)", false),
-        ("(observe() |> fixed(false))", false),
-        ("conflict(true, 1, observe())", false),
-        ("fixed(observe(), 1)", true),
+    for (call, failed_arguments) in [
+        ("fixed(observe(), false)", 1),
+        ("fixed<Bool>(observe(), false)", 1),
+        ("(observe() |> fixed(false))", 1),
+        ("conflict(true, 1, observe())", 1),
+        ("fixed_record(observe(), false).n", 1),
+        (
+            "(if observe()\n fixed(true, false)\n else\n fixed(false, true)\n end)",
+            2,
+        ),
+        ("fixed(observe(), 1)", 0),
     ] {
         for divisor in [0, 1] {
             eprintln!("checking {call} / {divisor}");
@@ -33,7 +41,7 @@ fn fixed_generic_divisor_evidence_does_not_admit_the_failed_value() {
                  fn saved() -> ()\n let value = {call} / {divisor}\n keep(value)\n ()\nend\n"
             );
             let (fixture, diagnostics) = analyze(&source);
-            let expected = CallOutcome::expected(succeeds, divisor == 0);
+            let expected = CallOutcome::expected(failed_arguments, divisor == 0);
             let observed = CallOutcome::observe(&fixture, &diagnostics);
             if observed != expected {
                 mismatches.push(format!(
@@ -71,7 +79,8 @@ impl<'a> CallOutcome<'a> {
         }
     }
 
-    fn expected(succeeds: bool, zero: bool) -> Self {
+    fn expected(failed_arguments: usize, zero: bool) -> Self {
+        let succeeds = failed_arguments == 0;
         let admitted = succeeds && !zero;
         let producer_effects = if succeeds {
             vec!["fs", "net"]
@@ -86,13 +95,10 @@ impl<'a> CallOutcome<'a> {
         Self {
             diagnostic_ids: sorted(
                 [
-                    (!succeeds).then_some(["type.mismatch"; 3]),
-                    zero.then_some(["type.division_by_zero"; 3]),
+                    vec!["type.mismatch"; failed_arguments * CALLERS.len()],
+                    vec!["type.division_by_zero"; if zero { CALLERS.len() } else { 0 }],
                 ]
-                .into_iter()
-                .flatten()
-                .flatten()
-                .collect(),
+                .concat(),
             ),
             inferred_result: if admitted { Type::int() } else { Type::Unknown },
             effects: [
@@ -135,25 +141,67 @@ fn generic_targets<'a>(fixture: &'a Fixture, caller: &str) -> Vec<&'a str> {
 
 #[test]
 fn fixed_generic_divisor_evidence_does_not_publish_tentative_binding_completion() {
-    let source = format!(
-        "{DECLARATIONS}fn empty<T>() -> Vec<T>\n []\nend\n\
-         fn caller() -> ()\n let xs = empty()\n\
-         fixed(begin\n let speculative: Vec<Int> = xs\n observe()\n end, false) / 1\n\
-         let actual: Vec<Bool> = xs\n ()\nend\n"
-    );
-    let (fixture, diagnostics) = analyze(&source);
-    assert_eq!(
-        diagnostic_ids(&diagnostics),
-        ["type.mismatch"],
-        "{diagnostics:#?}"
-    );
-    let instances = &facts(&fixture, "caller").generic;
-    assert_eq!(instances.len(), 1);
-    let instance = instances.values().next().unwrap();
-    assert_eq!(instance.target_name, "empty");
-    assert_eq!(instance.ordinary_arguments, [Type::bool()]);
-    assert_eq!(
-        fixture.environment.function("caller").unwrap().effects,
-        ["fs"]
-    );
+    let mut mismatches = Vec::new();
+    for (call, suffix) in [
+        ("fixed", ""),
+        ("fixed_record", ".n"),
+        ("fixed_result", "?).n"),
+    ] {
+        let open = if call == "fixed_result" { "(" } else { "" };
+        for (op, divisor) in [("/", 1), ("/", 0), ("%", 0)] {
+            let case = format!("{call}(){suffix} {op} {divisor}");
+            let source = format!(
+                "{DECLARATIONS}fn empty<T>() -> Vec<T>
+ []
+end
+\
+                 fn fixed_result<T>(seed: T, required: Int) -> Result<{{n: Int}}, String> effects [net]
+ Ok({{n: required}})
+end
+\
+                 fn caller() -> Result<Int, String>
+ let xs = empty()
+\
+                 {open}{call}(begin
+ let speculative: Vec<Int> = xs
+ observe()
+ end, false){suffix} {op} {divisor}
+\
+                 let actual: Vec<Bool> = xs
+ Ok(keep(2))
+end
+"
+            );
+            let (fixture, diagnostics) = analyze(&source);
+            let mut expected = vec!["type.mismatch"];
+            if divisor == 0 {
+                expected.push(if op == "/" {
+                    "type.division_by_zero"
+                } else {
+                    "type.remainder_by_zero"
+                });
+            }
+            let instances = &facts(&fixture, "caller").generic;
+            let mut observed_instances = instances
+                .values()
+                .map(|instance| {
+                    (
+                        instance.target_name.as_str(),
+                        instance.ordinary_arguments[0].clone(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            observed_instances.sort_by_key(|(name, _)| *name);
+            let expected_instances = [("empty", Type::bool()), ("keep", Type::int())];
+            let observed_effects = sorted(effects(&fixture, "caller"));
+            if sorted(diagnostic_ids(&diagnostics)) != sorted(expected.clone())
+                || observed_instances != expected_instances
+                || observed_effects != ["fs", "time"]
+            {
+                mismatches.push(format!("{case}: expected {expected:?}, {expected_instances:?}, and effects [fs, time]; \
+                    got {diagnostics:#?}, {observed_instances:?}, and {observed_effects:?}"));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }

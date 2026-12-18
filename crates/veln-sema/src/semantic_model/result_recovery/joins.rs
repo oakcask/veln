@@ -1,20 +1,24 @@
 use super::{
-    RecoveryNode, ResultRecovery, ValueRefusal,
-    fields::{FieldAssembly, FieldMerge, FieldSplit, RecoveryFields},
+    RecoveryNode, ResultRecovery, ValueRefusal, deferred::DeferredJoin, fields::RecoveryFields,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
 
-/// Shares the union of two immutable recovery roots in one lexical inference
-/// session. Use the same table for recursive payloads and later joins of locals.
-#[derive(Default)]
+/// Shares unions of immutable recovery roots without owning their values.
+#[derive(Debug, Default)]
 pub(crate) struct RecoveryJoins {
     pairs: HashMap<PairKey, Joined>,
     sweep_at: usize,
 }
 
-type PairKey = (*const RecoveryNode, *const RecoveryNode);
+type PairKey = ([usize; 2], bool);
 
+fn pair_addresses(a: &Arc<RecoveryNode>, b: &Arc<RecoveryNode>) -> [usize; 2] {
+    let (a, b) = (Arc::as_ptr(a).addr(), Arc::as_ptr(b).addr());
+    [a.min(b), a.max(b)]
+}
+
+#[derive(Debug)]
 struct Joined {
     inputs: [Weak<RecoveryNode>; 2],
     result: Weak<RecoveryNode>,
@@ -36,73 +40,94 @@ impl RecoveryJoins {
         left: &ResultRecovery,
         right: &ResultRecovery,
     ) -> ResultRecovery {
-        let pending = match self.resolve(left, right) {
+        let key = match self.resolve(left, right, false) {
             Ok(fact) => return fact,
-            Err(pending) => pending,
+            Err(key) => key,
         };
-        // Finish each pair in postorder. An AVL map bounds its own height,
-        // not the number of nested payloads reached via common keys.
-        let mut work = JoinWork::default();
-        work.merge_pair(pending);
-        while let Some(step) = work.pending.pop() {
-            match step {
-                Step::Payload(left, right) => match self.resolve(&left, &right) {
-                    Ok(fact) => work.facts.push(fact),
-                    Err(pending) => work.merge_pair(pending),
-                },
-                Step::MergeFields(left, right) => work.merge_fields(left, right),
-                Step::AssembleFields(assembly) => work.assemble_fields(assembly),
-                Step::Remember(pair) => {
-                    let fields = work.maps.pop().expect("joined field map");
-                    work.facts.push(self.remember(pair, fields));
-                }
-            }
+        // Preserve persistent AVL updates for immediate (possibly wide)
+        // maps, but never recursively merge their payloads.
+        let result = match (left.0.as_deref(), right.0.as_deref()) {
+            (
+                Some(RecoveryNode::Fields { fields: a, .. }),
+                Some(RecoveryNode::Fields { fields: b, .. }),
+            ) => RecoveryNode::fields(
+                left.refusal() | right.refusal(),
+                RecoveryFields::merge(a.clone(), b.clone(), &mut |a, b| self.defer(a, b, false)),
+            ),
+            _ => DeferredJoin::new_root(left, right, false),
+        };
+        self.remember(key, left, right, result)
+    }
+
+    pub(super) fn defer(
+        &mut self,
+        left: &ResultRecovery,
+        right: &ResultRecovery,
+        divisors_only: bool,
+    ) -> ResultRecovery {
+        let key = match self.resolve(left, right, divisors_only) {
+            Ok(fact) => return fact,
+            Err(key) => key,
+        };
+        let root = DeferredJoin::new_root(left, right, divisors_only);
+        if divisors_only && !root.has_divisor() {
+            return ResultRecovery::default();
         }
-        work.facts.pop().expect("joined recovery root")
+        self.remember(key, left, right, root)
     }
 
     fn resolve(
         &self,
         left: &ResultRecovery,
         right: &ResultRecovery,
-    ) -> Result<ResultRecovery, PendingPair> {
+        divisors_only: bool,
+    ) -> Result<ResultRecovery, PairKey> {
+        let project = |fact: &ResultRecovery| {
+            if divisors_only {
+                fact.only_divisor_refusals()
+            } else {
+                fact.clone()
+            }
+        };
         let (Some(a), Some(b)) = (&left.0, &right.0) else {
-            return Ok(if left.0.is_some() { left } else { right }.clone());
+            return Ok(project(if left.0.is_some() { left } else { right }));
         };
         if Arc::ptr_eq(a, b) {
-            return Ok(left.clone());
+            return Ok(project(left));
         }
-        // A whole refusal absorbs every selected path. Only field pairs can
-        // require traversal or allocate a new result to keep shared.
+        // Absorb before projecting: an ordinary whole refusal can spread a
+        // sibling's path-specific zero refusal to every selection.
         let refusal = left.refusal() | right.refusal();
         if left.is_whole() || right.is_whole() {
-            return Ok(ResultRecovery::whole(refusal));
+            return Ok(project(&ResultRecovery::whole(refusal)));
         }
-        let (pa, pb) = (Arc::as_ptr(a), Arc::as_ptr(b));
-        let key = if pa < pb { (pa, pb) } else { (pb, pa) };
+        if divisors_only && refusal != ValueRefusal::ZeroDivisor {
+            return Ok(ResultRecovery::default());
+        }
+        let key = (pair_addresses(a, b), divisors_only);
         if let Some(result) = self.pairs.get(&key).and_then(|hit| hit.result.upgrade()) {
             return Ok(ResultRecovery(Some(result)));
         }
-        Err(PendingPair {
-            inputs: [a.clone(), b.clone()],
-            key,
-            refusal,
-        })
+        Err(key)
     }
 
-    fn remember(&mut self, pair: PendingPair, fields: RecoveryFields) -> ResultRecovery {
-        // A weak input keeps its address reserved, not its value alive. A
-        // result likewise belongs to its users, not to the cache. Sweep when
-        // the table grows geometrically rather than on every join.
+    fn remember(
+        &mut self,
+        key: PairKey,
+        left: &ResultRecovery,
+        right: &ResultRecovery,
+        result: Arc<RecoveryNode>,
+    ) -> ResultRecovery {
+        // Weak inputs reserve addresses without keeping values alive. Sweep
+        // when the table grows geometrically rather than on every join.
         if self.pairs.len() >= self.sweep_at {
             self.pairs.retain(|_, entry| entry.is_live());
             self.sweep_at = self.pairs.len().saturating_mul(2).max(64);
         }
-        let result = RecoveryNode::fields(pair.refusal, fields);
         self.pairs.insert(
-            pair.key,
+            key,
             Joined {
-                inputs: pair.inputs.each_ref().map(Arc::downgrade),
+                inputs: [left, right].map(|fact| Arc::downgrade(fact.0.as_ref().unwrap())),
                 result: Arc::downgrade(&result),
             },
         );
@@ -110,63 +135,52 @@ impl RecoveryJoins {
     }
 }
 
-struct PendingPair {
-    inputs: [Arc<RecoveryNode>; 2],
-    key: PairKey,
-    refusal: ValueRefusal,
-}
-
-enum Step {
-    Payload(ResultRecovery, ResultRecovery),
-    MergeFields(RecoveryFields, RecoveryFields),
-    AssembleFields(FieldAssembly),
-    Remember(PendingPair),
-}
-
-#[derive(Default)]
-struct JoinWork {
-    pending: Vec<Step>,
-    facts: Vec<ResultRecovery>,
-    maps: Vec<RecoveryFields>,
-}
-
-impl JoinWork {
-    fn merge_pair(&mut self, pair: PendingPair) {
-        let [left, right] = pair.inputs.each_ref().map(|root| match root.as_ref() {
-            RecoveryNode::Fields { fields, .. } => fields.clone(),
-            RecoveryNode::Whole(_) => unreachable!("only field pairs need traversal"),
-        });
-        self.pending.push(Step::Remember(pair));
-        self.pending.push(Step::MergeFields(left, right));
+/// Duplicate source labels can leave a zero at the root summary even after
+/// the last field payload overwrites its path. A lazy union has a zero path
+/// if either input already has one, or if a whole refusal absorbs such a
+/// summary at a shared path. Only the latter, malformed-input case needs a
+/// search. A promotion witnesses two source paths, not a subset of branches.
+pub(super) fn has_joined_divisor(left: &ResultRecovery, right: &ResultRecovery) -> bool {
+    if left.has_divisor() || right.has_divisor() {
+        return true;
     }
-
-    fn merge_fields(&mut self, left: RecoveryFields, right: RecoveryFields) {
-        match RecoveryFields::merge(left, right) {
-            FieldMerge::Shared(fields) => self.maps.push(fields),
-            FieldMerge::Split(FieldSplit {
-                ranges,
-                payload,
-                assembly,
-            }) => {
-                self.pending.push(Step::AssembleFields(assembly));
-                if let Some((a, b)) = payload {
-                    self.pending.push(Step::Payload(a, b));
-                }
-                for (a, b) in ranges.into_iter().rev() {
-                    self.pending.push(Step::MergeFields(a, b));
-                }
+    if (left.refusal() | right.refusal()) != ValueRefusal::ZeroDivisor {
+        return false;
+    }
+    let mut seen = HashSet::new();
+    let mut work = vec![(left.clone(), right.clone())];
+    while let Some((left, right)) = work.pop() {
+        let (Some(a), Some(b)) = (&left.0, &right.0) else {
+            continue;
+        };
+        if (left.refusal() | right.refusal()) != ValueRefusal::ZeroDivisor
+            || Arc::ptr_eq(a, b)
+            || !seen.insert(pair_addresses(a, b))
+        {
+            continue;
+        }
+        match (a.as_ref(), b.as_ref()) {
+            (RecoveryNode::Whole(_), _) | (_, RecoveryNode::Whole(_)) => return true,
+            (RecoveryNode::Deferred(join), _) => {
+                work.extend(
+                    join.inputs
+                        .iter()
+                        .map(|child| (child.clone(), right.clone())),
+                );
+            }
+            (_, RecoveryNode::Deferred(join)) => {
+                work.extend(
+                    join.inputs
+                        .iter()
+                        .map(|child| (left.clone(), child.clone())),
+                );
+            }
+            (RecoveryNode::Fields { fields: a, .. }, RecoveryNode::Fields { fields: b, .. }) => {
+                a.visit(&mut |name, field| work.push((field.clone(), b.get(name))));
             }
         }
     }
-
-    fn assemble_fields(&mut self, assembly: FieldAssembly) {
-        let right = self.maps.pop().expect("joined right range");
-        let left = self.maps.pop().expect("joined left range");
-        let fact = assembly
-            .needs_payload()
-            .then(|| self.facts.pop().expect("joined field payload"));
-        self.maps.push(assembly.finish(left, right, fact));
-    }
+    false
 }
 
 #[cfg(test)]

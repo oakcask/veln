@@ -2403,27 +2403,32 @@ observation, whereas a call whose generic result cannot be reconstructed
 leaves this comparison unsupported. In particular, the written-result proof
 for a fixed nongeneric call does not cover a failed ordinary generic call. The
 v56 divisor certificate cannot use the generic declaration's fixed written
-result as evidence of `Int`, even when selected through a block tail or a
-branch. It also does not establish that the failed generic call withheld its
-instance, invocation effects, and tentative constraints. The
-[constant integer divisor specification](../types.md#constant-integer-divisor-admission)
-links the CLI evidence for the divisor and argument diagnostics. The tests in
+result as evidence of `Int`. This leaves a join of failed generic calls and a
+field selected from a failed generic call's fixed result outside the proof.
+The certificate also does not establish that the failed generic call withheld
+its instance, invocation effects, and tentative constraints. The semantic
+tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls.rs`
-check the withheld facts. The divisor certificate also does not reconstruct
-independent operand types through the success projection of `?`.
-When the proof needs that projection, it does not certify the presence or
-absence of a divisor refusal, or the non-admission of a consuming call based
-on that refusal. The separate [postfix projection comparison](#postfix-projection)
-checks types without reconstructing the origin of the success type. It does not
-distinguish a contextual success type from independent success evidence at a
-branch join. The checked examples
-[`integer-zero-divisor-propagation`](../../../examples/specification/check/integer-zero-divisor-propagation/)
-and [`integer-zero-divisor-branch-propagation`](../../../examples/specification/check/integer-zero-divisor-branch-propagation/)
-cover these distinctions through CLI diagnostics.
+check the withheld facts.
 
-The missing-observation check runs when both reported operand types are `Int`
-and the operator typing rule applies. It then requires an observation at the divisor if independent evidence proves
-both `Int` types and a constant zero value. The [fact tests](typing-facts-tests.pl)
+The divisor certificate does not reconstruct independent operand types
+through the success projection of `?`. When the proof needs that projection,
+it does not certify the presence or absence of a divisor refusal, or the
+non-admission of a consuming call based on that refusal. The separate
+[postfix projection comparison](#postfix-projection) checks types without
+reconstructing the origin of the success type. It cannot distinguish a type
+supplied by context to a bare `Err` or an unannotated local from independent
+success evidence in a branch arm.
+
+The missing-observation check runs only when both reported operand types are
+`Int` and the operator typing rule applies. It then requires an observation at
+the divisor if independent evidence proves both `Int` types and a constant
+zero value. It does not catch a missing observation when the ordinary join
+has no reported `Int` result despite a fixed written result in a failed arm.
+Rule coverage therefore does not verify these recovery boundaries. The CLI
+examples linked from [Constant integer divisor admission](../types.md#constant-integer-divisor-admission)
+check the presence or absence of the diagnostic separately from the original
+errors. The [fact tests](typing-facts-tests.pl)
 use the same source as the CLI operand-path check in
 [Constant integer divisor admission](../types.md#constant-integer-divisor-admission).
 They check the unchanged observations and insert or remove individual divisor

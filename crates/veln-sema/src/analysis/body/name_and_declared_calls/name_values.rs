@@ -311,9 +311,9 @@ impl FunctionChecker<'_> {
             self.set_binding_type(index, dictionary.clone());
             return dictionary.clone();
         }
-        let evidence = &mut self.divisor_admission.operand_types;
-        let recovery = evidence.binding_recovery(&self.bindings[index]);
-        evidence.record_expression_recovery(expr.node_id, recovery);
+        self.divisor_admission
+            .operand_types
+            .forward_binding(expr.node_id, &self.bindings[index]);
         if current.contains_unknown()
             && let Some(expected) = expected
             && !expected.ty.contains_unknown()

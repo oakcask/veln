@@ -4848,15 +4848,16 @@ inventing an arithmetic rewrite.
 
 ### Constant integer divisor admission
 
-After both operands resolve to `Int`, an ordinary executable `/` or `%`
-expression is rejected if its divisor is an integer constant expression that
-evaluates to zero. The dividend need not be constant. A type returned only for
-diagnostic recovery does not establish `Int`: `(missing + 1) / 0` reports the
-unresolved name, not a zero divisor. Saving such a result in an unannotated
-binding does not establish its type, but a binding with a written `Int` type
-supplies that type even if its initializer reports an error. An independent
-`Int` block tail, branch result, or selected field can also supply the type
-without making the expression's evaluation valid. For example, after
+An ordinary executable `/` or `%` reports a zero divisor when both operand
+types are independently established as `Int` for this check and the divisor
+is an integer constant expression that evaluates to zero. The dividend need
+not be constant. A type supplied only for recovery does not establish `Int`:
+`(missing + 1) / 0` reports the unresolved name, not a zero divisor. Saving
+such a result in an unannotated binding does not establish its type, but a
+binding with a written `Int` type supplies that type even if its initializer
+reports an error. An independent `Int` block tail, branch result, or selected
+field can also supply the type without making the expression's evaluation
+valid. For example, after
 `let {good: n, bad: b} = {good: x, bad: true + 1}` with `x: Int`, `n / 0`
 reports a zero divisor but `b / 0` does not. Dot access and `match` bindings
 also use evidence for the selected field. A duplicate label is still an error;
@@ -4866,9 +4867,12 @@ The checker still checks the later fields. For example,
 `{n: 1, n: missing + 1}.n / 0` reports a zero divisor in addition to the
 record's errors, while `{n: missing + 1, n: 1}.n / 0` does not.
 
-At an `if` with a final `else` or a `match`, a recovery-only `Int` at the
-selected path needs an established `Int` at that path in another arm. A
-`Bool` there cannot establish `Int`.
+At an `if` with a final `else` or a `match`, at least one result arm must
+independently establish `Int` at the selected path. A `Bool` arm beside a
+recovery-only `Int` does not suffice. A failed arm with an independent written
+result can supply this evidence even if all arms fail and the ordinary join
+has no established result type. The written type is evidence for the divisor
+diagnostic, not an input to the ordinary join.
 
 A written record annotation can independently establish the types of
 destructured fields. A constructor pattern in a `let` or `match` gets a fixed
@@ -4893,54 +4897,56 @@ when `plus` takes two `Int` arguments and returns `Int`. If the selected
 callable instead returns `Bool`, the checker reports an operand type mismatch,
 not a zero-divisor diagnostic.
 
-A refused call to a resolved ordinary-only generic function can still supply
-its written `Int` result for this diagnostic if the value argument count is
-correct. For example, when `fixed<T>(seed: T, required: Int) -> Int` is
+A refused call to a resolved ordinary-only generic function can supply its
+written result type for this diagnostic if the value argument count is
+correct and the entire written result is concrete without solving the type
+parameters. For example, when `fixed<T>(seed: T, required: Int) -> Int` is
 selected, `fixed(true, false) / 0` reports both the argument mismatch and the
 zero divisor. The same applies with explicit type arguments, with a pipeline
 that supplies the first argument, or when the failed call is the tail of a
 `begin` block. A handler expression preserves this evidence from its body.
-With a nonzero divisor the argument mismatch remains. The written `Int` can
-supply this evidence even if the type arguments cannot be solved; a written
-return of `T` cannot supply it from a provisional solution. This evidence
-neither contributes a type to the ordinary branch join nor admits the call,
-publishes its invocation effects, or completes a binding.
+Evidence from a fixed written result follows the selected path: if `fixed`
+instead returns `{n: Int}`, `fixed(true, false).n / 0` reports both errors.
+A field that depends on an unresolved or provisional type argument does not
+supply this evidence. With a nonzero divisor the argument mismatch remains.
+The written type does not admit the call, publish its instance or invocation
+effects, or make its tentative constraints available to inference.
 
 For `?`, the operand's independently established `Result` success type
 supplies the corresponding type of the propagated value. For example,
 `value? / 0` with `value: Result<Int, Bool>` reports the zero divisor even
-if the enclosing function propagates a different error type. A refused
-ordinary-only generic call can supply this evidence when the entire written
-result is concrete without solving its type parameters and the selected
-success type is `Int`. For example, if one branch ends in a refused call
-with a written `Result<Int, String>` and the other ends in `Ok(true)`, the
-written result can establish `Int` for a zero divisor after `?`. The argument
-and payload errors still stand. The check in
-`examples/specification/check/integer-zero-divisor-fixed-generic-calls/`
-covers fixed and dependent return types, a block tail, and a joined success
-projection.
+if the enclosing function propagates a different error type. A fixed written
+`Result` type from a refused ordinary-only generic call provides the same
+evidence. If one branch ends in such a call with a written `Result<Int, String>`
+and the other ends in `Ok(true)`, the written result can establish `Int` for
+a zero divisor after `?`. The argument and payload errors still stand.
+A field selection can follow the success selection. For example, if `fixed`
+returns `Result<{n: Int}, String>`, then `(fixed(true, false)?).n % 0`
+reports both the argument mismatch and the zero divisor.
 
-Written type evidence can also follow a selected field of the success value.
-For example, `(value?).n / 0` reports the zero divisor when `value` has type
-`Result<{n: Int}, Bool>`, even if error propagation fails. A failed
-constructor whose success type is `Int` only because it recovered with
-its expected type does not supply `Int`: `Ok(true)? / 0` and
+A failed constructor whose success type is `Int` only because it recovered
+with its expected type does not supply `Int`: `Ok(true)? / 0` and
 `(true |> Ok())? / 0` report the payload type mismatch, not a zero divisor.
 A bare `Err` can get its success type from context but cannot establish that
-success type for a joined branch. With `Ok(true)` and `Err("x")` as the arms
-of an `if` used in `(if … end)? / 0`, neither arm establishes `Int`, so only
-the payload mismatch is reported. A sibling `Ok(42)` or a value with a written
-`Result<Int, …>` type establishes `Int`, so both diagnostics are reported.
+type for a joined branch. Saving that `Err` in an unannotated local or an alias
+does not make its contextual success type independent. With `Ok(true)` and
+`Err("x")` as the arms of an `if` used in `(if … end)? / 0`, neither arm
+establishes `Int`, so only the payload mismatch is reported. The same holds
+if the `Err` arm returns the unannotated local. A sibling `Ok(42)` or a local
+annotated with `Result<Int, String>` independently establishes the success
+type, so in those cases both diagnostics are reported.
 
 Neither type evidence nor contextual recovery admits a failed value as a call
-argument or a private result constraint. The checked examples
-[`integer-zero-divisor-propagation`](../../examples/specification/check/integer-zero-divisor-propagation/)
-and [`integer-zero-divisor-branch-propagation`](../../examples/specification/check/integer-zero-divisor-branch-propagation/)
-exercise these distinctions.
+argument or a private result constraint. The checks in
+`examples/specification/check/integer-zero-divisor-operand-types/`,
+`examples/specification/check/integer-zero-divisor-operand-paths/`,
+`examples/specification/check/integer-zero-divisor-branch-propagation/`, and
+`examples/specification/check/integer-zero-divisor-fixed-generic-calls/`
+exercise these type boundaries. The check in
+`examples/specification/check/integer-zero-divisors-human/` also verifies
+human messages for the zero divisor and the related operation.
 
-The checks in `examples/specification/check/integer-zero-divisor-operand-types/`
-and `examples/specification/check/integer-zero-divisor-operand-paths/`
-exercise the distinction. An integer constant expression is one of the following:
+An integer constant expression is one of the following:
 
 - An integer literal or a parenthesized integer constant expression.
 - Unary `-` or `~` applied to an integer constant expression.
@@ -4971,7 +4977,8 @@ diagnostic identifiers and the
 for the admission judgement. The [inference rules](#inference-rules)
 exclude a provisional `Int` result from private signature constraints even
 while the dividend's type is unresolved. This does not establish the divisor
-diagnostic: that diagnostic still requires both operands to resolve to `Int`.
+diagnostic: that diagnostic still requires independent `Int` evidence for
+both operands.
 Other arguments can supply independent context for checking a generic call
 without admitting the rejected invocation. The check in
 `examples/specification/check/integer-zero-divisor-value-recovery/` exercises

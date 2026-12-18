@@ -41,10 +41,10 @@ impl<'a> FunctionChecker<'a> {
             self.expression_result_facts(scrutinee, Some(&scrutinee_type), failed_scrutinee);
         let domain = RefinedMatchDomain {
             result_facts: &result_facts,
-            operand_recovery: self
+            operand_evidence: self
                 .divisor_admission
                 .operand_types
-                .expression_recovery(scrutinee.node_id),
+                .expression(scrutinee.node_id),
             failed_input: failed_scrutinee,
             ty: &scrutinee_type,
             stable_place,
@@ -236,7 +236,7 @@ impl<'a> FunctionChecker<'a> {
         self.divisor_admission.operand_types.bind_pattern(
             &arm.pattern,
             &mut self.bindings[scope.saved_bindings..],
-            &domain.operand_recovery,
+            &domain.operand_evidence,
             domain.failed_input || !pattern_bindings_admitted,
         );
         self.push_match_arm_binding_refinement(

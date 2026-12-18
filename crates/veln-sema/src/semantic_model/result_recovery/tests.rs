@@ -358,3 +358,322 @@ fn dropping_deep_mixed_root_releases_cached_projection_except_for_shared_subtree
         );
     });
 }
+
+#[derive(Clone, Copy, Debug)]
+enum SharedPaths {
+    OmittedLeft,
+    BinaryIndex,
+}
+
+impl SharedPaths {
+    fn suffix(self, width: usize, arm: usize, mut root: ResultRecovery) -> ResultRecovery {
+        let clean = ResultRecovery::default();
+        match self {
+            // GAP shape: a zero bit removes its arm, but the other arms
+            // continue through whichever of their shared children is read.
+            Self::OmittedLeft => {
+                for bit in 0..width {
+                    let left = if bit == arm { &clean } else { &root };
+                    root = branch(left, &root);
+                }
+            }
+            // A second arrangement discriminates arms by a compact binary
+            // address instead of a one-hot suffix of shared payloads.
+            Self::BinaryIndex => {
+                for bit in 0..self.suffix_depth(width) {
+                    root = if arm & (1 << bit) == 0 {
+                        branch(&root, &clean)
+                    } else {
+                        branch(&clean, &root)
+                    };
+                }
+            }
+        }
+        root
+    }
+
+    fn selected_suffix(self, arm: usize) -> usize {
+        match self {
+            Self::OmittedLeft => 1 << arm,
+            Self::BinaryIndex => arm,
+        }
+    }
+
+    fn suffix_depth(self, width: usize) -> usize {
+        match self {
+            Self::OmittedLeft => width,
+            Self::BinaryIndex => width.next_power_of_two().ilog2() as usize,
+        }
+    }
+
+    fn arms(self, width: usize) -> Vec<ResultRecovery> {
+        let leaf = ResultRecovery::record(vec![
+            (
+                "bad".into(),
+                ResultRecovery::whole(ValueRefusal::ZeroDivisor),
+            ),
+            (
+                "ordinary".into(),
+                ResultRecovery::whole(ValueRefusal::Recovery),
+            ),
+        ]);
+        let clean = ResultRecovery::default();
+        (0..width)
+            .map(|arm| {
+                let mut root = self.suffix(width, arm, leaf.clone());
+                for bit in 0..width {
+                    let left = if bit == arm { &clean } else { &root };
+                    root = branch(left, &root);
+                }
+                root
+            })
+            .collect()
+    }
+
+    fn select(
+        self,
+        root: &ResultRecovery,
+        width: usize,
+        mask: usize,
+        arm: usize,
+    ) -> ResultRecovery {
+        let mut selected = root.clone();
+        for (path, len) in [
+            (mask, width),
+            (self.selected_suffix(arm), self.suffix_depth(width)),
+        ] {
+            for bit in (0..len).rev() {
+                selected = selected.field(if path & (1 << bit) == 0 {
+                    "left"
+                } else {
+                    "right"
+                });
+            }
+        }
+        selected
+    }
+}
+
+fn branch(left: &ResultRecovery, right: &ResultRecovery) -> ResultRecovery {
+    ResultRecovery::record(
+        [("left", left), ("right", right)]
+            .into_iter()
+            .filter(|(_, fact)| fact.has_recovery())
+            .map(|(label, fact)| (label.into(), fact.clone()))
+            .collect(),
+    )
+}
+
+fn progressively_join(arms: &[ResultRecovery]) -> Vec<ResultRecovery> {
+    let mut bindings = vec![ResultRecovery::default()];
+    let mut joins = RecoveryJoins::default();
+    for arm in arms {
+        bindings.push(joins.union(bindings.last().unwrap(), arm));
+    }
+    bindings
+}
+
+#[test]
+fn distinct_path_joins_preserve_each_saved_selection() {
+    let width = 5;
+    for layout in [SharedPaths::OmittedLeft, SharedPaths::BinaryIndex] {
+        let bindings = progressively_join(&layout.arms(width));
+        for (live_arms, root) in bindings.iter().enumerate() {
+            let projected = root.only_divisor_refusals();
+            for mask in 0..1 << width {
+                for arm in 0..width {
+                    let enabled = arm < live_arms && mask & (1 << arm) != 0;
+                    let case =
+                        format!("{layout:?}, bindings={live_arms}, mask={mask:b}, arm={arm}");
+                    let selected = layout.select(root, width, mask, arm);
+                    let projected = layout.select(&projected, width, mask, arm);
+                    let expected = if enabled {
+                        ValueRefusal::ZeroDivisor
+                    } else {
+                        ValueRefusal::None
+                    };
+                    assert_eq!(selected.field("bad").refusal(), expected, "{case}");
+                    assert_eq!(projected.field("bad").refusal(), expected, "{case}");
+                    assert_eq!(
+                        selected.field("ordinary").refusal(),
+                        enabled.into(),
+                        "{case}"
+                    );
+                    assert!(!projected.field("ordinary").has_recovery(), "{case}");
+                    assert!(!selected.field("clean").has_recovery(), "{case}");
+                    assert!(!projected.field("clean").has_recovery(), "{case}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn distinct_path_joins_scale_with_input_graph_not_subsets() {
+    use super::deferred::take_deferred_work;
+    let take_work = || take_field_work() + take_deferred_work();
+    for layout in [SharedPaths::OmittedLeft, SharedPaths::BinaryIndex] {
+        let mut previous = None;
+        for width in [10, 11, 18, 19] {
+            let arms = layout.arms(width);
+            let inputs = ResultRecovery::count_nodes(&arms);
+            take_work();
+            let bindings = progressively_join(&arms);
+            let join_work = take_work();
+            let root = bindings.last().unwrap();
+            let projected = root.only_divisor_refusals();
+            let projection_work = take_work();
+            let live = || ResultRecovery::count_nodes(bindings.iter().chain([&projected]));
+            let retained = live();
+            let case = format!("{layout:?} width={width} inputs={inputs}");
+            assert!(join_work <= 32 * width, "{case}: joins {join_work}");
+            assert!(
+                projection_work <= 32 * width,
+                "{case}: projection {projection_work}"
+            );
+            assert!(
+                retained <= inputs + 16 * width,
+                "{case}: retained {retained}"
+            );
+
+            let probe = |mask, arm| layout.select(&projected, width, mask, arm).field("bad");
+            let newest = width - 1;
+            let mask = (1 << newest) | 1;
+            assert_eq!(
+                probe(mask, newest).refusal(),
+                ValueRefusal::ZeroDivisor,
+                "{case}"
+            );
+            assert!(!probe(mask, newest - 1).has_recovery(), "{case}");
+            let selected = take_work();
+            assert!(probe(mask, newest).is_whole(), "{case}");
+            assert_eq!(
+                take_deferred_work(),
+                0,
+                "{case}: repeat forced another join"
+            );
+            assert!(
+                take_field_work() <= 2 * (width + layout.suffix_depth(width) + 1),
+                "{case}: repeat did more than read the selected AVL paths"
+            );
+            let retained_after_selection = live();
+            assert!(
+                selected <= 8 * inputs && retained_after_selection <= 4 * retained,
+                "{case}: selected work={selected} retained={retained_after_selection}"
+            );
+            let roots = [root, &projected].map(weak_root);
+            drop((arms, bindings, projected));
+            let release_work = take_work();
+            assert!(roots.iter().all(|root| root.upgrade().is_none()), "{case}");
+            assert!(
+                release_work <= retained_after_selection,
+                "{case}: release={release_work}"
+            );
+            let measurements = [
+                join_work,
+                projection_work,
+                retained,
+                selected,
+                retained_after_selection,
+                release_work,
+            ];
+            eprintln!(
+                "{case}: join/projection/retained/selection/selected-retained/release = {measurements:?}"
+            );
+            if let Some((prior_width, prior)) = previous
+                && width == prior_width + 1
+            {
+                for (actual, before) in measurements.into_iter().zip(prior) {
+                    assert!(
+                        actual <= 2 * before,
+                        "{case}: {measurements:?} grew from {prior:?}"
+                    );
+                }
+            }
+            previous = Some((width, measurements));
+        }
+    }
+}
+
+#[test]
+fn divisor_projection_does_not_distribute_over_deferred_whole_absorption() {
+    let field = |name: &str, fact| ResultRecovery::record(vec![(name.into(), fact)]);
+    let ordinary = ResultRecovery::whole(ValueRefusal::Recovery);
+    let zero = ResultRecovery::whole(ValueRefusal::ZeroDivisor);
+    let left = field("nested", field("shared", ordinary.clone()));
+    let right = field("nested", field("shared", field("bad", zero.clone())));
+    let joined = RecoveryJoins::default().union(&left, &right);
+    let projected = joined.only_divisor_refusals();
+    for root in [&joined, &projected] {
+        let nested = root.field("nested");
+        assert!(!nested.is_whole());
+        assert!(!nested.field("independent").has_recovery());
+        let shared = nested.field("shared");
+        assert!(shared.is_whole());
+        assert!(shared.field("bad").shares_root(&zero));
+        assert!(shared.field("clean").shares_root(&zero));
+    }
+}
+
+#[test]
+fn duplicate_field_summary_only_projects_when_a_path_refuses() {
+    let field = |name: &str, fact| ResultRecovery::record(vec![(name.into(), fact)]);
+    let ordinary = ResultRecovery::whole(ValueRefusal::Recovery);
+    let overwritten = ResultRecovery::record(vec![
+        (
+            "duplicate".into(),
+            ResultRecovery::whole(ValueRefusal::ZeroDivisor),
+        ),
+        ("duplicate".into(), ordinary.clone()),
+    ]);
+    assert_eq!(overwritten.refusal(), ValueRefusal::ZeroDivisor);
+    assert!(!overwritten.only_divisor_refusals().has_recovery());
+    // The stale zero summary matters only if it joins an absorbing whole
+    // refusal at the same prefix. A lazy parent must distinguish the two.
+    let left = field("nested", field("candidate", overwritten));
+    let mut joins = RecoveryJoins::default();
+    for (label, expected) in [("candidate", true), ("sibling", false)] {
+        let right = field("nested", field(label, ordinary.clone()));
+        let projected = joins.union(&left, &right).only_divisor_refusals();
+        assert_eq!(projected.has_recovery(), expected, "{label}");
+        let candidate = projected.field("nested").field("candidate");
+        assert_eq!(candidate.is_whole(), expected, "{label}");
+        assert_eq!(
+            candidate.field("anything").has_recovery(),
+            expected,
+            "{label}"
+        );
+    }
+}
+
+#[test]
+fn deep_chain_of_deferred_fields_projects_selects_and_releases_on_small_stack() {
+    on_small_stack(|| {
+        let field = |name: &str, refusal| {
+            ResultRecovery::record(vec![(name.into(), ResultRecovery::whole(refusal))])
+        };
+        let bad = field("bad", ValueRefusal::ZeroDivisor);
+        let ordinary = field("ordinary", ValueRefusal::Recovery);
+        let weak_bad = weak_root(&bad);
+        let mut joins = RecoveryJoins::default();
+        let mut chain = joins.defer(&bad, &ordinary, false);
+        for _ in 0..16384 {
+            joins.union_assign(&mut chain, &ordinary);
+        }
+        let projected = chain.only_divisor_refusals();
+        let [weak_chain, weak_projected] = [&chain, &projected].map(weak_root);
+        drop((bad, ordinary, chain));
+        assert!(
+            weak_chain.upgrade().is_none(),
+            "projection must not own its source"
+        );
+        assert_eq!(projected.field("bad").refusal(), ValueRefusal::ZeroDivisor);
+        assert!(!projected.field("ordinary").has_recovery());
+        drop(projected);
+        assert!(weak_bad.upgrade().is_none(), "release reaches the bottom");
+        assert!(
+            weak_projected.upgrade().is_none(),
+            "cached paths do not retain their root"
+        );
+    });
+}

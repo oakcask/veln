@@ -1,4 +1,4 @@
-command = ["check", "main.veln"]
+command = ["check", "main.veln", "recovery.veln"]
 exit = 1
 
 [stdout]

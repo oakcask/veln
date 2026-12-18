@@ -1,0 +1,30 @@
+pub fn annotated_branch(flag: Bool) -> Result<Int, String>
+	(if flag
+		let e: Result<Int, String> = Err("x")
+		e
+	else
+		Ok(true)
+	end)? / 0
+	Ok(1)
+end
+
+fn fixed<T>(seed: T, required: Int) -> Int
+	required
+end
+
+pub fn refused_branches(flag: Bool) -> Int
+	(if flag
+		fixed(true, false)
+	else
+		fixed(false, true)
+	end) / 0
+end
+
+fn result<T>(seed: T, required: Int) -> Result<{n: Int}, String>
+	Ok({n: required})
+end
+
+pub fn refused_projected_call() -> Result<Int, String>
+	(result(true, false)?).n % 0
+	Ok(1)
+end
