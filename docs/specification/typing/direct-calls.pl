@@ -16,11 +16,12 @@
 index_calls(Index,Path,Facts) :-
     maplist(index(Index,Path),Facts), index_source_classes(Index,Facts).
 
+% Duplicate labels have their own diagnostic; type recovery selects the
+% first occurrence in the written literal.
 index_literal_fields(_,_,[],[]).
 index_literal_fields(I,N,[Label|Labels],[Child|Children]) :-
     Slot = literal_field(N,Label),
-    ( trie_lookup(I,Slot,_) -> trie_update(I,Slot,ambiguous)
-    ; trie_insert(I,Slot,child(Child)) ),
+    ( trie_lookup(I,Slot,_) -> true ; trie_insert(I,Slot,child(Child)) ),
     index_literal_fields(I,N,Labels,Children).
 
 index(Index,Path,Fact) :-

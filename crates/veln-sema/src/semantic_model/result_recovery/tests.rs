@@ -9,10 +9,10 @@ use veln_syntax::parse;
 fn chained_branch_refusal_work_is_subquadratic_with_live_bindings() {
     let small = 128usize;
     let large = 2 * small;
-    let distinct_small = measure_field_join_work(small, true);
-    let distinct_large = measure_field_join_work(large, true);
-    let repeated_small = measure_field_join_work(small, false);
-    let repeated_large = measure_field_join_work(large, false);
+    let distinct_small = measure_field_join_work(small, true, false);
+    let distinct_large = measure_field_join_work(large, true, false);
+    let repeated_small = measure_field_join_work(small, false, false);
+    let repeated_large = measure_field_join_work(large, false, false);
     // Each guard adds one field; same-label joins stay constant work and
     // distinct labels do at most a logarithmic path update per guard.
     // The first join has no inherited paths, so compare against the number
@@ -28,9 +28,22 @@ fn chained_branch_refusal_work_is_subquadratic_with_live_bindings() {
     );
 }
 
-fn measure_field_join_work(joins: usize, distinct: bool) -> usize {
-    let source = chained_branch_source(joins, distinct);
-    let case = format!("{joins} joins, distinct labels: {distinct}");
+#[test]
+fn shared_branch_rejoin_work_is_subquadratic_with_live_bindings() {
+    let (small, large) = (128, 256);
+    for (case, distinct) in [("distinct", true), ("fixed", false)] {
+        let small_work = measure_field_join_work(small, distinct, true);
+        let large_work = measure_field_join_work(large, distinct, true);
+        assert!(
+            large_work < 3 * small_work,
+            "{case} labels: {small} -> {large} rejoins, work {small_work} -> {large_work}"
+        );
+    }
+}
+
+fn measure_field_join_work(joins: usize, distinct: bool, rejoin: bool) -> usize {
+    let source = branch_join_source(joins, distinct, rejoin);
+    let case = format!("{joins} iterations, distinct labels: {distinct}, rejoin: {rejoin}");
     eprintln!("{case}");
     let start = Instant::now();
     let parsed = parse(&source);
@@ -47,7 +60,8 @@ fn measure_field_join_work(joins: usize, distinct: bool) -> usize {
     eprintln!(
         "{case}: parse={parse_time:?} lower={lower_time:?} analyze={analyze_time:?} field work={field_work}"
     );
-    assert_eq!(diagnostics.len(), joins, "{diagnostics:#?}");
+    let expected = if rejoin { 2 * joins } else { joins };
+    assert_eq!(diagnostics.len(), expected, "{diagnostics:#?}");
     assert!(
         diagnostics.iter().all(|d| d.id == "type.remainder_by_zero"),
         "{diagnostics:#?}"
@@ -56,23 +70,38 @@ fn measure_field_join_work(joins: usize, distinct: bool) -> usize {
     field_work
 }
 
-fn chained_branch_source(joins: usize, distinct: bool) -> SourceFile {
+fn branch_join_source(joins: usize, distinct: bool, rejoin: bool) -> SourceFile {
     let mut text = String::from("fn producer(flag: Bool, x: Int)\n  let r_0 = {clean: x}\n");
     for index in 0..joins {
         let field = if distinct { index } else { 0 };
-        writeln!(
-            text,
-            "  let r_{} = if flag\n    r_{index}\n  else\n    {{f_{field}: x % 0}}\n  end",
-            index + 1,
-        )
-        .unwrap();
+        let next = index + 1;
+        if rejoin {
+            for (local, label) in [("a", "f"), ("b", "g")] {
+                writeln!(
+                    text,
+                    "  let {local}_{index} = if flag\n    r_{index}\n  else\n    {{{label}_{field}: x % 0}}\n  end"
+                )
+                .unwrap();
+            }
+            writeln!(
+                text,
+                "  let r_{next} = if flag\n    a_{index}\n  else\n    b_{index}\n  end"
+            )
+            .unwrap();
+        } else {
+            writeln!(
+                text,
+                "  let r_{next} = if flag\n    r_{index}\n  else\n    {{f_{field}: x % 0}}\n  end",
+            )
+            .unwrap();
+        }
     }
     writeln!(text, "  r_{joins}\nend").unwrap();
     SourceFile::new("main.veln", text)
 }
 
 #[test]
-fn chained_joins_preserve_selection_prerequisites_of_each_binding() {
+fn joins_preserve_selection_prerequisites_of_each_binding() {
     use crate::types::TypeEnvironment;
 
     let mut mismatches = Vec::new();
@@ -90,6 +119,16 @@ fn chained_joins_preserve_selection_prerequisites_of_each_binding() {
             "new.clean",
             &["net"][..],
         ),
+        ("inherited path after rejoin", "joined.older", &[][..]),
+        ("left update after rejoin", "joined.newer", &[][..]),
+        ("right update after rejoin", "joined.other", &[][..]),
+        ("right update absent from left", "new.other", &["net"][..]),
+        ("left update absent from right", "right.newer", &["net"][..]),
+        (
+            "independent sibling after rejoin",
+            "joined.clean",
+            &["net"][..],
+        ),
     ] {
         eprintln!("{case}: {selection}");
         let text = format!(
@@ -97,7 +136,7 @@ fn chained_joins_preserve_selection_prerequisites_of_each_binding() {
   v
 end
 fn producer(flag: Bool, x: Int)
-  let initial = {{clean: x, older: x, newer: x}}
+  let initial = {{clean: x, older: x, newer: x, other: x}}
   let old = if flag
     initial
   else
@@ -107,6 +146,16 @@ fn producer(flag: Bool, x: Int)
     old
   else
     {{newer: x % 0}}
+  end
+  let right = if flag
+    old
+  else
+    {{other: x % 0}}
+  end
+  let joined = if flag
+    new
+  else
+    right
   end
   keep({selection})
 end
@@ -123,9 +172,9 @@ end
             .map(|d| d.id.as_ref())
             .collect::<Vec<&str>>();
         let effects = &environment.function("producer").unwrap().effects;
-        if ids != ["type.remainder_by_zero"; 2] || effects != expected_effects {
+        if ids != ["type.remainder_by_zero"; 3] || effects != expected_effects {
             mismatches.push(format!(
-                "{case}: {selection} expected only two zero-remainder diagnostics and effects \
+                "{case}: {selection} expected only three zero-remainder diagnostics and effects \
                  {expected_effects:?}, got {ids:?} and {effects:?}"
             ));
         }

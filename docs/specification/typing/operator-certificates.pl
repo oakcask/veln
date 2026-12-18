@@ -2,7 +2,7 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
-:- use_module('source-payloads.pl',[variant_payloads/5]).
+:- use_module('source-payloads.pl',[variant_payloads/5,selected_payloads/6]).
 :- use_module('selection-boundary.pl',[blocked_call/5,blocked_value/4]).
 
 % Only explicit peer witnesses supply context to an omitted call. The
@@ -207,17 +207,74 @@ shape_int_evidence(Op,Rules,I,Path,F,Id,Steps,Evidence) :-
       once(derive(Rules,operator(Op,Types,ordinary,int),_)),
       both_int(Rules,I,Path,F,Inputs,Evidence) ).
 shape_int_evidence(call,Rules,I,Path,F,Id,Steps,Evidence) :-
-    ( monomorphic_result(I,Id,_,Wire) -> declared_int(Rules,I,Id,Wire,Steps,Evidence)
+    ( written_call_result(I,F,Id,Wire) -> declared_int(Rules,I,Id,Wire,Steps,Evidence)
     ; Steps = [payload(Names,Arity,N)|Rest],
-      trie_lookup(I,selected_constructor(Id),selected(_,Type,Tag)), constructor_path(Names,Type,Tag),
+      trie_lookup(I,selected_constructor(Id),Selection),
+      Selection = selected(_,Type,Tag), constructor_path(Names,Type,Tag),
       trie_lookup(I,constructor_arguments(Id),Args), length(Args,Arity), nth0(N,Args,Arg),
-      int_evidence(Rules,I,Path,F,Arg,Rest,Evidence) ).
+      constructor_payload_templates(Rules,I,Selection,Binders,Payloads),
+      length(Payloads,Arity), nth0(N,Payloads,Payload),
+      constructor_int_evidence(Rules,I,Path,F,Id,Arg,template(Payload,Payloads,Binders),Rest,Evidence) ).
 shape_int_evidence(name(_),Rules,I,_,_,Id,Steps,Evidence) :-
     trie_lookup(I,module_value_reference(Id),Key), trie_lookup(I,published_module_value(Key),Wire),
     declared_int(Rules,I,Id,Wire,Steps,Evidence).
 shape_int_evidence(perform(_,_),Rules,I,_,_,Id,Steps,Evidence) :-
     trie_lookup(I,performed(Id),operation(_,_,_,Wire,_)),
     declared_int(Rules,I,Id,Wire,Steps,Evidence).
+
+% A selected local function type fixes a result even if its initializer or
+% arguments were rejected. Check the declaration key, not the callee spelling,
+% decision status, or recovered type of either expression.
+written_call_result(I,F,Id,Result) :-
+    trie_lookup(I,call_callee(Id),Callee),
+    ( trie_lookup(I,local_target(Callee),Key) ->
+        \+ trie_lookup(I,pipeline_rhs(Id),true),
+        written_local_type(I,F,Key,fn(_,_,Result,_))
+    ; monomorphic_result(I,Id,_,Result) ).
+
+written_local_type(I,F,Key,Wire) :-
+    trie_lookup(I,divisor_parameter(F,Key),Wire),
+    \+ trie_lookup(I,omitted_parameter(F,Key),true).
+written_local_type(I,F,Key,Wire) :-
+    trie_lookup(I,divisor_binding(Key),binding(let(Init,true),[])),
+    trie_lookup(I,node(Init),value(F,_,_,_)),
+    trie_lookup(I,resolved_local_annotation(Init),Wire).
+
+% Instantiate the selected declaration with its own binders as placeholders.
+% A fixed part of a payload stays fixed even when other parts are unresolved.
+constructor_payload_templates(Rules,I,selected(resolved(Owner),_,Tag),Bs,Ts) :-
+    trie_lookup(I,payloads(Owner,Tag),descriptor(_,_,_,Bs,_)),
+    selected_payloads(Rules,I,adt(owner(resolved,Owner),Owner,Bs),Owner,Tag,Ts).
+constructor_payload_templates(Rules,_,selected(builtin,Owner,Tag),Bs,Ts) :-
+    Base = adt(builtin,Owner,Bs), modeled_feature(constructor(Base)),
+    payload_placeholders(Bs,0), once(derive(Rules,constructor_payloads(Base,Tag,Ts),_)).
+
+payload_placeholders([], _).
+payload_placeholders([rigid(builtin,N)|Bs],J) :-
+    atom_concat('$payload_',J,N), K is J+1, payload_placeholders(Bs,K).
+
+constructor_int_evidence(Rules,I,Path,F,Id,Arg,template(Payload,Payloads,Bs),Steps,Evidence) :-
+    ( memberchk(Payload,Bs) ->
+        % Only a whole, unshared parameter has a single direct type input.
+        % Do not infer a generic instance from a partial or conflicting shape.
+        ( findall(B,(sub_term(B,Payloads), B == Payload),[_]) ->
+            generic_argument_int(Rules,I,Path,F,Arg,Steps,Evidence)
+        ; Evidence = unknown )
+    ; selected_type(Rules,I,Payload,Steps,T), \+ memberchk(T,Bs) ->
+        leaf_int_evidence(Id,[],T,Evidence)
+    ; Evidence = unknown ).
+
+% Type evidence alone is not enough to infer an instance from a value. A
+% literal or a written parameter can supply Int; a call or operator may have
+% the same type without being admitted. Keep independently known blockers.
+generic_argument_int(Rules,I,Path,F,Arg,Steps,Evidence) :-
+    int_evidence(Rules,I,Path,F,Arg,Steps,Argument),
+    ( Argument \== established -> Evidence = Argument
+    ; trie_lookup(I,node(Arg),value(F,K,_,_)),
+      ( modeled_feature(literal(K))
+      ; K = local(Key,_), trie_lookup(I,divisor_parameter(F,Key),_),
+        \+ trie_lookup(I,omitted_parameter(F,Key),true) ) -> Evidence = established
+    ; Evidence = unknown ).
 
 binding_int(let(Init,Annotated),Rules,I,Path,F,Steps,Evidence) :-
     trie_lookup(I,node(Init),value(F,_,_,_)),

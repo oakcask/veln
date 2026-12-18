@@ -82,3 +82,84 @@ pub fn unresolved_match_binding() -> Int
 		value => value / 0
 	end
 end
+
+type Box
+	Box(Int)
+end
+
+type GenericBox<T>
+	GenericBox(T)
+end
+
+type PartialBox<T>
+	PartialBox(fixed: Int, value: T)
+end
+
+pub fn match_bad_payload() -> Int
+	match Box(true)
+		Box(value) => value / 0
+	end
+end
+
+pub fn match_missing_payload() -> Int
+	match Box(missing)
+		Box(value) => value / 0
+	end
+end
+
+pub fn let_bad_payload() -> Int
+	let Box(value) = Box(true)
+	value / 0
+end
+
+pub fn let_missing_payload() -> Int
+	let Box(value) = Box(missing)
+	value / 0
+end
+
+pub fn matched_constructor() -> Int
+	match Box(1)
+		Box(value) => value / 0
+	end
+end
+
+pub fn annotated_constructor(box: Box) -> Int
+	let Box(value) = box
+	value / 0
+end
+
+pub fn unresolved_generic_payload() -> Int
+	let GenericBox(value) = GenericBox(missing)
+	value / 0
+end
+
+pub fn fixed_payload_of_unresolved_generic() -> Int
+	let PartialBox(fixed, _) = PartialBox(true, missing)
+	fixed / 0
+end
+
+pub fn duplicate_int_fields() -> Int
+	{ n: 1, n: 2 }.n / 0
+end
+
+pub fn duplicate_int_first() -> Int
+	{ n: 1, n: true }.n / 0
+end
+
+pub fn duplicate_bool_first() -> Int
+	{ n: true, n: 1 }.n / 0
+end
+
+fn identity(value: Int) -> Int
+	value
+end
+
+pub fn annotated_callable() -> Int
+	let f: fn(Int) -> Int = identity
+	identity(f(1) / 0)
+end
+
+pub fn inferred_generic_payload() -> Int
+	let GenericBox(value) = GenericBox(1)
+	value / 0
+end

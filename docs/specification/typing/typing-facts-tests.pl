@@ -2693,7 +2693,20 @@ test(selected_divisor_paths_and_mutations) :-
               different_scalar_arm-[non_int(_)],
               contextual_field_type-[established],
               unresolved_field-[selection(_,unresolved_selection)],
-              unresolved_match_binding-[selection(_,unresolved_selection)]
+              unresolved_match_binding-[selection(_,unresolved_selection)],
+              match_bad_payload-[established],
+              match_missing_payload-[established],
+              let_bad_payload-[established],
+              let_missing_payload-[established],
+              matched_constructor-[established],
+              annotated_constructor-[established],
+              unresolved_generic_payload-[selection(_,unresolved_selection)],
+              fixed_payload_of_unresolved_generic-[established],
+              duplicate_int_fields-[established],
+              duplicate_int_first-[established],
+              duplicate_bool_first-[non_int(_)],
+              annotated_callable-[established],
+              inferred_generic_payload-[established]
           ]) ),
         trie_destroy(I)).
 
@@ -2809,6 +2822,52 @@ test(fixed_call_accepts_nonzero_or_dynamic_divisor_argument,
      [forall(member(Expr,["2 / (2 - 1)","2 / x"]))]) :-
     fixed_divisor_argument_facts(Expr,Facts,_,_), certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"admitted call: 1")).
+
+annotated_dividend_facts(Type,Value,Argument,Divisor,Facts,Inner,Outer,Divide,Right) :-
+    format(string(Source), 'fn id(n: Int) -> Int~n  n~nend~nfn source(n: Int) -> ~s~n  ~s~nend~npub fn f(x: Int) -> Int~n  let fun: fn(Int) -> ~s = source~n  id(fun(~s) / ~s)~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n',
+           [Type,Value,Type,Argument,Divisor]),
+    module_facts(Source,Facts), memberchk(signature(F,f,_,int,[],_),Facts),
+    memberchk(root(F,expr,Outer),Facts),
+    memberchk(node(F,Outer,call,[_,Divide],_,_,_),Facts),
+    memberchk(node(F,Divide,binary('Divide'),[Inner,Right],_,_,_),Facts).
+
+test(annotated_call_result_requires_divisor_and_argument_refusal,
+     [forall(member(Argument-InnerAdmitted-RefusedCalls,["1"-true-1,"true"-false-2]))]) :-
+    annotated_dividend_facts("Int","n",Argument,"0",Facts,Inner,Outer,Divide,Right),
+    assertion(memberchk(decision(Inner,fun,none,true,InnerAdmitted,_),Facts)),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
+    format(string(Calls),'refused call: ~d',[RefusedCalls]),
+    assertion(sub_string(Summary,_,_,_,Calls)),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))),
+    Original = decision(Outer,id,D,true,false,[evidence(Divide,rejected)]),
+    Corrupted = decision(Outer,id,D,true,true,[evidence(Divide,accepted)]),
+    forall(member(Input,[Facts,WithoutDiagnostic]),
+           ( selectchk(Original,Input,Corrupted,Edited),
+             assert_fixed_divisor_argument_mismatch(Edited,Outer,Divide) )).
+
+test(annotated_call_result_allows_nonzero_or_dynamic_divisor,
+     [forall(member(Divisor,["(2 - 1)","x"]))]) :-
+    annotated_dividend_facts("Int","n","1",Divisor,Facts,_,Outer,Divide,Right),
+    assertion(memberchk(decision(Outer,id,some(_),true,true,[evidence(Divide,accepted)]),Facts)),
+    assertion(\+ memberchk(refused_divisor(Right,'Divide'),Facts)),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"admitted call: 2")).
+
+test(annotated_non_integer_call_result_cannot_supply_int) :-
+    annotated_dividend_facts("Bool","true","1","0",Facts,Inner,Outer,Divide,Right),
+    assertion(memberchk(decision(Outer,id,some(_),true,false,[evidence(Divide,rejected)]),Facts)),
+    assertion(\+ memberchk(refused_divisor(Right,'Divide'),Facts)),
+    certificate(Facts,_),
+    % Clear the observed operand refusal and change its reported type.
+    % The written return type still contradicts a forged divisor observation.
+    memberchk(node(F,Inner,call,Children,Hint,bool,Effects),Facts),
+    selectchk(node(F,Inner,call,Children,Hint,bool,Effects),Facts,
+              node(F,Inner,call,Children,Hint,int,Effects),WrongType),
+    selectchk(refused_operator_operand(Inner),WrongType,WithoutTypeRefusal),
+    catch(certificate([refused_divisor(Right,'Divide')|WithoutTypeRefusal],_),
+          error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-non_int_type_evidence('Divide',Inner)).
 
 local_callable_divisor_facts(Divisor,Facts,Initializer,Call,Handle,Key) :-
     format(string(Source), 'effect Ask~n  value() -> Int~nend~nhandler answer(n: Int) for Ask~n  value() => begin~n    stdio::println("handler")~n    n~n  end~nend~nfn id(x: Int) -> Int~n  x~nend~nfn maker(x: Int) -> fn(Int) -> Int~n  id~nend~nfn caller(x: Int) -> Int~n  let fun: fn(Int) -> Int = maker(x / ~d)~n  handle perform Ask::value() with answer(fun(x))~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n', [Divisor]),

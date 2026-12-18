@@ -12,7 +12,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 21
+length = 45
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -181,3 +181,171 @@ equals = "name.unresolved"
 [[json_assert]]
 path = "diagnostics.20.span.start.line"
 equals = 81
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 99
+column = 12
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 100
+column = 25
+
+[[diagnostics]]
+id = "name.unresolved"
+[diagnostics.span]
+file = "main.veln"
+line = 105
+column = 12
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 106
+column = 25
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 111
+column = 23
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 112
+column = 10
+
+[[diagnostics]]
+id = "name.unresolved"
+[diagnostics.span]
+file = "main.veln"
+line = 116
+column = 23
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 117
+column = 10
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 122
+column = 25
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 128
+column = 10
+
+[[diagnostics]]
+id = "name.unresolved"
+[diagnostics.span]
+file = "main.veln"
+line = 132
+column = 37
+
+[[diagnostics]]
+id = "type.inference_ambiguous"
+[diagnostics.span]
+file = "main.veln"
+line = 132
+column = 26
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 137
+column = 40
+
+[[diagnostics]]
+id = "name.unresolved"
+[diagnostics.span]
+file = "main.veln"
+line = 137
+column = 46
+
+[[diagnostics]]
+id = "type.inference_ambiguous"
+[diagnostics.span]
+file = "main.veln"
+line = 137
+column = 29
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 138
+column = 10
+
+[[diagnostics]]
+id = "name.duplicate"
+[diagnostics.span]
+file = "main.veln"
+line = 142
+column = 10
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 142
+column = 21
+
+[[diagnostics]]
+id = "name.duplicate"
+[diagnostics.span]
+file = "main.veln"
+line = 146
+column = 10
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 146
+column = 24
+
+[[diagnostics]]
+id = "name.duplicate"
+[diagnostics.span]
+file = "main.veln"
+line = 150
+column = 13
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 150
+column = 2
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 159
+column = 18
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 164
+column = 10

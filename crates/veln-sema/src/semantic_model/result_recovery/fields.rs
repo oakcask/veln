@@ -3,8 +3,8 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// Private persistent AVL map. A shared binding can retain its version while
-/// a later join copies just the nodes on paths to newly refused fields.
+/// Private persistent AVL map. Joins preserve the arcs of unchanged subtrees
+/// so earlier bindings can keep their versions without retaining full copies.
 #[derive(Clone, Debug, Default)]
 pub(super) struct RecoveryFields(Option<Arc<FieldNode>>);
 
@@ -20,6 +20,19 @@ struct FieldNode {
 }
 
 impl FieldNode {
+    fn new(name: Arc<str>, fact: ResultRecovery, children: [RecoveryFields; 2]) -> Arc<Self> {
+        let mut node = Self {
+            name,
+            fact,
+            children,
+            height: 0,
+            len: 0,
+            only_divisors: false,
+        };
+        node.refresh();
+        Arc::new(node)
+    }
+
     fn refresh(&mut self) {
         let [left, right] = &self.children;
         self.height = 1 + left.height().max(right.height());
@@ -51,16 +64,7 @@ impl RecoveryFields {
             let left = build(len / 2, fields);
             let (name, fact) = fields.next().expect("field count matches iterator");
             let right = build(len - len / 2 - 1, fields);
-            let mut node = FieldNode {
-                name: name.into(),
-                fact,
-                children: [left, right],
-                height: 0,
-                len: 0,
-                only_divisors: false,
-            };
-            node.refresh();
-            RecoveryFields(Some(Arc::new(node)))
+            RecoveryFields(Some(FieldNode::new(name.into(), fact, [left, right])))
         }
         build(len, &mut fields)
     }
@@ -100,26 +104,116 @@ impl RecoveryFields {
     }
 
     pub(super) fn union_assign(&mut self, other: &Self) {
-        if self.len() < other.len() {
-            // Union is symmetric, so use the smaller input as the updates.
-            let previous = std::mem::replace(self, other.clone());
-            self.union_assign(&previous);
-        } else if !matches!((&self.0, &other.0), (Some(a), Some(b)) if Arc::ptr_eq(a, b)) {
-            other.visit(&mut |name, fact| self.insert(name, fact));
+        if other.0.is_none() || self.shares_root(other) {
+            return;
+        }
+        if self.0.is_none() {
+            *self = other.clone();
+        } else if other.len() == 1 {
+            let field = other.0.as_ref().expect("singleton field tree");
+            self.insert(&field.name, &field.fact);
+        } else if self.len() == 1 {
+            let mut joined = other.clone();
+            joined.union_assign(self);
+            *self = joined;
+        } else {
+            *self = self.union_ranges(other);
+        }
+    }
+
+    fn shares_root(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    // Align key ranges, not just root positions: either version may have
+    // rotated since the fork. A matching arc proves the entire range needs
+    // no work, including when it appears below different roots.
+    fn union_ranges(&self, other: &Self) -> Self {
+        count_field_work();
+        if self.0.is_none() || self.shares_root(other) {
+            return other.clone();
+        }
+        if other.0.is_none() {
+            return self.clone();
+        }
+        let (smaller, larger) = if self.len() <= other.len() {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        let pivot = smaller.0.as_ref().expect("nonempty field tree");
+        let (less, equal, greater) = larger.split(&pivot.name);
+        let left = pivot.children[0].union_ranges(&less);
+        let right = pivot.children[1].union_ranges(&greater);
+        let fact = equal.map_or_else(|| pivot.fact.clone(), |node| pivot.fact.union(&node.fact));
+        Self::join(left, pivot, fact, right)
+    }
+
+    /// Partition by key while retaining any subtree lying entirely on one
+    /// side. The matching entry, if present, is borrowed from the input.
+    fn split(&self, name: &str) -> (Self, Option<&Arc<FieldNode>>, Self) {
+        count_field_work();
+        let Some(node) = &self.0 else {
+            return (Self::default(), None, Self::default());
+        };
+        let [left, right] = &node.children;
+        match name.cmp(&node.name) {
+            Ordering::Less => {
+                let (less, equal, inner) = left.split(name);
+                let greater = Self::join(inner, node, node.fact.clone(), right.clone());
+                (less, equal, greater)
+            }
+            Ordering::Greater => {
+                let (inner, equal, greater) = right.split(name);
+                let less = Self::join(left.clone(), node, node.fact.clone(), inner);
+                (less, equal, greater)
+            }
+            Ordering::Equal => (left.clone(), Some(node), right.clone()),
+        }
+    }
+
+    // `left < pivot < right`. Descend the taller spine until the heights
+    // permit a new root, then rebalance only the visited ancestors.
+    fn join(mut left: Self, pivot: &Arc<FieldNode>, fact: ResultRecovery, mut right: Self) -> Self {
+        count_field_work();
+        if left.height() > right.height() + 1 {
+            let node = Arc::make_mut(left.0.as_mut().expect("tall left subtree"));
+            let inner = std::mem::take(&mut node.children[1]);
+            node.children[1] = Self::join(inner, pivot, fact, right);
+            left.rebalance();
+            left
+        } else if right.height() > left.height() + 1 {
+            let node = Arc::make_mut(right.0.as_mut().expect("tall right subtree"));
+            let inner = std::mem::take(&mut node.children[0]);
+            node.children[0] = Self::join(left, pivot, fact, inner);
+            right.rebalance();
+            right
+        } else if left.shares_root(&pivot.children[0])
+            && right.shares_root(&pivot.children[1])
+            && fact.shares_root(&pivot.fact)
+        {
+            Self(Some(pivot.clone()))
+        } else {
+            Self(Some(FieldNode::new(
+                pivot.name.clone(),
+                fact,
+                [left, right],
+            )))
         }
     }
 
     fn insert(&mut self, name: &Arc<str>, fact: &ResultRecovery) {
         count_field_work();
         let Some(root) = &mut self.0 else {
-            self.0 = Some(Arc::new(FieldNode {
-                name: name.clone(),
-                fact: fact.clone(),
-                children: Default::default(),
-                height: 1,
-                len: 1,
-                only_divisors: fact.is_divisor_only(),
-            }));
+            self.0 = Some(FieldNode::new(
+                name.clone(),
+                fact.clone(),
+                Default::default(),
+            ));
             return;
         };
         let node = Arc::make_mut(root);
@@ -133,8 +227,15 @@ impl RecoveryFields {
             }
         };
         node.children[side].insert(name, fact);
+        self.rebalance();
+    }
+
+    fn rebalance(&mut self) {
+        let node = Arc::make_mut(self.0.as_mut().expect("balance has a root"));
         node.refresh();
-        if node.children[side].height() > node.children[1 - side].height() + 1 {
+        let [left, right] = &node.children;
+        if left.height().abs_diff(right.height()) > 1 {
+            let side = usize::from(right.height() > left.height());
             // The updated child is too tall. If it leans inward, turn it
             // outward first so pulling it up splits the height evenly.
             let child = node.children[side].0.as_ref().expect("tall child");

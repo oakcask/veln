@@ -2360,14 +2360,24 @@ The operand proof follows the selected path from the expression to its type
 inputs. A field read adds a field step. An unannotated `let` or `match` binding
 follows its resolved binding key to the initializer or scrutinee, with the
 steps contributed by its pattern. An expression block follows its tail. A
-record literal follows only the selected field, and a supported constructor
-projection follows only the selected payload. A written annotation or an
-independent declaration can supply the selected type without requiring that
-its initializer or arguments evaluate. For an `if` with a final `else` or a
-`match`, at least one result arm must independently establish `Int` at the
-selected path. A healthy `Bool` arm does not establish an `Int` recorded for
-recovery in another arm. A failed block prefix, an unselected field, or a
-nested zero-divisor refusal does not itself contradict the selected type.
+record literal follows only the selected field. If a label is duplicated, the
+proof uses the first occurrence for recovery; it does not admit the record.
+For a supported constructor projection, the selected declaration supplies the
+payload template. A fixed `Int` payload still supplies `Int` in a `let` or
+`match` pattern if the constructor argument is ill-typed or unresolved. A
+payload that depends on an unresolved type parameter does not supply `Int`.
+The proof can follow a whole, unshared constructor type parameter to a literal
+or written parameter input, but does not infer a generic instance from a
+recovery type.
+
+A call to a resolved local function value can take its result type from the
+binding's written function annotation. The result type is evidence about the
+operand, not evidence that the initializer or invocation was admitted. For an
+`if` with a final `else` or a `match`, at least one result arm must independently
+establish `Int` at the selected path. A healthy `Bool` arm does not establish
+an `Int` recorded for recovery in another arm. A failed block prefix, an
+unselected field, or a nested zero-divisor refusal does not itself contradict
+the selected type.
 
 The proof does not use operand type hints, recovered expression types,
 retained match binding types, or the divisor observation to establish `Int`.
@@ -2380,8 +2390,10 @@ It then requires an observation at the divisor if independent evidence proves
 both `Int` types and a constant zero value. The [fact tests](typing-facts-tests.pl)
 use the same source as the CLI operand-path check in
 [Constant integer divisor admission](../types.md#constant-integer-divisor-admission).
-They check the unchanged observations and insert or remove one observation at
-a time. The [generated comparison](#generated-comparisons) varies the selected
+They check the unchanged observations and insert or remove individual divisor
+observations. For a statically refused argument to a fixed call, they also
+falsify an admitted call decision with and without the divisor observation.
+The [generated comparison](#generated-comparisons) varies the selected
 arm type and ordering through block tails, aliases, and decomposition.
 
 For an annotated local function value, the direct call certificate also
