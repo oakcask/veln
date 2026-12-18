@@ -37,7 +37,8 @@ permissions:
 jobs:
   test-typing-specification:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Budget for a cold build and two independent full-corpus exports.
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install SWI-Prolog for executable typing checks
