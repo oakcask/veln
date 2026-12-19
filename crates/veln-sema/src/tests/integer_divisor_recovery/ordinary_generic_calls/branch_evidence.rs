@@ -1,6 +1,6 @@
 use super::*;
 use std::fmt::Write as _;
-use veln_diagnostics::{JsonValue, source_span_to_json};
+use veln_diagnostics::{Diagnostic, JsonValue, source_span_to_json};
 use veln_source::{SourceFile, TextRange};
 
 fn callable_join_source(
@@ -94,38 +94,49 @@ fn diagnostic_callable_branch_prefixes_preserve_selected_paths_without_admitting
             ));
         }
         #[cfg(feature = "typing-oracle")]
-        {
-            let bodies = crate::typing_oracle::observations::observe(&fixture);
-            let admitted = call_decisions(&fixture, &bodies, "caller")
-                .into_iter()
-                .filter(|(_, admitted)| *admitted)
-                .collect::<Vec<_>>();
-            if !admitted.is_empty() {
-                mismatches.push(format!(
-                    "{case}: unexpectedly admitted calls: {admitted:?}\n{source}"
-                ));
-            }
+        if let Some(mismatch) = unexpected_admitted_calls(&fixture) {
+            mismatches.push(format!("{case}: {mismatch}\n{source}"));
         }
-        if let Some(diagnostic) = diagnostics.iter().find(|d| d.id == "type.division_by_zero") {
-            let operation = format!("f() / {divisor}");
-            let start = source.find(&operation).expect("operation in fixture");
-            let end = start + operation.len();
-            let file = SourceFile::new("main.veln", &source);
-            let expected_span = file.span(TextRange::new(end - 1, end));
-            let expected_note = JsonValue::object([
-                ("kind", JsonValue::string("operation")),
-                ("message", JsonValue::string("Division operation is here.")),
-                (
-                    "span",
-                    source_span_to_json(&file.span(TextRange::new(start, end))),
-                ),
-            ]);
-            if diagnostic.span.as_ref() != Some(&expected_span)
-                || diagnostic.related != [expected_note]
-            {
-                mismatches.push(format!("{case}: expected span for `0` and related span for `{operation}`, got {diagnostic:#?}\n{source}"));
-            }
+        if let Some(mismatch) = unexpected_divisor_location(&source, divisor, &diagnostics) {
+            mismatches.push(format!("{case}: {mismatch}\n{source}"));
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[cfg(feature = "typing-oracle")]
+fn unexpected_admitted_calls(fixture: &Fixture) -> Option<String> {
+    let bodies = crate::typing_oracle::observations::observe(fixture);
+    let admitted = call_decisions(fixture, &bodies, "caller")
+        .into_iter()
+        .filter(|(_, admitted)| *admitted)
+        .collect::<Vec<_>>();
+    (!admitted.is_empty()).then(|| format!("unexpectedly admitted calls: {admitted:?}"))
+}
+
+fn unexpected_divisor_location(
+    source: &str,
+    divisor: usize,
+    diagnostics: &[Diagnostic],
+) -> Option<String> {
+    let diagnostic = diagnostics
+        .iter()
+        .find(|d| d.id == "type.division_by_zero")?;
+    let operation = format!("f() / {divisor}");
+    let start = source.find(&operation).expect("operation in fixture");
+    let end = start + operation.len();
+    let file = SourceFile::new("main.veln", source);
+    let expected_span = file.span(TextRange::new(end - 1, end));
+    let expected_note = JsonValue::object([
+        ("kind", JsonValue::string("operation")),
+        ("message", JsonValue::string("Division operation is here.")),
+        (
+            "span",
+            source_span_to_json(&file.span(TextRange::new(start, end))),
+        ),
+    ]);
+    (diagnostic.span.as_ref() != Some(&expected_span) || diagnostic.related != [expected_note])
+        .then(|| {
+            format!("expected span for `0` and related span for `{operation}`, got {diagnostic:#?}")
+        })
 }

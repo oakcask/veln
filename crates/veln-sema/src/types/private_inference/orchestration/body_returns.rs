@@ -56,6 +56,42 @@ impl BodyReturnState {
             self.provisional.clear();
         }
     }
+
+    fn apply_replayed_evidence(
+        &mut self,
+        index: usize,
+        evidence: PrivateTailEvidence,
+        functions: &mut [FunctionSignature],
+        snapshot: &mut BodyReturnSnapshot,
+        pending: &mut BTreeSet<(usize, usize)>,
+        queue_key: impl Fn(usize) -> (usize, usize),
+    ) {
+        let candidate = evidence.awaiting_private_return && evidence.ty != Type::Unknown;
+        let had_result = functions[index].return_type != Type::Unknown;
+        if !self.replay.update(
+            index,
+            &mut functions[index],
+            evidence.ty,
+            evidence.refusal,
+            &self.dependents,
+        ) {
+            return;
+        }
+        let signature = &functions[index];
+        if candidate && signature.return_type != Type::Unknown {
+            self.provisional.insert(index);
+        }
+        snapshot.apply_replayed_return(index, signature);
+        if had_result && signature.return_type == Type::Unknown {
+            pending.extend(
+                withdraw_dependent_returns(vec![index], functions, snapshot, &self.dependents)
+                    .into_iter()
+                    .map(queue_key),
+            );
+        } else {
+            pending.extend(return_dependents(&self.dependents, index).map(queue_key));
+        }
+    }
 }
 
 pub(crate) fn infer_private_function_body_return_types(
@@ -270,13 +306,9 @@ impl<'a> BodyReturnPass<'a> {
         ready: &mut BTreeSet<usize>,
         state: &mut BodyReturnState,
     ) {
-        let BodyReturnState {
-            dependents,
-            replay,
-            provisional,
-        } = state;
-        let affected = withdraw_dependent_returns(invalidated, functions, snapshot, dependents);
-        let ranks = return_replay_ranks(&affected, dependents);
+        let affected =
+            withdraw_dependent_returns(invalidated, functions, snapshot, &state.dependents);
+        let ranks = return_replay_ranks(&affected, &state.dependents);
         let queue_key = |index| (ranks.get(&index).copied().unwrap_or(usize::MAX), index);
         let mut pending = affected.into_iter().map(queue_key).collect::<BTreeSet<_>>();
         let mut replacements = BTreeMap::new();
@@ -292,11 +324,16 @@ impl<'a> BodyReturnPass<'a> {
                 let (_, index) = pending.pop_first().unwrap();
                 // A dependency changed since this replacement was checked.
                 replacements.remove(&key);
-                if replay.unstable.contains(&index) {
+                if state.replay.unstable.contains(&index) {
                     continue;
                 }
-                let mut evidence = self.infer(index, snapshot, dependents);
-                Self::validate_candidate(index, &mut evidence, provisional, replay);
+                let mut evidence = self.infer(index, snapshot, &mut state.dependents);
+                Self::validate_candidate(
+                    index,
+                    &mut evidence,
+                    &mut state.provisional,
+                    &mut state.replay,
+                );
                 if evidence.ty != Type::Unknown {
                     replacements.insert(key, evidence);
                     continue;
@@ -307,33 +344,16 @@ impl<'a> BodyReturnPass<'a> {
             } else {
                 break;
             };
-            let (_, index) = key;
-            let candidate = evidence.awaiting_private_return && evidence.ty != Type::Unknown;
-            let had_result = functions[index].return_type != Type::Unknown;
-            if replay.update(
-                index,
-                &mut functions[index],
-                evidence.ty,
-                evidence.refusal,
-                dependents,
-            ) {
-                let signature = &functions[index];
-                if candidate && signature.return_type != Type::Unknown {
-                    provisional.insert(index);
-                }
-                snapshot.apply_replayed_return(index, signature);
-                if had_result && signature.return_type == Type::Unknown {
-                    pending.extend(
-                        withdraw_dependent_returns(vec![index], functions, snapshot, dependents)
-                            .into_iter()
-                            .map(queue_key),
-                    );
-                } else {
-                    pending.extend(return_dependents(dependents, index).map(queue_key));
-                }
-            }
+            state.apply_replayed_evidence(
+                key.1,
+                evidence,
+                functions,
+                snapshot,
+                &mut pending,
+                queue_key,
+            );
         }
-        self.wake_waiting_callers(functions, snapshot, ready, dependents);
+        self.wake_waiting_callers(functions, snapshot, ready, &state.dependents);
     }
 
     fn wake_waiting_callers(
