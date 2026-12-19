@@ -1,5 +1,13 @@
 use super::*;
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct BodyTailPrerequisites {
+    pub(super) waits_for_return: bool,
+    // A candidate justified by a pending tail also needs the preceding
+    // evaluation to recheck. This is not refusal of the selected tail value.
+    pub(super) refused_prefix: bool,
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct PrivateExprInference {
     pub(super) ty: Type,
@@ -49,6 +57,34 @@ impl PrivateExprInference {
                 waits_for_return: self.awaiting_private_return,
                 refused_prefix: false,
             })
+    }
+
+    pub(super) fn with_body_evaluations(
+        mut self,
+        body_may_contribute: bool,
+        refused_prefix: bool,
+        evaluations: RequiredInputs,
+        context: &PrivateSignatureInferContext<'_, '_>,
+    ) -> Self {
+        // Capture the tail value's own evidence before combining body admission.
+        // A rejected preceding statement neither certifies that computation nor
+        // poisons an independent clean tail; negative tail provenance also survives.
+        if self.selected_constraints.is_none() && self.accepted && self.may_contribute {
+            self.selected_constraints = Some(self.recovery_only.clone());
+        }
+        self.may_contribute &= body_may_contribute;
+        self.accepted &= context.accepted;
+        self.divisor_refused |= refused_prefix;
+        if refused_prefix {
+            self.selection_prefix_refusal =
+                crate::semantic_model::ResultRecovery::whole(ValueRefusal::ZeroDivisor);
+        }
+        let mut prerequisites = self.tail_prerequisites();
+        prerequisites.refused_prefix |= refused_prefix;
+        self.body_tail_prerequisites = Some(prerequisites);
+        self.awaiting_private_return = evaluations.can_wait(context);
+        self.pending_types_checked &= evaluations.type_checks_passed();
+        self
     }
 
     // Recovery shapes can be useful without being complete, admitted evidence

@@ -249,14 +249,6 @@ fn infer_private_body_type(
     infer_private_body_lines(body, expected, &mut context)
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(super) struct BodyTailPrerequisites {
-    pub(super) waits_for_return: bool,
-    // A candidate justified by a pending tail also needs the preceding
-    // evaluation to recheck. This is not refusal of the selected tail value.
-    pub(super) refused_prefix: bool,
-}
-
 pub(super) fn infer_private_body_lines(
     body: &[BodyLine],
     expected: Option<&Type>,
@@ -289,25 +281,7 @@ pub(super) fn infer_private_body_lines(
     context.accepted &= context.bindings[binding_count..]
         .iter()
         .all(|binding| binding.generic_scheme.is_some() || !binding.ty.contains_unknown());
-    // Capture the tail value's own evidence before combining body admission.
-    // A rejected preceding statement neither certifies that computation nor
-    // poisons an independent clean tail; negative tail provenance also survives.
-    if tail.selected_constraints.is_none() && tail.accepted && tail.may_contribute {
-        tail.selected_constraints = Some(tail.recovery_only.clone());
-    }
-    tail.may_contribute &= body_may_contribute;
-    tail.accepted &= context.accepted;
-    tail.divisor_refused |= refused_prefix;
-    if refused_prefix {
-        tail.selection_prefix_refusal =
-            crate::semantic_model::ResultRecovery::whole(ValueRefusal::ZeroDivisor);
-    }
-    let mut prerequisites = tail.tail_prerequisites();
-    prerequisites.refused_prefix |= refused_prefix;
-    tail.body_tail_prerequisites = Some(prerequisites);
-    tail.awaiting_private_return = evaluations.can_wait(context);
-    tail.pending_types_checked &= evaluations.type_checks_passed();
-    tail
+    tail.with_body_evaluations(body_may_contribute, refused_prefix, evaluations, context)
 }
 
 fn infer_private_body_tail(
