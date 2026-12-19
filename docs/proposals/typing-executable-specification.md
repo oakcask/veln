@@ -221,9 +221,12 @@ comparison to its fixed written result, distinct from a result that depends
 on tentative type arguments. Follow that fixed result through a block tail,
 branch, field read, or compatible constructor pattern, including when every
 branch arm is refused and there is no reported `Int` result at the selected
-path. In particular, compare the diagnostic when a fixed callable payload
-from such a call is saved in a record field and invoked through a local
-alias. Keep unknown pattern premises separate from proven incompatibility.
+path. Compare the diagnostic when a local invokes a fixed callable selected
+by a field read or record pattern after such a join. Also check a fixed
+callable payload saved in a record field and invoked through a local alias.
+In project facts, require independent evidence of the resolved owner of a
+qualified constructor head. Keep an unknown owner distinct from a proven
+incompatibility, even when the qualifier spells a known type name.
 Extend the comparison to success projections as well. For `?`,
 distinguish a written `Result` success type from a contextual success type
 on `Err`. Check that saving the `Err` in an unannotated local or alias does
@@ -323,7 +326,8 @@ already uses defer layouts to check constructor-pattern visibility. The
 [current private scalar comparison](../specification/typing/README.md#private-scalar-evidence)
 can compare an independent tail but leaves a provisional recursive return
 unsupported across deferred evaluation. Verify whether that evaluation
-preserves or withdraws the candidate. Distinguish an unsupported path from
-proof that a rejected value cannot publish a type even
-when no independent caller exists. Include reordered programs, distinguishing
+preserves or withdraws the candidate, including when a local or selected
+field carries the dependent block result and when selection instead yields
+an independent result. Distinguish an unsupported path from proof that a
+rejected value cannot publish a type even when no independent caller exists. Include reordered programs, distinguishing
 rules and fixtures, and mutated facts for each family.

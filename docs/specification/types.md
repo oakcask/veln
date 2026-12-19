@@ -2050,9 +2050,12 @@ returns `seed` after a `defer`. If the deferred body needs a refused result,
 the provisional `Int` cannot escape as an inferred return. This holds for an
 inline refusal and for a call in the deferred body, including when call sites
 supply an omitted parameter of the callee. It also holds when the deferred
-statement and the dependent result are inside a `begin` block. Saving that
-block result in a binding or a record field, or using it as a result arm of
-an `if` or `match`, does not remove the prerequisite. A deferred body with a compatible unit
+statement and the dependent result are inside a `begin` block. The
+prerequisite follows that result through a binding, a selected record field,
+or a result arm of an `if` or `match`. Selecting a different field with an
+independent value, or ignoring the scrutinee with a wildcard and returning
+an independent value, can still supply a return type. Neither selection
+clears the original divisor error. A deferred body with a compatible unit
 result can preserve the candidate while waiting for a recursive result.
 An unrelated ordinary statement with a divisor error does not remove a type
 supplied by a non-provisional, independent tail.
@@ -5009,12 +5012,12 @@ instead returns `{n: Int}`, `fixed(true, false).n / 0` reports both errors.
 If it returns `{f: fn() -> Int}`, `let f = fixed(true, false).f` followed by
 `f() / 0` also reports both errors. The written callable result supplies `Int`
 for the divisor check without admitting the local invocation. The same
-selection can follow a result arm of an `if` or `match`, even if no arm
-supplies an admitted callable. A field read or record pattern can select
-the callable from that result. With a nonzero divisor the argument mismatch
-remains. The written type does not admit the
-generic call, publish its instance or invocation effects, or make its tentative
-constraints available to inference.
+selection can follow a result arm of an `if` with a final `else` or a
+`match`, even if no arm supplies an admitted callable. A field read or record
+pattern can select the callable from that result. Using a nonzero divisor
+leaves the original argument errors in place. The written type does not
+admit the generic call, publish its instance or invocation effects, or make
+its tentative constraints available to inference.
 
 If the written result is instead an ADT `Box` with a constructor `Box(Int)`,
 `match fixed(true, false)` can supply `Int` for `Box(n) => n / 0`, even

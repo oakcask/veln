@@ -2437,12 +2437,14 @@ divisor certificate cannot use the generic declaration's fixed written
 result as evidence of `Int`. This leaves a join of failed generic calls and a
 field or constructor payload selected from a failed generic call's fixed
 result outside the proof. A local invocation of a callable field selected
-from that failed generic result is also unsupported, not a proof that no
-divisor diagnostic is required. The
+from that failed generic result is also unsupported, whether a field read or
+record pattern selects the callable directly or after a join. Unsupported
+does not mean that no divisor diagnostic is required. The
 [`fixed generic call check`](../../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
-checks the compiler's callable-field diagnostic and compares valid payload
-projections with wrong owners, impossible tags, wrong arities, duplicate
-bindings, and results that depend on ordinary type arguments. The
+checks the compiler's callable-field diagnostic, including after an `if`
+whose arms both fail. It also contrasts valid payload projections with wrong
+owners, impossible tags, wrong arities, duplicate bindings, and results that
+depend on ordinary type arguments. The
 `examples/specification/check/integer-zero-divisor-compound-payloads/` check
 compares direct destructuring with later field selection, local invocation,
 and `?`. The check in
@@ -2453,11 +2455,12 @@ Before proving an `Int` type through a constructor payload in a `let` or
 `match`, the certificate follows the selected fields of the enclosing record.
 It then checks the whole selected constructor pattern, including nested
 payloads, against the independently reconstructed subject. An absent field
-outside the selection does not refute it. When an enclosing record pattern
-repeats a field, only the first occurrence can supply a binding or a
-constructor selection for the proof. The certificate uses written types or
-the selected constructor's declaration,
-not admission of its arguments. It also checks the
+outside the selection does not refute it. When a record pattern repeats a
+field, only the first occurrence can supply a direct field binding or a
+constructor selection for the proof. A refusal through a binding from a
+later occurrence contradicts that selection. The certificate uses written
+types or the selected constructor's declaration, not admission of its
+arguments. It also checks the
 [names visible at the pattern](../name-resolution.md#value-calls-and-shadowing)
 and that the selected binder can enter scope in pattern order.
 It reconstructs lexical scopes from parameters, ordered body and block lines,
@@ -2501,12 +2504,15 @@ unselected part of the enclosing record from an absent field in a payload
 of the selected constructor. They also cover duplicate field labels and
 subjects whose shape cannot be reconstructed. They remove an observed refusal
 on a valid selection and add one on an incompatible selection, including
-a same-tag owner mismatch. A pattern with an unknown owner, including a
-project alias, does not certify refusal with or without the observation. At the lexical boundary,
-the tests distinguish a capture before an attempted replacement from one
-after it. Removing the capture's binding selection leaves the comparison
-unsupported with or without a refusal observation. For nested written record fields, they
-also remove a refusal for an `Int` field and forge refusals for nonzero
+a same-tag owner mismatch. The scoped project check distinguishes a bare
+tag that certifies refusal from qualified heads that stay unsupported:
+an alias spells the name of a standard type but resolves to a different
+owner, and a valid qualified head selects the expected owner in the compiler.
+Neither qualification certifies refusal without independent owner evidence.
+At the lexical boundary, the tests distinguish a capture before an attempted
+replacement from one after it. Removing the capture's binding selection
+leaves the comparison unsupported with or without a refusal observation.
+For nested written record fields, the tests also remove a refusal for an `Int` field and forge refusals for nonzero
 divisors or `Bool` fields. The wide-pattern regression checks a
 refusal at each constructor payload position for both written and generic
 constructors. The checker shares payload types only for the same reconstructed

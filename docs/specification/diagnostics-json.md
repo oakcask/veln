@@ -534,8 +534,12 @@ expects an incompatible type still reports a mismatch in those cases. A
 caller mismatch if rechecking finds a zero-divisor refusal in an evaluation
 required by the return. For example, if a `defer` inside a `begin` block
 calls a helper that divides by constant zero, the error remains at the
-helper's divisor. The human
-check in `examples/specification/check/integer-zero-divisor-private-return-scoping-human/`
+helper's divisor. Saving and later reading the dependent block result does
+not move the error to the caller or add a missing-effect error there. The
+JSON check in
+`examples/specification/check/integer-zero-divisor-private-recovery-publication/`
+covers a saved recursive result used as an explicit generic argument. The
+human check in `examples/specification/check/integer-zero-divisor-private-return-scoping-human/`
 contrasts the divisor error with mismatches at callers whose results do not
 depend on the refusal. It reports no missing `time` effect for the invocation
 that needs the refused return. The same refusal boundary applies when a
@@ -1868,9 +1872,12 @@ needed when the failed call itself returns a written record containing a
 callable. With `fixed` returning `{f: fn() -> Int}`, `let f = fixed(true, false).f`
 followed by `f() / 0` reports the original argument mismatch and a divisor
 error at `0`, with `f() / 0` as the related operation. With `f() / 1`, only
-the original error remains. The
-[`fixed generic call`](../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
-checks both divisors. The
+the original error remains. When both arms of an `if` end in a failed
+call, both argument mismatches remain. Selecting `f` from the joined result
+with dot access or a record pattern still reports one divisor error at `0`
+with the same related operation. The
+[`fixed generic call check`](../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
+covers these diagnostics and spans. The
 [`compound payload`](../../examples/specification/check/integer-zero-divisor-compound-payloads/)
 and [`callable record alias`](../../examples/specification/check/integer-zero-divisor-callable-record-alias/)
 checks cover callable payloads selected through a constructor pattern.
