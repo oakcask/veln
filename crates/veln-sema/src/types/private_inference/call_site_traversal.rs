@@ -1,15 +1,36 @@
 use super::*;
 use crate::types::TypeParameterIdentityContext;
 
-pub(crate) struct PrivateCallSiteConstraintContext<'a> {
-    pub(crate) uses: &'a [UseDecl],
-    pub(crate) function_by_path: &'a FunctionAstMap<'a>,
-    pub(crate) omitted_private_slots: &'a PrivateSlotMap,
-    pub(crate) signatures_by_path: &'a FunctionSignatureMap,
-    pub(crate) returns_by_path: &'a FunctionReturnMap,
-    pub(crate) functions: &'a mut [FunctionSignature],
-    pub(crate) adts: &'a AdtRegistry,
-    pub(crate) changed: &'a mut bool,
+// The ordinary pass collects writes against an immutable round view. An
+// isolated parameter trial can advance the view between lexical statements.
+pub(super) type AdvanceCallSites<'a> = dyn FnMut(&mut [FunctionSignature], &mut SignatureSnapshot, &mut PrivateSlotMap, BTreeSet<usize>)
+    + 'a;
+
+pub(super) struct PrivateCallSiteConstraintContext<'a> {
+    pub(super) uses: &'a [UseDecl],
+    pub(super) function_by_path: &'a FunctionAstMap<'a>,
+    pub(super) omitted_private_slots: &'a mut PrivateSlotMap,
+    pub(super) snapshot: &'a mut SignatureSnapshot,
+    pub(super) functions: &'a mut [FunctionSignature],
+    pub(super) indices: &'a BTreeMap<FunctionKey, usize>,
+    pub(super) adts: &'a AdtRegistry,
+    pub(super) changed: &'a mut BTreeSet<usize>,
+    pub(super) advance: Option<&'a mut AdvanceCallSites<'a>>,
+}
+
+impl PrivateCallSiteConstraintContext<'_> {
+    fn advance(&mut self) {
+        if let Some(advance) = self.advance.as_mut()
+            && !self.changed.is_empty()
+        {
+            advance(
+                self.functions,
+                self.snapshot,
+                self.omitted_private_slots,
+                std::mem::take(self.changed),
+            );
+        }
+    }
 }
 
 pub(crate) struct PrivateCallSiteExprContext<'a, 'b> {
@@ -18,7 +39,7 @@ pub(crate) struct PrivateCallSiteExprContext<'a, 'b> {
     pub(crate) caller_key: Option<&'b FunctionKey>,
     pub(crate) type_parameters: &'b TypeParameterIdentityContext<'b>,
     pub(crate) bindings: &'b mut PrivateBindings,
-    pub(crate) constraints: &'b mut PrivateCallSiteConstraintContext<'a>,
+    pub(super) constraints: &'b mut PrivateCallSiteConstraintContext<'a>,
 }
 
 pub(crate) struct PrivateCallbackBindingContext<'a, 'function> {
@@ -31,7 +52,7 @@ pub(crate) struct PrivateCallbackBindingContext<'a, 'function> {
     pub(crate) adts: &'a AdtRegistry,
 }
 
-pub(crate) fn collect_private_call_site_constraints(
+pub(super) fn collect_private_call_site_constraints(
     function: &Function,
     context: &mut PrivateCallSiteConstraintContext<'_>,
 ) {
@@ -48,11 +69,11 @@ pub(crate) fn collect_private_call_site_constraints(
         )
     });
     let type_parameters = TypeParameterIdentityContext::for_function(function);
-    let mut bindings = private_function_body_bindings(function, context.signatures_by_path);
+    let mut bindings = private_function_body_bindings(function, &context.snapshot.signatures);
     let declared_return = private_call_site_declared_return(
         function,
         caller_key.as_ref(),
-        context.signatures_by_path,
+        &context.snapshot.signatures,
         context.uses,
     );
 
@@ -102,6 +123,8 @@ fn collect_private_call_site_body_constraints(
     context: &mut PrivateCallSiteConstraintContext<'_>,
 ) {
     for (index, line) in body.iter().enumerate() {
+        #[cfg(test)]
+        private_inference_counters::record_call_site_line();
         match &line.kind {
             BodyLineKind::Let {
                 pattern,
@@ -113,7 +136,8 @@ fn collect_private_call_site_body_constraints(
                     let ty = parse_type_or_unknown(Some(annotation));
                     if type_parameters.name_count() == 0 {
                         context
-                            .signatures_by_path
+                            .snapshot
+                            .signatures
                             .canonicalize_annotation_effect_labels(
                                 &ty,
                                 context.uses,
@@ -121,7 +145,7 @@ fn collect_private_call_site_body_constraints(
                                 current_package,
                             )
                     } else {
-                        context.signatures_by_path.canonicalize_annotation_type(
+                        context.snapshot.signatures.canonicalize_annotation_type(
                             ty,
                             context.uses,
                             current_module,
@@ -143,6 +167,7 @@ fn collect_private_call_site_body_constraints(
                         constraints: context,
                     },
                 );
+                context.advance();
                 collect_private_callback_let_bindings(
                     pattern,
                     expr,
@@ -151,9 +176,9 @@ fn collect_private_call_site_body_constraints(
                         current_module,
                         current_package,
                         uses: context.uses,
-                        signatures_by_path: Some(context.signatures_by_path),
+                        signatures_by_path: Some(&context.snapshot.signatures),
                         function_by_path: context.function_by_path,
-                        returns_by_path: context.returns_by_path,
+                        returns_by_path: &context.snapshot.returns,
                         adts: context.adts,
                     },
                     bindings,
@@ -173,6 +198,7 @@ fn collect_private_call_site_body_constraints(
                         constraints: context,
                     },
                 );
+                context.advance();
             }
             BodyLineKind::Defer { body, .. } => {
                 let binding_count = bindings.len();
@@ -468,20 +494,13 @@ pub(crate) fn collect_private_parameter_constraints(
         let Some(item_type) = expected.vec_part().filter(|ty| !ty.contains_unknown()) else {
             return;
         };
-        update_private_signature_variadic(
-            context.constraints.functions,
-            caller_key,
-            item_type.clone(),
-            context.constraints.changed,
-        );
+        context
+            .constraints
+            .constrain_variadic(caller_key, item_type.clone());
     } else {
-        update_private_signature_param(
-            context.constraints.functions,
-            caller_key,
-            index,
-            expected.clone(),
-            context.constraints.changed,
-        );
+        context
+            .constraints
+            .constrain_param(caller_key, index, expected.clone());
     }
 }
 
@@ -503,15 +522,18 @@ pub(crate) fn collect_private_call_site_call_constraints(
 
     let is_recursive_edge = context.caller_key == Some(&target_key);
     if !is_recursive_edge
-        && let Some((omitted_params, omitted_return)) =
-            context.constraints.omitted_private_slots.get(&target_key)
+        && let Some((omitted_params, omitted_return)) = context
+            .constraints
+            .omitted_private_slots
+            .get(&target_key)
+            .cloned()
     {
         collect_private_omitted_call_constraints(
             &target_key,
             args,
             expected,
-            omitted_params,
-            *omitted_return,
+            &omitted_params,
+            omitted_return,
             context,
         );
     }
@@ -525,7 +547,8 @@ pub(crate) fn collect_private_call_site_call_constraints(
     }
     let Some(target_params) = context
         .constraints
-        .signatures_by_path
+        .snapshot
+        .signatures
         .get(&target_key)
         .map(|signature| signature.params.to_vec())
     else {
@@ -549,7 +572,8 @@ fn collect_private_omitted_call_constraints(
 ) {
     if let Some(target_params) = context
         .constraints
-        .signatures_by_path
+        .snapshot
+        .signatures
         .get(target_key)
         .map(|signature| signature.params.to_vec())
     {
@@ -563,8 +587,8 @@ fn collect_private_omitted_call_constraints(
                     context.current_package,
                     context.constraints.uses,
                     context.bindings,
-                    Some(context.constraints.signatures_by_path),
-                    context.constraints.returns_by_path,
+                    Some(&context.constraints.snapshot.signatures),
+                    &context.constraints.snapshot.returns,
                     context.constraints.adts,
                     &mut failures,
                 );
@@ -577,13 +601,9 @@ fn collect_private_omitted_call_constraints(
                 if !actual.signature_constraint_recovery().has_recovery()
                     && !actual.ty.contains_unknown()
                 {
-                    update_private_signature_param(
-                        context.constraints.functions,
-                        target_key,
-                        index,
-                        actual.ty,
-                        context.constraints.changed,
-                    );
+                    context
+                        .constraints
+                        .constrain_param(target_key, index, actual.ty);
                 }
             }
             let arg_expected = target_params
@@ -597,12 +617,9 @@ fn collect_private_omitted_call_constraints(
         && let Some(expected) = expected
         && !expected.contains_unknown()
     {
-        update_private_signature_return(
-            context.constraints.functions,
-            target_key,
-            expected.clone(),
-            context.constraints.changed,
-        );
+        context
+            .constraints
+            .constrain_return(target_key, expected.clone(), false);
     }
 }
 

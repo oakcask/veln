@@ -5,6 +5,7 @@ enum Dividend {
     Recursive,
     IndependentCallArgument,
     RecursiveCallArgument,
+    RecursiveCallChain,
     RecursiveArgumentWithIndependentForwarder,
     MutuallyRecursiveCallArgument,
     BlockedByUnresolvedReturn,
@@ -147,6 +148,24 @@ fn recursive_dividend_resolves_before_a_defer_can_refuse_its_candidate() {
             &[],
         ),
         (
+            "lexical chain advances on a Float candidate",
+            "Float",
+            Some("0.0"),
+            RecursiveCallChain,
+            true,
+            true,
+            &[],
+        ),
+        (
+            "refused Int candidate rolls back the whole lexical chain",
+            "Int",
+            Some("0"),
+            RecursiveCallChain,
+            false,
+            false,
+            &[incomplete, incomplete, incomplete, incomplete],
+        ),
+        (
             "trial Int zero cannot publish its parameter but leaves an independent forwarder",
             "Int",
             Some("0"),
@@ -201,6 +220,7 @@ fn check_recursive_dividend_candidate(
         Recursive => None,
         IndependentCallArgument | WrittenParameter => Some(&seed_type),
         RecursiveCallArgument
+        | RecursiveCallChain
         | MutuallyRecursiveCallArgument
         | BlockedByUnresolvedReturn
         | RecursiveArgumentWithIndependentForwarder => {
@@ -220,6 +240,8 @@ fn check_recursive_dividend_candidate(
             result: expected_return,
             parameter: expected_parameter,
             relay: expected_relay.as_ref(),
+            finish: matches!(dividend, RecursiveCallChain)
+                .then_some(expected_parameter.unwrap_or(&Type::Unknown)),
             refused: expected_refused,
             ids,
         },
@@ -261,6 +283,10 @@ fn recursive_dividend_source(
             "fn source(n)\n n\nend\nfn blocked(flag: Bool)\n blocked(flag) / 0\nend\n".into(),
         ),
         Dividend::RecursiveCallArgument => ("source(f(true))", "fn source(n)\n n\nend\n".into()),
+        Dividend::RecursiveCallChain => (
+            "let next = source(f(true))\n finish(next)",
+            "fn source(n)\n n\nend\nfn finish(value)\n value\nend\n".into(),
+        ),
         Dividend::RecursiveArgumentWithIndependentForwarder => (
             "source(f(true))",
             "fn source(n)\n n\nend\nfn wrapper()\n f(true)\n 2.0\nend\nfn relay(n)\n n\nend\n"
@@ -289,6 +315,7 @@ struct Expected<'a> {
     result: Option<&'a Type>,
     parameter: Option<&'a Type>,
     relay: Option<&'a Type>,
+    finish: Option<&'a Type>,
     refused: bool,
     ids: &'a [&'a str],
 }
@@ -298,6 +325,7 @@ fn recursive_dividend_mismatch(case: &str, source: &str, expected: Expected<'_>)
         result: expected_return,
         parameter: expected_parameter,
         relay: expected_relay,
+        finish: expected_finish,
         refused,
         ids,
     } = expected;
@@ -311,6 +339,10 @@ fn recursive_dividend_mismatch(case: &str, source: &str, expected: Expected<'_>)
     let expected_slots = expected_parameter.map(|ty| (ty, ty));
     let relay = fixture.environment.function("relay");
     let relay_slots = relay.map(|signature| (&signature.params[0], &signature.return_type));
+    let finish_slots = fixture
+        .environment
+        .function("finish")
+        .map(|sig| (&sig.params[0], &sig.return_type));
     let expected_effects = if expected_return.is_some() {
         &["time"][..]
     } else {
@@ -322,11 +354,12 @@ fn recursive_dividend_mismatch(case: &str, source: &str, expected: Expected<'_>)
         || observed_ids != ids
         || source_slots != expected_slots
         || relay_slots != expected_relay.map(|ty| (ty, ty))
+        || finish_slots != expected_finish.map(|ty| (ty, ty))
         || caller_effects != expected_effects
     {
         return Some(format!(
-            "{case}: {source}\nexpected {expected_return:?}, source slot types {expected_slots:?}, relay {expected_relay:?}, refused {refused}, effects {expected_effects:?} and {ids:?}; \
-             observed return {}, refused {}, instances {instances:?}, source slot types {source_slots:?}, relay {relay_slots:?}, effects {caller_effects:?}, diagnostics {diagnostics:#?}",
+            "{case}: {source}\nexpected {expected_return:?}, source slot types {expected_slots:?}, relay {expected_relay:?}, finish {expected_finish:?}, refused {refused}, effects {expected_effects:?} and {ids:?}; \
+             observed return {}, refused {}, instances {instances:?}, source slot types {source_slots:?}, relay {relay_slots:?}, finish {finish_slots:?}, effects {caller_effects:?}, diagnostics {diagnostics:#?}",
             f.return_type.render(),
             f.refused_divisor_return,
         ));

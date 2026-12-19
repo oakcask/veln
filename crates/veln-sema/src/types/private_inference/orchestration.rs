@@ -35,6 +35,11 @@ fn inferred_type_contains(inferred: &Type, current: &Type) -> bool {
     }
 }
 
+mod call_site_schedule;
+use call_site_schedule::TrialCallSiteSchedule;
+mod signature_snapshot;
+pub(super) use signature_snapshot::SignatureSnapshot;
+
 pub(crate) fn infer_private_function_call_site_signature_types(
     module: &SurfaceModule,
     functions: &mut [FunctionSignature],
@@ -51,68 +56,195 @@ fn infer_private_call_site_types(
     explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     parameters_only: bool,
 ) -> bool {
-    let omitted_slots = |functions: &[FunctionSignature]| {
+    let Some((pass, mut slots)) = CallSitePass::new(module, functions, parameters_only) else {
+        return false;
+    };
+    let mut snapshot = pass.snapshot(module, functions, explicit_calls);
+    let mut changed_any = false;
+    while !slots.is_empty() {
+        let changed = pass.collect(functions, &mut slots, &mut snapshot, adts, None);
+        if changed.is_empty() {
+            break;
+        }
+        changed_any = true;
+        for index in changed {
+            let signature = &functions[index];
+            pass.refresh_slots(signature, &mut slots);
+            snapshot.refresh(index, signature);
+        }
+    }
+    changed_any
+}
+
+struct TrialCallSiteWork<'a> {
+    contributors: &'a BTreeSet<usize>,
+    lexical: &'a BTreeSet<usize>,
+    advance: &'a mut AdvanceCallSites<'a>,
+}
+
+struct CallSitePass<'a> {
+    uses: Vec<UseDecl>,
+    function_by_path: FunctionAstMap<'a>,
+    indices: BTreeMap<FunctionKey, usize>,
+    contributors: Vec<&'a Function>,
+}
+
+impl<'a> CallSitePass<'a> {
+    fn new(
+        module: &'a SurfaceModule,
+        functions: &[FunctionSignature],
+        parameters_only: bool,
+    ) -> Option<(Self, PrivateSlotMap)> {
         let mut slots = omitted_private_slots_that_can_change(module, functions);
         if parameters_only {
-            // Rechecking must establish return evidence from bodies, not from
-            // expectations at call sites that assume the trial already passed.
+            // A trial must establish return evidence from bodies, not from
+            // call-site expectations that assume the trial already passed.
             slots.retain(|_, (params, result)| {
                 *result = false;
                 params.iter().any(|omitted| *omitted)
             });
         }
-        slots
-    };
-    let initial_omitted_private_slots = omitted_slots(functions);
-    if initial_omitted_private_slots.is_empty() {
-        return false;
-    }
-    let uses = normal_use_decls(module);
-    let function_by_path = function_ast_map(module);
-    let private_references = private_reference_map(
-        module,
-        &function_by_path,
-        &modules_with_private_slot_omissions(&initial_omitted_private_slots),
-        &initial_omitted_private_slots
-            .keys()
-            .cloned()
-            .collect::<BTreeSet<_>>(),
-    );
-    let contributors = private_call_site_constraint_contributors(
-        module,
-        &initial_omitted_private_slots,
-        &private_references,
-    );
-    let mut changed = true;
-    let mut changed_any = false;
-    while changed {
-        changed = false;
-        let omitted_private_slots = omitted_slots(functions);
-        if omitted_private_slots.is_empty() {
-            break;
+        if slots.is_empty() {
+            return None;
         }
-        let signatures_by_path = signatures_by_path_with_aliases(module, functions, explicit_calls);
-        let returns_by_path = returns_by_path(functions);
-        for function in module.functions.iter().filter(|function| {
-            function_key(function).is_some_and(|key| contributors.contains(&key))
-        }) {
-            collect_private_call_site_constraints(
-                function,
-                &mut PrivateCallSiteConstraintContext {
-                    uses: &uses,
-                    function_by_path: &function_by_path,
-                    omitted_private_slots: &omitted_private_slots,
-                    signatures_by_path: &signatures_by_path,
-                    returns_by_path: &returns_by_path,
-                    functions,
-                    adts,
-                    changed: &mut changed,
+        let function_by_path = function_ast_map(module);
+        let private_references = private_reference_map(
+            module,
+            &function_by_path,
+            &modules_with_private_slot_omissions(&slots),
+            &slots.keys().cloned().collect(),
+        );
+        let contributors =
+            private_call_site_constraint_contributors(module, &slots, &private_references);
+        Some((
+            Self {
+                uses: normal_use_decls(module),
+                indices: signature_indices(functions),
+                contributors: module
+                    .functions
+                    .iter()
+                    .filter(|function| {
+                        function_key(function).is_some_and(|key| contributors.contains(&key))
+                    })
+                    .collect(),
+                function_by_path,
+            },
+            slots,
+        ))
+    }
+
+    fn snapshot(
+        &self,
+        module: &SurfaceModule,
+        functions: &[FunctionSignature],
+        explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    ) -> SignatureSnapshot {
+        #[cfg(test)]
+        private_inference_counters::record_call_site_snapshot(functions.len());
+        SignatureSnapshot::new(module, functions, explicit_calls)
+    }
+
+    fn collect(
+        &self,
+        functions: &mut [FunctionSignature],
+        slots: &mut PrivateSlotMap,
+        snapshot: &mut SignatureSnapshot,
+        adts: &AdtRegistry,
+        mut trial: Option<TrialCallSiteWork<'_>>,
+    ) -> BTreeSet<usize> {
+        let mut changed = BTreeSet::new();
+        let work: Box<dyn Iterator<Item = usize>> = match &trial {
+            Some(trial) => Box::new(trial.contributors.iter().copied()),
+            None => Box::new(0..self.contributors.len()),
+        };
+        for index in work {
+            let function = self.contributors[index];
+            let mut local_changes = BTreeSet::new();
+            let lexical = trial
+                .as_ref()
+                .is_some_and(|trial| trial.lexical.contains(&index));
+            let mut advance_local = |functions: &mut [FunctionSignature],
+                                     snapshot: &mut SignatureSnapshot,
+                                     slots: &mut PrivateSlotMap,
+                                     changed| {
+                if let Some(trial) = &mut trial {
+                    (trial.advance)(functions, snapshot, slots, changed);
+                }
+            };
+            let mut context = PrivateCallSiteConstraintContext {
+                uses: &self.uses,
+                function_by_path: &self.function_by_path,
+                omitted_private_slots: slots,
+                indices: &self.indices,
+                snapshot,
+                functions,
+                adts,
+                changed: if lexical {
+                    &mut local_changes
+                } else {
+                    &mut changed
                 },
-            );
+                advance: lexical.then_some(&mut advance_local),
+            };
+            collect_private_call_site_constraints(function, &mut context);
+            changed.extend(local_changes);
         }
-        changed_any |= changed;
+        changed
     }
-    changed_any
+
+    fn refresh_slots(&self, signature: &FunctionSignature, slots: &mut PrivateSlotMap) {
+        let key = signature_key(signature);
+        if let Some((params, result)) = slots.get_mut(&key) {
+            let function = self.function_by_path[&key];
+            for (position, omitted) in params.iter_mut().enumerate() {
+                *omitted &= parameter_type_unresolved(function, signature, position);
+            }
+            *result &= return_type_can_change(signature);
+            if !*result && !params.iter().any(|omitted| *omitted) {
+                slots.remove(&key);
+            }
+        }
+    }
+}
+
+fn signature_indices(functions: &[FunctionSignature]) -> BTreeMap<FunctionKey, usize> {
+    functions
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(index, signature)| (signature_key(signature), index))
+        .collect()
+}
+
+fn signature_key(signature: &FunctionSignature) -> FunctionKey {
+    (
+        signature.package_name.clone(),
+        signature.module_name.clone(),
+        signature.name.clone(),
+    )
+}
+
+fn parameter_type_unresolved(
+    function: &Function,
+    signature: &FunctionSignature,
+    index: usize,
+) -> bool {
+    if function.params[index].is_variadic {
+        signature
+            .variadic
+            .as_ref()
+            .is_some_and(Type::contains_unknown)
+    } else {
+        signature
+            .params
+            .get(index)
+            .is_some_and(Type::contains_unknown)
+    }
+}
+
+fn return_type_can_change(signature: &FunctionSignature) -> bool {
+    signature.return_type.contains_unknown()
+        || matches!(signature.return_type, Type::VariantRefinement { .. })
 }
 
 pub(crate) fn function_key(function: &Function) -> Option<FunctionKey> {
@@ -131,22 +263,21 @@ pub(crate) fn private_function_key(function: &Function) -> Option<FunctionKey> {
     ))
 }
 
-pub(crate) fn signature_for_key<'a>(
+fn signature_for_key<'a>(
     functions: &'a [FunctionSignature],
+    indices: &BTreeMap<FunctionKey, usize>,
     key: &FunctionKey,
 ) -> Option<&'a FunctionSignature> {
-    functions.iter().find(|signature| {
-        #[cfg(test)]
-        private_inference_counters::record_signature_lookup_step();
-        signature.package_name == key.0 && signature.module_name == key.1 && signature.name == key.2
-    })
+    #[cfg(test)]
+    private_inference_counters::record_signature_lookup_step();
+    Some(&functions[*indices.get(key)?])
 }
 
 pub(crate) fn omitted_private_slots_that_can_change(
     module: &SurfaceModule,
     functions: &[FunctionSignature],
 ) -> PrivateSlotMap {
-    module
+    let mut eligible = module
         .functions
         .iter()
         .filter(|function| {
@@ -157,33 +288,26 @@ pub(crate) fn omitted_private_slots_that_can_change(
                 && (function.return_type.is_none()
                     || function.params.iter().any(parameter_annotation_is_omitted))
         })
+        .peekable();
+    if eligible.peek().is_none() {
+        return BTreeMap::new();
+    }
+    let indices = signature_indices(functions);
+    eligible
         .filter_map(|function| {
             let key = private_function_key(function)?;
-            let signature = signature_for_key(functions, &key)?;
+            let signature = signature_for_key(functions, &indices, &key)?;
             let omitted_params = function
                 .params
                 .iter()
                 .enumerate()
                 .map(|(index, param)| {
-                    if !parameter_annotation_is_omitted(param) {
-                        return false;
-                    }
-                    if param.is_variadic {
-                        signature
-                            .variadic
-                            .as_ref()
-                            .is_some_and(Type::contains_unknown)
-                    } else {
-                        signature
-                            .params
-                            .get(index)
-                            .is_some_and(Type::contains_unknown)
-                    }
+                    parameter_annotation_is_omitted(param)
+                        && parameter_type_unresolved(function, signature, index)
                 })
                 .collect::<Vec<_>>();
-            let omitted_return = function.return_type.is_none()
-                && (signature.return_type.contains_unknown()
-                    || matches!(signature.return_type, Type::VariantRefinement { .. }));
+            let omitted_return =
+                function.return_type.is_none() && return_type_can_change(signature);
             (omitted_params.iter().any(|omitted| *omitted) || omitted_return)
                 .then_some((key, (omitted_params, omitted_return)))
         })
@@ -216,10 +340,15 @@ pub(crate) fn omitted_private_returns_requiring_prelude_pass(
     uses: &[UseDecl],
     adts: &AdtRegistry,
 ) -> BTreeSet<FunctionKey> {
-    omitted_private_return_functions(module)
+    let mut omitted = omitted_private_return_functions(module).peekable();
+    if omitted.peek().is_none() {
+        return BTreeSet::new();
+    }
+    let indices = signature_indices(functions);
+    omitted
         .filter_map(|function| {
             let key = private_function_key(function)?;
-            let signature = signature_for_key(functions, &key)?;
+            let signature = signature_for_key(functions, &indices, &key)?;
             (!signature.refused_divisor_return
                 && (signature.return_type.contains_unknown()
                     || private_tail_can_use_expected(function, &signature.return_type, uses, adts)))

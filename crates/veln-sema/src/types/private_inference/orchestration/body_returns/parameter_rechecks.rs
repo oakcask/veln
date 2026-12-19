@@ -14,50 +14,43 @@ impl BodyReturnState {
             .copied()
             .filter(|&index| !functions[index].return_type.contains_unknown())
             .collect::<BTreeSet<_>>();
+        if allowed.is_empty() {
+            return false;
+        }
+        let Some((call_sites, slots)) = CallSitePass::new(module, functions, true) else {
+            return false;
+        };
+        let schedule = call_sites.trial_schedule(&slots, functions);
         let mut excluded = BTreeSet::new();
         while !allowed.is_empty() {
+            let mut bodies = BodyReturnPass::new(module, functions, adts).unwrap();
             let mut trial = ParameterTrial {
                 state: self.clone(),
                 signatures: functions.to_vec(),
                 exposed: BTreeMap::new(),
+                hidden: BTreeSet::new(),
+                body_view: bodies.snapshot(module, functions, explicit_calls),
+                call_view: call_sites.snapshot(module, functions, explicit_calls),
+                slots: slots.clone(),
             };
-            let mut made_progress = false;
-            let rejected = loop {
-                let changed =
-                    trial.infer_parameters(module, adts, explicit_calls, &allowed, &excluded);
-                if changed {
-                    made_progress = true;
-                    trial.state.prepare_after_call_site_inference();
-                    infer_private_function_body_return_types(
-                        module,
-                        &mut trial.signatures,
-                        adts,
-                        explicit_calls,
-                        &mut trial.state,
-                    );
-                }
-                let rejected = trial.invalidated(!changed);
-                if !rejected.is_empty() {
-                    break rejected;
-                }
-                if !changed {
-                    if !made_progress {
-                        // Another wait can keep every candidate hidden. An
-                        // unchanged trial cannot wake the outer loop.
-                        return false;
-                    }
-                    // Publish the checked returns and the parameters they were
-                    // checked against together. Trial queries publish no call facts.
+            trial.state.prepare_after_call_site_inference();
+            let result = trial.run(&call_sites, &mut bodies, &schedule, &allowed, &excluded);
+            match result {
+                TrialResult::Unchanged => return false,
+                TrialResult::Settled => {
+                    // Publish the checked returns and parameters together.
+                    // Neither view can publish call facts during the trial.
                     functions.clone_from_slice(&trial.signatures);
                     *self = trial.state;
                     return true;
                 }
-            };
-            // Retry from independent evidence with fewer assumptions. One
-            // refused or stalled group need not block an unrelated group.
-            excluded.extend(rejected);
-            let excluded_closure = return_dependent_closure(&excluded, &trial.state.dependents);
-            allowed.retain(|index| !excluded_closure.contains(index));
+                TrialResult::Rejected(rejected) => {
+                    // Retry from independent evidence with fewer assumptions.
+                    excluded.extend(rejected);
+                    let closure = return_dependent_closure(&excluded, &trial.state.dependents);
+                    allowed.retain(|index| !closure.contains(index));
+                }
+            }
         }
         false
     }
@@ -104,7 +97,7 @@ impl BodyReturnState {
         explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     ) -> BTreeMap<usize, Type> {
         let mut pass = BodyReturnPass::new(module, functions, adts).unwrap();
-        let mut snapshot = BodyReturnSnapshot::new(module, functions, explicit_calls, &pass.reads);
+        let mut snapshot = pass.snapshot(module, functions, explicit_calls);
         let mut candidates = BTreeMap::new();
         while !self.awaiting_rechecks.is_empty() {
             let roots = std::mem::take(&mut self.awaiting_rechecks);
@@ -142,52 +135,234 @@ struct ParameterTrial {
     state: BodyReturnState,
     signatures: Vec<FunctionSignature>,
     exposed: BTreeMap<usize, Type>,
+    hidden: BTreeSet<usize>,
+    body_view: SignatureSnapshot,
+    call_view: SignatureSnapshot,
+    slots: PrivateSlotMap,
+}
+
+enum TrialResult {
+    Unchanged,
+    Settled,
+    Rejected(BTreeSet<usize>),
 }
 
 impl ParameterTrial {
-    fn infer_parameters(
+    fn run(
         &mut self,
-        module: &SurfaceModule,
-        adts: &AdtRegistry,
-        explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+        call_sites: &CallSitePass<'_>,
+        bodies: &mut BodyReturnPass<'_>,
+        schedule: &TrialCallSiteSchedule,
         allowed: &BTreeSet<usize>,
         excluded: &BTreeSet<usize>,
-    ) -> bool {
+    ) -> TrialResult {
+        self.update_visibility(allowed, excluded, 0..self.signatures.len());
+        let mut made_progress = false;
+        let mut ready = (0..call_sites.contributors.len()).collect();
+        loop {
+            let changes = self.infer_parameters(call_sites, bodies, schedule, ready);
+            if changes.parameters.is_empty() {
+                let waiting =
+                    return_dependent_closure(&self.state.awaiting_rechecks, &self.state.dependents);
+                let rejected = waiting
+                    .into_iter()
+                    .filter(|index| self.exposed.contains_key(index))
+                    .collect::<BTreeSet<_>>();
+                return if !rejected.is_empty() {
+                    TrialResult::Rejected(rejected)
+                } else if made_progress {
+                    TrialResult::Settled
+                } else {
+                    TrialResult::Unchanged
+                };
+            }
+            made_progress = true;
+            self.state.prepare_after_call_site_inference();
+            let affected = changes.affected_bodies(bodies, &self.state);
+            let pending = affected
+                .iter()
+                .copied()
+                .filter(|&index| needs_body_return(index, &self.signatures, &self.state.replay))
+                .collect();
+            let rechecks = affected
+                .intersection(&self.state.provisional)
+                .copied()
+                .collect();
+            bodies.run(
+                pending,
+                rechecks,
+                &mut self.signatures,
+                &mut self.body_view,
+                &mut self.state,
+            );
+            let dirty = self.body_view.take_changes();
+            let rejected = dirty
+                .iter()
+                .copied()
+                .filter(|&index| {
+                    self.exposed.get(&index).is_some_and(|ty| {
+                        self.signatures[index].return_type != *ty
+                            || self.signatures[index].refused_divisor_return
+                    })
+                })
+                .collect::<BTreeSet<_>>();
+            if !rejected.is_empty() {
+                return TrialResult::Rejected(rejected);
+            }
+            let changed = self.update_visibility(allowed, excluded, dirty);
+            ready = schedule.wake(changed, &self.slots);
+        }
+    }
+
+    fn infer_parameters(
+        &mut self,
+        call_sites: &CallSitePass<'_>,
+        bodies: &mut BodyReturnPass<'_>,
+        schedule: &TrialCallSiteSchedule,
+        mut ready: BTreeSet<usize>,
+    ) -> TrialChanges {
+        let mut all = TrialChanges::default();
+        let adts = bodies.adts;
+        while !self.slots.is_empty() && !ready.is_empty() {
+            let mut advance = |functions: &mut [FunctionSignature],
+                               call_view: &mut SignatureSnapshot,
+                               slots: &mut PrivateSlotMap,
+                               changed| {
+                for index in changed {
+                    all.parameters.insert(index);
+                    let signature = &functions[index];
+                    call_sites.refresh_slots(signature, slots);
+                    self.body_view.refresh(index, signature);
+                    // A lexical chain can consume a newly known result in
+                    // its next statement. Only independent positive results
+                    // advance here; negative replay and provisional checks
+                    // wait for the parameter sweep to finish.
+                    if !self.hidden.contains(&index)
+                        && !self.state.provisional.contains(&index)
+                        && !signature.refused_divisor_return
+                        && signature.return_type == Type::Unknown
+                        && bodies.omitted.contains_key(&index)
+                        && !slots.contains_key(&signature_key(signature))
+                    {
+                        let (evidence, waits) =
+                            bodies.infer(index, &self.body_view, &mut self.state);
+                        if !evidence.awaiting_private_return
+                            && !waits.dividend
+                            && !waits.parameters
+                            && !evidence.ty.contains_unknown()
+                            && evidence.refusal == ValueRefusal::None
+                            && update_private_body_return(
+                                &mut functions[index],
+                                evidence.ty,
+                                evidence.refusal,
+                                false,
+                            )
+                            .is_some()
+                        {
+                            all.returns.insert(index);
+                            self.body_view.refresh(index, &functions[index]);
+                            self.exposed
+                                .insert(index, functions[index].return_type.clone());
+                        }
+                    }
+                    call_view.refresh(
+                        index,
+                        &visible_signature(&functions[index], &self.hidden, index),
+                    );
+                }
+            };
+            let buffered = call_sites.collect(
+                &mut self.signatures,
+                &mut self.slots,
+                &mut self.call_view,
+                adts,
+                Some(TrialCallSiteWork {
+                    contributors: &ready,
+                    lexical: &schedule.lexical,
+                    advance: &mut advance,
+                }),
+            );
+            for &index in &buffered {
+                let signature = &self.signatures[index];
+                call_sites.refresh_slots(signature, &mut self.slots);
+                self.body_view.refresh(index, signature);
+                self.call_view
+                    .refresh(index, &visible_signature(signature, &self.hidden, index));
+            }
+            all.parameters.extend(buffered);
+            ready = schedule.wake(self.call_view.take_changes(), &self.slots);
+        }
+        all
+    }
+
+    fn update_visibility(
+        &mut self,
+        allowed: &BTreeSet<usize>,
+        excluded: &BTreeSet<usize>,
+        dirty: impl IntoIterator<Item = usize>,
+    ) -> BTreeSet<usize> {
         let roots = excluded
             .iter()
             .copied()
             .chain(self.state.awaiting_rechecks.difference(allowed).copied())
             .collect();
         let hidden = return_dependent_closure(&roots, &self.state.dependents);
-        // Retain the return evidence visible to each round. Hiding a result
-        // later cannot undo a parameter assignment that already used it.
-        for (index, signature) in self.signatures.iter().enumerate() {
+        let changes = dirty
+            .into_iter()
+            .chain(self.hidden.symmetric_difference(&hidden).copied())
+            .collect::<BTreeSet<_>>();
+        for index in changes {
+            let signature = &self.signatures[index];
             if !hidden.contains(&index) && signature.return_type != Type::Unknown {
                 self.exposed
                     .entry(index)
                     .or_insert_with(|| signature.return_type.clone());
             }
+            self.call_view
+                .refresh(index, &visible_signature(signature, &hidden, index));
         }
-        with_hidden_returns(hidden, &mut self.signatures, |signatures| {
-            infer_private_call_site_types(module, signatures, adts, explicit_calls, true)
-        })
+        self.hidden = hidden;
+        self.call_view.take_changes()
     }
+}
 
-    fn invalidated(&self, finished: bool) -> BTreeSet<usize> {
-        let waiting = if finished {
-            return_dependent_closure(&self.state.awaiting_rechecks, &self.state.dependents)
-        } else {
-            BTreeSet::new()
-        };
-        self.exposed
-            .iter()
-            .filter_map(|(&index, ty)| {
-                let signature = &self.signatures[index];
-                (signature.refused_divisor_return
-                    || signature.return_type != *ty
-                    || waiting.contains(&index))
-                .then_some(index)
-            })
-            .collect()
+// A hidden result does not prevent independently typed arguments supplying
+// parameter evidence. Retain the real result in the body-return snapshot.
+fn visible_signature(
+    signature: &FunctionSignature,
+    hidden: &BTreeSet<usize>,
+    index: usize,
+) -> FunctionSignature {
+    let mut signature = signature.clone();
+    if hidden.contains(&index) {
+        signature.return_type = Type::Unknown;
+        signature.refused_divisor_return = true;
+    }
+    signature
+}
+
+#[derive(Default)]
+struct TrialChanges {
+    parameters: BTreeSet<usize>,
+    returns: BTreeSet<usize>,
+}
+
+impl TrialChanges {
+    fn affected_bodies(
+        &self,
+        bodies: &BodyReturnPass<'_>,
+        state: &BodyReturnState,
+    ) -> BTreeSet<usize> {
+        let mut affected = BTreeSet::new();
+        for &index in &self.parameters {
+            if bodies.omitted.contains_key(&index) {
+                affected.insert(index);
+            }
+            affected.extend(return_dependents(&state.parameter_dependents, index));
+        }
+        for &index in &self.returns {
+            affected.extend(return_dependents(&state.dependents, index));
+        }
+        affected
     }
 }

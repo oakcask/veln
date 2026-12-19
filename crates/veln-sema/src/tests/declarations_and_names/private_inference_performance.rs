@@ -690,3 +690,112 @@ fn prelude_callback_return_inference_has_zero_scan_when_helper_return_is_fixed()
     assert_eq!(fixed.params[0], crate::semantic_model::Type::int());
     assert_eq!(fixed.return_type, crate::semantic_model::Type::string());
 }
+
+#[test]
+fn tentative_parameter_rechecks_bound_work_across_lexical_dependencies() {
+    use std::fmt::Write as _;
+
+    fn work(size: usize, chain: bool, divide: bool) -> private_inference_counters::Snapshot {
+        let mut text = String::from(
+            "fn f(flag: Bool)\n  let seed = if flag\n    1.0\n  else\n    f(true)\n  end\n  defer\n",
+        );
+        for i in 0..size {
+            let argument = if chain && i > 0 {
+                format!("a{}", i - 1)
+            } else {
+                "f(true)".to_owned()
+            };
+            writeln!(text, "    let a{i} = g{i}({argument})").unwrap();
+        }
+        if divide {
+            writeln!(text, "    a{} / 0.0", size - 1).unwrap();
+        }
+        text.push_str("    ()\n  end\n  seed\nend\n");
+        for i in 0..size {
+            writeln!(text, "fn g{i}(n)\n  n\nend").unwrap();
+        }
+        let parsed = parse(&SourceFile::new("main.veln", text));
+        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+        let module = lower_surface_ast(&parsed.tree);
+        private_inference_counters::reset();
+        let environment = TypeEnvironment::from_module(&module);
+        let diagnostics = crate::pipeline::analyze_surface_module_with_environment_for_test(
+            &module,
+            &environment,
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert_eq!(
+            environment.function("f").unwrap().return_type,
+            Type::float()
+        );
+        for i in 0..size {
+            let name = format!("g{i}");
+            let signature = environment.function(&name).unwrap();
+            assert_eq!(signature.params.as_slice(), &[Type::float()], "{name}");
+            assert_eq!(signature.return_type, Type::float(), "{name}");
+        }
+        private_inference_counters::snapshot()
+    }
+
+    let mut failures = Vec::new();
+    for (name, chain, divide) in [
+        ("dependency chain", true, true),
+        ("independent arguments", false, true),
+        ("chain without division", true, false),
+    ] {
+        eprintln!("{name}: 80 and 160 parameters");
+        let small = work(80, chain, divide);
+        let large = work(160, chain, divide);
+        for (metric, a, b) in [
+            (
+                "body scans",
+                small.body_return_scans,
+                large.body_return_scans,
+            ),
+            (
+                "reverse visits",
+                small.body_return_dependent_edges,
+                large.body_return_dependent_edges,
+            ),
+            (
+                "body snapshot signatures",
+                small.body_return_snapshot_signatures,
+                large.body_return_snapshot_signatures,
+            ),
+            (
+                "call-site snapshot signatures",
+                small.call_site_snapshot_signatures,
+                large.call_site_snapshot_signatures,
+            ),
+            (
+                "call-site discovery",
+                small.call_site_discovery_scans,
+                large.call_site_discovery_scans,
+            ),
+            (
+                "call-site lines",
+                small.call_site_lines,
+                large.call_site_lines,
+            ),
+            (
+                "trial contributor index scans",
+                small.trial_call_site_index_scans,
+                large.trial_call_site_index_scans,
+            ),
+            (
+                "signature lookups",
+                small.signature_lookup_steps,
+                large.signature_lookup_steps,
+            ),
+        ] {
+            if b > 2 * a {
+                failures.push(format!(
+                    "{name}: {metric}, expected at most {}, got {b} (80: {a})",
+                    2 * a
+                ));
+            }
+        }
+        eprintln!("{name}: {small:?} → {large:?}");
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

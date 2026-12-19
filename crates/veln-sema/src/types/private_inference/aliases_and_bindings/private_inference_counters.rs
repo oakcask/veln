@@ -7,6 +7,10 @@ thread_local! {
     static BODY_RETURN_SNAPSHOTS: Cell<usize> = const { Cell::new(0) };
     static BODY_RETURN_SNAPSHOT_SIGNATURES: Cell<usize> = const { Cell::new(0) };
     static CALL_SITE_DISCOVERY_SCANS: Cell<usize> = const { Cell::new(0) };
+    static CALL_SITE_LINES: Cell<usize> = const { Cell::new(0) };
+    static CALL_SITE_SNAPSHOTS: Cell<usize> = const { Cell::new(0) };
+    static CALL_SITE_SNAPSHOT_SIGNATURES: Cell<usize> = const { Cell::new(0) };
+    static TRIAL_CALL_SITE_INDEX_SCANS: Cell<usize> = const { Cell::new(0) };
     static CALL_SITE_SCANS: Cell<usize> = const { Cell::new(0) };
     static CALLSITE_BUILTIN_PRESENCE_STEPS: Cell<usize> = const { Cell::new(0) };
     static PRIVATE_REFERENCE_CANDIDATE_SCANS: Cell<usize> = const { Cell::new(0) };
@@ -23,6 +27,10 @@ pub(crate) struct Snapshot {
     pub(crate) body_return_snapshots: usize,
     pub(crate) body_return_snapshot_signatures: usize,
     pub(crate) call_site_discovery_scans: usize,
+    pub(crate) call_site_lines: usize,
+    pub(crate) call_site_snapshots: usize,
+    pub(crate) call_site_snapshot_signatures: usize,
+    pub(crate) trial_call_site_index_scans: usize,
     pub(crate) call_site_scans: usize,
     pub(crate) callsite_builtin_presence_steps: usize,
     pub(crate) private_reference_candidate_scans: usize,
@@ -38,6 +46,10 @@ pub(crate) fn reset() {
     BODY_RETURN_SNAPSHOTS.set(0);
     BODY_RETURN_SNAPSHOT_SIGNATURES.set(0);
     CALL_SITE_DISCOVERY_SCANS.set(0);
+    CALL_SITE_LINES.set(0);
+    CALL_SITE_SNAPSHOTS.set(0);
+    CALL_SITE_SNAPSHOT_SIGNATURES.set(0);
+    TRIAL_CALL_SITE_INDEX_SCANS.set(0);
     CALL_SITE_SCANS.set(0);
     CALLSITE_BUILTIN_PRESENCE_STEPS.set(0);
     PRIVATE_REFERENCE_CANDIDATE_SCANS.set(0);
@@ -54,6 +66,10 @@ pub(crate) fn snapshot() -> Snapshot {
         body_return_snapshots: BODY_RETURN_SNAPSHOTS.get(),
         body_return_snapshot_signatures: BODY_RETURN_SNAPSHOT_SIGNATURES.get(),
         call_site_discovery_scans: CALL_SITE_DISCOVERY_SCANS.get(),
+        call_site_lines: CALL_SITE_LINES.get(),
+        call_site_snapshots: CALL_SITE_SNAPSHOTS.get(),
+        call_site_snapshot_signatures: CALL_SITE_SNAPSHOT_SIGNATURES.get(),
+        trial_call_site_index_scans: TRIAL_CALL_SITE_INDEX_SCANS.get(),
         call_site_scans: CALL_SITE_SCANS.get(),
         callsite_builtin_presence_steps: CALLSITE_BUILTIN_PRESENCE_STEPS.get(),
         private_reference_candidate_scans: PRIVATE_REFERENCE_CANDIDATE_SCANS.get(),
@@ -106,4 +122,17 @@ pub(crate) fn record_prelude_callback_discovery_scan() {
 
 pub(crate) fn record_prelude_callback_scan() {
     PRELUDE_CALLBACK_SCANS.set(PRELUDE_CALLBACK_SCANS.get() + 1);
+}
+
+pub(crate) fn record_call_site_line() {
+    CALL_SITE_LINES.set(CALL_SITE_LINES.get() + 1);
+}
+
+pub(crate) fn record_call_site_snapshot(signatures: usize) {
+    CALL_SITE_SNAPSHOTS.set(CALL_SITE_SNAPSHOTS.get() + 1);
+    CALL_SITE_SNAPSHOT_SIGNATURES.set(CALL_SITE_SNAPSHOT_SIGNATURES.get() + signatures);
+}
+
+pub(crate) fn record_trial_call_site_index_scan() {
+    TRIAL_CALL_SITE_INDEX_SCANS.set(TRIAL_CALL_SITE_INDEX_SCANS.get() + 1);
 }

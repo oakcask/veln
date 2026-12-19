@@ -9,6 +9,7 @@ use return_reads::BodyReturnWaits;
 #[derive(Clone, Default)]
 pub(crate) struct BodyReturnState {
     dependents: BTreeMap<usize, BTreeSet<usize>>,
+    parameter_dependents: BTreeMap<usize, BTreeSet<usize>>,
     replay: ReturnReplay,
     // A later call-site pass can solve parameters needed by a provisional
     // body's evaluation. Keep the candidates available to that recheck.
@@ -64,7 +65,7 @@ impl BodyReturnState {
         index: usize,
         evidence: PrivateTailEvidence,
         functions: &mut [FunctionSignature],
-        snapshot: &mut BodyReturnSnapshot,
+        snapshot: &mut SignatureSnapshot,
         pending: &mut BTreeSet<(usize, usize)>,
         queue_key: impl Fn(usize) -> (usize, usize),
     ) {
@@ -106,7 +107,7 @@ pub(crate) fn infer_private_function_body_return_types(
     let Some(mut pass) = BodyReturnPass::new(module, functions, adts) else {
         return;
     };
-    let mut pending = pass
+    let pending = pass
         .omitted
         .keys()
         .copied()
@@ -115,32 +116,9 @@ pub(crate) fn infer_private_function_body_return_types(
     if pending.is_empty() && state.provisional.is_empty() {
         return;
     }
-    let mut snapshot = BodyReturnSnapshot::new(module, functions, explicit_calls, &pass.reads);
-    loop {
-        // Preserve round semantics for positive inference without scanning all
-        // unresolved bodies. Publish changes together, then wake only callers
-        // that have read a changed return.
-        let mut changes =
-            pass.infer_round(std::mem::take(&mut pending), functions, &snapshot, state);
-        if changes.is_empty() {
-            changes = pass.recheck_provisional_divisor_refusals(functions, &snapshot, state);
-            if changes.is_empty() {
-                break;
-            }
-        }
-        let mut invalidated = Vec::new();
-        for (index, refusal_changed) in changes {
-            snapshot.refresh(index, &functions[index]);
-            pending.extend(return_dependents(&state.dependents, index));
-            if refusal_changed {
-                invalidated.push(index);
-            }
-        }
-        if !invalidated.is_empty() {
-            pass.settle_refusals(invalidated, functions, &mut snapshot, &mut pending, state);
-        }
-        pending.retain(|&index| needs_body_return(index, functions, &state.replay));
-    }
+    let mut snapshot = pass.snapshot(module, functions, explicit_calls);
+    let rechecks = state.provisional.clone();
+    pass.run(pending, rechecks, functions, &mut snapshot, state);
 }
 
 fn needs_body_return(index: usize, functions: &[FunctionSignature], replay: &ReturnReplay) -> bool {
@@ -162,12 +140,7 @@ impl<'a> BodyReturnPass<'a> {
     ) -> Option<Self> {
         let mut declarations = omitted_private_return_functions(module).peekable();
         declarations.peek()?;
-        let indices = functions
-            .iter()
-            .enumerate()
-            .rev()
-            .map(|(index, signature)| (signature_key(signature), index))
-            .collect::<BTreeMap<_, _>>();
+        let indices = signature_indices(functions);
         let omitted = declarations
             .filter_map(|function| {
                 let key = private_function_key(function)?;
@@ -180,6 +153,7 @@ impl<'a> BodyReturnPass<'a> {
                 .keys()
                 .map(|&index| (signature_key(&functions[index]), index))
                 .collect(),
+            &indices,
         );
         Some(Self {
             omitted,
@@ -189,11 +163,72 @@ impl<'a> BodyReturnPass<'a> {
         })
     }
 
+    fn run(
+        &mut self,
+        mut pending: BTreeSet<usize>,
+        mut rechecks: BTreeSet<usize>,
+        functions: &mut [FunctionSignature],
+        snapshot: &mut SignatureSnapshot,
+        state: &mut BodyReturnState,
+    ) {
+        loop {
+            // Publish positive changes together, then wake only readers of
+            // changed returns. Validate dirty provisional results after the
+            // positive queue settles, not once for every parameter edit.
+            let mut changes =
+                self.infer_round(std::mem::take(&mut pending), functions, snapshot, state);
+            if changes.is_empty() {
+                changes = self.recheck_provisional_divisor_refusals(
+                    std::mem::take(&mut rechecks),
+                    functions,
+                    snapshot,
+                    state,
+                );
+                if changes.is_empty() {
+                    break;
+                }
+            }
+            let mut invalidated = Vec::new();
+            for (index, refusal_changed) in changes {
+                snapshot.refresh(index, &functions[index]);
+                if state.provisional.contains(&index) && !state.replay.unstable.contains(&index) {
+                    rechecks.insert(index);
+                }
+                for dependent in return_dependents(&state.dependents, index) {
+                    pending.insert(dependent);
+                    if state.provisional.contains(&dependent) {
+                        rechecks.insert(dependent);
+                    }
+                }
+                if refusal_changed {
+                    invalidated.push(index);
+                }
+            }
+            if !invalidated.is_empty() {
+                self.settle_refusals(invalidated, functions, snapshot, &mut pending, state);
+            }
+            pending.retain(|&index| needs_body_return(index, functions, &state.replay));
+        }
+    }
+
+    fn snapshot(
+        &self,
+        module: &SurfaceModule,
+        functions: &[FunctionSignature],
+        explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    ) -> SignatureSnapshot {
+        #[cfg(test)]
+        private_inference_counters::record_body_return_snapshot(functions.len());
+        let mut snapshot = SignatureSnapshot::new(module, functions, explicit_calls);
+        snapshot.signatures.body_return_reads = Some(self.reads.clone());
+        snapshot
+    }
+
     fn infer(
         &mut self,
         index: usize,
-        snapshot: &BodyReturnSnapshot,
-        dependents: &mut BTreeMap<usize, BTreeSet<usize>>,
+        snapshot: &SignatureSnapshot,
+        state: &mut BodyReturnState,
     ) -> (PrivateTailEvidence, BodyReturnWaits) {
         let evidence = infer_private_function_tail_evidence(
             self.omitted[&index],
@@ -202,7 +237,11 @@ impl<'a> BodyReturnPass<'a> {
             &snapshot.returns,
             self.adts,
         );
-        let waits = self.reads.finish(index, dependents);
+        let waits = self.reads.finish(
+            index,
+            &mut state.dependents,
+            &mut state.parameter_dependents,
+        );
         (evidence, waits)
     }
 
@@ -233,11 +272,11 @@ impl<'a> BodyReturnPass<'a> {
     // recovery unchanged, including mismatches reported through callers.
     fn recheck_provisional_divisor_refusals(
         &mut self,
+        candidates: BTreeSet<usize>,
         functions: &mut [FunctionSignature],
-        snapshot: &BodyReturnSnapshot,
+        snapshot: &SignatureSnapshot,
         state: &mut BodyReturnState,
     ) -> Vec<(usize, bool)> {
-        let candidates = state.provisional.iter().copied().collect::<Vec<_>>();
         candidates
             .into_iter()
             .filter_map(|index| {
@@ -245,7 +284,7 @@ impl<'a> BodyReturnPass<'a> {
                     state.awaiting_rechecks.remove(&index);
                     return None;
                 }
-                let (mut evidence, waits) = self.infer(index, snapshot, &mut state.dependents);
+                let (mut evidence, waits) = self.infer(index, snapshot, state);
                 Self::validate_candidate(
                     index,
                     &mut evidence,
@@ -270,13 +309,13 @@ impl<'a> BodyReturnPass<'a> {
         &mut self,
         pending: BTreeSet<usize>,
         functions: &mut [FunctionSignature],
-        snapshot: &BodyReturnSnapshot,
+        snapshot: &SignatureSnapshot,
         state: &mut BodyReturnState,
     ) -> Vec<(usize, bool)> {
         pending
             .into_iter()
             .filter_map(|index| {
-                let (mut evidence, waits) = self.infer(index, snapshot, &mut state.dependents);
+                let (mut evidence, waits) = self.infer(index, snapshot, state);
                 Self::validate_candidate(
                     index,
                     &mut evidence,
@@ -305,7 +344,7 @@ impl<'a> BodyReturnPass<'a> {
         &mut self,
         invalidated: Vec<usize>,
         functions: &mut [FunctionSignature],
-        snapshot: &mut BodyReturnSnapshot,
+        snapshot: &mut SignatureSnapshot,
         ready: &mut BTreeSet<usize>,
         state: &mut BodyReturnState,
     ) {
@@ -330,7 +369,7 @@ impl<'a> BodyReturnPass<'a> {
                 if state.replay.unstable.contains(&index) {
                     continue;
                 }
-                let (mut evidence, waits) = self.infer(index, snapshot, &mut state.dependents);
+                let (mut evidence, waits) = self.infer(index, snapshot, state);
                 Self::validate_candidate(
                     index,
                     &mut evidence,
@@ -363,7 +402,7 @@ impl<'a> BodyReturnPass<'a> {
     fn wake_waiting_callers(
         &self,
         functions: &[FunctionSignature],
-        snapshot: &mut BodyReturnSnapshot,
+        snapshot: &mut SignatureSnapshot,
         ready: &mut BTreeSet<usize>,
         dependents: &BTreeMap<usize, BTreeSet<usize>>,
     ) {
@@ -442,7 +481,7 @@ fn return_dependent_closure(
 fn withdraw_dependent_returns(
     mut roots: Vec<usize>,
     functions: &mut [FunctionSignature],
-    snapshot: &mut BodyReturnSnapshot,
+    snapshot: &mut SignatureSnapshot,
     dependents: &BTreeMap<usize, BTreeSet<usize>>,
 ) -> BTreeSet<usize> {
     let mut pending = BTreeSet::new();
@@ -488,58 +527,6 @@ fn return_replay_ranks(
         .flat_map(|(rank, component)| component.into_iter().map(move |i| (i, rank)))
         .map(|(i, rank)| (indices[i], rank))
         .collect()
-}
-
-struct BodyReturnSnapshot {
-    signatures: FunctionSignatureMap,
-    returns: FunctionReturnMap,
-    aliases: BTreeMap<usize, Vec<FunctionKey>>,
-}
-
-impl BodyReturnSnapshot {
-    fn new(
-        module: &SurfaceModule,
-        functions: &[FunctionSignature],
-        explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
-        reads: &BodyReturnReads,
-    ) -> Self {
-        #[cfg(test)]
-        private_inference_counters::record_body_return_snapshot(functions.len());
-
-        let mut signatures = signatures_by_path_with_aliases(module, functions, explicit_calls);
-        let aliases = return_aliases(reads.omitted(), &signatures);
-        signatures.body_return_reads = Some(reads.clone());
-        Self {
-            signatures,
-            returns: returns_by_path(functions),
-            aliases,
-        }
-    }
-
-    fn apply_replayed_return(&mut self, index: usize, signature: &FunctionSignature) {
-        if signature.return_type != Type::Unknown {
-            self.signatures
-                .withheld_body_returns
-                .remove(&signature_key(signature));
-        }
-        self.refresh(index, signature);
-    }
-
-    fn refresh(&mut self, index: usize, signature: &FunctionSignature) {
-        let key = signature_key(signature);
-        self.returns
-            .insert(key.clone(), signature.return_type.clone());
-        self.signatures.insert(key, signature.clone());
-        if let Some(keys) = self.aliases.get(&index) {
-            let terminal = Arc::new(signature.clone());
-            for key in keys {
-                let alias = self.signatures.get_mut(key).unwrap();
-                alias.alias_declaration = Some(terminal.clone());
-                alias.return_type = signature.return_type.clone();
-                alias.refused_divisor_return = signature.refused_divisor_return;
-            }
-        }
-    }
 }
 
 #[derive(Clone, Default)]
@@ -626,27 +613,4 @@ fn update_private_body_return(
     }
     signature.return_type = inferred;
     Some(refusal_changed)
-}
-
-fn signature_key(signature: &FunctionSignature) -> FunctionKey {
-    (
-        signature.package_name.clone(),
-        signature.module_name.clone(),
-        signature.name.clone(),
-    )
-}
-
-fn return_aliases(
-    indices: &BTreeMap<FunctionKey, usize>,
-    signatures: &FunctionSignatureMap,
-) -> BTreeMap<usize, Vec<FunctionKey>> {
-    let mut aliases = BTreeMap::<_, Vec<_>>::new();
-    for (key, signature) in signatures.iter() {
-        if let Some(terminal) = &signature.alias_declaration
-            && let Some(index) = indices.get(&signature_key(terminal))
-        {
-            aliases.entry(*index).or_default().push(key.clone());
-        }
-    }
-    aliases
 }

@@ -39,7 +39,7 @@ pub(crate) fn private_call_site_non_target_params(
         context.current_module,
         context.current_package,
         context.constraints.uses,
-        context.constraints.signatures_by_path,
+        &context.constraints.snapshot.signatures,
     )
     .filter(|signature| {
         context.current_module == Some("std::prelude")
@@ -116,7 +116,7 @@ fn private_prelude_non_target_params(
                 context.current_package,
                 context.constraints.uses,
                 context.bindings,
-                context.constraints.returns_by_path,
+                &context.constraints.snapshot.returns,
                 context.constraints.adts,
             )
         });
@@ -132,7 +132,7 @@ fn private_prelude_non_target_params(
                     context.current_package,
                     context.constraints.uses,
                     context.bindings,
-                    context.constraints.returns_by_path,
+                    &context.constraints.snapshot.returns,
                     context.constraints.adts,
                 )
             });
@@ -177,37 +177,32 @@ pub(crate) fn collect_private_function_value_constraints(
     let Some(target_function) = context.constraints.function_by_path.get(&target_key) else {
         return;
     };
-    let Some((omitted_params, omitted_return)) =
-        context.constraints.omitted_private_slots.get(&target_key)
+    let Some((omitted_params, omitted_return)) = context
+        .constraints
+        .omitted_private_slots
+        .get(&target_key)
+        .cloned()
     else {
         return;
     };
     for (index, param) in params.iter().enumerate() {
         if omitted_params.get(index).copied().unwrap_or(false) && !param.contains_unknown() {
-            update_private_signature_param(
-                context.constraints.functions,
-                &target_key,
-                index,
-                param.clone(),
-                context.constraints.changed,
-            );
+            context
+                .constraints
+                .constrain_param(&target_key, index, param.clone());
         }
     }
     constrain_private_function_value_variadic(
         variadic.as_deref(),
         target_function,
-        omitted_params,
+        &omitted_params,
         &target_key,
         context,
     );
-    if *omitted_return && !return_type.contains_unknown() {
-        update_private_signature_return_from_function_value(
-            context.constraints.functions,
-            &target_key,
-            return_type.as_ref().clone(),
-            context.constraints.changed,
-            context.constraints.adts,
-        );
+    if omitted_return && !return_type.contains_unknown() {
+        context
+            .constraints
+            .constrain_return(&target_key, return_type.as_ref().clone(), true);
     }
 }
 
@@ -374,116 +369,65 @@ pub(crate) fn private_same_module_call_target(
     private_name_path_target(segments, current_module, current_package, function_by_path)
 }
 
-pub(crate) fn update_private_signature_param(
-    functions: &mut [FunctionSignature],
-    key: &FunctionKey,
-    index: usize,
-    inferred: Type,
-    changed: &mut bool,
-) {
-    let Some(signature) = private_signature_mut(functions, key) else {
-        return;
-    };
-    if private_signature_contribution_has_foreign_type_parameter(
-        &inferred,
-        &signature.type_parameters,
-    ) {
-        return;
+impl PrivateCallSiteConstraintContext<'_> {
+    pub(super) fn constrain_param(&mut self, key: &FunctionKey, position: usize, inferred: Type) {
+        self.constrain(key, inferred, |signature| {
+            signature.params.get_mut(position)
+        });
     }
-    let Some(current) = signature.params.get_mut(index) else {
-        return;
-    };
-    update_unknown_private_signature_type(current, inferred, changed);
-}
 
-pub(crate) fn update_private_signature_variadic(
-    functions: &mut [FunctionSignature],
-    key: &FunctionKey,
-    inferred: Type,
-    changed: &mut bool,
-) {
-    let Some(signature) = private_signature_mut(functions, key) else {
-        return;
-    };
-    if private_signature_contribution_has_foreign_type_parameter(
-        &inferred,
-        &signature.type_parameters,
-    ) {
-        return;
+    pub(super) fn constrain_variadic(&mut self, key: &FunctionKey, inferred: Type) {
+        self.constrain(key, inferred, |signature| signature.variadic.as_mut());
     }
-    let Some(current) = signature.variadic.as_mut() else {
-        return;
-    };
-    update_unknown_private_signature_type(current, inferred, changed);
-}
 
-pub(crate) fn update_private_signature_return(
-    functions: &mut [FunctionSignature],
-    key: &FunctionKey,
-    inferred: Type,
-    changed: &mut bool,
-) {
-    let Some(signature) = private_signature_mut(functions, key) else {
-        return;
-    };
-    if signature.refused_divisor_return
-        || private_signature_contribution_has_foreign_type_parameter(
+    pub(super) fn constrain_return(&mut self, key: &FunctionKey, inferred: Type, from_value: bool) {
+        let Some(&index) = self.indices.get(key) else {
+            return;
+        };
+        let signature = &self.functions[index];
+        if signature.refused_divisor_return {
+            return;
+        }
+        let widens_refinement = from_value
+            && matches!(signature.return_type, Type::VariantRefinement { .. })
+            && matches!(inferred, Type::Named { .. })
+            && crate::type_relations::is_assignable_with_registry(
+                &inferred,
+                &signature.return_type,
+                self.adts,
+            );
+        if widens_refinement
+            && !private_signature_contribution_has_foreign_type_parameter(
+                &inferred,
+                &signature.type_parameters,
+            )
+        {
+            self.functions[index].return_type = inferred;
+            self.changed.insert(index);
+        } else {
+            self.constrain(key, inferred, |signature| Some(&mut signature.return_type));
+        }
+    }
+
+    fn constrain(
+        &mut self,
+        key: &FunctionKey,
+        inferred: Type,
+        slot: impl FnOnce(&mut FunctionSignature) -> Option<&mut Type>,
+    ) {
+        let Some(&index) = self.indices.get(key) else {
+            return;
+        };
+        let signature = &mut self.functions[index];
+        if !private_signature_contribution_has_foreign_type_parameter(
             &inferred,
             &signature.type_parameters,
-        )
-    {
-        return;
-    }
-    update_unknown_private_signature_type(&mut signature.return_type, inferred, changed);
-}
-
-fn update_private_signature_return_from_function_value(
-    functions: &mut [FunctionSignature],
-    key: &FunctionKey,
-    inferred: Type,
-    changed: &mut bool,
-    adts: &AdtRegistry,
-) {
-    let Some(signature) = private_signature_mut(functions, key) else {
-        return;
-    };
-    if private_signature_contribution_has_foreign_type_parameter(
-        &inferred,
-        &signature.type_parameters,
-    ) {
-        return;
-    }
-    if signature.refused_divisor_return {
-        return;
-    }
-    if matches!(signature.return_type, Type::VariantRefinement { .. })
-        && matches!(inferred, Type::Named { .. })
-        && crate::type_relations::is_assignable_with_registry(
-            &inferred,
-            &signature.return_type,
-            adts,
-        )
-    {
-        signature.return_type = inferred;
-        *changed = true;
-        return;
-    }
-    update_unknown_private_signature_type(&mut signature.return_type, inferred, changed);
-}
-
-fn private_signature_mut<'a>(
-    functions: &'a mut [FunctionSignature],
-    key: &FunctionKey,
-) -> Option<&'a mut FunctionSignature> {
-    functions.iter_mut().find(|function| {
-        function.package_name == key.0 && function.module_name == key.1 && function.name == key.2
-    })
-}
-
-fn update_unknown_private_signature_type(current: &mut Type, inferred: Type, changed: &mut bool) {
-    if current.contains_unknown() {
-        *current = inferred;
-        *changed = true;
+        ) && let Some(current) = slot(signature)
+            && current.contains_unknown()
+        {
+            *current = inferred;
+            self.changed.insert(index);
+        }
     }
 }
 
@@ -537,11 +481,8 @@ fn constrain_private_function_value_variadic(
             .position(|param| param.is_variadic && parameter_annotation_is_omitted(param))
         && omitted_params.get(index).copied().unwrap_or(false)
     {
-        update_private_signature_variadic(
-            context.constraints.functions,
-            target_key,
-            variadic.clone(),
-            context.constraints.changed,
-        );
+        context
+            .constraints
+            .constrain_variadic(target_key, variadic.clone());
     }
 }

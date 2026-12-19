@@ -11,7 +11,7 @@ use super::{
 #[derive(Clone)]
 pub(in crate::types::private_inference) struct BodyReturnReads {
     omitted: Arc<BTreeMap<FunctionKey, usize>>,
-    omitted_parameters: Arc<BTreeMap<FunctionKey, OmittedParameters>>,
+    omitted_parameters: Arc<BTreeMap<FunctionKey, (usize, OmittedParameters)>>,
     current: Arc<Mutex<ReturnReads>>,
 }
 
@@ -62,6 +62,7 @@ impl OmittedParameters {
 #[derive(Default)]
 struct ReturnReads {
     callees: BTreeSet<usize>,
+    parameter_owners: BTreeSet<usize>,
     waits: BodyReturnWaits,
 }
 
@@ -72,14 +73,22 @@ pub(super) struct BodyReturnWaits {
 }
 
 impl BodyReturnReads {
-    pub(super) fn new(module: &SurfaceModule, omitted: BTreeMap<FunctionKey, usize>) -> Self {
+    pub(super) fn new(
+        module: &SurfaceModule,
+        omitted: BTreeMap<FunctionKey, usize>,
+        indices: &BTreeMap<FunctionKey, usize>,
+    ) -> Self {
         Self {
             omitted: Arc::new(omitted),
             omitted_parameters: Arc::new(
                 module
                     .functions
                     .iter()
-                    .filter_map(OmittedParameters::of)
+                    .filter_map(|function| {
+                        let (key, slots) = OmittedParameters::of(function)?;
+                        let index = *indices.get(&key)?;
+                        Some((key, (index, slots)))
+                    })
                     .collect(),
             ),
             current: Arc::default(),
@@ -91,10 +100,18 @@ impl BodyReturnReads {
     }
 
     pub(in crate::types::private_inference) fn record(&self, signature: &FunctionSignature) {
-        if signature.visibility == Visibility::Private
-            && let Some(index) = self.omitted.get(&signature_key(signature))
-        {
-            self.current.lock().unwrap().callees.insert(*index);
+        if signature.visibility != Visibility::Private {
+            return;
+        }
+        let key = signature_key(signature);
+        let result = self.omitted.get(&key);
+        let parameters = self.omitted_parameters.get(&key);
+        if result.is_some() || parameters.is_some() {
+            let mut current = self.current.lock().unwrap();
+            current.callees.extend(result);
+            current
+                .parameter_owners
+                .extend(parameters.map(|(index, _)| *index));
         }
     }
 
@@ -115,7 +132,7 @@ impl BodyReturnReads {
             && self
                 .omitted_parameters
                 .get(&signature_key(signature))
-                .is_some_and(|omitted| omitted.needs_inference(signature))
+                .is_some_and(|(_, omitted)| omitted.needs_inference(signature))
     }
 
     pub(in crate::types::private_inference) fn wait_for_dividend(&self) {
@@ -130,6 +147,7 @@ impl BodyReturnReads {
         &self,
         caller: usize,
         dependents: &mut BTreeMap<usize, BTreeSet<usize>>,
+        parameter_dependents: &mut BTreeMap<usize, BTreeSet<usize>>,
     ) -> BodyReturnWaits {
         let current = std::mem::take(&mut *self.current.lock().unwrap());
         // Retain reads that may still justify an earlier partial result.
@@ -137,6 +155,12 @@ impl BodyReturnReads {
         // edges so that withholding one result cannot sever its invalidation path.
         for callee in current.callees {
             dependents.entry(callee).or_default().insert(caller);
+        }
+        for owner in current.parameter_owners {
+            parameter_dependents
+                .entry(owner)
+                .or_default()
+                .insert(caller);
         }
         current.waits
     }

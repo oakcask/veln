@@ -45,7 +45,7 @@ pub(crate) fn collect_private_function_references(
     });
 }
 
-fn visit_private_function_references(
+pub(super) fn visit_private_function_references(
     function: &Function,
     function_by_path: &FunctionAstMap<'_>,
     visitor: &mut impl FnMut(FunctionKey) -> ControlFlow<()>,
