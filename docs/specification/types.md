@@ -2051,10 +2051,12 @@ the provisional `Int` cannot escape as an inferred return. This holds for an
 inline refusal and for a call in the deferred body, including when call sites
 supply an omitted parameter of the callee. It also holds when the deferred
 statement and the dependent result are inside a `begin` block. The
-prerequisite follows that result through a binding, a selected record field,
-or a result arm of an `if` or `match`. Selecting a different field with an
-independent value, or ignoring the scrutinee with a wildcard and returning
-an independent value, can still supply a return type. Neither selection
+prerequisite follows that result through a binding, a selected record field
+or constructor payload, or a result arm of an `if` or `match`. A written
+payload type does not establish that its initializer can be evaluated.
+Selecting a sibling field or payload with an independent value, or ignoring
+the scrutinee with a wildcard and returning an independent value, can still
+supply a return type. Neither selection
 clears the original divisor error. A deferred body with a compatible unit
 result can preserve the candidate while waiting for a recursive result.
 An unrelated ordinary statement with a divisor error does not remove a type

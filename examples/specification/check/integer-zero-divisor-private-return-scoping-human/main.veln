@@ -68,3 +68,28 @@ end
 pub fn cannot_invoke_timed(base: Bool) -> ()
 	timed<Int>(refused_in_defer(base))
 end
+
+type Wrap
+	Wrap(Int)
+end
+
+fn refused_in_payload(base: Bool)
+	let alias = begin
+		let seed = if base
+			1
+		else
+			refused_in_payload(true)
+		end
+		defer
+			1 / 0
+			()
+		end
+		seed
+	end
+	let Wrap(n) = Wrap(alias)
+	n
+end
+
+pub fn cannot_invoke_with_payload(base: Bool) -> ()
+	timed<Int>(refused_in_payload(base))
+end

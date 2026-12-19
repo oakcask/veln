@@ -1,3 +1,5 @@
+mod branch_evidence;
+
 use super::*;
 
 const DECLARATIONS: &str = "\

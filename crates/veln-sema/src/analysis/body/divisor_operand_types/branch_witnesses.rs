@@ -1,5 +1,8 @@
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+
+mod fields;
+
+use fields::{FieldNode, WitnessFields};
 
 use super::evidence_paths::{
     function_child, has_int_evidence_paths, nominal_arguments, nominal_owner,
@@ -15,7 +18,7 @@ pub(in crate::analysis::body) struct IntBranchEvidence {
     // At a result path this witnesses Int. A nominal owner key uses
     // the same bit to witness the declaration's identity.
     pub(super) established: bool,
-    fields: Option<Arc<WitnessFields>>,
+    fields: WitnessFields,
 }
 
 // Only diagnostic-only callable results use this step. Ordinary function
@@ -53,20 +56,16 @@ impl IntBranchEvidence {
     pub(super) fn new(established: bool, fields: BTreeMap<String, Self>) -> Self {
         Self {
             established,
-            fields: (!fields.is_empty()).then(|| Arc::new(fields)),
+            fields: WitnessFields::new(fields),
         }
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        !self.established && self.fields.is_none()
+        !self.established && self.fields.root().is_none()
     }
 
     pub(super) fn field(&self, name: &str) -> Self {
-        self.fields
-            .as_ref()
-            .and_then(|fields| fields.get(name))
-            .cloned()
-            .unwrap_or_default()
+        self.fields.get(name).cloned().unwrap_or_default()
     }
 
     pub(super) fn diagnostic_call_result(&self) -> Self {
@@ -75,42 +74,50 @@ impl IntBranchEvidence {
 
     pub(super) fn union(&mut self, other: &Self) {
         self.established |= other.established;
-        let Some(right) = &other.fields else { return };
-        match &self.fields {
-            None => self.fields = Some(right.clone()),
-            Some(left) if !Arc::ptr_eq(left, right) => {
-                self.fields = Some(Self::union_fields(left, right, &mut HashMap::new()));
-            }
-            _ => {}
-        }
+        self.fields = Self::union_fields(&self.fields, &other.fields, &mut HashMap::new());
     }
 
     fn union_fields(
-        left: &Arc<WitnessFields>,
-        right: &Arc<WitnessFields>,
-        joined: &mut HashMap<WitnessPair, Arc<WitnessFields>>,
-    ) -> Arc<WitnessFields> {
-        if Arc::ptr_eq(left, right) {
+        left: &WitnessFields,
+        right: &WitnessFields,
+        joined: &mut HashMap<WitnessPair, WitnessFields>,
+    ) -> WitnessFields {
+        let Some(a) = left.root() else {
+            return right.clone();
+        };
+        let Some(b) = right.root() else {
+            return left.clone();
+        };
+        if a == b {
             return left.clone();
         }
-        let key = (Arc::as_ptr(left), Arc::as_ptr(right));
+        let key = (a, b);
         if let Some(fields) = joined.get(&key) {
             return fields.clone();
         }
-        let mut fields = left.as_ref().clone();
-        for (name, rhs) in right.iter() {
-            let Some(lhs) = fields.get_mut(name) else {
-                fields.insert(name.clone(), rhs.clone());
-                continue;
-            };
-            lhs.established |= rhs.established;
-            match (&lhs.fields, &rhs.fields) {
-                (Some(a), Some(b)) => lhs.fields = Some(Self::union_fields(a, b, joined)),
-                (None, Some(b)) => lhs.fields = Some(b.clone()),
-                _ => {}
-            }
-        }
-        let fields = Arc::new(fields);
+        // Evidence joins by path, regardless of operand order. Iterate only
+        // the smaller map and share the unchanged parts of the larger one.
+        let (smaller, larger) = if left.len() < right.len() {
+            (left, right)
+        } else {
+            (right, left)
+        };
+        let mut fields = larger.clone();
+        smaller.visit(&mut |name, rhs| {
+            fields.update(name, |lhs| {
+                let Some(lhs) = lhs else {
+                    return Some(rhs.clone());
+                };
+                let established = lhs.established || rhs.established;
+                let fields = Self::union_fields(&lhs.fields, &rhs.fields, joined);
+                (established != lhs.established || fields.root() != lhs.fields.root()).then_some(
+                    Self {
+                        established,
+                        fields,
+                    },
+                )
+            });
+        });
         joined.insert(key, fields.clone());
         fields
     }
@@ -144,13 +151,8 @@ impl IntBranchEvidence {
         if let Some(observed) = key.and_then(|key| clean.get(&key)) {
             return observed.clone();
         }
-        let mut result = Self::new(
-            false,
-            Self::observe_fields(actual, missing, clean, diagnostic_callable),
-        );
-        if let Some((identity, _)) = nominal_arguments(actual) {
-            result.observe_owner(identity);
-        }
+        let fields = Self::observe_fields(actual, missing, clean, diagnostic_callable);
+        let result = Self::with_owner(actual, fields);
         if let Some(key) = key {
             clean.insert(key, result.clone());
         }
@@ -162,7 +164,7 @@ impl IntBranchEvidence {
         missing: &ResultRecovery,
         clean: &mut HashMap<(&'a str, *const Type), Self>,
         diagnostic_callable: bool,
-    ) -> WitnessFields {
+    ) -> BTreeMap<String, Self> {
         let mut fields = BTreeMap::new();
         let mut seen = std::collections::HashSet::new();
         visit_selectable_children(actual, |name, ty| {
@@ -191,12 +193,15 @@ impl IntBranchEvidence {
         fields
     }
 
-    fn observe_owner(&mut self, identity: &str) {
-        let fields = self.fields.get_or_insert_with(Default::default);
-        Arc::make_mut(fields)
-            .entry(nominal_owner(identity))
-            .or_default()
-            .established = true;
+    fn with_owner(ty: &Type, mut fields: BTreeMap<String, Self>) -> Self {
+        let established = *ty == Type::int();
+        if !established && let Some((identity, _)) = nominal_arguments(ty) {
+            fields
+                .entry(nominal_owner(identity))
+                .or_default()
+                .established = true;
+        }
+        Self::new(established, fields)
     }
 
     /// Project each independently witnessed payload path onto the parameter
@@ -225,13 +230,7 @@ impl IntBranchEvidence {
                 fields.entry(name.to_string()).or_insert(evidence);
             }
         });
-        let mut observed = Self::new(*template == Type::int(), fields);
-        if !observed.established
-            && let Some((identity, _)) = nominal_arguments(template)
-        {
-            observed.observe_owner(identity);
-        }
-        observed
+        Self::with_owner(template, fields)
     }
 
     pub(super) fn for_reported_type(&self, reported: &Type) -> OperandEvidence {
@@ -257,11 +256,7 @@ impl IntBranchEvidence {
             if args.is_empty() {
                 return OperandEvidence::default();
             }
-            let key = (
-                identity,
-                args.as_ptr(),
-                self.fields.as_ref().map(Arc::as_ptr),
-            );
+            let key = (identity, args.as_ptr(), self.fields.root());
             if let Some(evidence) = projected.get(&key) {
                 return evidence.clone();
             }
@@ -303,6 +298,8 @@ impl IntBranchEvidence {
 }
 
 // A projection cache is local to one reported type and immutable witness.
-type WitnessFields = BTreeMap<String, IntBranchEvidence>;
-type WitnessPair = (*const WitnessFields, *const WitnessFields);
-type ReportedProjection<'a> = (&'a str, *const Type, Option<*const WitnessFields>);
+type WitnessPair = (*const FieldNode, *const FieldNode);
+type ReportedProjection<'a> = (&'a str, *const Type, Option<*const FieldNode>);
+
+#[cfg(test)]
+mod tests;

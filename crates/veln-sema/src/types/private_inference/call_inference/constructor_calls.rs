@@ -49,6 +49,7 @@ struct ConstructorPayloadFacts {
     recovered: Vec<(usize, crate::semantic_model::ResultRecovery)>,
     rejected_constraints: Vec<(usize, crate::semantic_model::ResultRecovery)>,
     refused_prefixes: Vec<(usize, crate::semantic_model::ResultRecovery)>,
+    tail_prerequisites: Vec<(String, BodyTailPrerequisites)>,
     refused_input: bool,
 }
 
@@ -67,6 +68,11 @@ impl ConstructorPayloadFacts {
         }
         if facts.constraints.has_recovery() {
             self.rejected_constraints.push((index, facts.constraints));
+        }
+        if facts.tail_prerequisites.waits_for_return() || facts.tail_prerequisites.refused_prefix()
+        {
+            self.tail_prerequisites
+                .push((index.to_string(), facts.tail_prerequisites));
         }
     }
 
@@ -90,7 +96,7 @@ impl ConstructorPayloadFacts {
             });
         }
         outcome.selection_prefix_refusal = private_constructor_constraints(self.refused_prefixes);
-        outcome
+        outcome.with_tail_prerequisites(BodyTailPrerequisites::record(self.tail_prerequisites))
     }
 }
 
@@ -275,6 +281,7 @@ struct PayloadResultFacts {
     recovery: crate::semantic_model::ResultRecovery,
     constraints: crate::semantic_model::ResultRecovery,
     selection_prefix_refusal: crate::semantic_model::ResultRecovery,
+    tail_prerequisites: BodyTailPrerequisites,
 }
 
 struct PrivatePayloadInferencePlan {
@@ -320,10 +327,11 @@ impl PrivatePayloadInferencePlan {
         evaluations.observe_evaluation(&outcome);
         let contribution_constraints = outcome.signature_constraint_recovery();
         // A declared payload type can retain the recovery shape of a refused
-        // producer. Transport only value-dependent negative evidence by path;
-        // independently admitted sibling payloads stay eligible for selection.
+        // producer without proving its prerequisites. Track both recovery and
+        // prerequisites at this payload's path, not on independent siblings.
         let refused_input = outcome.argument_refusal() != ValueRefusal::None;
         let selection_prefix_refusal = outcome.selection_prefix_for_binding();
+        let tail_prerequisites = outcome.tail_prerequisites();
         let constraints = context.bindings.recovery_joins.borrow_mut().union(
             &outcome.recovery_only,
             &outcome.selected_constraints.unwrap_or_default(),
@@ -333,6 +341,7 @@ impl PrivatePayloadInferencePlan {
             recovery: outcome.recovery_only,
             constraints,
             selection_prefix_refusal,
+            tail_prerequisites,
         };
         if !outcome.may_contribute || facts.recovery.is_whole() {
             return (None, facts);

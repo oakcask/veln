@@ -61,6 +61,33 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Some(division),
         ),
         (
+            "destructured constructor payload reads the refused recursive initializer",
+            "type Wrap\n Wrap(Int)\nend\n",
+            "let alias = begin\n {body}\n end\n let Wrap(n) = Wrap(alias)\n n",
+            Evaluation::Inline,
+            "Int",
+            None,
+            Some(division),
+        ),
+        (
+            "independent constructor ignores the refused recursive initializer",
+            "type Wrap\n Wrap(Int)\nend\n",
+            "let alias = begin\n {body}\n end\n let Wrap(n) = Wrap(2)\n n",
+            Evaluation::Inline,
+            "Int",
+            None,
+            None,
+        ),
+        (
+            "independent constructor payload discards the refused sibling",
+            "type Pair\n Pair(Int, Int)\nend\n",
+            "let alias = begin\n {body}\n end\n let Pair(_, n) = Pair(alias, 2)\n n",
+            Evaluation::Inline,
+            "Int",
+            None,
+            None,
+        ),
+        (
             "indirect defer after call-site parameter inference saved to a local",
             "",
             "let alias = begin\n {body}\n end\n alias",
@@ -253,6 +280,12 @@ fn check_publication(
     ) {
         mismatches.push(format!("{case}: {source}\n{mismatch}"));
     }
+    if expected_ids.contains(&"type.division_by_zero")
+        && let Some(diagnostic) = diagnostics.iter().find(|d| d.id == "type.division_by_zero")
+        && let Some(mismatch) = division_location_mismatch(source, diagnostic)
+    {
+        mismatches.push(format!("{case}: {source}\n{mismatch}"));
+    }
     #[cfg(feature = "typing-oracle")]
     check_call_admission(
         &fixture,
@@ -261,6 +294,30 @@ fn check_publication(
         mismatches,
         &format!("{case}: {source}"),
     );
+}
+
+fn division_location_mismatch(source: &str, diagnostic: &Diagnostic) -> Option<String> {
+    use veln_diagnostics::{JsonValue, source_span_to_json};
+    use veln_source::{SourceFile, TextRange};
+
+    let operation = ["1 / 0", "n / 0"]
+        .into_iter()
+        .find_map(|text| source.find(text).map(|start| start..start + text.len()))
+        .expect("zero division operation in the fixture");
+    let source = SourceFile::new("main.veln", source);
+    let divisor_span = source.span(TextRange::new(operation.end - 1, operation.end));
+    let operation_span = source.span(TextRange::new(operation.start, operation.end));
+    let operation_note = JsonValue::object([
+        ("kind", JsonValue::string("operation")),
+        ("message", JsonValue::string("Division operation is here.")),
+        ("span", source_span_to_json(&operation_span)),
+    ]);
+    (diagnostic.span.as_ref() != Some(&divisor_span) || diagnostic.related != [operation_note])
+        .then(|| {
+            format!(
+                "expected divisor at {divisor_span:?}, with operation note at {operation_span:?}; observed {diagnostic:#?}"
+            )
+        })
 }
 
 fn publication_source(

@@ -93,7 +93,7 @@ pub(crate) fn infer_private_function_body_return_types(
         let mut invalidated = Vec::new();
         for (index, refusal_changed) in changes {
             snapshot.refresh(index, &functions[index]);
-            pending.extend(state.dependents.get(&index).into_iter().flatten().copied());
+            pending.extend(return_dependents(&state.dependents, index));
             if refusal_changed {
                 invalidated.push(index);
             }
@@ -279,12 +279,35 @@ impl<'a> BodyReturnPass<'a> {
         let ranks = return_replay_ranks(&affected, dependents);
         let queue_key = |index| (ranks.get(&index).copied().unwrap_or(usize::MAX), index);
         let mut pending = affected.into_iter().map(queue_key).collect::<BTreeSet<_>>();
-        while let Some((_, index)) = pending.pop_first() {
-            if replay.unstable.contains(&index) {
-                continue;
-            }
-            let mut evidence = self.infer(index, snapshot, dependents);
-            Self::validate_candidate(index, &mut evidence, provisional, replay);
+        let mut replacements = BTreeMap::new();
+        // A temporarily hidden arm can appear to leave an independent seed
+        // until a refusal reaches that arm. Settle refusals and recheck their
+        // callers within a component before restoring a withheld result.
+        loop {
+            let (key, evidence) = if let Some(&key) = pending.first()
+                && replacements
+                    .first_key_value()
+                    .is_none_or(|(&(rank, _), _)| key.0 <= rank)
+            {
+                let (_, index) = pending.pop_first().unwrap();
+                // A dependency changed since this replacement was checked.
+                replacements.remove(&key);
+                if replay.unstable.contains(&index) {
+                    continue;
+                }
+                let mut evidence = self.infer(index, snapshot, dependents);
+                Self::validate_candidate(index, &mut evidence, provisional, replay);
+                if evidence.ty != Type::Unknown {
+                    replacements.insert(key, evidence);
+                    continue;
+                }
+                (key, evidence)
+            } else if let Some(replacement) = replacements.pop_first() {
+                replacement
+            } else {
+                break;
+            };
+            let (_, index) = key;
             let candidate = evidence.awaiting_private_return && evidence.ty != Type::Unknown;
             let had_result = functions[index].return_type != Type::Unknown;
             if replay.update(
@@ -306,14 +329,7 @@ impl<'a> BodyReturnPass<'a> {
                             .map(queue_key),
                     );
                 } else {
-                    pending.extend(
-                        dependents
-                            .get(&index)
-                            .into_iter()
-                            .flatten()
-                            .copied()
-                            .map(queue_key),
-                    );
+                    pending.extend(return_dependents(dependents, index).map(queue_key));
                 }
             }
         }
@@ -332,10 +348,25 @@ impl<'a> BodyReturnPass<'a> {
         for key in std::mem::take(&mut snapshot.signatures.withheld_body_returns) {
             let index = self.reads.omitted[&key];
             if !functions[index].refused_divisor_return {
-                ready.extend(dependents.get(&index).into_iter().flatten().copied());
+                ready.extend(return_dependents(dependents, index));
             }
         }
     }
+}
+
+fn return_dependents(
+    dependents: &BTreeMap<usize, BTreeSet<usize>>,
+    index: usize,
+) -> impl Iterator<Item = usize> + '_ {
+    dependents
+        .get(&index)
+        .into_iter()
+        .flatten()
+        .copied()
+        .inspect(|_| {
+            #[cfg(test)]
+            private_inference_counters::record_body_return_dependent_edge();
+        })
 }
 
 // Withdraw the affected provisional evidence before reading any body. A cycle
@@ -351,7 +382,7 @@ fn withdraw_dependent_returns(
 ) -> BTreeSet<usize> {
     let mut pending = BTreeSet::new();
     while let Some(root) = roots.pop() {
-        for &index in dependents.get(&root).into_iter().flatten() {
+        for index in return_dependents(dependents, root) {
             if !pending.insert(index) {
                 continue;
             }
@@ -381,11 +412,8 @@ fn return_replay_ranks(
     let edges = indices
         .iter()
         .map(|index| {
-            dependents
-                .get(index)
-                .into_iter()
-                .flatten()
-                .filter_map(|dependent| indices.binary_search(dependent).ok())
+            return_dependents(dependents, *index)
+                .filter_map(|dependent| indices.binary_search(&dependent).ok())
                 .collect()
         })
         .collect::<Vec<_>>();
@@ -493,13 +521,13 @@ impl ReturnReplay {
 fn has_return_cycle(index: usize, dependents: &BTreeMap<usize, BTreeSet<usize>>) -> bool {
     let mut seen = BTreeSet::new();
     let mut pending = Vec::new();
-    pending.extend(dependents.get(&index).into_iter().flatten().copied());
+    pending.extend(return_dependents(dependents, index));
     while let Some(next) = pending.pop() {
         if next == index {
             return true;
         }
         if seen.insert(next) {
-            pending.extend(dependents.get(&next).into_iter().flatten().copied());
+            pending.extend(return_dependents(dependents, next));
         }
     }
     false

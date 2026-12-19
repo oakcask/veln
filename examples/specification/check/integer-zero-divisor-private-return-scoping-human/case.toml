@@ -1,7 +1,7 @@
 # Compiler/CLI contract: an ordinary mismatch preserves independent type
 # evidence, but a refused divisor in a required evaluation cannot supply a
 # dependent return or introduce a caller effect. Check the failed spans and
-# related operation context.
+# related operation context, including through a fixed-type constructor payload.
 command = ["check", "main.veln"]
 exit = 1
 

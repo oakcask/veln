@@ -2890,7 +2890,8 @@ sibling argument, and a constructor completed by context. If the selected
 tail depends on the omitted return across a body with `defer`, scalar flow
 reports an unsupported slot. It follows the dependency through resolved calls,
 including mutually recursive declarations, without requiring call admission.
-Deferred statements inside scoped blocks also trigger this limit. A discarded
+Deferred statements inside scoped blocks also trigger this limit, including
+when a constructor pattern selects a result from such a block. A discarded
 recursive read or an unselected field does not by itself make the selected
 result provisional. Independent scalar tails can still be compared. The
 compiler checks cited in the inference rules cover those candidate and
