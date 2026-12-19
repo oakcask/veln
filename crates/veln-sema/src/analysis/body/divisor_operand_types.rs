@@ -1,10 +1,11 @@
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use super::*;
-use crate::adt::descriptors::AdtConstructor;
+use crate::adt::{descriptors::AdtConstructor, registry::AdtRegistry};
 use crate::semantic_model::{BindingIdentity, ResultRecovery};
 
 mod branch_witnesses;
+mod evidence_fields;
 mod evidence_paths;
 mod selection_agreement;
 
@@ -32,16 +33,23 @@ pub(super) struct OperandEvidence {
     diagnostic: Option<DiagnosticSelection>,
 }
 
-// Exact diagnostic-only shapes survive lexical saves and value projections.
-// Unlike `extra`, a join keeps only agreeing exact selections.
-// Share the sparse maps so a projection does not copy the enclosing value.
+// Written results survive lexical saves and diagnostic projections. They
+// never enter `extra`, which tracks evidence from the ordinary type.
 #[derive(Clone)]
 pub(super) enum DiagnosticSelection {
     Written(Arc<Type>),
-    Fields(Arc<BTreeMap<String, Self>>),
+    Fields(Arc<DiagnosticFields>),
     Payloads(Arc<DiagnosticPayloads>),
+    // A partial ordinary Result can still need its written success type.
+    // This projection is for `?`, not evidence of an actual `Ok` tag.
+    ResultSuccess(Arc<Self>),
     // Keep a disagreement through nested joins, without witnessing a type.
     Conflict,
+}
+
+pub(super) struct DiagnosticFields {
+    entries: evidence_fields::EvidenceFields<DiagnosticSelection>,
+    independently_typed: OnceLock<bool>,
 }
 
 // Exact selections belong to a value's payload, not to the inferred type
@@ -50,6 +58,7 @@ pub(super) struct DiagnosticPayloads {
     owner: String,
     tag: String,
     selections: BTreeMap<usize, DiagnosticPayload>,
+    independently_typed: OnceLock<bool>,
 }
 
 #[derive(Clone)]
@@ -68,7 +77,7 @@ impl DiagnosticSelection {
 
     pub(super) fn field(&self, name: &str) -> Option<&Self> {
         match self {
-            Self::Fields(fields) => fields.get(name),
+            Self::Fields(fields) => fields.entries.get(name),
             Self::Conflict => Some(self),
             _ => None,
         }
@@ -98,8 +107,10 @@ impl DiagnosticSelection {
     fn compiler_ok_payload(&self, actual: &Type) -> Option<&Self> {
         // `actual` is a compiler Result or a hole left by the ordinary join.
         // In either case only the compiler Ok can supply this payload.
-        if matches!(self, Self::Conflict) {
-            return Some(self);
+        match self {
+            Self::Conflict => return Some(self),
+            Self::ResultSuccess(success) => return Some(success),
+            _ => {}
         }
         let Self::Payloads(payloads) = self else {
             return None;
@@ -147,6 +158,7 @@ impl DiagnosticPayloads {
                 owner: self.owner.clone(),
                 tag: self.tag.clone(),
                 selections,
+                independently_typed: OnceLock::new(),
             }))
         })
     }
@@ -194,9 +206,6 @@ impl OperandEvidence {
             }
             Some(selection) => {
                 selected.diagnostic = selection.field(name).cloned();
-                if selected.written_type() == Some(&Type::int()) {
-                    selected.extra.established = true;
-                }
             }
             None => {}
         }
@@ -204,23 +213,11 @@ impl OperandEvidence {
     }
 
     pub(super) fn diagnostic_pattern_payload(ty: &Type) -> Self {
-        let mut evidence = Self::unwitnessed().with_diagnostic_selection(ty);
-        evidence
-            .extra
-            .union(&IntBranchEvidence::diagnostic_callable_paths(ty));
-        evidence
+        Self::unwitnessed().with_diagnostic_selection(ty)
     }
 
     fn with_diagnostic_selection(mut self, ty: &Type) -> Self {
-        if *ty == Type::int() {
-            self.extra.established = true;
-        } else if matches!(ty, Type::Record(_) | Type::Function { .. })
-            || nominal_arguments(ty).is_some()
-        {
-            // Keep exact tags on nominal selections. Witnessing their type
-            // arguments here would let an impossible tag lend them to a join.
-            self.diagnostic = Some(DiagnosticSelection::Written(Arc::new(ty.clone())));
-        }
+        self.diagnostic = Some(DiagnosticSelection::from_written(ty));
         self
     }
 
@@ -276,12 +273,8 @@ impl OperandEvidence {
         evidence
     }
 
-    pub(super) fn has_independent_selection(&self) -> bool {
-        !self.extra.is_empty()
-            || self
-                .diagnostic
-                .as_ref()
-                .is_some_and(DiagnosticSelection::independently_typed)
+    pub(super) fn has_selection(&self) -> bool {
+        !self.extra.is_empty() || self.diagnostic.is_some()
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -306,8 +299,7 @@ impl OperandEvidence {
         Self {
             missing: ResultRecovery::record(missing),
             extra: IntBranchEvidence::new(false, extra),
-            diagnostic: (!diagnostic.is_empty())
-                .then(|| DiagnosticSelection::Fields(Arc::new(diagnostic))),
+            diagnostic: DiagnosticSelection::fields(diagnostic),
         }
     }
 
@@ -355,11 +347,15 @@ impl IntTypeEvidence {
         let result = self.bindings.get(&binding.identity).map_or_else(
             OperandEvidence::default,
             |evidence| {
-                evidence.field(&function_child(
+                let mut result = evidence.field(&function_child(
                     arity,
                     variadic,
                     arity + usize::from(variadic),
-                ))
+                ));
+                result.diagnostic = evidence
+                    .diagnostic_selection()
+                    .and_then(DiagnosticSelection::call_result);
+                result
             },
         );
         self.record(node, result);
@@ -369,21 +365,27 @@ impl IntTypeEvidence {
         &mut self,
         node: NodeId,
         binding: &Binding,
+        adts: &AdtRegistry,
     ) -> bool {
-        let Some(evidence) = self.bindings.get(&binding.identity) else {
+        let Some(selection) = self
+            .bindings
+            .get(&binding.identity)
+            .and_then(OperandEvidence::diagnostic_selection)
+            .and_then(DiagnosticSelection::call_result)
+        else {
             return false;
         };
-        let selected = if let Some(Type::Function { return_type, .. }) = evidence.written_type() {
-            OperandEvidence::diagnostic_pattern_payload(return_type)
-        } else {
-            let result = evidence.extra.diagnostic_call_result();
-            if result.is_empty() {
-                return false;
-            }
-            result.for_reported_type(&Type::Unknown)
-        };
-        self.record(node, selected);
-        true
+        let can_witness_divisor = selection.written_type().is_some_and(|ty| {
+            crate::call_resolution::generic::can_supply_divisor_operand(ty, adts)
+        });
+        self.record(
+            node,
+            OperandEvidence {
+                diagnostic: Some(selection),
+                ..OperandEvidence::unwitnessed()
+            },
+        );
+        can_witness_divisor
     }
 
     pub(super) fn forget_binding(&mut self, binding: &Binding) {
@@ -411,32 +413,23 @@ impl IntTypeEvidence {
         self.expressions.entry(node).or_default().missing = ResultRecovery::whole(true);
     }
 
-    pub(super) fn record_refused_call_result(
-        &mut self,
-        node: NodeId,
-        reported: &Type,
-        written: Option<crate::call_resolution::generic::FixedRefusedResult<'_>>,
-    ) {
-        let mut evidence = IntBranchEvidence::default();
-        if let Some(ty) = written.as_ref().and_then(|written| written.operand_type) {
-            evidence.observe(ty, &ResultRecovery::default());
-        }
-        let mut projected = evidence.for_reported_type(reported);
-        if *reported == Type::Unknown
-            && let Some(ty) = written.and_then(|written| written.selection_type)
-        {
-            projected
-                .extra
-                .union(&IntBranchEvidence::diagnostic_callable_paths(ty));
-            projected.diagnostic = Some(DiagnosticSelection::Written(Arc::new(ty.clone())));
-        }
-        self.record(node, projected);
+    pub(super) fn record_refused_call_result(&mut self, node: NodeId, written: Option<&Type>) {
+        self.record(
+            node,
+            OperandEvidence {
+                diagnostic: written.map(DiagnosticSelection::from_written),
+                ..OperandEvidence::unwitnessed()
+            },
+        );
     }
 
-    pub(super) fn has_extra_result(&self, node: NodeId) -> bool {
-        self.expressions
-            .get(&node)
-            .is_some_and(OperandEvidence::has_independent_selection)
+    pub(super) fn has_extra_result(&self, node: NodeId, adts: &AdtRegistry) -> bool {
+        self.expressions.get(&node).is_some_and(|evidence| {
+            !evidence.extra.is_empty()
+                || evidence
+                    .diagnostic_selection()
+                    .is_some_and(|selection| selection.independently_typed(adts))
+        })
     }
 
     pub(super) fn forward_selected_result(&mut self, node: NodeId, selected: Option<NodeId>) {
@@ -486,7 +479,9 @@ impl IntTypeEvidence {
         // Prefer ordinary evidence at each reported path. A recovered record
         // can still need diagnostic selections for its unwitnessed fields.
         if let Some(selection) = observed.diagnostic {
-            projected.diagnostic = selection.for_missing_paths(&projected.missing);
+            let selection = selection.for_missing_paths(&projected.missing);
+            projected.diagnostic =
+                selection.map(|selection| selection.disqualify_int(&observed.integers));
         }
         self.record(node, projected);
     }
@@ -542,6 +537,7 @@ impl IntTypeEvidence {
                     owner: owner.to_owned(),
                     tag: constructor.variant.name.clone(),
                     selections: evidence.selections,
+                    independently_typed: OnceLock::new(),
                 })),
             );
         }
@@ -643,7 +639,9 @@ impl FunctionChecker<'_> {
             .get(&expr.node_id);
         (*ty == Type::int() && evidence.is_none_or(|evidence| !evidence.missing.has_recovery()))
             || ((*ty == Type::Unknown || *ty == Type::int())
-                && evidence.is_some_and(|evidence| evidence.extra.established))
+                && evidence.is_some_and(|evidence| {
+                    evidence.extra.established || evidence.written_type() == Some(&Type::int())
+                }))
     }
 
     pub(super) fn record_int_type_evidence(&mut self, node: NodeId, ty: &Type, established: bool) {

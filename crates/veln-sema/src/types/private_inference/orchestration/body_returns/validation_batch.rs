@@ -122,6 +122,7 @@ fn checked_reads(
         ExprKind::Prefix { .. }
         | ExprKind::If { .. }
         | ExprKind::Match { .. }
+        | ExprKind::List(_)
         | ExprKind::Record(_)
         | ExprKind::Begin { .. }
         | ExprKind::BranchBody { .. }
@@ -157,4 +158,83 @@ fn scan_body(
         expr.for_each_child(&mut |child| exprs.push(child));
     }
     ControlFlow::Continue(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::TypeEnvironment;
+    use std::fmt::Write as _;
+    use veln_source::SourceFile;
+
+    #[test]
+    fn list_children_gate_only_their_dependent_validation_rechecks() {
+        let cases = [
+            ("unrelated", "[1, 2]", true),
+            ("covered_nonzero", "[1, known() / 1]", true),
+            ("covered_zero", "[1, known() / 0]", false),
+            ("covered_unsafe_read", "[1, guarded()]", false),
+            ("uncovered_read", "[1, known()]", false),
+            ("opaque_child", "[{value: 1}.value]", false),
+        ];
+        let mut text = String::from("fn known()\n  1\nend\nfn guarded()\n  1 / 0\nend\n");
+        for (name, initializer, _) in cases {
+            writeln!(text, "fn {name}()\n  let _ = {initializer}\n  ()\nend").unwrap();
+        }
+        let parsed = veln_syntax::parse(&SourceFile::new("main.veln", text));
+        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let environment = TypeEnvironment::from_module(&module);
+        let functions = module
+            .functions
+            .iter()
+            .map(|function| {
+                let mut signature = environment
+                    .function(function.name.as_deref().unwrap())
+                    .unwrap()
+                    .clone();
+                // Classify the trial before any divisor refusal was discovered.
+                signature.refused_divisor_return = false;
+                signature
+            })
+            .collect::<Vec<_>>();
+        let index = |name| {
+            functions
+                .iter()
+                .position(|signature| signature.name == name)
+                .unwrap()
+        };
+        let state = BodyReturnState {
+            dependents: BTreeMap::from([
+                (
+                    index("known"),
+                    BTreeSet::from([index("covered_nonzero"), index("covered_zero")]),
+                ),
+                (
+                    index("guarded"),
+                    BTreeSet::from([index("covered_unsafe_read")]),
+                ),
+            ]),
+            ..BodyReturnState::default()
+        };
+        let pass = BodyReturnPass::new(&module, &functions, &environment.adts).unwrap();
+        let snapshot = pass.snapshot(&module, &functions, &Arc::default());
+        let allowed = cases.iter().map(|(name, ..)| index(*name)).collect();
+        let mut batch = ValidationBatch::new(&pass, &snapshot, &state, &allowed);
+        let mut immediate = allowed;
+        batch.queue(&mut immediate);
+        let deferred = batch.take();
+        let failures = cases
+            .into_iter()
+            .filter_map(|(name, initializer, expected)| {
+                let was_deferred = deferred.contains(&index(name));
+                (was_deferred != expected).then(|| {
+                    format!(
+                        "{name}: {initializer} expected deferred={expected}, got {was_deferred}"
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
 }

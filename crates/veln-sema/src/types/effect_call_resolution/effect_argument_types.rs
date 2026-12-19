@@ -329,15 +329,6 @@ fn type_for_resolved_effect_call(
             notify_divisor_refusal(context, true);
             return None;
         }
-        if matches!(callee.kind, ExprKind::NamePath { .. })
-            && crate::call_resolution::is_io_provider_function(signature)
-        {
-            match signature.name.as_str() {
-                "state" => return type_for_effect_io_provider_allocation(args, expected, context),
-                "update" => return type_for_effect_io_provider_update(args, expected, context),
-                _ => {}
-            }
-        }
         if !signature.type_parameters.is_empty() {
             if !context.explicit_calls.supports_inference(signature)
                 || args.len() != signature.params.len()
@@ -352,56 +343,6 @@ fn type_for_resolved_effect_call(
         return Some(constructed);
     }
     type_for_callable_effect_call(target?.callable()?, args, context)
-}
-
-// The standard allocator is specialized by its initial value. The declaration
-// placeholder `State<T>` is not the type of an admitted handler argument.
-fn type_for_effect_io_provider_allocation(
-    args: EffectCallArguments<'_>,
-    expected: &Type,
-    context: &ExprEffectContext<'_>,
-) -> Option<Type> {
-    use crate::call_resolution::io_provider_allocation_signature;
-    use crate::type_relations::is_assignable_with_registry;
-
-    if args.len() != 1 {
-        return None;
-    }
-    let (initial_params, _) = io_provider_allocation_signature(Some(expected), None);
-    let actual = type_for_effect_call_argument(args.iter().next()?, &initial_params[0], context)?;
-    let (params, state) = io_provider_allocation_signature(Some(expected), Some(&actual));
-    is_assignable_with_registry(&params[0], &actual, context.adts).then_some(state)
-}
-
-// The update result comes from the callback, not the declaration's `R` or
-// the surrounding handler's expected type. Check all three actuals against
-// the same specialized signature used when checking the body.
-fn type_for_effect_io_provider_update(
-    args: EffectCallArguments<'_>,
-    expected: &Type,
-    context: &ExprEffectContext<'_>,
-) -> Option<Type> {
-    use crate::call_resolution::{CallArgumentEvidence, io_provider_update_signature};
-
-    if args.len() != 3 {
-        return None;
-    }
-    let mut args = args.iter();
-    let mut operand = || type_for_effect_call_argument(args.next()?, &Type::Unknown, context);
-    let cell = operand()?;
-    let value = operand()?;
-    let step = operand()?;
-    let (params, result) = io_provider_update_signature(
-        Some(expected),
-        CallArgumentEvidence {
-            first: Some(&cell),
-            second: Some(&value),
-            third: Some(&step),
-        },
-    );
-    let comparisons: Vec<_> = params.iter().zip([cell, value, step]).collect();
-    checked_callable_row_substitutions(None, &comparisons, context.adts)?;
-    Some(result)
 }
 
 fn type_for_callable_effect_call(

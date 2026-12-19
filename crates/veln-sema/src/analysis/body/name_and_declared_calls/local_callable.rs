@@ -62,7 +62,11 @@ impl FunctionChecker<'_> {
         if !self
             .divisor_admission
             .operand_types
-            .project_diagnostic_callable_result(expr.node_id, &self.bindings[binding_index])
+            .project_diagnostic_callable_result(
+                expr.node_id,
+                &self.bindings[binding_index],
+                &self.environment.adts,
+            )
         {
             return false;
         }

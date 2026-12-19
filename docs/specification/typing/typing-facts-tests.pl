@@ -3714,6 +3714,57 @@ test(zero_divisor_requires_its_own_diagnostic,
      [throws(error(invalid_certificate(test,_,missing_divisor_refusal('Divide',value(0))),_))]) :-
     operator_value_facts(Facts), select(refused_divisor(_,'Divide'),Facts,Rest), certificate(Rest,_).
 
+% Both arms have a written result, but neither call is admitted.
+divisor_join_facts(Binder,SeedType,Symbol,Divisor,Facts,Op,Join,Right) :-
+    format(string(Source), 'fn fixed~s(seed: ~s, x: Int) -> Int~n  x~nend~npub fn f(flag: Bool) -> Int~n  (if flag~n    fixed(true, true)~n  else~n    fixed(false, false)~n  end) ~s ~d~nend~nfn bad() -> Int~n  false~nend~n',
+           [Binder,SeedType,Symbol,Divisor]),
+    module_facts(Source,Facts),
+    memberchk(signature(F,f,_,int,[],true),Facts),
+    memberchk(node(F,_,binary(Op),[Join,Right],_,_,_),Facts).
+
+test(untyped_divisor_join_requires_its_own_diagnostic,
+     [forall(member(Symbol-Op,["/"-'Divide',"%"-'Remainder']))]) :-
+    divisor_join_facts("","Bool",Symbol,0,Observed,Op,Join,Right),
+    % Divide already lacks the join type. Remainder can report a recovery
+    % type from its Int operand context; omit it to exercise the same gap.
+    ( Op == 'Remainder',
+      selectchk(node(F,Join,if,Cs,E,int,Effects),Observed,
+                node(F,Join,if,Cs,E,none,Effects),Edited) -> Facts = Edited
+    ; Facts = Observed ),
+    assertion(memberchk(node(_,Join,if,_,_,none,_),Facts)),
+    selectchk(refused_divisor(Right,Op),Facts,WithoutDiagnostic),
+    certificate(Facts,Summary),
+    assert_binary_classification(Summary,unsupported,1),
+    assertion(sub_string(Summary,_,_,_,"- missing if: 1\n")),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal(Op,value(0))).
+
+test(untyped_divisor_join_with_nonzero_value_does_not_require_refusal) :-
+    divisor_join_facts("","Bool","/",1,Facts,'Divide',Join,Right),
+    assertion(memberchk(node(_,Join,if,_,_,none,_),Facts)),
+    assertion(\+ memberchk(refused_divisor(Right,_),Facts)),
+    certificate(Facts,Summary),
+    assert_binary_classification(Summary,unsupported,1).
+
+test(untyped_divisor_join_without_independent_type_proof_stays_unsupported) :-
+    divisor_join_facts("<T>","T","/",0,Facts,'Divide',Join,Right),
+    assertion(memberchk(node(_,Join,if,_,_,none,_),Facts)),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    certificate(Facts,Summary),
+    assert_binary_classification(Summary,unsupported,1),
+    certificate(WithoutDiagnostic,Summary).
+
+test(untyped_divisor_join_does_not_override_operator_operand_checks) :-
+    divisor_join_facts("","Bool","/",0,Facts,'Divide',Join,Right),
+    assertion(memberchk(node(_,Join,if,_,_,none,_),Facts)),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    selectchk(node(F,Right,int,[],E,int,[]),WithoutDiagnostic,
+              node(F,Right,int,[],E,float,[]),Contradiction),
+    catch(certificate(Contradiction,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-synthesis(int,float)),
+    certificate([refused_operator_operand(Join)|WithoutDiagnostic],Summary),
+    assert_binary_classification(Summary,unsupported,1).
+
 test(missing_divisor_token_is_not_a_value_or_dynamic_evidence) :-
     operator_value_facts(Facts),
     memberchk(signature(F,computed,_,int,[],true),Facts),

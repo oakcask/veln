@@ -557,3 +557,168 @@ fn check_independent_nominal_facts(
         ));
     }
 }
+
+#[test]
+fn conflicting_written_types_do_not_reappear_after_an_outer_join() {
+    let mut failures = Vec::new();
+    for (route, int_type, int_value, bool_type, bool_value, probe_type, tail) in [
+        (
+            "field",
+            "{n: Int}",
+            "{n: n}",
+            "{n: Bool}",
+            "{n: true}",
+            "Int",
+            "value.n % 0",
+        ),
+        (
+            "success",
+            "Result<Int, String>",
+            "Ok(n)",
+            "Result<Bool, String>",
+            "Ok(true)",
+            "Result<Int, String>",
+            "Ok(value? % 0)",
+        ),
+        (
+            "callable",
+            "{f: fn() -> Int}",
+            "{f: one}",
+            "{f: fn() -> Bool}",
+            "{f: yes}",
+            "Int",
+            "let f = value.f\n f() % 0",
+        ),
+    ] {
+        for reverse in [false, true] {
+            for enclosing in [false, true] {
+                let (first, second) = if reverse {
+                    ("fixed_bool", "fixed_int")
+                } else {
+                    ("fixed_int", "fixed_bool")
+                };
+                let inner =
+                    format!("if flag\n {first}(true, x / 0)\n else\n {second}(false, y / 0)\n end");
+                let (joined, operations) = if enclosing {
+                    (
+                        format!("if flag\n {inner}\n else\n fixed_int(true, z / 0)\n end"),
+                        &["x / 0", "y / 0", "z / 0"][..],
+                    )
+                } else {
+                    (inner, &["x / 0", "y / 0"][..])
+                };
+                let source = format!(
+                    "fn one() -> Int\n 1\nend\nfn yes() -> Bool\n true\nend\n\
+                     fn fixed_int<T>(tag: T, n: Int) -> {int_type}\n {int_value}\nend\n\
+                     fn fixed_bool<T>(tag: T, n: Int) -> {bool_type}\n {bool_value}\nend\n\
+                     pub fn probe(flag: Bool, x: Int, y: Int, z: Int) -> {probe_type}\n\
+                     let value = {joined}\n {tail}\nend\n"
+                );
+                check_divisor_spans(
+                    &source,
+                    &format!("{route}, reverse={reverse}, enclosing={enclosing}"),
+                    &analyze(&source).1,
+                    operations,
+                    &mut failures,
+                );
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn written_int_fallback_distinguishes_context_from_an_ordinary_type() {
+    let mut failures = Vec::new();
+    for (route, fixed_type, value, probe_type, tail, second, reaches_zero) in [
+        (
+            "scalar, no evidence",
+            "Int",
+            "n",
+            "Int",
+            "saved % 0",
+            "missing",
+            true,
+        ),
+        (
+            "scalar, ordinary Int",
+            "Int",
+            "n",
+            "Int",
+            "saved % 0",
+            "x",
+            true,
+        ),
+        (
+            "scalar, ordinary Bool",
+            "Int",
+            "n",
+            "Int",
+            "saved % 0",
+            "false",
+            false,
+        ),
+        (
+            "success, contextual Int",
+            "Result<Int, String>",
+            "Ok(n)",
+            "Result<Int, String>",
+            "Ok(saved? % 0)",
+            "Ok(true)",
+            true,
+        ),
+        (
+            "success, ordinary Int",
+            "Result<Int, String>",
+            "Ok(n)",
+            "Result<Int, String>",
+            "Ok(saved? % 0)",
+            "Ok(42)",
+            true,
+        ),
+        (
+            "success, ordinary Bool",
+            "Result<Int, String>",
+            "Ok(n)",
+            "Result<Int, String>",
+            "Ok(saved? % 0)",
+            "other",
+            false,
+        ),
+    ] {
+        for reverse in [false, true] {
+            // Use the operator's expectation at the join rather than relying
+            // on a later binding use to supply the same recovery type.
+            let first = "fixed(true, x / 0)";
+            let (left, right) = if reverse {
+                (second, first)
+            } else {
+                (first, second)
+            };
+            let join = format!("(if flag\n {left}\n else\n {right}\n end)");
+            let body = tail.replace("saved", &join);
+            let source = format!(
+                "fn fixed<T>(tag: T, n: Int) -> {fixed_type}\n {value}\nend\n\
+                 pub fn probe(flag: Bool, x: Int, other: Result<Bool, String>) -> {probe_type}\n\
+                 {body}\nend\n"
+            );
+            let mut operations = vec!["x / 0"];
+            // `check_divisor_spans` also checks the entire operation span.
+            let operation = tail
+                .trim_start_matches("Ok(")
+                .trim_end_matches(')')
+                .replace("saved", &join);
+            if reaches_zero {
+                operations.push(&operation);
+            }
+            check_divisor_spans(
+                &source,
+                &format!("{route}, reverse={reverse}"),
+                &analyze(&source).1,
+                &operations,
+                &mut failures,
+            );
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}

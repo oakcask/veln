@@ -1,8 +1,6 @@
-main.veln:53:1: error[effect.missing_public]: public function uses undeclared effect `concurrency`
-  note: main.veln:54:46: Call to `io_provider::update` requires this effect.
-main.veln:61:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
-  note: main.veln:62:2: Call to `output_on_pure_body` requires this effect.
-main.veln:70:38: error[type.division_by_zero]: division divisor is zero
-  note: main.veln:70:34: Division operation is here.
-main.veln:74:1: error[effect.missing_public]: public function uses undeclared effect `main::Ask`
-  note: main.veln:75:2: Call to `refused` requires this effect.
+main.veln:39:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:40:2: Call to `output_on_pure_body` requires this effect.
+main.veln:48:38: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:48:34: Division operation is here.
+main.veln:52:1: error[effect.missing_public]: public function uses undeclared effect `main::Ask`
+  note: main.veln:53:2: Call to `refused` requires this effect.

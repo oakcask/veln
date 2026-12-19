@@ -106,10 +106,7 @@ pub(super) fn io_provider_state_surface_signature(
     }
 }
 
-pub(crate) fn surface_state_signature(
-    expected: Option<&Type>,
-    first: Option<&Type>,
-) -> (Vec<Type>, Type) {
+fn surface_state_signature(expected: Option<&Type>, first: Option<&Type>) -> (Vec<Type>, Type) {
     let item = expected
         .and_then(surface_state_item)
         .or_else(|| first.map(state_item_type))
@@ -121,7 +118,7 @@ pub(crate) fn surface_state_signature(
     (vec![item], state)
 }
 
-pub(crate) fn surface_update_signature(
+fn surface_update_signature(
     expected: Option<&Type>,
     evidence: CallArgumentEvidence<'_, Type>,
 ) -> (Vec<Type>, Type) {

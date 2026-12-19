@@ -63,16 +63,24 @@ fn expected_mismatch(text: &str, call: &str, arg: &str) -> DiagnosticSummary<'st
 #[test]
 fn tentative_parameters_keep_buffered_write_order() {
     let mut failures = Vec::new();
-    for (case, same_body, compatible, captured) in [
-        ("same body, competing types", true, false, false),
-        ("same body, compatible types", true, true, false),
-        ("other body, competing types", false, false, false),
-        ("other body, compatible types", false, true, false),
+    for (case, same_body, compatible, captured, first_call) in [
+        ("same body, competing types", true, false, false, "g1(a0)"),
+        ("same body, compatible types", true, true, false, "g1(a0)"),
+        ("other body, competing types", false, false, false, "g1(a0)"),
+        ("other body, compatible types", false, true, false, "g1(a0)"),
         (
             "competing types through a captured local",
             true,
             false,
             true,
+            "g1(a0)",
+        ),
+        (
+            "competing types through a list element",
+            true,
+            false,
+            false,
+            "let _ = [g1(a0)]",
         ),
     ] {
         let (ty, seed) = if compatible {
@@ -108,7 +116,7 @@ fn tentative_parameters_keep_buffered_write_order() {
     f(true)
   end
 {prefix}  defer
-{local}    g1(a0)
+{local}    {first_call}
 {direct_write}    ()
   end
   seed

@@ -21,6 +21,7 @@ enum Neighbor {
     Alias,
     Begin,
     Wildcard,
+    List,
     Record,
     Match,
     WildcardRead,
@@ -104,6 +105,7 @@ fn write_chain_neighbor(text: &mut String, size: usize, neighbor: Neighbor) {
         Neighbor::Alias => writeln!(text, "    let spare = a{}", size - 1).unwrap(),
         Neighbor::Begin => text.push_str("    begin\n      ()\n    end\n"),
         Neighbor::Wildcard => text.push_str("    let _ = 1\n"),
+        Neighbor::List => text.push_str("    let _ = [1, 2]\n"),
         Neighbor::Record => text.push_str("    let {spare: unused} = {spare: 1}\n"),
         Neighbor::Match => {
             text.push_str("    match true\n      true => ()\n      false => ()\n    end\n")
@@ -261,8 +263,16 @@ fn tentative_parameter_rechecks_bound_work_across_lexical_dependencies() {
 #[test]
 fn tentative_parameter_rechecks_localize_work_with_neighboring_syntax_or_errors() {
     let mut failures = Vec::new();
+    let measure = |neighbor| {
+        (
+            lexical_dependency_work(80, true, false, Duplicate::Last, neighbor),
+            lexical_dependency_work(160, true, false, Duplicate::Last, neighbor),
+        )
+    };
+    let baseline = measure(Neighbor::None);
+    check_doubled_work("None", &baseline.0, &baseline.1, &mut failures);
+    eprintln!("None: {:?} → {:?}", baseline.0, baseline.1);
     for neighbor in [
-        Neighbor::None,
         Neighbor::Annotation,
         Neighbor::UnrelatedRefusal,
         Neighbor::ChainOutsideDefer,
@@ -270,6 +280,7 @@ fn tentative_parameter_rechecks_localize_work_with_neighboring_syntax_or_errors(
         Neighbor::Alias,
         Neighbor::Begin,
         Neighbor::Wildcard,
+        Neighbor::List,
         Neighbor::Record,
         Neighbor::Match,
         Neighbor::WildcardRead,
@@ -277,9 +288,23 @@ fn tentative_parameter_rechecks_localize_work_with_neighboring_syntax_or_errors(
         Neighbor::MatchRead,
     ] {
         let name = format!("{neighbor:?}");
-        let small = lexical_dependency_work(80, true, false, Duplicate::Last, neighbor);
-        let large = lexical_dependency_work(160, true, false, Duplicate::Last, neighbor);
+        let (small, large) = measure(neighbor);
         check_doubled_work(&name, &small, &large, &mut failures);
+        if matches!(neighbor, Neighbor::List) {
+            for (size, control, list) in [(80, &baseline.0, &small), (160, &baseline.1, &large)] {
+                // The discarded list can add one line per scan of f, but
+                // must not trigger another scan of the dependency chain.
+                let max_lines = control.body_return_lines + control.body_return_scans;
+                if list.body_return_scans != control.body_return_scans
+                    || list.body_return_lines > max_lines
+                {
+                    failures.push(format!(
+                        "{name} at {size}: expected {} scans and at most {max_lines} lines; got {} scans and {} lines",
+                        control.body_return_scans, list.body_return_scans, list.body_return_lines
+                    ));
+                }
+            }
+        }
         eprintln!("{name}: {small:?} → {large:?}");
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

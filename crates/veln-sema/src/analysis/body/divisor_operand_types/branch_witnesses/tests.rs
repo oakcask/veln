@@ -1,20 +1,22 @@
 use super::*;
 use std::collections::HashSet;
 
-fn callable(returns: Type) -> Type {
-    Type::Function {
-        params: Vec::new().into(),
-        variadic: None,
-        return_type: Box::new(returns),
-        effects: vec!["time".into()],
-    }
+fn singleton_field(name: &str, value: Type) -> IntBranchEvidence {
+    let mut evidence = IntBranchEvidence::default();
+    evidence.observe(
+        &Type::Record(vec![(name.into(), value)]),
+        &ResultRecovery::default(),
+    );
+    evidence
 }
 
-fn singleton_field(name: &str, returns: Type) -> IntBranchEvidence {
-    IntBranchEvidence::diagnostic_callable_paths(&Type::Record(vec![(
-        name.into(),
-        callable(returns),
-    )]))
+fn collect_witness_nodes(
+    evidence: &IntBranchEvidence,
+    seen: &mut HashSet<*const FieldNode<IntBranchEvidence>>,
+) {
+    evidence
+        .fields
+        .collect_field_nodes(seen, &mut collect_witness_nodes);
 }
 
 #[test]
@@ -25,7 +27,7 @@ fn branch_witness_union_joins_evidence_below_a_shared_field() {
     let mut joined = left.clone();
     joined.union(&right);
 
-    let result = |arm: &IntBranchEvidence| arm.field("call").diagnostic_call_result();
+    let result = |arm: &IntBranchEvidence| arm.field("call");
     assert!(result(&joined).field("before").established);
     assert!(result(&joined).field("after").established);
     assert!(result(&left).field("after").is_empty());
@@ -44,7 +46,7 @@ fn measure_prefix_selection(
             if distinct { index + 1 } else { 1 }
         );
         for name in [&labels[0], &labels[index]] {
-            let selected = prefix.record_field(name).extra.diagnostic_call_result();
+            let selected = prefix.record_field(name).extra;
             assert!(selected.established, "prefix {index} lost field {name}");
         }
         assert!(prefix.record_field("absent").extra.is_empty());
@@ -79,7 +81,7 @@ fn measure_prefix_work(width: usize, distinct: bool) -> [usize; 3] {
     // the cost of copying a whole prefix's map into a new allocation.
     let mut nodes = HashSet::new();
     for prefix in &prefixes {
-        prefix.extra.fields.collect_field_nodes(&mut nodes);
+        collect_witness_nodes(&prefix.extra, &mut nodes);
     }
     [update, select, nodes.len()]
 }
@@ -132,14 +134,11 @@ fn measure_rejoin_work(width: usize) -> usize {
 
         assert_eq!(joined.fields.len(), 2 * index + 3, "rejoin {index}");
         for name in [&labels[0], &names[0], &names[1]] {
-            assert!(
-                joined.field(name).diagnostic_call_result().established,
-                "rejoin {index} lost {name}"
-            );
+            assert!(joined.field(name).established, "rejoin {index} lost {name}");
         }
         assert!(joined.field("absent").is_empty(), "rejoin {index}");
         for (arm, own, sibling) in [(&left, 0, 1), (&right, 1, 0)] {
-            assert!(arm.field(&names[own]).diagnostic_call_result().established);
+            assert!(arm.field(&names[own]).established);
             assert!(arm.field(&names[sibling]).is_empty());
         }
         prefixes.push(joined);
@@ -159,10 +158,7 @@ fn check_retained_rejoin_prefixes(prefixes: &[IntBranchEvidence], labels: &[Stri
     }
     for label in labels {
         assert!(
-            final_prefix
-                .field(label)
-                .diagnostic_call_result()
-                .established,
+            final_prefix.field(label).established,
             "final rejoin lost {label}"
         );
     }

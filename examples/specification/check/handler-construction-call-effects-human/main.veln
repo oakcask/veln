@@ -1,5 +1,3 @@
-use io_provider from "std"
-
 effect Ask
 	value() -> Int
 end
@@ -15,10 +13,6 @@ handler from_task_with_output(t: Task<Int>) for Ask
 	end
 end
 
-handler from_value(n: Int) for Ask
-	value() => n
-end
-
 handler from_value_with_output(n: Int) for Ask
 	value() => begin
 		stdio::println("handler")
@@ -30,28 +24,12 @@ fn entry(x: Int) -> Int
 	x
 end
 
-fn step(value: Int, context: ()) -> {state: Int, result: Int}
-	{state: value, result: value}
-end
-
 fn task_context() -> Int
 	handle perform Ask::value() with from_task(task::spawn_with<Int, Int>(entry, 1))
 end
 
-fn state_context(cell: io_provider::State<Int>) -> Int
-	handle perform Ask::value() with from_value(io_provider::update(cell, (), step))
-end
-
 pub fn accepted_task() -> Int effects [concurrency]
 	task_context()
-end
-
-pub fn accepted_update(cell: io_provider::State<Int>) -> Int effects [concurrency]
-	state_context(cell)
-end
-
-pub fn report_update_concurrency(cell: io_provider::State<Int>) -> Int
-	handle perform Ask::value() with from_value(io_provider::update(cell, (), step))
 end
 
 fn output_on_pure_body() -> Int

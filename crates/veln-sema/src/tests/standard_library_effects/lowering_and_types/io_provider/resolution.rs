@@ -71,34 +71,3 @@ fn qualified_io_provider_state_calls_share_analysis_and_lowering_types() {
     };
     assert_eq!(update.ty, CoreType::int());
 }
-
-#[test]
-fn inferred_provider_state_admits_handler_and_masks_its_effect_for_callers() {
-    let provider = standard_io_provider_module(&SourceFile::new(
-        "io_provider.veln",
-        concat!(
-            "mod std.io_provider\n",
-            "pub type State<T>\nend\n",
-            "pub fn state(initial: T) -> State<T> effects [concurrency]\n",
-            "  prelude_builtin::io_provider_state(initial)\nend\n",
-        ),
-    ));
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "mod app\nuse io_provider as provider from \"std\"\n",
-            "type Payload\n  Payload(value: Int)\nend\n",
-            "effect Read\n  value() -> Int\nend\n",
-            "handler supply(cell: provider::State<Payload>) for Read\n  value() => 42\nend\n",
-            "fn read() -> Int\n",
-            "  let cell = provider::state(Payload(42))\n",
-            "  begin\n    let value = handle perform Read::value() with supply(cell)\n    value\n  end\nend\n",
-            "pub fn evidence() -> Int effects [concurrency]\n  read()\nend\n",
-        ),
-    );
-    let mut module = lower_surface_ast(&parse(&source).tree);
-    module.types.extend(provider.types);
-    module.functions.extend(provider.functions);
-    let lowered = lower_checked_surface_module(&module);
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-}

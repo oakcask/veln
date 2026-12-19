@@ -426,9 +426,7 @@ impl<'a> FunctionChecker<'a> {
                 .filter(|_| first_occurrence)
                 .map(|evidence| evidence.record_field(&field.name))
                 .filter(|selected| {
-                    has_field
-                        || (*scrutinee_type == Type::Unknown
-                            && selected.has_independent_selection())
+                    has_field || (*scrutinee_type == Type::Unknown && selected.has_selection())
                 });
             bindings.extend(self.pattern_bindings_with_recovery(
                 &field.pattern,

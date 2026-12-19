@@ -4993,7 +4993,10 @@ When joining written evidence, agreement is checked at the selected path.
 Record arms can agree on a shared field even if other fields differ. A
 constructor payload must agree in owner, tag, and payload position; `?` can
 use the compiler `Result::Ok` payload, not an `Err` payload or another type's
-`Ok`. Conflicting written evidence cannot establish a type at that path.
+`Ok`. Conflicting written evidence cannot establish a type at that path. For
+example, selecting `n` from a join of failed calls with written results
+`{n: Int}` and `{n: Bool}` does not establish `Int`, in either arm order.
+The same applies to `?` on conflicting written `Result` success types.
 An enclosing join does not restore that evidence even if another arm
 supplies one of the conflicting types.
 
@@ -5081,8 +5084,9 @@ when the failed scrutinee has no ordinary result type. The written type can
 also supply this evidence when the call is saved in an unannotated binding,
 when a field of a fixed written record result has type `Box`, or when a
 nested pattern selects it from a constructor payload whose entire type comes
-from that argument. The written type belongs to that payload, not
-to other payloads that share its type parameter. This diagnostic-only selection
+from that argument. The written type belongs to that payload. It does not
+infer the constructor's type argument or establish a type for other payloads
+that use the same parameter. This diagnostic-only selection
 requires the written owner, a possible tag, the declared payload count, and a
 valid pattern. For example, repeated bindings in `Pair(n, n)` do not establish
 an operand type. A wrong value argument count or a written
@@ -5163,7 +5167,10 @@ compares the divisor locations after saving and wrapping a refused call.
 The check in
 `examples/specification/check/integer-zero-divisor-projected-generic-payloads/`
 checks the divisor and operation spans when a selection follows two failed
-branches, including selection through a shared field or an `Ok` payload.
+branches, including selection through a shared field or an `Ok` payload. The
+[`selection conflict check`](../../examples/specification/check/integer-zero-divisor-selection-conflicts/)
+contrasts agreeing and conflicting written types and checks that a written
+type does not supply evidence to a sibling payload.
 The check in
 `examples/specification/check/integer-zero-divisors-human/` also verifies
 human messages for the zero divisor and the related operation.

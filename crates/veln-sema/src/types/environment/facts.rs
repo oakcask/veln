@@ -182,10 +182,9 @@ fn from_module_with_base_classified(
     base: Option<&TypeEnvironment>,
 ) -> TypeEnvironment {
     let mut declarations = declaration_facts(module, base);
-    // Share the pre-quarantine registry with effect inference. Rebuilding from
-    // only the application module loses types and aliases from a reused base,
-    // causing valid handler arguments to look incompatible.
-    let inference_adts = Some(declarations.adts.clone());
+    // Effect inference historically builds a module-only, pre-quarantine registry.
+    // A base environment changes that input, so retain its existing fallback.
+    let inference_adts = base.is_none().then(|| declarations.adts.clone());
     let mut validation_environment =
         path_classification_environment(module, base, declarations.clone());
     quarantine_invalid_variant_refinement_declaration_types(

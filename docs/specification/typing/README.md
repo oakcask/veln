@@ -2574,15 +2574,19 @@ payload bindings from calls through recovery bindings of malformed patterns.
 These are direct CLI checks, not coverage of a new model rule or observation
 field.
 
-The operator certificate checks for a missing divisor observation only when
-both reported operand types are `Int` and the operator typing rule applies.
-It then requires an observation at the divisor if independent evidence proves
-both `Int` types and a constant zero value. It does not catch a missing
-observation when an ordinary join leaves no reported `Int` result, but a
-fixed written type in a failed arm supplies diagnostic evidence. This also
-applies when the evidence reaches the operand through a field or `Ok` payload.
-Rule coverage does not verify these recovery boundaries. The CLI examples
-linked from [Constant integer divisor admission](../types.md#constant-integer-divisor-admission)
+The operator certificate requires an observation at the right operand of ordinary
+executable `/` and `%` if independent evidence proves both `Int` types and a
+constant zero value. Missing reported operand types do not prevent this check.
+For example, both arms of an `if` can use a fixed nongeneric signature to supply
+`Int` even when neither call is admitted and the join has no reported type.
+The [fact tests](typing-facts-tests.pl) remove only the refusal observation in
+this case and check that the comparison detects its absence. A reported non-`Int`
+operand or an operand type refusal is not replaced by a missing-divisor error.
+With incomplete result evidence the operator result remains unsupported;
+the check does not synthesize a type for the operation or its operands.
+Rule coverage does not verify the recovery boundaries outside this proof.
+The CLI examples linked from
+[Constant integer divisor admission](../types.md#constant-integer-divisor-admission)
 check the presence or absence of the diagnostic separately from the original
 errors. The [fact tests](typing-facts-tests.pl)
 use the same source as the CLI operand-path check in

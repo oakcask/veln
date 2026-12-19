@@ -1,0 +1,71 @@
+type Pair<T>
+	Pair(first: T, second: T)
+end
+
+fn fixed<T>(tag: T, n: Int) -> Int
+	n
+end
+
+fn record_int<T>(tag: T, n: Int) -> {n: Int}
+	{n: n}
+end
+
+fn record_bool<T>(tag: T, n: Int) -> {n: Bool}
+	{n: true}
+end
+
+fn result_int<T>(tag: T, n: Int) -> Result<Int, String>
+	Ok(n)
+end
+
+fn result_bool<T>(tag: T, n: Int) -> Result<Bool, String>
+	Ok(true)
+end
+
+pub fn one_payload(x: Int) -> Int
+	match Pair(fixed(true, x / 0), missing)
+		Pair(a, b) => (a % 0) + (b % 0)
+	end
+end
+
+pub fn no_payload() -> Int
+	match Pair(missing, missing)
+		Pair(a, b) => (a % 0) + (b % 0)
+	end
+end
+
+pub fn record_conflict(flag: Bool, x: Int) -> Int
+	let value = if flag
+		record_int(true, x / 0)
+	else
+		record_bool(false, x / 0)
+	end
+	value.n % 0
+end
+
+pub fn record_agreement(flag: Bool, x: Int) -> Int
+	let value = if flag
+		record_int(true, x / 0)
+	else
+		record_int(false, x / 0)
+	end
+	value.n % 0
+end
+
+pub fn success_conflict(flag: Bool, x: Int) -> Result<Int, String>
+	let value = if flag
+		result_bool(false, x / 0)
+	else
+		result_int(true, x / 0)
+	end
+	Ok(value? % 0)
+end
+
+pub fn success_agreement(flag: Bool, x: Int) -> Result<Int, String>
+	let value = if flag
+		result_int(false, x / 0)
+	else
+		result_int(true, x / 0)
+	end
+	Ok(value? % 0)
+end

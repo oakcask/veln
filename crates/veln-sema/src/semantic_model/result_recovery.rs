@@ -121,6 +121,11 @@ impl ResultRecovery {
         matches!(self.0.as_deref(), Some(RecoveryNode::Whole(_)))
     }
 
+    // A projection cache uses this key only while retaining the input mask.
+    pub(crate) fn root_identity(&self) -> Option<*const ()> {
+        self.0.as_ref().map(|node| Arc::as_ptr(node).cast())
+    }
+
     pub(crate) fn shares_root(&self, other: &Self) -> bool {
         match (&self.0, &other.0) {
             (Some(a), Some(b)) => Arc::ptr_eq(a, b),

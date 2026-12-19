@@ -29,7 +29,7 @@ check_operator(Rules,I,Path,node(F,N,Op,Ids,Expected,Actual,_),Failed,Status) :-
         ; Failed == false, strict_operand_operator(Rules,Op) ->
             mismatch(Path,N,operator_admission(Op,Operands))
         ; Status = unsupported )
-    ; Status = unsupported ).
+    ; check_missing_divisor_refusal(Rules,I,Path,F,N,Op,Ids), Status = unsupported ).
 
 % The selection is an input. Its declaration must have one written bare
 % binder both as the parameter and the result, with no explicit instance
@@ -676,8 +676,20 @@ any_int(Rules,I,Path,F,[Id|Ids],Steps,Evidence) :-
 exhaustive_if_arms([Last],[Last]).
 exhaustive_if_arms([_,Arm|Rest],[Arm|Arms]) :- exhaustive_if_arms(Rest,Arms).
 
-% For a directly supplied argument, require the independent operand type
-% and divisor proofs, not the operator's result or its reported diagnostic.
+% An incomplete result certificate can still require a divisor observation.
+% Leave known type contradictions to the type checks, and do not count an
+% operator result as checked just because its divisor should be refused.
+check_missing_divisor_refusal(Rules,I,Path,F,N,Operator,Ids) :-
+    ( Operator = binary(Op), modeled_feature(divisor(Op,dynamic)), Ids = [_,Right],
+      \+ trie_lookup(I,module_initializer(F),true),
+      \+ trie_lookup(I,refused_divisor(Right),_),
+      \+ ( member(Id,Ids), operand(I,F,Id,T), T \== int ),
+      direct_divisor_refusal(Rules,I,Path,F,N) ->
+        mismatch(Path,Right,missing_divisor_refusal(Op,value(0)))
+    ; true ).
+
+% Prove the divisor refusal without using the operator's result or its
+% reported diagnostic. Direct argument admission also uses this witness.
 direct_divisor_refusal(Rules,I,Path,F,N) :-
     trie_lookup(I,node(N),value(F,binary(Op),_,_)),
     modeled_feature(divisor(Op,dynamic)),

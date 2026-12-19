@@ -203,12 +203,9 @@ contravariant parameter can select a bounded meet, while incompatible
 invariant arguments fail before checked core or typed IR is produced. Neither
 join result depends on contribution order. State allocation in an ordinary
 function or a handler operation clause retains the resulting concrete
-`State<T>` type through checked core and typed IR. The same concrete type
-is used to check handler construction. For example, if `payload` has type
-`Payload`, an inferred `let cell = io_provider::state(payload)` can supply a
-parameter of type `io_provider::State<Payload>` without an annotation.
-The cell's nominal standard-library identity and invariant `T` prevent a
-same-spelled source type or a state type whose
+`State<T>` type through checked core and typed IR. The cell's nominal
+standard-library identity
+and invariant `T` prevent a same-spelled source type or a state type whose
 record argument omits retained fields from satisfying the state API's cell
 boundary. The
 [type rules](types.md#inference-rules) own these inference and compatibility
@@ -216,14 +213,8 @@ rules.
 
 `io_provider::update` admits one callback at a time, passes it the current value
 and supplied context, and publishes the returned replacement and result as one
-transition. Its callback is pure. In a handler construction argument, the
-update supplies the type of the callback's `result` field, not the expected
-handler parameter type. For example, an update returning `Bool` cannot supply
-an `Int` parameter. The type mismatch rejects the construction, but the
-resolved declaration still participates in
-[effect recovery](effects.md#ordered-handler-applications).
-Attempting to update the same cell reentrantly fails at runtime instead of
-waiting on itself.
+transition. Its callback is pure. Attempting to update the same cell reentrantly
+fails at runtime instead of waiting on itself.
 
 When several updates wait for one cell, each completed, failed, or cancelled
 admitted update releases at most one queued successor. A cancelled queued
@@ -934,10 +925,6 @@ static capability and effect boundary.
   record-width joins, concrete type retention, and foreign-package namesake
   isolation through checked core and typed IR:
   [`io_provider.rs`](../../crates/veln-sema/src/tests/standard_library_effects/lowering_and_types/io_provider.rs).
-- Handler construction with inferred state allocation and with matching and
-  mismatched update result types:
-  [`resolution.rs`](../../crates/veln-sema/src/tests/standard_library_effects/lowering_and_types/io_provider/resolution.rs)
-  and [`io_provider.rs`](../../crates/veln-sema/src/tests/standard_library_effects/lowering_and_types/io_provider.rs).
 - Atomic state source-ADT variance joins, invariant-join rejection,
   handler-clause handoff, bounded adjacent-size type analysis, and additive
   import and pattern work when an unavailable state constructor is written

@@ -21,68 +21,10 @@ pub(crate) fn instantiate(function: &FunctionSignature, arguments: &[Type]) -> (
     instantiate_arguments(function, arguments.iter())
 }
 
-pub(crate) struct FixedRefusedResult<'a> {
-    pub(crate) selection_type: Option<&'a Type>,
-    pub(crate) operand_type: Option<&'a Type>,
-}
-
 // Only a concrete written result, independent of ordinary type arguments,
-// can supply a diagnostic shape after invocation failed. Patterns and local
-// callable selections need the exact written shape, not a contextual type.
-pub(crate) fn fixed_refused_result_type<'a>(
-    function: &'a FunctionSignature,
-    adts: &crate::adt::registry::AdtRegistry,
-) -> Option<FixedRefusedResult<'a>> {
-    let result = &function.return_type;
-    if *result == Type::int() {
-        return Some(FixedRefusedResult {
-            selection_type: None,
-            operand_type: Some(result),
-        });
-    }
-    let (has_int_path, needs_exact_selection) = written_result_paths(result, adts);
-    if !has_int_path && !needs_exact_selection {
-        return None;
-    }
-    let written = fixed_written_result_type(function)?;
-    Some(FixedRefusedResult {
-        selection_type: needs_exact_selection.then_some(written),
-        operand_type: has_int_path.then_some(written),
-    })
-}
-
-// Scalar evidence can follow fields and compiler Result's success type. Exact
-// selection is also needed for callable results and for nominal types at the
-// end of any such path, where a pattern must check the owner and possible tags.
-fn written_result_paths(result: &Type, adts: &crate::adt::registry::AdtRegistry) -> (bool, bool) {
-    let mut selectable = vec![(result, false)];
-    let mut has_int_path = false;
-    let mut needs_exact_selection = false;
-    while let Some((ty, through_callable)) = selectable.pop() {
-        if *ty == Type::int() {
-            has_int_path = true;
-            needs_exact_selection |= through_callable;
-        } else if let Type::Record(fields) = ty {
-            selectable.extend(fields.iter().map(|(_, field)| (field, through_callable)));
-        } else if let Some((success, _)) = crate::adt::type_operations::propagation_result_parts(ty)
-        {
-            needs_exact_selection = true;
-            selectable.push((success, through_callable));
-        } else if let Type::Function { return_type, .. } = ty {
-            selectable.push((return_type, true));
-        } else if adts.descriptor_for_type(ty).is_some() {
-            // Do not expand ADT definitions, which may be recursive. Selection
-            // validates a specific pattern against this exact type later.
-            needs_exact_selection = true;
-        }
-        if has_int_path && needs_exact_selection {
-            break;
-        }
-    }
-    (has_int_path, needs_exact_selection)
-}
-
-fn fixed_written_result_type(function: &FunctionSignature) -> Option<&Type> {
+// can supply a diagnostic shape after invocation failed. Keep non-Int types:
+// they can contradict a written Int at the same selection in another arm.
+pub(crate) fn fixed_refused_result_type(function: &FunctionSignature) -> Option<&Type> {
     let parameters: std::collections::HashSet<_> = function
         .type_parameters
         .iter()
@@ -91,6 +33,23 @@ fn fixed_written_result_type(function: &FunctionSignature) -> Option<&Type> {
     let result = &function.return_type;
     crate::semantic_model::type_is_ground_without_parameters(result, |id| parameters.contains(id))
         .then_some(result)
+}
+
+// A failed fixed-result producer with a selectable operand path is tracked
+// during private inference, but its written type is not an inference input.
+pub(crate) fn can_supply_divisor_operand(
+    ty: &Type,
+    adts: &crate::adt::registry::AdtRegistry,
+) -> bool {
+    if let Type::Record(fields) = ty {
+        fields
+            .iter()
+            .any(|(_, child)| can_supply_divisor_operand(child, adts))
+    } else if let Type::Function { return_type, .. } = ty {
+        can_supply_divisor_operand(return_type, adts)
+    } else {
+        *ty == Type::int() || adts.descriptor_for_type(ty).is_some()
+    }
 }
 
 fn instantiate_arguments<'a>(

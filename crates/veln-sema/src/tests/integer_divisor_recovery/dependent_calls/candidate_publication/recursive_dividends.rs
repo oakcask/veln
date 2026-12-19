@@ -16,6 +16,7 @@ enum Dividend {
 #[derive(Clone, Copy, Debug)]
 enum DivisionPath {
     Direct,
+    ListElement,
     RecordField,
     MatchScrutinee,
     MatchArm,
@@ -230,6 +231,7 @@ fn recursive_dividend_withdraws_buffered_inference_at_nested_paths() {
     let incomplete = "type.private_inference_incomplete";
     let mut mismatches = Vec::new();
     for path in [
+        DivisionPath::ListElement,
         DivisionPath::RecordField,
         DivisionPath::MatchScrutinee,
         DivisionPath::MatchArm,
@@ -384,6 +386,7 @@ fn recursive_dividend_source(
     );
     let evaluation = match path {
         DivisionPath::Direct => evaluation,
+        DivisionPath::ListElement => format!("let _ = [1, {evaluation}]"),
         DivisionPath::RecordField => format!("let _ = {{value: {evaluation}}}"),
         DivisionPath::MatchScrutinee => {
             format!("match {evaluation} == 1\n true => ()\n false => ()\n end")

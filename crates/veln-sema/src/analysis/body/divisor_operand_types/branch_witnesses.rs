@@ -1,12 +1,11 @@
 use std::collections::{BTreeMap, HashMap};
 
-mod fields;
+use super::evidence_fields::{EvidenceFields, FieldEvidence, FieldNode, count_update};
 
-use fields::{FieldNode, WitnessFields, count_update};
+type WitnessFields = EvidenceFields<IntBranchEvidence>;
 
 use super::evidence_paths::{
-    function_child, has_int_evidence_paths, nominal_arguments, nominal_owner,
-    visit_selectable_children,
+    has_int_evidence_paths, nominal_arguments, nominal_owner, visit_selectable_children,
 };
 use super::{OperandEvidence, ResultRecovery, Type};
 
@@ -21,38 +20,9 @@ pub(in crate::analysis::body) struct IntBranchEvidence {
     fields: WitnessFields,
 }
 
-// Only diagnostic-only callable results use this step. Ordinary function
-// evidence is keyed by the admitted signature's arity and parameter positions.
-const DIAGNOSTIC_CALL_RESULT: &str = "<diagnostic call result>";
+impl FieldEvidence for IntBranchEvidence {}
 
 impl IntBranchEvidence {
-    pub(super) fn diagnostic_callable_paths(ty: &Type) -> Self {
-        let mut fields = BTreeMap::new();
-        match ty {
-            Type::Function { return_type, .. } => {
-                let result = Self::observe_type(
-                    return_type,
-                    &ResultRecovery::default(),
-                    &mut HashMap::new(),
-                    true,
-                );
-                if !result.is_empty() {
-                    fields.insert(DIAGNOSTIC_CALL_RESULT.into(), result);
-                }
-            }
-            Type::Record(children) => {
-                for (name, child) in children {
-                    fields
-                        .entry(name.clone())
-                        .or_insert_with(|| Self::diagnostic_callable_paths(child));
-                }
-                fields.retain(|_, evidence| !evidence.is_empty());
-            }
-            _ => {}
-        }
-        Self::new(false, fields)
-    }
-
     pub(super) fn new(established: bool, fields: BTreeMap<String, Self>) -> Self {
         Self {
             established,
@@ -68,8 +38,11 @@ impl IntBranchEvidence {
         self.fields.get(name).cloned().unwrap_or_default()
     }
 
-    pub(super) fn diagnostic_call_result(&self) -> Self {
-        self.field(DIAGNOSTIC_CALL_RESULT)
+    pub(super) fn has_non_int_nominal_type(&self) -> bool {
+        // Int uses the positive bit at this path instead of an owner field.
+        self.fields
+            .iter()
+            .any(|(path, _)| super::evidence_paths::is_nominal_owner_path(path))
     }
 
     pub(super) fn union(&mut self, other: &Self) {
@@ -112,7 +85,7 @@ impl IntBranchEvidence {
         if *actual == Type::int() && !missing.is_whole() {
             self.established = true;
         } else {
-            let observed = Self::observe_type(actual, missing, &mut HashMap::new(), false);
+            let observed = Self::observe_type(actual, missing, &mut HashMap::new());
             self.union(&observed);
         }
     }
@@ -121,7 +94,6 @@ impl IntBranchEvidence {
         actual: &'a Type,
         missing: &ResultRecovery,
         clean: &mut HashMap<(&'a str, *const Type), Self>,
-        diagnostic_callable: bool,
     ) -> Self {
         if missing.is_whole() {
             return Self::default();
@@ -137,7 +109,7 @@ impl IntBranchEvidence {
         if let Some(observed) = key.and_then(|key| clean.get(&key)) {
             return observed.clone();
         }
-        let fields = Self::observe_fields(actual, missing, clean, diagnostic_callable);
+        let fields = Self::observe_fields(actual, missing, clean);
         let result = Self::with_owner(actual, fields);
         if let Some(key) = key {
             clean.insert(key, result.clone());
@@ -149,7 +121,6 @@ impl IntBranchEvidence {
         actual: &'a Type,
         missing: &ResultRecovery,
         clean: &mut HashMap<(&'a str, *const Type), Self>,
-        diagnostic_callable: bool,
     ) -> BTreeMap<String, Self> {
         let mut fields = BTreeMap::new();
         let mut seen = std::collections::HashSet::new();
@@ -157,25 +128,12 @@ impl IntBranchEvidence {
             if (!matches!(actual, Type::Record(_)) || seen.insert(name.to_string()))
                 && has_int_evidence_paths(ty)
             {
-                let field =
-                    Self::observe_type(ty, &missing.field(name), clean, diagnostic_callable);
+                let field = Self::observe_type(ty, &missing.field(name), clean);
                 if !field.is_empty() {
                     fields.insert(name.to_string(), field);
                 }
             }
         });
-        if diagnostic_callable
-            && let Type::Function {
-                params, variadic, ..
-            } = actual
-        {
-            let arity = params.len();
-            let variadic = variadic.is_some();
-            let name = function_child(arity, variadic, arity + usize::from(variadic));
-            if let Some(result) = fields.get(&name) {
-                fields.insert(DIAGNOSTIC_CALL_RESULT.into(), result.clone());
-            }
-        }
         fields
     }
 
@@ -284,8 +242,15 @@ impl IntBranchEvidence {
 }
 
 // A projection cache is local to one reported type and immutable witness.
-type WitnessPair = (*const FieldNode, *const FieldNode);
-type ReportedProjection<'a> = (&'a str, *const Type, Option<*const FieldNode>);
+type WitnessPair = (
+    *const FieldNode<IntBranchEvidence>,
+    *const FieldNode<IntBranchEvidence>,
+);
+type ReportedProjection<'a> = (
+    &'a str,
+    *const Type,
+    Option<*const FieldNode<IntBranchEvidence>>,
+);
 
 #[cfg(test)]
 mod tests;

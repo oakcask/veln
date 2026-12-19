@@ -2,28 +2,42 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::IntBranchEvidence;
+pub(super) trait FieldEvidence: Clone {
+    fn retains_unshared(&self) -> bool {
+        true
+    }
+}
 
 /// Persistent AVL map. Each node holds one field; a point update copies
 /// only the search spine (and any nodes involved in rebalancing).
-#[derive(Clone, Default)]
-pub(super) struct WitnessFields(Option<Arc<FieldNode>>);
-
 #[derive(Clone)]
-pub(super) struct FieldNode {
-    name: Arc<str>,
-    evidence: IntBranchEvidence,
-    children: [WitnessFields; 2],
-    height: u8,
-    len: usize,
+pub(super) struct EvidenceFields<T>(Option<Arc<FieldNode<T>>>);
+
+impl<T> Default for EvidenceFields<T> {
+    fn default() -> Self {
+        Self(None)
+    }
 }
 
-impl FieldNode {
-    fn new(name: Arc<str>, evidence: IntBranchEvidence, children: [WitnessFields; 2]) -> Arc<Self> {
+#[derive(Clone)]
+pub(super) struct FieldNode<T> {
+    name: Arc<str>,
+    evidence: T,
+    children: [EvidenceFields<T>; 2],
+    height: u8,
+    len: usize,
+    all_retain_unshared: bool,
+}
+
+impl<T: FieldEvidence> FieldNode<T> {
+    fn new(name: Arc<str>, evidence: T, children: [EvidenceFields<T>; 2]) -> Arc<Self> {
         let [left, right] = &children;
         Arc::new(Self {
             height: 1 + left.height().max(right.height()),
             len: 1 + left.len() + right.len(),
+            all_retain_unshared: evidence.retains_unshared()
+                && left.all_retain_unshared()
+                && right.all_retain_unshared(),
             name,
             evidence,
             children,
@@ -34,28 +48,31 @@ impl FieldNode {
         let [left, right] = &self.children;
         self.height = 1 + left.height().max(right.height());
         self.len = 1 + left.len() + right.len();
+        self.all_retain_unshared = self.evidence.retains_unshared()
+            && left.all_retain_unshared()
+            && right.all_retain_unshared();
     }
 }
 
-impl WitnessFields {
-    pub(super) fn new(fields: BTreeMap<String, IntBranchEvidence>) -> Self {
-        fn build(
+impl<T: FieldEvidence> EvidenceFields<T> {
+    pub(super) fn new(fields: BTreeMap<String, T>) -> Self {
+        fn build<T: FieldEvidence>(
             len: usize,
-            fields: &mut impl Iterator<Item = (String, IntBranchEvidence)>,
-        ) -> WitnessFields {
+            fields: &mut impl Iterator<Item = (String, T)>,
+        ) -> EvidenceFields<T> {
             if len == 0 {
-                return WitnessFields::default();
+                return EvidenceFields::default();
             }
             count_update();
             let left = build(len / 2, fields);
             let (name, evidence) = fields.next().expect("field count matches iterator");
             let right = build(len - len / 2 - 1, fields);
-            WitnessFields(Some(FieldNode::new(name.into(), evidence, [left, right])))
+            EvidenceFields(Some(FieldNode::new(name.into(), evidence, [left, right])))
         }
         build(fields.len(), &mut fields.into_iter())
     }
 
-    pub(super) fn root(&self) -> Option<*const FieldNode> {
+    pub(super) fn root(&self) -> Option<*const FieldNode<T>> {
         self.0.as_ref().map(Arc::as_ptr)
     }
 
@@ -63,11 +80,15 @@ impl WitnessFields {
         self.0.as_ref().map_or(0, |node| node.len)
     }
 
+    pub(super) fn all_retain_unshared(&self) -> bool {
+        self.0.as_ref().is_none_or(|node| node.all_retain_unshared)
+    }
+
     fn height(&self) -> u8 {
         self.0.as_ref().map_or(0, |node| node.height)
     }
 
-    pub(super) fn get(&self, name: &str) -> Option<&IntBranchEvidence> {
+    pub(super) fn get(&self, name: &str) -> Option<&T> {
         let mut tree = self;
         while let Some(node) = &tree.0 {
             #[cfg(test)]
@@ -81,14 +102,70 @@ impl WitnessFields {
         None
     }
 
+    pub(super) fn iter(&self) -> impl Iterator<Item = (&str, &T)> {
+        let mut stack = Vec::new();
+        let mut next = self;
+        std::iter::from_fn(move || {
+            while let Some(node) = &next.0 {
+                stack.push(node);
+                next = &node.children[0];
+            }
+            let node = stack.pop()?;
+            next = &node.children[1];
+            Some((node.name.as_ref(), &node.evidence))
+        })
+    }
+
+    /// Restrict fields absent on the other side before a union. Subtrees
+    /// whose fields all survive unshared need no traversal.
+    pub(super) fn retain_for_union(
+        &self,
+        other: &Self,
+        unshared: &mut impl FnMut(&T) -> Option<T>,
+    ) -> Self {
+        if self.all_retain_unshared() || self.root() == other.root() {
+            return self.clone();
+        }
+        count_update();
+        let node = self.0.as_ref().expect("a field needs restriction");
+        let children = node
+            .children
+            .each_ref()
+            .map(|child| child.retain_for_union(other, unshared));
+        if !node.evidence.retains_unshared() && other.get(&node.name).is_none() {
+            return match unshared(&node.evidence) {
+                Some(evidence) => Self::join(&node.name, &evidence, children),
+                None => Self::concat(children),
+            };
+        }
+        if children[0].root() == node.children[0].root()
+            && children[1].root() == node.children[1].root()
+        {
+            self.clone()
+        } else {
+            Self::join(&node.name, &node.evidence, children)
+        }
+    }
+
+    fn concat([left, right]: [Self; 2]) -> Self {
+        let Some(mut first) = right.0.as_ref() else {
+            return left;
+        };
+        if left.0.is_none() {
+            return right;
+        }
+        while let Some(next) = &first.children[0].0 {
+            count_update();
+            first = next;
+        }
+        let ([_, rest], _) = right.split(&first.name);
+        Self::join(&first.name, &first.evidence, [left, rest])
+    }
+
     /// Merge by key, reusing any identical subtrees without visiting their
     /// fields. Split around a pivot so this also works when an update rotated
     /// one of the trees and the shared subtree is no longer at the same depth.
-    pub(super) fn union(
-        &self,
-        other: &Self,
-        merge: &mut impl FnMut(&IntBranchEvidence, &IntBranchEvidence) -> Option<IntBranchEvidence>,
-    ) -> Self {
+    pub(super) fn union(&self, other: &Self, merge: &mut impl FnMut(&T, &T) -> Option<T>) -> Self {
         count_update();
         let Some(node) = &other.0 else {
             return self.clone();
@@ -133,7 +210,7 @@ impl WitnessFields {
 
     // Partition into the strictly lower and higher keys. Only the spine along
     // the split and the paths needed to restore balance are copied.
-    fn split(&self, name: &str) -> ([Self; 2], Option<&IntBranchEvidence>) {
+    fn split(&self, name: &str) -> ([Self; 2], Option<&T>) {
         count_update();
         let Some(node) = &self.0 else {
             return (Default::default(), None);
@@ -157,7 +234,7 @@ impl WitnessFields {
     // Put a pivot between two ordered trees, descending the taller side until
     // their heights permit inserting it. Each unwind grows by at most one
     // level, so ordinary AVL rotations suffice.
-    fn join(name: &Arc<str>, evidence: &IntBranchEvidence, children: [Self; 2]) -> Self {
+    fn join(name: &Arc<str>, evidence: &T, children: [Self; 2]) -> Self {
         count_update();
         let [left, right] = children.each_ref().map(Self::height);
         if left.abs_diff(right) <= 1 {
@@ -187,7 +264,7 @@ impl WitnessFields {
     fn updated(
         &self,
         name: &Arc<str>,
-        merge: impl FnOnce(Option<&IntBranchEvidence>) -> Option<IntBranchEvidence>,
+        merge: impl FnOnce(Option<&T>) -> Option<T>,
     ) -> Option<Self> {
         count_update();
         let Some(node) = &self.0 else {
@@ -260,7 +337,7 @@ pub(super) fn count_update() {
 }
 
 #[cfg(test)]
-impl WitnessFields {
+impl<T: Clone> EvidenceFields<T> {
     pub(super) fn take_update_work() -> usize {
         UPDATE_WORK.with(|work| work.replace(0))
     }
@@ -271,14 +348,15 @@ impl WitnessFields {
 
     pub(super) fn collect_field_nodes(
         &self,
-        seen: &mut std::collections::HashSet<*const FieldNode>,
+        seen: &mut std::collections::HashSet<*const FieldNode<T>>,
+        visit: &mut impl FnMut(&T, &mut std::collections::HashSet<*const FieldNode<T>>),
     ) {
         if let Some(node) = &self.0
             && seen.insert(Arc::as_ptr(node))
         {
-            node.evidence.fields.collect_field_nodes(seen);
+            visit(&node.evidence, seen);
             for child in &node.children {
-                child.collect_field_nodes(seen);
+                child.collect_field_nodes(seen, visit);
             }
         }
     }
