@@ -63,11 +63,17 @@ fn expected_mismatch(text: &str, call: &str, arg: &str) -> DiagnosticSummary<'st
 #[test]
 fn tentative_parameters_keep_buffered_write_order() {
     let mut failures = Vec::new();
-    for (case, same_body, compatible) in [
-        ("same body, competing types", true, false),
-        ("same body, compatible types", true, true),
-        ("other body, competing types", false, false),
-        ("other body, compatible types", false, true),
+    for (case, same_body, compatible, captured) in [
+        ("same body, competing types", true, false, false),
+        ("same body, compatible types", true, true, false),
+        ("other body, competing types", false, false, false),
+        ("other body, compatible types", false, true, false),
+        (
+            "competing types through a captured local",
+            true,
+            false,
+            true,
+        ),
     ] {
         let (ty, seed) = if compatible {
             ("Float", "2.0")
@@ -86,6 +92,14 @@ fn tentative_parameters_keep_buffered_write_order() {
                 "fn other()\n  g1(witness(f(true)))\n  ()\nend\nfn witness(n: Float) -> {ty}\n  {seed}\nend\n"
             )
         };
+        let (prefix, local) = if captured {
+            (
+                "  let source = g0(f(true))\n  let a0 = source\n",
+                "    let spare: Int = 1\n",
+            )
+        } else {
+            ("", "    let a0 = g0(f(true))\n")
+        };
         let text = format!(
             "fn f(flag: Bool)
   let seed = if flag
@@ -93,9 +107,8 @@ fn tentative_parameters_keep_buffered_write_order() {
   else
     f(true)
   end
-  defer
-    let a0 = g0(f(true))
-    g1(a0)
+{prefix}  defer
+{local}    g1(a0)
 {direct_write}    ()
   end
   seed

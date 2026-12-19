@@ -5070,9 +5070,10 @@ inference.
 If the written result is instead an ADT `Box` with a constructor `Box(Int)`,
 `match fixed(true, false)` can supply `Int` for `Box(n) => n / 0`, even
 when the failed scrutinee has no ordinary result type. The written type can
-also supply this evidence when the call is saved in an unannotated binding
-or when a nested pattern selects it from a constructor payload whose entire
-type comes from that argument. The written type belongs to that payload, not
+also supply this evidence when the call is saved in an unannotated binding,
+when a field of a fixed written record result has type `Box`, or when a
+nested pattern selects it from a constructor payload whose entire type comes
+from that argument. The written type belongs to that payload, not
 to other payloads that share its type parameter. This diagnostic-only selection
 requires the written owner, a possible tag, the declared payload count, and a
 valid pattern. For example, repeated bindings in `Pair(n, n)` do not establish
@@ -5090,10 +5091,13 @@ cannot complete argument types, contribute invocation effects, or constrain
 an omitted private return.
 
 An ADT known only through this selection does not supply a nominal type to a
-branch join or payload evidence for a different tag. For example, a written
-`Result<Int, String>::Err` recovered from an outer constructor does not
-establish `Int` for an `Ok(n)` arm just because a sibling branch has a
-recovery-only `Ok` value.
+branch join or payload evidence for a different tag. If both arms of an
+`if` independently supply the same written `Box` type, a subsequent pattern
+can use that type for a divisor diagnostic even if both calls failed. The
+checker does not combine the owner, tag, and payload from different arms.
+For example, a written `Result<Int, String>::Err` recovered from an outer
+constructor does not establish `Int` for an `Ok(n)` arm just because a sibling
+branch has a recovery-only `Ok` value.
 
 For `?`, the operand's independently established `Result` success type
 supplies the corresponding type of the propagated value. For example,
@@ -5105,7 +5109,11 @@ and the other ends in `Ok(true)`, the written result can establish `Int` for
 a zero divisor after `?`. The argument and payload errors still stand.
 A field selection can follow the success selection. For example, if `fixed`
 returns `Result<{n: Int}, String>`, then `(fixed(true, false)?).n % 0`
-reports both the argument mismatch and the zero divisor.
+reports both the argument mismatch and the zero divisor. The compiler's
+`Ok` can also carry diagnostic-only evidence specific to its payload:
+`match Ok(fixed(true, x / 0))?` with a fixed `Box` result keeps the
+written `Box` type for a valid `Box(n)` arm. An `Err` payload is not
+success evidence, even if context supplies the same type for both slots.
 
 A failed constructor whose success type is `Int` only because it recovered
 with its expected type does not supply `Int`: `Ok(true)? / 0` and
@@ -5141,6 +5149,10 @@ contrasts fixed payload projections with invalid patterns and type-dependent
 written results. The check in
 `examples/specification/check/integer-zero-divisor-saved-generic-payloads/`
 compares the divisor locations after saving and wrapping a refused call.
+The check in
+`examples/specification/check/integer-zero-divisor-projected-generic-payloads/`
+checks the divisor and operation spans after selecting a field, propagating
+an `Ok` payload, or matching the result of two failed branches.
 The check in
 `examples/specification/check/integer-zero-divisors-human/` also verifies
 human messages for the zero divisor and the related operation.
@@ -5317,16 +5329,18 @@ exercises static admission of the computed divisor.
   contribute to their respective callees while reporting `name.duplicate`.
 - Tentative parameter recheck work:
   [`tentative parameter recheck tests`](../../crates/veln-sema/src/tests/declarations_and_names/private_inference_performance/tentative_parameter_rechecks.rs)
-  compare inputs with 80 and 160 primary identity helpers whose signature
-  types are omitted and whose calls appear in a `defer` body. The workloads use independent arguments or a
-  lexical chain. Chain variants repeat calls using either the initial recursive
-  argument or the last local result, and include cases with and without
-  division. All helpers must infer `Float` parameters and returns without
-  diagnostics. When the input doubles, each measured counter may at most
-  double. The counters cover body scans, dependency visits, call-site
-  discovery and traversal, signature snapshot entries and lookups, trial
-  contributor index scans, and visits to writer and reader edges in the trial
-  schedule.
+  compare inputs with 80 and 160 identity helpers whose signature types are
+  omitted. Calls use independent arguments or form a lexical chain inside or
+  before a `defer` body. The chain can repeat writes to a parameter, carry an
+  outer binding into `defer`, or run next to an annotated binding, a local
+  alias, or an independent scope. A refusal in an unrelated function does
+  not prevent the chain from inferring `Float` parameters and returns; the
+  refusal still reports its diagnostic. A refusal that the candidate actually
+  depends on must still be checked before publishing its inference results.
+  When the input doubles, each measured counter may at most double. These
+  counters cover body scans, dependency visits, call-site discovery and
+  traversal, signature snapshot entries and lookups, and visits to trial
+  contributor, writer, and reader edges.
   These are work bounds for the tested inputs, not elapsed-time guarantees.
 - Diagnostic-only callable fields:
   [`branch evidence tests`](../../crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls/branch_evidence.rs)

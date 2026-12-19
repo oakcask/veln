@@ -2189,15 +2189,16 @@ non-runtime task failure return `Err(JoinError)`. An ordinary runtime failure
 from the task crosses the join boundary as that runtime failure instead of
 becoming a join error. Failure message text does not change this
 classification. An `Int` division-by-zero failure discovered at runtime is a
-host arithmetic failure at this boundary and returns `Err(JoinError)`.
-The task still runs its registered cleanup. The returned join error does not
-carry cleanup failures attached to the arithmetic exception. Returning that
-`Err` from the entry therefore does not project the task's cleanup failures
-as related notes. Remainder-by-zero and invalid-shift failures use the
-ordinary runtime-failure boundary. The JVM regression in
-`crates/veln-backend-jvm/src/tests/constant_folding.rs` checks that joining a
-task that divides by a zero read from a binding returns an error result and
-lets the caller continue.
+host arithmetic failure at this boundary and returns `Err(JoinError)`. This
+also holds for a JVM division failure that carries source locations for the
+divisor and the operation. The task still runs its registered cleanup. The
+returned join error does not carry cleanup failures attached to the arithmetic
+exception. Returning that `Err` from the entry therefore does not project the
+task's cleanup failures as related notes. Remainder-by-zero and invalid-shift
+failures use the ordinary runtime-failure boundary. The JVM regressions in
+`crates/veln-backend-jvm/src/tests/constant_folding.rs` check that the caller
+receives `Err(JoinError)` and continues both for a zero read from a binding and
+for a located division failure.
 
 `task::join_error_is_cancelled` takes the `JoinError` value, not the task
 handle. It returns `true` for a cancelled join outcome and `false` for other

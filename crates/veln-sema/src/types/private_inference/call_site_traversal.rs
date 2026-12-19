@@ -1,8 +1,8 @@
 use super::*;
 use crate::types::TypeParameterIdentityContext;
 
-mod buffered_defers;
-pub(super) use buffered_defers::BufferedDefers;
+mod buffered_bodies;
+pub(super) use buffered_bodies::BufferedBodies;
 
 // The ordinary pass collects writes against an immutable round view. An
 // isolated parameter trial can advance the view between lexical statements.
@@ -37,32 +37,30 @@ impl PrivateCallSiteConstraintContext<'_> {
         }
     }
 
-    fn collect_buffered_defer(
+    fn collect_buffered_body(
         &mut self,
-        line: usize,
         body: &[BodyLine],
         caller: Option<&FunctionKey>,
         type_parameters: &TypeParameterIdentityContext<'_>,
+        tail_expected: Option<&Type>,
         bindings: &PrivateBindings,
     ) -> bool {
-        if self.advance.is_some() {
-            return false;
-        }
         let (Some(contributor), Some(caller)) = (self.buffered_contributor, caller) else {
             return false;
         };
-        let Some(mut work) = self.snapshot.buffered_defers.take() else {
+        let Some(mut work) = self.snapshot.buffered_bodies.take() else {
             return false;
         };
         let collected = work.collect(
-            (contributor, line),
+            contributor,
             body,
             caller,
             type_parameters,
+            tail_expected,
             bindings,
             self,
         );
-        self.snapshot.buffered_defers = Some(work);
+        self.snapshot.buffered_bodies = Some(work);
         collected
     }
 }
@@ -103,7 +101,7 @@ pub(super) fn collect_private_call_site_constraints(
         )
     });
     let type_parameters = TypeParameterIdentityContext::for_function(function);
-    let mut bindings = private_function_body_bindings(function, &context.snapshot.signatures);
+    let mut bindings = private_function_entry_bindings(function, &context.snapshot.signatures);
     let declared_return = private_call_site_declared_return(
         function,
         caller_key.as_ref(),
@@ -111,6 +109,16 @@ pub(super) fn collect_private_call_site_constraints(
         context.uses,
     );
 
+    if context.collect_buffered_body(
+        &function.body,
+        caller_key.as_ref(),
+        &type_parameters,
+        declared_return.as_ref(),
+        &bindings,
+    ) {
+        return;
+    }
+    bindings.prepare_defer_body(&function.body);
     collect_private_call_site_body_constraints(
         &function.body,
         declared_return.as_ref(),
@@ -120,7 +128,6 @@ pub(super) fn collect_private_call_site_constraints(
         &type_parameters,
         &mut bindings,
         context,
-        true,
     );
 }
 
@@ -156,7 +163,6 @@ fn collect_private_call_site_body_constraints(
     type_parameters: &TypeParameterIdentityContext<'_>,
     bindings: &mut PrivateBindings,
     context: &mut PrivateCallSiteConstraintContext<'_>,
-    outermost: bool,
 ) {
     for (index, line) in body.iter().enumerate() {
         #[cfg(test)]
@@ -237,17 +243,6 @@ fn collect_private_call_site_body_constraints(
                 context.advance();
             }
             BodyLineKind::Defer { body, .. } => {
-                if outermost
-                    && context.collect_buffered_defer(
-                        index,
-                        body,
-                        caller_key,
-                        type_parameters,
-                        bindings,
-                    )
-                {
-                    continue;
-                }
                 let binding_count = bindings.len();
                 record_scoped_binding_count(bindings);
                 collect_private_call_site_body_constraints(
@@ -259,7 +254,6 @@ fn collect_private_call_site_body_constraints(
                     type_parameters,
                     bindings,
                     context,
-                    false,
                 );
                 bindings.truncate(binding_count);
             }
@@ -489,7 +483,6 @@ pub(crate) fn collect_private_call_site_expr_constraints(
                 context.type_parameters,
                 context.bindings,
                 context.constraints,
-                false,
             );
             context.bindings.truncate(binding_count);
         }

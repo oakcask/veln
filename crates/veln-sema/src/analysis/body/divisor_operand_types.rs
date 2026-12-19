@@ -32,7 +32,7 @@ pub(super) struct OperandEvidence {
 }
 
 // Exact diagnostic-only shapes survive lexical saves and value projections.
-// Unlike `extra`, they are not combined with evidence from other branches.
+// Unlike `extra`, no new exact shape is assembled across branches.
 // Share the sparse maps so a projection does not copy the enclosing value.
 #[derive(Clone)]
 pub(super) enum DiagnosticSelection {
@@ -79,6 +79,23 @@ impl DiagnosticSelection {
             }
             _ => None,
         }
+    }
+
+    fn compiler_ok_payload(&self, actual: &Type) -> Option<&Self> {
+        // `actual` has already been checked to be a compiler Result. A
+        // constructor's error payload is not evidence for the success slot,
+        // even when context has filled the two type arguments identically.
+        let Self::Payloads(payloads) = self else {
+            return None;
+        };
+        if payloads.owner != Type::COMPILER_RESULT_IDENTITY
+            || payloads.tag != "Ok"
+            || matches!(actual, Type::VariantRefinement { variants, .. }
+                if !variants.iter().any(|variant| variant == "Ok"))
+        {
+            return None;
+        }
+        payloads.selections.get(&0)
     }
 }
 
@@ -239,6 +256,37 @@ impl OperandEvidence {
 }
 
 #[derive(Default)]
+pub(super) struct BranchOperandEvidence {
+    integers: IntBranchEvidence,
+    written: WrittenBranchEvidence,
+}
+
+// Keep agreement on one whole written selection, not a synthetic selection
+// assembled from owners, tags or payloads of different result arms.
+#[derive(Default)]
+enum WrittenBranchEvidence {
+    #[default]
+    Absent,
+    Agreed(Arc<Type>),
+    Conflict,
+}
+
+impl WrittenBranchEvidence {
+    fn observe(&mut self, selection: Option<&DiagnosticSelection>) {
+        let Some(DiagnosticSelection::Written(written)) = selection else {
+            return;
+        };
+        match self {
+            Self::Absent => *self = Self::Agreed(Arc::clone(written)),
+            Self::Agreed(previous) if !Arc::ptr_eq(previous, written) && previous != written => {
+                *self = Self::Conflict;
+            }
+            _ => {}
+        }
+    }
+}
+
+#[derive(Default)]
 pub(super) struct IntTypeEvidence {
     expressions: HashMap<NodeId, OperandEvidence>,
     bindings: BTreeMap<BindingIdentity, OperandEvidence>,
@@ -370,13 +418,37 @@ impl IntTypeEvidence {
         self.expression(node).observe(actual, evidence);
     }
 
+    pub(super) fn observe_branch_result(
+        &self,
+        node: NodeId,
+        actual: &Type,
+        evidence: &mut BranchOperandEvidence,
+    ) {
+        if let Some(operand) = self.expressions.get(&node) {
+            operand.observe(actual, &mut evidence.integers);
+            evidence.written.observe(operand.diagnostic_selection());
+        } else {
+            evidence
+                .integers
+                .observe(actual, &ResultRecovery::default());
+        }
+    }
+
     pub(super) fn record_observed_result(
         &mut self,
         node: NodeId,
         reported: &Type,
-        observed: &IntBranchEvidence,
+        observed: BranchOperandEvidence,
     ) {
-        self.record(node, observed.for_reported_type(reported));
+        let mut projected = observed.integers.for_reported_type(reported);
+        // Prefer the ordinary evidence of an admitted arm. The diagnostic
+        // selection can survive a hole or a type filled in only by recovery.
+        if projected.missing.is_whole()
+            && let WrittenBranchEvidence::Agreed(written) = observed.written
+        {
+            projected.diagnostic = Some(DiagnosticSelection::Written(written));
+        }
+        self.record(node, projected);
     }
 
     pub(super) fn record_fields(&mut self, node: NodeId, fields: Vec<(String, OperandEvidence)>) {
@@ -467,23 +539,30 @@ impl IntTypeEvidence {
         &mut self,
         node: NodeId,
         inner: NodeId,
-        actual: Option<&Type>,
+        actual: &Type,
         reported: &Type,
     ) {
         let operand = self.expression(inner);
+        let actual_success = adt::propagation_result_parts(actual).map(|(value, _)| value);
         let mut selected = operand.field(&nominal_argument(Type::COMPILER_RESULT_IDENTITY, 0));
+        if actual_success.is_some() {
+            selected.diagnostic = operand
+                .diagnostic_selection()
+                .and_then(|selection| selection.compiler_ok_payload(actual))
+                .cloned();
+        }
         if let Some((success, _)) = operand
             .written_type()
             .and_then(adt::propagation_result_parts)
         {
             selected = selected.with_diagnostic_selection(success);
         }
-        if actual == Some(reported) {
+        if actual_success == Some(reported) {
             self.record(node, selected);
         } else {
             let mut evidence = selected.extra;
-            if let Some(actual) = actual {
-                evidence.observe(actual, &selected.missing);
+            if let Some(success) = actual_success {
+                evidence.observe(success, &selected.missing);
             }
             let mut projected = evidence.for_reported_type(reported);
             projected.diagnostic = selected.diagnostic;

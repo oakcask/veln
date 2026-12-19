@@ -7,6 +7,7 @@ enum Evaluation {
     Inline,
     Call,
     CallWithInferredParameter,
+    ForwardedCallWithInferredParameter,
     PendingCallDividend,
 }
 
@@ -44,6 +45,15 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             "Int",
             None,
             Some(division),
+        ),
+        (
+            "indirect defer reads the refusal through a private forwarder",
+            "",
+            "{body}",
+            Evaluation::ForwardedCallWithInferredParameter,
+            "Int",
+            None,
+            Some(&["type.private_inference_incomplete", "type.division_by_zero"][..]),
         ),
         (
             "callee dividend waits on call-site parameter inference",
@@ -345,6 +355,10 @@ fn publication_source(
         Evaluation::CallWithInferredParameter => {
             ("bad(1)", format!("fn bad(n)\n n / {divisor}\nend\n"))
         }
+        Evaluation::ForwardedCallWithInferredParameter => (
+            "forward(1)",
+            format!("fn forward(n)\n bad(n)\nend\nfn bad(n)\n n / {divisor}\nend\n"),
+        ),
         Evaluation::PendingCallDividend => {
             (pending_dividend.as_str(), "fn source(n)\n n\nend\n".into())
         }

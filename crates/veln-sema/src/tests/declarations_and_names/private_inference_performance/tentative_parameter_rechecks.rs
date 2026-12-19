@@ -10,22 +10,48 @@ enum Duplicate {
     Last,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+enum Neighbor {
+    #[default]
+    None,
+    Annotation,
+    UnrelatedRefusal,
+    ChainOutsideDefer,
+    OuterReference,
+    Alias,
+    Begin,
+}
+
 fn lexical_dependency_source(
     size: usize,
     chain: bool,
     divide: bool,
     duplicate: Duplicate,
+    neighbor: Neighbor,
 ) -> SourceFile {
     let mut text = String::from(
-        "fn f(flag: Bool)\n  let seed = if flag\n    1.0\n  else\n    f(true)\n  end\n  defer\n",
+        "fn f(flag: Bool)\n  let seed = if flag\n    1.0\n  else\n    f(true)\n  end\n",
     );
+    let outside = matches!(neighbor, Neighbor::ChainOutsideDefer);
+    if !outside {
+        text.push_str("  defer\n");
+    }
     for i in 0..size {
         let argument = if chain && i > 0 {
             format!("a{}", i - 1)
         } else {
             "f(true)".to_owned()
         };
-        writeln!(text, "    let a{i} = g{i}({argument})").unwrap();
+        let indent = if outside { "  " } else { "    " };
+        writeln!(text, "{indent}let a{i} = g{i}({argument})").unwrap();
+    }
+    match neighbor {
+        Neighbor::None | Neighbor::UnrelatedRefusal => {}
+        Neighbor::Annotation => text.push_str("    let spare: Int = 1\n"),
+        Neighbor::ChainOutsideDefer => text.push_str("  defer\n"),
+        Neighbor::OuterReference => text.push_str("    seed\n"),
+        Neighbor::Alias => writeln!(text, "    let spare = a{}", size - 1).unwrap(),
+        Neighbor::Begin => text.push_str("    begin\n      ()\n    end\n"),
     }
     match duplicate {
         Duplicate::First => text.push_str("    g0(f(true))\n"),
@@ -46,6 +72,9 @@ fn lexical_dependency_source(
     if matches!(duplicate, Duplicate::Last) {
         text.push_str("fn h(x)\n  x\nend\n");
     }
+    if matches!(neighbor, Neighbor::UnrelatedRefusal) {
+        text.push_str("fn unrelated()\n  1 / 0\nend\n");
+    }
     SourceFile::new("main.veln", text)
 }
 
@@ -54,15 +83,23 @@ fn lexical_dependency_work(
     chain: bool,
     divide: bool,
     duplicate: Duplicate,
+    neighbor: Neighbor,
 ) -> Snapshot {
-    let parsed = parse(&lexical_dependency_source(size, chain, divide, duplicate));
+    let parsed = parse(&lexical_dependency_source(
+        size, chain, divide, duplicate, neighbor,
+    ));
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
     let module = lower_surface_ast(&parsed.tree);
     private_inference_counters::reset();
     let environment = TypeEnvironment::from_module(&module);
     let diagnostics =
         crate::pipeline::analyze_surface_module_with_environment_for_test(&module, &environment);
-    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    if matches!(neighbor, Neighbor::UnrelatedRefusal) {
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+        assert_eq!(diagnostics[0].id.as_str(), "type.division_by_zero");
+    } else {
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    }
     assert_eq!(
         environment.function("f").unwrap().return_type,
         Type::float()
@@ -171,9 +208,30 @@ fn tentative_parameter_rechecks_bound_work_across_lexical_dependencies() {
         ),
     ] {
         eprintln!("{name}: 80 and 160 parameters");
-        let small = lexical_dependency_work(80, chain, divide, duplicate);
-        let large = lexical_dependency_work(160, chain, divide, duplicate);
+        let small = lexical_dependency_work(80, chain, divide, duplicate, Neighbor::None);
+        let large = lexical_dependency_work(160, chain, divide, duplicate, Neighbor::None);
         check_doubled_work(name, &small, &large, &mut failures);
+        eprintln!("{name}: {small:?} → {large:?}");
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn tentative_parameter_rechecks_localize_work_with_neighboring_syntax_or_errors() {
+    let mut failures = Vec::new();
+    for neighbor in [
+        Neighbor::None,
+        Neighbor::Annotation,
+        Neighbor::UnrelatedRefusal,
+        Neighbor::ChainOutsideDefer,
+        Neighbor::OuterReference,
+        Neighbor::Alias,
+        Neighbor::Begin,
+    ] {
+        let name = format!("{neighbor:?}");
+        let small = lexical_dependency_work(80, true, false, Duplicate::Last, neighbor);
+        let large = lexical_dependency_work(160, true, false, Duplicate::Last, neighbor);
+        check_doubled_work(&name, &small, &large, &mut failures);
         eprintln!("{name}: {small:?} → {large:?}");
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

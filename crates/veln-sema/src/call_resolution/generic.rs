@@ -40,39 +40,46 @@ pub(crate) fn fixed_refused_result_type<'a>(
             operand_type: Some(result),
         });
     }
-    let nominal = adts.descriptor_for_type(result).is_some();
-    let (has_int_path, has_callable_int_path) = written_result_int_paths(result);
-    if !nominal && !has_int_path {
+    let (has_int_path, needs_exact_selection) = written_result_paths(result, adts);
+    if !has_int_path && !needs_exact_selection {
         return None;
     }
     let written = fixed_written_result_type(function)?;
     Some(FixedRefusedResult {
-        selection_type: (nominal || has_callable_int_path).then_some(written),
+        selection_type: needs_exact_selection.then_some(written),
         operand_type: has_int_path.then_some(written),
     })
 }
 
-// Only a path crossing a callable return needs additional exact selection
-// evidence. Keep ordinary field and Result operand witnesses unchanged.
-fn written_result_int_paths(result: &Type) -> (bool, bool) {
+// Scalar evidence can follow fields and compiler Result's success type. Exact
+// selection is also needed for callable results and for nominal types at the
+// end of any such path, where a pattern must check the owner and possible tags.
+fn written_result_paths(result: &Type, adts: &crate::adt::registry::AdtRegistry) -> (bool, bool) {
     let mut selectable = vec![(result, false)];
     let mut has_int_path = false;
+    let mut needs_exact_selection = false;
     while let Some((ty, through_callable)) = selectable.pop() {
         if *ty == Type::int() {
-            if through_callable {
-                return (true, true);
-            }
             has_int_path = true;
+            needs_exact_selection |= through_callable;
         } else if let Type::Record(fields) = ty {
             selectable.extend(fields.iter().map(|(_, field)| (field, through_callable)));
         } else if let Some((success, _)) = crate::adt::type_operations::propagation_result_parts(ty)
         {
+            needs_exact_selection = true;
             selectable.push((success, through_callable));
         } else if let Type::Function { return_type, .. } = ty {
             selectable.push((return_type, true));
+        } else if adts.descriptor_for_type(ty).is_some() {
+            // Do not expand ADT definitions, which may be recursive. Selection
+            // validates a specific pattern against this exact type later.
+            needs_exact_selection = true;
+        }
+        if has_int_path && needs_exact_selection {
+            break;
         }
     }
-    (has_int_path, false)
+    (has_int_path, needs_exact_selection)
 }
 
 fn fixed_written_result_type(function: &FunctionSignature) -> Option<&Type> {

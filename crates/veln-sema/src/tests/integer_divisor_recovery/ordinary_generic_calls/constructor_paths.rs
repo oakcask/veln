@@ -269,7 +269,7 @@ fn a_written_payload_tag_does_not_constrain_other_payloads_of_the_same_parameter
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
-fn check_divisor_spans(
+pub(super) fn check_divisor_spans(
     source: &str,
     label: &str,
     diagnostics: &[Diagnostic],
@@ -282,11 +282,20 @@ fn check_divisor_spans(
         .map(|operation| {
             let start = source.find(operation).expect("operator in fixture");
             let end = start + operation.len();
+            let operator = if operation.contains(" % ") { "%" } else { "/" };
             (
+                divisor_diagnostic_id(operator),
                 Some(file.span(TextRange::new(end - 1, end))),
                 vec![JsonValue::object([
                     ("kind", JsonValue::string("operation")),
-                    ("message", JsonValue::string("Division operation is here.")),
+                    (
+                        "message",
+                        JsonValue::string(if operator == "%" {
+                            "Remainder operation is here."
+                        } else {
+                            "Division operation is here."
+                        }),
+                    ),
                     (
                         "span",
                         source_span_to_json(&file.span(TextRange::new(start, end))),
@@ -297,8 +306,13 @@ fn check_divisor_spans(
         .collect::<Vec<_>>();
     let observed = diagnostics
         .iter()
-        .filter(|d| d.id == "type.division_by_zero")
-        .map(|d| (d.span.clone(), d.related.clone()))
+        .filter(|d| {
+            matches!(
+                d.id.as_str(),
+                "type.division_by_zero" | "type.remainder_by_zero"
+            )
+        })
+        .map(|d| (d.id.as_str(), d.span.clone(), d.related.clone()))
         .collect::<Vec<_>>();
     if observed != expected {
         failures.push(format!("{label}: expected divisor locations {expected:?}, got {observed:?}\n{source}\n{diagnostics:#?}"));

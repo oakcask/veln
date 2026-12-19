@@ -477,6 +477,11 @@ fn residual_zero_division_fixture(source: &str) -> TypedProgram {
     let IrStmtKind::Let { value, .. } = &mut ir.functions[0].body[3].kind else {
         panic!("fixture should bind the quotient");
     };
+    set_residual_divisor_to_zero(value);
+    ir
+}
+
+fn set_residual_divisor_to_zero(value: &mut IrExpr) {
     let IrExprKind::Binary {
         op: BinaryOp::Divide,
         right,
@@ -489,8 +494,6 @@ fn residual_zero_division_fixture(source: &str) -> TypedProgram {
     // Exercise the residual folded-child IR boundary without admitting a
     // source expression with a constant zero divisor.
     right.kind = IrExprKind::IntConstant(0);
-
-    ir
 }
 
 #[test]
@@ -566,4 +569,60 @@ fn binding_division_failure_retains_task_join_error_boundary() {
         String::from_utf8_lossy(&output.stdout),
         "join error\nafter\n"
     );
+}
+
+#[test]
+fn located_division_failure_retains_task_join_error_boundary() {
+    let mut ir = lower_to_ir(concat!(
+        "fn divide() -> Int\n",
+        "  let x = 7\n",
+        "  x / (2 - 1)\n",
+        "end\n",
+        "pub fn main() -> () effects [concurrency, stdio]\n",
+        "  let worker = task::spawn(divide)\n",
+        "  match task::join(worker)\n",
+        "    Ok(_) => stdio::println(\"unexpected success\")\n",
+        "    Err(_) => stdio::println(\"join error\")\n",
+        "  end\n",
+        "  stdio::println(\"after\")\n",
+        "end\n",
+    ));
+    let worker = ir
+        .functions
+        .iter_mut()
+        .find(|function| function.name == "divide")
+        .expect("fixture should lower the worker");
+    let IrStmtKind::Return { value } = &mut worker.body[1].kind else {
+        panic!("worker should return the quotient");
+    };
+    set_residual_divisor_to_zero(value);
+    let program = generate_classfiles_with_entry(&ir, "main");
+    if Command::new("javap").arg("-version").output().is_ok() {
+        let root = temp_dir("located-division-task-javap");
+        write_jvm_program(&root, &program);
+        let instructions = javap_instructions(&root, "VelnProgram");
+        let _ = fs::remove_dir_all(&root);
+        let mut lines = instructions.lines();
+        lines
+            .find(|line| line.ends_with(" fn_divide();"))
+            .unwrap_or_else(|| panic!("missing worker method: {instructions}"));
+        assert!(
+            lines
+                .take_while(|line| !line.trim().is_empty())
+                .any(|line| line.contains("VelnRuntime.divideLocated:")),
+            "{instructions}"
+        );
+    }
+
+    let Some(output) =
+        run_jvm_program_when_java_is_available("located-division-task", &program, &[])
+    else {
+        return;
+    };
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, b"join error\nafter\n");
 }

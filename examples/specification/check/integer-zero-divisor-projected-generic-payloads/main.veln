@@ -1,0 +1,34 @@
+type Box
+	Box(n: Int)
+end
+
+fn fixed_record<T>(tag: T, n: Int) -> {b: Box}
+	{b: Box(n)}
+end
+
+fn fixed_box<T>(tag: T, n: Int) -> Box
+	Box(n)
+end
+
+pub fn projected_field(x: Int) -> Int
+	let saved = fixed_record(true, x / 0)
+	let Box(n) = saved.b
+	n % 0
+end
+
+pub fn projected_success(x: Int) -> Result<Int, String>
+	Ok(match Ok(fixed_box(true, x / 0))?
+		Box(n) => n % 0
+	end)
+end
+
+pub fn projected_branch(flag: Bool, x: Int, y: Int) -> Int
+	let saved = if flag
+		fixed_box(true, x / 0)
+	else
+		fixed_box(false, y / 0)
+	end
+	match saved
+		Box(n) => n / 0
+	end
+end

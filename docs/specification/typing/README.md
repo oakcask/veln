@@ -2455,6 +2455,10 @@ depend on ordinary type arguments. The
 `examples/specification/check/integer-zero-divisor-saved-generic-payloads/` case
 checks the same diagnostic outside the proof after a binding read or nested
 constructor selection. The
+`examples/specification/check/integer-zero-divisor-projected-generic-payloads/`
+check covers the diagnostic after a field read, a compiler `Ok` success projection,
+or a join of two failed arms with the same written result. These are also
+outside the divisor certificate. The
 `examples/specification/check/integer-zero-divisor-compound-payloads/` check
 compares direct destructuring with later field selection, local invocation,
 and `?`. The check in

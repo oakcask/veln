@@ -115,9 +115,14 @@ impl PrivateBindings {
     }
 
     pub(crate) fn for_function(function: &Function) -> Self {
+        let bindings = Self::for_function_entry(function);
+        bindings.prepare_defer_body(&function.body);
+        bindings
+    }
+
+    pub(super) fn for_function_entry(function: &Function) -> Self {
         let mut bindings = Self::without_builtin(Vec::new());
         bindings.initialize_function_context(function);
-        bindings.defer_captures.prepare_body(&function.body);
         bindings
     }
 

@@ -79,6 +79,22 @@ impl ReferenceDependencies {
     // region. Index only the requested summary, not every growing descendant.
     // Retain bounded sets; high-cardinality numeric reuse has its bitmap index.
     pub(crate) fn capture_names(&self, expr: &Expr) -> std::rc::Rc<BTreeSet<String>> {
+        self.capture_names_in_region(expr, false)
+            .expect("unrestricted capture")
+    }
+
+    pub(in crate::types::private_inference) fn capture_names_without_defer(
+        &self,
+        expr: &Expr,
+    ) -> Option<std::rc::Rc<BTreeSet<String>>> {
+        self.capture_names_in_region(expr, true)
+    }
+
+    fn capture_names_in_region(
+        &self,
+        expr: &Expr,
+        exclude_defer: bool,
+    ) -> Option<std::rc::Rc<BTreeSet<String>>> {
         #[cfg(test)]
         crate::operator_rules::record_numeric_reference_work();
         // Independent argument queries may already own a postorder summary.
@@ -89,13 +105,16 @@ impl ReferenceDependencies {
             .borrow()
             .get(&(expr.span.file.clone(), expr.node_id, false))
         {
-            return self.materialize(node.clone());
+            return (!exclude_defer || !node.has_defer).then(|| self.materialize(node.clone()));
         }
         let mut names = BTreeSet::new();
         let mut pending = vec![expr];
         while let Some(current) = pending.pop() {
             #[cfg(test)]
             crate::operator_rules::record_numeric_reference_work();
+            if exclude_defer && directly_contains_defer(current) {
+                return None;
+            }
             for name in direct_referenced_binding_names(current) {
                 #[cfg(test)]
                 crate::operator_rules::record_numeric_reference_work();
@@ -107,9 +126,9 @@ impl ReferenceDependencies {
             // A small dependency alphabet can be shared across every nested
             // prefix without retaining growing sets. Populate those summaries
             // once; later argument captures can reuse the same allocation.
-            return self.materialize(self.node(expr, false));
+            return Some(self.materialize(self.node(expr, false)));
         }
-        std::rc::Rc::new(names)
+        Some(std::rc::Rc::new(names))
     }
 
     pub(crate) fn requires_scoped_discovery(
@@ -258,9 +277,8 @@ impl ReferenceDependencies {
             bits = self.merged_child_bits(children);
             self.insert_direct_names(&mut bits, direct);
         }
-        let has_defer = children.iter().any(|child| child.has_defer)
-            || matches!(&expr.kind, ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. }
-                if body.iter().any(|line| matches!(line.kind, BodyLineKind::Defer { .. })));
+        let has_defer =
+            children.iter().any(|child| child.has_defer) || directly_contains_defer(expr);
         let node = std::rc::Rc::new(Dependencies {
             shared,
             bits,
@@ -317,6 +335,11 @@ impl ReferenceDependencies {
         }
         Some(())
     }
+}
+
+fn directly_contains_defer(expr: &Expr) -> bool {
+    matches!(&expr.kind, ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. }
+        if body.iter().any(|line| matches!(line.kind, BodyLineKind::Defer { .. })))
 }
 
 fn direct_declared_binding_names(expr: &Expr) -> BTreeSet<&str> {

@@ -18,42 +18,50 @@ impl ValidationBatch {
         state: &BodyReturnState,
         allowed: &BTreeSet<usize>,
     ) -> Self {
-        let mut batch = Self {
-            eligible: BTreeSet::new(),
-            pending: BTreeSet::new(),
-        };
-        if snapshot
-            .signatures
-            .values()
-            .any(|signature| signature.declaration().refused_divisor_return)
-            || bodies.omitted.values().any(|function| {
-                let mut integers = ConstantIntegers::default();
-                scan_body(&function.body, &mut |expr| {
-                    if let ExprKind::Binary { op, right, .. } = &expr.kind
-                        && integers.is_zero_divisor(*op, right)
-                    {
-                        return ControlFlow::Break(());
+        // Index possible omitted-result reads once, including branches that
+        // the current inference sweep has not selected. An opaque body or a
+        // potential refusal blocks only itself and its possible readers.
+        let mut unsafe_bodies = BTreeSet::new();
+        let mut readers = BTreeMap::<_, BTreeSet<_>>::new();
+        let mut eligible = BTreeSet::new();
+        for (&index, function) in &bodies.omitted {
+            let mut integers = ConstantIntegers::default();
+            let mut covered = allowed.contains(&index);
+            let result = scan_body(&function.body, &mut |expr| {
+                if let ExprKind::Binary { op, right, .. } = &expr.kind
+                    && integers.is_zero_divisor(*op, right)
+                {
+                    return ControlFlow::Break(());
+                }
+                checked_reads(expr, function, bodies, snapshot, |key| {
+                    if let Some(&owner) = bodies.reads.omitted().get(key) {
+                        readers.entry(owner).or_default().insert(index);
                     }
-                    ControlFlow::Continue(())
+                    covered &= bodies.reads.covers(
+                        key,
+                        index,
+                        &state.dependents,
+                        &state.parameter_dependents,
+                    );
                 })
-                .is_break()
-            })
-        {
-            return batch;
-        }
-        for &index in allowed {
-            let function = bodies.omitted[&index];
-            if scan_body(&function.body, &mut |expr| {
-                checked_read(expr, function, index, bodies, snapshot, state)
-            })
-            .is_continue()
-            {
-                batch.eligible.insert(index);
+            });
+            let already_refused = private_function_key(function)
+                .and_then(|key| snapshot.signatures.get(&key))
+                .is_some_and(|signature| signature.refused_divisor_return);
+            if result.is_break() || already_refused {
+                unsafe_bodies.insert(index);
+            } else if covered {
+                eligible.insert(index);
             }
         }
+        let unsafe_closure = return_dependent_closure(&unsafe_bodies, &readers);
+        eligible.retain(|index| !unsafe_closure.contains(index));
         #[cfg(test)]
         bodies.reads.assert_no_pending_reads();
-        batch
+        Self {
+            eligible,
+            pending: BTreeSet::new(),
+        }
     }
 
     pub(super) fn queue(&mut self, rechecks: &mut BTreeSet<usize>) {
@@ -72,13 +80,12 @@ impl ValidationBatch {
     }
 }
 
-fn checked_read(
+fn checked_reads(
     expr: &Expr,
     function: &Function,
-    index: usize,
     bodies: &BodyReturnPass<'_>,
     snapshot: &SignatureSnapshot,
-    state: &BodyReturnState,
+    mut read: impl FnMut(&FunctionKey),
 ) -> ControlFlow<()> {
     match &expr.kind {
         ExprKind::NamePath { segments, .. } => {
@@ -93,29 +100,28 @@ fn checked_read(
                 function.module_name.clone(),
                 name.clone(),
             );
-            let covers = |key: &FunctionKey| {
-                bodies
-                    .reads
-                    .covers(key, index, &state.dependents, &state.parameter_dependents)
-            };
-            if !covers(&key)
-                || private_bare_function_lookup(
-                    name,
-                    function.module_name.as_deref(),
-                    function.package_name.as_deref(),
-                    &bodies.uses,
-                    &snapshot.signatures,
-                )
-                .found()
-                .is_some_and(|signature| !covers(&signature_key(signature.declaration())))
+            read(&key);
+            if let Some(signature) = private_bare_function_lookup(
+                name,
+                function.module_name.as_deref(),
+                function.package_name.as_deref(),
+                &bodies.uses,
+                &snapshot.signatures,
+            )
+            .found()
             {
-                return ControlFlow::Break(());
+                let declaration = signature.declaration();
+                read(&signature_key(declaration));
+                if declaration.refused_divisor_return {
+                    return ControlFlow::Break(());
+                }
             }
         }
         ExprKind::Call { callee, .. } if matches!(callee.kind, ExprKind::NamePath { .. }) => {}
         ExprKind::Binary { op, .. } if *op != veln_ast::BinaryOp::PipeGreater => {}
         ExprKind::Prefix { .. }
         | ExprKind::If { .. }
+        | ExprKind::Begin { .. }
         | ExprKind::BranchBody { .. }
         | ExprKind::IntLiteral(_)
         | ExprKind::FloatLiteral { .. }

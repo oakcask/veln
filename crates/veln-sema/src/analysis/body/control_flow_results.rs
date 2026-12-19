@@ -1,4 +1,4 @@
-use super::divisor_operand_types::IntBranchEvidence;
+use super::divisor_operand_types::BranchOperandEvidence;
 use super::*;
 
 impl<'a> FunctionChecker<'a> {
@@ -51,7 +51,7 @@ impl<'a> FunctionChecker<'a> {
         let diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
         let actual = self.infer_expr(branch_expr, expected.or(recovery_expected.as_ref()));
-        self.divisor_admission.operand_types.observe_result(
+        self.divisor_admission.operand_types.observe_branch_result(
             branch_expr.node_id,
             &actual,
             &mut result.operand_evidence,
@@ -99,7 +99,7 @@ impl<'a> FunctionChecker<'a> {
         let ty = result.materialize();
         self.divisor_admission
             .operand_types
-            .record_observed_result(expr.node_id, &ty, &evidence);
+            .record_observed_result(expr.node_id, &ty, evidence);
         ty
     }
 
@@ -254,7 +254,7 @@ pub(super) fn contribute_control_flow_result(
 pub(super) struct ControlFlowResultJoin {
     pub(super) recovery_type: Type,
     pub(super) joined: Option<AggregateTypeJoin>,
-    operand_evidence: IntBranchEvidence,
+    operand_evidence: BranchOperandEvidence,
     failed: bool,
     diagnosed_record: Option<Box<ControlFlowResultJoin>>,
 }
@@ -264,7 +264,7 @@ impl ControlFlowResultJoin {
         Self {
             recovery_type,
             joined: None,
-            operand_evidence: IntBranchEvidence::default(),
+            operand_evidence: BranchOperandEvidence::default(),
             failed: false,
             diagnosed_record: None,
         }

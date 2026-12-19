@@ -42,7 +42,7 @@ impl<'a> FunctionChecker<'a> {
         self.divisor_admission.operand_types.project_result_success(
             expr.node_id,
             inner.node_id,
-            actual_success,
+            &actual,
             &value_type,
         );
         value_type

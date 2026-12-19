@@ -156,7 +156,7 @@ impl ParameterTrial {
         allowed: &BTreeSet<usize>,
         excluded: &BTreeSet<usize>,
     ) -> TrialResult {
-        self.call_view.buffered_defers = Some(BufferedDefers::default());
+        self.call_view.buffered_bodies = Some(BufferedBodies::default());
         self.update_visibility(allowed, excluded, 0..self.signatures.len());
         let mut validation = ValidationBatch::new(bodies, &self.body_view, &self.state, allowed);
         let mut made_progress = false;

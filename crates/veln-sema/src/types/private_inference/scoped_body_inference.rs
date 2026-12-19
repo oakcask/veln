@@ -634,6 +634,15 @@ pub(crate) fn private_function_body_bindings(
     function: &veln_ast::Function,
     signatures_by_path: &FunctionSignatureMap,
 ) -> PrivateBindings {
+    let bindings = private_function_entry_bindings(function, signatures_by_path);
+    bindings.prepare_defer_body(&function.body);
+    bindings
+}
+
+pub(super) fn private_function_entry_bindings(
+    function: &Function,
+    signatures_by_path: &FunctionSignatureMap,
+) -> PrivateBindings {
     let signature = function.name.as_ref().and_then(|name| {
         signatures_by_path.get(&(
             function.package_name.clone(),
@@ -641,7 +650,7 @@ pub(crate) fn private_function_body_bindings(
             name.clone(),
         ))
     });
-    let mut bindings = PrivateBindings::for_function(function);
+    let mut bindings = PrivateBindings::for_function_entry(function);
     if function.callsite.is_some() {
         bindings.push(Binding::builtin_callsite());
     }
