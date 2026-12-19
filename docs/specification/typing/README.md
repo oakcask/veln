@@ -2596,6 +2596,13 @@ admitting a call that uses a refused comparison.
 `pipeline_insert_first` prepends the left operand to the written arguments of
 an already resolved named call. The [direct call certificate](#direct-calls)
 then checks the effective argument list, result, admission and invocation row.
+For a fixed signature, the [divisor proof](#constant-integer-divisors) applies
+also to the inserted argument. For example, `(1 / (1 - 1)) |> take()` is
+refused even if the division reports `Int` for recovery. The proof does not
+need the divisor diagnostic to disprove an admitted invocation. An otherwise
+valid `(1 / (2 - 1)) |> take()` is admitted and contributes the invocation row
+of `take`. The [fact tests](typing-facts-tests.pl) check both outcomes.
+
 The right-hand node counts only as a target role after this comparison; it is
 not checked as a second call. A final refusal at the right-hand subject is
 checked against its core form by `pipeline_refuse_expression` (not a call)

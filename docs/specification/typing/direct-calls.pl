@@ -354,16 +354,22 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
           ; Status = unsupported ) )
     ; Status = unsupported ).
 
-% This comparison covers only direct arguments of a fixed call. It does
-% not derive value provenance through blocks, bindings or enclosing operators.
-check_fixed_divisor_arguments(Rules,I,Path,F,N,fixed,Admitted,Evidence) :-
-    trie_lookup(I,node(N),value(F,call,_,_)), !,
+% Evidence is already aligned with the effective argument list. That list
+% includes the injected argument of a pipeline. This proof does not trace
+% value provenance through blocks, bindings or enclosing operators.
+check_fixed_divisor_arguments(Rules,I,Path,F,N,fixed,Admitted,Evidence) :- !,
     forall(member(evidence(Arg,S),Evidence),
            ( direct_divisor_refusal(Rules,I,Path,F,Arg) ->
-               ( S == rejected, Admitted == false -> trie_update(I,divisor_refused_call(N),true)
+               ( S == rejected, Admitted == false -> record_direct_divisor_refusal(I,F,N)
                ; invalid(Path,N,divisor_argument_refusal(Arg,S,Admitted)) )
            ; true )).
 check_fixed_divisor_arguments(_,_,_,_,_,_,_,_).
+
+% Only an ordinary call can supply the annotated-initializer witness below.
+% A synthetic invocation uses the pipeline node ID for reporting instead.
+record_direct_divisor_refusal(I,F,N) :-
+    ( trie_lookup(I,node(N),value(F,call,_,_)) -> trie_update(I,divisor_refused_call(N),true)
+    ; true ).
 
 % Publish the refusal witness only after visiting the exact annotated root.
 % The callable's written type still supplies context, not an evaluated value.

@@ -3127,6 +3127,49 @@ test(fixed_call_accepts_nonzero_or_dynamic_divisor_argument,
     fixed_divisor_argument_facts(Expr,Facts,_,_), certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"admitted call: 1")).
 
+fixed_pipeline_divisor_argument_facts(Divisor,Facts,Pipe,Arg,Right,Site) :-
+    format(string(Source), 'fn take(n: Int) -> Int effects [time]~n  n~nend~npub fn subject() -> Int effects [time]~n  (1 / (~s)) |> take()~nend~nfn mismatch() -> Int~n  true~nend~n', [Divisor]),
+    module_facts(Source,Facts), memberchk(signature(F,subject,_,_,_,_),Facts),
+    memberchk(root(F,expr,Pipe),Facts),
+    memberchk(node(F,Pipe,binary('PipeGreater'),[Arg,Right],_,_,[]),Facts),
+    Site = node(F,Right,call,[_],none,none,_), memberchk(Site,Facts).
+
+test(fixed_pipeline_refuses_injected_zero_divisor_argument) :-
+    fixed_pipeline_divisor_argument_facts("1 - 1",Facts,_,Arg,Right,Site),
+    assertion(memberchk(pipeline_decision(Right,take,some(_),true,false,[evidence(Arg,rejected)]),Facts)),
+    Site = node(_,Right,call,[Callee],none,none,Effects),
+    assertion(Effects == []),
+    assertion(\+ memberchk(instance(Callee,_,_,_),Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- refused binary: 2\n")),
+    assertion(sub_string(Summary,_,_,_,"- target call: 1\n")).
+
+test(fixed_pipeline_cannot_admit_injected_zero_divisor_argument,
+     [forall(member(Observation,[with_diagnostic,without_diagnostic]))]) :-
+    fixed_pipeline_divisor_argument_facts("1 - 1",Facts,Pipe,Arg,Right,Site),
+    Recorded = pipeline_decision(Right,take,Decl,true,false,[evidence(Arg,rejected)]),
+    Forged = pipeline_decision(Right,take,Decl,true,true,[evidence(Arg,accepted)]),
+    selectchk(Recorded,Facts,Forged,EditedDecision),
+    Site = node(F,Right,call,[Callee],none,none,[]),
+    selectchk(Site,EditedDecision,node(F,Right,call,[Callee],none,none,[time]),Edited),
+    memberchk(node(F,Arg,binary('Divide'),[_,Divisor],_,_,_),Facts),
+    selectchk(refused_divisor(Divisor,'Divide'),Edited,WithoutDiagnostic),
+    ( Observation == with_diagnostic -> Input = Edited ; Input = WithoutDiagnostic ),
+    % Disprove the forged parent decision even without a diagnostic to check.
+    assert_fixed_divisor_argument_mismatch(Input,Pipe,Arg).
+
+test(fixed_pipeline_accepts_injected_nonzero_divisor_argument) :-
+    fixed_pipeline_divisor_argument_facts("2 - 1",Facts,Pipe,Arg,Right,Site),
+    assertion(memberchk(pipeline_decision(Right,take,some(_),true,true,[evidence(Arg,accepted)]),Facts)),
+    Site = node(F,Right,call,[Callee],none,none,Effects),
+    assertion(Effects == [time]),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- admitted binary: 1\n")),
+    assertion(sub_string(Summary,_,_,_,"- target call: 1\n")),
+    selectchk(Site,Facts,node(F,Right,call,[Callee],none,none,[]),WithoutEffect),
+    catch(certificate(WithoutEffect,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Pipe-direct_effects([time],[])).
+
 annotated_dividend_facts(Type,Value,Argument,Divisor,Facts,Inner,Outer,Divide,Right) :-
     format(string(Source), 'fn id(n: Int) -> Int~n  n~nend~nfn source(n: Int) -> ~s~n  ~s~nend~npub fn f(x: Int) -> Int~n  let fun: fn(Int) -> ~s = source~n  id(fun(~s) / ~s)~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n',
            [Type,Value,Type,Argument,Divisor]),
