@@ -171,22 +171,28 @@ impl Body {
             if bindings.inference_transaction_has_changes() {
                 return false;
             }
-            let line = &mut self.lines[index];
-            if let Some(binding) = bindings.get(count)
-                && line
-                    .output
-                    .as_ref()
-                    .is_none_or(|old| !same_output(old, binding))
-            {
-                line.output = Some(binding.clone());
-                for &consumer in &line.consumers {
-                    #[cfg(test)]
-                    private_inference_counters::record_trial_call_site_schedule_edge();
-                    self.ready.insert(consumer);
-                }
+            if let Some(binding) = bindings.get(count) {
+                self.publish_output(index, binding);
             }
         }
         true
+    }
+
+    fn publish_output(&mut self, index: usize, binding: &Binding) {
+        let line = &mut self.lines[index];
+        if line
+            .output
+            .as_ref()
+            .is_some_and(|old| same_output(old, binding))
+        {
+            return;
+        }
+        line.output = Some(binding.clone());
+        for &consumer in &line.consumers {
+            #[cfg(test)]
+            private_inference_counters::record_trial_call_site_schedule_edge();
+            self.ready.insert(consumer);
+        }
     }
 }
 
@@ -236,60 +242,12 @@ impl<'body> Index<'body, '_, '_> {
                     continue;
                 }
                 BodyLineKind::Let { pattern, expr, .. } => {
-                    let PatternKind::Binding(name) = &pattern.kind else {
-                        return None;
-                    };
-                    // Preserve the ordinary walk for collision-sensitive layout.
-                    if !valid_value_binding_name(name)
-                        || !self.unshadowed(name)
-                        || is_rejected_callsite_binding(name, self.outer)
-                    {
-                        return None;
-                    }
-                    (expr, Some(name.as_str()))
+                    let name = self.indexable_binding(pattern)?;
+                    (expr, Some(name))
                 }
                 BodyLineKind::Expr { expr } => (expr, None),
             };
-            let index = self.lines.len();
-            let (inputs, mut signatures) = if let Some(indexed) = self.dependencies(expr) {
-                indexed
-            } else {
-                // Preserve the ordinary syntax walk for untracked signature
-                // reads, but capture only the lexical names it can see.
-                // Nested defer capture can authorize later shadowing; do not
-                // cache the enclosing contributor if layout may change.
-                let names = self
-                    .outer
-                    .reference_dependencies
-                    .capture_names_without_defer(expr)?;
-                self.opaque.insert(index);
-                (
-                    names.iter().filter_map(|name| self.input(name)).collect(),
-                    BTreeSet::new(),
-                )
-            };
-            if inputs
-                .iter()
-                .any(|input| matches!(input, Input::Parameter(_)))
-                || (scope == 0 && position + 1 == body.len())
-            {
-                signatures.extend(self.context.indices.get(self.caller).copied());
-            }
-            for &input in &inputs {
-                if let Input::Line(source) = input {
-                    #[cfg(test)]
-                    private_inference_counters::record_trial_call_site_schedule_edge();
-                    self.lines[source].consumers.push(index);
-                }
-            }
-            self.lines.push(Line {
-                scope,
-                position,
-                inputs: inputs.into_iter().collect(),
-                consumers: Vec::new(),
-                output: None,
-            });
-            self.reads.push(signatures);
+            let index = self.statement(scope, position, body.len(), expr)?;
             if let Some(name) = binding {
                 self.locals.insert(name, index);
                 declared.push(name);
@@ -299,6 +257,67 @@ impl<'body> Index<'body, '_, '_> {
             self.locals.remove(name);
         }
         Some(())
+    }
+
+    fn indexable_binding(&self, pattern: &'body Pattern) -> Option<&'body str> {
+        let PatternKind::Binding(name) = &pattern.kind else {
+            return None;
+        };
+        // Preserve the ordinary walk for collision-sensitive layout.
+        (valid_value_binding_name(name)
+            && self.unshadowed(name)
+            && !is_rejected_callsite_binding(name, self.outer))
+        .then_some(name.as_str())
+    }
+
+    fn statement(
+        &mut self,
+        scope: usize,
+        position: usize,
+        scope_len: usize,
+        expr: &Expr,
+    ) -> Option<usize> {
+        let index = self.lines.len();
+        let (inputs, mut signatures) = if let Some(indexed) = self.dependencies(expr) {
+            indexed
+        } else {
+            // Preserve the ordinary syntax walk for untracked signature
+            // reads, but capture only the lexical names it can see.
+            // Nested defer capture can authorize later shadowing; do not
+            // cache the enclosing contributor if layout may change.
+            let names = self
+                .outer
+                .reference_dependencies
+                .capture_names_without_defer(expr)?;
+            self.opaque.insert(index);
+            (
+                names.iter().filter_map(|name| self.input(name)).collect(),
+                BTreeSet::new(),
+            )
+        };
+        if inputs
+            .iter()
+            .any(|input| matches!(input, Input::Parameter(_)))
+            || (scope == 0 && position + 1 == scope_len)
+        {
+            signatures.extend(self.context.indices.get(self.caller).copied());
+        }
+        for &input in &inputs {
+            if let Input::Line(source) = input {
+                #[cfg(test)]
+                private_inference_counters::record_trial_call_site_schedule_edge();
+                self.lines[source].consumers.push(index);
+            }
+        }
+        self.lines.push(Line {
+            scope,
+            position,
+            inputs: inputs.into_iter().collect(),
+            consumers: Vec::new(),
+            output: None,
+        });
+        self.reads.push(signatures);
+        Some(index)
     }
 
     fn dependencies(&self, expr: &Expr) -> Option<(BTreeSet<Input>, BTreeSet<usize>)> {

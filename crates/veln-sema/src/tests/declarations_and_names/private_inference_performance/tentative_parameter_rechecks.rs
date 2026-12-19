@@ -45,14 +45,7 @@ fn lexical_dependency_source(
         let indent = if outside { "  " } else { "    " };
         writeln!(text, "{indent}let a{i} = g{i}({argument})").unwrap();
     }
-    match neighbor {
-        Neighbor::None | Neighbor::UnrelatedRefusal => {}
-        Neighbor::Annotation => text.push_str("    let spare: Int = 1\n"),
-        Neighbor::ChainOutsideDefer => text.push_str("  defer\n"),
-        Neighbor::OuterReference => text.push_str("    seed\n"),
-        Neighbor::Alias => writeln!(text, "    let spare = a{}", size - 1).unwrap(),
-        Neighbor::Begin => text.push_str("    begin\n      ()\n    end\n"),
-    }
+    write_chain_neighbor(&mut text, size, neighbor);
     match duplicate {
         Duplicate::First => text.push_str("    g0(f(true))\n"),
         Duplicate::Last => {
@@ -76,6 +69,17 @@ fn lexical_dependency_source(
         text.push_str("fn unrelated()\n  1 / 0\nend\n");
     }
     SourceFile::new("main.veln", text)
+}
+
+fn write_chain_neighbor(text: &mut String, size: usize, neighbor: Neighbor) {
+    match neighbor {
+        Neighbor::None | Neighbor::UnrelatedRefusal => {}
+        Neighbor::Annotation => text.push_str("    let spare: Int = 1\n"),
+        Neighbor::ChainOutsideDefer => text.push_str("  defer\n"),
+        Neighbor::OuterReference => text.push_str("    seed\n"),
+        Neighbor::Alias => writeln!(text, "    let spare = a{}", size - 1).unwrap(),
+        Neighbor::Begin => text.push_str("    begin\n      ()\n    end\n"),
+    }
 }
 
 fn lexical_dependency_work(

@@ -11,14 +11,22 @@ enum Evaluation {
     PendingCallDividend,
 }
 
-#[test]
-fn pending_return_types_do_not_publish_refused_required_evaluations() {
-    let defer = "let seed = if flag\n 1\n else\n f(true)\n end\n defer\n {evaluation}\n ()\n end";
+const DIVISION_ONLY: &[&str] = &["type.division_by_zero"];
+type PublicationCase = (
+    &'static str, // path label
+    &'static str, // declarations
+    &'static str, // body shape
+    Evaluation,
+    &'static str,                    // clean type
+    Option<&'static str>,            // producer
+    Option<&'static [&'static str]>, // diagnostics that prevent publication
+);
+
+fn publication_cases() -> impl IntoIterator<Item = PublicationCase> {
     let choose = "let pending = f(true)\n choose(1, begin\n {evaluation}\n pending\n end)";
     let contextual =
         "fixed(if flag\n Box(begin\n {evaluation}\n None\n end)\n else\n f(true)\n end)";
-    let division = &["type.division_by_zero"][..];
-    let publication_cases = [
+    [
         (
             "direct defer",
             "",
@@ -26,7 +34,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Inline,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "indirect defer",
@@ -35,7 +43,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Call,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "indirect defer after call-site parameter inference",
@@ -44,7 +52,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::CallWithInferredParameter,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "indirect defer reads the refusal through a private forwarder",
@@ -62,7 +70,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::PendingCallDividend,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "direct defer in begin",
@@ -71,7 +79,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Inline,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "direct defer in begin saved to a local",
@@ -80,7 +88,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Inline,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "destructured constructor payload reads the refused recursive initializer",
@@ -89,7 +97,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Inline,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "independent constructor ignores the refused recursive initializer",
@@ -116,7 +124,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::CallWithInferredParameter,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "selected record field reads the refused recursive initializer",
@@ -125,7 +133,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Inline,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "destructured record field reads the refused recursive initializer",
@@ -134,7 +142,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Inline,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "independent record field discards the refused recursive initializer",
@@ -152,7 +160,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Inline,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "match wildcard discards the refused recursive initializer",
@@ -179,7 +187,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Inline,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "direct defer in a recursive match arm saved to a local",
@@ -188,7 +196,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Inline,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "indirect defer in begin",
@@ -197,7 +205,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Call,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "indirect defer after call-site parameter inference in nested begin",
@@ -206,7 +214,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::CallWithInferredParameter,
             "Int",
             None,
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
         (
             "independent tail after direct defer in begin",
@@ -242,16 +250,25 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Evaluation::Call,
             "Box<Option<Int>>",
             Some("fixed"),
-            Some(division),
+            Some(DIVISION_ONLY),
         ),
-    ];
+    ]
+}
+
+#[test]
+fn pending_return_types_do_not_publish_refused_required_evaluations() {
+    let defer = "let seed = if flag\n 1\n else\n f(true)\n end\n defer\n {evaluation}\n ()\n end";
     let mut mismatches = Vec::new();
     for (path, declarations, shape, evaluation, clean_type, producer, blocked_ids) in
-        publication_cases
+        publication_cases()
     {
         let body = publication_body(shape, defer);
         for (divisor, expected_ids, refused) in [
-            ("0", blocked_ids.unwrap_or(division), blocked_ids.is_some()),
+            (
+                "0",
+                blocked_ids.unwrap_or(DIVISION_ONLY),
+                blocked_ids.is_some(),
+            ),
             ("1", &[], false),
         ] {
             let case = format!("{path}, divisor {divisor}");
