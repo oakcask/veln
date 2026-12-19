@@ -89,12 +89,17 @@ The array is empty when the failure contributes no related note.
 
 ## Static diagnostic gate
 
-Parse, source, semantic, lowering, and run-entry effect diagnostics stop the
-run before artifact generation or Java launch. The command then emits the
-shared diagnostic envelope with `schema_version: 1`, `status: "error"`,
-`diagnostics`, and `summary`; this pre-execution envelope has no captured
-program `stdout` or `stderr` fields. Any CLI diagnostic rendering on stderr is
-separate from the JSON contract.
+A blocking source, lowering, or run-entry effect diagnostic stops the run
+before artifact generation or Java launch. It uses the
+[shared diagnostic envelope](diagnostics-json.md#envelope-and-common-fields),
+with `schema_version: 1` and no captured program `stdout` or `stderr` fields.
+The envelope's `status` describes the diagnostics, not the process exit code.
+A blocking error diagnostic gives `status: "error"`. If typed IR is
+unavailable without an error diagnostic, the command still exits with status 1
+and emits this envelope. For example, a reachable hole gives `status: "partial"`;
+if there is no hole diagnostic either, the envelope has `status: "ok"`.
+In either case, stderr separately reports
+`veln: run blocked: checked program is not executable`.
 
 A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
 that fails the [entry's analysis gate](command-run.md#analysis-and-execution-gates)
@@ -130,9 +135,8 @@ contract deliberately does not construct hidden call-site context. The gate
 diagnostic identifiers and stable details are specified by
 [Check JSON And Diagnostics](diagnostics-json.md#diagnostic-families).
 
-Checked-core readiness can stop a diagnostic-free run for unsupported lowered
-behavior. Reachable `begin` and `defer` forms are executable and do not create
-such a blocker. Their runtime behavior is specified by the
+Reachable `begin` and `defer` forms are executable and do not create a
+readiness blocker by themselves. Their runtime behavior is specified by the
 [execution boundary](execution.md#runtime-readiness-and-host-boundaries).
 
 The envelope also reports the [pre-entry gates](command-run.md#analysis-and-execution-gates),

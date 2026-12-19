@@ -88,10 +88,10 @@ veln --help
 | `veln lsp` | Start the language server on stdio. |
 | `veln mcp` | Start the MCP server on stdio. |
 
-Run the source command examples from the
+In the examples that use `.`, run the command from the
 [package root](docs/specification/command-analysis.md#shared-command-analysis)
-to select the whole package with `.`. From a subdirectory, `.` selects only
-that directory without changing the package root.
+to select the whole package. From a subdirectory, `.` names that directory
+without changing the package root.
 Use `veln <command> --help` for arguments and options.
 
 ## Documentation

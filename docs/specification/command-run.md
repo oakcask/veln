@@ -10,8 +10,10 @@ specification-coverage: usage=#run-command; behavior=#analysis-and-execution-gat
 Use `veln run [--json] ENTRY [INPUTS ...] [-- ENTRY_ARGS ...]` to execute one
 discovered entry. `ENTRY` is the required function name; `INPUTS` are source
 files or directories in the [selected package](command-analysis.md#shared-command-analysis).
-Directory discovery excludes `.test.veln` companions. Explicitly passing a
-companion file reports `module.test_only_run_input` before source analysis.
+The initial directory scan excludes `.test.veln` companions. If that scan
+finds no production sources, analysis falls back to package-wide discovery.
+Explicitly passing a companion file instead reports
+`module.test_only_run_input` before source analysis.
 `--json` captures the result in the [run JSON](run-json.md) envelope;
 without it, human diagnostics and process streams are used.
 

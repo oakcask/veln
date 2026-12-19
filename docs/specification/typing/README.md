@@ -2578,7 +2578,9 @@ follows the resolved binding to a fixed source call in its initializer. If
 that call requires a statically refused divisor argument, the annotation can
 supply the callable shape but not admission. A direct invocation of that
 local contributes no invocation effects and cannot serve as an admitted
-handler argument. This check does not trace arbitrary initializer forms.
+handler argument. This witness requires an ordinary call at the initializer
+root. The [pipeline comparison](#pipeline-invocations) checks the effective
+argument list but does not supply the initializer witness.
 
 An independent refusal proof for a directly supplied argument requires both
 `Int` operand types along these supported paths and a constant-zero proof.
@@ -2797,16 +2799,19 @@ same element type for the next argument. `rest_empty` ends the tail.
 A missing fixed argument, excess fixed-arity argument, invalid provenance
 or [incompatible element](typing-fixtures/expressions/rejected/variadic-calls.pl)
 prevents admission. The checker compares this local decision in both
-directions. For a fixed direct call with a `/` or `%` expression as an argument,
-the certificate uses [independent `Int` evidence for both operands](#constant-integer-divisors)
-and a constant-zero proof to derive `divisor_refusal`. Completed operand
-observations alone are not enough. The proof requires rejection at that
-argument slot and at the call, regardless of any recovered result type. It
-does not use the diagnostic observation or the reported argument evidence.
-This comparison does not derive rejection from a read of an earlier refused
-initializer. Its arity check does not derive whether the refusal was in a
-required or a surplus argument of an inferred generic call, or what that
-means for an enclosing private result. The
+directions. If an effective argument of a fixed call is a `/` or `%`
+expression, the certificate uses
+[independent `Int` evidence for both operands](#constant-integer-divisors)
+and a constant-zero proof to derive `divisor_refusal`. For a
+[pipeline](#pipeline-invocations), this includes the inserted first argument.
+Completed operand observations alone are not enough. The proof requires
+rejection at that argument slot and at the invocation, regardless of any
+recovered result type. The certificate compares that proof with the reported
+argument evidence and admission; it does not use them or the diagnostic
+observation to establish refusal. The argument proof does not trace a read
+of an earlier refused initializer. The arity check does not derive whether
+the refusal was in a required or a surplus argument of an inferred generic
+call, or what that means for an enclosing private result. The
 [`private publication check`](../../../examples/specification/check/integer-zero-divisor-private-recovery-publication/)
 checks the distinction at the CLI boundary.
 

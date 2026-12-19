@@ -879,13 +879,17 @@ command process to write a harness-owned source diagnostic artifact for the
 copied project and run. The artifact is separate from the command's human
 or JSON output.
 
-In artifact mode these commands analyze the copied project as a whole,
-including doctests, rather than restricting analysis to explicit source
-inputs. This can expose diagnostics outside the selected files and change
-the command's exit status. The mode does not change which entry `run`
-requests or which targets select `test` cases. Each repeated invocation
-writes a distinct artifact path, so one run or copied project cannot
-satisfy another run's guard.
+If the command reaches source analysis in artifact mode, it analyzes the
+copied project as a whole, including doctests, rather than restricting
+analysis to explicit source inputs. This can expose diagnostics outside the
+selected files and change the command's exit status. The mode does not change
+which entry `run` requests or which targets select `test` cases. An explicit
+`.test.veln` input to `run` still fails before analysis. The command writes a
+source diagnostic artifact with an empty `diagnostics` array and reports
+`module.test_only_run_input` separately, as checked by the
+[`explicit companion rejection case`](../../examples/specification/run/companion-explicit-run-rejection-json/).
+Each repeated invocation writes a distinct artifact path, so one run or
+copied project cannot satisfy another run's guard.
 
 For covered commands a case with `source_errors = "expected"` uses the
 independent guard. That guard requires at least one source error in the copied

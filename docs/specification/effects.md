@@ -268,14 +268,17 @@ a refused input, such as a vector with a refused element, in an annotated local
 does not restore the invocation effects of a call that uses it. When a private
 function's omitted return depends on a refused divisor result, calling it
 directly or through a local alias does not contribute its invocation effects.
-A [provisional recursive return](types.md#inference-rules) also cannot justify
-an invocation. If rechecking finds a zero-divisor refusal in a required
-deferred evaluation, a call that consumes the return as an argument
-contributes no invocation effects of its own. This also applies when the
-`defer` and the dependent tail are inside a nested `begin` block whose
-result is saved and then returned. Selecting an independent field can instead
-preserve the inferred return and the consuming invocation's effects without
-clearing the original divisor diagnostic.
+A [provisional recursive return](types.md#inference-rules) cannot justify an
+invocation while a required divisor check remains unresolved. If rechecking
+instead finds a `Float` dividend with an `Int` divisor, the operand mismatch
+alone does not prevent an independently supported return or suppress a valid
+consuming call's invocation effects. If rechecking finds a zero-divisor
+refusal in a required deferred evaluation, a call that consumes the return
+as an argument contributes no invocation effects of its own. This also applies
+when the `defer` and the dependent tail are inside a nested `begin` block
+whose result is saved and then returned. Selecting an independent field can
+instead preserve the inferred return and the consuming invocation's effects
+without clearing the original divisor diagnostic.
 
 If a discarded statement or one branch of an argument depends on a refused
 divisor result, the argument is not admitted. This includes reading a binding

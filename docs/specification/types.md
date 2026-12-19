@@ -2061,16 +2061,24 @@ The same distinction applies to sibling fields and to an independent arm
 result that ignores the scrutinee. None of these selections clears the
 original divisor error. A deferred body with a compatible unit result can
 preserve the candidate while waiting for a recursive result. If the dividend
-of `f(true) / 0` in that body still waits for `f`'s return type, the operation
-cannot establish an `Int` result or refuse the candidate yet. An independent
-`Float` seed lets the checker report the divisor's `Float`/`Int` mismatch
-while preserving the return type and its valid callers. An `Int` seed lets
-the checker establish the refusal before using the candidate at callers.
-The check in
-`examples/specification/check/integer-zero-divisor-recursive-dividend-json/`
-verifies the mismatch and the effect from a caller that uses the `Float` result.
-An unrelated ordinary statement with a divisor error does not remove a type
-supplied by a non-provisional, independent tail.
+of `f(true) / 0` in that body still waits for `f`'s return type, the zero alone
+neither establishes an `Int` result nor proves a refusal. While a divisor
+check needed by a provisional return remains unresolved, the candidate can
+seed body rechecking, but neither it nor a return that depends on it supplies
+call-site constraints. Other arguments can still infer omitted parameter types
+independently. For example, in a deferred `source(1.0) / 0`, the argument
+`1.0` can establish the omitted parameter of `fn source(n)`, whose tail is
+`n`, without using the provisional return of the enclosing function.
+
+When the dividend settles as `Float`, the `Int` divisor reports a type
+mismatch, not a zero-divisor refusal. The result can then constrain callers,
+including an omitted parameter of a forwarding function. When the dividend
+settles as `Int`, the zero divisor refuses the required evaluation and the
+candidate is not published. The
+[`recursive dividend check`](../../examples/specification/check/integer-zero-divisor-recursive-dividend-json/)
+verifies the `Float` mismatch at the divisor and the effect from a caller
+that uses the `Float` result. An unrelated ordinary statement with a divisor
+error does not remove a type supplied by a non-provisional, independent tail.
 
 The checks in `examples/specification/check/private-recursive-guard-inference/`
 and `examples/specification/check/private-recursive-composite-inference/`
@@ -5268,7 +5276,13 @@ exercises static admission of the computed divisor.
   compare first and last field selections across successive branch joins,
   with nonzero and `Bool` controls. They check the diagnostic spans and the
   absence of admitted calls, completed locals, generic instances, and
-  invocation effects.
+  invocation effects. The
+  [`shared-prefix rejoin test`](../../crates/veln-sema/src/analysis/body/divisor_operand_types/branch_witnesses/tests.rs)
+  retains earlier field maps and repeatedly rejoins two extensions of a common
+  prefix. It checks that each rejoin preserves both new fields without changing
+  the retained maps. At 128, 256, and 512 rejoins, the test bounds total merge
+  work by the number of rejoins times the logarithm of the final field count,
+  using work counters rather than elapsed time.
 - Divisor recovery on shared constructor payloads:
   The regression in
   `crates/veln-sema/src/types/private_inference/scoped_body_inference/divisor_projection_tests.rs`
