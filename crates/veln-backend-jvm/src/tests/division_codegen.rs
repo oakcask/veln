@@ -411,7 +411,9 @@ fn assert_cold_split_division(program: &JvmProgram, last: usize) {
     // JVM. The divisor and note must not depend on throwable stack traces.
     let mut options = vec!["-Xverify:all", "-XX:-StackTraceInThrowable"];
     if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        options.extend(["-Xint", "-Xss256k"]);
+        // The nonzero control also needs stack for cold class loading and
+        // verification. Keep the tighter stack budget in the unsplit tests.
+        options.extend(["-Xint", "-Xss384k"]);
     }
     for (name, args, expected) in [
         ("late-nonzero", ["1050", "1"], (0, "1051\n", "")),
