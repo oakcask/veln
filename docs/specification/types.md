@@ -5382,9 +5382,11 @@ exercises static admission of the computed divisor.
   using work counters rather than elapsed time.
 - Diagnostic-only nominal results:
   [`selected result tests`](../../crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls/selected_results.rs)
-  compare valid projections with wrong owners, impossible tags, invalid
-  patterns, and conflicting written types. They also check that the
-  projections do not publish generic instances or complete locals and omitted
+  compare valid projections with wrong owners, impossible tags, and invalid
+  patterns. The
+  [`refused transport tests`](../../crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls/selected_results/refused_transport.rs)
+  also cover conflicting written types. These checks distinguish diagnostic
+  evidence from publishing generic instances or completing locals and omitted
   parameters from refused calls.
 - Divisor recovery on shared constructor payloads:
   The regression in

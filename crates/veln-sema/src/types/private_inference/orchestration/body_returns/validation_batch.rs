@@ -177,28 +177,8 @@ mod tests {
             ("uncovered_read", "[1, known()]", false),
             ("opaque_child", "[{value: 1}.value]", false),
         ];
-        let mut text = String::from("fn known()\n  1\nend\nfn guarded()\n  1 / 0\nend\n");
-        for (name, initializer, _) in cases {
-            writeln!(text, "fn {name}()\n  let _ = {initializer}\n  ()\nend").unwrap();
-        }
-        let parsed = veln_syntax::parse(&SourceFile::new("main.veln", text));
-        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
-        let module = veln_ast::lower_surface_ast(&parsed.tree);
-        let environment = TypeEnvironment::from_module(&module);
-        let functions = module
-            .functions
-            .iter()
-            .map(|function| {
-                let mut signature = environment
-                    .function(function.name.as_deref().unwrap())
-                    .unwrap()
-                    .clone();
-                // Classify the trial before any divisor refusal was discovered.
-                signature.refused_divisor_return = false;
-                signature
-            })
-            .collect::<Vec<_>>();
-        let index = |name| {
+        let (module, environment, functions) = trial_before_divisor_refusal(&cases);
+        let index = |name: &str| {
             functions
                 .iter()
                 .position(|signature| signature.name == name)
@@ -224,9 +204,44 @@ mod tests {
         let mut immediate = allowed;
         batch.queue(&mut immediate);
         let deferred = batch.take();
+        assert_deferred_cases(&cases, &deferred, index);
+    }
+
+    fn trial_before_divisor_refusal(
+        cases: &[(&str, &str, bool)],
+    ) -> (SurfaceModule, TypeEnvironment, Vec<FunctionSignature>) {
+        let mut text = String::from("fn known()\n  1\nend\nfn guarded()\n  1 / 0\nend\n");
+        for &(name, initializer, _) in cases {
+            writeln!(text, "fn {name}()\n  let _ = {initializer}\n  ()\nend").unwrap();
+        }
+        let parsed = veln_syntax::parse(&SourceFile::new("main.veln", text));
+        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let environment = TypeEnvironment::from_module(&module);
+        let functions = module
+            .functions
+            .iter()
+            .map(|function| {
+                let mut signature = environment
+                    .function(function.name.as_deref().unwrap())
+                    .unwrap()
+                    .clone();
+                // Classify the trial before any divisor refusal was discovered.
+                signature.refused_divisor_return = false;
+                signature
+            })
+            .collect::<Vec<_>>();
+        (module, environment, functions)
+    }
+
+    fn assert_deferred_cases(
+        cases: &[(&str, &str, bool)],
+        deferred: &BTreeSet<usize>,
+        index: impl Fn(&str) -> usize,
+    ) {
         let failures = cases
-            .into_iter()
-            .filter_map(|(name, initializer, expected)| {
+            .iter()
+            .filter_map(|&(name, initializer, expected)| {
                 let was_deferred = deferred.contains(&index(name));
                 (was_deferred != expected).then(|| {
                     format!(

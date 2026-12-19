@@ -136,7 +136,6 @@ impl Agreement {
         left: &DiagnosticSelection,
         right: &DiagnosticSelection,
     ) -> DiagnosticSelection {
-        use DiagnosticSelection as S;
         let key = (left.key(), right.key());
         if key.0 == key.1 {
             return left.clone();
@@ -149,7 +148,19 @@ impl Agreement {
             return result.clone();
         }
         count_visit();
-        let result = match (left, right) {
+        let result = self.agree_selections(left, right);
+        self.compared
+            .insert(key, ([left.clone(), right.clone()], result.clone()));
+        result
+    }
+
+    fn agree_selections(
+        &mut self,
+        left: &DiagnosticSelection,
+        right: &DiagnosticSelection,
+    ) -> DiagnosticSelection {
+        use DiagnosticSelection as S;
+        match (left, right) {
             (S::Written(left_ty), S::Written(right_ty)) if left_ty == right_ty => left.clone(),
             (S::Payloads(left), S::Payloads(right))
                 if left.owner == right.owner && left.tag == right.tag =>
@@ -169,22 +180,28 @@ impl Agreement {
                     .unwrap_or(S::Conflict)
             }
             (S::ResultSuccess(success), other) | (other, S::ResultSuccess(success)) => {
-                let other = if let Some((written, _)) =
-                    other.written_type().and_then(adt::propagation_result_parts)
-                {
-                    Some(self.written(written))
-                } else {
-                    other.compiler_ok_payload(&Type::Unknown).cloned()
-                };
-                other.map_or(S::Conflict, |other| {
-                    S::ResultSuccess(Arc::new(self.agree(success, &other)))
-                })
+                self.agree_result_success(success, other)
             }
             _ => self.agree_records(left, right).unwrap_or(S::Conflict),
+        }
+    }
+
+    fn agree_result_success(
+        &mut self,
+        success: &DiagnosticSelection,
+        other: &DiagnosticSelection,
+    ) -> DiagnosticSelection {
+        use DiagnosticSelection as S;
+        let other = if let Some((written, _)) =
+            other.written_type().and_then(adt::propagation_result_parts)
+        {
+            Some(self.written(written))
+        } else {
+            other.compiler_ok_payload(&Type::Unknown).cloned()
         };
-        self.compared
-            .insert(key, ([left.clone(), right.clone()], result.clone()));
-        result
+        other.map_or(S::Conflict, |other| {
+            S::ResultSuccess(Arc::new(self.agree(success, &other)))
+        })
     }
 
     fn agree_written_payloads(
@@ -297,7 +314,6 @@ impl Projection {
         selection: &DiagnosticSelection,
         missing: &ResultRecovery,
     ) -> Option<DiagnosticSelection> {
-        use DiagnosticSelection as S;
         if missing.is_whole() {
             return Some(selection.clone());
         }
@@ -309,7 +325,24 @@ impl Projection {
             return entry.result.clone();
         }
         count_visit();
-        let result = match selection {
+        let result = self.restrict_paths(selection, missing);
+        self.masked.insert(
+            key,
+            ProjectedSelection {
+                _inputs: (selection.clone(), missing.clone()),
+                result: result.clone(),
+            },
+        );
+        result
+    }
+
+    fn restrict_paths(
+        &mut self,
+        selection: &DiagnosticSelection,
+        missing: &ResultRecovery,
+    ) -> Option<DiagnosticSelection> {
+        use DiagnosticSelection as S;
+        match selection {
             S::Written(ty) => Self::restrict_written(ty, missing),
             S::Conflict => Some(S::Conflict),
             S::Fields(fields) => S::fields(
@@ -333,15 +366,7 @@ impl Projection {
                     &missing.field(&nominal_argument(&payloads.owner, payload.parameter)),
                 )
             }),
-        };
-        self.masked.insert(
-            key,
-            ProjectedSelection {
-                _inputs: (selection.clone(), missing.clone()),
-                result: result.clone(),
-            },
-        );
-        result
+        }
     }
 
     fn restrict_written(ty: &Type, missing: &ResultRecovery) -> Option<DiagnosticSelection> {

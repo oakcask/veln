@@ -22,6 +22,20 @@ enum DivisionPath {
     MatchArm,
 }
 
+impl DivisionPath {
+    fn wrap(self, evaluation: String) -> String {
+        match self {
+            Self::Direct => evaluation,
+            Self::ListElement => format!("let _ = [1, {evaluation}]"),
+            Self::RecordField => format!("let _ = {{value: {evaluation}}}"),
+            Self::MatchScrutinee => {
+                format!("match {evaluation} == 1\n true => ()\n false => ()\n end")
+            }
+            Self::MatchArm => format!("match true\n _ => {evaluation}\n end"),
+        }
+    }
+}
+
 #[test]
 fn recursive_dividend_resolves_before_a_defer_can_refuse_its_candidate() {
     use Dividend::*;
@@ -384,15 +398,7 @@ fn recursive_dividend_source(
         || dividend.into(),
         |divisor| format!("{dividend} / {divisor}"),
     );
-    let evaluation = match path {
-        DivisionPath::Direct => evaluation,
-        DivisionPath::ListElement => format!("let _ = [1, {evaluation}]"),
-        DivisionPath::RecordField => format!("let _ = {{value: {evaluation}}}"),
-        DivisionPath::MatchScrutinee => {
-            format!("match {evaluation} == 1\n true => ()\n false => ()\n end")
-        }
-        DivisionPath::MatchArm => format!("match true\n _ => {evaluation}\n end"),
-    };
+    let evaluation = path.wrap(evaluation);
     let annotation = if effect_annotation {
         " effects [time]"
     } else {
