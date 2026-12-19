@@ -1066,18 +1066,29 @@ exhaustion does not guarantee completion of task cleanup.
 
 The JVM backend emits classfile artifacts and invokes the selected entry. Java
 source generation and Java source compilation are outside the command contract.
-If one generated class cannot represent its constant pool, a constant-pool
-string requires more than 65,535 bytes in JVM modified UTF-8, a method requires
-more than 65,535 bytes of code, or a method requires more than 65,535 operand
-stack slots, classfile generation returns a bounded backend failure before it
-writes an invalid or truncated classfile. Runtime contract predicate source is
-split across valid constant-pool strings and reconstructed without changing
-the diagnostic text. A predicate is therefore not rejected solely because its
-complete source exceeds the per-string modified UTF-8 limit; the method and
-class-wide limits still apply. Module immutable-value materialization
-splits admitted strings and initializer trees before those per-entry,
-per-method, and class-wide constant-pool limits apply. It also isolates
-construction resources for initializers that share declaration storage.
+A program with located `Int` divisions does not have to fit all function
+bodies and their division helpers into one shared class constant pool. If that
+pool overflows, the backend retries with separate classes for the function
+bodies. Both run and test entries still initialize module values before
+executing the selected body. The split preserves the divisor and operation
+locations reported on failure.
+
+Each function body and its division helpers must still fit in one class.
+Classfile generation returns a bounded backend failure instead of writing an
+invalid or truncated classfile if any generated class still exceeds its
+constant-pool limit, contains a constant-pool string longer than 65,535 bytes
+in JVM modified UTF-8, or contains a method with more than 65,535 bytes of
+code or more than 65,535 operand stack slots.
+
+Runtime contract predicate source is split across valid constant-pool strings
+and reconstructed without changing the diagnostic text. A predicate is
+therefore not rejected solely because its complete source exceeds the per-string
+modified UTF-8 limit; the method and class-wide limits still apply.
+
+Module immutable-value materialization splits admitted strings and initializer
+trees before those per-entry, per-method, and class-wide constant-pool limits
+apply. It also isolates construction resources for initializers that share
+declaration storage.
 Deeply nested finite module-value initializers do not consume native compiler
 or JVM call stack in proportion to their nesting depth. The focused JVM backend
 test generates, executes, observes, and releases recursive ADT initializers on
@@ -1643,8 +1654,12 @@ than degrading it to a generic rendered result value.
   located division. On Linux x86-64, fresh interpreted Java processes with a
   bounded stack check that deep recursion preserves these distinct arithmetic
   failures and that a child task's zero divisor does not exhaust its stack.
-  The long-method case also checks location reporting with JVM stack traces
-  disabled.
+  The long-method cases also check location reporting with JVM stack traces
+  disabled. A generated program with several long methods exercises both
+  sides of the shared constant-pool limit. On the split path, the regression
+  verifies successful execution through run and reusable test entries, a
+  module value read from a split body, and a located failure on the first call
+  to a later method in a fresh JVM.
 - Host stack exhaustion with a waiting child task is checked for both run and
   reusable test entries in `crates/veln-backend-jvm/src/tests/concurrency.rs`.
 
