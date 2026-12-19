@@ -2041,9 +2041,10 @@ non-runtime task failure return `Err(JoinError)`. An ordinary runtime failure
 from the task crosses the join boundary as that runtime failure instead of
 becoming a join error. Failure message text does not change this
 classification. An `Int` division-by-zero failure is a host arithmetic failure
-at this boundary and returns `Err(JoinError)`, including when closed scalar
-folding leaves a located division operation executable. Remainder-by-zero and
-invalid-shift failures use the ordinary runtime-failure boundary.
+at this boundary and returns `Err(JoinError)`, even when the failure carries
+the [division and divisor locations](execution.md#runtime-readiness-and-host-boundaries).
+Remainder-by-zero and invalid-shift failures use the ordinary runtime-failure
+boundary.
 
 `task::join_error_is_cancelled` takes the `JoinError` value, not the task
 handle. It returns `true` for a cancelled join outcome and `false` for other

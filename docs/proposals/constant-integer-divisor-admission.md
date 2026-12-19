@@ -8,9 +8,8 @@ update-when: The planned static Int zero-divisor rule, its diagnostic type evide
 Ordinary executable `Int` expressions currently reject a literal zero for
 `%`, but not for `/`. Reject a divisor of either operator when it evaluates
 to zero in the constant-expression domain below. This target changes static
-admission only. Located dynamic division failures, task failure propagation,
-and caller cleanup belong to the separate
-[task failure proposal](integer-zero-divisors.md).
+admission only. Task failure propagation and caller cleanup belong to the
+separate [task failure proposal](integer-zero-divisors.md).
 
 ## Admission rule
 
@@ -74,20 +73,15 @@ as a control that still requires revalidation.
 | Boundary | Required observation | Evidence |
 | --- | --- | --- |
 | Former source cases with a constant-zero divisor | Reject before executing the operation. | Checker and `run` launch diagnostic cases |
-| `/` and `%` with zero read from a binding | Preserve prior output and cleanup. Division keeps the unlocated JVM arithmetic failure. Remainder keeps its located `runtime.remainder_by_zero`, divisor and operation spans, and related note. | Source-to-JVM `run --json` cases |
+| `/` and `%` with zero read from a binding | Preserve the located `runtime.division_by_zero` and `runtime.remainder_by_zero` failures, divisor and operation spans, related notes, prior output, and cleanup. | Source-to-JVM examples for the [run JSON failure projections](../specification/run-json.md#runtime-failures) |
 | A task dividing by zero read from a binding | Preserve the existing `Err(JoinError)` and the caller's ability to continue. | JVM task regression |
 | JVM division with an immediate zero in residual typed IR | Preserve `runtime.division_by_zero`, the divisor and operation spans, related context, and cleanup. | JVM execution with an immediate zero introduced after source checking, and CLI projection of the corresponding trace format |
 
-The runtime rows give the pre-runtime-change baseline. If the runtime target
-lands first, preserve its specified diagnostic, join, and cleanup contract
-instead of requiring the old fallback or join error.
-
-The last row preserves the remaining backend and CLI trace contracts. It does
-not require a source-admitted binding read to produce an immediate-zero trace.
-A source-to-JSON test for **located dynamic division** is acceptance for the
-[separate runtime target](integer-zero-divisors.md#located-runtime-division-failure).
-Do not alter constant propagation, division dispatch, join classification, or
-caller cleanup to satisfy the static checks.
+Preserve the [execution](../specification/execution.md#runtime-readiness-and-host-boundaries)
+and [join](../specification/effects.md#concurrency-calls) contracts. The
+last row checks the residual immediate-zero IR path independently of the
+binding-read examples. Do not alter constant propagation, division dispatch,
+join classification, or caller cleanup to satisfy the static checks.
 
 ## Readiness and completion
 
@@ -106,7 +100,6 @@ that boundary so optimizer improvements do not change which source is accepted.
 [Veln #2155](https://github.com/oakcask/veln/pull/2155) retains a failing folded
 operation and its spans. It does not propagate a value through a local binding.
 The [implementation attempt in Veln #2639](https://github.com/oakcask/veln/pull/2639)
-exposed the consequence: replacing `x / (1 - 1)` with a binding read preserves
-runtime failure and cleanup, not the located division report. Preserve the
-remaining trace contract at the IR and reporting boundaries instead of
-requiring a new runtime diagnostic for this target.
+exposed the former difference in location reporting between a closed divisor
+and a binding read. The current execution contract locates both; keep source
+admission independent of that reporting contract.

@@ -744,6 +744,17 @@ to choose where rounding or checked truncation takes place. On the JVM, these
 calls need no effect handler, and a failed conversion to `Int` returns `None`
 rather than raising a runtime error.
 
+When an ordinary `Int` division executes with a zero divisor, it raises
+`runtime.division_by_zero` at the divisor expression. This applies when the
+expression reads a binding as well as when a closed divisor folds to zero.
+The complete division is identified in a related note. Earlier output
+remains observable, registered `defer` computations run once as their scopes
+unwind, and later statements on the failing path do not execute. This rule
+does not apply to `Float` division or arithmetic in contracts, `satisfy`, or
+schemas. The human output is checked by
+`examples/specification/run/integer-division-zero-human/case.toml`.
+See [run JSON](run-json.md#runtime-failures) for the structured projection.
+
 Scalar `Float` comparisons at execution follow the
 [operator contract](types.md#operators-and-diagnostics), including its
 non-finite and signed-zero boundaries. The checked

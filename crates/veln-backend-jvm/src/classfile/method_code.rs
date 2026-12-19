@@ -22,8 +22,10 @@ pub(super) struct MethodCode {
 }
 
 impl MethodCode {
+    pub(super) const DEFAULT_MAX_STACK: usize = 64;
+
     pub(super) fn new(constant_pool: Rc<RefCell<ConstantPool>>) -> Self {
-        Self::with_max_stack(constant_pool, 64)
+        Self::with_max_stack(constant_pool, Self::DEFAULT_MAX_STACK)
     }
 
     pub(super) fn with_max_stack(

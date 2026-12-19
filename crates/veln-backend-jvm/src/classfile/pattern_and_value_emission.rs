@@ -10,17 +10,14 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
     ) {
         self.emit_expr(code, left);
         self.emit_expr(code, right);
-        if op == BinaryOp::Remainder {
-            Self::emit_operator_spans(code, left, right);
-            code.invokestatic(
-                &self.program.options.runtime_class,
-                "remainder",
-                "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/String;IIIIIIIIIIII)Ljava/lang/Object;",
-            );
-            return;
-        }
         let located_method = match (op, &right.kind) {
-            (BinaryOp::Divide, IrExprKind::IntConstant(0)) => Some("divideLocated"),
+            (BinaryOp::Divide, _) if right.ty == CoreType::int() => {
+                // Leave room above the ordinary expression stack for the source
+                // file and the start/end positions of both spans.
+                code.max_stack = code.max_stack.max(MethodCode::DEFAULT_MAX_STACK + 13);
+                Some("divideLocated")
+            }
+            (BinaryOp::Remainder, _) => Some("remainder"),
             (BinaryOp::ShiftLeft, IrExprKind::IntConstant(count)) if !(0..64).contains(count) => {
                 Some("shiftLeftLocated")
             }
