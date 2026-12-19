@@ -744,6 +744,25 @@ to choose where rounding or checked truncation takes place. On the JVM, these
 calls need no effect handler, and a failed conversion to `Int` returns `None`
 rather than raising a runtime error.
 
+An ordinary `Int` division fails when its divisor evaluates to zero, whether
+it reads a binding or folds to zero. Earlier output remains observable,
+registered `defer` computations run once as their scopes unwind, and later
+statements on the failing path do not execute. When division by zero is the
+uncaught primary failure, the JVM entry boundary resolves its source location
+after unwinding. It reports `runtime.division_by_zero` at the divisor and
+identifies the failing operation in a related note, even when several
+operations appear on the same source line. The JVM's classfile and stack
+limits still apply.
+
+This located failure does not apply to `Float` division or to division
+operators written in [contract predicates](contracts.md#runtime-obligations),
+`satisfy` constraints, or schema predicates. The
+[run command](command-run.md#human-output-and-errors) and
+[run JSON](run-json.md#runtime-failures) specify how the failure is reported.
+If the operation fails in a child task, the
+[`task::join` contract](effects.md#concurrency-calls) governs what the caller
+observes when it joins that task.
+
 Scalar `Float` comparisons at execution follow the
 [operator contract](types.md#operators-and-diagnostics), including its
 non-finite and signed-zero boundaries. The checked
@@ -1047,22 +1066,34 @@ exhaustion does not guarantee completion of task cleanup.
 
 The JVM backend emits classfile artifacts and invokes the selected entry. Java
 source generation and Java source compilation are outside the command contract.
-If one generated class cannot represent its constant pool, a constant-pool
-string requires more than 65,535 bytes in JVM modified UTF-8, a method requires
-more than 65,535 bytes of code, or a method requires more than 65,535 operand
-stack slots, classfile generation returns a bounded backend failure before it
-writes an invalid or truncated classfile. Runtime contract predicate source is
-split across valid constant-pool strings and reconstructed without changing
-the diagnostic text. A predicate is therefore not rejected solely because its
-complete source exceeds the per-string modified UTF-8 limit; the method and
-class-wide limits still apply. Module immutable-value materialization
-splits admitted strings and initializer trees before those per-entry,
-per-method, and class-wide constant-pool limits apply. It also isolates
-construction resources for initializers that share declaration storage.
+A program with located `Int` divisions does not have to fit all function
+bodies and their division helpers into one shared class constant pool. If that
+pool overflows, the backend retries with separate classes for the function
+bodies. Both run and test entries still initialize module values before
+executing the selected body. The split preserves the divisor and operation
+locations reported on failure.
+
+Each function body and its division helpers must still fit in one class.
+Classfile generation returns a bounded backend failure instead of writing an
+invalid or truncated classfile if any generated class still exceeds its
+constant-pool limit, contains a constant-pool string longer than 65,535 bytes
+in JVM modified UTF-8, or contains a method with more than 65,535 bytes of
+code or more than 65,535 operand stack slots.
+
+Runtime contract predicate source is split across valid constant-pool strings
+and reconstructed without changing the diagnostic text. A predicate is
+therefore not rejected solely because its complete source exceeds the per-string
+modified UTF-8 limit; the method and class-wide limits still apply.
+
+Module immutable-value materialization splits admitted strings and initializer
+trees before those per-entry, per-method, and class-wide constant-pool limits
+apply. It also isolates construction resources for initializers that share
+declaration storage.
 Deeply nested finite module-value initializers do not consume native compiler
 or JVM call stack in proportion to their nesting depth. The focused JVM backend
 test generates, executes, observes, and releases recursive ADT initializers on
 bounded compiler and JVM stacks.
+
 `ByteChunk`, `ByteView`, `StreamInput`, `DecodeStep<T>`, `DecodeReadiness`,
 `DecodeError`, `EncodeStep<TState>`, and `EncodeError` are immutable
 source-visible values. Byte and view helpers are pure; invalid values,
@@ -1617,6 +1648,18 @@ than degrading it to a generic rendered result value.
   `-Xverify:all`, or to return the expected bounded backend failure for an
   oversized method, in
   [`class_builder.rs`](../../crates/veln-backend-jvm/src/classfile/class_builder.rs).
+- JVM division tests in `crates/veln-backend-jvm/src/tests/division_codegen.rs`
+  check bytecode verification for wide calls, long branches, and long methods.
+  Contract arithmetic stays unlocated even when the same method contains a
+  located division. On Linux x86-64, fresh interpreted Java processes with a
+  bounded stack check that deep recursion preserves these distinct arithmetic
+  failures and that a child task's zero divisor does not exhaust its stack.
+  The long-method cases also check location reporting with JVM stack traces
+  disabled. A generated program with several long methods exercises both
+  sides of the shared constant-pool limit. On the split path, the regression
+  verifies successful execution through run and reusable test entries, a
+  module value read from a split body, and a located failure on the first call
+  to a later method in a fresh JVM.
 - Host stack exhaustion with a waiting child task is checked for both run and
   reusable test entries in `crates/veln-backend-jvm/src/tests/concurrency.rs`.
 

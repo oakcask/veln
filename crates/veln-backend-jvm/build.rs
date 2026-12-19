@@ -29,6 +29,7 @@ const RUNTIME_FRAGMENTS: &[&str] = &[
     "operators.java.inc",
     "stdio.java.inc",
     "diagnostics.java.inc",
+    "division_sites.java.inc",
     "interop.java.inc",
 ];
 

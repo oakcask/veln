@@ -10,17 +10,8 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
     ) {
         self.emit_expr(code, left);
         self.emit_expr(code, right);
-        if op == BinaryOp::Remainder {
-            Self::emit_operator_spans(code, left, right);
-            code.invokestatic(
-                &self.program.options.runtime_class,
-                "remainder",
-                "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/String;IIIIIIIIIIII)Ljava/lang/Object;",
-            );
-            return;
-        }
         let located_method = match (op, &right.kind) {
-            (BinaryOp::Divide, IrExprKind::IntConstant(0)) => Some("divideLocated"),
+            (BinaryOp::Remainder, _) => Some("remainder"),
             (BinaryOp::ShiftLeft, IrExprKind::IntConstant(count)) if !(0..64).contains(count) => {
                 Some("shiftLeftLocated")
             }
@@ -41,6 +32,20 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
                 method,
                 "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/String;IIIIIIIIIIII)Ljava/lang/Object;",
             );
+            return;
+        }
+        if op == BinaryOp::Divide && right.ty == CoreType::int() {
+            let site = code.first_division_site + code.division_sites.len();
+            code.division_sites.push(DivisionSite::new(left, right));
+            if let Some(owner) = self.division_helper_owner {
+                division_sites::emit_divide_helper_call(code, owner, site);
+            } else {
+                division_sites::emit_located_divide(
+                    code,
+                    &self.program.options.runtime_class,
+                    site,
+                );
+            }
             return;
         }
         code.invokestatic(

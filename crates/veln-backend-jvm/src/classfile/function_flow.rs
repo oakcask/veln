@@ -7,6 +7,7 @@ use cleanup::{RegisteredCleanup, UnwindNode};
 pub(super) struct FunctionBytecodeEmitter<'a, 'program> {
     pub(super) program: &'a ClassfileEmitter<'program>,
     pub(super) function: &'a IrFunction,
+    pub(super) division_helper_owner: Option<&'a str>,
     pub(super) locals: LocalBindings,
     pub(super) next_local: u16,
     pub(super) max_local: u16,
@@ -45,6 +46,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         Self {
             program,
             function,
+            division_helper_owner: None,
             locals: LocalBindings::new(locals),
             next_local: unwind_result + 1,
             max_local: unwind_result + 1,
@@ -88,6 +90,10 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             code.op(0xb0);
         }
         self.emit_unwind_blocks(code);
+        if self.division_helper_owner.is_none() && !code.division_sites.is_empty() {
+            // The site ID is pushed after evaluating both operands.
+            code.max_stack += 1;
+        }
         code.max_locals = self.max_local.max(1);
     }
 

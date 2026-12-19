@@ -212,15 +212,21 @@ case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.
 
-An `Int` division whose closed divisor expression folds to zero uses
-`details.id: "runtime.division_by_zero"`, `operator: "/"`, and numeric
-`divisor: 0`. `divisor_span` identifies the original divisor expression and
-`operation_span` identifies the complete division. The primary message is
-`division divisor is zero`; the first related object identifies the operation
-and its span. Captured output includes output produced before the failure and
-from registered cleanup. The checked
-[`literal-constant-folding-division-failure-json`](../../examples/specification/run/literal-constant-folding-division-failure-json/)
-case covers this projection.
+If ordinary `Int` division by zero is the uncaught primary failure,
+`error.kind` is `"runtime"` and the details use
+`id: "runtime.division_by_zero"`, `operator: "/"`, and numeric
+`divisor: 0`. This projection applies both to a zero read from a binding and
+to a closed divisor expression folded to zero. `divisor_span` identifies the
+original divisor expression and `operation_span` identifies the complete
+division. The primary message is `division divisor is zero`. The first
+related object has `kind: "operation"` and the same span as `operation_span`.
+Captured output includes output from before the failure and from registered
+cleanup. The checked
+[`binding-sourced case`](../../examples/specification/run/integer-division-zero-json/)
+identifies the failing division when two divisions are on the same source
+line. The checked
+[`folded-divisor case`](../../examples/specification/run/literal-constant-folding-division-failure-json/)
+retains the original source ranges after folding.
 
 A computed zero remainder divisor uses
 `details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric

@@ -19,6 +19,9 @@ pub(super) struct MethodCode {
     pub(super) max_stack: usize,
     pub(super) max_locals: u16,
     pub(super) exceptions: Vec<ExceptionHandler>,
+    pub(super) short_branch_overflow: bool,
+    pub(super) first_division_site: usize,
+    pub(super) division_sites: Vec<DivisionSite>,
 }
 
 impl MethodCode {
@@ -49,6 +52,9 @@ impl MethodCode {
             max_stack,
             max_locals: 0,
             exceptions: Vec::new(),
+            short_branch_overflow: false,
+            first_division_site: 0,
+            division_sites: Vec::new(),
         }
     }
 
@@ -169,6 +175,7 @@ impl MethodCode {
         let offset = target as isize - patch.pos as isize;
         match patch.width {
             BranchWidth::Short => {
+                self.short_branch_overflow |= i16::try_from(offset).is_err();
                 let bytes = (offset as i16).to_be_bytes();
                 self.code[patch.pos + 1] = bytes[0];
                 self.code[patch.pos + 2] = bytes[1];

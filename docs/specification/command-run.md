@@ -205,15 +205,16 @@ is specified by [run JSON](run-json.md). When the operation occurs in a
 runtime contract predicate, this runtime failure is reported instead of a
 contract-violation diagnostic.
 
-If constant folding reduces a computed `Int` division divisor to zero,
-execution fails with `runtime.division_by_zero` and the message
-`division divisor is zero` at the original divisor-expression location. If it
-reduces a shift count outside `0..63`, execution fails with
-`runtime.invalid_shift_count` at the original count-expression location. In
-both cases, a related note identifies the complete operator expression,
-output produced before the failure is retained, registered cleanup runs, and
-later statements do not execute. The [run JSON contract](run-json.md) owns the
-structured fields for these failures.
+If ordinary `Int` division by zero is the uncaught primary failure, `run`
+prints `runtime.division_by_zero` and the message `division divisor is zero`
+at the divisor expression, including when the divisor is read from a binding.
+The diagnostic names the source location instead of printing a JVM arithmetic
+stack trace. If constant folding reduces a shift count outside `0..63`,
+execution fails with `runtime.invalid_shift_count` at the original count
+expression. In both cases, a related note identifies the complete operation.
+Output produced before the failure is retained, registered cleanup runs, and
+later statements do not execute. [Run JSON](run-json.md#runtime-failures)
+defines the structured fields.
 
 ## Limits
 
@@ -229,7 +230,10 @@ even when its body does not read the built-in value.
 
 Implementation: `crates/veln-cli/src/commands/run.rs`. JVM report projection:
 `crates/veln-cli/src/commands/run_report.rs`. Machine fields and runtime
-projections: [run-json.md](run-json.md).
+projections: [run-json.md](run-json.md). The human case at
+`examples/specification/run/integer-division-zero-human/case.toml` checks
+that the diagnostic identifies the first of two divisions on one source line
+when its divisor is zero and that cleanup runs before the command exits.
 The
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case checks a deep recursive mismatch path through the JSON command boundary.

@@ -1,6 +1,6 @@
 ---
 role: routing
-update-when: A CLI command specification page is added, moved, reclassified, or removed.
+update-when: A CLI command specification page is added, moved, reclassified, or removed, or a shared CLI specification route changes scope.
 ---
 
 # Commands
@@ -14,7 +14,8 @@ matches the command or shared command surface being changed.
   analysis gates: [command-analysis.md](command-analysis.md).
 - Top-level and subcommand help: [command-help.md](command-help.md).
 - Machine-readable output routing: [json-output.md](json-output.md).
-- Human diagnostics and diagnostic JSON fields: [diagnostics-json.md](diagnostics-json.md).
+- Analysis diagnostics, including human rendering and shared JSON fields:
+  [diagnostics-json.md](diagnostics-json.md).
 
 ## Command Pages
 

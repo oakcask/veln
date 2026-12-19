@@ -1,0 +1,67 @@
+command = ["run", "--json", "main", "main.veln", "--", "0"]
+exit = 1
+
+[requires]
+jdk = true
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "failed"
+
+[[json_assert]]
+path = "stdout"
+equals_file = "case-text/stdout.txt"
+
+[[json_assert]]
+path = "error.kind"
+equals = "runtime"
+
+[[json_assert]]
+path = "error.message"
+equals = "division divisor is zero"
+
+[[json_assert]]
+path = "error.details.id"
+equals = "runtime.division_by_zero"
+
+[[json_assert]]
+path = "error.details.operator"
+equals = "/"
+
+[[json_assert]]
+path = "error.details.divisor"
+equals = 0
+
+[[json_assert]]
+path = "error.details.divisor_span"
+equals = {
+  "file": "main.veln",
+  "start": {"line": 5, "column": 34, "offset": 212},
+  "end": {"line": 5, "column": 41, "offset": 219}
+}
+
+[[json_assert]]
+path = "error.details.operation_span"
+equals = {
+  "file": "main.veln",
+  "start": {"line": 5, "column": 30, "offset": 208},
+  "end": {"line": 5, "column": 41, "offset": 219}
+}
+
+[[json_assert]]
+path = "error.related"
+equals = [{
+  "kind": "operation",
+  "message": "Operator `/` is here.",
+  "span": {
+    "file": "main.veln",
+    "start": {"line": 5, "column": 30, "offset": 208},
+    "end": {"line": 5, "column": 41, "offset": 219}
+  }
+}]

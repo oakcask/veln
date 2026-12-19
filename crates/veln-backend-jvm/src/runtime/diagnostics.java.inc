@@ -38,12 +38,15 @@
     }
 
     public static void printFailure(Throwable failure) {
+        printFailure(failure, failure instanceof LocatedOperatorFailure operator ? operator : null);
+    }
+
+    private static void printFailure(Throwable failure, LocatedOperatorFailure operator) {
         if (failure instanceof TransportFailure) {
             ((TransportFailure) failure).record();
         }
-        recordRuntimeFailure(failure);
-        if (locatedOperatorFailure(failure) != null) {
-            LocatedOperatorFailure operator = locatedOperatorFailure(failure);
+        recordRuntimeFailure(failure, operator);
+        if (operator != null) {
             System.err.println(operator.sourceFile + ":" + operator.operandStartLine + ":"
                 + operator.operandStartColumn + ": error[" + operator.id + "]: "
                 + operator.getMessage());
@@ -60,22 +63,15 @@
         recordCleanupFailures(relatedFailures);
     }
 
-    public static void printHostFailure(Throwable failure) {
-        if (failure instanceof LocatedDivisionFailure) {
-            printFailure(failure);
-        } else {
-            failure.printStackTrace();
+    public static void printHostFailure(Throwable failure, String programClass) {
+        if (failure instanceof LocatedDivisionFailure division) {
+            var operator = divisionLocation(programClass, division.site);
+            if (operator != null) {
+                printFailure(failure, operator);
+                return;
+            }
         }
-    }
-
-    private static LocatedOperatorFailure locatedOperatorFailure(Throwable failure) {
-        if (failure instanceof LocatedDivisionFailure) {
-            return ((LocatedDivisionFailure) failure).diagnostic;
-        }
-        if (failure instanceof LocatedOperatorFailure) {
-            return (LocatedOperatorFailure) failure;
-        }
-        return null;
+        failure.printStackTrace();
     }
 
     private static String operatorOperationMessage(LocatedOperatorFailure failure) {
@@ -85,14 +81,13 @@
         return "Operator `" + failure.operator + "` is here.";
     }
 
-    private static void recordRuntimeFailure(Throwable failure) {
+    private static void recordRuntimeFailure(Throwable failure, LocatedOperatorFailure operator) {
         String path = System.getenv("VELN_RUNTIME_ERRORS");
         if (path == null || path.isEmpty()) {
             return;
         }
         String line;
-        if (locatedOperatorFailure(failure) != null) {
-            LocatedOperatorFailure operator = locatedOperatorFailure(failure);
+        if (operator != null) {
             line = "operator\t" + hex(operator.id)
                 + "\t" + hex(operator.getMessage())
                 + "\t" + hex(operator.operator)

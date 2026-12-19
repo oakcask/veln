@@ -1,0 +1,9 @@
+# Verify the test runner's generic JSON failure and captured stderr, not
+# the run command's structured division diagnostic.
+fn quotient(divisor: Int) -> Int
+	7 / divisor
+end
+
+test ordinary_division() -> ()
+	let _ = quotient(0)
+end

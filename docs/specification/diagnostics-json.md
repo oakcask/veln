@@ -1,7 +1,7 @@
 ---
 role: specification
 authority: normative
-update-when: The `veln check --json` diagnostic schema, human `veln check` rendering, stable check detail fields, check diagnostic producers, executable check diagnostic evidence, or source-visible runtime diagnostic projection changes.
+update-when: The `veln check --json` diagnostic schema, human `veln check` rendering, stable check detail fields, check diagnostic producers, executable check diagnostic evidence, or the route to CLI runtime diagnostic projections changes.
 specification-coverage: usage=#usage; behavior=#diagnostic-families; limits=#limits
 ---
 
@@ -3021,9 +3021,9 @@ diagnostics use `boundary: "handler_operation_clause"` and do not emit a
 Advisory hole diagnostic fields, candidate eligibility, type-match ranking,
 and `satisfy` behavior are specified by [holes.md](holes.md). Candidate
 application-policy fields are specified by
-[repair-candidates.md](repair-candidates.md). Runtime result projections,
-including located division, remainder, and shift failures that remain after
-constant folding, are specified by [run-json.md](run-json.md).
+[repair-candidates.md](repair-candidates.md). Runtime failure projections,
+including located division, remainder, and shift failures, are specified by
+[run-json.md](run-json.md).
 
 ## Limits
 

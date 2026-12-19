@@ -19,9 +19,9 @@ also states it.
 - [Reject Constant-Zero Integer Divisors](constant-integer-divisor-admission.md):
   reject constant-zero `Int` divisors without changing runtime failure
   behavior.
-- [Locate Runtime Division Failures and Propagate Task Failures](integer-zero-divisors.md):
-  locate a division failure with a dynamic zero, propagate non-cancellation
-  failures through joins, and preserve ownership cleanup.
+- [Propagate Task Failures Through Join](integer-zero-divisors.md):
+  propagate non-cancellation failures through joins and preserve ownership
+  cleanup at callers.
 - [Never Results and Process Termination](process-exit-divergence.md): add the
   `Never` bottom type and retain non-returning results through process exits,
   wrappers, function values, inference, and published interfaces, without

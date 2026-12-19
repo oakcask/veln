@@ -36,6 +36,7 @@ mod concurrency;
 mod constant_folding;
 mod deferred_cleanup;
 mod direct_conditionals;
+mod division_codegen;
 mod effect_boundary_policy;
 mod effect_injection;
 mod generic_explicit_direct_calls;

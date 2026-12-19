@@ -146,13 +146,20 @@ cases with `failure.kind: "contract"`. The failure details use
 - `span`: the source span for the failed clause
 
 A computed zero divisor reached while evaluating a runtime contract predicate
-terminates the case before a contract result exists. A division or remainder
-by a computed zero and a shift by a computed count outside `0..63` also remain
-executable after closed scalar expression folding. The case has
-`failure.kind: "runtime"`; its message reports the process exit status, and its
-details use the general runtime-failure shape. Unlike `veln run --json`, the
-test JSON boundary does not project `runtime.division_by_zero`,
-`runtime.remainder_by_zero`, or `runtime.invalid_shift_count` detail records.
+terminates the case before a contract result exists. An ordinary `Int`
+division by zero also fails the case if the failure reaches the test runner,
+whether the divisor is read from a binding or folded to zero. A remainder by a
+computed zero and a shift by a computed count outside `0..63` fail the case as
+well. In these cases, `failure.kind` is `"runtime"`, the failure message reports
+the process exit status, and the details use the general runtime-failure shape.
+Unlike [`veln run --json`](run-json.md#runtime-failures), the test JSON boundary
+does not project `runtime.division_by_zero`, `runtime.remainder_by_zero`, or
+`runtime.invalid_shift_count` detail records. A general runtime failure has
+`failure.details: {}`. When there is no stdio trace for the case, its
+aggregate stderr event includes the human-readable division diagnostic. When
+a trace exists, `events` come from that trace, not from the JVM's raw stderr.
+The example at `examples/specification/test/integer-division-zero-json/case.toml`
+checks the failure details and output without a stdio trace.
 
 Tests or doctests that return `Err(value)` are reported as failed cases with
 `failure.kind: "result"`. The failure details use `kind: "result"` and

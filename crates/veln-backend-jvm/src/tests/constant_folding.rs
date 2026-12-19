@@ -415,34 +415,40 @@ fn computed_division_and_shift_failures_retain_source_context() {
 }
 
 #[test]
-fn computed_division_failure_retains_task_join_error_boundary() {
-    let ir = lower_to_ir(concat!(
-        "fn divide() -> Int\n",
-        "  7 / (1 - 1)\n",
-        "end\n",
-        "pub fn main() -> () effects [concurrency, stdio]\n",
-        "  let worker = task::spawn(divide)\n",
-        "  match task::join(worker)\n",
-        "    Ok(_) => stdio::println(\"unexpected success\")\n",
-        "    Err(_) => stdio::println(\"join error\")\n",
-        "  end\n",
-        "  stdio::println(\"after\")\n",
-        "end\n",
-    ));
-    let program = generate_classfiles_with_entry(&ir, "main");
-    let Some(output) =
-        run_jvm_program_when_java_is_available("constant-folding-division-task", &program, &[])
-    else {
-        return;
-    };
+fn division_failure_retains_task_join_error_boundary() {
+    for (name, expression) in [("folded", "7 / (1 - 1)"), ("binding", "7 / divisor")] {
+        let ir = lower_to_ir(&format!(
+            concat!(
+                "fn divide(divisor: Int) -> Int\n",
+                "  {}\n",
+                "end\n",
+                "pub fn main(divisor: Int) -> () effects [concurrency, stdio]\n",
+                "  let worker = task::spawn_with(divide, divisor)\n",
+                "  match task::join(worker)\n",
+                "    Ok(_) => stdio::println(\"unexpected success\")\n",
+                "    Err(_) => stdio::println(\"join error\")\n",
+                "  end\n",
+                "  stdio::println(\"after\")\n",
+                "end\n",
+            ),
+            expression,
+        ));
+        let program = generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int]);
+        let Some(output) = run_jvm_program_when_java_is_available(
+            &format!("division-task-{name}"),
+            &program,
+            &["0"],
+        ) else {
+            return;
+        };
 
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        "join error\nafter\n"
-    );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{name}: {stderr}");
+        assert!(stderr.is_empty(), "{name}: {stderr}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "join error\nafter\n",
+            "{name}",
+        );
+    }
 }
