@@ -527,6 +527,15 @@ fn wrong_companion_private_target_effect_reports_target_mismatch() {
     assert!(details.contains("\"companion_path\":\"other.test.veln\""));
     assert!(details.contains("\"companion_target_module\":\"other\""));
     assert!(details.contains("\"effect_module\":\"math\""));
+    assert!(details.contains("\"resolved_effect\":\"math::Ask\""));
+    assert!(!details.contains("resolved_handler"));
+    let [target, declaration] = diagnostic.related.as_slice() else {
+        panic!("expected target and effect declaration notes: {diagnostic:#?}");
+    };
+    assert!(target.to_json().contains("\"kind\":\"companion_target\""));
+    let declaration = declaration.to_json();
+    assert!(declaration.contains("\"kind\":\"effect_declaration\""));
+    assert!(declaration.contains("\"file\":\"math.veln\""));
 }
 
 #[test]
@@ -668,6 +677,12 @@ fn wrong_companion_private_target_handler_reports_target_mismatch() {
     assert!(details.contains("\"companion_path\":\"other.test.veln\""));
     assert!(details.contains("\"companion_target_module\":\"other\""));
     assert!(details.contains("\"handler_module\":\"math\""));
+    assert!(details.contains("\"resolved_handler\":\"math::ask\""));
+    assert!(!details.contains("resolved_effect"));
+    let [target] = diagnostic.related.as_slice() else {
+        panic!("expected only the companion target note: {diagnostic:#?}");
+    };
+    assert!(target.to_json().contains("\"kind\":\"companion_target\""));
 }
 
 #[test]
