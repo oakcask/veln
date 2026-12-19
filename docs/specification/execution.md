@@ -784,8 +784,10 @@ in a `runtime.division_by_zero` trace. The regression in the backend
 `constant_folding.rs` file cited above injects that IR after source checking
 and checks the complete operator trace record consumed by the
 [run report](run-json.md#runtime-failures), including the order of both spans.
-It does not admit a constant-zero source divisor or change the failure
-produced by division by a zero read from a binding.
+A separate regression injects the same operation into a spawned worker and
+checks that the caller can continue after handling the join error. Neither
+fixture admits a constant-zero source divisor or changes the unlocated failure
+from a zero read from a binding.
 
 An accepted module immutable value declaration reaches checked core and typed
 IR. Both representations retain its package, module, and name identity, its

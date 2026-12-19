@@ -89,10 +89,13 @@ for contract and host failures, nested joins, cancellation/interruption
 controls, and cleanup preservation. Update existing task companions that
 currently expect a contract failure to become a join error. Companion coverage
 does not replace the independently identified host-boundary cases above.
-Update the existing JVM division-through-join regression to expect propagation
-instead of a join error. Audit other standard-library joins for cleanup that
-previously depended on receiving a result. Update the current effect, execution,
-HTTP/2, and diagnostic specifications with the resulting runtime boundary.
+Update both JVM division-through-join regressions to expect propagation
+instead of a join error: one uses a zero read from a binding, and the other
+injects an immediate zero into the worker's typed IR after source checking.
+When the second failure propagates, the join must preserve both source
+locations. Audit other standard-library joins for cleanup that previously
+depended on receiving a result. Update the current effect, execution, HTTP/2,
+and diagnostic specifications with the resulting runtime boundary.
 
 ## Readiness and completion
 

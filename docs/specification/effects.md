@@ -1010,11 +1010,17 @@ An ordinary refused call does not contribute its invocation effects. If its
 fixed written result contains a [diagnostic-only callable](types.md#constant-integer-divisor-admission),
 reading that field into a local and calling it does not contribute the
 callable's effects either. Its written result can still support a divisor
-diagnostic. Independent effects from evaluating the original call's
-arguments remain required. A resolved `perform` with a refused argument still
-contributes its nominal effect to static checking. It does not supply an
-admitted result or constrain an omitted private return. Its written operation
-result can still establish an operand type for a
+diagnostic. Passing a pattern binding as a required argument to an ordinary
+call does not admit that call or add its invocation effects if the binding's
+type comes only from a refused call's written ADT result. This holds for
+patterns after a field read, `Ok` success projection, or branch join.
+Independent effects from evaluating the original call's arguments remain
+required.
+
+A resolved `perform` with a refused argument still contributes its nominal
+effect to static checking. It does not supply an admitted result or constrain
+an omitted private return. Its written operation result can still establish
+an operand type for a
 [divisor diagnostic](types.md#constant-integer-divisor-admission). A refused
 handler entry follows the [ordered effect calculation](#ordered-handler-applications).
 A public caller must declare the effects left after that calculation. The

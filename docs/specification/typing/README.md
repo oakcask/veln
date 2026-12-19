@@ -112,10 +112,18 @@ the theorems establish compiler equivalence or runtime safety.
 
 ## Rule coverage
 
-After building the oracle, run the same combined check as the CI summary:
+After building the oracle, export the corpus before running the coverage
+check, as in CI. This keeps compiler export time outside the Prolog check's
+45-second limit.
 
 ```sh
-target/debug/veln-repo-typing-oracle --corpus | swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage
+(
+  set -e
+  facts=$(mktemp)
+  trap 'rm -f "$facts"' EXIT
+  target/debug/veln-repo-typing-oracle --corpus > "$facts"
+  swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage < "$facts"
+)
 ```
 
 This checks the fixtures and the [expression certificates](#local-expression-certificates)

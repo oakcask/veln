@@ -227,10 +227,12 @@ callable payload saved in a record field and invoked through a local alias.
 In project facts, require independent evidence of the resolved owner of a
 qualified constructor head. Keep an unknown owner distinct from a proven
 incompatibility, even when the qualifier spells a known type name.
-Extend the comparison to success projections as well. For `?`,
-distinguish a written `Result` success type from a contextual success type
-on `Err`. Check that saving the `Err` in an unannotated local or alias does
-not turn that contextual type into independent evidence at a branch join.
+Extend the comparison to success projections as well. For `?`, compare an
+independently written `Result` success type and fixed result evidence carried
+by a compiler `Ok` payload. Neither a contextual success type on `Err` nor
+a same-named constructor from another ADT supplies that evidence. Check that
+saving the `Err` in an unannotated local or alias does not turn that contextual
+type into independent evidence at a branch join.
 Use the [current specification's checked examples](../specification/types.md#constant-integer-divisor-admission)
 to distinguish these cases in the comparison. Compare the divisor observation
 independently of any propagation error or admission of the expression that

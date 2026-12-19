@@ -15,12 +15,12 @@ generation failure, emits no JSON.
 
 ## Usage
 
-Run a project entry with `veln run --json ENTRY [PATH ...] [-- ARG ...]` (or the
-command's normal entry-selection options). Parse the single JSON document from
-stdout after a run report or shared diagnostic envelope is produced. A command
-failure before envelope construction writes its diagnostic to standard error
-and leaves standard output empty. `ENTRY` is required; `PATH` supplies optional
-source inputs and arguments after `--` are passed to the entry.
+Run a project entry with `veln run --json ENTRY [PATH ...] [-- ARG ...]`. Parse
+one JSON document from stdout after a run report or shared diagnostic envelope
+is produced. A command failure before envelope construction writes its
+diagnostic to standard error and leaves standard output empty. `ENTRY` is
+required; `PATH` supplies optional source inputs and arguments after `--` are
+passed to the entry.
 For example, a successful result begins:
 
 ```json
@@ -43,12 +43,13 @@ A completed run uses schema version `veln-run-json/v0` and these fields:
 | `stderr` | Captured program standard error. |
 | `error` | `null` for a passed run; a structured error otherwise. |
 
-A passed run has a null `error`. A non-passed run causes the CLI to exit
-unsuccessfully. A normal runtime failure preserves the program output captured
-before and during the failure. For an unsuccessful Java process, a valid
-contract, returned-result, transport, or located-operator record supplies the
-error projection, in that order. If none matches, `error.kind` is `"runtime"`
-and `details.phase` is `"runtime"`. The fallback chooses the first available
+When the CLI emits a run report, it exits with status `0` for `"passed"` and
+`1` otherwise. That CLI status is separate from the report's `exit_code`.
+A runtime failure preserves the program output captured before and during the
+failure. The report decodes both streams as UTF-8, replacing invalid bytes.
+For an unsuccessful Java process, a valid contract, returned-result, transport,
+or located-operator record supplies the error projection, in that order.
+If none matches, `error.kind` and `details.phase` are both `"runtime"`. The fallback chooses the first available
 message in this order:
 
 1. The recorded runtime message.

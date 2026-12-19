@@ -1887,9 +1887,12 @@ in the [type evidence rules](types.md#constant-integer-divisor-admission).
 If the original argument is `x / 0` and the arm evaluates `n / 0` with that
 payload evidence, each division reports its own divisor span and related
 operation. Replacing only `n / 0` with `n / 1` leaves the argument diagnostic.
-The check in
-`examples/specification/check/integer-zero-divisor-saved-generic-payloads/case.toml`
-asserts both locations and their related notes. The
+The
+[`saved payload check`](../../examples/specification/check/integer-zero-divisor-saved-generic-payloads/)
+and
+[`projected payload check`](../../examples/specification/check/integer-zero-divisor-projected-generic-payloads/)
+check both locations and their related notes, including when the pattern
+uses a field, an `Ok` success value, or agreeing failed result arms. The
 [`compound payload`](../../examples/specification/check/integer-zero-divisor-compound-payloads/)
 and [`callable record alias`](../../examples/specification/check/integer-zero-divisor-callable-record-alias/)
 checks cover callable payloads selected through a constructor pattern.

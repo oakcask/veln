@@ -13,8 +13,8 @@ searches directory arguments recursively and selects explicit file arguments.
 It sorts and deduplicates the selected paths. An exact `.test.veln` companion
 is excluded even when explicitly named; naming it alone does not select its
 production source. `_test.veln` integration modules remain ordinary sources.
-If no public source remains, metadata is still emitted and the module section
-says that no source modules were selected.
+If no selected non-companion source remains, metadata is still emitted and
+the module section says that no source modules were selected.
 
 ## Metadata and generated content
 

@@ -5090,14 +5090,15 @@ publish a checked callable binding or admit its invocation. The written type
 cannot complete argument types, contribute invocation effects, or constrain
 an omitted private return.
 
-An ADT known only through this selection does not supply a nominal type to a
-branch join or payload evidence for a different tag. If both arms of an
-`if` independently supply the same written `Box` type, a subsequent pattern
-can use that type for a divisor diagnostic even if both calls failed. The
-checker does not combine the owner, tag, and payload from different arms.
-For example, a written `Result<Int, String>::Err` recovered from an outer
-constructor does not establish `Int` for an `Ok(n)` arm just because a sibling
-branch has a recovery-only `Ok` value.
+An ADT known only through this selection does not supply a nominal type to the
+ordinary branch join or payload evidence for a different tag. An `if` with a
+final `else` or a `match` can preserve the same fixed written ADT type from
+failed result arms for a subsequent divisor check. Different written types
+cannot combine to supply a constructor selection. For example, two failed
+calls with written results `Choice<Int>::Empty` and `Choice<Bool>::Present`
+do not establish `Int` for a subsequent `Present(n) => n / 0` arm. A written
+`Result<Int, String>::Err` recovered from an outer constructor also does not
+establish `Int` for `Ok(n)` beside a recovery-only `Ok` value.
 
 For `?`, the operand's independently established `Result` success type
 supplies the corresponding type of the propagated value. For example,
@@ -5112,8 +5113,10 @@ returns `Result<{n: Int}, String>`, then `(fixed(true, false)?).n % 0`
 reports both the argument mismatch and the zero divisor. The compiler's
 `Ok` can also carry diagnostic-only evidence specific to its payload:
 `match Ok(fixed(true, x / 0))?` with a fixed `Box` result keeps the
-written `Box` type for a valid `Box(n)` arm. An `Err` payload is not
-success evidence, even if context supplies the same type for both slots.
+written `Box` type for a valid `Box(n)` arm. A field of the `Ok` payload
+can be selected after `?` in the same way. An `Err` payload is not success
+evidence, even if context supplies the same type for both slots. A constructor
+named `Ok` from another ADT does not supply compiler `Result` evidence.
 
 A failed constructor whose success type is `Int` only because it recovered
 with its expected type does not supply `Int`: `Ok(true)? / 0` and
@@ -5354,6 +5357,12 @@ exercises static admission of the computed divisor.
   the retained maps. At 128, 256, and 512 rejoins, the test bounds total merge
   work by the number of rejoins times the logarithm of the final field count,
   using work counters rather than elapsed time.
+- Diagnostic-only nominal results:
+  [`selected result tests`](../../crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls/selected_results.rs)
+  compare valid projections with wrong owners, impossible tags, invalid
+  patterns, and conflicting written types. They also check that the
+  projections do not publish generic instances or complete locals and omitted
+  parameters from refused calls.
 - Divisor recovery on shared constructor payloads:
   The regression in
   `crates/veln-sema/src/types/private_inference/scoped_body_inference/divisor_projection_tests.rs`

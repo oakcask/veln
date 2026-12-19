@@ -22,14 +22,16 @@ without it, human diagnostics and process streams are used.
 The entry must be a discovered function. Arguments after `--` are entry
 arguments, not source paths. Parameters may be `String`, `Int`, `Float`,
 or `Bool`. Strings pass through unchanged; integers parse as decimal signed
-integers; floats parse as JVM double-precision decimal text; booleans must be
-exactly `true` or `false`.
+integers; booleans must be exactly `true` or `false`. For `Float`, the CLI
+first validates the argument using Rust's `f64` parser. After launch, the
+JVM entry converts the original text with `Double.parseDouble`.
 
 A final variadic parameter may use those element types and gathers additional
 arguments into `List<T>`. Non-variadic entries require exact arity;
 variadic entries require at least their fixed parameter count. If the entry
-name does not resolve, or its arguments fail arity, type, or conversion
-validation, `run` exits with status 1 before reachable lowering or user code.
+name does not resolve, or its arguments fail the CLI's arity, type, or
+conversion validation, `run` exits with status 1 before reachable lowering or
+user code.
 It writes a human diagnostic to stderr and emits no JSON, even with `--json`.
 
 ## Analysis and execution gates
