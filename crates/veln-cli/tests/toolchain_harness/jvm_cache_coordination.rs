@@ -70,11 +70,16 @@ impl AbandonedCoordinationFixture {
         writer
             .wait()
             .expect("stopped cache writer should be reaped");
+        assert!(
+            self.published_entry.with_extension("lock").is_dir(),
+            "reaping the writer must leave its coordination directory behind"
+        );
     }
 
     fn run_waiter(&self) -> Output {
         let mut waiter = self.cache_command();
-        waiter.env("VELN_INTERNAL_TEST_CACHE_LOCK_WAIT_MS", "2000");
+        // The writer has already been reaped; no other process can release this lock.
+        waiter.env("VELN_INTERNAL_TEST_CACHE_LOCK_WAIT_MS", "50");
         waiter.stdout(Stdio::piped());
         waiter.stderr(Stdio::piped());
         wait_for_bounded_output(
