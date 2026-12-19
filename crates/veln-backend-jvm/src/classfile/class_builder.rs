@@ -223,17 +223,24 @@ impl SerializedClass {
         for method in self.methods {
             method.write(&mut out);
         }
-        write_u16(&mut out, u16::from(attribute.is_some()));
-        if let Some((name, contents)) = attribute {
-            let length = u32::try_from(contents.len()).map_err(|_| {
-                JvmBackendError::new("JVM class attribute exceeds the length limit")
-            })?;
-            write_u16(&mut out, name);
-            write_u32(&mut out, length);
-            out.extend_from_slice(contents);
-        }
+        write_class_attributes(&mut out, attribute)?;
         Ok(out)
     }
+}
+
+fn write_class_attributes(
+    out: &mut Vec<u8>,
+    attribute: Option<(u16, &[u8])>,
+) -> Result<(), JvmBackendError> {
+    write_u16(out, u16::from(attribute.is_some()));
+    if let Some((name, contents)) = attribute {
+        let length = u32::try_from(contents.len())
+            .map_err(|_| JvmBackendError::new("JVM class attribute exceeds the length limit"))?;
+        write_u16(out, name);
+        write_u32(out, length);
+        out.extend_from_slice(contents);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
