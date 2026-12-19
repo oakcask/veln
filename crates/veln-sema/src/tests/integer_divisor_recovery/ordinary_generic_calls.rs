@@ -196,10 +196,10 @@ end
     let mismatch = "type.mismatch";
     let unresolved = "name.unresolved";
     let mut mismatches = Vec::new();
-    for (case, factory, divisor, ids, generic, invocation_effects, admitted_calls) in [
+    for (case, binding, divisor, ids, generic, invocation_effects, admitted_calls) in [
         (
             "refused fixed callable field with zero divisor",
-            "fixed_callable(observe(), false)",
+            "let f = fixed_callable(observe(), false).f",
             0,
             &[zero, mismatch][..],
             &[][..],
@@ -208,7 +208,7 @@ end
         ),
         (
             "refused fixed callable field with nonzero divisor",
-            "fixed_callable(observe(), false)",
+            "let f = fixed_callable(observe(), false).f",
             1,
             &[mismatch],
             &[],
@@ -217,7 +217,7 @@ end
         ),
         (
             "monomorphic written callable field",
-            "mono(false)",
+            "let f = mono(false).f",
             0,
             &[zero, mismatch],
             &[],
@@ -226,7 +226,7 @@ end
         ),
         (
             "admitted generic factory and callable with zero divisor",
-            "fixed_callable(observe(), 1)",
+            "let f = fixed_callable(observe(), 1).f",
             0,
             &[zero],
             &["fixed_callable"],
@@ -235,7 +235,7 @@ end
         ),
         (
             "admitted generic factory and callable with nonzero divisor",
-            "fixed_callable(observe(), 1)",
+            "let f = fixed_callable(observe(), 1).f",
             1,
             &[],
             &["fixed_callable"],
@@ -243,8 +243,62 @@ end
             &["f", "fixed_callable", "observe"],
         ),
         (
+            "refused fixed callable fields joined by if",
+            "let f = (if observe()\n fixed_callable(true, false)\n else\n fixed_callable(true, false)\n end).f",
+            0,
+            &[zero, mismatch, mismatch],
+            &[],
+            &["fs"],
+            &["observe"],
+        ),
+        (
+            "refused fixed callable fields joined by if then destructured",
+            "let {f: f} = if observe()\n fixed_callable(true, false)\n else\n fixed_callable(true, false)\n end",
+            0,
+            &[zero, mismatch, mismatch],
+            &[],
+            &["fs"],
+            &["observe"],
+        ),
+        (
+            "refused fixed callable fields joined by match",
+            "let f = (match observe()\n true => fixed_callable(true, false)\n false => fixed_callable(true, false)\n end).f",
+            0,
+            &[zero, mismatch, mismatch],
+            &[],
+            &["fs"],
+            &["observe"],
+        ),
+        (
+            "refused fixed callable fields joined by match with nonzero divisor",
+            "let f = (match observe()\n true => fixed_callable(true, false)\n false => fixed_callable(true, false)\n end).f",
+            1,
+            &[mismatch, mismatch],
+            &[],
+            &["fs"],
+            &["observe"],
+        ),
+        (
+            "admitted fixed callable fields joined by if",
+            "let f = (if observe()\n fixed_callable(true, 1)\n else\n fixed_callable(true, 1)\n end).f",
+            0,
+            &[zero],
+            &["fixed_callable", "fixed_callable"],
+            &["fs", "net", "time"],
+            &["f", "fixed_callable", "fixed_callable", "observe"],
+        ),
+        (
+            "refused fixed Bool callable fields joined by if",
+            "let f = (if observe()\n fixed_bool(true, false)\n else\n fixed_bool(true, false)\n end).f",
+            0,
+            &[unresolved, mismatch, mismatch],
+            &[],
+            &["fs"],
+            &["observe"],
+        ),
+        (
             "refused fixed Bool result",
-            "fixed_bool(observe(), false)",
+            "let f = fixed_bool(observe(), false).f",
             0,
             &[unresolved, mismatch],
             &[],
@@ -253,7 +307,7 @@ end
         ),
         (
             "wrong factory arity",
-            "fixed_callable(observe())",
+            "let f = fixed_callable(observe()).f",
             0,
             &["core.call_arity_mismatch", unresolved],
             &[],
@@ -262,7 +316,7 @@ end
         ),
         (
             "callable result depends on the factory type argument",
-            "dependent(1, false, pure_one)",
+            "let f = dependent(1, false, pure_one).f",
             0,
             &[unresolved, mismatch],
             &[],
@@ -273,7 +327,7 @@ end
         eprintln!("{case}");
         let source = format!(
             "{DECLARATIONS}{declarations}fn pure_one() -> Int\n 1\nend\n\
-             fn caller() -> Int\n let f = {factory}.f\n f() / {divisor}\nend\n"
+             fn caller() -> Int\n {binding}\n f() / {divisor}\nend\n"
         );
         let (fixture, diagnostics) = analyze(&source);
         let expected = (ids.to_vec(), generic.to_vec(), invocation_effects.to_vec());
@@ -305,15 +359,22 @@ end
 #[test]
 fn fixed_generic_divisor_evidence_does_not_publish_tentative_binding_completion() {
     let mut mismatches = Vec::new();
-    for (prefix, call, suffix, dividend) in [
-        ("", "fixed", "", ""),
-        ("", "fixed_record", ".n", ""),
-        ("(", "fixed_result", "?).n", ""),
-        ("(match ", "fixed_box", "\n Box::Box(n) => n\n end)", ""),
-        ("let f = ", "fixed_callable", ".f", "\n f()"),
+    for (prefix, call, suffix, dividend, mismatch_count) in [
+        ("", "fixed", "", "", 1),
+        ("", "fixed_record", ".n", "", 1),
+        ("(", "fixed_result", "?).n", "", 1),
+        ("(match ", "fixed_box", "\n Box::Box(n) => n\n end)", "", 1),
+        ("let f = ", "fixed_callable", ".f", "\n f()", 1),
+        (
+            "let f = (if true\n ",
+            "fixed_callable",
+            "\n else\n fixed_callable(true, false)\n end).f",
+            "\n f()",
+            2,
+        ),
     ] {
         for (op, divisor) in [("/", 1), ("/", 0), ("%", 0)] {
-            let case = format!("{call}(){suffix}{dividend} {op} {divisor}");
+            let case = format!("{prefix}{call}(){suffix}{dividend} {op} {divisor}");
             eprintln!("{case}");
             let source = format!(
                 "{DECLARATIONS}fn empty<T>() -> Vec<T>
@@ -338,7 +399,7 @@ end
 "
             );
             let (fixture, diagnostics) = analyze(&source);
-            let mut expected = vec!["type.mismatch"];
+            let mut expected = vec!["type.mismatch"; mismatch_count];
             if divisor == 0 {
                 expected.push(if op == "/" {
                     "type.division_by_zero"

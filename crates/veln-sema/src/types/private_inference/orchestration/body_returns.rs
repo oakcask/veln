@@ -179,8 +179,8 @@ impl<'a> BodyReturnPass<'a> {
         provisional: &mut BTreeSet<usize>,
         replay: &mut ReturnReplay,
     ) {
-        if evidence.prerequisites.refused_prefix
-            && (evidence.prerequisites.waits_for_return || provisional.contains(&index))
+        if evidence.prerequisites.refused_prefix()
+            && (evidence.prerequisites.waits_for_return() || provisional.contains(&index))
         {
             // Rechecking with newly inferred parameters must not turn a
             // refused recursive read into an independent tail witness.

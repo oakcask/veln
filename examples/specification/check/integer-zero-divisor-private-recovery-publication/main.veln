@@ -121,3 +121,27 @@ pub fn missing_field(flag: Bool, x: Int) -> Int
     _ => x
   end
 end
+
+fn recursive_saved(flag: Bool)
+  let alias = begin
+    let seed = if flag
+      1
+    else
+      recursive_saved(true)
+    end
+    defer
+      1 / 0
+      ()
+    end
+    seed
+  end
+  alias
+end
+
+fn publish<T>(x: T) -> () effects [time]
+  ()
+end
+
+pub fn recursive_caller(flag: Bool) -> ()
+  publish<Int>(recursive_saved(flag))
+end

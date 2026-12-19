@@ -1,0 +1,36 @@
+use library
+
+pub type StreamInput = StreamReadOutcome
+
+type Wrapper
+  Wrap(library::Exposed, Int)
+end
+
+fn mismatched(x: Wrapper) -> Int
+  match x
+    Wrap(StreamInput::Chunk(_), n) => n / 0
+    _ => 1
+  end
+end
+
+fn unqualified(x: Wrapper) -> Int
+  match x
+    Wrap(Chunk(_), n) => n / 0
+    _ => 1
+  end
+end
+
+fn qualified(x: Wrapper) -> Int
+  match x
+    Wrap(library::Exposed::Chunk(_), n) => n / 0
+    _ => 1
+  end
+end
+
+fn good() -> Int
+  1
+end
+
+fn bad() -> Int
+  false
+end

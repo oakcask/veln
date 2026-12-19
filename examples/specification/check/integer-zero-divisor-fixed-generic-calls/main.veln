@@ -365,3 +365,21 @@ pub fn admitted_callable_field() -> Int
 	let f = fixed_callable(true, 1).f
 	f() / 0
 end
+
+pub fn joined_refused_callable_field(flag: Bool) -> Int
+	let f = (if flag
+		fixed_callable(true, false)
+	else
+		fixed_callable(true, false)
+	end).f
+	f() / 0
+end
+
+pub fn joined_refused_callable_pattern(flag: Bool) -> Int
+	let {f: f} = if flag
+		fixed_callable(true, false)
+	else
+		fixed_callable(true, false)
+	end
+	f() / 0
+end

@@ -3297,6 +3297,22 @@ test(valid_sibling_pattern_keeps_divisor_evidence) :-
     catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
     assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
 
+test(duplicate_record_pattern_field_cannot_supply_divisor_evidence,
+     [forall(member(Field-Binders,[first-"n, a: _",later-"_, a: n"]))]) :-
+    format(string(Source), 'fn f() -> Int~n  let {a: ~s} = {a: 1}~n  n / 0~nend~nfn good() -> Int~n  1~nend~nfn bad() -> Int~n  false~nend~n', [Binders]),
+    module_facts(Source,Facts),
+    memberchk(node(_,_,binary('Divide'),[_,Right],_,_,_),Facts),
+    Refusal = refused_divisor(Right,'Divide'),
+    certificate(Facts,Summary),
+    ( Field == first ->
+        assertion(sub_string(Summary,_,_,_,"- refused binary: 1\n")),
+        selectchk(Refusal,Facts,WithoutDiagnostic),
+        catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+        assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0)))
+    ; assertion(\+ memberchk(Refusal,Facts)),
+      catch(certificate([Refusal|Facts],_),error(invalid_certificate(test,Id,Detail),_),true),
+      assertion(Id == Right), assertion(Detail = conflicting_divisor_pattern('Divide',_)) ).
+
 qualified_same_tag_divisor(Owner,Facts,Arm,Right) :-
     format(string(Source), 'type A\n  Same(Int)\nend\ntype B\n  Same(Int)\nend\nfn f(x: A) -> Int\n  match x\n    ~w::Same(n) => n / 0\n    _ => 1\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n', [Owner]),
     module_facts(Source,Facts),
@@ -3365,6 +3381,27 @@ test(qualified_divisor_pattern_leaves_project_alias_unresolved) :-
            ( certificate(Observation,Summary),
              assertion(sub_string(Summary,_,_,_,"- unsupported binary: 1\n")),
              assertion(\+ sub_string(Summary,_,_,_,'- refused binary:')) )).
+
+test(scoped_divisor_pattern_does_not_select_owner_by_spelling) :-
+    Root = 'docs/specification/typing/typing-fixtures/projects/divisor-pattern-owner',
+    project_sources(Root,['std/alias_shadow.veln'],[Facts]),
+    memberchk(arm(_,Bad,variant(['Wrap'],[variant(['StreamInput','Chunk'],_),_])),Facts),
+    memberchk(arm(_,Unqualified,variant(['Wrap'],[variant(['Chunk'],_),_])),Facts),
+    memberchk(arm(_,Qualified,variant(['Wrap'],[variant([library,'Exposed','Chunk'],_),_])),Facts),
+    maplist(divisor_arm_refusal(Facts),[Bad,Unqualified,Qualified],[Forged,Required,Unsupported]),
+    assertion(\+ memberchk(Forged,Facts)),
+    assertion(memberchk(Unsupported,Facts)),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"- refused binary: 1\n")),
+    assertion(sub_string(Summary,_,_,_,"- unsupported binary: 2\n")),
+    certificate([Forged|Facts],WithForged),
+    assertion(WithForged == Summary),
+    selectchk(Required,Facts,WithoutDiagnostic), Required = refused_divisor(Right,'Divide'),
+    catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
+
+divisor_arm_refusal(Facts,Arm,refused_divisor(Right,'Divide')) :-
+    memberchk(node(_,Arm,binary('Divide'),[_,Right],_,_,_),Facts).
 
 whole_pattern_divisor_facts(Form,Field,Facts,PatternSite,Right) :-
     ( Form == partial_match -> Generics = "<T>", Payload = "T"

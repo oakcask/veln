@@ -194,20 +194,22 @@ pub(super) fn infer_private_function_tail_evidence(
     // still contribute despite a rejected statement elsewhere in the body.
     let refusal = outcome.value_refusal();
     let ty = if refusal == ValueRefusal::None
-        && (!prerequisites.waits_for_return
+        && (!prerequisites.waits_for_return()
             || (outcome.awaiting_private_return && outcome.may_contribute))
     {
         outcome.ty
     } else {
         Type::Unknown
     };
+    // Only recheck a type that depends on settling the wait. A discarded
+    // pending statement does not make an independently typed tail provisional.
+    let awaiting_private_return =
+        prerequisites.waits_for_return() && outcome.awaiting_private_return;
     PrivateTailEvidence {
         ty,
         refusal,
         prerequisites,
-        // Only recheck a type that depends on settling the wait. A discarded
-        // pending statement does not make an independently typed tail provisional.
-        awaiting_private_return: prerequisites.waits_for_return && outcome.awaiting_private_return,
+        awaiting_private_return,
     }
 }
 
@@ -457,6 +459,9 @@ fn bind_private_let_pattern(
     let bindings = &mut context.bindings[count..];
     apply_result_recovery_to_pattern(pattern, Some(ty), &initializer.recovery_only, bindings);
     let awaiting_private_return = pattern_accepted && initializer.awaiting_private_return;
+    if pattern_accepted {
+        initializer.tail_prerequisites().bind(pattern, ty, bindings);
+    }
     if awaiting_private_return {
         // An empty selected path is positive evidence here, not the absence
         // of provenance. Preserve it even for a scalar initializer.

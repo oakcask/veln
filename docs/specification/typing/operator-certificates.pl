@@ -614,6 +614,10 @@ selected_view(Rules,I,View,[payload(Names,Arity,N)|Steps],Selected) :-
 % Keep the arity and each ordinal in small entries: reading one payload
 % must not visit or copy the containing sequence.
 view_payload_arity(Rules,I,View,Names,Arity) :-
+    % Only a bare tag selects relative to the subject in a scoped project.
+    % Short nominal IDs (including prelude IDs) are not scope lookups. Apply
+    % this before caching or projecting, not just when validating siblings.
+    ( Names = [_] ; Names = [_,_], \+ trie_lookup(I,scoped_source_types,true) ),
     Key = divisor_type_payload_arity(View,Names),
     ( trie_lookup(I,Key,Found) -> true
     ; ( view_nominal(I,View,T), pattern_payloads(Rules,I,T,Names,Types) ->

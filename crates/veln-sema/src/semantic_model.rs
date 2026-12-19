@@ -2,7 +2,9 @@ use std::borrow::Cow;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
+mod body_tail_prerequisites;
 mod checking_context;
+pub(crate) use body_tail_prerequisites::BodyTailPrerequisites;
 mod ground_type;
 #[cfg(test)]
 pub(crate) use ground_type::take_validation_work as take_ground_validation_work;

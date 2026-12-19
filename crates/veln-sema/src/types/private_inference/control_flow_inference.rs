@@ -30,6 +30,7 @@ pub(super) fn infer_private_match_type(
     let rejected_selection =
         match_selection_refusal(arms, &scrutinee_outcome, &selection_prefix_refusal);
     let refused_scrutinee = scrutinee_outcome.divisor_refused;
+    let prerequisites = scrutinee_outcome.tail_prerequisites();
     let scrutinee_type = scrutinee_outcome.ty;
     context.bindings.match_refinements.prepare_module_root(
         scrutinee,
@@ -51,7 +52,7 @@ pub(super) fn infer_private_match_type(
         scrutinee_outcome.selected_constraints,
         selection_prefix_refusal,
     )
-    .with_pending_scrutinee(scrutinee_outcome.awaiting_private_return);
+    .with_return_waits(scrutinee_outcome.awaiting_private_return, prerequisites);
     let results = infer_private_control_flow_results(
         arms.iter().map(|arm| (&arm.expr, Some(&arm.pattern))),
         Some(scope),
@@ -234,6 +235,7 @@ struct ControlFlowResults {
     join_failed: bool,
     has_branch_value: bool,
     has_selected_evidence: bool,
+    tail_prerequisites: BodyTailPrerequisites,
     value_refusal: ValueRefusal,
     recovery_only: ValueRefusal,
     selected_fields: SelectedFieldResults,
@@ -257,6 +259,7 @@ impl ControlFlowResults {
             join_failed: false,
             has_branch_value: false,
             has_selected_evidence: false,
+            tail_prerequisites: Default::default(),
             value_refusal: ValueRefusal::None,
             recovery_only: ValueRefusal::None,
             selected_fields: SelectedFieldResults::default(),
@@ -300,6 +303,13 @@ impl ControlFlowResults {
             .as_ref()
             .is_some_and(|fact| !fact.has_recovery());
         if pattern_accepted {
+            // A still-unknown recursive arm can be a prerequisite of the
+            // join. Do not use the arm's evaluation wait, which a rejected
+            // prefix has already cleared.
+            if !outcome.has_rejected_value() {
+                self.tail_prerequisites
+                    .merge(&outcome.tail_prerequisites(), &mut joins);
+            }
             self.recovery_only |= outcome.recovery_only.refusal();
         }
         self.value_refusal |= outcome.value_refusal();
@@ -342,7 +352,14 @@ impl ControlFlowResults {
     ) -> PrivateExprInference {
         let pending_selection = inputs.is_pending();
         let mut result = inputs.finish(self.outcome(context), refusal, context);
-        if pending_selection && !result.awaiting_private_return {
+        if pending_selection && result.awaiting_private_return {
+            let mut prerequisites = result.tail_prerequisites();
+            prerequisites.merge(
+                &BodyTailPrerequisites::pending(true),
+                &mut context.bindings.recovery_joins.borrow_mut(),
+            );
+            result = result.with_tail_prerequisites(prerequisites);
+        } else if pending_selection {
             result.may_contribute = false;
             result.selected_constraints = result
                 .selected_constraints
@@ -356,7 +373,10 @@ impl ControlFlowResults {
             && let Some(mut outcome) = self.selected_fields.outcome()
         {
             outcome.selection_prefix_refusal = self.selection_prefix_refusal;
-            return self.evaluations.defer_result(outcome, true, context);
+            return self
+                .evaluations
+                .defer_result(outcome, true, context)
+                .with_tail_prerequisites(self.tail_prerequisites);
         }
         let mut outcome =
             PrivateExprInference::successful(materialize_private_control_flow_result(
@@ -394,6 +414,7 @@ impl ControlFlowResults {
             && !outcome.has_rejected_value();
         self.evaluations
             .defer_result(outcome, usable_result, context)
+            .with_tail_prerequisites(self.tail_prerequisites)
     }
 }
 

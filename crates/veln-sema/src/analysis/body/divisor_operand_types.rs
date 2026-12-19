@@ -71,7 +71,11 @@ impl OperandEvidence {
     }
 
     pub(super) fn diagnostic_pattern_payload(ty: &Type) -> Self {
-        Self::unwitnessed().with_diagnostic_selection(ty)
+        let mut evidence = Self::unwitnessed().with_diagnostic_selection(ty);
+        evidence
+            .extra
+            .union(&IntBranchEvidence::diagnostic_callable_paths(ty));
+        evidence
     }
 
     fn with_diagnostic_selection(mut self, ty: &Type) -> Self {
@@ -125,6 +129,10 @@ impl OperandEvidence {
                 observed
             });
         evidence.for_reported_type(payload)
+    }
+
+    pub(super) fn has_independent_selection(&self) -> bool {
+        !self.extra.is_empty() || self.diagnostic.is_some()
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -207,14 +215,18 @@ impl IntTypeEvidence {
         node: NodeId,
         binding: &Binding,
     ) -> bool {
-        let Some(Type::Function { return_type, .. }) = self
-            .bindings
-            .get(&binding.identity)
-            .and_then(OperandEvidence::written_type)
-        else {
+        let Some(evidence) = self.bindings.get(&binding.identity) else {
             return false;
         };
-        let selected = OperandEvidence::diagnostic_pattern_payload(return_type);
+        let selected = if let Some(Type::Function { return_type, .. }) = evidence.written_type() {
+            OperandEvidence::diagnostic_pattern_payload(return_type)
+        } else {
+            let result = evidence.extra.field(DIAGNOSTIC_CALL_RESULT);
+            if result.is_empty() {
+                return false;
+            }
+            result.for_reported_type(&Type::Unknown)
+        };
         self.record(node, selected);
         true
     }
@@ -255,10 +267,13 @@ impl IntTypeEvidence {
             evidence.observe(ty, &ResultRecovery::default());
         }
         let mut projected = evidence.for_reported_type(reported);
-        if *reported == Type::Unknown {
-            projected.diagnostic = written
-                .and_then(|written| written.selection_type)
-                .map(|ty| DiagnosticSelection::Written(Arc::new(ty.clone())));
+        if *reported == Type::Unknown
+            && let Some(ty) = written.and_then(|written| written.selection_type)
+        {
+            projected
+                .extra
+                .union(&IntBranchEvidence::diagnostic_callable_paths(ty));
+            projected.diagnostic = Some(DiagnosticSelection::Written(Arc::new(ty.clone())));
         }
         self.record(node, projected);
     }
@@ -266,7 +281,7 @@ impl IntTypeEvidence {
     pub(super) fn has_extra_result(&self, node: NodeId) -> bool {
         self.expressions
             .get(&node)
-            .is_some_and(|evidence| !evidence.extra.is_empty() || evidence.diagnostic.is_some())
+            .is_some_and(OperandEvidence::has_independent_selection)
     }
 
     pub(super) fn forward_selected_result(&mut self, node: NodeId, selected: Option<NodeId>) {
@@ -431,7 +446,38 @@ pub(super) struct IntBranchEvidence {
     fields: Option<Arc<WitnessFields>>,
 }
 
+// Only diagnostic-only callable results use this step. Ordinary function
+// evidence is keyed by the admitted signature's arity and parameter positions.
+const DIAGNOSTIC_CALL_RESULT: &str = "<diagnostic call result>";
+
 impl IntBranchEvidence {
+    fn diagnostic_callable_paths(ty: &Type) -> Self {
+        let mut fields = BTreeMap::new();
+        match ty {
+            Type::Function { return_type, .. } => {
+                let result = Self::observe_type(
+                    return_type,
+                    &ResultRecovery::default(),
+                    &mut HashMap::new(),
+                    true,
+                );
+                if !result.is_empty() {
+                    fields.insert(DIAGNOSTIC_CALL_RESULT.into(), result);
+                }
+            }
+            Type::Record(children) => {
+                for (name, child) in children {
+                    fields
+                        .entry(name.clone())
+                        .or_insert_with(|| Self::diagnostic_callable_paths(child));
+                }
+                fields.retain(|_, evidence| !evidence.is_empty());
+            }
+            _ => {}
+        }
+        Self::new(false, fields)
+    }
+
     fn new(established: bool, fields: BTreeMap<String, Self>) -> Self {
         Self {
             established,
@@ -497,7 +543,7 @@ impl IntBranchEvidence {
         if *actual == Type::int() && !missing.is_whole() {
             self.established = true;
         } else {
-            let observed = Self::observe_type(actual, missing, &mut HashMap::new());
+            let observed = Self::observe_type(actual, missing, &mut HashMap::new(), false);
             self.union(&observed);
         }
     }
@@ -506,6 +552,7 @@ impl IntBranchEvidence {
         actual: &'a Type,
         missing: &ResultRecovery,
         clean: &mut HashMap<(&'a str, *const Type), Self>,
+        diagnostic_callable: bool,
     ) -> Self {
         if missing.is_whole() {
             return Self::default();
@@ -521,7 +568,10 @@ impl IntBranchEvidence {
         if let Some(observed) = key.and_then(|key| clean.get(&key)) {
             return observed.clone();
         }
-        let mut result = Self::new(false, Self::observe_fields(actual, missing, clean));
+        let mut result = Self::new(
+            false,
+            Self::observe_fields(actual, missing, clean, diagnostic_callable),
+        );
         if let Some((identity, _)) = nominal_arguments(actual) {
             result.observe_owner(identity);
         }
@@ -535,6 +585,7 @@ impl IntBranchEvidence {
         actual: &'a Type,
         missing: &ResultRecovery,
         clean: &mut HashMap<(&'a str, *const Type), Self>,
+        diagnostic_callable: bool,
     ) -> WitnessFields {
         let mut fields = BTreeMap::new();
         let mut seen = std::collections::HashSet::new();
@@ -542,12 +593,25 @@ impl IntBranchEvidence {
             if (!matches!(actual, Type::Record(_)) || seen.insert(name.to_string()))
                 && has_int_evidence_paths(ty)
             {
-                let field = Self::observe_type(ty, &missing.field(name), clean);
+                let field =
+                    Self::observe_type(ty, &missing.field(name), clean, diagnostic_callable);
                 if !field.is_empty() {
                     fields.insert(name.to_string(), field);
                 }
             }
         });
+        if diagnostic_callable
+            && let Type::Function {
+                params, variadic, ..
+            } = actual
+        {
+            let arity = params.len();
+            let variadic = variadic.is_some();
+            let name = function_child(arity, variadic, arity + usize::from(variadic));
+            if let Some(result) = fields.get(&name) {
+                fields.insert(DIAGNOSTIC_CALL_RESULT.into(), result.clone());
+            }
+        }
         fields
     }
 

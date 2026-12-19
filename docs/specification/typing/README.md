@@ -2454,8 +2454,9 @@ Before proving an `Int` type through a constructor payload in a `let` or
 It then checks the whole selected constructor pattern, including nested
 payloads, against the independently reconstructed subject. An absent field
 outside the selection does not refute it. When an enclosing record pattern
-repeats a field, only the first occurrence can supply the selection. The
-certificate uses written types or the selected constructor's declaration,
+repeats a field, only the first occurrence can supply a binding or a
+constructor selection for the proof. The certificate uses written types or
+the selected constructor's declaration,
 not admission of its arguments. It also checks the
 [names visible at the pattern](../name-resolution.md#value-calls-and-shadowing)
 and that the selected binder can enter scope in pattern order.
@@ -2489,10 +2490,11 @@ even when the conflict is nested in a sibling payload. This does not rule out
 an unqualified `Some` selected against the builtin subject. A divisor refusal
 observed through an incompatible pattern is inconsistent with the pattern.
 In scoped project facts, a short declaration ID and a matching tag do not
-establish the owner of a qualifier that could be an import alias. If a
-required premise is missing and no contradiction is known, the pattern does
-not prove or refute the operand type. A reported refusal does not fill in
-that premise.
+establish the owner of a qualifier that could be an import alias. The model
+can still use a bare tag against the reconstructed subject type. A qualified
+head without independent owner evidence leaves payload selection unsupported
+unless another premise proves the pattern incompatible. Neither a reported
+refusal nor a retained pattern selection fills in the missing premise.
 
 The [fact tests](typing-facts-tests.pl) distinguish an absent field in an
 unselected part of the enclosing record from an absent field in a payload

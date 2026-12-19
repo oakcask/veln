@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 95
+length = 101
 
 [[diagnostics]]
 id = "type.mismatch"
@@ -852,3 +852,51 @@ id = "type.division_by_zero"
 [diagnostics.span]
 line = 366
 column = 8
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+line = 371
+column = 24
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+line = 373
+column = 24
+
+[[json_assert]]
+path = "diagnostics.97.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.97.span"
+equals = {"file": "main.veln", "start": {"line": 375, "column": 8, "offset": 6177}, "end": {"line": 375, "column": 9, "offset": 6178}}
+
+[[json_assert]]
+path = "diagnostics.97.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 375, "column": 2, "offset": 6171}, "end": {"line": 375, "column": 9, "offset": 6178}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+line = 380
+column = 24
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+line = 382
+column = 24
+
+[[json_assert]]
+path = "diagnostics.100.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.100.span"
+equals = {"file": "main.veln", "start": {"line": 384, "column": 8, "offset": 6342}, "end": {"line": 384, "column": 9, "offset": 6343}}
+
+[[json_assert]]
+path = "diagnostics.100.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 384, "column": 2, "offset": 6336}, "end": {"line": 384, "column": 9, "offset": 6343}}}]

@@ -353,6 +353,7 @@ struct RecordFieldFacts {
     recovered: Vec<(String, crate::semantic_model::ResultRecovery)>,
     rejected_constraints: Vec<(String, crate::semantic_model::ResultRecovery)>,
     refused_prefixes: Vec<(String, crate::semantic_model::ResultRecovery)>,
+    tail_prerequisites: Vec<(String, BodyTailPrerequisites)>,
 }
 
 impl RecordFieldFacts {
@@ -361,6 +362,11 @@ impl RecordFieldFacts {
         if constraints.has_recovery() {
             self.rejected_constraints
                 .push((field.to_owned(), constraints));
+        }
+        let prerequisites = outcome.tail_prerequisites();
+        if prerequisites.waits_for_return() || prerequisites.refused_prefix() {
+            self.tail_prerequisites
+                .push((field.to_owned(), prerequisites));
         }
         let prefix = outcome.selection_prefix_for_binding();
         if outcome.recovery_only.has_recovery() {
@@ -383,7 +389,7 @@ impl RecordFieldFacts {
             ResultRecovery::whole(true)
         });
         outcome.selection_prefix_refusal = ResultRecovery::record(self.refused_prefixes);
-        outcome
+        outcome.with_tail_prerequisites(BodyTailPrerequisites::record(self.tail_prerequisites))
     }
 }
 

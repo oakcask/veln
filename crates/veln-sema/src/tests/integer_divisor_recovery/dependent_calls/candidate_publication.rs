@@ -52,6 +52,96 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             Some(division),
         ),
         (
+            "direct defer in begin saved to a local",
+            "",
+            "let alias = begin\n {body}\n end\n alias",
+            Evaluation::Inline,
+            "Int",
+            None,
+            Some(division),
+        ),
+        (
+            "indirect defer after call-site parameter inference saved to a local",
+            "",
+            "let alias = begin\n {body}\n end\n alias",
+            Evaluation::CallWithInferredParameter,
+            "Int",
+            None,
+            Some(division),
+        ),
+        (
+            "selected record field reads the refused recursive initializer",
+            "",
+            "{value: begin\n {body}\n end}.value",
+            Evaluation::Inline,
+            "Int",
+            None,
+            Some(division),
+        ),
+        (
+            "destructured record field reads the refused recursive initializer",
+            "",
+            "let {value: alias} = {value: begin\n {body}\n end}\n alias",
+            Evaluation::Inline,
+            "Int",
+            None,
+            Some(division),
+        ),
+        (
+            "independent record field discards the refused recursive initializer",
+            "",
+            "{value: begin\n {body}\n end, independent: 2}.independent",
+            Evaluation::Inline,
+            "Int",
+            None,
+            None,
+        ),
+        (
+            "match binding reads the refused recursive initializer",
+            "",
+            "match begin\n {body}\n end\n alias => alias\n end",
+            Evaluation::Inline,
+            "Int",
+            None,
+            Some(division),
+        ),
+        (
+            "match wildcard discards the refused recursive initializer",
+            "",
+            "match begin\n {body}\n end\n _ => 2\n end",
+            Evaluation::Inline,
+            "Int",
+            None,
+            None,
+        ),
+        (
+            "direct defer before an independent tail saved to a local",
+            "",
+            "let alias = begin\n {independent_defer}\n seed\n end\n alias",
+            Evaluation::Inline,
+            "Int",
+            None,
+            None,
+        ),
+        (
+            "direct defer in a recursive if arm saved to a local",
+            "",
+            "let alias = if flag\n {body}\n else\n 2\n end\n alias",
+            Evaluation::Inline,
+            "Int",
+            None,
+            Some(division),
+        ),
+        (
+            "direct defer in a recursive match arm saved to a local",
+            "",
+            "let alias = match flag\n true => begin\n {body}\n end\n false => 2\n end\n alias",
+            Evaluation::Inline,
+            "Int",
+            None,
+            Some(division),
+        ),
+        (
             "indirect defer in begin",
             "",
             "begin\n {body}\n end",
@@ -112,7 +202,8 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
     {
         let body = shape
             .replace("{body}", &format!("{defer}\n seed"))
-            .replace("{defer}", defer);
+            .replace("{defer}", defer)
+            .replace("{independent_defer}", &defer.replace("f(true)", "2"));
         for divisor in ["0", "1"] {
             let refused = divisor == "0" && blocked_ids.is_some();
             let expected_ids = if divisor == "0" {
@@ -258,7 +349,22 @@ fn check_call_admission(
 ) {
     let bodies = crate::typing_oracle::observations::observe(fixture);
     let mut decisions = call_decisions(fixture, &bodies, "caller");
-    decisions.retain(|(name, _)| name != "f");
+    let calls_to_f = decisions
+        .extract_if(.., |(name, _)| name == "f")
+        .map(|(_, admitted)| admitted)
+        .collect::<Vec<_>>();
+    if calls_to_f != [!refused, !refused] {
+        mismatches.push(format!("{case}: caller's two f admissions: {calls_to_f:?}"));
+    }
+    let producer_decisions = call_decisions(fixture, &bodies, "f");
+    if producer_decisions
+        .iter()
+        .any(|(target, admitted)| target == "f" && *admitted == refused)
+    {
+        mismatches.push(format!(
+            "{case}: unexpected recursive admission: {producer_decisions:?}"
+        ));
+    }
     let expected = if refused {
         let mut expected = vec![
             ("independent".into(), true),

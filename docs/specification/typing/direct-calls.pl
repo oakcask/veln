@@ -183,7 +183,9 @@ index_divisor_pattern(I,Path,Pattern,Origin,Reversed) :-
 
 index_divisor_pattern(I,Path,binding(Key,_),Origin,Reversed,Scope) :- !,
     reverse(Reversed,Steps),
-    ( Scope = constructor(Check) -> true ; Check = none ),
+    ( Scope == repeated_field -> Check = incompatible
+    ; Scope = constructor(Check) -> true
+    ; Check = none ),
     store(I,Path,divisor_binding(Key),binding(Origin,Steps,Check)).
 index_divisor_pattern(I,Path,fields(Fields),Origin,Reversed,Scope) :- !,
     forall(member(Label-P,Fields),

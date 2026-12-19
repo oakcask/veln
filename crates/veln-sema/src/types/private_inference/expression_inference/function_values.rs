@@ -119,6 +119,7 @@ fn private_local_value_type(
             bindings.caller(),
         );
     }
+    let prerequisites = bindings[index].private_tail_prerequisites.clone();
     if bindings[index].awaiting_private_return {
         let ty = infer_private_local_name_type(
             index,
@@ -141,7 +142,8 @@ fn private_local_value_type(
             recovery_only: bindings[index].private_recovery_only.clone(),
             selection_prefix_refusal: bindings[index].selection_prefix_refusal.clone(),
             ..PrivateExprInference::awaiting_private_return()
-        };
+        }
+        .with_tail_prerequisites(prerequisites);
     }
     let recovery = bindings[index].private_recovery_only.clone();
     let selected_constraints = bindings[index].private_selected_constraints.clone();
@@ -159,7 +161,7 @@ fn private_local_value_type(
     outcome.selected_constraints = selected_constraints.or_else(|| Some(recovery.clone()));
     outcome.recovery_only = recovery;
     outcome.selection_prefix_refusal = selection_prefix_refusal;
-    outcome
+    outcome.with_tail_prerequisites(prerequisites)
 }
 
 pub(super) fn private_nullary_constructor<'a>(

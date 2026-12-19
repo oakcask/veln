@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 20
+length = 21
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -204,3 +204,15 @@ equals = "type.field_missing"
 [[json_assert]]
 path = "diagnostics.19.span.start.line"
 equals = 118
+
+[[json_assert]]
+path = "diagnostics.20.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.20.span"
+equals = {"file": "main.veln", "start": {"line": 133, "column": 11, "offset": 2120}, "end": {"line": 133, "column": 12, "offset": 2121}}
+
+[[json_assert]]
+path = "diagnostics.20.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 133, "column": 7, "offset": 2116}, "end": {"line": 133, "column": 12, "offset": 2121}}}]

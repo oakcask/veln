@@ -56,6 +56,7 @@ fn infer_private_field_access(
 ) -> PrivateExprInference {
     let base_outcome = context.infer_field_base(base);
     let constraints = base_outcome.signature_constraint_recovery().field(field);
+    let prerequisites = base_outcome.tail_prerequisites().field(field);
     let base_type = base_outcome.ty;
     let (ty, missing) = private_field_projection(expr, base, field, &base_type, context);
     let mut outcome = if missing {
@@ -82,7 +83,11 @@ fn infer_private_field_access(
     }
     outcome.accepted &=
         !outcome.has_rejected_value() && !outcome.selection_prefix_refusal.has_recovery();
-    outcome
+    if missing {
+        outcome
+    } else {
+        outcome.with_tail_prerequisites(prerequisites)
+    }
 }
 
 fn private_field_projection(

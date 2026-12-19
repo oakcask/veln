@@ -240,6 +240,7 @@ pub(crate) struct Binding {
     pub(crate) selection_prefix_refusal: super::ResultRecovery,
     // A scratch binding whose initializer needs the private return fixed point.
     pub(crate) awaiting_private_return: bool,
+    pub(crate) private_tail_prerequisites: super::BodyTailPrerequisites,
 }
 
 #[derive(Clone)]
@@ -280,6 +281,7 @@ impl Clone for Binding {
             private_selected_constraints: self.private_selected_constraints.clone(),
             selection_prefix_refusal: self.selection_prefix_refusal.clone(),
             awaiting_private_return: self.awaiting_private_return,
+            private_tail_prerequisites: self.private_tail_prerequisites.clone(),
         }
     }
 }
@@ -335,6 +337,7 @@ impl Binding {
             private_selected_constraints: None,
             selection_prefix_refusal: Default::default(),
             awaiting_private_return: false,
+            private_tail_prerequisites: Default::default(),
         }
     }
 
@@ -358,6 +361,7 @@ impl Binding {
             private_selected_constraints: None,
             selection_prefix_refusal: Default::default(),
             awaiting_private_return: false,
+            private_tail_prerequisites: Default::default(),
         }
     }
 
@@ -381,6 +385,7 @@ impl Binding {
             private_selected_constraints: None,
             selection_prefix_refusal: Default::default(),
             awaiting_private_return: false,
+            private_tail_prerequisites: Default::default(),
         }
     }
 
@@ -404,6 +409,7 @@ impl Binding {
             private_selected_constraints: None,
             selection_prefix_refusal: Default::default(),
             awaiting_private_return: false,
+            private_tail_prerequisites: Default::default(),
         }
     }
 }

@@ -423,15 +423,13 @@ impl<'a> FunctionChecker<'a> {
                 self.record_pattern_field_type(pattern, field, scrutinee_type);
             let selected = context
                 .evidence
-                .filter(|evidence| {
-                    first_occurrence
-                        && (has_field
-                            || (*scrutinee_type == Type::Unknown
-                                && evidence
-                                    .written_type()
-                                    .is_some_and(|ty| ty.record_field(&field.name).is_some())))
-                })
-                .map(|evidence| evidence.record_field(&field.name));
+                .filter(|_| first_occurrence)
+                .map(|evidence| evidence.record_field(&field.name))
+                .filter(|selected| {
+                    has_field
+                        || (*scrutinee_type == Type::Unknown
+                            && selected.has_independent_selection())
+                });
             bindings.extend(self.pattern_bindings_with_recovery(
                 &field.pattern,
                 &field_type,

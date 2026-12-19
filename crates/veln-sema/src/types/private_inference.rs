@@ -11,7 +11,7 @@ use crate::adt::descriptors::{AdtConstructor, AdtPayloadType};
 use crate::adt::registry::{AdtRegistry, ConstructorLookup};
 use crate::adt::{type_operations as adt, unification};
 use crate::name_recovery::normal_use_decls;
-use crate::semantic_model::{Binding, FunctionKey, Type, ValueRefusal};
+use crate::semantic_model::{Binding, BodyTailPrerequisites, FunctionKey, Type, ValueRefusal};
 use crate::type_syntax::parse_type_or_unknown;
 use crate::types::record_scoped_binding_count;
 use crate::types::signatures::{FunctionSignature, MatchScrutineePatternInference};
@@ -30,7 +30,7 @@ mod expected_children;
 mod expression_inference;
 mod expression_outcome;
 use expression_outcome::{
-    BodyTailPrerequisites, PrivateExprInference, RequiredInputs, private_constructor_constraints,
+    PrivateExprInference, RequiredInputs, private_constructor_constraints,
     private_payload_constraints,
 };
 mod independent_shapes;

@@ -1,13 +1,5 @@
 use super::*;
 
-#[derive(Clone, Copy, Debug)]
-pub(super) struct BodyTailPrerequisites {
-    pub(super) waits_for_return: bool,
-    // A candidate justified by a pending tail also needs the preceding
-    // evaluation to recheck. This is not refusal of the selected tail value.
-    pub(super) refused_prefix: bool,
-}
-
 #[derive(Clone, Debug)]
 pub(super) struct PrivateExprInference {
     pub(super) ty: Type,
@@ -53,10 +45,13 @@ pub(super) struct PrivateExprInference {
 impl PrivateExprInference {
     pub(super) fn tail_prerequisites(&self) -> BodyTailPrerequisites {
         self.body_tail_prerequisites
-            .unwrap_or(BodyTailPrerequisites {
-                waits_for_return: self.awaiting_private_return,
-                refused_prefix: false,
-            })
+            .clone()
+            .unwrap_or_else(|| BodyTailPrerequisites::pending(self.awaiting_private_return))
+    }
+
+    pub(super) fn with_tail_prerequisites(mut self, prerequisites: BodyTailPrerequisites) -> Self {
+        self.body_tail_prerequisites = Some(prerequisites);
+        self
     }
 
     pub(super) fn with_body_evaluations(
@@ -80,7 +75,9 @@ impl PrivateExprInference {
                 crate::semantic_model::ResultRecovery::whole(ValueRefusal::ZeroDivisor);
         }
         let mut prerequisites = self.tail_prerequisites();
-        prerequisites.refused_prefix |= refused_prefix;
+        if refused_prefix {
+            prerequisites.mark_refused_prefix();
+        }
         self.body_tail_prerequisites = Some(prerequisites);
         self.awaiting_private_return = evaluations.can_wait(context);
         self.pending_types_checked &= evaluations.type_checks_passed();
