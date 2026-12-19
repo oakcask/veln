@@ -207,13 +207,13 @@ contract-violation diagnostic.
 
 An ordinary `Int` division by zero fails with `runtime.division_by_zero` and
 the message `division divisor is zero` at the divisor expression, including
-when the divisor is read from a binding. If constant folding reduces a shift
-count outside `0..63`, execution fails with `runtime.invalid_shift_count` at
-the original count-expression location. In both cases, a related note
-identifies the complete operator expression, output produced before the
+when the divisor is read from a binding. The diagnostic names the source
+location instead of printing a JVM arithmetic stack trace. If constant folding
+reduces a shift count outside `0..63`, execution fails with
+`runtime.invalid_shift_count` at the original count expression. In both cases,
+a related note identifies the complete operation. Output produced before the
 failure is retained, registered cleanup runs, and later statements do not
-execute. The [run JSON contract](run-json.md) owns the structured fields for
-these failures.
+execute. [Run JSON](run-json.md#runtime-failures) defines the structured fields.
 
 ## Limits
 
@@ -229,7 +229,9 @@ even when its body does not read the built-in value.
 
 Implementation: `crates/veln-cli/src/commands/run.rs`. JVM report projection:
 `crates/veln-cli/src/commands/run_report.rs`. Machine fields and runtime
-projections: [run-json.md](run-json.md).
+projections: [run-json.md](run-json.md). Human rendering and unwinding for a
+binding-sourced zero divisor are checked by
+`examples/specification/run/integer-division-zero-human/case.toml`.
 The
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case checks a deep recursive mismatch path through the JSON command boundary.

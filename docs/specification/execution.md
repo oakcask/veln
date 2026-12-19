@@ -750,10 +750,12 @@ expression reads a binding as well as when a closed divisor folds to zero.
 The complete division is identified in a related note. Earlier output
 remains observable, registered `defer` computations run once as their scopes
 unwind, and later statements on the failing path do not execute. This rule
-does not apply to `Float` division or arithmetic in contracts, `satisfy`, or
-schemas. The human output is checked by
-`examples/specification/run/integer-division-zero-human/case.toml`.
-See [run JSON](run-json.md#runtime-failures) for the structured projection.
+does not apply to `Float` division or arithmetic in contract, `satisfy`, or
+schema predicates. The [run command](command-run.md#human-output-and-errors)
+and [run JSON](run-json.md#runtime-failures) specify how an uncaught division
+failure is reported. If the operation fails in a child task, the
+[`task::join` contract](effects.md#concurrency-calls) governs what the caller
+observes when it joins that task.
 
 Scalar `Float` comparisons at execution follow the
 [operator contract](types.md#operators-and-diagnostics), including its

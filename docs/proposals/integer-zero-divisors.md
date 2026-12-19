@@ -98,5 +98,7 @@ executable. That is evidence that changing join behavior is a contract change,
 not just an emitter correction. Preserve the original failure category and
 available locations regardless of whether the backend receives an immediate
 or a binding-sourced zero. Converting every failure to a join error is rejected
-because it makes panic-like failures recoverable task outcomes. A checker-only
-change would leave the dynamic zero-divisor cases asymmetric.
+because it would make panic-like failures recoverable task outcomes. A static
+admission change alone would still leave division and remainder failures with
+different outcomes at `task::join`, even though both already carry source
+locations.

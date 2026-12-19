@@ -86,10 +86,10 @@ join classification, or caller cleanup to satisfy the static checks.
 ## Readiness and completion
 
 The constant-expression domain and observable checks above define a Ready
-implementation target. It does not depend on the runtime target. At completion,
-update the current type, typing-model, execution, and diagnostic specifications
-and their checked evidence. Remove this proposal and its Ready entry. Retain
-the runtime proposal until its own completion conditions pass. Update its
+implementation target. It does not depend on the task failure proposal. At
+completion, update the current type, typing-model, execution, and diagnostic
+specifications and their checked evidence. Remove this proposal and its Ready
+entry. If the task failure proposal remains open, update its static admission
 baseline and replace its proposal link with the current type specification.
 
 ## Related work
