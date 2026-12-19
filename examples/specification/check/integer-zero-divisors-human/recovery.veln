@@ -80,3 +80,24 @@ pub fn projected_branch(flag: Bool, x: Int, y: Int) -> Int
 		Box(n) => n / 0
 	end
 end
+
+pub fn projected_branch_field(flag: Bool, x: Int) -> Int
+	let saved = if flag
+		{b: fixed_box(true, x / 0)}
+	else
+		{b: fixed_box(false, x / 0)}
+	end
+	match saved.b
+		Box(n) => n % 0
+	end
+end
+
+pub fn projected_match_success(flag: Bool, x: Int) -> Result<Int, String>
+	let saved = match flag
+		true => Ok(fixed_box(true, x / 0))
+		false => Ok(fixed_box(false, x / 0))
+	end
+	Ok(match saved?
+		Box(n) => n % 0
+	end)
+end

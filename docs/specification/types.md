@@ -4986,8 +4986,10 @@ At an `if` with a final `else` or a `match`, at least one result arm must
 independently establish `Int` at the selected path. A `Bool` arm beside a
 recovery-only `Int` does not suffice. A failed arm with an independent written
 result can supply this evidence even if all arms fail and the ordinary join
-has no established result type. The written type is evidence for the divisor
-diagnostic, not an input to the ordinary join.
+has no established result type. Agreeing written types can also supply that
+evidence at a shared record field or compiler `Ok` payload after the join.
+An `Err` payload cannot supply the success type for `?`. The written type
+is evidence for the divisor diagnostic, not an input to the ordinary join.
 
 A written record annotation can independently establish the types of
 destructured fields. For a constructor pattern in a `let` or `match`, the
@@ -5154,8 +5156,8 @@ written results. The check in
 compares the divisor locations after saving and wrapping a refused call.
 The check in
 `examples/specification/check/integer-zero-divisor-projected-generic-payloads/`
-checks the divisor and operation spans after selecting a field, propagating
-an `Ok` payload, or matching the result of two failed branches.
+checks the divisor and operation spans when a selection follows two failed
+branches, including selection through a shared field or an `Ok` payload.
 The check in
 `examples/specification/check/integer-zero-divisors-human/` also verifies
 human messages for the zero divisor and the related operation.

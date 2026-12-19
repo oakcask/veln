@@ -76,65 +76,156 @@ fn both_if_and_match_preserve_same_written_nominal_results() {
             "match flag\n true => FIRST\n false => SECOND\n end",
         ),
     ] {
-        for (apply, first, second, outer, ids, operations) in [
+        for (route, wrapper, probe_result, tail) in [
             (
-                "",
-                0,
-                0,
-                0,
-                vec![DIVISION, DIVISION, REMAINDER],
-                &["x / 0", "y / 0", "n % 0"][..],
+                "nominal",
+                "VALUE",
+                "Int",
+                "match saved\n Box(n) => n % USE\n end",
             ),
             (
-                "<Bool>",
-                0,
-                0,
-                0,
-                vec![DIVISION, DIVISION, REMAINDER],
-                &["x / 0", "y / 0", "n % 0"][..],
+                "record field",
+                "{b: VALUE}",
+                "Int",
+                "match saved.b\n Box(n) => n % USE\n end",
             ),
             (
-                "",
-                0,
-                1,
-                0,
-                vec![DIVISION, REMAINDER],
-                &["x / 0", "n % 0"][..],
+                "Ok success",
+                "Ok(VALUE)",
+                "Result<Int, String>",
+                "Ok(match saved?\n Box(n) => n % USE\n end)",
             ),
-            (
-                "",
-                1,
-                0,
-                0,
-                vec![DIVISION, REMAINDER],
-                &["y / 0", "n % 0"][..],
-            ),
-            (
-                "",
-                0,
-                0,
-                1,
-                vec![DIVISION, DIVISION],
-                &["x / 0", "y / 0"][..],
-            ),
-            ("", 1, 1, 1, vec![], &[][..]),
         ] {
-            let case =
-                format!("{kind}, type arguments {apply:?}, divisors {first}/{second}/{outer}");
-            let arms = join
-                .replace("FIRST", &format!("fixed_box{apply}(true, x / {first})"))
-                .replace("SECOND", &format!("fixed_box{apply}(false, y / {second})"));
+            for (apply, first, second, outer, ids, operations) in [
+                (
+                    "",
+                    0,
+                    0,
+                    0,
+                    &[DIVISION, DIVISION, REMAINDER][..],
+                    &["x / 0", "y / 0", "n % 0"][..],
+                ),
+                (
+                    "<Bool>",
+                    0,
+                    0,
+                    0,
+                    &[DIVISION, DIVISION, REMAINDER][..],
+                    &["x / 0", "y / 0", "n % 0"][..],
+                ),
+                (
+                    "",
+                    0,
+                    1,
+                    0,
+                    &[DIVISION, REMAINDER][..],
+                    &["x / 0", "n % 0"][..],
+                ),
+                (
+                    "",
+                    1,
+                    0,
+                    0,
+                    &[DIVISION, REMAINDER][..],
+                    &["y / 0", "n % 0"][..],
+                ),
+                (
+                    "",
+                    0,
+                    0,
+                    1,
+                    &[DIVISION, DIVISION][..],
+                    &["x / 0", "y / 0"][..],
+                ),
+                ("", 1, 1, 1, &[][..], &[][..]),
+            ] {
+                let case = format!(
+                    "{kind} then {route}, type arguments {apply:?}, divisors {first}/{second}/{outer}"
+                );
+                eprintln!("{case}");
+                let first =
+                    wrapper.replace("VALUE", &format!("fixed_box{apply}(true, x / {first})"));
+                let second =
+                    wrapper.replace("VALUE", &format!("fixed_box{apply}(false, y / {second})"));
+                let arms = join.replace("FIRST", &first).replace("SECOND", &second);
+                let tail = tail.replace("USE", &outer.to_string());
+                let source = format!(
+                    "{DECLARATIONS}fn probe(flag: Bool, x: Int, y: Int) -> {probe_result}\n\
+                     let saved = {arms}\n {tail}\nend\n"
+                );
+                let (_, diagnostics) = analyze(&source);
+                check_diagnostics(&source, &case, &diagnostics, ids, operations, &mut failures);
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn a_join_keeps_agreement_at_selected_paths() {
+    let mut failures = Vec::new();
+    for (case, left, right, path, ids, operations) in [
+        (
+            "shared b field inside Ok, different unused fields",
+            "let arm = fixed_box(true, x / 0)\n Ok({unused: arm, b: arm})",
+            "Ok({unused: (), b: fixed_box(false, y / 0)})",
+            "(saved?).b",
+            &[DIVISION, DIVISION, REMAINDER][..],
+            &["x / 0", "y / 0", "n % 0"][..],
+        ),
+        (
+            "written and constructed records share b",
+            "fixed_record_box(true, x / 0)",
+            "{b: fixed_box(false, y / 0), keep: 1}",
+            "saved.b",
+            &[DIVISION, DIVISION, REMAINDER][..],
+            &["x / 0", "y / 0", "n % 0"][..],
+        ),
+        (
+            "partial record can use its written b",
+            "fixed_record_box(true, x / 0)",
+            "{b: missing, keep: 1}",
+            "saved.b",
+            &[DIVISION, "name.unresolved", REMAINDER][..],
+            &["x / 0", "n % 0"][..],
+        ),
+        (
+            "written Result and constructed Ok share their success type",
+            "fixed_result(true, x / 0)",
+            "Ok(fixed_box(false, y / 0))",
+            "saved?",
+            &[DIVISION, DIVISION, REMAINDER][..],
+            &["x / 0", "y / 0", "n % 0"][..],
+        ),
+    ] {
+        for reverse in [false, true] {
+            let (left, right) = if reverse {
+                (right, left)
+            } else {
+                (left, right)
+            };
             let source = format!(
-                "{DECLARATIONS}fn probe(flag: Bool, x: Int, y: Int) -> Int\n\
-                 let saved = {arms}\n match saved\n Box(n) => n % {outer}\n end\nend\n"
+                "{DECLARATIONS}fn fixed_record_box<T>(tag: T, n: Int) -> {{b: Box, keep: Int}}\n \
+                 {{b: Box(n), keep: 1}}\nend\n\
+                 fn fixed_result<T>(tag: T, n: Int) -> Result<Box, String>\n Ok(Box(n))\nend\n\
+                 fn probe(flag: Bool, x: Int, y: Int) -> Result<Int, String>\n \
+                 let saved = if flag\n {left}\n else\n {right}\n end\n \
+                 Ok(match {path}\n Box(n) => n % 0\n end)\nend\n"
             );
-            let (_, diagnostics) = analyze(&source);
+            let mut ids = ids.to_vec();
+            if reverse {
+                ids.swap(0, 1);
+            }
+            let mut operations = operations.to_vec();
+            if reverse && operations.len() == 3 {
+                operations.swap(0, 1);
+            }
             check_diagnostics(
                 &source,
-                &case,
-                &diagnostics,
+                &format!("{case}, reverse={reverse}"),
+                &analyze(&source).1,
                 &ids,
-                operations,
+                &operations,
                 &mut failures,
             );
         }
@@ -150,6 +241,7 @@ fn transported_selection_cannot_supply_a_different_owner_impossible_tag_or_inval
         fn absent<T>(tag: T, n: Int) -> Choice::Empty\n Empty\nend\n\
         fn absent_field<T>(tag: T, n: Int) -> {b: Choice::Empty}\n {b: Empty}\nend\n\
         fn absent_box<T>(tag: T, n: Int) -> {b: Box}\n {b: Box(n)}\nend\n\
+        fn other_box<T>(tag: T, n: Int) -> Other\n Other::Box(n)\nend\n\
         type OtherResult<T>\n Ok(item: T)\nend\n\
         type Tagged<T>\n Value(item: T)\n Missing\nend\n\
         fn int_missing<T>(tag: T, n: Int) -> Tagged<Int>::Missing\n Missing\nend\n\
@@ -252,7 +344,85 @@ fn transported_selection_cannot_supply_a_different_owner_impossible_tag_or_inval
             &[DIVISION, DIVISION][..],
             &["x / 0", "y / 0"][..],
         ),
+        (
+            "different field labels cannot agree",
+            "let selected = if flag\n {a: fixed_box(true, x / 0)}\n else\n {b: fixed_box(false, y / 0)}\n end",
+            "selected.b",
+            "Box::Box(n)",
+            &[DIVISION, DIVISION][..],
+            &["x / 0", "y / 0"][..],
+        ),
+        (
+            "same field with different written owners",
+            "let selected = if flag\n {b: fixed_box(true, x / 0)}\n else\n {b: other_box(false, y / 0)}\n end",
+            "selected.b",
+            "Box::Box(n)",
+            &[DIVISION, DIVISION][..],
+            &["x / 0", "y / 0"][..],
+        ),
+        (
+            "an outer join does not restore a conflicting field",
+            "let selected = if flag\n if flag\n {b: fixed_box(true, x / 0)}\n else\n {b: other_box(false, y / 0)}\n end\n else\n {b: fixed_box(false, x % 0)}\n end",
+            "selected.b",
+            "Box::Box(n)",
+            &[DIVISION, DIVISION, REMAINDER][..],
+            &["x / 0", "y / 0", "x % 0"][..],
+        ),
+        (
+            "joined Ok cannot combine different written types or tags",
+            "let selected = match flag\n true => Result::Ok(int_missing(true, x / 0))\n false => Result::Ok(bool_value(false, y / 0))\n end",
+            "selected?",
+            "Value(n)",
+            &[DIVISION, DIVISION][..],
+            &["x / 0", "y / 0"][..],
+        ),
+        (
+            "joined Ok cannot make a written tag possible",
+            "let selected = if flag\n Result::Ok(absent(true, x / 0))\n else\n Result::Ok(absent(false, y / 0))\n end",
+            "selected?",
+            "Present(n)",
+            &[DIVISION, DIVISION][..],
+            &["x / 0", "y / 0"][..],
+        ),
+        (
+            "joined Ok cannot validate a wrong pattern arity",
+            "let selected = if flag\n Result::Ok(fixed_box(true, x / 0))\n else\n Result::Ok(fixed_box(false, y / 0))\n end",
+            "selected?",
+            "Box::Box(n, _)",
+            &[DIVISION, DIVISION][..],
+            &["x / 0", "y / 0"][..],
+        ),
+        (
+            "joined Err payload is not success evidence",
+            "let selected = if flag\n Result::Err(fixed_box(true, x / 0))\n else\n Result::Err(fixed_box(false, y / 0))\n end",
+            "selected?",
+            "Box::Box(n)",
+            &[DIVISION, DIVISION][..],
+            &["x / 0", "y / 0"][..],
+        ),
+        (
+            "Ok and Err payload paths differ",
+            "let selected = if flag\n Result::Ok(fixed_box(true, x / 0))\n else\n Result::Err(fixed_box(false, y / 0))\n end",
+            "selected?",
+            "Box::Box(n)",
+            &[DIVISION, DIVISION][..],
+            &["x / 0", "y / 0"][..],
+        ),
+        (
+            "joined lookalike Ok has a different owner",
+            "let selected = if flag\n OtherResult::Ok(fixed_box(true, x / 0))\n else\n OtherResult::Ok(fixed_box(false, y / 0))\n end",
+            "selected?",
+            "Box::Box(n)",
+            &[
+                DIVISION,
+                "type.inference_ambiguous",
+                DIVISION,
+                "type.inference_ambiguous",
+            ][..],
+            &["x / 0", "y / 0"][..],
+        ),
     ] {
+        eprintln!("{case}");
         let source = format!(
             "{DECLARATIONS}{NEGATIVE_DECLARATIONS}\
              pub fn probe(flag: Bool, x: Int, y: Int) -> Result<Int, Box>\n {setup}\n\
@@ -280,7 +450,7 @@ fn check_diagnostics(
 ) {
     if diagnostic_ids(diagnostics) != ids {
         failures.push(format!(
-            "{case}: expected IDs {ids:?}, got {:?}",
+            "{case}: expected IDs {ids:?}, got {:?}\n{source}",
             diagnostic_ids(diagnostics)
         ));
     }
@@ -313,7 +483,22 @@ fn refused_nominal_transport_keeps_only_independent_runtime_facts() {
             ),
             &["x / 0", "y / 0"][..],
         ),
+        (
+            "joined record field",
+            format!(
+                "let saved = if flag\n {{b: fixed_box({speculative}, x / 0)}}\n else\n {{b: fixed_box(false, y / 0)}}\n end\n match saved.b\n Box(n) => begin\n relay(n)\n keep(n)\n end\n end"
+            ),
+            &["x / 0", "y / 0"][..],
+        ),
+        (
+            "joined Ok success",
+            format!(
+                "let saved = match flag\n true => Ok(fixed_box({speculative}, x / 0))\n false => Ok(fixed_box(false, y / 0))\n end\n match saved?\n Box(n) => begin\n relay(n)\n keep(n)\n end\n end"
+            ),
+            &["x / 0", "y / 0"][..],
+        ),
     ] {
+        eprintln!("{route}");
         let source = format!(
             "{DECLARATIONS}fn fixed_field<T>(tag: T, n: Int) -> {{b: Box}} effects [net]\n {{b: Box(n)}}\nend\n\
              fn empty<T>() -> Vec<T>\n []\nend\n\

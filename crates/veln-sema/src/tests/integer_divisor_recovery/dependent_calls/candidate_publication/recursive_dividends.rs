@@ -6,11 +6,19 @@ enum Dividend {
     IndependentCallArgument,
     RecursiveCallArgument,
     RecursiveCallChain,
-    RecursiveChainAfterDuplicate,
+    RecursiveChainAfterDuplicate(DivisionPath),
     RecursiveArgumentWithIndependentForwarder,
     MutuallyRecursiveCallArgument,
     BlockedByUnresolvedReturn,
     WrittenParameter,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum DivisionPath {
+    Direct,
+    RecordField,
+    MatchScrutinee,
+    MatchArm,
 }
 
 #[test]
@@ -170,7 +178,7 @@ fn recursive_dividend_resolves_before_a_defer_can_refuse_its_candidate() {
             "lexical chain advances after the duplicate call settles",
             "Int",
             Some("1"),
-            RecursiveChainAfterDuplicate,
+            RecursiveChainAfterDuplicate(DivisionPath::Direct),
             true,
             true,
             &[],
@@ -179,7 +187,7 @@ fn recursive_dividend_resolves_before_a_defer_can_refuse_its_candidate() {
             "refused Int candidate rolls back the promoted chain but not the independent relay",
             "Int",
             Some("0"),
-            RecursiveChainAfterDuplicate,
+            RecursiveChainAfterDuplicate(DivisionPath::Direct),
             false,
             false,
             &[incomplete, incomplete, incomplete, incomplete],
@@ -214,6 +222,34 @@ fn recursive_dividend_resolves_before_a_defer_can_refuse_its_candidate() {
             ids,
         ));
     }
+    for path in [
+        DivisionPath::RecordField,
+        DivisionPath::MatchScrutinee,
+        DivisionPath::MatchArm,
+    ] {
+        // The duplicate call keeps the lexical writes buffered until the
+        // candidate is replayed. A zero reached through these children must
+        // still withdraw it, not publish the parameters inferred from it.
+        for (divisor, publishes, ids) in [
+            ("1", true, &[][..]),
+            (
+                "0",
+                false,
+                &[incomplete, incomplete, incomplete, incomplete][..],
+            ),
+        ] {
+            let case = format!("buffered chain through {path:?}, divisor {divisor}");
+            mismatches.extend(check_recursive_dividend_candidate(
+                &case,
+                "Int",
+                Some(divisor),
+                RecursiveChainAfterDuplicate(path),
+                publishes,
+                publishes,
+                ids,
+            ));
+        }
+    }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
 
@@ -240,7 +276,7 @@ fn check_recursive_dividend_candidate(
         IndependentCallArgument | WrittenParameter => Some(&seed_type),
         RecursiveCallArgument
         | RecursiveCallChain
-        | RecursiveChainAfterDuplicate
+        | RecursiveChainAfterDuplicate(_)
         | MutuallyRecursiveCallArgument
         | BlockedByUnresolvedReturn
         | RecursiveArgumentWithIndependentForwarder => {
@@ -251,7 +287,7 @@ fn check_recursive_dividend_candidate(
         dividend,
         IndependentCallArgument
             | RecursiveArgumentWithIndependentForwarder
-            | RecursiveChainAfterDuplicate
+            | RecursiveChainAfterDuplicate(_)
     )
     .then(Type::float);
     let expected_refused = !publishes && matches!(dividend, Recursive | WrittenParameter);
@@ -262,8 +298,11 @@ fn check_recursive_dividend_candidate(
             result: expected_return,
             parameter: expected_parameter,
             relay: expected_relay.as_ref(),
-            finish: matches!(dividend, RecursiveCallChain | RecursiveChainAfterDuplicate)
-                .then_some(expected_parameter.unwrap_or(&Type::Unknown)),
+            finish: matches!(
+                dividend,
+                RecursiveCallChain | RecursiveChainAfterDuplicate(_)
+            )
+            .then_some(expected_parameter.unwrap_or(&Type::Unknown)),
             refused: expected_refused,
             ids,
         },
@@ -285,47 +324,65 @@ fn recursive_dividend_source(
     let independent_call = if matches!(
         dividend,
         Dividend::RecursiveArgumentWithIndependentForwarder
-            | Dividend::RecursiveChainAfterDuplicate
+            | Dividend::RecursiveChainAfterDuplicate(_)
     ) {
         "relay(wrapper())\n "
     } else {
         ""
     };
-    let (dividend, support) = match dividend {
-        Dividend::Recursive => ("f(true)", "".into()),
+    let path = match dividend {
+        Dividend::RecursiveChainAfterDuplicate(path) => path,
+        _ => DivisionPath::Direct,
+    };
+    let (prefix, dividend, support) = match dividend {
+        Dividend::Recursive => ("", "f(true)", "".into()),
         Dividend::IndependentCallArgument => (
+            "",
             "source(1.0)",
             "fn source(n)\n n\nend\nfn relay(n)\n n\nend\n".into(),
         ),
         Dividend::MutuallyRecursiveCallArgument => (
+            "",
             "source(f(true))",
             "fn source(n)\n f(true)\n n\nend\n".into(),
         ),
         Dividend::BlockedByUnresolvedReturn => (
+            "",
             "blocked(true)\n source(f(true))",
             "fn source(n)\n n\nend\nfn blocked(flag: Bool)\n blocked(flag) / 0\nend\n".into(),
         ),
-        Dividend::RecursiveCallArgument => ("source(f(true))", "fn source(n)\n n\nend\n".into()),
+        Dividend::RecursiveCallArgument => ("", "source(f(true))", "fn source(n)\n n\nend\n".into()),
         Dividend::RecursiveCallChain => (
+            "",
             "let next = source(f(true))\n finish(next)",
             "fn source(n)\n n\nend\nfn finish(value)\n value\nend\n".into(),
         ),
-        Dividend::RecursiveChainAfterDuplicate => (
-            "let next = source(f(true))\n source(f(true))\n finish(next)",
+        Dividend::RecursiveChainAfterDuplicate(_) => (
+            "let next = source(f(true))\n source(f(true))\n ",
+            "finish(next)",
             "fn source(n)\n n\nend\nfn finish(value)\n value\nend\nfn wrapper()\n f(true)\n 2.0\nend\nfn relay(n)\n n\nend\n"
                 .into(),
         ),
         Dividend::RecursiveArgumentWithIndependentForwarder => (
+            "",
             "source(f(true))",
             "fn source(n)\n n\nend\nfn wrapper()\n f(true)\n 2.0\nend\nfn relay(n)\n n\nend\n"
                 .into(),
         ),
-        Dividend::WrittenParameter => ("source(f(true))", format!("fn source(n: {ty})\n n\nend\n")),
+        Dividend::WrittenParameter => ("", "source(f(true))", format!("fn source(n: {ty})\n n\nend\n")),
     };
     let evaluation = divisor.map_or_else(
         || dividend.into(),
         |divisor| format!("{dividend} / {divisor}"),
     );
+    let evaluation = match path {
+        DivisionPath::Direct => evaluation,
+        DivisionPath::RecordField => format!("let _ = {{value: {evaluation}}}"),
+        DivisionPath::MatchScrutinee => {
+            format!("match {evaluation} == 1\n true => ()\n false => ()\n end")
+        }
+        DivisionPath::MatchArm => format!("match true\n _ => {evaluation}\n end"),
+    };
     let annotation = if effect_annotation {
         " effects [time]"
     } else {
@@ -333,7 +390,7 @@ fn recursive_dividend_source(
     };
     format!(
         "fn f(flag: Bool)\n let seed = if flag\n {seed}\n else\n f(true)\n end\n\
-         defer\n {evaluation}\n ()\n end\n seed\nend\n\
+         defer\n {prefix}{evaluation}\n ()\n end\n seed\nend\n\
          fn consume<T>(x: T) -> () effects [time]\n ()\nend\n\
          {support}pub fn caller() -> (){annotation}\n {independent_call}consume<{ty}>({call_arg})\nend\n"
     )

@@ -43,3 +43,15 @@ recovery.veln:77:24: error[type.division_by_zero]: division divisor is zero
   note: recovery.veln:77:20: Division operation is here.
 recovery.veln:80:17: error[type.division_by_zero]: division divisor is zero
   note: recovery.veln:80:13: Division operation is here.
+recovery.veln:86:27: error[type.division_by_zero]: division divisor is zero
+  note: recovery.veln:86:23: Division operation is here.
+recovery.veln:88:28: error[type.division_by_zero]: division divisor is zero
+  note: recovery.veln:88:24: Division operation is here.
+recovery.veln:91:17: error[type.remainder_by_zero]: remainder divisor is zero
+  note: recovery.veln:91:13: Remainder operation is here.
+recovery.veln:97:34: error[type.division_by_zero]: division divisor is zero
+  note: recovery.veln:97:30: Division operation is here.
+recovery.veln:98:36: error[type.division_by_zero]: division divisor is zero
+  note: recovery.veln:98:32: Division operation is here.
+recovery.veln:101:17: error[type.remainder_by_zero]: remainder divisor is zero
+  note: recovery.veln:101:13: Remainder operation is here.

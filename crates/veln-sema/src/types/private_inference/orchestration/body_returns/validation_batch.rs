@@ -121,6 +121,8 @@ fn checked_reads(
         ExprKind::Binary { op, .. } if *op != veln_ast::BinaryOp::PipeGreater => {}
         ExprKind::Prefix { .. }
         | ExprKind::If { .. }
+        | ExprKind::Match { .. }
+        | ExprKind::Record(_)
         | ExprKind::Begin { .. }
         | ExprKind::BranchBody { .. }
         | ExprKind::IntLiteral(_)
@@ -149,6 +151,9 @@ fn scan_body(
     }
     while let Some(expr) = exprs.pop() {
         visit(expr)?;
+        // Match patterns only test values or resolve constructors in the
+        // fixed ADT registry. Include the scrutinee and every arm (and any
+        // nested conditional guards), whether inference reached them or not.
         expr.for_each_child(&mut |child| exprs.push(child));
     }
     ControlFlow::Continue(())

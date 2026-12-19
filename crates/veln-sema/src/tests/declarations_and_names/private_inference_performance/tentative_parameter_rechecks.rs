@@ -20,6 +20,12 @@ enum Neighbor {
     OuterReference,
     Alias,
     Begin,
+    Wildcard,
+    Record,
+    Match,
+    WildcardRead,
+    RecordRead,
+    MatchRead,
 }
 
 fn lexical_dependency_source(
@@ -48,11 +54,25 @@ fn lexical_dependency_source(
     write_chain_neighbor(&mut text, size, neighbor);
     match duplicate {
         Duplicate::First => text.push_str("    g0(f(true))\n"),
-        Duplicate::Last => {
-            for _ in 0..2 {
-                writeln!(text, "    h(a{})", size - 1).unwrap();
+        Duplicate::Last => match neighbor {
+            Neighbor::WildcardRead => {
+                writeln!(
+                    text,
+                    "    let _ = h(a{})\n    let _ = h(a{})",
+                    size - 1,
+                    size - 1
+                )
+                .unwrap();
             }
-        }
+            Neighbor::RecordRead | Neighbor::MatchRead => {
+                text.push_str("    h(picked)\n    h(picked)\n")
+            }
+            _ => {
+                for _ in 0..2 {
+                    writeln!(text, "    h(a{})", size - 1).unwrap();
+                }
+            }
+        },
         Duplicate::None => {}
     }
     if divide {
@@ -79,6 +99,20 @@ fn write_chain_neighbor(text: &mut String, size: usize, neighbor: Neighbor) {
         Neighbor::OuterReference => text.push_str("    seed\n"),
         Neighbor::Alias => writeln!(text, "    let spare = a{}", size - 1).unwrap(),
         Neighbor::Begin => text.push_str("    begin\n      ()\n    end\n"),
+        Neighbor::Wildcard => text.push_str("    let _ = 1\n"),
+        Neighbor::Record => text.push_str("    let {spare: unused} = {spare: 1}\n"),
+        Neighbor::Match => {
+            text.push_str("    match true\n      true => ()\n      false => ()\n    end\n")
+        }
+        Neighbor::WildcardRead => {} // The two h calls are the initializers.
+        Neighbor::RecordRead => {
+            writeln!(text, "    let {{flag: flag_value, data: {{value: picked, spare: _}}}} = {{flag: true, data: {{value: a{}, spare: 1}}}}", size - 1).unwrap();
+            text.push_str("    let checked: Bool = flag_value\n");
+        }
+        Neighbor::MatchRead => {
+            let last = size - 1;
+            writeln!(text, "    let picked = match a{last} == 1.0\n      true => a{last}\n      false => 1.0\n    end").unwrap();
+        }
     }
 }
 
@@ -231,6 +265,12 @@ fn tentative_parameter_rechecks_localize_work_with_neighboring_syntax_or_errors(
         Neighbor::OuterReference,
         Neighbor::Alias,
         Neighbor::Begin,
+        Neighbor::Wildcard,
+        Neighbor::Record,
+        Neighbor::Match,
+        Neighbor::WildcardRead,
+        Neighbor::RecordRead,
+        Neighbor::MatchRead,
     ] {
         let name = format!("{neighbor:?}");
         let small = lexical_dependency_work(80, true, false, Duplicate::Last, neighbor);

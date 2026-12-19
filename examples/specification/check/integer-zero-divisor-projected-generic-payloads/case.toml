@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 7
+length = 13
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -96,3 +96,75 @@ equals = {"file": "main.veln", "start": {"line": 32, "column": 17, "offset": 549
 [[json_assert]]
 path = "diagnostics.6.related"
 equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 32, "column": 13, "offset": 545}, "end": {"line": 32, "column": 18, "offset": 550}}}]
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.7.span"
+equals = {"file": "main.veln", "start": {"line": 38, "column": 27, "offset": 665}, "end": {"line": 38, "column": 28, "offset": 666}}
+
+[[json_assert]]
+path = "diagnostics.7.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 38, "column": 23, "offset": 661}, "end": {"line": 38, "column": 28, "offset": 666}}}]
+
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.8.span"
+equals = {"file": "main.veln", "start": {"line": 40, "column": 28, "offset": 702}, "end": {"line": 40, "column": 29, "offset": 703}}
+
+[[json_assert]]
+path = "diagnostics.8.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 40, "column": 24, "offset": 698}, "end": {"line": 40, "column": 29, "offset": 703}}}]
+
+[[json_assert]]
+path = "diagnostics.9.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.9.span"
+equals = {"file": "main.veln", "start": {"line": 43, "column": 17, "offset": 742}, "end": {"line": 43, "column": 18, "offset": 743}}
+
+[[json_assert]]
+path = "diagnostics.9.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 43, "column": 13, "offset": 738}, "end": {"line": 43, "column": 18, "offset": 743}}}]
+
+[[json_assert]]
+path = "diagnostics.10.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.10.span"
+equals = {"file": "main.veln", "start": {"line": 49, "column": 34, "offset": 885}, "end": {"line": 49, "column": 35, "offset": 886}}
+
+[[json_assert]]
+path = "diagnostics.10.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 49, "column": 30, "offset": 881}, "end": {"line": 49, "column": 35, "offset": 886}}}]
+
+[[json_assert]]
+path = "diagnostics.11.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.11.span"
+equals = {"file": "main.veln", "start": {"line": 50, "column": 36, "offset": 924}, "end": {"line": 50, "column": 37, "offset": 925}}
+
+[[json_assert]]
+path = "diagnostics.11.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 50, "column": 32, "offset": 920}, "end": {"line": 50, "column": 37, "offset": 925}}}]
+
+[[json_assert]]
+path = "diagnostics.12.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.12.span"
+equals = {"file": "main.veln", "start": {"line": 53, "column": 17, "offset": 966}, "end": {"line": 53, "column": 18, "offset": 967}}
+
+[[json_assert]]
+path = "diagnostics.12.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 53, "column": 13, "offset": 962}, "end": {"line": 53, "column": 18, "offset": 967}}}]

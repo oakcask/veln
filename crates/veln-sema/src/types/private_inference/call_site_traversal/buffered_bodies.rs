@@ -1,4 +1,5 @@
 use super::*;
+use std::ops::Range;
 
 // Buffered writers must see the same signature snapshot for the whole sweep.
 // Index reads in lexical order, including across defer boundaries; only wake
@@ -14,6 +15,7 @@ pub(in crate::types::private_inference) struct BufferedBodies {
 struct Body {
     parents: Vec<(usize, usize)>,
     lines: Vec<Line>,
+    outputs: Vec<Output>,
     ready: BTreeSet<usize>,
     opaque: BTreeSet<usize>,
 }
@@ -22,15 +24,20 @@ struct Line {
     scope: usize,
     position: usize,
     inputs: Vec<Input>,
+    outputs: Range<usize>,
+}
+
+#[derive(Default)]
+struct Output {
+    binding: Option<Binding>,
     consumers: Vec<usize>,
-    output: Option<Binding>,
 }
 
 // Captures follow lexical order, with parameters before local declarations.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Input {
     Parameter(usize),
-    Line(usize),
+    Local(usize),
 }
 
 impl BufferedBodies {
@@ -106,6 +113,7 @@ impl Body {
             context,
             parents: Vec::new(),
             lines: Vec::new(),
+            outputs: Vec::new(),
             reads: Vec::new(),
             opaque: BTreeSet::new(),
         };
@@ -115,6 +123,7 @@ impl Body {
                 parents: index.parents,
                 ready: (0..index.lines.len()).collect(),
                 lines: index.lines,
+                outputs: index.outputs,
                 opaque: index.opaque,
             },
             index.reads,
@@ -140,7 +149,7 @@ impl Body {
             for &input in &line.inputs {
                 let binding = match input {
                     Input::Parameter(index) => &outer[index],
-                    Input::Line(index) => self.lines[index].output.as_ref().unwrap(),
+                    Input::Local(index) => self.outputs[index].binding.as_ref().unwrap(),
                 };
                 // A callable alias can read its target without a direct
                 // reference in this statement's syntax.
@@ -168,27 +177,29 @@ impl Body {
                 &mut bindings,
                 context,
             );
-            if bindings.inference_transaction_has_changes() {
+            if bindings.inference_transaction_has_changes()
+                || bindings.len() - count != line.outputs.len()
+            {
                 return false;
             }
-            if let Some(binding) = bindings.get(count) {
-                self.publish_output(index, binding);
+            for (output, binding) in line.outputs.clone().zip(&bindings[count..]) {
+                self.publish_output(output, binding);
             }
         }
         true
     }
 
     fn publish_output(&mut self, index: usize, binding: &Binding) {
-        let line = &mut self.lines[index];
-        if line
-            .output
+        let output = &mut self.outputs[index];
+        if output
+            .binding
             .as_ref()
             .is_some_and(|old| same_output(old, binding))
         {
             return;
         }
-        line.output = Some(binding.clone());
-        for &consumer in &line.consumers {
+        output.binding = Some(binding.clone());
+        for &consumer in &output.consumers {
             #[cfg(test)]
             private_inference_counters::record_trial_call_site_schedule_edge();
             self.ready.insert(consumer);
@@ -225,6 +236,7 @@ struct Index<'body, 'scope, 'source> {
     context: &'scope PrivateCallSiteConstraintContext<'source>,
     parents: Vec<(usize, usize)>,
     lines: Vec<Line>,
+    outputs: Vec<Output>,
     reads: Vec<BTreeSet<usize>>,
     opaque: BTreeSet<usize>,
 }
@@ -235,21 +247,32 @@ impl<'body> Index<'body, '_, '_> {
         for (position, line) in body.iter().enumerate() {
             #[cfg(test)]
             private_inference_counters::record_trial_call_site_index_scan();
-            let (expr, binding) = match &line.kind {
+            let (expr, pattern) = match &line.kind {
                 BodyLineKind::Defer { body, .. } => {
                     self.parents.push((scope, position));
                     self.scope(self.parents.len(), body)?;
                     continue;
                 }
-                BodyLineKind::Let { pattern, expr, .. } => {
-                    let name = self.indexable_binding(pattern)?;
-                    (expr, Some(name))
-                }
+                BodyLineKind::Let { pattern, expr, .. } => (expr, Some(pattern)),
                 BodyLineKind::Expr { expr } => (expr, None),
             };
-            let index = self.statement(scope, position, body.len(), expr)?;
-            if let Some(name) = binding {
-                self.locals.insert(name, index);
+            let names = match pattern {
+                Some(pattern) => self.indexable_bindings(pattern)?,
+                None => Vec::new(),
+            };
+            let start = self.outputs.len();
+            // Read the initializer in the scope before any of the bindings
+            // become visible. Publish the outputs in pattern traversal order.
+            self.statement(
+                scope,
+                position,
+                body.len(),
+                expr,
+                start..start + names.len(),
+            )?;
+            for name in names {
+                self.locals.insert(name, self.outputs.len());
+                self.outputs.push(Output::default());
                 declared.push(name);
             }
         }
@@ -259,15 +282,30 @@ impl<'body> Index<'body, '_, '_> {
         Some(())
     }
 
-    fn indexable_binding(&self, pattern: &'body Pattern) -> Option<&'body str> {
-        let PatternKind::Binding(name) = &pattern.kind else {
-            return None;
-        };
-        // Preserve the ordinary walk for collision-sensitive layout.
-        (valid_value_binding_name(name)
-            && self.unshadowed(name)
-            && !is_rejected_callsite_binding(name, self.outer))
-        .then_some(name.as_str())
+    fn indexable_bindings(&self, pattern: &'body Pattern) -> Option<Vec<&'body str>> {
+        let mut seen = BTreeSet::new();
+        let mut names = Vec::new();
+        let mut pending = vec![pattern];
+        while let Some(pattern) = pending.pop() {
+            match &pattern.kind {
+                PatternKind::Wildcard => {}
+                PatternKind::Record(fields) => {
+                    pending.extend(fields.iter().rev().map(|field| &field.pattern));
+                }
+                PatternKind::Binding(name)
+                    if valid_value_binding_name(name)
+                        && self.unshadowed(name)
+                        && !is_rejected_callsite_binding(name, self.outer)
+                        && seen.insert(name.as_str()) =>
+                {
+                    names.push(name.as_str());
+                }
+                // Preserve the ordinary walk for collision-sensitive layout
+                // or patterns not described by the callback let collector.
+                _ => return None,
+            }
+        }
+        Some(names)
     }
 
     fn statement(
@@ -276,7 +314,8 @@ impl<'body> Index<'body, '_, '_> {
         position: usize,
         scope_len: usize,
         expr: &Expr,
-    ) -> Option<usize> {
+        outputs: Range<usize>,
+    ) -> Option<()> {
         let index = self.lines.len();
         let (inputs, mut signatures) = if let Some(indexed) = self.dependencies(expr) {
             indexed
@@ -303,21 +342,20 @@ impl<'body> Index<'body, '_, '_> {
             signatures.extend(self.context.indices.get(self.caller).copied());
         }
         for &input in &inputs {
-            if let Input::Line(source) = input {
+            if let Input::Local(source) = input {
                 #[cfg(test)]
                 private_inference_counters::record_trial_call_site_schedule_edge();
-                self.lines[source].consumers.push(index);
+                self.outputs[source].consumers.push(index);
             }
         }
         self.lines.push(Line {
             scope,
             position,
             inputs: inputs.into_iter().collect(),
-            consumers: Vec::new(),
-            output: None,
+            outputs,
         });
         self.reads.push(signatures);
-        Some(index)
+        Some(())
     }
 
     fn dependencies(&self, expr: &Expr) -> Option<(BTreeSet<Input>, BTreeSet<usize>)> {
@@ -336,6 +374,7 @@ impl<'body> Index<'body, '_, '_> {
                     signatures.insert(self.signature_read(callee, args.len())?);
                     pending.extend(args.iter());
                 }
+                ExprKind::Record(fields) => pending.extend(fields.iter().map(|field| &field.expr)),
                 ExprKind::Prefix { expr, .. } => pending.push(expr),
                 ExprKind::Binary { op, left, right } if *op != veln_ast::BinaryOp::PipeGreater => {
                     pending.extend([left.as_ref(), right.as_ref()]);
@@ -355,7 +394,7 @@ impl<'body> Index<'body, '_, '_> {
         self.locals
             .get(name)
             .copied()
-            .map(Input::Line)
+            .map(Input::Local)
             .or_else(|| self.outer.visible_index(name).map(Input::Parameter))
     }
 
