@@ -157,3 +157,59 @@ fn lexer_preserves_string_boundaries_across_escapes_and_crlf() {
     assert_eq!(strings[2].0, 4);
     assert_eq!(strings[2].1.decoded.as_ref().unwrap().text(), "done");
 }
+
+#[test]
+fn trailing_comma_does_not_allow_an_additional_comma() {
+    let path = Path::new("case.toml");
+    let statements = parse_document(path, "command = [\n  \"check\",\n  ,\n]\n");
+    let [Statement::Assignment { value, .. }] = statements.as_slice() else {
+        panic!("expected one array assignment: {statements:?}");
+    };
+    let failure = std::panic::catch_unwind(|| value.parse_string_array(path))
+        .expect_err("a second comma must not stand in for an array element");
+    let message = failure
+        .downcast_ref::<String>()
+        .expect("manifest error text");
+    assert_eq!(message, "case.toml:3: expected string array element");
+}
+
+#[test]
+fn policy_scan_enforces_json_surrogate_pairs() {
+    let path = Path::new("case.toml");
+    let mut failures = Vec::new();
+    for (name, escape, expected) in [
+        ("pair", r"\uD83D\uDE00", None),
+        (
+            "unpaired high",
+            r"\uD83D",
+            Some("unpaired JSON high surrogate"),
+        ),
+        (
+            "unpaired low",
+            r"\uDE00",
+            Some("unpaired JSON low surrogate"),
+        ),
+        (
+            "non-low second unit",
+            r"\uD83D\u0041",
+            Some("invalid JSON surrogate pair"),
+        ),
+    ] {
+        eprintln!("JSON surrogate row: {name} ({escape})");
+        let source = format!("[[json_assert]]\nequals = [\"{escape}\"]\n");
+        let scan = manifest_policy_scan(path, &source);
+        let matches = match expected {
+            Some(expected) => scan
+                .error
+                .as_deref()
+                .is_some_and(|error| error.starts_with(expected)),
+            None => scan.error.is_none(),
+        };
+        if !matches || !scan.findings.is_empty() {
+            failures.push(format!(
+                "{name} ({escape}): expected {expected:?} and no findings, got {scan:?}"
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
