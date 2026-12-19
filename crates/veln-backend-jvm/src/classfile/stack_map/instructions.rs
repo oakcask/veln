@@ -27,7 +27,7 @@ fn execute_instruction(
         | 0x4b..=0x4e
         | 0x53 => execute_local_instruction(code, offset, opcode, &mut frame)?,
         0x57 | 0x59 | 0x5f | 0x84 => execute_stack_instruction(opcode, &mut frame)?,
-        0x99 | 0xa2 | 0xa7 | 0xc6 | 0xc7 => {
+        0x99 | 0xa1 | 0xa2 | 0xa7 | 0xc6 | 0xc7 => {
             return execute_short_branch(code, offset, opcode, frame);
         }
         0xc8 => return execute_wide_branch(code, offset, frame),
@@ -141,7 +141,7 @@ fn execute_short_branch(
         0x99 | 0xc6 | 0xc7 => {
             let _ = pop(&mut frame)?;
         }
-        0xa2 => pop_n(&mut frame, 2)?,
+        0xa1 | 0xa2 => pop_n(&mut frame, 2)?,
         0xa7 => {
             let offset = short_branch_target(code, offset)?;
             return Ok((None, vec![Successor { offset, frame }]));

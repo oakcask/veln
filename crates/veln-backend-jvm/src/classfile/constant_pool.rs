@@ -1,11 +1,15 @@
 use super::*;
 
+pub(super) const CONSTANT_POOL_LIMIT: JvmBackendError =
+    JvmBackendError::new("JVM class constant pool exceeds the classfile limit");
+
 #[derive(Default)]
 pub(super) struct ConstantPool {
     entries: Vec<CpEntry>,
     keys: Vec<Option<CpKey>>,
     indexes: BTreeMap<CpKey, u16>,
     error: Option<JvmBackendError>,
+    pub(super) defer_method_owners: bool,
 }
 
 impl ConstantPool {
@@ -103,7 +107,14 @@ impl ConstantPool {
     }
 
     pub(super) fn methodref(&mut self, class: &str, name: &str, descriptor: &str) -> u16 {
-        let class_index = self.class(class);
+        // Relocating bodies adds distinct owners. In split classes, assign
+        // these indices after bytecode emission so owner constants do not
+        // turn a narrow ldc into ldc_w. Method references are always u16.
+        let class_index = if self.defer_method_owners {
+            0
+        } else {
+            self.class(class)
+        };
         let name_and_type = self.name_and_type(name, descriptor);
         self.intern(
             CpKey::Methodref(class.to_string(), name.to_string(), descriptor.to_string()),
@@ -112,6 +123,32 @@ impl ConstantPool {
                 name_and_type,
             },
         )
+    }
+
+    pub(super) fn resolve_method_owners(&mut self) {
+        if !self.defer_method_owners || self.error.is_some() {
+            return;
+        }
+        for index in 0..self.entries.len() {
+            let CpEntry::Methodref {
+                class_index: 0,
+                name_and_type,
+            } = self.entries[index]
+            else {
+                continue;
+            };
+            let Some(CpKey::Methodref(owner, _, _)) = &self.keys[index] else {
+                unreachable!("a deferred method reference has an owner key");
+            };
+            let class_index = self.class(&owner.clone());
+            self.entries[index] = CpEntry::Methodref {
+                class_index,
+                name_and_type,
+            };
+            if self.error.is_some() {
+                return;
+            }
+        }
     }
 
     pub(super) fn intern<F>(&mut self, key: CpKey, build: F) -> u16
@@ -130,9 +167,7 @@ impl ConstantPool {
             1
         };
         let Some(index) = checked_constant_pool_addition(self.entries.len(), entry_slots) else {
-            self.error = Some(JvmBackendError::new(
-                "JVM class constant pool exceeds the classfile limit",
-            ));
+            self.error = Some(CONSTANT_POOL_LIMIT);
             return 1;
         };
         let entry = build(&key);
@@ -157,9 +192,7 @@ impl ConstantPool {
         if let Some(error) = &self.error {
             return Err(error.clone());
         }
-        let count = checked_constant_pool_count(self.entries.len()).ok_or_else(|| {
-            JvmBackendError::new("JVM class constant pool exceeds the classfile limit")
-        })?;
+        let count = checked_constant_pool_count(self.entries.len()).ok_or(CONSTANT_POOL_LIMIT)?;
         for entry in &self.entries {
             if let CpEntry::Utf8(bytes) = entry {
                 checked_utf8_length(bytes).ok_or_else(|| {
@@ -436,8 +469,7 @@ mod tests {
         let pool = ConstantPool {
             entries: vec![CpEntry::Utf8(vec![b'x'; usize::from(u16::MAX) + 1])],
             keys: vec![None],
-            indexes: BTreeMap::new(),
-            error: None,
+            ..ConstantPool::default()
         };
         let mut out = vec![1, 2, 3];
 

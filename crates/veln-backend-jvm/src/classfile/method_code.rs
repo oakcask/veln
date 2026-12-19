@@ -21,7 +21,6 @@ pub(super) struct MethodCode {
     pub(super) exceptions: Vec<ExceptionHandler>,
     pub(super) short_branch_overflow: bool,
     pub(super) first_division_site: usize,
-    pub(super) use_division_helpers: bool,
     pub(super) division_sites: Vec<DivisionSite>,
 }
 
@@ -55,7 +54,6 @@ impl MethodCode {
             exceptions: Vec::new(),
             short_branch_overflow: false,
             first_division_site: 0,
-            use_division_helpers: false,
             division_sites: Vec::new(),
         }
     }

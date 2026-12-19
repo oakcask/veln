@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
@@ -607,7 +608,7 @@ pub(crate) fn module_value_dependency_order_builds(
         program_class: "VelnProgram".to_string(),
         runtime_class: "VelnRuntime".to_string(),
     };
-    let emitter = ClassfileEmitter::new(program, options);
+    let mut emitter = ClassfileEmitter::new(program, options);
     emitter
         .emit(entry_function, &[])
         .expect("module value dependency order test emission");
@@ -618,6 +619,7 @@ pub(crate) struct ClassfileEmitter<'a> {
     program: &'a TypedProgram,
     options: SanitizedOptions,
     function_names: BTreeMap<String, String>,
+    split_program: bool,
     module_value_names: BTreeMap<CoreModuleValueIdentity, String>,
     module_value_owners: BTreeMap<CoreModuleValueIdentity, String>,
     module_value_dependency_order: Vec<usize>,
@@ -652,6 +654,7 @@ impl<'a> ClassfileEmitter<'a> {
             program,
             options,
             function_names,
+            split_program: false,
             module_value_names,
             module_value_owners: BTreeMap::new(),
             module_value_dependency_order,
@@ -692,26 +695,31 @@ impl<'a> ClassfileEmitter<'a> {
     }
 
     pub(crate) fn emit(
-        &self,
+        &mut self,
         entry_function: &str,
         entry_arg_types: &[EntryArgType],
     ) -> Result<JvmProgram, JvmBackendError> {
-        self.emit_with_entry_class(self.emit_entry_class(entry_function, entry_arg_types)?)
+        self.emit_with_entry_class(|emitter| {
+            emitter.emit_entry_class(entry_function, entry_arg_types)
+        })
     }
 
     pub(crate) fn emit_test_entries(
-        &self,
+        &mut self,
         entry_functions: &[String],
     ) -> Result<JvmProgram, JvmBackendError> {
-        self.emit_with_entry_class(self.emit_test_entry_class(entry_functions)?)
+        self.emit_with_entry_class(|emitter| emitter.emit_test_entry_class(entry_functions))
     }
 
-    fn emit_with_entry_class(&self, entry_class: Vec<u8>) -> Result<JvmProgram, JvmBackendError> {
+    fn emit_with_entry_class(
+        &mut self,
+        entry_class: impl FnOnce(&Self) -> Result<Vec<u8>, JvmBackendError>,
+    ) -> Result<JvmProgram, JvmBackendError> {
         let mut classes = runtime_classes();
-        self.emit_program_class(&mut classes)?;
+        self.emit_program_classes(&mut classes)?;
         classes.push(JvmClassFile {
             path: "VelnEntry.class".to_string(),
-            contents: entry_class,
+            contents: entry_class(self)?,
         });
         for (class_index, declarations) in self
             .module_value_dependency_order
@@ -841,7 +849,7 @@ impl<'a> ClassfileEmitter<'a> {
             code.aload(2);
         }
         code.invokestatic(
-            &self.options.program_class,
+            &self.function_owner(&function.name),
             &self.function_name(&function.name),
             &object_method_descriptor(function.params.len()),
         );
@@ -905,14 +913,22 @@ impl<'a> ClassfileEmitter<'a> {
         code.iload(3);
         code.aload(0);
         code.op(0xbe);
-        code.branch_to(0xa2, loop_done);
+        if self.split_program {
+            // The dispatch table also contains per-arm calls for module
+            // initialization. Its loop edges may exceed a short offset.
+            let in_range = code.branch(0xa1);
+            code.branch_wide_to(loop_done);
+            code.bind(in_range);
+        } else {
+            code.branch_to(0xa2, loop_done);
+        }
 
         let dispatched = code.new_label();
         self.emit_test_entry_dispatch(&mut code, entry_functions, dispatched);
 
         code.bind(dispatched);
         code.iinc(3, 1);
-        code.branch_to(0xa7, loop_start);
+        self.emit_test_dispatch_jump(&mut code, loop_start);
         code.bind(loop_done);
         let try_end = code.mark();
         code.op(0xb1);
@@ -933,14 +949,15 @@ impl<'a> ClassfileEmitter<'a> {
             code.ldc_string(entry_function);
             code.invokevirtual("java/lang/String", "equals", "(Ljava/lang/Object;)Z");
             let next = code.branch(0x99);
+            self.emit_module_initialization_anchor(code);
             code.invokestatic(
-                &self.options.program_class,
+                &self.function_owner(entry_function),
                 &self.function_name(entry_function),
                 &object_method_descriptor(0),
             );
             code.astore(1);
             self.emit_entry_result(code);
-            code.branch_to(0xa7, dispatched);
+            self.emit_test_dispatch_jump(code, dispatched);
             code.bind(next);
         }
         code.getstatic("java/lang/System", "err", "Ljava/io/PrintStream;");
@@ -949,6 +966,14 @@ impl<'a> ClassfileEmitter<'a> {
         code.push_i32(1);
         code.invokestatic("java/lang/System", "exit", "(I)V");
         code.op(0xb1);
+    }
+
+    fn emit_test_dispatch_jump(&self, code: &mut MethodCode, target: usize) {
+        if self.split_program {
+            code.branch_wide_to(target);
+        } else {
+            code.branch_to(0xa7, target);
+        }
     }
 
     fn finish_entry_class(
@@ -1059,8 +1084,9 @@ impl<'a> ClassfileEmitter<'a> {
         entry_function: &str,
         entry_arg_types: &[EntryArgType],
     ) {
+        self.emit_module_initialization_anchor(code);
         code.invokestatic(
-            &self.options.program_class,
+            &self.function_owner(entry_function),
             &self.function_name(entry_function),
             &object_method_descriptor(entry_arg_types.len()),
         );
@@ -1214,6 +1240,18 @@ impl<'a> ClassfileEmitter<'a> {
             code: code.code,
             exceptions: code.exceptions,
         });
+    }
+
+    fn function_owner(&self, name: &str) -> Cow<'_, str> {
+        if self.split_program {
+            Cow::Owned(format!(
+                "{}$Body${}",
+                self.options.program_class,
+                self.function_name(name)
+            ))
+        } else {
+            Cow::Borrowed(&self.options.program_class)
+        }
     }
 
     fn function_name(&self, name: &str) -> String {

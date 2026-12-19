@@ -54,6 +54,7 @@ impl ClassBuilder {
         attribute: Option<(&str, &[u8])>,
     ) -> Result<Vec<u8>, JvmBackendError> {
         validate_method_limits(&self.methods)?;
+        self.constant_pool.borrow_mut().resolve_method_owners();
         if let Some(error) = self.constant_pool.borrow().error() {
             return Err(error);
         }

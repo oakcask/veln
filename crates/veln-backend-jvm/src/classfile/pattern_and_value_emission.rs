@@ -37,12 +37,8 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         if op == BinaryOp::Divide && right.ty == CoreType::int() {
             let site = code.first_division_site + code.division_sites.len();
             code.division_sites.push(DivisionSite::new(left, right));
-            if code.use_division_helpers {
-                division_sites::emit_divide_helper_call(
-                    code,
-                    &self.program.options.program_class,
-                    site,
-                );
+            if let Some(owner) = self.division_helper_owner {
+                division_sites::emit_divide_helper_call(code, owner, site);
             } else {
                 division_sites::emit_located_divide(
                     code,

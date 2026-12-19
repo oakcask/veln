@@ -309,7 +309,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         let source_function = callee.rsplit("::").next().unwrap_or(callee);
         let function = callsite_call.map_or(source_function, |call| call.target.as_str());
         code.invokestatic(
-            &self.program.options.program_class,
+            &self.program.function_owner(function),
             &self.program.function_name(function),
             &object_method_descriptor(abi_arg_count),
         );
