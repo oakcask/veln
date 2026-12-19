@@ -70,6 +70,10 @@ impl AbandonedCoordinationFixture {
         writer
             .wait()
             .expect("stopped cache writer should be reaped");
+        assert!(
+            self.published_entry.with_extension("lock").is_dir(),
+            "reaping the writer must leave its coordination directory behind"
+        );
     }
 
     fn run_waiter(&self) -> Output {
