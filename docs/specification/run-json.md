@@ -61,13 +61,12 @@ error, even though `exit_code` is `1`.
 A transport failure replaces the captured stderr with its stable transport
 message followed by a newline; raw Java stderr is discarded.
 
-A tool failure represented after run-report preparation has
-`error.kind: "runner"`, `details.phase: "tool"`, empty `stdout` and `stderr`,
-and does not claim that the program reached the backend. A selected Java with
-a major version below 25 uses this tool-failure shape. Its message names the
-required and detected major versions, and the command does not launch
-`VelnEntry`. A version probe that fails or has no single recognized Java major
-uses the same shape and also suppresses launch. A JVM classfile generation
+A runner report uses `status: "error"`, `exit_code: 1`,
+`error.kind: "runner"`, `details.phase: "tool"`, and empty `stdout` and
+`stderr`. The command emits this report without launching `VelnEntry` if it
+cannot find a Java launcher or the version probe fails, cannot establish a
+single Java major version, or finds a major version below 25. For an older
+Java, the message names the required and detected major versions. A JVM classfile generation
 failure occurs before report preparation. Even with `--json`, it writes a
 `veln: JVM backend could not generate the program: REASON` command error to
 standard error, exits with status 2, and emits no run JSON envelope.
@@ -109,9 +108,10 @@ even when the entry does not read the value. The example in
 unsupported-form, literal-zero remainder, and type diagnostics.
 
 Variant-refinement diagnostics use this gate even when recovery retains the
-referenced type or constructor identity. The shared envelope preserves the
-same diagnostic id, details, primary span, and related notes as human output,
-and the rejected run creates no backend artifact or Java process.
+referenced type or constructor identity. Both output modes use the same underlying diagnostic. JSON includes
+structured details and full spans. Human output shows the diagnostic ID,
+message, starting location, and renderable related notes. The rejected run
+creates no backend artifact or Java process.
 
 A named-generic argument or function input, variadic-element, result, or
 effect-set mismatch also uses the shared diagnostic envelope. The command
@@ -221,18 +221,18 @@ output, and ownership commit facts and includes the platform cause when the
 host supplies one. Other raw host failures converted to `NetError` do not
 acquire those `listen` or `connect` commit facts.
 
-An invalid dynamic shift count uses
-`details.id: "runtime.invalid_shift_count"` with `operator`,
+The located record and the recognized message fallback for a shift-count
+failure both report `details.id: "runtime.invalid_shift_count"` with `operator`,
 `actual_count`, `minimum_count`, and `maximum_count`. When constant folding
 reduces a closed count expression to an out-of-range value but leaves the
-failing shift executable, `count_span` identifies that original count
-expression and `operation_span` identifies the complete shift. The first
-related object has `kind: "operation"` and the same operation span. Captured
-output includes output from registered cleanup. The same projection applies
-when a schema field or schema-level predicate evaluates an invalid dynamic
-shift; the checked
+failing shift executable, the located record adds `count_span` for the original
+count expression and `operation_span` for the complete shift. It also adds
+an `operation` related note with the complete shift span. Captured output
+includes output from registered cleanup. An invalid dynamic shift count can
+use the message fallback, which does not add either span or an `operation`
+note. The checked
 [`schema-runtime-refinement-predicate-invalid-shift-json`](../../examples/specification/run/schema-runtime-refinement-predicate-invalid-shift-json/)
-case covers that boundary. The checked
+case covers the unlocated projection in a schema predicate. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.
 

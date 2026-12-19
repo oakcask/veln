@@ -2438,8 +2438,8 @@ result as evidence of `Int`. This leaves a join of failed generic calls and a
 field or constructor payload selected from a failed generic call's fixed
 result outside the proof. A local invocation of a callable field selected
 from that failed generic result is also unsupported, whether a field read or
-record pattern selects the callable directly or after a join. Unsupported
-does not mean that no divisor diagnostic is required. The
+record pattern selects the callable directly or after one or more joins.
+Unsupported does not mean that no divisor diagnostic is required. The
 [`fixed generic call check`](../../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
 checks the compiler's callable-field diagnostic, including after an `if`
 whose arms both fail. It also contrasts valid payload projections with wrong
@@ -2549,10 +2549,10 @@ payload bindings from calls through recovery bindings of malformed patterns.
 These are direct CLI checks, not coverage of a new model rule or observation
 field.
 
-The missing-observation check runs only when both reported operand types are
-`Int` and the operator typing rule applies. It then requires an observation at
-the divisor if independent evidence proves both `Int` types and a constant
-zero value. It does not catch a missing observation when the ordinary join
+The operator certificate checks for a missing divisor observation only when
+both reported operand types are `Int` and the operator typing rule applies.
+It then requires an observation at the divisor if independent evidence proves
+both `Int` types and a constant zero value. It does not catch a missing observation when the ordinary join
 has no reported `Int` result despite a fixed written result in a failed arm.
 Rule coverage therefore does not verify these recovery boundaries. The CLI
 examples linked from [Constant integer divisor admission](../types.md#constant-integer-divisor-admission)
@@ -2561,11 +2561,12 @@ errors. The [fact tests](typing-facts-tests.pl)
 use the same source as the CLI operand-path check in
 [Constant integer divisor admission](../types.md#constant-integer-divisor-admission).
 They check the unchanged observations and insert or remove individual divisor
-observations. For a division passed as an argument to a fixed call, the tests
-check that the certificate rejects a forged admission both with and without
-its matching divisor observation, including when the dividend is a call
-through a local bound to a callable field or a fixed pipeline. These two paths
-also have nonzero and dynamic divisor controls that admit the enclosing call.
+observations. Separately, the direct call certificate checks admission, not
+whether the diagnostic is present. For a division passed as an argument to a
+fixed call, the tests check that it rejects a forged admission both with and
+without its matching divisor observation. The tested dividend forms include
+calling a local bound to a callable field and invoking a fixed pipeline. Both
+forms have nonzero and dynamic divisor controls that admit the enclosing call.
 A written `Bool` result disproves a forged divisor observation even when the
 reported result is changed to `Int` or omitted for a pipeline and the operand
 refusal is removed. The [generated comparison](#generated-comparisons) varies

@@ -302,9 +302,10 @@ gate does not launch Java.
 
 Variant-refinement diagnostics remain blocking when recovery retains the
 referenced type or constructor identity. Each discovered selected case then
-has `status: "blocked"`, `reason: "static_gate"`, and no events. The diagnostic
-object preserves the id, details, primary span, and related notes rendered by
-human output.
+has `status: "blocked"`, `reason: "static_gate"`, and no events. Both output
+modes use the same underlying diagnostic. JSON includes structured details
+and full spans. Human output shows the diagnostic ID, message, starting
+location, and renderable related notes.
 
 A parse- and semantic-clean selected case is also blocked before Java execution
 when checked-core lowering cannot produce typed IR. Reachable `begin` and

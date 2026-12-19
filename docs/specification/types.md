@@ -1920,17 +1920,16 @@ a local preserves that prerequisite. Neither a type annotation nor a
 destructuring binding makes later tests or calls using the saved result
 independent of its evaluation.
 
-A refusal confined to a field initializer prevents tests of that field but
-not of a clean sibling. For example, if `x` is `Int`, a `match x / 0` with
-only a wildcard arm returning `x` can supply an `Int` field type without
-proving that the field's initializer can be evaluated. Testing that field
-against `0` or passing the bound field to a call still requires its
-initializer. Across a branch join, keep prerequisites on the paths that
-require them. A refusal before a branch selects its entire result applies to
-every field of that result. A refusal in one field does not extend to a clean
-sibling, and one branch's independent type does not clear another branch's
-prerequisite. A clean field can still supply private result evidence without
-clearing the original diagnostics. The check in
+If `x` is `Int`, a field initializer of `match x / 0` with a wildcard arm
+returning `x` can supply the field's type. The arm does not admit evaluation of
+the scrutinee. Testing that field against `0` or passing it to a call still
+requires its initializer. A refusal confined to one field initializer does
+not prevent selection of an independent sibling. Across a branch join,
+prerequisites remain attached to the paths that require them. A refusal before
+a branch selects its entire result applies to every field of that result.
+One branch's independent type does not clear another branch's prerequisite.
+A clean field can still supply private result evidence without clearing the
+original diagnostics. The check in
 `examples/specification/check/integer-zero-divisor-field-selection/`
 observes both divisor errors without a derived mismatch at the public caller.
 
@@ -2054,11 +2053,14 @@ statement and the dependent result are inside a `begin` block. The
 prerequisite follows that result through a binding, a selected record field
 or constructor payload, or a result arm of an `if` or `match`. A written
 payload type does not establish that its initializer can be evaluated.
-Selecting a sibling field or payload with an independent value, or ignoring
-the scrutinee with a wildcard and returning an independent value, can still
-supply a return type. Neither selection
-clears the original divisor error. A deferred body with a compatible unit
-result can preserve the candidate while waiting for a recursive result.
+For example, if `Pair` has two `Int` payloads and `pending` depends on
+such a refused evaluation, `let Pair(n, _) = Pair(pending, 2)` cannot
+supply an omitted return type from `n`. Selecting the second payload with
+`let Pair(_, n) = Pair(pending, 2)` can still supply `Int` for inference.
+The same distinction applies to sibling fields and to an independent arm
+result that ignores the scrutinee. None of these selections clears the
+original divisor error. A deferred body with a compatible unit result can
+preserve the candidate while waiting for a recursive result.
 An unrelated ordinary statement with a divisor error does not remove a type
 supplied by a non-provisional, independent tail.
 
@@ -5016,10 +5018,14 @@ If it returns `{f: fn() -> Int}`, `let f = fixed(true, false).f` followed by
 for the divisor check without admitting the local invocation. The same
 selection can follow a result arm of an `if` with a final `else` or a
 `match`, even if no arm supplies an admitted callable. A field read or record
-pattern can select the callable from that result. Using a nonzero divisor
-leaves the original argument errors in place. The written type does not
-admit the generic call, publish its instance or invocation effects, or make
-its tentative constraints available to inference.
+pattern can select the callable from that result. If the result is saved and
+used in another branch join, the diagnostic can still use the evidence from
+the original arm. The evidence is specific to the selected field: if only
+`f` has a written `Int` result, a separate `g` with a written `Bool` result
+cannot use it. Using a nonzero divisor leaves the original argument errors
+in place. The written type does not admit either invocation, publish a generic
+instance or invocation effects, or make tentative constraints available to
+inference.
 
 If the written result is instead an ADT `Box` with a constructor `Box(Int)`,
 `match fixed(true, false)` can supply `Int` for `Box(n) => n / 0`, even
@@ -5249,6 +5255,12 @@ exercises static admission of the computed divisor.
   [`reversed`](../../examples/specification/check/numeric-syntax-source-identity-reverse-json/),
   and [`dependency-owned`](../../examples/specification/check/numeric-syntax-source-identity-owners-forward-json/)
   inputs.
+- Diagnostic-only callable fields:
+  [`branch evidence tests`](../../crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls/branch_evidence.rs)
+  compare first and last field selections across successive branch joins,
+  with nonzero and `Bool` controls. They check the diagnostic spans and the
+  absence of admitted calls, completed locals, generic instances, and
+  invocation effects.
 - Divisor recovery on shared constructor payloads:
   The regression in
   `crates/veln-sema/src/types/private_inference/scoped_body_inference/divisor_projection_tests.rs`

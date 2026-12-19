@@ -1003,9 +1003,12 @@ fixed written result contains a [diagnostic-only callable](types.md#constant-int
 reading that field into a local and calling it does not contribute the
 callable's effects either. Its written result can still support a divisor
 diagnostic. Independent effects from evaluating the original call's
-arguments remain required. A resolved `perform` still contributes its nominal
-effect to static effect checking; it does not gain admission or a usable result. A refused handler
-entry follows the [ordered effect calculation](#ordered-handler-applications).
+arguments remain required. A resolved `perform` with a refused argument still
+contributes its nominal effect to static checking. It does not supply an
+admitted result or constrain an omitted private return. Its written operation
+result can still establish an operand type for a
+[divisor diagnostic](types.md#constant-integer-divisor-admission). A refused
+handler entry follows the [ordered effect calculation](#ordered-handler-applications).
 A public caller must declare the effects left after that calculation. The
 example in `examples/specification/check/integer-zero-divisor-argument-contexts/`
 checks retained `stdio` through private wrappers without requiring the refused

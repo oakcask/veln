@@ -84,7 +84,7 @@ veln --help
 | `veln repair --dry-run --json hello.veln` | Preview repair candidates. |
 | `veln explain --list` | List diagnostics with built-in explanations. |
 | `veln metrics --json .` | Report source dependency metrics for the current package. |
-| `veln package lock` | Write the package lockfile. |
+| `veln package lock` | Write `veln.lock` for a package with a `veln.toml` manifest. |
 | `veln lsp` | Start the language server on stdio. |
 | `veln mcp` | Start the MCP server on stdio. |
 
