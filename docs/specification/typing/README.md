@@ -2453,9 +2453,11 @@ Before proving an `Int` type through a constructor payload in a `let` or
 `match`, the certificate follows the selected fields of the enclosing record.
 It then checks the whole selected constructor pattern, including nested
 payloads, against the independently reconstructed subject. An absent field
-outside the selection does not refute it. The certificate uses written
-types or the selected constructor's declaration, not admission of its
-arguments. The certificate also checks the [names visible at the pattern](../name-resolution.md#value-calls-and-shadowing)
+outside the selection does not refute it. When an enclosing record pattern
+repeats a field, only the first occurrence can supply the selection. The
+certificate uses written types or the selected constructor's declaration,
+not admission of its arguments. It also checks the
+[names visible at the pattern](../name-resolution.md#value-calls-and-shadowing)
 and that the selected binder can enter scope in pattern order.
 It reconstructs lexical scopes from parameters, ordered body and block lines,
 defer layouts, and arm patterns. A registration inherits names visible at
@@ -2492,12 +2494,13 @@ required premise is missing and no contradiction is known, the pattern does
 not prove or refute the operand type. A reported refusal does not fill in
 that premise.
 
-The [fact tests](typing-facts-tests.pl) distinguish valid patterns, patterns
-with an absent sibling field, and subjects whose shape cannot be
-reconstructed. They remove an observed refusal on a valid selection, add one
-on an incompatible selection (including a same-tag owner mismatch), and
-check that a pattern with an unknown owner, including a project alias, does
-not certify refusal with or without the observation. At the lexical boundary,
+The [fact tests](typing-facts-tests.pl) distinguish an absent field in an
+unselected part of the enclosing record from an absent field in a payload
+of the selected constructor. They also cover duplicate field labels and
+subjects whose shape cannot be reconstructed. They remove an observed refusal
+on a valid selection and add one on an incompatible selection, including
+a same-tag owner mismatch. A pattern with an unknown owner, including a
+project alias, does not certify refusal with or without the observation. At the lexical boundary,
 the tests distinguish a capture before an attempted replacement from one
 after it. Removing the capture's binding selection leaves the comparison
 unsupported with or without a refusal observation. For nested written record fields, they
@@ -2877,12 +2880,13 @@ whether rechecking a required evaluation withdraws a proposed type. This
 includes a pending local read after `defer`, a type argument solved by a
 sibling argument, and a constructor completed by context. If the selected
 tail depends on the omitted return across a body with `defer`, scalar flow
-reports an unsupported slot. This includes deferred statements inside
-scoped blocks and uses resolved call selections even when the call was not
-admitted. A discarded recursive read or an unselected field does not by
-itself make the selected result provisional. Independent scalar tails can
-still be compared. The compiler checks cited in the inference rules cover
-those candidate and refusal distinctions.
+reports an unsupported slot. It follows the dependency through resolved calls,
+including mutually recursive declarations, without requiring call admission.
+Deferred statements inside scoped blocks also trigger this limit. A discarded
+recursive read or an unselected field does not by itself make the selected
+result provisional. Independent scalar tails can still be compared. The
+compiler checks cited in the inference rules cover those candidate and
+refusal distinctions.
 The generic call regressions in
 `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs`
 separately compare instance admission and invocation effects for compatible

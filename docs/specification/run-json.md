@@ -45,10 +45,16 @@ A completed run uses schema version `veln-run-json/v0` and these fields:
 
 A passed run has a null `error`. A non-passed run causes the CLI to exit
 unsuccessfully. A normal runtime failure preserves the program output captured
-before and during the failure. When a structured runtime failure record exists,
-its message is primary instead of application text written to stderr. When no
-valid record exists, the first nonblank captured stderr line is primary.
-If stderr has no nonblank line, the process exit status supplies the message.
+before and during the failure. For an unsuccessful Java process, a valid
+contract, returned-result, transport, or located-operator record supplies the
+error projection, in that order. If none matches, `error.kind` is `"runtime"`
+and `details.phase` is `"runtime"`. The fallback chooses the first available
+message in this order:
+
+1. The recorded runtime message.
+2. The first nonblank line of captured stderr.
+3. `run process exited with status` followed by the process status.
+
 For example, a signal can terminate the JVM without a numeric exit code.
 Without a structured failure record, that is a runtime error, not a runner
 error, even though `exit_code` is `1`.
@@ -71,8 +77,6 @@ entry that reads the complete value produces the normal passed envelope and
 captured output. The
 [execution boundary](execution.md#runtime-readiness-and-host-boundaries)
 defines the materialization and classfile-limit boundary.
-Other non-zero Java exits have `error.kind: "runtime"` and
-`details.phase: "runtime"`.
 
 Every structured `error` includes a `related` array. A located division,
 remainder, or shift failure includes an `operation` note with the complete
@@ -232,12 +236,10 @@ case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.
 
-When a runtime `Int` division by zero escapes to the entry as a JVM
-arithmetic exception without a valid located operator trace, `error.kind` is
-`"runtime"`. The division contributes neither a diagnostic ID nor a divisor
-span or related operation note. The [fallback message](#envelope) is typically
-`java.lang.ArithmeticException: / by zero`; if stderr has no nonblank line,
-it is `run process exited with status` followed by the process status.
+When an escaping JVM arithmetic exception from `Int` division by zero is
+reported through the [runtime fallback](#envelope), the division contributes
+no diagnostic ID, divisor span, or related operation note. The message
+typically comes from stderr: `java.lang.ArithmeticException: / by zero`.
 The fallback normally reports only `phase: "runtime"` in `details`. If the
 selected message matches the invalid shift count format, the fallback also
 reports the unlocated invalid-shift fields above. Those fields describe the

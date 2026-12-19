@@ -88,10 +88,10 @@ veln --help
 | `veln lsp` | Start the language server on stdio. |
 | `veln mcp` | Start the MCP server on stdio. |
 
-Run `check`, `fmt`, `run`, `test`, `doc`, `repair`, and `metrics` from inside
-the package you want to analyze. A source path selects inputs within that
-package; it does not select a different
-[package root](docs/specification/command-analysis.md#shared-command-analysis).
+Run the source command examples from the
+[package root](docs/specification/command-analysis.md#shared-command-analysis)
+to select the whole package with `.`. From a subdirectory, `.` selects only
+that directory without changing the package root.
 Use `veln <command> --help` for arguments and options.
 
 ## Documentation

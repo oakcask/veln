@@ -271,7 +271,8 @@ directly or through a local alias does not contribute its invocation effects.
 A [provisional recursive return](types.md#inference-rules) also cannot justify
 an invocation. If rechecking finds a zero-divisor refusal in a required
 deferred evaluation, a call that consumes the return as an argument
-contributes no invocation effects of its own.
+contributes no invocation effects of its own. This also applies when the
+`defer` and the dependent tail are inside a nested `begin` block.
 
 If a discarded statement or one branch of an argument depends on a refused
 divisor result, the argument is not admitted. This includes reading a binding
@@ -994,11 +995,12 @@ completions do not escape it, including to the next handler entry. Argument
 context does not admit the enclosing invocation or publish its instance or
 [dependent omitted return](types.md#inference-rules).
 
-An ordinary refused call does not contribute its invocation effects. This
-also applies when a [diagnostic-only callable](types.md#constant-integer-divisor-admission)
-is saved in a record field and invoked through a local alias. Its written
-result can support a divisor diagnostic, but does not make the call contribute
-the callable's effects. A resolved `perform` still contributes its nominal
+An ordinary refused call does not contribute its invocation effects. If its
+fixed written result contains a [diagnostic-only callable](types.md#constant-integer-divisor-admission),
+reading that field into a local and calling it does not contribute the
+callable's effects either. Its written result can still support a divisor
+diagnostic. Independent effects from evaluating the original call's
+arguments remain required. A resolved `perform` still contributes its nominal
 effect to static effect checking; it does not gain admission or a usable result. A refused handler
 entry follows the [ordered effect calculation](#ordered-handler-applications).
 A public caller must declare the effects left after that calculation. The

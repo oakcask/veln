@@ -532,11 +532,13 @@ have a written return type or an independently inferred result. A caller that
 expects an incompatible type still reports a mismatch in those cases. A
 [provisional recursive return](types.md#inference-rules) does not cause a
 caller mismatch if rechecking finds a zero-divisor refusal in an evaluation
-required by the return, including a `defer`. The human
+required by the return. For example, if a `defer` inside a `begin` block
+calls a helper that divides by constant zero, the error remains at the
+helper's divisor. The human
 check in `examples/specification/check/integer-zero-divisor-private-return-scoping-human/`
-contrasts independent caller mismatches with the divisor error from a call
-in a deferred body. It reports no missing `time` effect for the invocation
-that needs that refused return. The same refusal boundary applies when a
+contrasts the divisor error with mismatches at callers whose results do not
+depend on the refusal. It reports no missing `time` effect for the invocation
+that needs the refused return. The same refusal boundary applies when a
 [handler construction or operation argument is refused](effects.md#refused-effect-arguments)
 even if its block tail or independent branch has the expected type.
 
@@ -1839,7 +1841,9 @@ for `n / 0`. The exclusion also
 applies when the operand invokes a callable obtained from an invalid pattern.
 A record pattern that names an absent field in a sibling payload reports
 `type.field_missing` and does not establish `Int` for the operator, in either
-a `let` or a `match`. The check in
+a `let` or a `match`. An absent field outside the selected constructor can
+report `type.field_missing` without suppressing the divisor error from a
+valid selection. The check in
 `examples/specification/check/integer-zero-divisor-constructor-pattern-conformance/`
 contrasts those diagnostics with the divisor errors for matching fields.
 A type argument supplied only by context likewise does not establish `Int` through
@@ -1859,16 +1863,17 @@ when all arms fail and the ordinary join has no established result type. A
 matching constructor pattern can also select a fixed payload from a failed
 call's written ADT result. An `Int` selected through a field, local callable
 result, or `?` from that payload can trigger the divisor diagnostic without
-admitting the scrutinee or the pattern binding. The callable's written
-result also survives saving it in a record field and invoking a local alias
-of that field. The check in
-`examples/specification/check/integer-zero-divisor-callable-record-alias/`
-observes the same divisor diagnostics for direct and aliased calls; the
-original argument error remains. The
+admitting the scrutinee or the pattern binding. No constructor pattern is
+needed when the failed call itself returns a written record containing a
+callable. With `fixed` returning `{f: fn() -> Int}`, `let f = fixed(true, false).f`
+followed by `f() / 0` reports the original argument mismatch and a divisor
+error at `0`, with `f() / 0` as the related operation. With `f() / 1`, only
+the original error remains. The
 [`fixed generic call`](../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
-and [`compound payload`](../../examples/specification/check/integer-zero-divisor-compound-payloads/)
-checks verify that the original call diagnostic remains whether or not the
-pattern establishes the operand type for a divisor diagnostic.
+checks both divisors. The
+[`compound payload`](../../examples/specification/check/integer-zero-divisor-compound-payloads/)
+and [`callable record alias`](../../examples/specification/check/integer-zero-divisor-callable-record-alias/)
+checks cover callable payloads selected through a constructor pattern.
 An error-type mismatch at `?` also does not erase independent evidence from
 its success type. In contrast, `Err` does not establish `Int` just because
 context supplies that success type. Reading an unannotated local or alias

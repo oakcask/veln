@@ -4950,12 +4950,12 @@ fit: invalid or duplicate bindings, a nested record pattern that names an
 absent field or repeats a label, and incompatible literal patterns invalidate
 selection even for a different payload. This includes conflicts with visible
 bindings under the [shadowing rules](name-resolution.md#value-calls-and-shadowing).
-This whole-pattern requirement applies to the selected constructor, not to
-an unselected field of its enclosing record. For example, after
-`let {a: Box(n), b: _} = {a: Box(1)}` with `Box(Int)`, `n / 0` reports the
-zero divisor even though `b` is missing. For a lexical conflict within the
-constructor, with `Pair(Int, Bool)` and a visible `flag: Bool`, the `flag`
-binder in `let Pair(n, flag) = pair` prevents `n / 0` from reporting a divisor
+In an enclosing record pattern, only the first occurrence of a field can
+supply this evidence. An error in an unselected field does not invalidate a
+constructor selection. For example, after `let {a: Box(n), b: _} = {a: Box(1)}`
+with `Box(Int)`, `n / 0` reports the zero divisor even though `b` is missing.
+With `Pair(Int, Bool)` and a visible `flag: Bool`, the `flag` binder in
+`let Pair(n, flag) = pair` prevents `n / 0` from reporting a divisor
 error unless a previous `defer` captured that `flag` binding. A `match` arm
 has no such exception. If selection fails, its recovery bindings do not
 establish `Int` for this check. A later match does not turn an ADT type

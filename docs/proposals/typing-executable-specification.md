@@ -319,8 +319,11 @@ collection tails (including [bounded nesting and empty members](../specification
 aggregates and propagation without a contextual builtin constructor. Extend
 private scalar flow to compare how nested deferred binding scopes constrain
 omitted signatures. The [current divisor certificate](../specification/typing/README.md#constant-integer-divisors)
-already uses defer layouts to check constructor-pattern visibility; it does not
-certify private returns that depend on deferred evaluation. Distinguish an
-unsupported path from proof that a rejected value cannot publish a type even
+already uses defer layouts to check constructor-pattern visibility. The
+[current private scalar comparison](../specification/typing/README.md#private-scalar-evidence)
+can compare an independent tail but leaves a provisional recursive return
+unsupported across deferred evaluation. Verify whether that evaluation
+preserves or withdraws the candidate. Distinguish an unsupported path from
+proof that a rejected value cannot publish a type even
 when no independent caller exists. Include reordered programs, distinguishing
 rules and fixtures, and mutated facts for each family.
