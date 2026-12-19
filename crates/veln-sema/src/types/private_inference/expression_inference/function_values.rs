@@ -128,22 +128,8 @@ fn private_local_value_type(
             adts,
             signatures.map(|signatures| signatures.explicit_calls.as_ref()),
         );
-        let selected_constraints = bindings[index]
-            .private_selected_constraints
-            .clone()
-            .filter(|fact| !fact.is_whole());
-        return PrivateExprInference {
-            may_contribute: !ty.contains_unknown()
-                && selected_constraints
-                    .as_ref()
-                    .is_none_or(|fact| !fact.has_recovery()),
-            ty,
-            selected_constraints,
-            recovery_only: bindings[index].private_recovery_only.clone(),
-            selection_prefix_refusal: bindings[index].selection_prefix_refusal.clone(),
-            ..PrivateExprInference::awaiting_private_return()
-        }
-        .with_tail_prerequisites(prerequisites);
+        return pending_local_value_outcome(ty, &bindings[index])
+            .with_tail_prerequisites(prerequisites);
     }
     let recovery = bindings[index].private_recovery_only.clone();
     let selected_constraints = bindings[index].private_selected_constraints.clone();
@@ -162,6 +148,24 @@ fn private_local_value_type(
     outcome.recovery_only = recovery;
     outcome.selection_prefix_refusal = selection_prefix_refusal;
     outcome.with_tail_prerequisites(prerequisites)
+}
+
+fn pending_local_value_outcome(ty: Type, binding: &Binding) -> PrivateExprInference {
+    let selected_constraints = binding
+        .private_selected_constraints
+        .clone()
+        .filter(|fact| !fact.is_whole());
+    PrivateExprInference {
+        may_contribute: !ty.contains_unknown()
+            && selected_constraints
+                .as_ref()
+                .is_none_or(|fact| !fact.has_recovery()),
+        ty,
+        selected_constraints,
+        recovery_only: binding.private_recovery_only.clone(),
+        selection_prefix_refusal: binding.selection_prefix_refusal.clone(),
+        ..PrivateExprInference::awaiting_private_return()
+    }
 }
 
 pub(super) fn private_nullary_constructor<'a>(

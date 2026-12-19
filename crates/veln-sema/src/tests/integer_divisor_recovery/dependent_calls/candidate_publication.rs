@@ -200,10 +200,7 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
     for (path, declarations, shape, evaluation, clean_type, producer, blocked_ids) in
         publication_cases
     {
-        let body = shape
-            .replace("{body}", &format!("{defer}\n seed"))
-            .replace("{defer}", defer)
-            .replace("{independent_defer}", &defer.replace("f(true)", "2"));
+        let body = publication_body(shape, defer);
         for divisor in ["0", "1"] {
             let refused = divisor == "0" && blocked_ids.is_some();
             let expected_ids = if divisor == "0" {
@@ -215,28 +212,55 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             eprintln!("{case}");
             let source =
                 publication_source(declarations, &body, evaluation, divisor, producer, refused);
-            let (fixture, diagnostics) = analyze(&source);
-            if let Some(mismatch) = publication_mismatch(
-                &fixture,
-                &diagnostics,
+            check_publication(
+                &case,
+                &source,
                 clean_type,
                 producer,
                 expected_ids,
                 refused,
-            ) {
-                mismatches.push(format!("{case}: {source}\n{mismatch}"));
-            }
-            #[cfg(feature = "typing-oracle")]
-            check_call_admission(
-                &fixture,
-                producer,
-                refused,
                 &mut mismatches,
-                &format!("{case}: {source}"),
             );
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn publication_body(shape: &str, defer: &str) -> String {
+    shape
+        .replace("{body}", &format!("{defer}\n seed"))
+        .replace("{defer}", defer)
+        .replace("{independent_defer}", &defer.replace("f(true)", "2"))
+}
+
+fn check_publication(
+    case: &str,
+    source: &str,
+    clean_type: &str,
+    producer: Option<&str>,
+    expected_ids: &[&str],
+    refused: bool,
+    mismatches: &mut Vec<String>,
+) {
+    let (fixture, diagnostics) = analyze(source);
+    if let Some(mismatch) = publication_mismatch(
+        &fixture,
+        &diagnostics,
+        clean_type,
+        producer,
+        expected_ids,
+        refused,
+    ) {
+        mismatches.push(format!("{case}: {source}\n{mismatch}"));
+    }
+    #[cfg(feature = "typing-oracle")]
+    check_call_admission(
+        &fixture,
+        producer,
+        refused,
+        mismatches,
+        &format!("{case}: {source}"),
+    );
 }
 
 fn publication_source(
