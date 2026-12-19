@@ -2895,26 +2895,36 @@ test(divisor_observation_conflicts_with_own_operand_resolution_failure) :-
     assertion(Id-Detail == Right-conflicting_divisor_operand_selection('Divide',Left,unresolved_selection)).
 
 test(divisor_observation_rejects_composed_recovery_type,
-     [forall(member(row(Expr,Op,Witness),[
-         row("(missing + 1) / 0",'Divide',selection(missing,value)),
-         row("(true + 1) % (1 - 1)",'Remainder',operand_refusal),
-         row("let n = missing\n n / 0",'Divide',selection(missing,value)),
-         row("let rec = {value: true + 1}\n rec.value / 0",'Divide',operand_refusal),
-         row("({inner: {n: true + 1}}).inner.n / 0",'Divide',operand_refusal),
-         row("-(-(missing + 1)) / 0",'Divide',selection(missing,value)),
-         row("(absent(1) + 1) / 0",'Divide',selection(absent,call_target)),
-         row("(begin\n let _ = x\n true + 1\n end) % (1 - 1)",'Remainder',operand_refusal),
-         row("(if x > 0\n missing + 1\n else\n true + 1\n end) / 0",'Divide',selection(missing,value)),
-         row("(match x\n 0 => missing + 1\n _ => true + 1\n end) / 0",'Divide',selection(missing,value))
+     [forall(member(row(Expr,Op,Witness,Refused,Unsupported),[
+         row("(missing + 1) / 0",'Divide',selection(missing,value),0,2),
+         row("(true + 1) % (1 - 1)",'Remainder',operand_refusal,1,1),
+         row("let n = missing\n n / 0",'Divide',selection(missing,value),0,1),
+         row("let rec = {value: true + 1}\n rec.value / 0",'Divide',operand_refusal,1,1),
+         row("({inner: {n: true + 1}}).inner.n / 0",'Divide',operand_refusal,1,1),
+         row("-(-(missing + 1)) / 0",'Divide',selection(missing,value),0,2),
+         row("(absent(1) + 1) / 0",'Divide',selection(absent,call_target),0,2),
+         row("(begin\n let _ = x\n true + 1\n end) % (1 - 1)",'Remainder',operand_refusal,1,1),
+         row("(if x > 0\n missing + 1\n else\n true + 1\n end) / 0",'Divide',selection(missing,value),1,2),
+         row("(match x\n 0 => missing + 1\n _ => true + 1\n end) / 0",'Divide',selection(missing,value),1,2)
      ]))]) :-
     composed_divisor_facts(Expr,Facts,F,Root),
     memberchk(node(F,Root,binary(Op),[_,Right],_,_,_),Facts),
     composed_divisor_witness(Witness,Facts,F,Op,Detail),
     assertion(\+ memberchk(refused_divisor(Right,Op),Facts)),
-    certificate(Facts,_),
+    certificate(Facts,Summary),
+    assert_binary_classification(Summary,refused,Refused),
+    assert_binary_classification(Summary,unsupported,Unsupported),
     catch(certificate([refused_divisor(Right,Op)|Facts],_),
           error(invalid_certificate(test,Id,Actual),_), true),
     assertion(Id-Actual == Right-Detail).
+
+% Zero-count classifications are omitted from the certificate summary.
+assert_binary_classification(Summary,Status,Count) :-
+    ( Count == 0 ->
+        format(string(Label),'- ~w binary:',[Status]),
+        assertion(\+ sub_string(Summary,_,_,_,Label))
+    ; format(string(Line),'- ~w binary: ~d~n',[Status,Count]),
+      assertion(sub_string(Summary,_,_,_,Line)) ).
 
 composed_divisor_facts(Expr,Facts,F,Root) :-
     format(string(Source), 'fn fixed(y: Int) -> Int~n y~nend~npub fn f(x: Int) -> Int~n ~s~nend~nfn bad() -> Int~n false~nend~n', [Expr]),
@@ -2930,23 +2940,24 @@ composed_divisor_witness(operand_refusal,Facts,F,Op,conflicting_divisor_operand_
     assertion(memberchk(refused_operator_operand(Id),Facts)).
 
 test(divisor_observation_accepts_independent_operand_type,
-     [forall(member(row(Expr,Count),[
-         row("(x + 1) / 0",1),
-         row("(begin\n let _ = missing\n x + 1\n end) / 0",1),
-         row("(fixed(true + 1) + 1) / 0",1),
-         row("let n: Int = true + 1\n n / 0",1),
-         row("({bad: true + 1, value: x}).value / 0",1),
-         row("({inner: {bad: true + 1, n: x}}).inner.n / 0",1),
-         row("(if x > 0\n missing + 1\n else\n x + 1\n end) / 0",1),
-         row("(match x\n 0 => missing + 1\n _ => x + 1\n end) / 0",1),
-         row("(1 % 0) / 0",2)
+     [forall(member(row(Expr,Count,RefusedBinaries),[
+         row("(x + 1) / 0",1,1),
+         row("(begin\n let _ = missing\n x + 1\n end) / 0",1,1),
+         row("(fixed(true + 1) + 1) / 0",1,2),
+         row("let n: Int = true + 1\n n / 0",1,2),
+         row("({bad: true + 1, value: x}).value / 0",1,2),
+         row("({inner: {bad: true + 1, n: x}}).inner.n / 0",1,2),
+         row("(if x > 0\n missing + 1\n else\n x + 1\n end) / 0",1,1),
+         row("(match x\n 0 => missing + 1\n _ => x + 1\n end) / 0",1,1),
+         row("(1 % 0) / 0",2,2)
      ]))]) :-
     composed_divisor_facts(Expr,Facts,F,Root),
     memberchk(node(F,Root,binary('Divide'),[_,Right],int,int,_),Facts),
     assertion(memberchk(refused_divisor(Right,'Divide'),Facts)),
     findall(Id,member(refused_divisor(Id,_),Facts),Refused),
     assertion(length(Refused,Count)),
-    certificate(Facts,_),
+    certificate(Facts,Summary),
+    assert_binary_classification(Summary,refused,RefusedBinaries),
     selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
     catch(certificate(WithoutDiagnostic,_),error(invalid_certificate(test,Id,Detail),_),true),
     assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).

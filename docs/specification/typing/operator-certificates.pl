@@ -706,9 +706,9 @@ divisor_gate(Rules,I,F,Path,Op,Left,Right,Gate) :-
         ; mismatch(Path,Right,divisor_refusal(Op,Evaluation,Observed)) )
     ; once(derive_scoped(Rules,I,divisor_admission(Op,Ref),_)) -> Gate = admitted
     ; divisor_operand_types(Rules,I,Path,F,Left,Right,Evidence),
+      % A blocker can contradict an observation, but cannot certify this
+      % operator's divisor refusal. Check any nested refusal at its own node.
       ( Evidence == established -> mismatch(Path,Right,missing_divisor_refusal(Op,Evaluation))
-      ; Evidence = blocked(invalid_pattern(_)) -> Gate = gap
-      ; Evidence = blocked(_) -> Gate = refused
       ; Gate = gap ) ).
 
 % The source index owns the cache. A node holds only a signed value or a
