@@ -40,6 +40,28 @@ enum Input {
     Local(usize),
 }
 
+impl Line {
+    fn capture_inputs(
+        &self,
+        outer: &PrivateBindings,
+        outputs: &[Output],
+    ) -> (PrivateBindings, bool) {
+        let mut bindings = capture_private_bindings([], outer);
+        let mut opaque = false;
+        for &input in &self.inputs {
+            let binding = match input {
+                Input::Parameter(index) => &outer[index],
+                Input::Local(index) => outputs[index].binding.as_ref().unwrap(),
+            };
+            // A callable alias can read its target without a direct
+            // reference in this statement's syntax.
+            opaque |= binding.private_function_value.is_some() || binding.generic_scheme.is_some();
+            bindings.push(binding.clone());
+        }
+        (bindings, opaque)
+    }
+}
+
 impl BufferedBodies {
     pub(in crate::types::private_inference) fn wake(&mut self, signature: usize) {
         if let Some(readers) = self.readers.get(&signature) {
@@ -145,18 +167,9 @@ impl Body {
         while let Some(index) = self.ready.pop_first() {
             let line = &self.lines[index];
             let body = source_scope(line.scope, &self.parents, &mut scopes);
-            let mut bindings = capture_private_bindings([], outer);
-            for &input in &line.inputs {
-                let binding = match input {
-                    Input::Parameter(index) => &outer[index],
-                    Input::Local(index) => self.outputs[index].binding.as_ref().unwrap(),
-                };
-                // A callable alias can read its target without a direct
-                // reference in this statement's syntax.
-                if binding.private_function_value.is_some() || binding.generic_scheme.is_some() {
-                    self.opaque.insert(index);
-                }
-                bindings.push(binding.clone());
+            let (mut bindings, opaque) = line.capture_inputs(outer, &self.outputs);
+            if opaque {
+                self.opaque.insert(index);
             }
             let expected = if line.position + 1 != body.len() {
                 None

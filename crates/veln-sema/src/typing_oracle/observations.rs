@@ -669,6 +669,11 @@ impl Body {
                 .iter()
                 .map(|(&id, ty)| (id, ObservedType(ty.clone()))),
         );
+        self.finish_completed_expressions(checked);
+        self.finish_instances(checked);
+    }
+
+    fn finish_completed_expressions(&mut self, checked: &FunctionCallTypes) {
         for (id, ty) in &checked.completed_expressions {
             if let Some(constructor) = self.constructors.get_mut(id) {
                 constructor.committed = true;
@@ -681,6 +686,9 @@ impl Body {
                 })
                 .synthesized = Some(ObservedType(ty.clone()));
         }
+    }
+
+    fn finish_instances(&mut self, checked: &FunctionCallTypes) {
         for (&id, instance) in &checked.generic_values {
             let arguments = instance
                 .ordinary_arguments
@@ -1017,23 +1025,7 @@ impl<'a> PreparedObservation<'a> {
         if !module.module_values.is_empty() {
             crate::analysis::check_module_values(module, &mut environment, &mut interner);
         }
-        let mut declarations = Declarations::default();
-        let mut functions_by_file: HashMap<_, Vec<_>> = HashMap::new();
-        for (index, function) in module.functions.iter().enumerate() {
-            declarations
-                .0
-                .entry((function.span.file.clone(), function.node_id))
-                .or_default()
-                .push(DeclarationSite {
-                    span: function.span.clone(),
-                    package: function.package_name.clone(),
-                    index,
-                });
-            functions_by_file
-                .entry((&function.span.file, function.package_name.as_deref()))
-                .or_default()
-                .push(index);
-        }
+        let (declarations, functions_by_file) = Self::index_functions(module);
         let mut handlers_by_file: HashMap<_, Vec<_>> = HashMap::new();
         for (index, handler) in module.handlers.iter().enumerate() {
             handlers_by_file
@@ -1063,6 +1055,29 @@ impl<'a> PreparedObservation<'a> {
             handlers_by_file,
             values_by_file,
         }
+    }
+
+    fn index_functions(
+        module: &'a SurfaceModule,
+    ) -> (Declarations, HashMap<OwnedSource<'a>, Vec<usize>>) {
+        let mut declarations = Declarations::default();
+        let mut functions_by_file: HashMap<_, Vec<_>> = HashMap::new();
+        for (index, function) in module.functions.iter().enumerate() {
+            declarations
+                .0
+                .entry((function.span.file.clone(), function.node_id))
+                .or_default()
+                .push(DeclarationSite {
+                    span: function.span.clone(),
+                    package: function.package_name.clone(),
+                    index,
+                });
+            functions_by_file
+                .entry((&function.span.file, function.package_name.as_deref()))
+                .or_default()
+                .push(index);
+        }
+        (declarations, functions_by_file)
     }
 
     fn body(

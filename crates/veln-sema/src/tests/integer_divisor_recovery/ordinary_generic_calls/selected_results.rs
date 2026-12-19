@@ -515,36 +515,45 @@ fn refused_nominal_transport_keeps_only_independent_runtime_facts() {
             operations,
             &mut failures,
         );
-        let relay = fixture.environment.function("relay").unwrap();
-        let instances = sorted(
-            facts(&fixture, "probe")
-                .generic
-                .values()
-                .map(|instance| {
-                    (
-                        instance.target_name.as_str(),
-                        instance.ordinary_arguments[0].render(),
-                    )
-                })
-                .collect(),
-        );
-        let observed = (
-            relay.params.as_slice(),
-            &relay.return_type,
-            instances,
-            sorted(effects(&fixture, "probe")),
-        );
-        let expected = (
-            &[Type::bool()][..],
-            &Type::bool(),
-            vec![("empty", "Bool".to_owned()), ("keep", "Bool".to_owned())],
-            vec!["fs", "time"],
-        );
-        if observed != expected {
-            failures.push(format!(
-                "{route}: expected {expected:?}, got {observed:?}\n{source}"
-            ));
-        }
+        check_independent_nominal_facts(&fixture, route, &source, &mut failures);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+fn check_independent_nominal_facts(
+    fixture: &Fixture,
+    route: &str,
+    source: &str,
+    failures: &mut Vec<String>,
+) {
+    let relay = fixture.environment.function("relay").unwrap();
+    let instances = sorted(
+        facts(fixture, "probe")
+            .generic
+            .values()
+            .map(|instance| {
+                (
+                    instance.target_name.as_str(),
+                    instance.ordinary_arguments[0].render(),
+                )
+            })
+            .collect(),
+    );
+    let observed = (
+        relay.params.as_slice(),
+        &relay.return_type,
+        instances,
+        sorted(effects(fixture, "probe")),
+    );
+    let expected = (
+        &[Type::bool()][..],
+        &Type::bool(),
+        vec![("empty", "Bool".to_owned()), ("keep", "Bool".to_owned())],
+        vec!["fs", "time"],
+    );
+    if observed != expected {
+        failures.push(format!(
+            "{route}: expected {expected:?}, got {observed:?}\n{source}"
+        ));
+    }
 }

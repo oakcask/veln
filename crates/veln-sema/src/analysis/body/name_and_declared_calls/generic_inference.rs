@@ -455,34 +455,7 @@ impl FunctionChecker<'_> {
         let arguments_accepted = actuals
             .iter()
             .all(|actual| actual.as_ref().is_some_and(|(_, accepted)| *accepted));
-        #[cfg(feature = "typing-oracle")]
-        if let Some(body) = self.observations.as_mut() {
-            body.decision(
-                &call.origin,
-                call.args.len() == params.len(),
-                None,
-                call.args.iter().zip(&actuals).filter_map(|(arg, value)| {
-                    value.as_ref().map(|(actual, valid)| (arg, actual, *valid))
-                }),
-            );
-        }
-        let inferred = call
-            .args
-            .iter()
-            .zip(actuals)
-            .zip(params.iter())
-            .filter_map(|((arg, actual), param)| {
-                let (actual, valid) = actual.expect("argument checked");
-                valid.then(|| {
-                    (
-                        arg,
-                        call_argument_expected(param, &call.origin, None),
-                        actual,
-                        valid,
-                    )
-                })
-            })
-            .collect::<Vec<_>>();
+        let inferred = self.prepare_ordinary_instance_arguments(call, params, actuals);
         let valid =
             self.check_inferred_call_arguments(&inferred, &call.origin, &Default::default());
         if let Some(expected) = call.expected {
@@ -519,6 +492,42 @@ impl FunctionChecker<'_> {
         }
         let _ = valid;
         admission
+    }
+
+    fn prepare_ordinary_instance_arguments<'b>(
+        &mut self,
+        call: &OrdinaryCall<'b>,
+        params: &[Type],
+        actuals: Vec<Option<(Type, bool)>>,
+    ) -> Vec<InferredCallArgument<'b>> {
+        // Record rejected arguments before filtering them out of the comparisons.
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = self.observations.as_mut() {
+            body.decision(
+                &call.origin,
+                call.args.len() == params.len(),
+                None,
+                call.args.iter().zip(&actuals).filter_map(|(arg, value)| {
+                    value.as_ref().map(|(actual, valid)| (arg, actual, *valid))
+                }),
+            );
+        }
+        call.args
+            .iter()
+            .zip(actuals)
+            .zip(params.iter())
+            .filter_map(|((arg, actual), param)| {
+                let (actual, valid) = actual.expect("argument checked");
+                valid.then(|| {
+                    (
+                        arg,
+                        call_argument_expected(param, &call.origin, None),
+                        actual,
+                        valid,
+                    )
+                })
+            })
+            .collect()
     }
 }
 

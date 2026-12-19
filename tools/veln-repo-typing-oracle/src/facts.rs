@@ -504,16 +504,12 @@ fn explicit_corpus_project(
     let mut inputs = manifest.selected_source_inputs(root, root);
     inputs.sort();
     inputs.dedup();
-    let mut support = Vec::new();
-    if uses_effect_fixture {
-        support.extend(fixture_effect_sources(root).filter(|(name, _)| {
-            inputs
-                .binary_search_by(|path| path.as_path().cmp(Path::new(name)))
-                .is_ok()
-        }));
-    }
-    let mut tracked: Vec<_> = files.iter().map(PathBuf::from).collect();
-    let mut expected = tracked.clone();
+    let support = if uses_effect_fixture {
+        selected_effect_fixture_sources(root, &inputs)
+    } else {
+        Vec::new()
+    };
+    let mut expected: Vec<_> = files.iter().map(PathBuf::from).collect();
     expected.extend(support.iter().map(|(name, _)| PathBuf::from(name)));
     expected.sort();
     if manifest.command_root(root) != root
@@ -527,11 +523,35 @@ fn explicit_corpus_project(
         )));
     }
     if support.is_empty() {
-        return Project::discover(root, &inputs);
+        Project::discover(root, &inputs)
+    } else {
+        project_with_effect_fixtures(repository, root, files, support)
     }
+}
+
+fn selected_effect_fixture_sources(
+    root: &Path,
+    sorted_inputs: &[PathBuf],
+) -> Vec<(&'static str, &'static str)> {
+    fixture_effect_sources(root)
+        .filter(|(name, _)| {
+            sorted_inputs
+                .binary_search_by(|path| path.as_path().cmp(Path::new(name)))
+                .is_ok()
+        })
+        .collect()
+}
+
+fn project_with_effect_fixtures(
+    repository: &Path,
+    root: &Path,
+    files: &[&str],
+    support: Vec<(&str, &str)>,
+) -> io::Result<Project> {
     // The temporary case project supplies each extra input under its local
     // name. Reproduce only that source input here, without executing the case
     // or adding the shared source to the counted batches.
+    let mut tracked: Vec<_> = files.iter().map(PathBuf::from).collect();
     tracked.sort();
     let mut project = Project::discover(root, &tracked)?;
     for (name, path) in support {
@@ -1057,6 +1077,46 @@ fn visit_project_sources(
 mod tests {
     use super::*;
 
+    fn assert_corpus_routes(prefix: &str, files: &[&str]) {
+        let fixtures = BTreeSet::new();
+        for file in files {
+            let path = format!("{prefix}{file}");
+            assert_eq!(
+                corpus_project(&path, &fixtures),
+                Some((prefix, *file)),
+                "{path}: expected an explicit corpus route"
+            );
+        }
+    }
+
+    fn explicit_case_project(repository: &Path, prefix: &str, files: &[&str]) -> Project {
+        let root = repository.join(prefix);
+        explicit_corpus_project(
+            repository,
+            root.join("case.toml").to_str().unwrap(),
+            root.to_str().unwrap(),
+            files,
+            false,
+        )
+        .unwrap()
+    }
+
+    fn project_facts(project: &Project, files: &[&str], prefix: &str) -> String {
+        let mut output = Vec::new();
+        write_project_sources(&mut output, project, files, prefix, None).unwrap();
+        String::from_utf8(output).unwrap()
+    }
+
+    fn find_external_signature<'a>(
+        facts: &'a str,
+        declaration_fields: &str,
+    ) -> Option<(&'a str, &'a str)> {
+        facts
+            .lines()
+            .filter_map(|line| line.strip_prefix("fact(external_signature("))
+            .find_map(|line| line.split_once(declaration_fields))
+    }
+
     #[test]
     fn generated_batch_matches_isolated_module_observations() {
         let good = "fn sample() -> String\n\t\"été\"\nend\n";
@@ -1478,7 +1538,6 @@ mod tests {
     #[test]
     fn explicit_case_inputs_supply_selected_declarations() {
         let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let fixtures = BTreeSet::new();
         for (case, files, declaration) in [
             (
                 "check/local-source-imports",
@@ -1506,24 +1565,9 @@ mod tests {
             ("run/numeric-constants", &["main.veln"][..], None),
         ] {
             let prefix = format!("examples/specification/{case}/");
-            let root = repository.join(&prefix);
-            for file in files {
-                assert_eq!(
-                    corpus_project(&format!("{prefix}{file}"), &fixtures),
-                    Some((prefix.as_str(), *file))
-                );
-            }
-            let project = explicit_corpus_project(
-                &repository,
-                root.join("case.toml").to_str().unwrap(),
-                root.to_str().unwrap(),
-                files,
-                false,
-            )
-            .unwrap();
-            let mut output = Vec::new();
-            write_project_sources(&mut output, &project, files, &prefix, None).unwrap();
-            let text = String::from_utf8(output).unwrap();
+            assert_corpus_routes(&prefix, files);
+            let project = explicit_case_project(&repository, &prefix, files);
+            let text = project_facts(&project, files, &prefix);
             assert_eq!(
                 text.lines()
                     .filter(|line| line.starts_with("fact(source("))
@@ -1536,10 +1580,7 @@ mod tests {
             let consumer = text.split_once("fact(end_source).").unwrap().0;
             if let Some((file, name, target)) = declaration {
                 let signature = format!(",{},{},", atom(file), atom(name));
-                let key = consumer
-                    .lines()
-                    .filter_map(|line| line.strip_prefix("fact(external_signature("))
-                    .find_map(|line| line.split_once(&signature).map(|(key, _)| key))
+                let (key, _) = find_external_signature(consumer, &signature)
                     .unwrap_or_else(|| panic!("{case}: no explicit input declares {name}"));
                 assert!(
                     consumer
@@ -1565,7 +1606,6 @@ mod tests {
     #[test]
     fn import_alias_projects_keep_selected_and_ambiguous_owners_distinct() {
         let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let fixtures = BTreeSet::new();
         for (case, files, declaration) in [
             (
                 "carriers",
@@ -1580,26 +1620,12 @@ mod tests {
             ("distinct-origins", &["app.veln", "foo.veln"][..], None),
         ] {
             let prefix = format!("examples/specification/check/explicit-import-alias-{case}/");
-            for file in files {
-                let path = format!("{prefix}{file}");
-                assert_eq!(
-                    corpus_project(&path, &fixtures),
-                    Some((prefix.as_str(), *file))
-                );
-            }
-            assert!(corpus_project(&format!("{prefix}vendor/foo/foo.veln"), &fixtures).is_none());
-            let root = repository.join(&prefix);
-            let project = explicit_corpus_project(
-                &repository,
-                root.join("case.toml").to_str().unwrap(),
-                root.to_str().unwrap(),
-                files,
-                false,
-            )
-            .unwrap();
-            let mut batch = Vec::new();
-            write_project_sources(&mut batch, &project, files, &prefix, None).unwrap();
-            let text = String::from_utf8(batch).unwrap();
+            assert_corpus_routes(&prefix, files);
+            assert!(
+                corpus_project(&format!("{prefix}vendor/foo/foo.veln"), &BTreeSet::new()).is_none()
+            );
+            let project = explicit_case_project(&repository, &prefix, files);
+            let text = project_facts(&project, files, &prefix);
             let app = text
                 .split_once(&format!("fact(source('{prefix}app.veln',"))
                 .unwrap()
@@ -1607,10 +1633,7 @@ mod tests {
             let app = app.split_once("fact(end_source).").unwrap().0;
             if let Some((file, symbol, target)) = declaration {
                 let signature = format!(",{},{},", atom(file), atom(symbol));
-                let key = app
-                    .lines()
-                    .filter_map(|line| line.strip_prefix("fact(external_signature("))
-                    .find_map(|line| line.split_once(&signature).map(|(key, _)| key))
+                let (key, _) = find_external_signature(app, &signature)
                     .unwrap_or_else(|| panic!("{case}: missing declaration {file}:{symbol}"));
                 assert!(
                     app.lines().any(|line| line.starts_with("fact(decision(")
@@ -1876,52 +1899,38 @@ mod tests {
             ),
         ] {
             let prefix = format!("examples/specification/{case}/");
-            let root = repository.join(&prefix);
-            let project = explicit_corpus_project(
-                &repository,
-                root.join("case.toml").to_str().unwrap(),
-                root.to_str().unwrap(),
-                files,
-                false,
-            )
-            .unwrap();
-            for file in files {
-                assert_eq!(
-                    corpus_project(&format!("{prefix}{file}"), &BTreeSet::new()),
-                    Some((prefix.as_str(), *file))
-                );
-            }
-            let mut batch = Vec::new();
-            write_project_sources(&mut batch, &project, files, &prefix, None).unwrap();
-            let text = String::from_utf8(batch).unwrap();
+            let project = explicit_case_project(&repository, &prefix, files);
+            assert_corpus_routes(&prefix, files);
+            let text = project_facts(&project, files, &prefix);
             let batches: Vec<_> = text.split_terminator("fact(end_source).\n").collect();
             assert_eq!(batches.len(), files.len(), "{case}");
             for (batch, file) in batches.iter().zip(files) {
                 assert!(batch.starts_with(&format!("fact(source('{prefix}{file}',")));
             }
-            let main = batches.last().unwrap();
-            let symbol = format!(",'{target}',some(");
-            let decl = main
-                .lines()
-                .filter_map(|line| line.strip_prefix("fact(decision("))
-                .find_map(|line| {
-                    let (_, selected) = line.split_once(&symbol)?;
-                    let (decl, _) = selected.split_once(&format!("),true,{admitted},"))?;
-                    Some(decl)
-                })
-                .unwrap_or_else(|| {
-                    panic!("{case}: missing {target} decision, admitted={admitted}")
-                });
-            let name = target.strip_prefix("io::").unwrap();
-            assert!(
-                main.lines().any(|line| {
-                    line.starts_with(&format!(
-                        "fact(external_signature({decl},'io.veln','{name}',"
-                    ))
-                }),
-                "{case}: missing selected {target} signature"
-            );
+            assert_filesystem_decision(batches.last().unwrap(), case, target, admitted);
         }
+    }
+
+    fn assert_filesystem_decision(main: &str, case: &str, target: &str, admitted: bool) {
+        let symbol = format!(",'{target}',some(");
+        let decl = main
+            .lines()
+            .filter_map(|line| line.strip_prefix("fact(decision("))
+            .find_map(|line| {
+                let (_, selected) = line.split_once(&symbol)?;
+                let (decl, _) = selected.split_once(&format!("),true,{admitted},"))?;
+                Some(decl)
+            })
+            .unwrap_or_else(|| panic!("{case}: missing {target} decision, admitted={admitted}"));
+        let name = target.strip_prefix("io::").unwrap();
+        assert!(
+            main.lines().any(|line| {
+                line.starts_with(&format!(
+                    "fact(external_signature({decl},'io.veln','{name}',"
+                ))
+            }),
+            "{case}: missing selected {target} signature"
+        );
     }
 
     #[test]
@@ -2187,31 +2196,24 @@ mod tests {
         let project =
             directory_check_project(manifest.to_str().unwrap(), root.to_str().unwrap(), &files)
                 .unwrap();
-        let mut buffer = Vec::new();
-        write_project_sources(&mut buffer, &project, &["main.veln"], prefix, None).unwrap();
-        let facts = String::from_utf8(buffer).unwrap();
-        let lines: Vec<_> = facts.lines().collect();
-        let declaration = lines
-            .iter()
-            .filter_map(|line| line.strip_prefix("fact(external_signature("))
-            .find_map(|line| line.split_once(",'library.veln','touch',"))
+        let facts = project_facts(&project, &["main.veln"], prefix);
+        let declaration = find_external_signature(&facts, ",'library.veln','touch',")
             .filter(|(_, signature)| *signature == "[],unit,['random'])).")
             .map(|(key, _)| key)
             .expect("the imported library supplies the declaration of touch");
-        assert!(lines.iter().any(|line| {
+        assert!(facts.lines().any(|line| {
             line.starts_with("fact(decision(")
                 && line.contains(&format!(",'library::touch',some({declaration}),true,true,"))
         }));
-        let blocked = lines
-            .iter()
+        let blocked = facts
+            .lines()
             .filter_map(|line| line.strip_prefix("fact(node("))
             .find_map(|line| line.split_once(",name(['clash']),"))
             .and_then(|(keys, _)| keys.split_once(','))
             .map(|(_, id)| id)
             .expect("the case contains the ambiguous bare name");
-        assert!(lines.contains(
-            &format!("fact(blocked_selection({blocked},call_target,ambiguous)).").as_str()
-        ));
+        let ambiguity = format!("fact(blocked_selection({blocked},call_target,ambiguous)).");
+        assert!(facts.lines().any(|line| line == ambiguity));
     }
 
     #[test]

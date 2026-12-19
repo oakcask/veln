@@ -52,6 +52,24 @@ fn lexical_dependency_source(
         writeln!(text, "{indent}let a{i} = g{i}({argument})").unwrap();
     }
     write_chain_neighbor(&mut text, size, neighbor);
+    write_duplicate_calls(&mut text, size, duplicate, neighbor);
+    if divide {
+        writeln!(text, "    a{} / 0.0", size - 1).unwrap();
+    }
+    text.push_str("    ()\n  end\n  seed\nend\n");
+    for i in 0..size {
+        writeln!(text, "fn g{i}(n)\n  n\nend").unwrap();
+    }
+    if matches!(duplicate, Duplicate::Last) {
+        text.push_str("fn h(x)\n  x\nend\n");
+    }
+    if matches!(neighbor, Neighbor::UnrelatedRefusal) {
+        text.push_str("fn unrelated()\n  1 / 0\nend\n");
+    }
+    SourceFile::new("main.veln", text)
+}
+
+fn write_duplicate_calls(text: &mut String, size: usize, duplicate: Duplicate, neighbor: Neighbor) {
     match duplicate {
         Duplicate::First => text.push_str("    g0(f(true))\n"),
         Duplicate::Last => match neighbor {
@@ -75,20 +93,6 @@ fn lexical_dependency_source(
         },
         Duplicate::None => {}
     }
-    if divide {
-        writeln!(text, "    a{} / 0.0", size - 1).unwrap();
-    }
-    text.push_str("    ()\n  end\n  seed\nend\n");
-    for i in 0..size {
-        writeln!(text, "fn g{i}(n)\n  n\nend").unwrap();
-    }
-    if matches!(duplicate, Duplicate::Last) {
-        text.push_str("fn h(x)\n  x\nend\n");
-    }
-    if matches!(neighbor, Neighbor::UnrelatedRefusal) {
-        text.push_str("fn unrelated()\n  1 / 0\nend\n");
-    }
-    SourceFile::new("main.veln", text)
 }
 
 fn write_chain_neighbor(text: &mut String, size: usize, neighbor: Neighbor) {

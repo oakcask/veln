@@ -222,6 +222,13 @@ fn recursive_dividend_resolves_before_a_defer_can_refuse_its_candidate() {
             ids,
         ));
     }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
+fn recursive_dividend_withdraws_buffered_inference_at_nested_paths() {
+    let incomplete = "type.private_inference_incomplete";
+    let mut mismatches = Vec::new();
     for path in [
         DivisionPath::RecordField,
         DivisionPath::MatchScrutinee,
@@ -243,7 +250,7 @@ fn recursive_dividend_resolves_before_a_defer_can_refuse_its_candidate() {
                 &case,
                 "Int",
                 Some(divisor),
-                RecursiveChainAfterDuplicate(path),
+                Dividend::RecursiveChainAfterDuplicate(path),
                 publishes,
                 publishes,
                 ids,
