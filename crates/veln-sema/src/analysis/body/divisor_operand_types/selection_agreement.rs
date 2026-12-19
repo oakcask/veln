@@ -375,17 +375,38 @@ impl Projection {
             return Some(S::from_written(ty));
         }
         if let Some((success, _)) = adt::propagation_result_parts(ty) {
-            let path = result_success_path();
-            let selected =
-                Self::restrict_written(success, &missing.field(&path), &ordinary.field(&path));
-            if missing.is_whole() && matches!(selected, Some(S::Written(_))) {
-                return Some(S::from_written(ty));
-            }
-            return selected.map(|result| S::ResultSuccess(Arc::new(result)));
+            return Self::restrict_written_result(ty, success, missing, ordinary);
         }
-        let Type::Record(fields) = ty else {
-            return missing.is_whole().then(|| S::from_written(ty));
-        };
+        if let Type::Record(fields) = ty {
+            return Self::restrict_written_record(ty, fields, missing, ordinary);
+        }
+        missing.is_whole().then(|| S::from_written(ty))
+    }
+
+    fn restrict_written_result(
+        ty: &Type,
+        success: &Type,
+        missing: &ResultRecovery,
+        ordinary: &IntBranchEvidence,
+    ) -> Option<DiagnosticSelection> {
+        use DiagnosticSelection as S;
+        let path = result_success_path();
+        let selected =
+            Self::restrict_written(success, &missing.field(&path), &ordinary.field(&path));
+        if missing.is_whole() && matches!(selected, Some(S::Written(_))) {
+            Some(S::from_written(ty))
+        } else {
+            selected.map(|result| S::ResultSuccess(Arc::new(result)))
+        }
+    }
+
+    fn restrict_written_record(
+        ty: &Type,
+        fields: &[(String, Type)],
+        missing: &ResultRecovery,
+        ordinary: &IntBranchEvidence,
+    ) -> Option<DiagnosticSelection> {
+        use DiagnosticSelection as S;
         let mut first = std::collections::HashSet::new();
         let mut changed = false;
         let selected = fields
