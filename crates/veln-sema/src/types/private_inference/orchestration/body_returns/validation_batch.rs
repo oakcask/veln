@@ -87,27 +87,7 @@ fn checked_reads(
     snapshot: &SignatureSnapshot,
     mut read: impl FnMut(&FunctionKey),
 ) -> ControlFlow<()> {
-    let bare_declaration = |name: &str| {
-        private_bare_function_lookup(
-            name,
-            function.module_name.as_deref(),
-            function.package_name.as_deref(),
-            &bodies.uses,
-            &snapshot.signatures,
-        )
-        .found()
-        .map(FunctionSignature::declaration)
-    };
-    let fixed_bare_target = |callee: &Expr| {
-        let ExprKind::NamePath { segments, .. } = &callee.kind else {
-            return false;
-        };
-        let [name] = segments.as_slice() else {
-            return false;
-        };
-        bare_declaration(name)
-            .is_some_and(|signature| !bodies.reads.has_inferred_slots(&signature_key(signature)))
-    };
+    let fixed_target = |callee: &Expr| fixed_bare_target(callee, function, bodies, snapshot);
     // The shape gates do not skip children. scan_body visits the named target
     // and written arguments, including the injected left operand of a pipe.
     // Any lexical alias is covered by scanning the expressions that supply it.
@@ -116,21 +96,7 @@ fn checked_reads(
             let [name] = segments.as_slice() else {
                 return ControlFlow::Break(());
             };
-            // Count each bare name as a possible declaration read even if a
-            // local shadows it. Local function aliases can only refer to a
-            // declaration named elsewhere in this restricted expression tree.
-            let key = (
-                function.package_name.clone(),
-                function.module_name.clone(),
-                name.clone(),
-            );
-            read(&key);
-            if let Some(declaration) = bare_declaration(name) {
-                read(&signature_key(declaration));
-                if declaration.refused_divisor_return {
-                    return ControlFlow::Break(());
-                }
-            }
+            check_bare_read(name, function, bodies, snapshot, &mut read)?;
         }
         ExprKind::Call { callee, .. }
             if matches!(
@@ -138,7 +104,7 @@ fn checked_reads(
                 ExprKind::NamePath { .. } | ExprKind::TypeApply { .. }
             ) => {}
         ExprKind::TypeApply { callee, .. }
-            if fixed_bare_target(callee)
+            if fixed_target(callee)
                 && snapshot
                     .signatures
                     .explicit_calls
@@ -152,7 +118,7 @@ fn checked_reads(
             op: veln_ast::BinaryOp::PipeGreater,
             right,
             ..
-        } if matches!(&right.kind, ExprKind::Call { callee, .. } if fixed_bare_target(callee)) => {}
+        } if matches!(&right.kind, ExprKind::Call { callee, .. } if fixed_target(callee)) => {}
         ExprKind::Binary { op, .. } if *op != veln_ast::BinaryOp::PipeGreater => {}
         // A field name is not a declaration read. scan_body visits the base
         // to check its reads and any possible divisor refusal.
@@ -170,6 +136,63 @@ fn checked_reads(
         | ExprKind::StringLiteral(_)
         | ExprKind::Unit => {}
         _ => return ControlFlow::Break(()),
+    }
+    ControlFlow::Continue(())
+}
+
+fn bare_declaration<'a>(
+    name: &str,
+    function: &Function,
+    bodies: &BodyReturnPass<'_>,
+    snapshot: &'a SignatureSnapshot,
+) -> Option<&'a FunctionSignature> {
+    private_bare_function_lookup(
+        name,
+        function.module_name.as_deref(),
+        function.package_name.as_deref(),
+        &bodies.uses,
+        &snapshot.signatures,
+    )
+    .found()
+    .map(FunctionSignature::declaration)
+}
+
+fn fixed_bare_target(
+    callee: &Expr,
+    function: &Function,
+    bodies: &BodyReturnPass<'_>,
+    snapshot: &SignatureSnapshot,
+) -> bool {
+    let ExprKind::NamePath { segments, .. } = &callee.kind else {
+        return false;
+    };
+    let [name] = segments.as_slice() else {
+        return false;
+    };
+    bare_declaration(name, function, bodies, snapshot)
+        .is_some_and(|signature| !bodies.reads.has_inferred_slots(&signature_key(signature)))
+}
+
+fn check_bare_read(
+    name: &str,
+    function: &Function,
+    bodies: &BodyReturnPass<'_>,
+    snapshot: &SignatureSnapshot,
+    read: &mut impl FnMut(&FunctionKey),
+) -> ControlFlow<()> {
+    // Count each bare name as a possible declaration read even if a local
+    // shadows it. A local alias must name its declaration elsewhere in the
+    // restricted expression tree.
+    read(&(
+        function.package_name.clone(),
+        function.module_name.clone(),
+        name.to_owned(),
+    ));
+    if let Some(declaration) = bare_declaration(name, function, bodies, snapshot) {
+        read(&signature_key(declaration));
+        if declaration.refused_divisor_return {
+            return ControlFlow::Break(());
+        }
     }
     ControlFlow::Continue(())
 }
@@ -295,20 +318,9 @@ mod tests {
                 .position(|signature| signature.name == name)
                 .unwrap()
         };
-        let dependents = |reads: &[(&str, &[&str])]| {
-            reads
-                .iter()
-                .map(|(target, readers)| {
-                    (
-                        index(target),
-                        readers.iter().map(|name| index(name)).collect(),
-                    )
-                })
-                .collect()
-        };
         let state = BodyReturnState {
-            dependents: dependents(result_reads),
-            parameter_dependents: dependents(parameter_reads),
+            dependents: index_reads(result_reads, &index),
+            parameter_dependents: index_reads(parameter_reads, &index),
             ..BodyReturnState::default()
         };
         let pass = BodyReturnPass::new(&module, &functions, &environment.adts).unwrap();
@@ -324,6 +336,21 @@ mod tests {
         batch.queue(&mut immediate);
         let deferred = batch.take();
         assert_deferred_cases(cases, &deferred, index);
+    }
+
+    fn index_reads(
+        reads: &[(&str, &[&str])],
+        index: &impl Fn(&str) -> usize,
+    ) -> BTreeMap<usize, BTreeSet<usize>> {
+        reads
+            .iter()
+            .map(|&(target, readers)| {
+                (
+                    index(target),
+                    readers.iter().map(|name| index(name)).collect(),
+                )
+            })
+            .collect()
     }
 
     fn trial_before_divisor_refusal(

@@ -244,22 +244,7 @@ impl<'a> FunctionChecker<'a> {
         if self.diagnostics.len() == diagnostics_before
             && self.rejected_call_applications == rejected_before
         {
-            let mut function_operand = false;
-            for (operand, ty) in [(left, &left_type), (right, &right_type)] {
-                if matches!(ty, Type::Function { .. }) {
-                    function_operand = true;
-                    self.report_equality_function_operand(operand);
-                }
-            }
-            if !function_operand
-                && !crate::type_relations::equality_operands_compatible(
-                    &left_type,
-                    &right_type,
-                    &self.environment.adts,
-                )
-            {
-                self.report_incompatible_equality_operand(right, &right_type, left, &left_type);
-            }
+            self.check_equality_operands((left, &left_type), (right, &right_type));
         }
         let established = self.diagnostics.len() == diagnostics_before
             && self.rejected_call_applications == rejected_before;
@@ -276,6 +261,25 @@ impl<'a> FunctionChecker<'a> {
         let result = Type::bool();
         self.record_int_type_evidence(node_id, &result, established);
         result
+    }
+
+    fn check_equality_operands(&mut self, left: (&Expr, &Type), right: (&Expr, &Type)) {
+        let mut function_operand = false;
+        for (operand, ty) in [left, right] {
+            if matches!(ty, Type::Function { .. }) {
+                function_operand = true;
+                self.report_equality_function_operand(operand);
+            }
+        }
+        if !function_operand
+            && !crate::type_relations::equality_operands_compatible(
+                left.1,
+                right.1,
+                &self.environment.adts,
+            )
+        {
+            self.report_incompatible_equality_operand(right.0, right.1, left.0, left.1);
+        }
     }
 
     fn retain_float_operator(&mut self, node_id: NodeId, ty: &Type) {
