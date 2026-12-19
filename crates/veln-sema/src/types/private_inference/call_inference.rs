@@ -88,10 +88,7 @@ fn infer_private_non_constructor_call(
     if matches!(callee.kind, ExprKind::TypeApply { .. }) {
         return infer_private_explicit_call(callee, args, expected, context)
             .or_else(|| infer_private_compiler_known_call(callee, args, expected, context))
-            .unwrap_or_else(|| {
-                context.accepted = false;
-                PrivateExprInference::successful(Type::Unknown)
-            });
+            .unwrap_or_else(|| reject_private_call_without_parameter_context(args, context));
     }
     let ExprKind::NamePath { segments, .. } = &callee.kind else {
         // Unsupported callees (including method syntax) reject the invocation,
@@ -128,12 +125,8 @@ fn infer_private_non_constructor_call(
     if let Some(outcome) = infer_private_compiler_known_call(callee, args, expected, context) {
         return outcome;
     }
-    infer_private_prelude_call(segments, args, expected, context).unwrap_or_else(|| {
-        // Check arguments of a missing callee without parameter context.
-        // Retain refusal without publishing local completion from the call.
-        let refusal = infer_rejected_call_arguments(args, None, context);
-        PrivateExprInference::successful(Type::Unknown).with_rejected_result(refusal)
-    })
+    infer_private_prelude_call(segments, args, expected, context)
+        .unwrap_or_else(|| reject_private_call_without_parameter_context(args, context))
 }
 
 // Keep lexical callable cloning out of the recursive declared-call frame.
@@ -213,15 +206,13 @@ fn infer_private_declared_signature_call(
     let signature = private_declared_call_signature(segments, context)?.clone();
     if !signature.type_parameters.is_empty() {
         // Match omitted-call admission in the body checker and effect
-        // collector. A recovery unknown is not an accepted invocation and
-        // must not commit completion performed in a nested argument region.
+        // collector. Unsupported omission supplies no parameter context.
         if !context
             .signatures_by_path?
             .explicit_calls
             .supports_inference(&signature)
         {
-            context.accepted = false;
-            return Some(PrivateExprInference::successful(Type::Unknown));
+            return Some(reject_private_call_without_parameter_context(args, context));
         }
         return Some(infer_private_ordinary_call(
             &signature, args, expected, context,
@@ -542,6 +533,16 @@ fn infer_private_explicit_recovery(
         PrivateExprInference::successful(recovered.map_or(Type::Unknown, |(_, result)| result))
             .with_rejected_result(refusal),
     )
+}
+
+fn reject_private_call_without_parameter_context(
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    // Keep argument refusals even when no signature can guide the arguments.
+    // Neither the invocation nor its scratch completions can be published.
+    let refusal = infer_rejected_call_arguments(args, None, context);
+    PrivateExprInference::successful(Type::Unknown).with_rejected_result(refusal)
 }
 
 fn infer_rejected_call_arguments(

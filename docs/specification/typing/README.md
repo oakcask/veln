@@ -2452,6 +2452,14 @@ A missing path is not a competing type. A failed block prefix, an unselected
 field, or a nested zero-divisor refusal does not itself contradict the
 selected type.
 
+For an operator with independently established primitive input types, the
+certificate applies the existing `operator` result rules. For example,
+`x == 1` with `x: Int` supplies `Bool`, and `1.0 + 2.0` supplies `Float`.
+Each can contradict an `Int` at the same selected path. Incompatible inputs
+such as `true + 1` supply no competing result. If the certificate cannot
+establish the inputs but the operation could have a result, the selected
+path comparison is unsupported, not an agreement or a proved conflict.
+
 The proof does not use operand type hints, recovered expression types,
 retained match binding types, or the divisor observation to establish `Int`.
 It distinguishes a contradiction from a missing type premise. For example,

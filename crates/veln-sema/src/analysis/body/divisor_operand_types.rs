@@ -489,12 +489,17 @@ impl IntTypeEvidence {
 
     // An expected record shape may be reported even when a field failed
     // assignment. Keep the evidence from checking its actual input.
-    pub(super) fn retain_reported_shape(&mut self, node: NodeId, actual: &Type, reported: &Type) {
+    pub(super) fn retain_contextual_record_shape(
+        &mut self,
+        node: NodeId,
+        actual: &Type,
+        reported: &Type,
+    ) {
         if actual != reported && has_int_evidence_paths(reported) {
             let operand = self.expression(node);
             let mut evidence = IntBranchEvidence::default();
             operand.observe(actual, &mut evidence);
-            let mut projected = evidence.for_reported_type(reported);
+            let mut projected = evidence.for_contextual_record_type(reported);
             projected.diagnostic = operand.diagnostic;
             self.record(node, projected);
         }
@@ -648,6 +653,18 @@ impl FunctionChecker<'_> {
                 && evidence.is_some_and(|evidence| {
                     evidence.extra.established || evidence.written_type() == Some(&Type::int())
                 }))
+    }
+
+    pub(super) fn is_resolved_bool(&self, expr: &Expr, ty: &Type) -> bool {
+        *ty == Type::bool()
+            && self
+                .divisor_admission
+                .operand_types
+                .expressions
+                .get(&expr.node_id)
+                .is_none_or(|evidence| {
+                    !evidence.missing.has_recovery() && !evidence.extra.has_int_conflict()
+                })
     }
 
     pub(super) fn record_int_type_evidence(&mut self, node: NodeId, ty: &Type, established: bool) {

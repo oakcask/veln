@@ -1869,6 +1869,11 @@ The same distinction applies to record fields. Without a record annotation,
 `{n: 1, n: missing + 1}.n / 0` reports `name.duplicate`, `name.unresolved`,
 and `type.division_by_zero`. Reversing the fields still reports the two name
 errors but not a zero divisor: the first field supplies only a recovery type.
+When two record arms disagree on the type of the selected field, the type
+mismatch remains, but the disagreement prevents a zero-divisor diagnostic
+for an operation on that field. The
+JSON check in `examples/specification/check/integer-zero-divisor-selection-conflicts/`
+contrasts this with an unresolved field and a mismatch in an unselected field.
 A failed ordinary generic invocation can report an argument error and a
 zero-divisor error if its fixed written result establishes `Int`. Selecting
 a record field or a `Result` success value can preserve this evidence, even

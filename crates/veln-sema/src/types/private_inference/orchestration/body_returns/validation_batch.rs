@@ -87,6 +87,30 @@ fn checked_reads(
     snapshot: &SignatureSnapshot,
     mut read: impl FnMut(&FunctionKey),
 ) -> ControlFlow<()> {
+    let bare_declaration = |name: &str| {
+        private_bare_function_lookup(
+            name,
+            function.module_name.as_deref(),
+            function.package_name.as_deref(),
+            &bodies.uses,
+            &snapshot.signatures,
+        )
+        .found()
+        .map(FunctionSignature::declaration)
+    };
+    let fixed_bare_target = |callee: &Expr| {
+        let ExprKind::NamePath { segments, .. } = &callee.kind else {
+            return false;
+        };
+        let [name] = segments.as_slice() else {
+            return false;
+        };
+        bare_declaration(name)
+            .is_some_and(|signature| !bodies.reads.has_inferred_slots(&signature_key(signature)))
+    };
+    // The shape gates do not skip children. scan_body visits the named target
+    // and written arguments, including the injected left operand of a pipe.
+    // Any lexical alias is covered by scanning the expressions that supply it.
     match &expr.kind {
         ExprKind::NamePath { segments, .. } => {
             let [name] = segments.as_slice() else {
@@ -101,23 +125,34 @@ fn checked_reads(
                 name.clone(),
             );
             read(&key);
-            if let Some(signature) = private_bare_function_lookup(
-                name,
-                function.module_name.as_deref(),
-                function.package_name.as_deref(),
-                &bodies.uses,
-                &snapshot.signatures,
-            )
-            .found()
-            {
-                let declaration = signature.declaration();
+            if let Some(declaration) = bare_declaration(name) {
                 read(&signature_key(declaration));
                 if declaration.refused_divisor_return {
                     return ControlFlow::Break(());
                 }
             }
         }
-        ExprKind::Call { callee, .. } if matches!(callee.kind, ExprKind::NamePath { .. }) => {}
+        ExprKind::Call { callee, .. }
+            if matches!(
+                callee.kind,
+                ExprKind::NamePath { .. } | ExprKind::TypeApply { .. }
+            ) => {}
+        ExprKind::TypeApply { callee, .. }
+            if fixed_bare_target(callee)
+                && snapshot
+                    .signatures
+                    .explicit_calls
+                    .get(
+                        expr,
+                        function.module_name.as_deref(),
+                        function.package_name.as_deref(),
+                    )
+                    .is_some_and(|instance| instance.recursive_instance_accepted) => {}
+        ExprKind::Binary {
+            op: veln_ast::BinaryOp::PipeGreater,
+            right,
+            ..
+        } if matches!(&right.kind, ExprKind::Call { callee, .. } if fixed_bare_target(callee)) => {}
         ExprKind::Binary { op, .. } if *op != veln_ast::BinaryOp::PipeGreater => {}
         // A field name is not a declaration read. scan_body visits the base
         // to check its reads and any possible divisor refusal.
@@ -189,47 +224,116 @@ mod tests {
             ),
             ("field_zero_in_base", "{value: 1 / 0}.value", false),
         ];
-        let (module, environment, functions) = trial_before_divisor_refusal(&cases);
+        assert_batch_cases(
+            &cases,
+            &[
+                (
+                    "known",
+                    &["covered_nonzero", "covered_zero", "field_covered_read"],
+                ),
+                (
+                    "guarded",
+                    &["covered_unsafe_read", "field_covered_unsafe_read"],
+                ),
+            ],
+            &[],
+        );
+    }
+
+    #[test]
+    fn fixed_call_forms_check_reads_and_refusals_in_all_argument_positions() {
+        let cases = [
+            ("explicit_independent", "id<Int>(1)", true),
+            ("explicit_covered", "id<Int>(known())", true),
+            ("explicit_uncovered", "id<Int>(known())", false),
+            (
+                "explicit_zero_argument",
+                "id<Int>(known() / (1 - 1))",
+                false,
+            ),
+            ("explicit_unsafe_read", "id<Int>(guarded())", false),
+            ("explicit_unresolved_target", "missing<Int>(1)", false),
+            ("explicit_unresolved_type", "id<Missing>(1)", false),
+            ("pipe_independent", "1 |> id()", true),
+            ("pipe_covered_input", "known() |> id()", true),
+            ("pipe_uncovered_input", "known() |> id()", false),
+            ("pipe_zero_input", "(known() % (1 - 1)) |> id()", false),
+            ("pipe_unsafe_input", "guarded() |> id()", false),
+            ("pipe_covered_argument", "1 |> first(typed(2))", true),
+            ("pipe_uncovered_argument", "1 |> first(typed(2))", false),
+            ("pipe_zero_argument", "1 |> first(2 / 0)", false),
+            ("pipe_unresolved_target", "1 |> missing()", false),
+            ("pipe_inferred_target", "1 |> typed()", false),
+        ];
+        assert_batch_cases(
+            &cases,
+            &[
+                (
+                    "known",
+                    &[
+                        "explicit_covered",
+                        "explicit_zero_argument",
+                        "pipe_covered_input",
+                        "pipe_zero_input",
+                    ],
+                ),
+                ("guarded", &["explicit_unsafe_read", "pipe_unsafe_input"]),
+            ],
+            &[("typed", &["pipe_covered_argument", "pipe_inferred_target"])],
+        );
+    }
+
+    fn assert_batch_cases(
+        cases: &[(&str, &str, bool)],
+        result_reads: &[(&str, &[&str])],
+        parameter_reads: &[(&str, &[&str])],
+    ) {
+        let (module, environment, functions) = trial_before_divisor_refusal(cases);
         let index = |name: &str| {
             functions
                 .iter()
                 .position(|signature| signature.name == name)
                 .unwrap()
         };
+        let dependents = |reads: &[(&str, &[&str])]| {
+            reads
+                .iter()
+                .map(|(target, readers)| {
+                    (
+                        index(target),
+                        readers.iter().map(|name| index(name)).collect(),
+                    )
+                })
+                .collect()
+        };
         let state = BodyReturnState {
-            dependents: BTreeMap::from([
-                (
-                    index("known"),
-                    BTreeSet::from([
-                        index("covered_nonzero"),
-                        index("covered_zero"),
-                        index("field_covered_read"),
-                    ]),
-                ),
-                (
-                    index("guarded"),
-                    BTreeSet::from([
-                        index("covered_unsafe_read"),
-                        index("field_covered_unsafe_read"),
-                    ]),
-                ),
-            ]),
+            dependents: dependents(result_reads),
+            parameter_dependents: dependents(parameter_reads),
             ..BodyReturnState::default()
         };
         let pass = BodyReturnPass::new(&module, &functions, &environment.adts).unwrap();
-        let snapshot = pass.snapshot(&module, &functions, &Arc::default());
+        let explicit_calls = Arc::new(crate::call_resolution::generic::ExplicitCallTypes::new(
+            &module,
+            &functions,
+            &environment,
+        ));
+        let snapshot = pass.snapshot(&module, &functions, &explicit_calls);
         let allowed = cases.iter().map(|(name, ..)| index(name)).collect();
         let mut batch = ValidationBatch::new(&pass, &snapshot, &state, &allowed);
         let mut immediate = allowed;
         batch.queue(&mut immediate);
         let deferred = batch.take();
-        assert_deferred_cases(&cases, &deferred, index);
+        assert_deferred_cases(cases, &deferred, index);
     }
 
     fn trial_before_divisor_refusal(
         cases: &[(&str, &str, bool)],
     ) -> (SurfaceModule, TypeEnvironment, Vec<FunctionSignature>) {
-        let mut text = String::from("fn known()\n  1\nend\nfn guarded()\n  1 / 0\nend\n");
+        let mut text = String::from(concat!(
+            "fn known()\n  1\nend\nfn guarded()\n  1 / 0\nend\n",
+            "fn id<T>(x: T) -> T\n  x\nend\nfn first<T>(x: T, y: T) -> T\n  x\nend\n",
+            "fn typed(n) -> Int\n  1\nend\n",
+        ));
         for &(name, initializer, _) in cases {
             writeln!(text, "fn {name}()\n  let _ = {initializer}\n  ()\nend").unwrap();
         }

@@ -154,3 +154,48 @@ pub fn disjoint_written_fields(flag: Bool, outer: Bool, x: Int) -> Int
 	end
 	nested.n / 0
 end
+
+pub fn contextual_field_conflict(flag: Bool, x: Int) -> Int
+	let r = if flag
+		{n: 1}
+	else
+		{n: true}
+	end
+	r.n / 0
+end
+
+pub fn contextual_field_conflict_reversed(flag: Bool, x: Int) -> Int
+	let r = if flag
+		{n: true}
+	else
+		{n: 1}
+	end
+	r.n / 0
+end
+
+pub fn contextual_field_agreement(flag: Bool, x: Int) -> Int
+	let r = if flag
+		{n: 1}
+	else
+		{n: 2}
+	end
+	r.n / 0
+end
+
+pub fn contextual_field_unresolved(flag: Bool, x: Int) -> Int
+	let r = if flag
+		{n: 1}
+	else
+		{n: missing}
+	end
+	r.n / 0
+end
+
+pub fn contextual_other_field_conflict(flag: Bool, x: Int) -> Int
+	let r = if flag
+		{n: 1, other: 1}
+	else
+		{n: 2, other: true}
+	end
+	r.n / 0
+end

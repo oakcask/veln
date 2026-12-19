@@ -143,6 +143,61 @@ fn field_projections_require_only_the_saved_selection_but_do_not_skip_evaluation
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
 
+#[test]
+fn contextual_record_fields_keep_disagreement_separate_from_missing_evidence() {
+    // The second literal is checked in the shape of the first. Only evidence
+    // at the selected field decides whether the dividend is known to be Int.
+    let mut mismatches = Vec::new();
+    for (case, before, after, expected) in [
+        (
+            "selected field conflict with Int context",
+            "{n: 1}",
+            "{n: true}",
+            &[("type.mismatch", 5)][..],
+        ),
+        (
+            "selected field conflict with Bool context",
+            "{n: true}",
+            "{n: 1}",
+            &[("type.mismatch", 5), ("type.mismatch", 7)][..],
+        ),
+        (
+            "selected field agreement",
+            "{n: 1}",
+            "{n: 2}",
+            &[("type.division_by_zero", 7)][..],
+        ),
+        (
+            "selected field has no contrary evidence",
+            "{n: 1}",
+            "{n: missing}",
+            &[("name.unresolved", 5), ("type.division_by_zero", 7)][..],
+        ),
+        (
+            "conflict in unselected field",
+            "{n: 1, other: 1}",
+            "{n: 2, other: true}",
+            &[("type.mismatch", 5), ("type.division_by_zero", 7)][..],
+        ),
+    ] {
+        eprintln!("{case}");
+        let source = format!(
+            "pub fn probe(flag: Bool) -> Int\n  let r = if flag\n    {before}\n  else\n    {after}\n  end\n  r.n / 0\nend\n"
+        );
+        let (_, diagnostics) = analyze(&source);
+        let observed = diagnostics
+            .iter()
+            .map(|d| (d.id.as_str(), d.span.as_ref().unwrap().start.line))
+            .collect::<Vec<_>>();
+        if observed != expected {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected {expected:?}, got {observed:?}"
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
 #[cfg(feature = "typing-oracle")]
 fn call_mismatch(fixture: &Fixture, target: &str, admitted: bool) -> Option<String> {
     use crate::typing_oracle::observations::{Evidence, observe};

@@ -162,3 +162,130 @@ fn argument_observation(
         .map(|ty| ty.display_name());
     Some((call.admitted, ty))
 }
+
+const REJECTED_CALL_HANDLER: &str = "\
+    effect Ask\n ask() -> Int\nend\n\
+    pub handler answer(n: Int) for Ask effects [time]\n ask() => n\nend\n";
+const JOINT_CALL: &str = "fn joint<T, effect E>(x: T) -> Int effects [net]\n 1\nend\n";
+
+#[test]
+fn refused_inner_calls_preserve_required_only_handler_effect_recovery() {
+    let mut mismatches = Vec::new();
+    for (callee, declaration, call_error) in [
+        ("unknown", "", "name.unresolved"),
+        ("unknown<Int>", "", "name.unresolved"),
+        ("joint", JOINT_CALL, "type.explicit_type_arguments"),
+    ] {
+        for (position, prefix, divisor, extra_diagnostics, effect) in [
+            (
+                "required zero",
+                "",
+                "0",
+                &["type.division_by_zero"][..],
+                "Ask",
+            ),
+            ("required nonzero", "", "1", &[][..], "time"),
+            (
+                "surplus zero",
+                "x, ",
+                "0",
+                &["core.call_arity_mismatch", "type.division_by_zero"][..],
+                "time",
+            ),
+        ] {
+            let case = format!("{callee}: {position}");
+            eprintln!("{case}");
+            let body =
+                format!("handle perform Ask::ask() with answer({prefix}{callee}(x / {divisor}))");
+            let source = format!(
+                "{REJECTED_CALL_HANDLER}{declaration}\
+                 fn helper(x: Int) -> Int\n {body}\nend\n\
+                 pub fn caller(x: Int) -> Int\n helper(x)\nend\n\
+                 pub fn direct(x: Int) -> Int\n {body}\nend\n"
+            );
+            let (fixture, diagnostics) = analyze(&source);
+            let effects = ["helper", "caller", "direct"].map(|name| {
+                fixture
+                    .environment
+                    .function(name)
+                    .unwrap()
+                    .effects
+                    .as_slice()
+            });
+            let mut ids = diagnostic_ids(&diagnostics);
+            ids.sort_unstable();
+            let mut expected_ids = [call_error, "effect.missing_public"]
+                .into_iter()
+                .chain(extra_diagnostics.iter().copied())
+                .flat_map(|id| [id, id])
+                .collect::<Vec<_>>();
+            expected_ids.sort_unstable();
+            if effects != [[effect].as_slice(); 3] || ids != expected_ids {
+                mismatches.push(format!(
+                    "{case}: {source}\nexpected helper/caller/direct effects [{effect}] and diagnostics {expected_ids:?}\n\
+                     got {effects:?} and {diagnostics:#?}"
+                ));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+#[test]
+fn refused_inner_call_keeps_argument_effect_without_publishing_completion_or_instance() {
+    let mut mismatches = Vec::new();
+    for (callee, declaration, call_error) in [
+        ("unknown", "", "name.unresolved"),
+        ("unknown<Int>", "", "name.unresolved"),
+        ("joint", JOINT_CALL, "type.explicit_type_arguments"),
+    ] {
+        eprintln!("{callee}");
+        let source = format!(
+            "{REJECTED_CALL_HANDLER}{declaration}\
+             fn noisy<T>(xs: Vec<T>) -> Int effects [stdio]\n 1\nend\n\
+             fn discard(xs: Vec<Bool>) -> ()\n ()\nend\n\
+             fn helper(x: Int) -> Int\n let xs = []\n\
+              let result = handle perform Ask::ask() with answer({callee}(noisy<Int>(xs), x / 0))\n\
+              discard(xs)\n result\nend\n\
+             pub fn caller(x: Int) -> Int\n helper(x)\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let mut effects = fixture
+            .environment
+            .function("caller")
+            .unwrap()
+            .effects
+            .clone();
+        effects.sort_unstable();
+        let checked = facts(&fixture, "helper");
+        let completed = checked
+            .completed_locals
+            .values()
+            .map(|ty| ty.as_type())
+            .collect::<Vec<_>>();
+        let mut ids = diagnostic_ids(&diagnostics);
+        ids.sort_unstable();
+        let mut expected_ids = [
+            call_error,
+            "effect.missing_public",
+            "effect.missing_public",
+            "type.division_by_zero",
+        ];
+        expected_ids.sort_unstable();
+        if effects != ["Ask", "stdio"]
+            || completed != [&super::Type::vec(super::Type::bool())]
+            || !checked.generic.is_empty()
+            || !checked.row_calls.is_empty()
+            || ids != expected_ids
+        {
+            mismatches.push(format!(
+                "{callee}: {source}\nexpected Ask and stdio, only the independent Vec<Bool> completion, \
+                 no generic or row call instances, and diagnostics {expected_ids:?}\n\
+                 got {effects:?}, {completed:?}, {} generic and {} row call instances, and {diagnostics:#?}",
+                checked.generic.len(),
+                checked.row_calls.len(),
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}

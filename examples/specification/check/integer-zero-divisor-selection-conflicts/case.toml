@@ -2,6 +2,8 @@
 # cannot type another payload or survive a conflicting type at that path.
 # Contrast both orders of the nongeneric conflict with agreement, then
 # distinguish a saved conflict from absent evidence or an unrelated field.
+# Contextual record literals preserve the same distinctions after field
+# assignment checks, even when the reported record shape is unchanged.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -13,7 +15,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 34
+length = 42
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -274,3 +276,67 @@ equals = "type.division_by_zero"
 [[json_assert]]
 path = "diagnostics.33.span"
 equals = {"file": "main.veln", "start": {"line": 155, "column": 13, "offset": 2688}, "end": {"line": 155, "column": 14, "offset": 2689}}
+
+[[json_assert]]
+path = "diagnostics.34.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.34.span"
+equals = {"file": "main.veln", "start": {"line": 162, "column": 7, "offset": 2793}, "end": {"line": 162, "column": 11, "offset": 2797}}
+
+[[json_assert]]
+path = "diagnostics.35.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.35.span"
+equals = {"file": "main.veln", "start": {"line": 171, "column": 7, "offset": 2928}, "end": {"line": 171, "column": 8, "offset": 2929}}
+
+[[json_assert]]
+path = "diagnostics.36.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.36.span"
+equals = {"file": "main.veln", "start": {"line": 173, "column": 2, "offset": 2937}, "end": {"line": 173, "column": 5, "offset": 2940}}
+
+[[json_assert]]
+path = "diagnostics.37.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.37.span"
+equals = {"file": "main.veln", "start": {"line": 182, "column": 8, "offset": 3064}, "end": {"line": 182, "column": 9, "offset": 3065}}
+
+[[json_assert]]
+path = "diagnostics.38.id"
+equals = "name.unresolved"
+
+[[json_assert]]
+path = "diagnostics.38.span"
+equals = {"file": "main.veln", "start": {"line": 189, "column": 7, "offset": 3171}, "end": {"line": 189, "column": 14, "offset": 3178}}
+
+[[json_assert]]
+path = "diagnostics.39.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.39.span"
+equals = {"file": "main.veln", "start": {"line": 191, "column": 8, "offset": 3192}, "end": {"line": 191, "column": 9, "offset": 3193}}
+
+[[json_assert]]
+path = "diagnostics.40.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.40.span"
+equals = {"file": "main.veln", "start": {"line": 198, "column": 17, "offset": 3323}, "end": {"line": 198, "column": 21, "offset": 3327}}
+
+[[json_assert]]
+path = "diagnostics.41.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.41.span"
+equals = {"file": "main.veln", "start": {"line": 200, "column": 8, "offset": 3341}, "end": {"line": 200, "column": 9, "offset": 3342}}

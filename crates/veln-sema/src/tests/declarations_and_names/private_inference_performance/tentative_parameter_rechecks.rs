@@ -24,6 +24,8 @@ enum Neighbor {
     List,
     Field,
     ListField,
+    ExplicitCall,
+    Pipeline,
     Record,
     Match,
     WildcardRead,
@@ -39,7 +41,7 @@ fn lexical_dependency_source(
     neighbor: Neighbor,
 ) -> SourceFile {
     let mut text = String::from(
-        "fn f(flag: Bool)\n  let seed = if flag\n    1.0\n  else\n    f(true)\n  end\n",
+        "fn id<T>(x: T) -> T\n  x\nend\nfn f(flag: Bool)\n  let seed = if flag\n    1.0\n  else\n    f(true)\n  end\n",
     );
     let outside = matches!(neighbor, Neighbor::ChainOutsideDefer);
     if !outside {
@@ -110,6 +112,8 @@ fn write_chain_neighbor(text: &mut String, size: usize, neighbor: Neighbor) {
         Neighbor::List => text.push_str("    let _ = [1, 2]\n"),
         Neighbor::Field => text.push_str("    let _ = {value: 1}.value\n"),
         Neighbor::ListField => text.push_str("    let _ = [{value: 1}.value, 2]\n"),
+        Neighbor::ExplicitCall => text.push_str("    let _ = id<Int>(1)\n"),
+        Neighbor::Pipeline => text.push_str("    let _ = 1 |> id()\n"),
         Neighbor::Record => text.push_str("    let {spare: unused} = {spare: 1}\n"),
         Neighbor::Match => {
             text.push_str("    match true\n      true => ()\n      false => ()\n    end\n")
@@ -148,10 +152,9 @@ fn lexical_dependency_work(
     } else {
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
     }
-    assert_eq!(
-        environment.function("f").unwrap().return_type,
-        Type::float()
-    );
+    let signature = environment.function("f").unwrap();
+    assert_eq!(signature.params.as_slice(), &[Type::bool()], "f");
+    assert_eq!(signature.return_type, Type::float(), "f");
     for i in 0..size {
         let name = format!("g{i}");
         let signature = environment.function(&name).unwrap();
@@ -274,6 +277,7 @@ fn tentative_parameter_rechecks_localize_work_with_neighboring_syntax_or_errors(
         )
     };
     let baseline = measure(Neighbor::None);
+    let wildcard = measure(Neighbor::Wildcard);
     check_doubled_work("None", &baseline.0, &baseline.1, &mut failures);
     eprintln!("None: {:?} → {:?}", baseline.0, baseline.1);
     for neighbor in [
@@ -287,6 +291,8 @@ fn tentative_parameter_rechecks_localize_work_with_neighboring_syntax_or_errors(
         Neighbor::List,
         Neighbor::Field,
         Neighbor::ListField,
+        Neighbor::ExplicitCall,
+        Neighbor::Pipeline,
         Neighbor::Record,
         Neighbor::Match,
         Neighbor::WildcardRead,
@@ -294,22 +300,35 @@ fn tentative_parameter_rechecks_localize_work_with_neighboring_syntax_or_errors(
         Neighbor::MatchRead,
     ] {
         let name = format!("{neighbor:?}");
-        let (small, large) = measure(neighbor);
+        let (small, large) = if matches!(neighbor, Neighbor::Wildcard) {
+            wildcard
+        } else {
+            measure(neighbor)
+        };
         check_doubled_work(&name, &small, &large, &mut failures);
         if matches!(
             neighbor,
-            Neighbor::List | Neighbor::Field | Neighbor::ListField
+            Neighbor::Wildcard
+                | Neighbor::List
+                | Neighbor::Field
+                | Neighbor::ListField
+                | Neighbor::ExplicitCall
+                | Neighbor::Pipeline
         ) {
-            for (size, control, added) in [(80, &baseline.0, &small), (160, &baseline.1, &large)] {
+            for (size, control, one_line, added) in [
+                (80, &baseline.0, &wildcard.0, &small),
+                (160, &baseline.1, &wildcard.1, &large),
+            ] {
                 // The discarded initializer can add one line per scan of f, but
                 // must not trigger another scan of the dependency chain.
                 let max_lines = control.body_return_lines + control.body_return_scans;
                 if added.body_return_scans != control.body_return_scans
                     || added.body_return_lines > max_lines
+                    || added.body_return_lines != one_line.body_return_lines
                 {
                     failures.push(format!(
-                        "{name} at {size}: expected {} scans and at most {max_lines} lines; got {} scans and {} lines",
-                        control.body_return_scans, added.body_return_scans, added.body_return_lines
+                        "{name} at {size}: expected {} scans and {} lines (at most {max_lines}); got {} scans and {} lines",
+                        control.body_return_scans, one_line.body_return_lines, added.body_return_scans, added.body_return_lines
                     ));
                 }
             }

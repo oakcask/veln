@@ -193,7 +193,8 @@ shape_int_evidence(local(Key,_),Rules,I,Path,F,Id,Steps,Evidence) :- !,
 shape_int_evidence(field(Label),Rules,I,Path,F,Id,Steps,Evidence) :- !,
     trie_lookup(I,field_base(Id),Base), int_evidence(Rules,I,Path,F,Base,[field(Label)|Steps],Evidence).
 shape_int_evidence(record(_),Rules,I,Path,F,Id,Steps,Evidence) :- !,
-    ( Steps = [field(Label)|Rest], trie_lookup(I,literal_field(Id,Label),child(Child)) ->
+    ( Steps == [] -> shape_int(Id,record,Evidence)
+    ; Steps = [field(Label)|Rest], trie_lookup(I,literal_field(Id,Label),child(Child)) ->
         int_evidence(Rules,I,Path,F,Child,Rest,Evidence)
     ; Evidence = blocked(non_int(Id)) ).
 shape_int_evidence(K,Rules,I,Path,F,Id,Steps,Evidence) :-
@@ -214,13 +215,12 @@ shape_int_evidence(binary('PipeGreater'),Rules,I,Path,F,Id,Steps,Evidence) :- !,
     modeled_type_view(I,pipeline_declaration(D),ground_signature_result(I,D),View),
     view_int(Rules,I,Id,View,Steps,Evidence).
 shape_int_evidence(Op,Rules,I,Path,F,Id,Steps,Evidence) :-
-    numeric_type_inputs(I,Id,Op,Inputs), !,
+    operator_type_inputs(I,Id,Op,Inputs), !,
     ( Steps \== [] -> Evidence = blocked(non_int(Id))
     ; member(Refused,Inputs), trie_lookup(I,refused_operator_operand(Refused),true) ->
         Evidence = blocked(operator_operand(Refused))
-    ; same_length(Inputs,Types), maplist(=(int),Types),
-      once(derive(Rules,operator(Op,Types,ordinary,int),_)),
-      both_int(Rules,I,Path,F,Inputs,Evidence) ).
+    ; maplist(operator_input_evidence(Rules,I,Path,F),Inputs,Operands),
+      operator_result_evidence(Rules,Id,Op,Operands,Evidence) ).
 shape_int_evidence(call,Rules,I,Path,F,Id,Steps,Evidence) :-
     ( written_call_result(Rules,I,Path,F,Id,View) ->
         view_int(Rules,I,Id,View,Steps,Evidence)
@@ -602,7 +602,8 @@ view_int(Rules,I,Id,View,Steps,Evidence) :-
     ; Evidence = blocked(non_int(Id)) ).
 
 shape_int(_,type(int),established) :- !.
-shape_int(Id,_,non_int(Id,certain)).
+shape_int(Id,type(T),non_int(Id,scalar(T),certain)) :- modeled_feature(literal(T)), !.
+shape_int(Id,_,non_int(Id,opaque,certain)).
 
 % Written callable selection can follow record fields without a modeled
 % whole type. Int evidence checks its modeled root separately; a nominal
@@ -646,17 +647,33 @@ pattern_payloads(Rules,I,Type,Names,Ts) :-
 
 constructor_path(Names,Owner,Tag) :- ( Names == [Tag] ; Names == [Owner,Tag] ).
 
-leaf_int_evidence(_,[],int,established) :- !.
-leaf_int_evidence(Id,[],_,non_int(Id,certain)) :- !.
+leaf_int_evidence(Id,[],T,Evidence) :- !, shape_int(Id,type(T),Evidence).
 leaf_int_evidence(Id,_,_,blocked(non_int(Id))).
 
-% An integer operator has Int type only when every type input does. Its
-% value restriction and the admission of a selected call's arguments are
-% separate. Do not follow a block prefix, condition, or unselected sibling.
-numeric_type_inputs(I,Id,binary(Op),[L,R]) :-
-    integer_binary(Op), trie_lookup(I,numeric_shape_children(Id),[L,R]).
-numeric_type_inputs(I,Id,prefix(Op),[Child]) :-
-    integer_prefix(Op), trie_lookup(I,prefix_operand(Id),Child).
+% Result typing is separate from constant evaluation and admission. Use
+% the operator domain, not the narrower constant-integer grammar.
+operator_type_inputs(I,Id,binary(Op),[L,R]) :-
+    modeled_feature(operator(binary(Op),[int,int],ordinary)),
+    trie_lookup(I,numeric_shape_children(Id),[L,R]).
+operator_type_inputs(I,Id,prefix(Op),[Child]) :-
+    modeled_feature(operator(prefix(Op),[int],ordinary)),
+    trie_lookup(I,prefix_operand(Id),Child).
+
+operator_input_evidence(Rules,I,Path,F,Id,Evidence) :-
+    int_evidence(Rules,I,Path,F,Id,[],Evidence).
+
+operator_result_evidence(Rules,Id,Op,Operands,Evidence) :-
+    ( memberchk(blocked(Reason),Operands) -> Evidence = blocked(Reason)
+    ; maplist(exact_scalar_type,Operands,Types) ->
+        ( once(derive(Rules,operator(Op,Types,ordinary,Result),_)) ->
+            shape_int(Id,type(Result),Evidence)
+        ; Evidence = blocked(operator_operand(Id)) )
+    % An unsupported input can still give this operator a competing result.
+    % Do not infer a type from recovery or call the computation ill-typed.
+    ; Evidence = unmodeled(unknown) ).
+
+exact_scalar_type(established,int).
+exact_scalar_type(non_int(_,scalar(T),certain),T).
 
 both_int(_,_,_,_,[],established) :- !.
 both_int(Rules,I,Path,F,[Id|Ids],Evidence) :-
@@ -669,11 +686,10 @@ both_int(Rules,I,Path,F,[Id|Ids],Evidence) :-
       ; ( Here = unmodeled(_) ; Rest = unmodeled(_) ) -> Evidence = unmodeled(unknown)
       ; Evidence = unknown ) ).
 
-% A known non-Int operand blocks an Int proof, but does not establish the
-% result type of an enclosing numeric operator. A partial non-Int witness
+% A known non-Int operand blocks an Int proof. A partial non-Int witness
 % still needs an opposing Int before it can disprove a join's result.
-int_operand_evidence(non_int(Id,certain),blocked(non_int(Id))) :- !.
-int_operand_evidence(non_int(_,partial),unknown) :- !.
+int_operand_evidence(non_int(Id,_,certain),blocked(non_int(Id))) :- !.
+int_operand_evidence(non_int(_,_,partial),unknown) :- !.
 int_operand_evidence(unmodeled(_),unmodeled(unknown)) :- !.
 int_operand_evidence(Evidence,Evidence).
 
@@ -700,21 +716,23 @@ merge_int_arms(Join,Left,Right,Evidence) :-
     ; ( UnmodeledLeft == true ; UnmodeledRight == true ) -> Evidence = unmodeled(Witness)
     ; Evidence = Witness ).
 
-% An unsupported generic result might supply a competing written type.
-% Keep the known witnesses for other arms, but do not certify agreement.
+% An unsupported result might supply a competing type. Keep the known
+% witnesses for other arms, but do not certify agreement.
 arm_witness(unmodeled(Witness),Witness,true) :- !.
 arm_witness(Witness,Witness,false).
 
 merge_int_witnesses(_,_,blocked(type_conflict(Join)),blocked(type_conflict(Join))) :- !.
-merge_int_witnesses(Join,established,non_int(_,_),blocked(type_conflict(Join))) :- !.
-merge_int_witnesses(Join,non_int(_,_),established,blocked(type_conflict(Join))) :- !.
+merge_int_witnesses(Join,established,non_int(_,_,_),blocked(type_conflict(Join))) :- !.
+merge_int_witnesses(Join,non_int(_,_,_),established,blocked(type_conflict(Join))) :- !.
 merge_int_witnesses(_,established,_,established) :- !.
 merge_int_witnesses(_,_,established,established) :- !.
-merge_int_witnesses(_,non_int(Id,_),unknown,non_int(Id,partial)) :- !.
-merge_int_witnesses(_,unknown,non_int(Id,_),non_int(Id,partial)) :- !.
-merge_int_witnesses(_,non_int(Id,certain),non_int(_,partial),non_int(Id,partial)) :- !.
-merge_int_witnesses(_,non_int(Id,Status),_,non_int(Id,Status)) :- !.
-merge_int_witnesses(_,_,non_int(Id,Status),non_int(Id,Status)) :- !.
+merge_int_witnesses(_,non_int(Id,T,_),unknown,non_int(Id,T,partial)) :- !.
+merge_int_witnesses(_,unknown,non_int(Id,T,_),non_int(Id,T,partial)) :- !.
+merge_int_witnesses(_,non_int(Id,A,Left),non_int(_,B,Right),non_int(Id,T,Status)) :- !,
+    ( A == B -> T = A ; T = opaque ),
+    ( Left == certain, Right == certain -> Status = certain ; Status = partial ).
+merge_int_witnesses(_,non_int(Id,T,Status),_,non_int(Id,T,Status)) :- !.
+merge_int_witnesses(_,_,non_int(Id,T,Status),non_int(Id,T,Status)) :- !.
 merge_int_witnesses(_,blocked(Reason),blocked(_),blocked(Reason)) :- !.
 merge_int_witnesses(_,_,_,unknown).
 

@@ -88,3 +88,39 @@ end
 pub fn wrapped_unresolved_surplus_zero(x: Int) -> Int
 	unresolved_surplus_zero_helper(x)
 end
+
+pub fn direct_explicit_unresolved_required_zero(x: Int) -> Int
+	handle perform Ask::ask() with unresolved_answer(unknown<Int>(x / 0))
+end
+
+fn explicit_unresolved_required_zero_helper(x: Int) -> Int
+	handle perform Ask::ask() with unresolved_answer(unknown<Int>(x / 0))
+end
+
+pub fn wrapped_explicit_unresolved_required_zero(x: Int) -> Int
+	explicit_unresolved_required_zero_helper(x)
+end
+
+pub fn direct_explicit_unresolved_nonzero(x: Int) -> Int
+	handle perform Ask::ask() with unresolved_answer(unknown<Int>(x / 1))
+end
+
+fn explicit_unresolved_nonzero_helper(x: Int) -> Int
+	handle perform Ask::ask() with unresolved_answer(unknown<Int>(x / 1))
+end
+
+pub fn wrapped_explicit_unresolved_nonzero(x: Int) -> Int
+	explicit_unresolved_nonzero_helper(x)
+end
+
+pub fn direct_explicit_unresolved_surplus_zero(x: Int) -> Int
+	handle perform Ask::ask() with unresolved_answer(x, unknown<Int>(x / 0))
+end
+
+fn explicit_unresolved_surplus_zero_helper(x: Int) -> Int
+	handle perform Ask::ask() with unresolved_answer(x, unknown<Int>(x / 0))
+end
+
+pub fn wrapped_explicit_unresolved_surplus_zero(x: Int) -> Int
+	explicit_unresolved_surplus_zero_helper(x)
+end

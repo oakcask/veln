@@ -3766,6 +3766,11 @@ test(untyped_divisor_join_does_not_override_operator_operand_checks) :-
     assert_binary_classification(Summary,unsupported,1).
 
 record_divisor_join_facts(Form,First,Second,Facts,Join,Right) :-
+    observed_record_divisor_join_facts(Form,First,Second,Observed,Join,Right),
+    mask_record_divisor_join_operands(Observed,Right,Masked),
+    exclude(=(refused_divisor(Right,'Divide')),Masked,Facts).
+
+observed_record_divisor_join_facts(Form,First,Second,Observed,Join,Right) :-
     record_divisor_join_body(Form,First,Second,Body),
     format(string(Source), 'fn int_record(x: Int) -> {n: Int, other: Int}\n  {n: x, other: 1}\nend\nfn bool_record(x: Int) -> {n: Bool, other: Int}\n  {n: true, other: x}\nend\nfn sibling_record(x: Int) -> {n: Int, other: Bool}\n  {n: x, other: true}\nend\nfn unknown_record<T>(x: Int, seed: T) -> {n: Int, other: Int}\n  {n: x, other: 1}\nend\npub fn probe(flag: Bool, x: Int) -> Int\n~s\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n',
            [Body]),
@@ -3773,13 +3778,15 @@ record_divisor_join_facts(Form,First,Second,Facts,Join,Right) :-
     memberchk(signature(F,probe,_,int,[],true),Observed),
     memberchk(root(F,let(binding(_,r),none),Join),Observed),
     memberchk(root(F,expr,Divide),Observed),
-    memberchk(node(F,Divide,binary('Divide'),[Left,Right],_,_,_),Observed),
+    memberchk(node(F,Divide,binary('Divide'),[_,Right],_,_,_),Observed).
+
+mask_record_divisor_join_operands(Observed,Right,Masked) :-
+    memberchk(node(F,_,binary('Divide'),[Left,Right],_,_,_),Observed),
     % Neither operand's reported type or expectation is a type premise.
     selectchk(node(F,Left,Kind,Children,_,_,LEffects),Observed,
               node(F,Left,Kind,Children,none,none,LEffects),WithoutLeft),
     selectchk(node(F,Right,int,[],_,_,REffects),WithoutLeft,
-              node(F,Right,int,[],none,none,REffects),WithoutRight),
-    exclude(=(refused_divisor(Right,'Divide')),WithoutRight,Facts).
+              node(F,Right,int,[],none,none,REffects),Masked).
 
 record_divisor_join_body(if,First,Second,Body) :-
     format(string(Body), '  let r = if flag\n    ~s\n  else\n    ~s\n  end\n  r.n / 0', [First,Second]).
@@ -3816,6 +3823,49 @@ test(written_record_divisor_join_with_unmodeled_generic_stays_unsupported,
     certificate(Facts,Summary),
     assert_binary_classification(Summary,refused,2),
     assert_binary_classification(Summary,unsupported,1),
+    certificate([refused_divisor(Right,'Divide')|Facts],Summary).
+
+% The arm already failed in its prefix, but that failure supplies no
+% evidence about the type of the selected field in its tail.
+computed_record_divisor_arm(Expr,Arm) :-
+    format(string(Arm), 'missing~n    {n: ~s, other: 1}', [Expr]).
+
+test(computed_non_int_record_divisor_join_rejects_forged_refusal,
+     [forall(member(Expr,["x == 1","1.0 + 2.0","x < 1","-(1.0 + 2.0)","not true","true and false"]))]) :-
+    computed_record_divisor_arm(Expr,Arm),
+    observed_record_divisor_join_facts(if,"int_record(x / 0)",Arm,Facts,Join,Right),
+    assertion(\+ memberchk(refused_divisor(Right,'Divide'),Facts)),
+    certificate(Facts,Summary),
+    assert_binary_classification(Summary,refused,1),
+    assert_binary_classification(Summary,unsupported,1),
+    mask_record_divisor_join_operands(Facts,Right,Masked),
+    catch(certificate([refused_divisor(Right,'Divide')|Masked],_),
+          error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-conflicting_divisor_join('Divide',Join)).
+
+test(computed_record_divisor_join_requires_refusal_at_agreeing_path,
+     [forall(member(Expr-Refused,["x + 1"-2,"true + 1"-3,"true == 1"-3]))]) :-
+    computed_record_divisor_arm(Expr,Arm),
+    observed_record_divisor_join_facts(if,"int_record(x / 0)",Arm,Facts,_,Right),
+    certificate(Facts,Summary),
+    assert_binary_classification(Summary,refused,Refused),
+    mask_record_divisor_join_operands(Facts,Right,Masked),
+    selectchk(refused_divisor(Right,'Divide'),Masked,WithoutDiagnostic),
+    % In the invalid computation control, incompatible inputs prove that
+    % there is no competing result even without the recorded operand error.
+    exclude(=(refused_operator_operand(_)),WithoutDiagnostic,WithoutRefusals),
+    catch(certificate(WithoutRefusals,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
+
+test(unmodeled_operator_result_leaves_record_divisor_join_unsupported) :-
+    computed_record_divisor_arm("{item: x} == {item: 1}",Arm),
+    observed_record_divisor_join_facts(if,"int_record(x / 0)",Arm,Facts,_,Right),
+    assertion(\+ memberchk(refused_divisor(Right,'Divide'),Facts)),
+    certificate(Facts,Summary),
+    assert_binary_classification(Summary,refused,1),
+    assert_binary_classification(Summary,unsupported,1),
+    % A present observation cannot turn the unmodeled arm into either a
+    % confirmed conflict or a certified divisor refusal. Leave it unsupported.
     certificate([refused_divisor(Right,'Divide')|Facts],Summary).
 
 test(missing_divisor_token_is_not_a_value_or_dynamic_evidence) :-

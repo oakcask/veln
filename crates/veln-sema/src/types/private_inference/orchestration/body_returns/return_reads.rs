@@ -150,6 +150,10 @@ impl BodyReturnReads {
         assert!(!current.waits.dividend && !current.waits.parameters);
     }
 
+    pub(super) fn has_inferred_slots(&self, key: &FunctionKey) -> bool {
+        self.omitted.contains_key(key) || self.omitted_parameters.contains_key(key)
+    }
+
     pub(super) fn covers(
         &self,
         key: &FunctionKey,

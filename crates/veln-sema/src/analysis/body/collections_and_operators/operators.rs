@@ -118,7 +118,12 @@ impl<'a> FunctionChecker<'a> {
             origin_message: "Operator operand type inferred here.",
         };
         let actual = self.infer_expr(expr, Some(&expected));
-        self.record_int_type_evidence(node_id, &expected.ty, self.is_resolved_int(expr, &actual));
+        let resolved = if op == veln_ast::PrefixOp::Not {
+            self.is_resolved_bool(expr, &actual)
+        } else {
+            self.is_resolved_int(expr, &actual)
+        };
+        self.record_int_type_evidence(node_id, &expected.ty, resolved);
         self.check_assignable(expr, &expected.ty, &actual, &expected, "operator_operand");
         expected.ty
     }
@@ -136,7 +141,7 @@ impl<'a> FunctionChecker<'a> {
         }
 
         if matches!(op, BinaryOp::Equal | BinaryOp::NotEqual) {
-            return self.infer_equality(left, right);
+            return self.infer_equality(node_id, left, right);
         }
 
         self.report_initializer_literal_zero_remainder(op, left, right);
@@ -200,16 +205,21 @@ impl<'a> FunctionChecker<'a> {
             &expected,
             "operator_operand",
         );
-        let operands_resolved =
+        let both_int =
             self.is_resolved_int(left, &actual_left) && self.is_resolved_int(right, &actual_right);
-        self.record_int_type_evidence(node_id, &result_type, operands_resolved);
-        if operands_resolved {
+        let result_established = if matches!(op, BinaryOp::And | BinaryOp::Or) {
+            self.is_resolved_bool(left, &actual_left) && self.is_resolved_bool(right, &actual_right)
+        } else {
+            both_int
+        };
+        self.record_int_type_evidence(node_id, &result_type, result_established);
+        if both_int {
             self.check_constant_divisor(node_id, op, left, right);
         }
         result_type
     }
 
-    fn infer_equality(&mut self, left: &Expr, right: &Expr) -> Type {
+    fn infer_equality(&mut self, node_id: NodeId, left: &Expr, right: &Expr) -> Type {
         let constructor_context = self
             .equality_constructor_context(left, right)
             .or_else(|| self.equality_constructor_context(right, left));
@@ -251,10 +261,9 @@ impl<'a> FunctionChecker<'a> {
                 self.report_incompatible_equality_operand(right, &right_type, left, &left_type);
             }
         }
-        if self.diagnostics.len() == diagnostics_before
-            && self.rejected_call_applications == rejected_before
-            && let Some((node_id, context)) = constructor_context
-        {
+        let established = self.diagnostics.len() == diagnostics_before
+            && self.rejected_call_applications == rejected_before;
+        if established && let Some((node_id, context)) = constructor_context {
             let previous = self
                 .checked_call_types
                 .equality_operands
@@ -264,7 +273,9 @@ impl<'a> FunctionChecker<'a> {
                     .push(BindingInferenceChange::EqualityOperand { node_id, previous });
             }
         }
-        Type::bool()
+        let result = Type::bool();
+        self.record_int_type_evidence(node_id, &result, established);
+        result
     }
 
     fn retain_float_operator(&mut self, node_id: NodeId, ty: &Type) {

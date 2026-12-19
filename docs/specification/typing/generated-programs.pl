@@ -963,11 +963,12 @@ divisor_probe("(4611686018427387904 * 4)",binary('Multiply',integer(461168601842
 divisor_probe("divisor",dynamic).
 divisor_probe("(1 << 63 + 1)",binary('ShiftLeft',integer(1),binary('Add',integer(63),integer(1)))).
 
-% Vary the result path independently of the divisor. An Int result shape
-% from recovery cannot satisfy the premise, even next to a healthy Bool arm.
+% Vary the result path independently of the divisor. A recovered Int shape
+% is not evidence, and an operator can independently establish a non-Int.
 check_selected_divisor_paths(Observer,Rules) :-
     forall(( member(Op-Infix,['Divide'-"/",'Remainder'-"%"]),
-             member(Other-Evidence,["x"-established,"true"-blocked(_),"false + 2"-blocked(_)]),
+             member(Other-Evidence,["x"-established,"true"-blocked(_),"x == 1"-blocked(_),
+                                    "1.0 + 2.0"-blocked(_),"false + 2"-blocked(_)]),
              member(Left-Right,["true + 1"-Other,Other-"true + 1"]),
              divisor_join(Join,Left,Right) ),
         ( format(string(Source), 'pub fn sample(flag: Bool, x: Int) -> Int~n\tlet base = begin~n\t\t~s~n\tend~n\tlet first = base~n\tlet second = first~n\tlet { inner: r } = second~n\tr.value ~s (1 - 1)~nend~n',

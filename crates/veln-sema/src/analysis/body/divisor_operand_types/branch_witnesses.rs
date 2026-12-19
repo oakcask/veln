@@ -198,17 +198,25 @@ impl IntBranchEvidence {
     }
 
     pub(super) fn for_reported_type(&self, reported: &Type) -> OperandEvidence {
-        self.project_type(reported, &mut HashMap::new())
+        self.project_type(reported, false, &mut HashMap::new())
+    }
+
+    pub(super) fn for_contextual_record_type(&self, reported: &Type) -> OperandEvidence {
+        self.project_type(reported, true, &mut HashMap::new())
     }
 
     fn project_type<'a>(
         &self,
         reported: &'a Type,
+        retain_contrary_type: bool,
         projected: &mut HashMap<ReportedProjection<'a>, OperandEvidence>,
     ) -> OperandEvidence {
-        // A known disagreement is not an unwitnessed path. Keep it when
-        // the ordinary join picks one side and when a later join adds Int.
-        if self.has_int_conflict() {
+        // Preserve contrary evidence when contextual checking reports Int
+        // (for example, a Bool field inside an expected {n: Int} record).
+        // A later join must distinguish that field from an unwitnessed path.
+        if self.has_int_conflict()
+            || (retain_contrary_type && *reported == Type::int() && self.non_int)
+        {
             return OperandEvidence {
                 extra: self.clone(),
                 ..OperandEvidence::unwitnessed()
@@ -232,11 +240,11 @@ impl IntBranchEvidence {
             if let Some(evidence) = projected.get(&key) {
                 return evidence.clone();
             }
-            let evidence = self.project_fields(reported, projected);
+            let evidence = self.project_fields(reported, retain_contrary_type, projected);
             projected.insert(key, evidence.clone());
             evidence
         } else if matches!(reported, Type::Record(_) | Type::Function { .. }) {
-            self.project_fields(reported, projected)
+            self.project_fields(reported, retain_contrary_type, projected)
         } else if *reported == Type::Unknown {
             // A subsequent lexical read can fill this hole. Keep its origin
             // (notably the unwitnessed success of Err) across that completion.
@@ -253,13 +261,16 @@ impl IntBranchEvidence {
     fn project_fields<'a>(
         &self,
         reported: &'a Type,
+        retain_contrary_type: bool,
         projected: &mut HashMap<ReportedProjection<'a>, OperandEvidence>,
     ) -> OperandEvidence {
         let mut evidence = Vec::new();
         let mut seen = std::collections::HashSet::new();
         visit_selectable_children(reported, |name, ty| {
             if !matches!(reported, Type::Record(_)) || seen.insert(name.to_string()) {
-                let selected = self.field(name).project_type(ty, projected);
+                let selected = self
+                    .field(name)
+                    .project_type(ty, retain_contrary_type, projected);
                 if !selected.is_empty() {
                     evidence.push((name.to_string(), selected));
                 }

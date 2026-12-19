@@ -42,11 +42,9 @@ impl<'a> FunctionChecker<'a> {
             && required.iter().all(|(name, _)| seen_fields.contains_key(name))
             && !expected.ty.contains_unknown()
         {
-            self.divisor_admission.operand_types.retain_reported_shape(
-                expr.node_id,
-                &actual,
-                &expected.ty,
-            );
+            self.divisor_admission
+                .operand_types
+                .retain_contextual_record_shape(expr.node_id, &actual, &expected.ty);
             expected.ty.clone()
         } else {
             actual
@@ -113,11 +111,9 @@ impl<'a> FunctionChecker<'a> {
                 )
             },
         );
-        self.divisor_admission.operand_types.retain_reported_shape(
-            field.expr.node_id,
-            &actual,
-            &aggregate_actual,
-        );
+        self.divisor_admission
+            .operand_types
+            .retain_contextual_record_shape(field.expr.node_id, &actual, &aggregate_actual);
         if let Some(field_expected) = &field_expected {
             if matches!(
                 field_expected.source,

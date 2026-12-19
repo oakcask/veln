@@ -4993,10 +4993,16 @@ record's errors, while `{n: missing + 1, n: 1}.n / 0` does not.
 At an `if` with a final `else` or a `match`, at least one result arm must
 independently establish `Int` at the selected path. An arm with no evidence at
 that path does not contradict an independent `Int`. A `Bool` arm beside a
-recovery-only `Int` does not suffice. Where the ordinary join leaves a result
-or field without independent type evidence, a failed arm's written result
-can supply evidence for the divisor diagnostic. This does not add a type to
-the ordinary join or make the failed evaluation admissible.
+recovery-only `Int` does not suffice. A record arm with a known
+non-`Int` type at the selected field contradicts an independent `Int`, even if
+contextual record checking reports `Int` there for recovery. For example,
+joining `{n: 1}` and `{n: true}` does not establish `Int` for `n / 0` when `n`
+is read from that record, in either arm order. A mismatch in a different field
+does not remove evidence for `n`.
+Where the ordinary join leaves a result or field without independent type
+evidence, a failed arm's written result can supply evidence for the divisor
+diagnostic. This does not add a type to the ordinary join or make the failed
+evaluation admissible.
 
 When joining written evidence, agreement is checked at the selected path.
 Record arms can agree on a shared field even if other fields differ. A
