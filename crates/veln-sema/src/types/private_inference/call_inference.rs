@@ -275,24 +275,39 @@ fn infer_private_known_signature_call(
             context,
         );
     }
-    if context.signatures_by_path.is_some_and(|signatures| {
-        signatures
-            .body_return_reads
-            .as_ref()
-            .is_some_and(|reads| reads.is_pending(signature.declaration()))
-    }) {
-        let admission = infer_private_monomorphic_arguments(
-            &signature.params,
-            signature.variadic.as_ref(),
-            args,
-            context,
-        );
-        if admission.admitted {
+    if let Some(reads) = context
+        .signatures_by_path
+        .and_then(|signatures| signatures.body_return_reads.as_ref())
+    {
+        let declaration = signature.declaration();
+        let result_pending = reads.is_pending(declaration);
+        let parameters_pending = reads.has_pending_parameters(declaration);
+        if result_pending || parameters_pending {
+            // Neither an unresolved signature nor a compatible pending input
+            // admits the call. Keep the wait so a candidate can reach replay.
+            context.bindings.begin_inference_transaction();
+            let admission = infer_private_monomorphic_arguments(
+                &signature.params,
+                signature.variadic.as_ref(),
+                args,
+                context,
+            );
+            context.bindings.rollback_inference_transaction();
             context.accepted = false;
-            return PrivateExprInference::awaiting_private_return();
+            if admission.admitted || admission.awaiting_private_return {
+                if parameters_pending && !context.numeric_shape_only {
+                    reads.wait_for_parameters();
+                }
+                return PrivateExprInference {
+                    ty: signature.return_type,
+                    pending_types_checked: !parameters_pending && admission.parameter_checks_passed,
+                    may_contribute: !result_pending && !parameters_pending,
+                    ..PrivateExprInference::awaiting_private_return()
+                };
+            }
+            return PrivateExprInference::rejected(signature.return_type)
+                .with_rejected_result(admission.refusal);
         }
-        return PrivateExprInference::rejected(Type::Unknown)
-            .with_rejected_result(admission.refusal);
     }
     let outcome = infer_private_fixed_call(
         &signature.params,

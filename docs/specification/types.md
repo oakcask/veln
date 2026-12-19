@@ -2069,6 +2069,11 @@ call-site constraints. Other arguments can still infer omitted parameter types
 independently. For example, in a deferred `source(1.0) / 0`, the argument
 `1.0` can establish the omitted parameter of `fn source(n)`, whose tail is
 `n`, without using the provisional return of the enclosing function.
+If the deferred body instead calls `source(f(true))`, the provisional return
+can help recheck both `source`'s omitted parameter and the pending evaluation.
+An unvalidated candidate cannot constrain ordinary callers. If the recheck
+refuses the candidate, types inferred from it alone cannot constrain callers
+either; an independently known parameter type remains available.
 
 When the dividend settles as `Float`, the `Int` divisor reports a type
 mismatch, not a zero-divisor refusal. The result can then constrain callers,

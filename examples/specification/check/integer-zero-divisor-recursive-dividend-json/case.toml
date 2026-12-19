@@ -1,5 +1,5 @@
-# A recursive dividend takes its type from the independent Float branch.
-# Checking the deferred division must keep the caller's effect provenance.
+# The recursive Float candidate supplies the omitted parameter of `source`
+# during rechecking. Report the divisor mismatch and the caller's effect provenance.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -27,7 +27,7 @@ equals = "Int"
 
 [[json_assert]]
 path = "diagnostics.0.span"
-equals = {"file": "main.veln", "start": {"line": 8, "column": 13, "offset": 83}, "end": {"line": 8, "column": 14, "offset": 84}}
+equals = {"file": "main.veln", "start": {"line": 8, "column": 21, "offset": 91}, "end": {"line": 8, "column": 22, "offset": 92}}
 
 [[json_assert]]
 path = "diagnostics.1.id"
@@ -39,4 +39,4 @@ equals = ["time"]
 
 [[json_assert]]
 path = "diagnostics.1.related"
-equals = [{"kind": "effect_provenance", "message": "Call to `consume` requires this effect.", "span": {"file": "main.veln", "start": {"line": 19, "column": 2, "offset": 179}, "end": {"line": 19, "column": 25, "offset": 202}}}]
+equals = [{"kind": "effect_provenance", "message": "Call to `consume` requires this effect.", "span": {"file": "main.veln", "start": {"line": 23, "column": 2, "offset": 208}, "end": {"line": 23, "column": 25, "offset": 231}}}]

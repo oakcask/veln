@@ -41,7 +41,29 @@ pub(crate) fn infer_private_function_call_site_signature_types(
     adts: &AdtRegistry,
     explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 ) -> bool {
-    let initial_omitted_private_slots = omitted_private_slots_that_can_change(module, functions);
+    infer_private_call_site_types(module, functions, adts, explicit_calls, false)
+}
+
+fn infer_private_call_site_types(
+    module: &SurfaceModule,
+    functions: &mut [FunctionSignature],
+    adts: &AdtRegistry,
+    explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    parameters_only: bool,
+) -> bool {
+    let omitted_slots = |functions: &[FunctionSignature]| {
+        let mut slots = omitted_private_slots_that_can_change(module, functions);
+        if parameters_only {
+            // Rechecking must establish return evidence from bodies, not from
+            // expectations at call sites that assume the trial already passed.
+            slots.retain(|_, (params, result)| {
+                *result = false;
+                params.iter().any(|omitted| *omitted)
+            });
+        }
+        slots
+    };
+    let initial_omitted_private_slots = omitted_slots(functions);
     if initial_omitted_private_slots.is_empty() {
         return false;
     }
@@ -65,7 +87,7 @@ pub(crate) fn infer_private_function_call_site_signature_types(
     let mut changed_any = false;
     while changed {
         changed = false;
-        let omitted_private_slots = omitted_private_slots_that_can_change(module, functions);
+        let omitted_private_slots = omitted_slots(functions);
         if omitted_private_slots.is_empty() {
             break;
         }

@@ -82,8 +82,9 @@ fn unseeded_recursive_vector_returns_do_not_start_type_growth() {
             && diagnostic.message.contains("return type")
     }));
     // Neither vector has an element independent of the cycle. No tentative
-    // vector result is available to trigger a third scan of either body.
-    assert_eq!(counters.body_return_scans, 4, "{counters:#?}");
+    // vector result is available to trigger another scan. An unchanged
+    // call-site pass does not need a fresh body snapshot either.
+    assert_eq!(counters.body_return_scans, 2, "{counters:#?}");
 }
 
 #[test]

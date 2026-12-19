@@ -1,18 +1,21 @@
 use super::*;
 use std::sync::Arc;
 
+mod parameter_rechecks;
 mod return_reads;
 pub(in crate::types::private_inference) use return_reads::BodyReturnReads;
+use return_reads::BodyReturnWaits;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct BodyReturnState {
     dependents: BTreeMap<usize, BTreeSet<usize>>,
     replay: ReturnReplay,
     // A later call-site pass can solve parameters needed by a provisional
     // body's evaluation. Keep the candidates available to that recheck.
     provisional: BTreeSet<usize>,
-    // The return-only fixed point could not settle these divisor checks.
-    awaiting_dividends: BTreeSet<usize>,
+    // Divisor checks or compatible calls with omitted parameters can require
+    // a second look before these results are visible to call-site inference.
+    awaiting_rechecks: BTreeSet<usize>,
 }
 
 impl BodyReturnState {
@@ -21,88 +24,39 @@ impl BodyReturnState {
         functions: &mut [FunctionSignature],
         infer_call_sites: impl FnOnce(&mut [FunctionSignature]) -> bool,
     ) -> (bool, bool) {
-        // Body rechecking may read a candidate, but neither it nor a result
-        // derived from it can constrain omitted slots at call sites yet.
-        // Reuse the signature guard only in this view. Independent call
-        // arguments can still infer parameters without certifying a result.
-        let affected = return_dependent_closure(&self.awaiting_dividends, &self.dependents);
-        let hidden = affected
-            .into_iter()
-            .map(|index| {
-                let signature = &mut functions[index];
-                (
-                    index,
-                    std::mem::replace(&mut signature.return_type, Type::Unknown),
-                    std::mem::replace(&mut signature.refused_divisor_return, true),
-                )
-            })
-            .collect::<Vec<_>>();
-        let changed = infer_call_sites(functions);
+        let hidden = return_dependent_closure(&self.awaiting_rechecks, &self.dependents);
         let had_hidden = !hidden.is_empty();
-        for (index, ty, refused) in hidden {
-            functions[index].return_type = ty;
-            functions[index].refused_divisor_return = refused;
-        }
-        (changed, had_hidden)
+        (
+            with_hidden_returns(hidden, functions, infer_call_sites),
+            had_hidden,
+        )
     }
 
-    pub(crate) fn discard_unsettled_returns(
-        &mut self,
-        module: &SurfaceModule,
-        functions: &mut [FunctionSignature],
-        adts: &AdtRegistry,
-        explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
-    ) {
-        let roots = std::mem::take(&mut self.awaiting_dividends)
-            .into_iter()
-            .collect::<Vec<_>>();
-        if roots.is_empty() {
-            return;
-        }
-        let mut pass = BodyReturnPass::new(module, functions, adts).unwrap();
-        let mut snapshot = BodyReturnSnapshot::new(module, functions, explicit_calls, &pass.reads);
-        for &index in &roots {
-            self.replay.unstable.insert(index);
-            let signature = &mut functions[index];
-            signature.return_type = Type::Unknown;
-            snapshot.refresh(index, signature);
-            snapshot
-                .signatures
-                .withheld_body_returns
-                .insert(signature_key(signature));
-        }
-        // Keep independent tails in callers that no longer see a tentative
-        // result. An unresolved divisor is not a proven zero-divisor error.
-        pass.settle_refusals(roots, functions, &mut snapshot, &mut BTreeSet::new(), self);
+    pub(crate) fn awaits_rechecking(&self) -> bool {
+        !self.awaiting_rechecks.is_empty()
     }
 
-    fn record_dividend_wait(
+    fn record_wait(
         &mut self,
         index: usize,
         evidence: &PrivateTailEvidence,
-        awaiting_dividend: bool,
+        waits: BodyReturnWaits,
     ) {
         // An independent non-provisional tail need not wait for an unrelated
         // statement. An unresolved tail also cannot accept caller context
         // before we know whether its divisor can be admitted.
-        if awaiting_dividend
-            && evidence.refusal != ValueRefusal::ZeroDivisor
-            && (evidence.ty == Type::Unknown || self.provisional.contains(&index))
+        if evidence.refusal != ValueRefusal::ZeroDivisor
+            && (waits.dividend && evidence.ty == Type::Unknown
+                || (waits.dividend || waits.parameters) && self.provisional.contains(&index))
         {
-            self.awaiting_dividends.insert(index);
+            self.awaiting_rechecks.insert(index);
         } else {
-            self.awaiting_dividends.remove(&index);
+            self.awaiting_rechecks.remove(&index);
         }
     }
 
-    pub(crate) fn prepare_after_call_site_inference(&mut self, types_changed: bool) {
-        if types_changed {
-            self.replay = ReturnReplay::default();
-        } else {
-            // Both the candidate checks and any exclusions remain valid on
-            // the unchanged signature snapshot.
-            self.provisional.clear();
-        }
+    pub(crate) fn prepare_after_call_site_inference(&mut self) {
+        self.replay = ReturnReplay::default();
     }
 
     fn apply_replayed_evidence(
@@ -221,6 +175,7 @@ impl<'a> BodyReturnPass<'a> {
             })
             .collect::<BTreeMap<_, _>>();
         let reads = BodyReturnReads::new(
+            module,
             omitted
                 .keys()
                 .map(|&index| (signature_key(&functions[index]), index))
@@ -239,7 +194,7 @@ impl<'a> BodyReturnPass<'a> {
         index: usize,
         snapshot: &BodyReturnSnapshot,
         dependents: &mut BTreeMap<usize, BTreeSet<usize>>,
-    ) -> (PrivateTailEvidence, bool) {
+    ) -> (PrivateTailEvidence, BodyReturnWaits) {
         let evidence = infer_private_function_tail_evidence(
             self.omitted[&index],
             &self.uses,
@@ -247,8 +202,8 @@ impl<'a> BodyReturnPass<'a> {
             &snapshot.returns,
             self.adts,
         );
-        let awaiting_dividend = self.reads.finish(index, dependents);
-        (evidence, awaiting_dividend)
+        let waits = self.reads.finish(index, dependents);
+        (evidence, waits)
     }
 
     // Keep the provenance of an installed candidate across replay. A new
@@ -287,18 +242,17 @@ impl<'a> BodyReturnPass<'a> {
             .into_iter()
             .filter_map(|index| {
                 if state.replay.unstable.contains(&index) {
-                    state.awaiting_dividends.remove(&index);
+                    state.awaiting_rechecks.remove(&index);
                     return None;
                 }
-                let (mut evidence, awaiting_dividend) =
-                    self.infer(index, snapshot, &mut state.dependents);
+                let (mut evidence, waits) = self.infer(index, snapshot, &mut state.dependents);
                 Self::validate_candidate(
                     index,
                     &mut evidence,
                     &mut state.provisional,
                     &mut state.replay,
                 );
-                state.record_dividend_wait(index, &evidence, awaiting_dividend);
+                state.record_wait(index, &evidence, waits);
                 if evidence.refusal != ValueRefusal::ZeroDivisor {
                     return None;
                 }
@@ -322,8 +276,7 @@ impl<'a> BodyReturnPass<'a> {
         pending
             .into_iter()
             .filter_map(|index| {
-                let (mut evidence, awaiting_dividend) =
-                    self.infer(index, snapshot, &mut state.dependents);
+                let (mut evidence, waits) = self.infer(index, snapshot, &mut state.dependents);
                 Self::validate_candidate(
                     index,
                     &mut evidence,
@@ -334,7 +287,7 @@ impl<'a> BodyReturnPass<'a> {
                 if provisional {
                     state.provisional.insert(index);
                 }
-                state.record_dividend_wait(index, &evidence, awaiting_dividend);
+                state.record_wait(index, &evidence, waits);
                 let refusal_changed = update_private_body_return(
                     &mut functions[index],
                     evidence.ty,
@@ -377,15 +330,14 @@ impl<'a> BodyReturnPass<'a> {
                 if state.replay.unstable.contains(&index) {
                     continue;
                 }
-                let (mut evidence, awaiting_dividend) =
-                    self.infer(index, snapshot, &mut state.dependents);
+                let (mut evidence, waits) = self.infer(index, snapshot, &mut state.dependents);
                 Self::validate_candidate(
                     index,
                     &mut evidence,
                     &mut state.provisional,
                     &mut state.replay,
                 );
-                state.record_dividend_wait(index, &evidence, awaiting_dividend);
+                state.record_wait(index, &evidence, waits);
                 if evidence.ty != Type::Unknown {
                     replacements.insert(key, evidence);
                     continue;
@@ -439,6 +391,33 @@ fn return_dependents(
             #[cfg(test)]
             private_inference_counters::record_body_return_dependent_edge();
         })
+}
+
+fn with_hidden_returns(
+    hidden: BTreeSet<usize>,
+    functions: &mut [FunctionSignature],
+    infer_call_sites: impl FnOnce(&mut [FunctionSignature]) -> bool,
+) -> bool {
+    // A body recheck can read these candidates, but neither they nor their
+    // dependent results can constrain ordinary call sites. The guard affects
+    // only the result: independently typed arguments still supply constraints.
+    let hidden = hidden
+        .into_iter()
+        .map(|index| {
+            let signature = &mut functions[index];
+            (
+                index,
+                std::mem::replace(&mut signature.return_type, Type::Unknown),
+                std::mem::replace(&mut signature.refused_divisor_return, true),
+            )
+        })
+        .collect::<Vec<_>>();
+    let changed = infer_call_sites(functions);
+    for (index, ty, refused) in hidden {
+        functions[index].return_type = ty;
+        functions[index].refused_divisor_return = refused;
+    }
+    changed
 }
 
 fn return_dependent_closure(
@@ -563,7 +542,7 @@ impl BodyReturnSnapshot {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct ReturnReplay {
     states: BTreeMap<usize, Vec<(Type, bool)>>,
     unstable: BTreeSet<usize>,

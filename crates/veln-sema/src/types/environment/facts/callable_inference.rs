@@ -132,22 +132,26 @@ fn infer_private_types(
                     explicit_calls,
                 )
             });
-        body_returns.prepare_after_call_site_inference(signatures_changed);
-        infer_private_function_body_return_types(
-            module,
-            functions,
-            adts,
-            explicit_calls,
-            &mut body_returns,
-        );
-        // A call-site parameter can resolve a dividend that the return-only
-        // fixed point could not. Give newly settled returns a chance to
-        // supply constraints without using the still-pending ones.
-        if !had_hidden || !signatures_changed {
+        if signatures_changed {
+            body_returns.prepare_after_call_site_inference();
+            infer_private_function_body_return_types(
+                module,
+                functions,
+                adts,
+                explicit_calls,
+                &mut body_returns,
+            );
+            // Newly settled returns can now supply ordinary constraints.
+            if had_hidden || body_returns.awaits_rechecking() {
+                continue;
+            }
+        }
+        if !body_returns.recheck_with_tentative_parameters(module, functions, adts, explicit_calls)
+            && !body_returns.recover_independent_returns(module, functions, adts, explicit_calls)
+        {
             break;
         }
     }
-    body_returns.discard_unsettled_returns(module, functions, adts, explicit_calls);
     infer_private_prelude_callback_return_types(module, functions, adts);
     functions.truncate(declaration_count);
 }

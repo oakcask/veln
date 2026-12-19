@@ -5,7 +5,7 @@ fn f(flag: Bool)
 		f(true)
 	end
 	defer
-		f(true) / 0
+		source(f(true)) / 0
 		()
 	end
 	seed
@@ -13,6 +13,10 @@ end
 
 fn consume<T>(x: T) -> () effects [time]
 	()
+end
+
+fn source(n)
+	n
 end
 
 pub fn caller() -> ()
