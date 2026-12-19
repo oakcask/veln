@@ -24,11 +24,14 @@ select tests from those files, including non-test source files.
 An explicit non-test source adds existing same-directory `.test.veln` and
 `*_test.veln` peers when the base names match. An explicit test companion or
 integration-test file is already a test target and does not seed source
-dependency expansion. For explicit non-test source targets, `use` declarations
-form a dependency graph: tests that transitively import a selected source are
-added. If graph evidence is incomplete, the command widens to all discovered
-tests and reports unknown selection confidence in JSON rather than
-under-selecting.
+dependency expansion. When the target list contains only files, `use`
+declarations form a dependency graph: tests that transitively import a selected
+non-test source are added. If graph evidence is incomplete, the command widens
+to all discovered tests and reports unknown selection confidence in JSON
+rather than under-selecting. If any target is a directory, the command skips
+dependency expansion for the entire invocation, including any non-test file
+targets listed alongside the directory. Same-directory peer selection still
+applies to explicit non-test files.
 
 `-j JOBS` and `--jobs JOBS` set the maximum concurrent runnable cases.
 `JOBS` is a positive decimal integer. Without it, the command uses available

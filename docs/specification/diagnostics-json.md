@@ -1891,8 +1891,11 @@ The
 [`saved payload check`](../../examples/specification/check/integer-zero-divisor-saved-generic-payloads/)
 and
 [`projected payload check`](../../examples/specification/check/integer-zero-divisor-projected-generic-payloads/)
-check both locations and their related notes, including when the pattern
-uses a field, an `Ok` success value, or agreeing failed result arms. The
+check each divisor span and its operation note separately, including when
+failed result arms agree on a record field or compiler `Ok` payload before a
+pattern selects the dividend. If the selected path has only conflicting
+written evidence, the original branch errors remain but that evidence does
+not justify an additional zero-divisor error. The
 [`compound payload`](../../examples/specification/check/integer-zero-divisor-compound-payloads/)
 and [`callable record alias`](../../examples/specification/check/integer-zero-divisor-callable-record-alias/)
 checks cover callable payloads selected through a constructor pattern.

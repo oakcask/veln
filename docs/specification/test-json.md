@@ -55,11 +55,10 @@ same base name, each existing peer is added to the selected targets and the run
 records a selection note. An explicitly selected companion or integration-test
 file does not seed dependency-graph expansion as a production source.
 
-For explicit non-test source targets with path-derived module identities,
-`test` also uses source-level `use` declarations as a dependency graph. A
-discovered test source whose transitive imports include the selected source is
-included in the final selection. When the graph selects or confirms a test
-source and all needed graph evidence is present, the run reports
+When [test selection uses the dependency graph](command-test.md#selection-and-jobs),
+`test` adds discovered test sources that transitively import the selected
+non-test sources. When the graph selects or confirms a test source and all
+needed graph evidence is present, the run reports
 `reason: "dependency_graph"` and `confidence: "complete"`. If graph evidence
 is missing, such as an import with no discovered source module, the command
 widens to all discovered tests, reports `reason: "widened_dependency_graph"`,

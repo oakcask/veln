@@ -10,10 +10,13 @@ specification-coverage: usage=#run-command; behavior=#analysis-and-execution-gat
 Use `veln run [--json] ENTRY [INPUTS ...] [-- ENTRY_ARGS ...]` to execute one
 discovered entry. `ENTRY` is the required function name; `INPUTS` are source
 files or directories in the [selected package](command-analysis.md#shared-command-analysis).
-The initial directory scan excludes `.test.veln` companions. If that scan
-finds no production sources, analysis falls back to package-wide discovery.
-Explicitly passing a companion file instead reports
-`module.test_only_run_input` before source analysis.
+The initial source selection excludes `.test.veln` companions. If no sources
+remain, analysis falls back to package-wide discovery. For example, passing
+an empty directory can select an entry defined elsewhere in the package.
+Fallback does not skip companion target validation: a discovered companion
+without a matching source still reports `module.companion_missing_target`.
+Explicitly passing a companion file instead reports `module.test_only_run_input`
+before source analysis.
 `--json` captures the result in the [run JSON](run-json.md) envelope;
 without it, human diagnostics and process streams are used.
 
@@ -267,9 +270,11 @@ even when its body does not read the built-in value.
 Implementation: `crates/veln-cli/src/commands/run.rs`. JVM report projection:
 `crates/veln-cli/src/commands/run_report.rs`. Machine fields and runtime
 projections: [run-json.md](run-json.md). The
-`examples/specification/run/companion-production-exclusion/` and
-`examples/specification/run/companion-explicit-run-rejection-json/` cases
-check the test companion boundary. The
+`examples/specification/run/companion-production-exclusion/` case checks
+companion exclusion when no path is passed and the package contains a
+production entry. The
+`examples/specification/run/companion-explicit-run-rejection-json/` case
+checks rejection of an explicitly named companion file. The
 `examples/specification/run/identifier-casing-module-header-json/` case
 checks rejection before launch. The
 `examples/specification/run/integer-unreachable-divisor-json/` case checks

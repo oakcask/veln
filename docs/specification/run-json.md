@@ -56,9 +56,9 @@ message in this order:
 2. The first nonblank line of captured stderr.
 3. `run process exited with status` followed by the process status.
 
-For example, a signal can terminate the JVM without a numeric exit code.
-Without a structured failure record, that is a runtime error, not a runner
-error, even though `exit_code` is `1`.
+A JVM terminated by a signal has no numeric exit code, but it was launched.
+Without a structured failure record, the report uses `status: "failed"`,
+`exit_code: 1`, and `error.kind: "runtime"`, not a runner error.
 A transport failure replaces the captured stderr with its stable transport
 message followed by a newline; raw Java stderr is discarded.
 

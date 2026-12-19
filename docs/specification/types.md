@@ -4984,12 +4984,18 @@ record's errors, while `{n: missing + 1, n: 1}.n / 0` does not.
 
 At an `if` with a final `else` or a `match`, at least one result arm must
 independently establish `Int` at the selected path. A `Bool` arm beside a
-recovery-only `Int` does not suffice. A failed arm with an independent written
-result can supply this evidence even if all arms fail and the ordinary join
-has no established result type. Agreeing written types can also supply that
-evidence at a shared record field or compiler `Ok` payload after the join.
-An `Err` payload cannot supply the success type for `?`. The written type
-is evidence for the divisor diagnostic, not an input to the ordinary join.
+recovery-only `Int` does not suffice. Where the ordinary join leaves a result
+or field without independent type evidence, a failed arm's written result
+can supply evidence for the divisor diagnostic. This does not add a type to
+the ordinary join or make the failed evaluation admissible.
+
+When joining written evidence, agreement is checked at the selected path.
+Record arms can agree on a shared field even if other fields differ. A
+constructor payload must agree in owner, tag, and payload position; `?` can
+use the compiler `Result::Ok` payload, not an `Err` payload or another type's
+`Ok`. Conflicting written evidence cannot establish a type at that path.
+An enclosing join does not restore that evidence even if another arm
+supplies one of the conflicting types.
 
 A written record annotation can independently establish the types of
 destructured fields. For a constructor pattern in a `let` or `match`, the
@@ -5324,7 +5330,9 @@ exercises static admission of the computed divisor.
   checks candidate withdrawal, settled signature types, and consuming call
   instances and effects. They cover a tentative type that flows through a
   local into a second private call, with and without a repeated call to the
-  first helper.
+  first helper. A zero divisor in a record field, a match scrutinee, or a
+  match arm still withdraws the dependent candidate; the nonzero controls
+  retain it.
 - Competing parameter constraints:
   `crates/veln-sema/src/tests/declarations_and_names/private_signature_inference/trial_constraint_order.rs`
   checks the inferred signature and the mismatch span when competing arguments
@@ -5338,10 +5346,13 @@ exercises static admission of the computed divisor.
   omitted. Calls use independent arguments or form a lexical chain inside or
   before a `defer` body. The chain can repeat writes to a parameter, carry an
   outer binding into `defer`, or run next to an annotated binding, a local
-  alias, or an independent scope. A refusal in an unrelated function does
-  not prevent the chain from inferring `Float` parameters and returns; the
-  refusal still reports its diagnostic. A refusal that the candidate actually
-  depends on must still be checked before publishing its inference results.
+  alias, or an independent scope. The measurements include wildcard
+  initializers, nested record destructuring, and matches, both as unrelated
+  statements and as parts of the dependency chain. A refusal in an unrelated
+  function does not prevent the chain from inferring `Float` parameters and
+  returns, and the refusal still reports its diagnostic. A refusal that the
+  candidate actually depends on must still be checked before publishing its
+  inference results.
   When the input doubles, each measured counter may at most double. These
   counters cover body scans, dependency visits, call-site discovery and
   traversal, signature snapshot entries and lookups, and visits to trial
