@@ -238,13 +238,10 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
         publication_cases
     {
         let body = publication_body(shape, defer);
-        for divisor in ["0", "1"] {
-            let refused = divisor == "0" && blocked_ids.is_some();
-            let expected_ids = if divisor == "0" {
-                blocked_ids.unwrap_or(division)
-            } else {
-                &[]
-            };
+        for (divisor, expected_ids, refused) in [
+            ("0", blocked_ids.unwrap_or(division), blocked_ids.is_some()),
+            ("1", &[], false),
+        ] {
             let case = format!("{path}, divisor {divisor}");
             eprintln!("{case}");
             let source =
@@ -324,46 +321,67 @@ fn recursive_dividend_resolves_before_a_defer_can_refuse_its_candidate() {
         ),
     ] {
         eprintln!("{case}");
-        let (dividend, support, argument) = if late {
-            (
-                "source(1.0)",
-                "fn source(n)\n n\nend\nfn relay(value)\n value\nend\n",
-                "relay(f(true))",
-            )
-        } else {
-            ("f(true)", "", "f(true)")
-        };
-        let source = format!(
-            "fn f(flag: Bool)\n let seed = if flag\n {seed}\n else\n f(true)\n end\n\
-             defer\n {dividend} / {divisor}\n ()\n end\n seed\nend\n\
-             fn consume<T>(x: T) -> () effects [time]\n ()\nend\n\
-             {support}pub fn caller() -> ()\n consume<{ty}>({argument})\nend\n"
-        );
-        let (fixture, diagnostics) = analyze(&source);
-        let f = fixture.environment.function("f").unwrap();
-        let instances = facts(&fixture, "caller")
-            .generic
-            .values()
-            .flat_map(|instance| instance.ordinary_arguments.iter().cloned())
-            .collect::<Vec<_>>();
-        let expected_instances = expected_return.iter().cloned().collect::<Vec<_>>();
-        let observed_ids = diagnostic_ids(&diagnostics);
-        let relay_param = fixture.environment.function("relay").map(|f| &f.params[0]);
-        if f.return_type != *expected_return.as_ref().unwrap_or(&Type::Unknown)
-            || f.refused_divisor_return != expected_return.is_none()
-            || instances != expected_instances
-            || observed_ids != ids
-            || (late && relay_param != expected_return.as_ref())
-        {
-            mismatches.push(format!(
-                "{case}: {source}\nexpected {expected_return:?} and {ids:?}; \
-                 observed return {}, refused {}, instances {instances:?}, relay parameter {relay_param:?}, diagnostics {diagnostics:#?}",
-                f.return_type.render(),
-                f.refused_divisor_return,
-            ));
-        }
+        let source = recursive_dividend_source(seed, ty, divisor, late);
+        mismatches.extend(recursive_dividend_mismatch(
+            case,
+            &source,
+            late,
+            expected_return.as_ref(),
+            ids,
+        ));
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn recursive_dividend_source(seed: &str, ty: &str, divisor: &str, late: bool) -> String {
+    let (dividend, support, argument) = if late {
+        (
+            "source(1.0)",
+            "fn source(n)\n n\nend\nfn relay(value)\n value\nend\n",
+            "relay(f(true))",
+        )
+    } else {
+        ("f(true)", "", "f(true)")
+    };
+    format!(
+        "fn f(flag: Bool)\n let seed = if flag\n {seed}\n else\n f(true)\n end\n\
+         defer\n {dividend} / {divisor}\n ()\n end\n seed\nend\n\
+         fn consume<T>(x: T) -> () effects [time]\n ()\nend\n\
+         {support}pub fn caller() -> ()\n consume<{ty}>({argument})\nend\n"
+    )
+}
+
+fn recursive_dividend_mismatch(
+    case: &str,
+    source: &str,
+    late: bool,
+    expected_return: Option<&Type>,
+    ids: &[&str],
+) -> Option<String> {
+    let (fixture, diagnostics) = analyze(source);
+    let f = fixture.environment.function("f").unwrap();
+    let instances = facts(&fixture, "caller")
+        .generic
+        .values()
+        .flat_map(|instance| instance.ordinary_arguments.iter().cloned())
+        .collect::<Vec<_>>();
+    let expected_instances = expected_return.cloned().into_iter().collect::<Vec<_>>();
+    let observed_ids = diagnostic_ids(&diagnostics);
+    let relay_param = fixture.environment.function("relay").map(|f| &f.params[0]);
+    if f.return_type != *expected_return.unwrap_or(&Type::Unknown)
+        || f.refused_divisor_return != expected_return.is_none()
+        || instances != expected_instances
+        || observed_ids != ids
+        || (late && relay_param != expected_return)
+    {
+        return Some(format!(
+            "{case}: {source}\nexpected {expected_return:?} and {ids:?}; \
+             observed return {}, refused {}, instances {instances:?}, relay parameter {relay_param:?}, diagnostics {diagnostics:#?}",
+            f.return_type.render(),
+            f.refused_divisor_return,
+        ));
+    }
+    None
 }
 
 fn publication_body(shape: &str, defer: &str) -> String {

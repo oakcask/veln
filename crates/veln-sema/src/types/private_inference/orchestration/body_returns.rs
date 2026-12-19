@@ -1,52 +1,8 @@
 use super::*;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-// Only the body-return pass records reads. Use the resolved terminal, so a
-// shadowing binding is not a dependency and an admitted alias does not hide one.
-#[derive(Clone)]
-pub(in crate::types::private_inference) struct BodyReturnReads {
-    omitted: Arc<BTreeMap<FunctionKey, usize>>,
-    current: Arc<Mutex<ReturnReads>>,
-}
-
-#[derive(Default)]
-struct ReturnReads {
-    callees: BTreeSet<usize>,
-    awaiting_dividend: bool,
-}
-
-impl BodyReturnReads {
-    pub(in crate::types::private_inference) fn record(&self, signature: &FunctionSignature) {
-        if signature.visibility == Visibility::Private
-            && let Some(index) = self.omitted.get(&signature_key(signature))
-        {
-            self.current.lock().unwrap().callees.insert(*index);
-        }
-    }
-
-    pub(in crate::types::private_inference) fn is_pending(
-        &self,
-        signature: &FunctionSignature,
-    ) -> bool {
-        signature.return_type == Type::Unknown
-            && self.omitted.contains_key(&signature_key(signature))
-    }
-
-    pub(in crate::types::private_inference) fn wait_for_dividend(&self) {
-        self.current.lock().unwrap().awaiting_dividend = true;
-    }
-
-    fn finish(&self, caller: usize, dependents: &mut BTreeMap<usize, BTreeSet<usize>>) -> bool {
-        let current = std::mem::take(&mut *self.current.lock().unwrap());
-        // Retain reads that may still justify an earlier partial result.
-        // Replay can temporarily hide a formerly visible read. Keep observed
-        // edges so that withholding one result cannot sever its invalidation path.
-        for callee in current.callees {
-            dependents.entry(callee).or_default().insert(caller);
-        }
-        current.awaiting_dividend
-    }
-}
+mod return_reads;
+pub(in crate::types::private_inference) use return_reads::BodyReturnReads;
 
 #[derive(Default)]
 pub(crate) struct BodyReturnState {
@@ -264,15 +220,12 @@ impl<'a> BodyReturnPass<'a> {
                 Some((*indices.get(&key)?, function))
             })
             .collect::<BTreeMap<_, _>>();
-        let reads = BodyReturnReads {
-            omitted: Arc::new(
-                omitted
-                    .keys()
-                    .map(|&index| (signature_key(&functions[index]), index))
-                    .collect(),
-            ),
-            current: Default::default(),
-        };
+        let reads = BodyReturnReads::new(
+            omitted
+                .keys()
+                .map(|&index| (signature_key(&functions[index]), index))
+                .collect(),
+        );
         Some(Self {
             omitted,
             uses: normal_use_decls(module),
@@ -465,7 +418,7 @@ impl<'a> BodyReturnPass<'a> {
         // A caller that saw a withheld result may now see a normal wait.
         // Clearing withholding has no effect if the result is still refused.
         for key in std::mem::take(&mut snapshot.signatures.withheld_body_returns) {
-            let index = self.reads.omitted[&key];
+            let index = self.reads.omitted()[&key];
             if !functions[index].refused_divisor_return {
                 ready.extend(return_dependents(dependents, index));
             }
@@ -575,7 +528,7 @@ impl BodyReturnSnapshot {
         private_inference_counters::record_body_return_snapshot(functions.len());
 
         let mut signatures = signatures_by_path_with_aliases(module, functions, explicit_calls);
-        let aliases = return_aliases(&reads.omitted, &signatures);
+        let aliases = return_aliases(reads.omitted(), &signatures);
         signatures.body_return_reads = Some(reads.clone());
         Self {
             signatures,

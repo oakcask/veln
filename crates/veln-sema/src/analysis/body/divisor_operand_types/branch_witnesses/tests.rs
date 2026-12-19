@@ -144,15 +144,20 @@ fn measure_rejoin_work(width: usize) -> usize {
         }
         prefixes.push(joined);
     }
+    check_retained_rejoin_prefixes(&prefixes, &labels);
+    work
+}
+
+fn check_retained_rejoin_prefixes(prefixes: &[IntBranchEvidence], labels: &[String]) {
+    let (final_prefix, older_prefixes) = prefixes.split_last().unwrap();
     // Keep every old prefix live through the last union and verify that later
     // fields did not leak into those versions.
-    for (index, prefix) in prefixes.iter().enumerate().take(width) {
+    for (index, prefix) in older_prefixes.iter().enumerate() {
         assert_eq!(prefix.fields.len(), 2 * index + 1, "prefix {index}");
         assert!(prefix.field(&labels[2 * index + 1]).is_empty());
         assert!(prefix.field(&labels[2 * index + 2]).is_empty());
     }
-    let final_prefix = &prefixes[width];
-    for label in &labels {
+    for label in labels {
         assert!(
             final_prefix
                 .field(label)
@@ -161,7 +166,6 @@ fn measure_rejoin_work(width: usize) -> usize {
             "final rejoin lost {label}"
         );
     }
-    work
 }
 
 #[test]
