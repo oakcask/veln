@@ -1,3 +1,4 @@
+use super::companion_diagnostics::{PrivateTarget, private_companion_target_diagnostic};
 use super::*;
 use crate::types::signatures::{
     EffectOperationSignature, EffectSignature, HandlerSignature, UserEffectPathResolution,
@@ -44,11 +45,11 @@ fn declared_effect_diagnostics(
                 UserEffectPathResolution::PrivateCompanionTargetMismatch {
                     effect: signature,
                     access,
-                } => private_companion_effect_target_diagnostic(
+                } => private_companion_target_diagnostic(
                     handler.node_id.display("handler"),
                     "handler_declaration_effects",
                     effect,
-                    signature,
+                    PrivateTarget::Effect(signature),
                     access,
                     handler
                         .effect_spans

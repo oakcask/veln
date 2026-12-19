@@ -1,4 +1,4 @@
-use super::super::private_companion_effect_target_diagnostic;
+use super::super::companion_diagnostics::{PrivateTarget, private_companion_target_diagnostic};
 use crate::effects::KNOWN_EFFECT_LABELS;
 use crate::type_syntax::parse_type_annotation;
 use crate::types::{TypeEnvironment, signatures::UserEffectPathResolution};
@@ -85,11 +85,11 @@ fn unknown_declared_effect_diagnostic_for(
         UserEffectPathResolution::PrivateCompanionTargetMismatch {
             effect: signature,
             access,
-        } => Some(private_companion_effect_target_diagnostic(
+        } => Some(private_companion_target_diagnostic(
             function.node_id.display(node_prefix),
             boundary,
             effect,
-            signature,
+            PrivateTarget::Effect(signature),
             access,
             declared_effect_span(function, index),
         )),
@@ -455,11 +455,11 @@ fn collect_unknown_type_effects(
             UserEffectPathResolution::PrivateCompanionTargetMismatch {
                 effect: signature,
                 access,
-            } => diagnostics.push(private_companion_effect_target_diagnostic(
+            } => diagnostics.push(private_companion_target_diagnostic(
                 function.node_id.display(function.kind.node_prefix()),
                 boundary,
                 effect,
-                signature,
+                PrivateTarget::Effect(signature),
                 access,
                 entry.span.clone(),
             )),
