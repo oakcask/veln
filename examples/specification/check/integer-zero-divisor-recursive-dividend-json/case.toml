@@ -1,0 +1,42 @@
+# A recursive dividend takes its type from the independent Float branch.
+# Checking the deferred division must keep the caller's effect provenance.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 2
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type"
+equals = "Float"
+
+[[json_assert]]
+path = "diagnostics.0.details.actual_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 8, "column": 13, "offset": 83}, "end": {"line": 8, "column": 14, "offset": 84}}
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["time"]
+
+[[json_assert]]
+path = "diagnostics.1.related"
+equals = [{"kind": "effect_provenance", "message": "Call to `consume` requires this effect.", "span": {"file": "main.veln", "start": {"line": 19, "column": 2, "offset": 179}, "end": {"line": 19, "column": 25, "offset": 202}}}]

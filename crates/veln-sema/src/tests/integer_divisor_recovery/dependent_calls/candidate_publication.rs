@@ -5,6 +5,7 @@ enum Evaluation {
     Inline,
     Call,
     CallWithInferredParameter,
+    PendingCallDividend,
 }
 
 #[test]
@@ -38,6 +39,15 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
             "",
             "{body}",
             Evaluation::CallWithInferredParameter,
+            "Int",
+            None,
+            Some(division),
+        ),
+        (
+            "callee dividend waits on call-site parameter inference",
+            "",
+            "{body}",
+            Evaluation::PendingCallDividend,
             "Int",
             None,
             Some(division),
@@ -253,6 +263,109 @@ fn pending_return_types_do_not_publish_refused_required_evaluations() {
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
 }
 
+#[test]
+fn recursive_dividend_resolves_before_a_defer_can_refuse_its_candidate() {
+    let missing_effect = "effect.missing_public";
+    let mut mismatches = Vec::new();
+    for (case, seed, ty, divisor, late, expected_return, ids) in [
+        (
+            "Float seed with integer zero",
+            "1.0",
+            "Float",
+            "0",
+            false,
+            Some(Type::float()),
+            &["type.mismatch", missing_effect][..],
+        ),
+        (
+            "Float seed with nonzero integer mismatch",
+            "1.0",
+            "Float",
+            "1",
+            false,
+            Some(Type::float()),
+            &["type.mismatch", missing_effect],
+        ),
+        (
+            "Float zero remains valid",
+            "1.0",
+            "Float",
+            "0.0",
+            false,
+            Some(Type::float()),
+            &[missing_effect],
+        ),
+        (
+            "Int zero withdraws the recursive seed",
+            "1",
+            "Int",
+            "0",
+            false,
+            None,
+            &[],
+        ),
+        (
+            "nonzero Int preserves the recursive seed",
+            "1",
+            "Int",
+            "1",
+            false,
+            Some(Type::int()),
+            &[missing_effect],
+        ),
+        (
+            "Float dividend resolves after call-site inference",
+            "1.0",
+            "Float",
+            "0",
+            true,
+            Some(Type::float()),
+            &["type.mismatch", missing_effect],
+        ),
+    ] {
+        eprintln!("{case}");
+        let (dividend, support, argument) = if late {
+            (
+                "source(1.0)",
+                "fn source(n)\n n\nend\nfn relay(value)\n value\nend\n",
+                "relay(f(true))",
+            )
+        } else {
+            ("f(true)", "", "f(true)")
+        };
+        let source = format!(
+            "fn f(flag: Bool)\n let seed = if flag\n {seed}\n else\n f(true)\n end\n\
+             defer\n {dividend} / {divisor}\n ()\n end\n seed\nend\n\
+             fn consume<T>(x: T) -> () effects [time]\n ()\nend\n\
+             {support}pub fn caller() -> ()\n consume<{ty}>({argument})\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let f = fixture.environment.function("f").unwrap();
+        let instances = facts(&fixture, "caller")
+            .generic
+            .values()
+            .flat_map(|instance| instance.ordinary_arguments.iter().cloned())
+            .collect::<Vec<_>>();
+        let expected_instances = expected_return.iter().cloned().collect::<Vec<_>>();
+        let observed_ids = diagnostic_ids(&diagnostics);
+        let relay_param = fixture.environment.function("relay").map(|f| &f.params[0]);
+        if f.return_type != *expected_return.as_ref().unwrap_or(&Type::Unknown)
+            || f.refused_divisor_return != expected_return.is_none()
+            || instances != expected_instances
+            || observed_ids != ids
+            || (late && relay_param != expected_return.as_ref())
+        {
+            mismatches.push(format!(
+                "{case}: {source}\nexpected {expected_return:?} and {ids:?}; \
+                 observed return {}, refused {}, instances {instances:?}, relay parameter {relay_param:?}, diagnostics {diagnostics:#?}",
+                f.return_type.render(),
+                f.refused_divisor_return,
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
 fn publication_body(shape: &str, defer: &str) -> String {
     shape
         .replace("{body}", &format!("{defer}\n seed"))
@@ -300,7 +413,7 @@ fn division_location_mismatch(source: &str, diagnostic: &Diagnostic) -> Option<S
     use veln_diagnostics::{JsonValue, source_span_to_json};
     use veln_source::{SourceFile, TextRange};
 
-    let operation = ["1 / 0", "n / 0"]
+    let operation = ["1 / 0", "n / 0", "source(1) / 0"]
         .into_iter()
         .find_map(|text| source.find(text).map(|start| start..start + text.len()))
         .expect("zero division operation in the fixture");
@@ -329,11 +442,15 @@ fn publication_source(
     refused: bool,
 ) -> String {
     let operation = format!("1 / {divisor}");
+    let pending_dividend = format!("source(1) / {divisor}");
     let (input, bad) = match evaluation {
         Evaluation::Inline => (operation.as_str(), String::new()),
         Evaluation::Call => ("bad()", format!("fn bad()\n {operation}\nend\n")),
         Evaluation::CallWithInferredParameter => {
             ("bad(1)", format!("fn bad(n)\n n / {divisor}\nend\n"))
+        }
+        Evaluation::PendingCallDividend => {
+            (pending_dividend.as_str(), "fn source(n)\n n\nend\n".into())
         }
     };
     let body = body.replace("{evaluation}", input);

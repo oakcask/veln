@@ -1,0 +1,20 @@
+fn f(flag: Bool)
+	let seed = if flag
+		1.0
+	else
+		f(true)
+	end
+	defer
+		f(true) / 0
+		()
+	end
+	seed
+end
+
+fn consume<T>(x: T) -> () effects [time]
+	()
+end
+
+pub fn caller() -> ()
+	consume<Float>(f(true))
+end

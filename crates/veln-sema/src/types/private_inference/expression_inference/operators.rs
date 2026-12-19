@@ -143,17 +143,17 @@ fn infer_private_contextual_binary(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let mut inputs = RequiredInputs::new(context);
-    let mut dividend_can_be_int = false;
+    let mut divisor = PrivateDivisorAdmission::NotRefused;
     for (index, expr) in [left, right].into_iter().enumerate() {
         let expected = crate::operator_rules::operand_expected_type(expr, Some(operand));
         let outcome = context.infer_outcome(expr, expected);
         reject_private_operator_operand(&outcome, operand, context);
         if index == 0 {
-            dividend_can_be_int = private_dividend_can_be_int(&outcome.ty);
+            divisor = private_divisor_admission(op, operand, &outcome, right, context);
         }
         inputs.observe(&outcome);
     }
-    finish_private_binary(op, right, operand, dividend_can_be_int, inputs, context)
+    finish_private_binary(op, operand, divisor, inputs, context)
 }
 
 fn infer_private_uncontextualized_binary(
@@ -165,7 +165,6 @@ fn infer_private_uncontextualized_binary(
     let mut inputs = RequiredInputs::new(context);
     let lhs = context.infer_outcome(left, None);
     let rhs = context.infer_outcome(right, None);
-    let dividend_can_be_int = private_dividend_can_be_int(&lhs.ty);
     let operand = if lhs.ty == Type::float() || rhs.ty == Type::float() {
         Type::float()
     } else {
@@ -175,21 +174,33 @@ fn infer_private_uncontextualized_binary(
     reject_private_operator_operand(&rhs, &operand, context);
     inputs.observe(&lhs);
     inputs.observe(&rhs);
-    finish_private_binary(op, right, &operand, dividend_can_be_int, inputs, context)
+    let divisor = private_divisor_admission(op, &operand, &lhs, right, context);
+    finish_private_binary(op, &operand, divisor, inputs, context)
 }
 
 fn finish_private_binary(
     op: veln_ast::BinaryOp,
-    right: &Expr,
     operand: &Type,
-    dividend_can_be_int: bool,
+    divisor: PrivateDivisorAdmission,
     inputs: RequiredInputs,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    let refusal = if dividend_can_be_int {
-        private_divisor_refusal(op, operand, right, context)
-    } else {
-        ValueRefusal::None
+    if matches!(divisor, PrivateDivisorAdmission::AwaitingDividend) {
+        // Int mode alone doesn't settle this operator. Preserve a recursive
+        // wait so an independent seed can reach rechecking, but do not let
+        // this operation supply a result type or certify evaluation.
+        let mut result = inputs.finish(
+            PrivateExprInference::successful(Type::Unknown),
+            ValueRefusal::None,
+            context,
+        );
+        result.accepted = false;
+        result.may_contribute = false;
+        return result;
+    }
+    let refusal = match divisor {
+        PrivateDivisorAdmission::Refused => ValueRefusal::ZeroDivisor,
+        _ => ValueRefusal::None,
     };
     inputs.finish(
         PrivateExprInference::successful(private_binary_result_type(op, operand)),
@@ -198,30 +209,43 @@ fn finish_private_binary(
     )
 }
 
-fn private_dividend_can_be_int(ty: &Type) -> bool {
-    *ty == Type::int() || *ty == Type::Unknown
+enum PrivateDivisorAdmission {
+    NotRefused,
+    AwaitingDividend,
+    Refused,
 }
 
-fn private_divisor_refusal(
+fn private_divisor_admission(
     op: veln_ast::BinaryOp,
     operand: &Type,
+    dividend: &PrivateExprInference,
     right: &Expr,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> ValueRefusal {
-    // The source evaluation proves the divisor is an integer constant. An
-    // unresolved dividend can give the operation a diagnostic Int shape, but
-    // cannot prove this result eligible for a private signature. The body
-    // checker alone emits the diagnostic after both operand types resolve.
+) -> PrivateDivisorAdmission {
     if !context.bindings.is_module_value_initializer
         && *operand == Type::int()
+        && (dividend.ty == Type::int() || dividend.ty == Type::Unknown)
         && context
             .numeric_shapes
             .constant_integers
             .is_zero_divisor(op, right)
     {
-        ValueRefusal::ZeroDivisor
+        if dividend.ty == Type::Unknown && dividend.awaiting_private_return {
+            if !context.numeric_shape_only
+                && let Some(reads) = context
+                    .signatures_by_path
+                    .and_then(|map| map.body_return_reads.as_ref())
+            {
+                reads.wait_for_dividend();
+            }
+            PrivateDivisorAdmission::AwaitingDividend
+        } else {
+            // Without a return wait, block signature contributions from a
+            // provisional Int shape as well. This is not diagnostic evidence.
+            PrivateDivisorAdmission::Refused
+        }
     } else {
-        ValueRefusal::None
+        PrivateDivisorAdmission::NotRefused
     }
 }
 

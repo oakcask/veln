@@ -2060,7 +2060,15 @@ supply an omitted return type from `n`. Selecting the second payload with
 The same distinction applies to sibling fields and to an independent arm
 result that ignores the scrutinee. None of these selections clears the
 original divisor error. A deferred body with a compatible unit result can
-preserve the candidate while waiting for a recursive result.
+preserve the candidate while waiting for a recursive result. If the dividend
+of `f(true) / 0` in that body still waits for `f`'s return type, the operation
+cannot establish an `Int` result or refuse the candidate yet. An independent
+`Float` seed lets the checker report the divisor's `Float`/`Int` mismatch
+while preserving the return type and its valid callers. An `Int` seed lets
+the checker establish the refusal before using the candidate at callers.
+The check in
+`examples/specification/check/integer-zero-divisor-recursive-dividend-json/`
+verifies the mismatch and the effect from a caller that uses the `Float` result.
 An unrelated ordinary statement with a divisor error does not remove a type
 supplied by a non-provisional, independent tail.
 

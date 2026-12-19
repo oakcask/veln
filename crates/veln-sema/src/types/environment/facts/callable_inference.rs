@@ -122,16 +122,32 @@ fn infer_private_types(
         explicit_calls,
         &mut body_returns,
     );
-    let signatures_changed =
-        infer_private_function_call_site_signature_types(module, functions, adts, explicit_calls);
-    body_returns.prepare_after_call_site_inference(signatures_changed);
-    infer_private_function_body_return_types(
-        module,
-        functions,
-        adts,
-        explicit_calls,
-        &mut body_returns,
-    );
+    loop {
+        let (signatures_changed, had_hidden) =
+            body_returns.with_settled_returns(functions, |functions| {
+                infer_private_function_call_site_signature_types(
+                    module,
+                    functions,
+                    adts,
+                    explicit_calls,
+                )
+            });
+        body_returns.prepare_after_call_site_inference(signatures_changed);
+        infer_private_function_body_return_types(
+            module,
+            functions,
+            adts,
+            explicit_calls,
+            &mut body_returns,
+        );
+        // A call-site parameter can resolve a dividend that the return-only
+        // fixed point could not. Give newly settled returns a chance to
+        // supply constraints without using the still-pending ones.
+        if !had_hidden || !signatures_changed {
+            break;
+        }
+    }
+    body_returns.discard_unsettled_returns(module, functions, adts, explicit_calls);
     infer_private_prelude_callback_return_types(module, functions, adts);
     functions.truncate(declaration_count);
 }
