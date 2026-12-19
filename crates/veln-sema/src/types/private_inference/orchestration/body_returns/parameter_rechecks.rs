@@ -72,6 +72,37 @@ impl BodyReturnState {
         if self.awaiting_rechecks.is_empty() {
             return false;
         }
+        let candidates =
+            self.replay_with_hidden_candidates(module, functions, adts, explicit_calls);
+        let changed = with_hidden_returns(
+            candidates.keys().copied().collect(),
+            functions,
+            |functions| {
+                infer_private_call_site_types(module, functions, adts, explicit_calls, true)
+            },
+        );
+        if changed {
+            // Only independently supplied parameters survive this retry.
+            // They can unblock a candidate that could not justify itself.
+            for (index, ty) in candidates {
+                functions[index].return_type = ty;
+                self.awaiting_rechecks.insert(index);
+            }
+            self.prepare_after_call_site_inference();
+            infer_private_function_body_return_types(module, functions, adts, explicit_calls, self);
+        }
+        changed
+    }
+
+    // A caller can have an independent tail even if a discarded statement
+    // reads an unresolved result. Replay with the unresolved results hidden.
+    fn replay_with_hidden_candidates(
+        &mut self,
+        module: &SurfaceModule,
+        functions: &mut [FunctionSignature],
+        adts: &AdtRegistry,
+        explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    ) -> BTreeMap<usize, Type> {
         let mut pass = BodyReturnPass::new(module, functions, adts).unwrap();
         let mut snapshot = BodyReturnSnapshot::new(module, functions, explicit_calls, &pass.reads);
         let mut candidates = BTreeMap::new();
@@ -95,8 +126,6 @@ impl BodyReturnState {
                     .withheld_body_returns
                     .insert(signature_key(signature));
             }
-            // A caller can have an independent tail even if a discarded
-            // statement reads an unresolved result. Replay before giving up.
             pass.settle_refusals(
                 roots.into_iter().collect(),
                 functions,
@@ -105,24 +134,7 @@ impl BodyReturnState {
                 self,
             );
         }
-        let changed = with_hidden_returns(
-            candidates.keys().copied().collect(),
-            functions,
-            |functions| {
-                infer_private_call_site_types(module, functions, adts, explicit_calls, true)
-            },
-        );
-        if changed {
-            // Only independently supplied parameters survive this retry.
-            // They can unblock a candidate that could not justify itself.
-            for (index, ty) in candidates {
-                functions[index].return_type = ty;
-                self.awaiting_rechecks.insert(index);
-            }
-            self.prepare_after_call_site_inference();
-            infer_private_function_body_return_types(module, functions, adts, explicit_calls, self);
-        }
-        changed
+        candidates
     }
 }
 

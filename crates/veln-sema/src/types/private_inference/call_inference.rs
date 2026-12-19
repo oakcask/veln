@@ -11,7 +11,10 @@ mod constructor_calls;
 use constructor_calls::infer_private_constructor_call;
 
 mod fixed_arguments;
-use fixed_arguments::{infer_private_fixed_call, infer_private_monomorphic_arguments};
+use fixed_arguments::{
+    check_private_unadmitted_arguments, infer_private_fixed_call,
+    infer_private_monomorphic_arguments,
+};
 
 mod ordinary_calls;
 use ordinary_calls::infer_private_ordinary_call;
@@ -245,15 +248,7 @@ fn infer_private_known_signature_call(
     if refusal != ValueRefusal::None {
         // Arguments are still checked independently, but a refused result
         // cannot complete locals or serve as evidence for an enclosing call.
-        context.bindings.begin_inference_transaction();
-        infer_private_monomorphic_arguments(
-            &signature.params,
-            signature.variadic.as_ref(),
-            args,
-            context,
-        );
-        context.bindings.rollback_inference_transaction();
-        context.accepted = false;
+        check_private_unadmitted_arguments(&signature, args, context);
         return PrivateExprInference::rejected(signature.return_type).with_rejected_result(refusal);
     }
     // Ordinary type inference deliberately excludes joint type/row binders.
@@ -285,15 +280,7 @@ fn infer_private_known_signature_call(
         if result_pending || parameters_pending {
             // Neither an unresolved signature nor a compatible pending input
             // admits the call. Keep the wait so a candidate can reach replay.
-            context.bindings.begin_inference_transaction();
-            let admission = infer_private_monomorphic_arguments(
-                &signature.params,
-                signature.variadic.as_ref(),
-                args,
-                context,
-            );
-            context.bindings.rollback_inference_transaction();
-            context.accepted = false;
+            let admission = check_private_unadmitted_arguments(&signature, args, context);
             if admission.admitted || admission.awaiting_private_return {
                 if parameters_pending && !context.numeric_shape_only {
                     reads.wait_for_parameters();

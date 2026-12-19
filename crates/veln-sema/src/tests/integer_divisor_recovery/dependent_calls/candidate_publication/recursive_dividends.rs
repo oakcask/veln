@@ -166,42 +166,64 @@ fn recursive_dividend_resolves_before_a_defer_can_refuse_its_candidate() {
         ),
     ] {
         eprintln!("{case}");
-        let source = recursive_dividend_source(ty, divisor, dividend, effect_annotation);
-        let seed_type = if ty == "Float" {
-            Type::float()
-        } else {
-            Type::int()
-        };
-        let expected_return = publishes.then_some(&seed_type);
-        let expected_parameter = match dividend {
-            Recursive => None,
-            IndependentCallArgument | WrittenParameter => Some(&seed_type),
-            RecursiveCallArgument
-            | MutuallyRecursiveCallArgument
-            | BlockedByUnresolvedReturn
-            | RecursiveArgumentWithIndependentForwarder => {
-                Some(expected_return.unwrap_or(&Type::Unknown))
-            }
-        };
-        let expected_relay = matches!(
-            dividend,
-            IndependentCallArgument | RecursiveArgumentWithIndependentForwarder
-        )
-        .then(Type::float);
-        let expected_refused = !publishes && matches!(dividend, Recursive | WrittenParameter);
-        mismatches.extend(recursive_dividend_mismatch(
+        mismatches.extend(check_recursive_dividend_candidate(
             case,
-            &source,
-            Expected {
-                result: expected_return,
-                parameter: expected_parameter,
-                relay: expected_relay.as_ref(),
-                refused: expected_refused,
-                ids,
-            },
+            ty,
+            divisor,
+            dividend,
+            effect_annotation,
+            publishes,
+            ids,
         ));
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+}
+
+fn check_recursive_dividend_candidate(
+    case: &str,
+    ty: &str,
+    divisor: Option<&str>,
+    dividend: Dividend,
+    effect_annotation: bool,
+    publishes: bool,
+    ids: &[&str],
+) -> Option<String> {
+    use Dividend::*;
+
+    let source = recursive_dividend_source(ty, divisor, dividend, effect_annotation);
+    let seed_type = if ty == "Float" {
+        Type::float()
+    } else {
+        Type::int()
+    };
+    let expected_return = publishes.then_some(&seed_type);
+    let expected_parameter = match dividend {
+        Recursive => None,
+        IndependentCallArgument | WrittenParameter => Some(&seed_type),
+        RecursiveCallArgument
+        | MutuallyRecursiveCallArgument
+        | BlockedByUnresolvedReturn
+        | RecursiveArgumentWithIndependentForwarder => {
+            Some(expected_return.unwrap_or(&Type::Unknown))
+        }
+    };
+    let expected_relay = matches!(
+        dividend,
+        IndependentCallArgument | RecursiveArgumentWithIndependentForwarder
+    )
+    .then(Type::float);
+    let expected_refused = !publishes && matches!(dividend, Recursive | WrittenParameter);
+    recursive_dividend_mismatch(
+        case,
+        &source,
+        Expected {
+            result: expected_return,
+            parameter: expected_parameter,
+            relay: expected_relay.as_ref(),
+            refused: expected_refused,
+            ids,
+        },
+    )
 }
 
 fn recursive_dividend_source(
@@ -281,11 +303,7 @@ fn recursive_dividend_mismatch(case: &str, source: &str, expected: Expected<'_>)
     } = expected;
     let (fixture, diagnostics) = analyze(source);
     let f = fixture.environment.function("f").unwrap();
-    let instances = facts(&fixture, "caller")
-        .generic
-        .values()
-        .flat_map(|instance| instance.ordinary_arguments.iter().cloned())
-        .collect::<Vec<_>>();
+    let (instances, caller_effects) = caller_publication(&fixture);
     let expected_instances = expected_return.cloned().into_iter().collect::<Vec<_>>();
     let observed_ids = diagnostic_ids(&diagnostics);
     let source_signature = fixture.environment.function("source");
@@ -293,12 +311,6 @@ fn recursive_dividend_mismatch(case: &str, source: &str, expected: Expected<'_>)
     let expected_slots = expected_parameter.map(|ty| (ty, ty));
     let relay = fixture.environment.function("relay");
     let relay_slots = relay.map(|signature| (&signature.params[0], &signature.return_type));
-    let caller = fixture.environment.function("caller").unwrap();
-    let caller_effects = caller
-        .effects
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>();
     let expected_effects = if expected_return.is_some() {
         &["time"][..]
     } else {
@@ -320,4 +332,19 @@ fn recursive_dividend_mismatch(case: &str, source: &str, expected: Expected<'_>)
         ));
     }
     None
+}
+
+fn caller_publication(fixture: &Fixture) -> (Vec<Type>, Vec<&str>) {
+    let instances = facts(fixture, "caller")
+        .generic
+        .values()
+        .flat_map(|instance| instance.ordinary_arguments.iter().cloned())
+        .collect::<Vec<_>>();
+    let caller = fixture.environment.function("caller").unwrap();
+    let caller_effects = caller
+        .effects
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    (instances, caller_effects)
 }

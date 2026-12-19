@@ -28,6 +28,25 @@ pub(super) struct MonomorphicArgumentAdmission {
     pub(super) refusal: ValueRefusal,
 }
 
+// A pending or refused signature still checks its inputs, but even a
+// compatible argument cannot publish the local type completions it inferred.
+pub(super) fn check_private_unadmitted_arguments(
+    signature: &FunctionSignature,
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> MonomorphicArgumentAdmission {
+    context.bindings.begin_inference_transaction();
+    let admission = infer_private_monomorphic_arguments(
+        &signature.params,
+        signature.variadic.as_ref(),
+        args,
+        context,
+    );
+    context.bindings.rollback_inference_transaction();
+    context.accepted = false;
+    admission
+}
+
 // Argument admission owns the transaction independently of fixed-result shape
 // discovery. A rejected argument must not complete a preceding scratch local.
 pub(super) fn infer_private_monomorphic_arguments(
