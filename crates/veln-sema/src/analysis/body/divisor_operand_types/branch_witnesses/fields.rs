@@ -81,23 +81,105 @@ impl WitnessFields {
         None
     }
 
-    pub(super) fn visit(&self, visit: &mut impl FnMut(&Arc<str>, &IntBranchEvidence)) {
-        if let Some(node) = &self.0 {
-            count_update();
-            node.children[0].visit(visit);
-            visit(&node.name, &node.evidence);
-            node.children[1].visit(visit);
+    /// Merge by key, reusing any identical subtrees without visiting their
+    /// fields. Split around a pivot so this also works when an update rotated
+    /// one of the trees and the shared subtree is no longer at the same depth.
+    pub(super) fn union(
+        &self,
+        other: &Self,
+        merge: &mut impl FnMut(&IntBranchEvidence, &IntBranchEvidence) -> Option<IntBranchEvidence>,
+    ) -> Self {
+        count_update();
+        let Some(node) = &other.0 else {
+            return self.clone();
+        };
+        if self.0.is_none() || self.same_root(other) {
+            return other.clone();
+        }
+        if self.len() < other.len() {
+            return other.union(self, merge);
+        }
+        if node.len == 1 {
+            // An ordinary branch chain only adds one field. Copy its search
+            // spine directly rather than splitting and then rejoining it.
+            return self
+                .updated(&node.name, |existing| match existing {
+                    Some(existing) => merge(existing, &node.evidence),
+                    None => Some(node.evidence.clone()),
+                })
+                .unwrap_or_else(|| self.clone());
+        }
+        let (parts, existing) = self.split(&node.name);
+        let evidence = existing.and_then(|existing| merge(&node.evidence, existing));
+        let children = std::array::from_fn(|side| parts[side].union(&node.children[side], merge));
+        if evidence.is_none()
+            && children[0].same_root(&node.children[0])
+            && children[1].same_root(&node.children[1])
+        {
+            other.clone()
+        } else {
+            Self::join(
+                &node.name,
+                evidence.as_ref().unwrap_or(&node.evidence),
+                children,
+            )
         }
     }
 
-    pub(super) fn update(
-        &mut self,
-        name: &Arc<str>,
-        merge: impl FnOnce(Option<&IntBranchEvidence>) -> Option<IntBranchEvidence>,
-    ) {
-        if let Some(updated) = self.updated(name, merge) {
-            *self = updated;
+    fn same_root(&self, other: &Self) -> bool {
+        count_update();
+        self.root() == other.root()
+    }
+
+    // Partition into the strictly lower and higher keys. Only the spine along
+    // the split and the paths needed to restore balance are copied.
+    fn split(&self, name: &str) -> ([Self; 2], Option<&IntBranchEvidence>) {
+        count_update();
+        let Some(node) = &self.0 else {
+            return (Default::default(), None);
+        };
+        let side = match name.cmp(&node.name) {
+            Ordering::Less => 0,
+            Ordering::Greater => 1,
+            Ordering::Equal => return (node.children.clone(), Some(&node.evidence)),
+        };
+        let (mut parts, found) = node.children[side].split(name);
+        if parts[1 - side].same_root(&node.children[side]) {
+            parts[1 - side] = self.clone();
+        } else {
+            let mut children = node.children.clone();
+            children[side] = std::mem::take(&mut parts[1 - side]);
+            parts[1 - side] = Self::join(&node.name, &node.evidence, children);
         }
+        (parts, found)
+    }
+
+    // Put a pivot between two ordered trees, descending the taller side until
+    // their heights permit inserting it. Each unwind grows by at most one
+    // level, so ordinary AVL rotations suffice.
+    fn join(name: &Arc<str>, evidence: &IntBranchEvidence, children: [Self; 2]) -> Self {
+        count_update();
+        let [left, right] = children.each_ref().map(Self::height);
+        if left.abs_diff(right) <= 1 {
+            return Self(Some(FieldNode::new(
+                name.clone(),
+                evidence.clone(),
+                children,
+            )));
+        }
+        let side = usize::from(right > left);
+        let node = children[side].0.as_ref().expect("tall child");
+        let mut parts = children.clone();
+        parts[side] = node.children[1 - side].clone();
+        let mut next_children = node.children.clone();
+        next_children[1 - side] = Self::join(name, evidence, parts);
+        let mut tree = Self(Some(FieldNode::new(
+            node.name.clone(),
+            node.evidence.clone(),
+            next_children,
+        )));
+        tree.rebalance();
+        tree
     }
 
     // Returning None means the field already has the requested evidence;
@@ -172,7 +254,7 @@ thread_local! {
 }
 
 #[inline]
-fn count_update() {
+pub(super) fn count_update() {
     #[cfg(test)]
     UPDATE_WORK.with(|work| work.set(work.get() + 1));
 }

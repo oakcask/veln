@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 
 mod fields;
 
-use fields::{FieldNode, WitnessFields};
+use fields::{FieldNode, WitnessFields, count_update};
 
 use super::evidence_paths::{
     function_child, has_int_evidence_paths, nominal_arguments, nominal_owner,
@@ -82,6 +82,7 @@ impl IntBranchEvidence {
         right: &WitnessFields,
         joined: &mut HashMap<WitnessPair, WitnessFields>,
     ) -> WitnessFields {
+        count_update();
         let Some(a) = left.root() else {
             return right.clone();
         };
@@ -95,28 +96,13 @@ impl IntBranchEvidence {
         if let Some(fields) = joined.get(&key) {
             return fields.clone();
         }
-        // Evidence joins by path, regardless of operand order. Iterate only
-        // the smaller map and share the unchanged parts of the larger one.
-        let (smaller, larger) = if left.len() < right.len() {
-            (left, right)
-        } else {
-            (right, left)
-        };
-        let mut fields = larger.clone();
-        smaller.visit(&mut |name, rhs| {
-            fields.update(name, |lhs| {
-                let Some(lhs) = lhs else {
-                    return Some(rhs.clone());
-                };
-                let established = lhs.established || rhs.established;
-                let fields = Self::union_fields(&lhs.fields, &rhs.fields, joined);
-                (established != lhs.established || fields.root() != lhs.fields.root()).then_some(
-                    Self {
-                        established,
-                        fields,
-                    },
-                )
-            });
+        let fields = left.union(right, &mut |lhs, rhs| {
+            let established = lhs.established || rhs.established;
+            let fields = Self::union_fields(&lhs.fields, &rhs.fields, joined);
+            (established != lhs.established || fields.root() != lhs.fields.root()).then_some(Self {
+                established,
+                fields,
+            })
         });
         joined.insert(key, fields.clone());
         fields
