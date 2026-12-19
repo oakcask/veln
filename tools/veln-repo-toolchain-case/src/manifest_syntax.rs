@@ -188,7 +188,6 @@ impl Value<'_> {
         let mut index = 1;
         let mut values = Vec::new();
         let mut expect_value = true;
-        let mut trailing_comma = false;
 
         while index < end {
             while index < end
@@ -217,13 +216,11 @@ impl Value<'_> {
                                 .text(),
                         );
                         expect_value = false;
-                        trailing_comma = false;
                     }
                     _ => manifest_error(path, token.line, "expected string array element"),
                 }
             } else if matches!(token.kind, TokenKind::Comma) {
                 expect_value = true;
-                trailing_comma = true;
             } else if matches!(token.kind, TokenKind::String(_)) {
                 manifest_error(path, token.line, "expected `,` before string array element");
             } else {
@@ -238,9 +235,6 @@ impl Value<'_> {
                 line,
                 format!("unterminated container; expected `{}`", delimiter.closing()),
             );
-        }
-        if expect_value && !values.is_empty() && !trailing_comma {
-            manifest_error(path, self.line, "expected string array element");
         }
         values
     }
