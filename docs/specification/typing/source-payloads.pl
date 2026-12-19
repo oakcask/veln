@@ -13,7 +13,7 @@ index_variants(Index,Id,Names,Variants) :-
           maplist(index_variant(Index,Id,Positions,Bs,Self),Variants) ),
         trie_destroy(Positions)).
 
-index_values(_,_,[]).
+index_values(_,_,[]) :- !.
 index_values(I,N,[V|Vs]) :-
     trie_insert(I,N,V), Next is N+1, index_values(I,Next,Vs).
 
