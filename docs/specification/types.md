@@ -5312,17 +5312,21 @@ exercises static admission of the computed divisor.
   `crates/veln-sema/src/tests/declarations_and_names/private_signature_inference/trial_constraint_order.rs`
   checks the inferred signature and the mismatch span when competing arguments
   become available at different points in rechecking, including through a
-  return inferred in another body. Compatible arguments are controls.
+  return inferred in another body. Compatible arguments are controls. The
+  tests also check that distinct bodies with the same function name still
+  contribute to their respective callees while reporting `name.duplicate`.
 - Tentative parameter recheck work:
   [`tentative parameter recheck tests`](../../crates/veln-sema/src/tests/declarations_and_names/private_inference_performance/tentative_parameter_rechecks.rs)
-  compare inputs that call 80 and 160 identity helpers with omitted signature
-  types from a `defer` body. The workloads use independent arguments or a
-  lexical chain, with chain variants that omit division, call the first helper
-  twice, or do both. All helpers must infer `Float` parameters and returns
-  without diagnostics. Each measured counter may at most double, including
-  body scans, dependency visits, call-site discovery and traversal, signature
-  snapshot entries and lookups, trial contributor index scans, and visits to
-  writer and reader edges in the trial schedule.
+  compare inputs with 80 and 160 primary identity helpers whose signature
+  types are omitted and whose calls appear in a `defer` body. The workloads use independent arguments or a
+  lexical chain. Chain variants repeat calls using either the initial recursive
+  argument or the last local result, and include cases with and without
+  division. All helpers must infer `Float` parameters and returns without
+  diagnostics. When the input doubles, each measured counter may at most
+  double. The counters cover body scans, dependency visits, call-site
+  discovery and traversal, signature snapshot entries and lookups, trial
+  contributor index scans, and visits to writer and reader edges in the trial
+  schedule.
   These are work bounds for the tested inputs, not elapsed-time guarantees.
 - Diagnostic-only callable fields:
   [`branch evidence tests`](../../crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls/branch_evidence.rs)

@@ -1,6 +1,6 @@
 ---
 role: proposal
-update-when: The proposed runtime division diagnostic, failure propagation through task::join, caller ownership cleanup, cancellation distinction, or verification boundary changes.
+update-when: Located runtime diagnostics for source-admitted Int division, failure propagation through task::join, caller ownership cleanup, cancellation distinction, or acceptance evidence for those boundaries changes.
 ---
 
 # Propagate Task Failures Through Join
@@ -20,13 +20,14 @@ no public panic operation.
 
 ## Located runtime division failure
 
-Ordinary `Int` division by a zero discovered at runtime currently produces a
-[general JVM arithmetic failure](../specification/run-json.md#runtime-failures),
-while `%` already reports a located remainder failure. Report
-`runtime.division_by_zero` for such a division at the divisor expression and
-identify the complete operation in a related note. Retain prior output and
-registered cleanup.
-Keep the remainder identifier separate and its existing location behavior.
+Source-admitted `Int` division by a zero discovered at runtime, such as a
+zero read from a binding, currently produces an
+[unlocated JVM arithmetic failure](../specification/run-json.md#runtime-failures).
+The [JVM backend trace for an immediate zero in residual typed IR](../specification/execution.md#runtime-readiness-and-host-boundaries)
+does not cover that source case. Report `runtime.division_by_zero` for the
+source-admitted division at the divisor expression and identify the complete
+operation in a related note. Retain prior output and registered cleanup.
+Keep remainder's existing diagnostic identifier and location behavior.
 
 ## Task failure boundary
 

@@ -1881,7 +1881,15 @@ call, both argument mismatches remain. Selecting `f` from the joined result
 with dot access or a record pattern still reports one divisor error at `0`
 with the same related operation. The
 [`fixed generic call check`](../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
-covers these diagnostics and spans. The
+covers these diagnostics and spans. A valid pattern can also select the written
+payload after a binding read or through an enclosing constructor, as described
+in the [type evidence rules](types.md#constant-integer-divisor-admission).
+If the original argument is `x / 0` and the arm evaluates `n / 0` with that
+payload evidence, each division reports its own divisor span and related
+operation. Replacing only `n / 0` with `n / 1` leaves the argument diagnostic.
+The check in
+`examples/specification/check/integer-zero-divisor-saved-generic-payloads/case.toml`
+asserts both locations and their related notes. The
 [`compound payload`](../../examples/specification/check/integer-zero-divisor-compound-payloads/)
 and [`callable record alias`](../../examples/specification/check/integer-zero-divisor-callable-record-alias/)
 checks cover callable payloads selected through a constructor pattern.

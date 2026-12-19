@@ -886,8 +886,10 @@ selected files and change the command's exit status. The mode does not change
 which entry `run` requests or which targets select `test` cases. An explicit
 `.test.veln` input to `run` still fails before analysis. The command writes a
 source diagnostic artifact with an empty `diagnostics` array and reports
-`module.test_only_run_input` separately, as checked by the
-[`explicit companion rejection case`](../../examples/specification/run/companion-explicit-run-rejection-json/).
+`module.test_only_run_input` separately. The
+[`explicit companion rejection case`](../../examples/specification/run/companion-explicit-run-rejection-json/)
+asserts the command diagnostic. The guard requires a `diagnostics` array and
+checks that it contains no error-severity entries, not that it is empty.
 Each repeated invocation writes a distinct artifact path, so one run or
 copied project cannot satisfy another run's guard.
 

@@ -2533,10 +2533,13 @@ value arguments by ordinal without rescanning their sequences. The wide-record
 regressions cover parameter, pipeline, and effect-operation results. They
 compare proof work as record width and field reads grow together, excluding
 fact export and other certificates. This is not a general pattern admission
-check. The semantic tests in
-`crates/veln-sema/src/tests/integer_divisor_recovery/` separately check that
-diagnostic-only selection publishes no checked bindings and a failed generic
-call publishes no instance, invocation effects, or tentative constraints.
+check. The compiler's diagnostic-only selection does not by itself publish a
+checked binding. A match hint can supply a ground recovery binding separately,
+for example after saving or wrapping a refused generic call. That binding does
+not admit the scrutinee. The semantic regression in
+`crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls/constructor_paths.rs`
+contrasts these cases with a direct match and checks that the refused call
+supplies no generic instance, invocation effects, or private return constraint.
 See [private inference](../types.md#inference-rules) for the distinction
 between independent type evidence and rejected evaluation.
 

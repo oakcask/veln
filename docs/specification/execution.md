@@ -781,7 +781,9 @@ task's JVM division exception as `Err(JoinError)`.
 At the lower-level JVM boundary, a residual typed-IR division with an
 immediate zero divisor retains the divisor span and the operation span
 in a `runtime.division_by_zero` trace. The regression in the backend
-`constant_folding.rs` file cited above injects that IR after source checking.
+`constant_folding.rs` file cited above injects that IR after source checking
+and checks the complete operator trace record consumed by the
+[run report](run-json.md#runtime-failures), including the order of both spans.
 It does not admit a constant-zero source divisor or change the failure
 produced by division by a zero read from a binding.
 
