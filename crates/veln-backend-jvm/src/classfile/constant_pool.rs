@@ -17,6 +17,18 @@ impl ConstantPool {
         self.entries.len()
     }
 
+    pub(super) fn checkpoint(&self) -> (usize, Option<JvmBackendError>) {
+        (self.entries.len(), self.error.clone())
+    }
+
+    pub(super) fn rollback(&mut self, (len, error): (usize, Option<JvmBackendError>)) {
+        for key in self.keys.drain(len..).flatten() {
+            self.indexes.remove(&key);
+        }
+        self.entries.truncate(len);
+        self.error = error;
+    }
+
     pub(super) fn error(&self) -> Option<JvmBackendError> {
         self.error.clone()
     }

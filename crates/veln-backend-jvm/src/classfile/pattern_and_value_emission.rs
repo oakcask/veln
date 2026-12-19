@@ -35,9 +35,22 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             return;
         }
         if op == BinaryOp::Divide && right.ty == CoreType::int() {
-            // Record the opcode's BCI without adding instructions or constants to the caller.
-            code.division_sites
-                .push(DivisionSite::new(code.mark(), left, right));
+            let site = code.first_division_site + code.division_sites.len();
+            code.division_sites.push(DivisionSite::new(left, right));
+            if code.use_division_helpers {
+                division_sites::emit_divide_helper_call(
+                    code,
+                    &self.program.options.program_class,
+                    site,
+                );
+            } else {
+                division_sites::emit_located_divide(
+                    code,
+                    &self.program.options.runtime_class,
+                    site,
+                );
+            }
+            return;
         }
         code.invokestatic(
             &self.program.options.runtime_class,

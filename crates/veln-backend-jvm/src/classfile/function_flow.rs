@@ -88,6 +88,10 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             code.op(0xb0);
         }
         self.emit_unwind_blocks(code);
+        if !code.use_division_helpers && !code.division_sites.is_empty() {
+            // The site ID is pushed after evaluating both operands.
+            code.max_stack += 1;
+        }
         code.max_locals = self.max_local.max(1);
     }
 

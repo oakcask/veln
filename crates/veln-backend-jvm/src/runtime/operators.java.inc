@@ -87,19 +87,15 @@
         if (isFloating(left) || isFloating(right)) {
             return floatDivide(left, right);
         }
-        long dividend = asLong(left);
+        return Long.valueOf(asLong(left) / asLong(right));
+    }
+
+    public static Object divideAt(Object left, Object right, int site) {
         long divisor = asLong(right);
         if (divisor == 0L) {
-            LocatedDivisionFailure failure = DivisionLocations.WALKER.walk(frames -> frames
-                .skip(1) // Skip divide itself; only the direct calling instruction can match.
-                .findFirst()
-                .map(frame -> DivisionLocations.BY_CLASS.get(frame.getDeclaringClass()).failureAt(frame))
-                .orElse(null));
-            if (failure != null) {
-                throw failure;
-            }
+            throw new LocatedDivisionFailure(site < 0 ? site & 0xffff : site);
         }
-        return Long.valueOf(dividend / divisor);
+        return Long.valueOf(asLong(left) / divisor);
     }
 
     public static Object remainder(

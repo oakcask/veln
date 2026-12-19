@@ -1079,10 +1079,6 @@ or JVM call stack in proportion to their nesting depth. The focused JVM backend
 test generates, executes, observes, and releases recursive ADT initializers on
 bounded compiler and JVM stacks.
 
-Recording `Int` division locations does not add caller instructions,
-operand stack slots, or entries to the caller class's constant pool. The
-existing JVM limits still apply.
-
 `ByteChunk`, `ByteView`, `StreamInput`, `DecodeStep<T>`, `DecodeReadiness`,
 `DecodeError`, `EncodeStep<TState>`, and `EncodeError` are immutable
 source-visible values. Byte and view helpers are pure; invalid values,

@@ -1187,10 +1187,11 @@ impl<'a> ClassfileEmitter<'a> {
         try_end: usize,
     ) {
         let handler = code.mark();
+        code.ldc_string(&self.options.program_class);
         code.invokestatic(
             &self.options.runtime_class,
             "printHostFailure",
-            "(Ljava/lang/Throwable;)V",
+            "(Ljava/lang/Throwable;Ljava/lang/String;)V",
         );
         code.push_i32(1);
         code.invokestatic("java/lang/System", "exit", "(I)V");

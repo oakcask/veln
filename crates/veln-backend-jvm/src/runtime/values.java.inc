@@ -367,40 +367,17 @@
     }
 
     private static final class LocatedDivisionFailure extends ArithmeticException {
-        private final LocatedOperatorFailure diagnostic;
+        private final int site;
 
-        private LocatedDivisionFailure(
-            String sourceFile,
-            int operandStartLine,
-            int operandStartColumn,
-            int operandStartOffset,
-            int operandEndLine,
-            int operandEndColumn,
-            int operandEndOffset,
-            int operationStartLine,
-            int operationStartColumn,
-            int operationStartOffset
-        ) {
+        private LocatedDivisionFailure(int site) {
             super("/ by zero");
-            this.diagnostic = new LocatedOperatorFailure(
-                "runtime.division_by_zero",
-                "division divisor is zero",
-                "/",
-                0L,
-                sourceFile,
-                operandStartLine,
-                operandStartColumn,
-                operandStartOffset,
-                operandEndLine,
-                operandEndColumn,
-                operandEndOffset,
-                operationStartLine,
-                operationStartColumn,
-                operationStartOffset,
-                operandEndLine,
-                operandEndColumn,
-                operandEndOffset
-            );
+            this.site = site;
+        }
+
+        @Override
+        public Throwable fillInStackTrace() {
+            // The site ID is sufficient; do not walk the failing stack.
+            return this;
         }
     }
 
