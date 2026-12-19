@@ -747,11 +747,13 @@ rather than raising a runtime error.
 When an ordinary `Int` division executes with a zero divisor, it raises
 `runtime.division_by_zero` at the divisor expression. This applies when the
 expression reads a binding as well as when a closed divisor folds to zero.
-The complete division is identified in a related note. Earlier output
-remains observable, registered `defer` computations run once as their scopes
-unwind, and later statements on the failing path do not execute. This rule
-does not apply to `Float` division or arithmetic in contract, `satisfy`, or
-schema predicates. The [run command](command-run.md#human-output-and-errors)
+The related note identifies the division that failed, even when several
+appear on the same source line. Earlier output remains observable, registered
+`defer` computations run once as their scopes unwind, and later statements
+on the failing path do not execute. This rule does not apply to `Float`
+division or to division operators written in
+[contract predicates](contracts.md#runtime-obligations), `satisfy` constraints,
+or schema predicates. The [run command](command-run.md#human-output-and-errors)
 and [run JSON](run-json.md#runtime-failures) specify how an uncaught division
 failure is reported. If the operation fails in a child task, the
 [`task::join` contract](effects.md#concurrency-calls) governs what the caller
@@ -1076,6 +1078,13 @@ Deeply nested finite module-value initializers do not consume native compiler
 or JVM call stack in proportion to their nesting depth. The focused JVM backend
 test generates, executes, observes, and releases recursive ADT initializers on
 bounded compiler and JVM stacks.
+
+The JVM backend keeps division source locations separate from the code and
+constant pool of the class that performs the divisions. A located `Int`
+division uses the same two operands at the call site as an unlocated division.
+Recording locations therefore does not add caller instructions or operand
+stack slots; the existing JVM limits still apply.
+
 `ByteChunk`, `ByteView`, `StreamInput`, `DecodeStep<T>`, `DecodeReadiness`,
 `DecodeError`, `EncodeStep<TState>`, and `EncodeError` are immutable
 source-visible values. Byte and view helpers are pure; invalid values,
@@ -1630,6 +1639,11 @@ than degrading it to a generic rendered result value.
   `-Xverify:all`, or to return the expected bounded backend failure for an
   oversized method, in
   [`class_builder.rs`](../../crates/veln-backend-jvm/src/classfile/class_builder.rs).
+- Division code-generation tests in
+  `crates/veln-backend-jvm/src/tests/division_codegen.rs` run wide calls, long
+  branches, and long methods with Java bytecode verification. They also check
+  that a contract division does not take on the location of a body division
+  in the same method.
 - Host stack exhaustion with a waiting child task is checked for both run and
   reusable test entries in `crates/veln-backend-jvm/src/tests/concurrency.rs`.
 

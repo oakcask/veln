@@ -67,9 +67,10 @@ discovery guidance; the linked subject pages own behavior and evidence.
 - Advisory source dependency metrics, dependency-cycle policy checks,
   experimental exact whole-body similarity, and metrics JSON:
   [command-metrics.md](command-metrics.md), then [metrics-json.md](metrics-json.md).
-- Human diagnostics that need related notes or structured output coverage, and
-  diagnostic JSON envelope, spans, related notes, and stable details:
-  [diagnostics-json.md](diagnostics-json.md).
+- Analysis diagnostics: human related notes and the shared JSON envelope,
+  spans, and stable details: [diagnostics-json.md](diagnostics-json.md).
+- Human output and runtime errors from `veln run`:
+  [command-run.md](command-run.md#human-output-and-errors).
 - Hole candidate JSON fields and application policy:
   [repair-candidates.md](repair-candidates.md), then
   [diagnostics-json.md](diagnostics-json.md).

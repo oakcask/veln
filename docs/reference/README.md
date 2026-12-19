@@ -31,7 +31,7 @@ material.
   [standard-library-adt-naming.md](standard-library-adt-naming.md).
 - Implemented behavior: [specification/topic-map.md](../specification/topic-map.md).
 - Legacy grammar route: [grammar.md](grammar.md).
-- Human diagnostics:
+- Human rendering of analysis diagnostics:
   [specification/diagnostics-json.md](../specification/diagnostics-json.md).
 - Machine-readable command output:
   [specification/json-output.md](../specification/json-output.md).

@@ -229,9 +229,10 @@ even when its body does not read the built-in value.
 
 Implementation: `crates/veln-cli/src/commands/run.rs`. JVM report projection:
 `crates/veln-cli/src/commands/run_report.rs`. Machine fields and runtime
-projections: [run-json.md](run-json.md). Human rendering and unwinding for a
-binding-sourced zero divisor are checked by
-`examples/specification/run/integer-division-zero-human/case.toml`.
+projections: [run-json.md](run-json.md). The human case at
+`examples/specification/run/integer-division-zero-human/case.toml` checks
+that the diagnostic identifies the first of two divisions on one source line
+when its divisor is zero and that cleanup runs before the command exits.
 The
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case checks a deep recursive mismatch path through the JSON command boundary.
