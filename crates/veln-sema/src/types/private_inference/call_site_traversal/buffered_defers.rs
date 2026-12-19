@@ -82,111 +82,32 @@ impl Block {
         outer: &PrivateBindings,
         context: &PrivateCallSiteConstraintContext<'_>,
     ) -> Option<(Self, Vec<BTreeSet<usize>>)> {
-        // Only isolated straight-line scopes: no outer captures, annotations,
-        // rebinding, nested scopes, or callable aliases. Calls must resolve by
-        // a bare name to a monomorphic declaration in the current module.
-        let mut locals = BTreeMap::new();
+        let mut scope = IndexScope {
+            locals: BTreeMap::new(),
+            outer,
+            caller,
+            context,
+        };
         let mut lines: Vec<Line> = Vec::new();
         let mut reads = Vec::new();
         for (index, line) in body.iter().enumerate() {
             #[cfg(test)]
             private_inference_counters::record_trial_call_site_index_scan();
-            let (expr, binding) = match &line.kind {
-                BodyLineKind::Let {
-                    pattern,
-                    annotation: None,
-                    expr,
-                    ..
-                } => {
-                    let PatternKind::Binding(name) = &pattern.kind else {
-                        return None;
-                    };
-                    if !valid_value_binding_name(name)
-                        || is_rejected_callsite_binding(name, outer)
-                        || outer.visible_index(name).is_some()
-                        || locals.contains_key(name.as_str())
-                    {
-                        return None;
-                    }
-                    (expr, Some(name.as_str()))
-                }
-                BodyLineKind::Expr { expr } => (expr, None),
-                _ => return None,
-            };
-            let mut inputs = BTreeSet::new();
-            let mut signatures = BTreeSet::new();
-            let mut pending = vec![expr];
-            while let Some(expr) = pending.pop() {
-                match &expr.kind {
-                    ExprKind::NamePath { segments, .. } => {
-                        let [name] = segments.as_slice() else {
-                            return None;
-                        };
-                        inputs.insert(*locals.get(name.as_str())?);
-                    }
-                    ExprKind::Call { callee, args } => {
-                        let ExprKind::NamePath { segments, .. } = &callee.kind else {
-                            return None;
-                        };
-                        let [name] = segments.as_slice() else {
-                            return None;
-                        };
-                        if locals.contains_key(name.as_str())
-                            || outer.visible_index(name).is_some()
-                            || is_rejected_callsite_binding(name, outer)
-                        {
-                            return None;
-                        }
-                        let key = (caller.0.clone(), caller.1.clone(), name.clone());
-                        let target = context.function_by_path.get(&key)?;
-                        let signature = context.snapshot.signatures.get(&key)?;
-                        if signature.alias_declaration.is_some() {
-                            return None;
-                        }
-                        if target.kind != FunctionKind::Function
-                            || target.visibility != Visibility::Private
-                            || !target.type_binders.is_empty()
-                            || target.effect_binder.is_some()
-                            || target.params.len() != args.len()
-                            || target.params.iter().any(|param| param.is_variadic)
-                        {
-                            return None;
-                        }
-                        signatures.insert(*context.indices.get(&key)?);
-                        pending.extend(args.iter());
-                    }
-                    ExprKind::Prefix { expr, .. } => pending.push(expr),
-                    ExprKind::Binary { op, left, right }
-                        if *op != veln_ast::BinaryOp::PipeGreater =>
-                    {
-                        pending.extend([left.as_ref(), right.as_ref()]);
-                    }
-                    ExprKind::StringLiteral(_)
-                    | ExprKind::IntLiteral(_)
-                    | ExprKind::FloatLiteral { .. }
-                    | ExprKind::BoolLiteral(_)
-                    | ExprKind::Unit => {}
-                    _ => return None,
-                }
-            }
-            // A single-name initializer can create a callable/monotype alias
-            // rather than an isolated local. Leave it to the ordinary walk.
+            let (expr, binding) = scope.isolated_line(line)?;
+            let dependencies = scope.dependencies(expr)?;
             if let Some(name) = binding {
-                if matches!(expr.kind, ExprKind::NamePath { .. }) {
-                    return None;
-                }
-                locals.insert(name, index);
+                scope.locals.insert(name, index);
             }
-            for &input in &inputs {
+            for &input in &dependencies.inputs {
                 #[cfg(test)]
                 private_inference_counters::record_trial_call_site_schedule_edge();
                 lines[input].consumers.push(index);
             }
             lines.push(Line {
-                inputs: inputs.into_iter().collect(),
+                inputs: dependencies.inputs.into_iter().collect(),
                 ..Line::default()
             });
-            reads.push(signatures);
+            reads.push(dependencies.signatures);
         }
         Some((
             Self {
@@ -268,6 +189,111 @@ impl Block {
             }
         }
         true
+    }
+}
+
+// Index only isolated straight-line scopes. Captures, aliases, rebinding,
+// annotations and nested scopes need the ordinary lexical walk.
+struct IndexScope<'body, 'scope, 'source> {
+    locals: BTreeMap<&'body str, usize>,
+    outer: &'scope PrivateBindings,
+    caller: &'scope FunctionKey,
+    context: &'scope PrivateCallSiteConstraintContext<'source>,
+}
+
+#[derive(Default)]
+struct LineDependencies {
+    inputs: BTreeSet<usize>,
+    signatures: BTreeSet<usize>,
+}
+
+impl<'body> IndexScope<'body, '_, '_> {
+    fn isolated_line(&self, line: &'body BodyLine) -> Option<(&'body Expr, Option<&'body str>)> {
+        match &line.kind {
+            BodyLineKind::Expr { expr } => Some((expr, None)),
+            BodyLineKind::Let {
+                pattern,
+                annotation: None,
+                expr,
+                ..
+            } => {
+                let PatternKind::Binding(name) = &pattern.kind else {
+                    return None;
+                };
+                // A single-name initializer can create a callable/monotype alias.
+                (valid_value_binding_name(name)
+                    && self.unshadowed_name(name)
+                    && !matches!(expr.kind, ExprKind::NamePath { .. }))
+                .then_some((expr, Some(name)))
+            }
+            _ => None,
+        }
+    }
+
+    fn dependencies(&self, expr: &Expr) -> Option<LineDependencies> {
+        let mut dependencies = LineDependencies::default();
+        let mut pending = vec![expr];
+        while let Some(expr) = pending.pop() {
+            match &expr.kind {
+                ExprKind::NamePath { segments, .. } => {
+                    let [name] = segments.as_slice() else {
+                        return None;
+                    };
+                    dependencies.inputs.insert(*self.locals.get(name.as_str())?);
+                }
+                ExprKind::Call { callee, args } => {
+                    dependencies
+                        .signatures
+                        .insert(self.signature_read(callee, args.len())?);
+                    pending.extend(args.iter());
+                }
+                ExprKind::Prefix { expr, .. } => pending.push(expr),
+                ExprKind::Binary { op, left, right } if *op != veln_ast::BinaryOp::PipeGreater => {
+                    pending.extend([left.as_ref(), right.as_ref()]);
+                }
+                ExprKind::StringLiteral(_)
+                | ExprKind::IntLiteral(_)
+                | ExprKind::FloatLiteral { .. }
+                | ExprKind::BoolLiteral(_)
+                | ExprKind::Unit => {}
+                _ => return None,
+            }
+        }
+        Some(dependencies)
+    }
+
+    fn unshadowed_name(&self, name: &str) -> bool {
+        !self.locals.contains_key(name)
+            && self.outer.visible_index(name).is_none()
+            && !is_rejected_callsite_binding(name, self.outer)
+    }
+
+    // Only a bare call to a monomorphic declaration in the current module
+    // has a signature dependency the buffered walk can index here.
+    fn signature_read(&self, callee: &Expr, arity: usize) -> Option<usize> {
+        let ExprKind::NamePath { segments, .. } = &callee.kind else {
+            return None;
+        };
+        let [name] = segments.as_slice() else {
+            return None;
+        };
+        if !self.unshadowed_name(name) {
+            return None;
+        }
+        let key = (self.caller.0.clone(), self.caller.1.clone(), name.clone());
+        let target = self.context.function_by_path.get(&key)?;
+        let signature = self.context.snapshot.signatures.get(&key)?;
+        if signature.alias_declaration.is_some()
+            || target.kind != FunctionKind::Function
+            || target.visibility != Visibility::Private
+            || !target.type_binders.is_empty()
+            || target.effect_binder.is_some()
+            || target.params.len() != arity
+            || target.params.iter().any(|param| param.is_variadic)
+        {
+            return None;
+        }
+        self.context.indices.get(&key).copied()
     }
 }
 

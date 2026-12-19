@@ -36,6 +36,35 @@ impl PrivateCallSiteConstraintContext<'_> {
             );
         }
     }
+
+    fn collect_buffered_defer(
+        &mut self,
+        line: usize,
+        body: &[BodyLine],
+        caller: Option<&FunctionKey>,
+        type_parameters: &TypeParameterIdentityContext<'_>,
+        bindings: &PrivateBindings,
+    ) -> bool {
+        if self.advance.is_some() {
+            return false;
+        }
+        let (Some(contributor), Some(caller)) = (self.buffered_contributor, caller) else {
+            return false;
+        };
+        let Some(mut work) = self.snapshot.buffered_defers.take() else {
+            return false;
+        };
+        let collected = work.collect(
+            (contributor, line),
+            body,
+            caller,
+            type_parameters,
+            bindings,
+            self,
+        );
+        self.snapshot.buffered_defers = Some(work);
+        collected
+    }
 }
 
 pub(crate) struct PrivateCallSiteExprContext<'a, 'b> {
@@ -209,23 +238,15 @@ fn collect_private_call_site_body_constraints(
             }
             BodyLineKind::Defer { body, .. } => {
                 if outermost
-                    && context.advance.is_none()
-                    && let Some(contributor) = context.buffered_contributor
-                    && let Some(caller_key) = caller_key
-                    && let Some(mut work) = context.snapshot.buffered_defers.take()
-                {
-                    let collected = work.collect(
-                        (contributor, index),
+                    && context.collect_buffered_defer(
+                        index,
                         body,
                         caller_key,
                         type_parameters,
                         bindings,
-                        context,
-                    );
-                    context.snapshot.buffered_defers = Some(work);
-                    if collected {
-                        continue;
-                    }
+                    )
+                {
+                    continue;
                 }
                 let binding_count = bindings.len();
                 record_scoped_binding_count(bindings);

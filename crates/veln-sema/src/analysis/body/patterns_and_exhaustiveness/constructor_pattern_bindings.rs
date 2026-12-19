@@ -153,9 +153,7 @@ impl FunctionChecker<'_> {
                 };
                 if written.is_some()
                     && *ty != Type::Unknown
-                    && (!adt::type_matches_descriptor(ty, constructor.descriptor)
-                        || matches!(ty, Type::VariantRefinement { variants, .. }
-                            if !variants.contains(&constructor.variant.name)))
+                    && !Self::constructor_fits_scrutinee_type(ty, &constructor)
                 {
                     return false;
                 }
@@ -190,6 +188,12 @@ impl FunctionChecker<'_> {
                     ) == Some(true)
             }
         }
+    }
+
+    fn constructor_fits_scrutinee_type(ty: &Type, constructor: &AdtConstructor<'_>) -> bool {
+        adt::type_matches_descriptor(ty, constructor.descriptor)
+            && !matches!(ty, Type::VariantRefinement { variants, .. }
+                if !variants.contains(&constructor.variant.name))
     }
 
     fn select_pattern_constructor(

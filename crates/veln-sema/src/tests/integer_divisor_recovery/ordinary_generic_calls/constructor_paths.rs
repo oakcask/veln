@@ -50,78 +50,107 @@ fn refused_fixed_adt_keeps_divisor_evidence_through_saved_and_wrapped_values() {
                 &mut failures,
             );
             let admitted = argument == 1;
-            let producer = fixture.environment.function("producer").unwrap();
-            let producer_facts = facts(&fixture, "producer");
-            let producer_instances = sorted(generic_targets(&fixture, "producer"));
-            let mut consuming_instances = facts(&fixture, "consumer")
-                .generic
-                .values()
-                .map(|instance| instance.ordinary_arguments[0].render())
-                .collect::<Vec<_>>();
-            consuming_instances.sort();
-            let observed = (
-                &producer.return_type,
-                producer_instances.as_slice(),
-                sorted(effects(&fixture, "producer")),
-                producer_facts.pattern_bindings.len(),
-                consuming_instances,
-                sorted(effects(&fixture, "consumer")),
-            );
-            let expected = if admitted {
-                (
-                    &Type::int(),
-                    &["fixed_box"][..],
-                    vec!["fs", "net"],
-                    1,
-                    vec!["Bool".to_owned(), "Int".to_owned()],
-                    vec!["fs", "net", "time"],
-                )
-            } else {
-                (
-                    &Type::Unknown,
-                    &[][..],
-                    vec!["fs"],
-                    // A match hint can already ground an ordinary recovery
-                    // binder; it cannot make the refused value evaluable.
-                    usize::from(case != "direct"),
-                    vec!["Bool".to_owned()],
-                    vec!["time"],
-                )
-            };
+            let observed = FixedAdtOutcome::observe(&fixture);
+            let expected = FixedAdtOutcome::expected(admitted, case);
             if observed != expected || (admitted && !diagnostics.is_empty()) {
                 failures.push(format!(
                     "{label}: {source}\nexpected {expected:?}, got {observed:?}\n{diagnostics:#?}"
                 ));
             }
             #[cfg(feature = "typing-oracle")]
-            {
-                let bodies = crate::typing_oracle::observations::observe(&fixture);
-                let expected = if admitted {
-                    [
-                        vec![("fixed_box".into(), true), ("observe".into(), true)],
-                        vec![
-                            ("keep".into(), true),
-                            ("keep".into(), true),
-                            ("producer".into(), true),
-                        ],
-                    ]
-                } else {
-                    [
-                        vec![("fixed_box".into(), false), ("observe".into(), true)],
-                        vec![("keep".into(), true), ("producer".into(), false)],
-                    ]
-                };
-                let observed =
-                    ["producer", "consumer"].map(|name| call_decisions(&fixture, &bodies, name));
-                if observed != expected {
-                    failures.push(format!(
-                        "{label}: expected call decisions {expected:?}, got {observed:?}\n{source}"
-                    ));
-                }
-            }
+            check_fixed_adt_call_decisions(&fixture, admitted, &label, &source, &mut failures);
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[derive(Debug, PartialEq)]
+struct FixedAdtOutcome<'a> {
+    producer_result: Type,
+    producer_instances: Vec<&'a str>,
+    producer_effects: Vec<&'a str>,
+    pattern_bindings: usize,
+    consumer_arguments: Vec<String>,
+    consumer_effects: Vec<&'a str>,
+}
+
+impl<'a> FixedAdtOutcome<'a> {
+    fn observe(fixture: &'a Fixture) -> Self {
+        let consumer_arguments = facts(fixture, "consumer")
+            .generic
+            .values()
+            .map(|instance| instance.ordinary_arguments[0].render())
+            .collect();
+        Self {
+            producer_result: fixture
+                .environment
+                .function("producer")
+                .unwrap()
+                .return_type
+                .clone(),
+            producer_instances: sorted(generic_targets(fixture, "producer")),
+            producer_effects: sorted(effects(fixture, "producer")),
+            pattern_bindings: facts(fixture, "producer").pattern_bindings.len(),
+            consumer_arguments: sorted(consumer_arguments),
+            consumer_effects: sorted(effects(fixture, "consumer")),
+        }
+    }
+
+    fn expected(admitted: bool, case: &str) -> Self {
+        if admitted {
+            Self {
+                producer_result: Type::int(),
+                producer_instances: vec!["fixed_box"],
+                producer_effects: vec!["fs", "net"],
+                pattern_bindings: 1,
+                consumer_arguments: vec!["Bool".to_owned(), "Int".to_owned()],
+                consumer_effects: vec!["fs", "net", "time"],
+            }
+        } else {
+            Self {
+                producer_result: Type::Unknown,
+                producer_instances: vec![],
+                producer_effects: vec!["fs"],
+                // A match hint can already ground an ordinary recovery
+                // binder; it cannot make the refused value evaluable.
+                pattern_bindings: usize::from(case != "direct"),
+                consumer_arguments: vec!["Bool".to_owned()],
+                consumer_effects: vec!["time"],
+            }
+        }
+    }
+}
+
+#[cfg(feature = "typing-oracle")]
+fn check_fixed_adt_call_decisions(
+    fixture: &Fixture,
+    admitted: bool,
+    label: &str,
+    source: &str,
+    failures: &mut Vec<String>,
+) {
+    let bodies = crate::typing_oracle::observations::observe(fixture);
+    let expected = if admitted {
+        [
+            vec![("fixed_box".into(), true), ("observe".into(), true)],
+            vec![
+                ("keep".into(), true),
+                ("keep".into(), true),
+                ("producer".into(), true),
+            ],
+        ]
+    } else {
+        [
+            vec![("fixed_box".into(), false), ("observe".into(), true)],
+            vec![("keep".into(), true), ("producer".into(), false)],
+        ]
+    };
+    let observed = ["producer", "consumer"].map(|name| call_decisions(fixture, &bodies, name));
+    if observed != expected {
+        failures.push(format!(
+            "{label}: expected call decisions {expected:?}, got {observed:?}\n{source}"
+        ));
+    }
 }
 
 #[test]

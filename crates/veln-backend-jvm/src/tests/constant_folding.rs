@@ -444,6 +444,10 @@ fn residual_zero_division_ir_preserves_output_cleanup_and_source_context() {
     ];
     assert_eq!(stderr.lines().collect::<Vec<_>>(), expected_lines);
 
+    assert_residual_zero_division_trace(source, &trace.expect("division runtime trace"));
+}
+
+fn assert_residual_zero_division_trace(source: &str, trace: &str) {
     let divisor_start = source.find("(2 - 1)").expect("divisor source offset");
     let operation_start = source.find("x / (2 - 1)").expect("operation source offset");
     let end = divisor_start + "(2 - 1)".len();
@@ -465,7 +469,6 @@ fn residual_zero_division_ir_preserves_output_cleanup_and_source_context() {
         operation_start,
         end,
     );
-    let trace = trace.expect("division runtime trace");
     assert_eq!(trace.lines().collect::<Vec<_>>(), [expected_record]);
 }
 
