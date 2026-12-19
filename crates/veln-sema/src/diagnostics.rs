@@ -2,7 +2,7 @@ use veln_ast::{ContractKind, Expr};
 use veln_diagnostics::{Diagnostic, DiagnosticKind, JsonValue, Severity, source_span_to_json};
 use veln_source::SourceSpan;
 
-use crate::adt::descriptors::AdtConstructor;
+use crate::adt::descriptors::{AdtConstructor, AdtVariantKind};
 use crate::contracts::contract_kind_text;
 use crate::semantic_model::EffectUse;
 
@@ -20,10 +20,14 @@ pub(crate) fn constructor_arity_mismatch(
     if actual_count == expected_count {
         return None;
     }
-    let reason = match constructor.descriptor.type_name.as_str() {
-        "Option" => "option_constructor_arity_mismatch",
-        "Result" => "result_constructor_arity_mismatch",
-        _ => "constructor_arity_mismatch",
+    let reason = match constructor.variant.kind {
+        AdtVariantKind::OptionSome | AdtVariantKind::OptionNone => {
+            "option_constructor_arity_mismatch"
+        }
+        AdtVariantKind::ResultOk | AdtVariantKind::ResultErr => "result_constructor_arity_mismatch",
+        AdtVariantKind::ListNil | AdtVariantKind::ListCons | AdtVariantKind::Source => {
+            "constructor_arity_mismatch"
+        }
     };
     let diagnostic = Diagnostic::new(
         format!("core.{reason}"),

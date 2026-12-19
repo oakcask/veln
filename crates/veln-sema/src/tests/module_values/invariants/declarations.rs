@@ -63,6 +63,51 @@ fn constructor_arity_and_unresolved_names_keep_their_existing_diagnostics() {
 }
 
 #[test]
+fn constructor_arity_distinguishes_builtin_variants_from_same_named_source_types() {
+    let module = merged_modules_with_identities(vec![
+        (
+            "custom",
+            SourceFile::new(
+                "custom.veln",
+                "pub type Option\n  pub Active(count: Int)\nend\n\
+                 pub type Result\n  pub Value(count: Int)\nend\n",
+            ),
+        ),
+        (
+            "main",
+            SourceFile::new(
+                "main.veln",
+                "use custom as local\n\
+                 let wrong_option: local::Option = local::Option::Active()\n\
+                 let wrong_result: local::Result = local::Result::Value(1, 2)\n\
+                 let wrong_some: Option<Int> = Some()\n\
+                 let wrong_ok: Result<Int, String> = Ok()\n",
+            ),
+        ),
+    ]);
+    let diagnostics = analyze_surface_module(&module);
+    let arity = diagnostics
+        .iter()
+        .map(|diagnostic| {
+            (
+                diagnostic.span.as_ref().unwrap().start.line,
+                diagnostic.id.as_str(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        arity,
+        [
+            (2, "core.constructor_arity_mismatch"),
+            (3, "core.constructor_arity_mismatch"),
+            (4, "core.option_constructor_arity_mismatch"),
+            (5, "core.result_constructor_arity_mismatch"),
+        ],
+        "{diagnostics:#?}"
+    );
+}
+
+#[test]
 fn module_value_cycles_report_once_per_component_on_a_closing_reference() {
     let source = SourceFile::new(
         "main.veln",
