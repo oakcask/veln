@@ -157,6 +157,8 @@ reject_divisor_operand(Path,Right,Op,invalid_pattern(Arm)) :-
     mismatch(Path,Right,conflicting_divisor_pattern(Op,Arm)).
 reject_divisor_operand(Path,Right,Op,non_int(Id)) :-
     mismatch(Path,Right,non_int_type_evidence(Op,Id)).
+reject_divisor_operand(Path,Right,Op,type_conflict(Join)) :-
+    mismatch(Path,Right,conflicting_divisor_join(Op,Join)).
 
 % Prove the selected Int type, not the admissibility of its value. A node's
 % reported type, hint, match binding type and divisor event are not premises.
@@ -202,11 +204,11 @@ shape_int_evidence(K,Rules,I,Path,F,Id,Steps,Evidence) :-
     ; Evidence = blocked(non_int(Id)) ).
 shape_int_evidence(if,Rules,I,Path,F,Id,Steps,Evidence) :- !,
     trie_lookup(I,numeric_shape_children(Id),Children),
-    ( exhaustive_if_arms(Children,Arms) -> any_int(Rules,I,Path,F,Arms,Steps,Evidence)
+    ( exhaustive_if_arms(Children,Arms) -> join_int(Rules,I,Path,F,Id,Arms,Steps,Evidence)
     ; Evidence = blocked(non_int(Id)) ).
 shape_int_evidence(match,Rules,I,Path,F,Id,Steps,Evidence) :- !,
     trie_lookup(I,numeric_shape_children(Id),[_|Arms]),
-    any_int(Rules,I,Path,F,Arms,Steps,Evidence).
+    join_int(Rules,I,Path,F,Id,Arms,Steps,Evidence).
 shape_int_evidence(binary('PipeGreater'),Rules,I,Path,F,Id,Steps,Evidence) :- !,
     fixed_pipeline_declaration(Rules,I,Path,F,Id,D),
     modeled_type_view(I,pipeline_declaration(D),ground_signature_result(I,D),View),
@@ -226,7 +228,9 @@ shape_int_evidence(call,Rules,I,Path,F,Id,Steps,Evidence) :-
       trie_lookup(I,selected_constructor(Id),Selection),
       Selection = selected(_,Type,Tag), constructor_path(Names,Type,Tag),
       constructor_template(Rules,I,Selection,Arity,N,Template),
-      constructor_int_evidence(Rules,I,Path,F,Id,N,Arity,Template,Rest,Evidence) ).
+      constructor_int_evidence(Rules,I,Path,F,Id,N,Arity,Template,Rest,Evidence)
+    ; trie_lookup(I,decision(Id),decision(_,some(D),_,_,_)), trie_lookup(I,binders(D),_),
+      Evidence = unmodeled(unknown) ).
 shape_int_evidence(name(_),Rules,I,_,_,Id,Steps,Evidence) :-
     trie_lookup(I,module_value_reference(Id),Key), Slot = published_module_value(Key),
     written_type_view(I,Slot,trie_lookup(I,Slot),View), view_int(Rules,I,Id,View,Steps,Evidence).
@@ -361,12 +365,12 @@ index_constructor_arguments(I,Id,[A|As],N,Count) :-
 % the same type without being admitted. Keep independently known blockers.
 generic_argument_int(Rules,I,Path,F,Arg,Steps,Evidence) :-
     int_evidence(Rules,I,Path,F,Arg,Steps,Argument),
-    ( Argument \== established -> Evidence = Argument
-    ; trie_lookup(I,node(Arg),value(F,K,_,_)),
+    ( trie_lookup(I,node(Arg),value(F,K,_,_)),
       ( modeled_feature(literal(K))
       ; K = local(Key,_), \+ trie_lookup(I,omitted_parameter(F,Key),true),
-        parameter_view(I,F,Key,_) ) -> Evidence = established
-    ; Evidence = unknown ).
+        parameter_view(I,F,Key,_) ) -> Evidence = Argument
+    ; Argument == established -> Evidence = unknown
+    ; int_operand_evidence(Argument,Evidence) ).
 
 binding_int(Key,Origin,Rules,I,Path,F,Prefix,Check,Steps,Evidence) :-
     binding_subject(I,F,Origin,Site,Subject),
@@ -598,7 +602,7 @@ view_int(Rules,I,Id,View,Steps,Evidence) :-
     ; Evidence = blocked(non_int(Id)) ).
 
 shape_int(_,type(int),established) :- !.
-shape_int(Id,_,blocked(non_int(Id))).
+shape_int(Id,_,non_int(Id,certain)).
 
 % Written callable selection can follow record fields without a modeled
 % whole type. Int evidence checks its modeled root separately; a nominal
@@ -643,6 +647,7 @@ pattern_payloads(Rules,I,Type,Names,Ts) :-
 constructor_path(Names,Owner,Tag) :- ( Names == [Tag] ; Names == [Owner,Tag] ).
 
 leaf_int_evidence(_,[],int,established) :- !.
+leaf_int_evidence(Id,[],_,non_int(Id,certain)) :- !.
 leaf_int_evidence(Id,_,_,blocked(non_int(Id))).
 
 % An integer operator has Int type only when every type input does. Its
@@ -655,23 +660,63 @@ numeric_type_inputs(I,Id,prefix(Op),[Child]) :-
 
 both_int(_,_,_,_,[],established) :- !.
 both_int(Rules,I,Path,F,[Id|Ids],Evidence) :-
-    int_evidence(Rules,I,Path,F,Id,[],Here),
+    int_evidence(Rules,I,Path,F,Id,[],Selected),
+    int_operand_evidence(Selected,Here),
     ( Here = blocked(_) -> Evidence = Here
     ; both_int(Rules,I,Path,F,Ids,Rest),
       ( Here == established -> Evidence = Rest
       ; Rest = blocked(_) -> Evidence = Rest
+      ; ( Here = unmodeled(_) ; Rest = unmodeled(_) ) -> Evidence = unmodeled(unknown)
       ; Evidence = unknown ) ).
 
-% At a join an arm supports only the type of its selected path. A Bool arm
-% cannot validate a recovery Int, and an unknown arm cannot disprove Int.
-any_int(_,_,_,_,[],_,unknown).
-any_int(Rules,I,Path,F,[Id|Ids],Steps,Evidence) :-
-    int_evidence(Rules,I,Path,F,Id,Steps,Here),
-    ( ( Here == established ; Ids == [] ) -> Evidence = Here
-    ; any_int(Rules,I,Path,F,Ids,Steps,Rest),
-      ( Here = blocked(_), Rest = blocked(_) -> Evidence = Here
-      ; Rest == established -> Evidence = established
-      ; Evidence = unknown ) ).
+% A known non-Int operand blocks an Int proof, but does not establish the
+% result type of an enclosing numeric operator. A partial non-Int witness
+% still needs an opposing Int before it can disprove a join's result.
+int_operand_evidence(non_int(Id,certain),blocked(non_int(Id))) :- !.
+int_operand_evidence(non_int(_,partial),unknown) :- !.
+int_operand_evidence(unmodeled(_),unmodeled(unknown)) :- !.
+int_operand_evidence(Evidence,Evidence).
+
+% Compare witnesses for the same selected path. An absent path or an
+% invalid computation is not a competing type. A known type conflict must
+% survive enclosing joins even when another arm independently supplies Int.
+join_int(_,_,_,_,_,[],_,unknown).
+join_int(Rules,I,Path,F,Join,[Id|Ids],Steps,Evidence) :-
+    int_evidence(Rules,I,Path,F,Id,Steps,First),
+    join_int_arms(Rules,I,Path,F,Join,Ids,Steps,First,Evidence).
+
+join_int_arms(Rules,I,Path,F,Join,Arms,Steps,SoFar,Evidence) :-
+    ( SoFar = blocked(type_conflict(_)) -> Evidence = SoFar
+    ; Arms = [Id|Ids] ->
+        int_evidence(Rules,I,Path,F,Id,Steps,Here),
+        merge_int_arms(Join,SoFar,Here,Next),
+        join_int_arms(Rules,I,Path,F,Join,Ids,Steps,Next,Evidence)
+    ; Evidence = SoFar ).
+
+merge_int_arms(Join,Left,Right,Evidence) :-
+    arm_witness(Left,A,UnmodeledLeft), arm_witness(Right,B,UnmodeledRight),
+    merge_int_witnesses(Join,A,B,Witness),
+    ( Witness = blocked(type_conflict(_)) -> Evidence = Witness
+    ; ( UnmodeledLeft == true ; UnmodeledRight == true ) -> Evidence = unmodeled(Witness)
+    ; Evidence = Witness ).
+
+% An unsupported generic result might supply a competing written type.
+% Keep the known witnesses for other arms, but do not certify agreement.
+arm_witness(unmodeled(Witness),Witness,true) :- !.
+arm_witness(Witness,Witness,false).
+
+merge_int_witnesses(_,_,blocked(type_conflict(Join)),blocked(type_conflict(Join))) :- !.
+merge_int_witnesses(Join,established,non_int(_,_),blocked(type_conflict(Join))) :- !.
+merge_int_witnesses(Join,non_int(_,_),established,blocked(type_conflict(Join))) :- !.
+merge_int_witnesses(_,established,_,established) :- !.
+merge_int_witnesses(_,_,established,established) :- !.
+merge_int_witnesses(_,non_int(Id,_),unknown,non_int(Id,partial)) :- !.
+merge_int_witnesses(_,unknown,non_int(Id,_),non_int(Id,partial)) :- !.
+merge_int_witnesses(_,non_int(Id,certain),non_int(_,partial),non_int(Id,partial)) :- !.
+merge_int_witnesses(_,non_int(Id,Status),_,non_int(Id,Status)) :- !.
+merge_int_witnesses(_,_,non_int(Id,Status),non_int(Id,Status)) :- !.
+merge_int_witnesses(_,blocked(Reason),blocked(_),blocked(Reason)) :- !.
+merge_int_witnesses(_,_,_,unknown).
 
 exhaustive_if_arms([Last],[Last]).
 exhaustive_if_arms([_,Arm|Rest],[Arm|Arms]) :- exhaustive_if_arms(Rest,Arms).

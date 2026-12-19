@@ -2441,9 +2441,12 @@ Neither proof uses a reported result type or admission decision as type
 evidence. The written result supplies the operand type without admitting the
 initializer or invocation. For an `if` with a final `else` or a `match`, at
 least one result arm must independently establish `Int` at the selected path.
-A healthy `Bool` arm does not establish an `Int` recorded for recovery in
-another arm. A failed block prefix, an unselected field, or a nested zero-divisor
-refusal does not itself contradict the selected type.
+A known non-`Int` type at the same path contradicts that evidence, in either
+arm order. For example, a join of two failed nongeneric calls with written
+results `{n: Int}` and `{n: Bool}` does not supply `Int` for `r.n` after
+saving the join in `r`. A later join does not erase the conflict. A missing
+path is not a competing type. A failed block prefix, an unselected field,
+or a nested zero-divisor refusal does not itself contradict the selected type.
 
 The proof does not use operand type hints, recovered expression types,
 retained match binding types, or the divisor observation to establish `Int`.

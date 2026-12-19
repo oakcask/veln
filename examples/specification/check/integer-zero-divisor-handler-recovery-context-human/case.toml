@@ -2,6 +2,8 @@
 # handler effect masks, both directly and through a private caller. A normal
 # type mismatch is a separate control: direct checking retains the contextual
 # noisy([]) effect; the private wrapper retains only the handler effect.
+# An unresolved call still propagates a divisor refusal inside its arguments;
+# a nonzero or surplus argument leaves the resolved handler effects in use.
 command = ["check", "main.veln"]
 exit = 1
 

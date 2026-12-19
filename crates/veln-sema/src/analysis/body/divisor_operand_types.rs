@@ -476,12 +476,9 @@ impl IntTypeEvidence {
         observed: BranchOperandEvidence,
     ) {
         let mut projected = observed.integers.for_reported_type(reported);
-        // Prefer ordinary evidence at each reported path. A recovered record
-        // can still need diagnostic selections for its unwitnessed fields.
         if let Some(selection) = observed.diagnostic {
-            let selection = selection.for_missing_paths(&projected.missing);
             projected.diagnostic =
-                selection.map(|selection| selection.disqualify_int(&observed.integers));
+                selection.for_branch_paths(&projected.missing, &observed.integers);
         }
         self.record(node, projected);
     }
@@ -637,6 +634,15 @@ impl FunctionChecker<'_> {
             .operand_types
             .expressions
             .get(&expr.node_id);
+        if evidence.is_some_and(|evidence| {
+            evidence.extra.has_int_conflict()
+                || matches!(
+                    evidence.diagnostic_selection(),
+                    Some(DiagnosticSelection::Conflict)
+                )
+        }) {
+            return false;
+        }
         (*ty == Type::int() && evidence.is_none_or(|evidence| !evidence.missing.has_recovery()))
             || ((*ty == Type::Unknown || *ty == Type::int())
                 && evidence.is_some_and(|evidence| {

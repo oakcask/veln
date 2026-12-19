@@ -3765,6 +3765,59 @@ test(untyped_divisor_join_does_not_override_operator_operand_checks) :-
     certificate([refused_operator_operand(Join)|WithoutDiagnostic],Summary),
     assert_binary_classification(Summary,unsupported,1).
 
+record_divisor_join_facts(Form,First,Second,Facts,Join,Right) :-
+    record_divisor_join_body(Form,First,Second,Body),
+    format(string(Source), 'fn int_record(x: Int) -> {n: Int, other: Int}\n  {n: x, other: 1}\nend\nfn bool_record(x: Int) -> {n: Bool, other: Int}\n  {n: true, other: x}\nend\nfn sibling_record(x: Int) -> {n: Int, other: Bool}\n  {n: x, other: true}\nend\nfn unknown_record<T>(x: Int, seed: T) -> {n: Int, other: Int}\n  {n: x, other: 1}\nend\npub fn probe(flag: Bool, x: Int) -> Int\n~s\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n',
+           [Body]),
+    module_facts(Source,Observed),
+    memberchk(signature(F,probe,_,int,[],true),Observed),
+    memberchk(root(F,let(binding(_,r),none),Join),Observed),
+    memberchk(root(F,expr,Divide),Observed),
+    memberchk(node(F,Divide,binary('Divide'),[Left,Right],_,_,_),Observed),
+    % Neither operand's reported type or expectation is a type premise.
+    selectchk(node(F,Left,Kind,Children,_,_,LEffects),Observed,
+              node(F,Left,Kind,Children,none,none,LEffects),WithoutLeft),
+    selectchk(node(F,Right,int,[],_,_,REffects),WithoutLeft,
+              node(F,Right,int,[],none,none,REffects),WithoutRight),
+    exclude(=(refused_divisor(Right,'Divide')),WithoutRight,Facts).
+
+record_divisor_join_body(if,First,Second,Body) :-
+    format(string(Body), '  let r = if flag\n    ~s\n  else\n    ~s\n  end\n  r.n / 0', [First,Second]).
+record_divisor_join_body(nested,First,Second,Body) :-
+    format(string(Body), '  let r = if flag\n    ~s\n  else\n    ~s\n  end\n  let saved = if flag\n    {n: x, other: 1}\n  else\n    r\n  end\n  let {n: n} = saved\n  n / 0', [First,Second]).
+record_divisor_join_body(match,First,Second,Body) :-
+    format(string(Body), '  let r = match flag\n    true => ~s\n    false => ~s\n  end\n  r.n / 0', [First,Second]).
+
+test(conflicting_written_record_divisor_join_rejects_forged_refusal,
+     [forall((member(Form,[if,nested,match]),
+              member(First-Second,["int_record(x / 0)"-"bool_record(x / 0)",
+                                   "bool_record(x / 0)"-"int_record(x / 0)"])))]) :-
+    record_divisor_join_facts(Form,First,Second,Facts,Join,Right),
+    certificate(Facts,Summary),
+    assert_binary_classification(Summary,refused,2),
+    assert_binary_classification(Summary,unsupported,1),
+    catch(certificate([refused_divisor(Right,'Divide')|Facts],_),
+          error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-conflicting_divisor_join('Divide',Join)).
+
+test(written_record_divisor_join_requires_refusal_at_agreeing_path,
+     [forall(member(Second-Inner,["int_record(x / 0)"-2,"sibling_record(x / 0)"-2,
+                                  "{n: missing, other: 1}"-1]))]) :-
+    record_divisor_join_facts(if,"int_record(x / 0)",Second,Facts,_,Right),
+    certificate([refused_divisor(Right,'Divide')|Facts],Summary),
+    assert_binary_classification(Summary,refused,Inner),
+    assert_binary_classification(Summary,unsupported,1),
+    catch(certificate(Facts,_),error(invalid_certificate(test,Id,Detail),_),true),
+    assertion(Id-Detail == Right-missing_divisor_refusal('Divide',value(0))).
+
+test(written_record_divisor_join_with_unmodeled_generic_stays_unsupported,
+     [forall(member(Form,[if,nested]))]) :-
+    record_divisor_join_facts(Form,"int_record(x / 0)","unknown_record(x / 0, true)",Facts,_,Right),
+    certificate(Facts,Summary),
+    assert_binary_classification(Summary,refused,2),
+    assert_binary_classification(Summary,unsupported,1),
+    certificate([refused_divisor(Right,'Divide')|Facts],Summary).
+
 test(missing_divisor_token_is_not_a_value_or_dynamic_evidence) :-
     operator_value_facts(Facts),
     memberchk(signature(F,computed,_,int,[],true),Facts),

@@ -1,3 +1,4 @@
+use super::branch_witnesses::WitnessKey;
 use super::evidence_fields::{EvidenceFields, FieldEvidence};
 use super::*;
 
@@ -58,30 +59,12 @@ impl DiagnosticSelection {
         }
     }
 
-    // An ordinary non-integer arm is different from an unwitnessed type
-    // filled in by context. In particular it can disqualify a written Int
-    // where the join reported a recovery Int or an unknown type.
-    pub(super) fn disqualify_int(self, ordinary: &IntBranchEvidence) -> Self {
-        match self {
-            Self::Written(ref ty) if **ty == Type::int() && ordinary.has_non_int_nominal_type() => {
-                Self::Conflict
-            }
-            Self::ResultSuccess(success) => {
-                let qualified = (*success)
-                    .clone()
-                    .disqualify_int(&ordinary.field(&result_success_path()));
-                if qualified.key() == success.key() {
-                    Self::ResultSuccess(success)
-                } else {
-                    Self::ResultSuccess(Arc::new(qualified))
-                }
-            }
-            _ => self,
-        }
-    }
-
-    pub(super) fn for_missing_paths(&self, missing: &ResultRecovery) -> Option<Self> {
-        Projection::default().restrict(self, missing)
+    pub(super) fn for_branch_paths(
+        &self,
+        missing: &ResultRecovery,
+        ordinary: &IntBranchEvidence,
+    ) -> Option<Self> {
+        Projection::default().restrict(self, missing, ordinary)
     }
 
     pub(super) fn fields(fields: BTreeMap<String, Self>) -> Option<Self> {
@@ -90,10 +73,14 @@ impl DiagnosticSelection {
 
     fn from_fields(entries: EvidenceFields<Self>) -> Option<Self> {
         entries.root()?;
-        Some(Self::Fields(Arc::new(DiagnosticFields {
+        Some(Self::field_shape(entries))
+    }
+
+    fn field_shape(entries: EvidenceFields<Self>) -> Self {
+        Self::Fields(Arc::new(DiagnosticFields {
             entries,
             independently_typed: OnceLock::new(),
-        })))
+        }))
     }
 
     fn key(&self) -> SelectionKey {
@@ -240,11 +227,10 @@ impl Agreement {
                         .entry(name.clone())
                         .or_insert_with(|| self.written(ty));
                 }
-                if let Some(S::Fields(fields)) = S::fields(selected) {
-                    Some(fields)
-                } else {
-                    None
-                }
+                Some(Arc::new(DiagnosticFields {
+                    entries: EvidenceFields::new(selected),
+                    independently_typed: OnceLock::new(),
+                }))
             }
             _ => None,
         }
@@ -266,7 +252,9 @@ impl Agreement {
             let result = self.agree(left, right);
             (result.key() != left.key()).then_some(result)
         });
-        DiagnosticSelection::from_fields(joined)
+        // Disjoint record shapes lack a shared selection; they do not
+        // contradict independent evidence from an enclosing join.
+        Some(DiagnosticSelection::field_shape(joined))
     }
 
     fn for_unshared_field(
@@ -295,11 +283,11 @@ impl Agreement {
     }
 }
 
-type ProjectionKey = (SelectionKey, Option<*const ()>);
+type ProjectionKey = (SelectionKey, Option<*const ()>, WitnessKey);
 
 struct ProjectedSelection {
     // Keep the nodes used as cache keys alive for this projection.
-    _inputs: (DiagnosticSelection, ResultRecovery),
+    _inputs: (DiagnosticSelection, ResultRecovery, IntBranchEvidence),
     result: Option<DiagnosticSelection>,
 }
 
@@ -313,23 +301,23 @@ impl Projection {
         &mut self,
         selection: &DiagnosticSelection,
         missing: &ResultRecovery,
+        ordinary: &IntBranchEvidence,
     ) -> Option<DiagnosticSelection> {
-        if missing.is_whole() {
+        if matches!(selection, DiagnosticSelection::Conflict)
+            || (missing.is_whole() && ordinary.is_empty())
+        {
             return Some(selection.clone());
         }
-        if !missing.has_recovery() {
-            return None;
-        }
-        let key = (selection.key(), missing.root_identity());
+        let key = (selection.key(), missing.root_identity(), ordinary.key());
         if let Some(entry) = self.masked.get(&key) {
             return entry.result.clone();
         }
         count_visit();
-        let result = self.restrict_paths(selection, missing);
+        let result = self.restrict_paths(selection, missing, ordinary);
         self.masked.insert(
             key,
             ProjectedSelection {
-                _inputs: (selection.clone(), missing.clone()),
+                _inputs: (selection.clone(), missing.clone(), ordinary.clone()),
                 result: result.clone(),
             },
         );
@@ -340,65 +328,83 @@ impl Projection {
         &mut self,
         selection: &DiagnosticSelection,
         missing: &ResultRecovery,
+        ordinary: &IntBranchEvidence,
     ) -> Option<DiagnosticSelection> {
         use DiagnosticSelection as S;
+        let mut select = |path: &str, selected: &S| {
+            self.restrict(selected, &missing.field(path), &ordinary.field(path))
+        };
         match selection {
-            S::Written(ty) => Self::restrict_written(ty, missing),
+            S::Written(ty) => Self::restrict_written(ty, missing, ordinary),
             S::Conflict => Some(S::Conflict),
             S::Fields(fields) => S::fields(
                 fields
                     .entries
                     .iter()
-                    .filter_map(|(name, selected)| {
-                        Some((
-                            name.to_owned(),
-                            self.restrict(selected, &missing.field(name))?,
-                        ))
-                    })
+                    .filter_map(|(name, selected)| Some((name.to_owned(), select(name, selected)?)))
                     .collect(),
             ),
-            S::ResultSuccess(success) => self
-                .restrict(success, &missing.field(&result_success_path()))
+            S::ResultSuccess(success) => select(&result_success_path(), success)
                 .map(|result| S::ResultSuccess(Arc::new(result))),
             S::Payloads(payloads) => payloads.with_selections(|_, payload| {
+                // A type-argument witness may come from a different payload
+                // that uses the same parameter. It cannot contradict this slot.
                 self.restrict(
                     &payload.selection,
                     &missing.field(&nominal_argument(&payloads.owner, payload.parameter)),
+                    &IntBranchEvidence::default(),
                 )
             }),
         }
     }
 
-    fn restrict_written(ty: &Type, missing: &ResultRecovery) -> Option<DiagnosticSelection> {
+    // A written result may supplement a missing ordinary path. Contradictory
+    // evidence must instead outlive ordinary projection, even on a path
+    // where a recovery type happens to have an ordinary witness.
+    fn restrict_written(
+        ty: &Type,
+        missing: &ResultRecovery,
+        ordinary: &IntBranchEvidence,
+    ) -> Option<DiagnosticSelection> {
         use DiagnosticSelection as S;
-        if !missing.has_recovery() {
-            return None;
+        let witness = *ty == Type::int();
+        if (witness && ordinary.non_int) || (!witness && ordinary.established) {
+            return Some(S::Conflict);
         }
-        if missing.is_whole() {
+        if missing.is_whole() && ordinary.is_empty() {
             return Some(S::from_written(ty));
         }
         if let Some((success, _)) = adt::propagation_result_parts(ty) {
-            return Self::restrict_written(success, &missing.field(&result_success_path()))
-                .map(|result| S::ResultSuccess(Arc::new(result)));
+            let path = result_success_path();
+            let selected =
+                Self::restrict_written(success, &missing.field(&path), &ordinary.field(&path));
+            if missing.is_whole() && matches!(selected, Some(S::Written(_))) {
+                return Some(S::from_written(ty));
+            }
+            return selected.map(|result| S::ResultSuccess(Arc::new(result)));
         }
         let Type::Record(fields) = ty else {
-            return None;
+            return missing.is_whole().then(|| S::from_written(ty));
         };
         let mut first = std::collections::HashSet::new();
-        S::fields(
-            fields
-                .iter()
-                .filter_map(|(name, ty)| {
-                    if !first.insert(name) {
-                        return None;
-                    }
-                    Some((
-                        name.clone(),
-                        Self::restrict_written(ty, &missing.field(name))?,
-                    ))
-                })
-                .collect(),
-        )
+        let mut changed = false;
+        let selected = fields
+            .iter()
+            .filter_map(|(name, ty)| {
+                if !first.insert(name) {
+                    return None;
+                }
+                let selected =
+                    Self::restrict_written(ty, &missing.field(name), &ordinary.field(name));
+                changed |= !matches!(selected, Some(S::Written(_)));
+                Some((name.clone(), selected?))
+            })
+            .collect();
+        if missing.is_whole() && !changed {
+            Some(S::from_written(ty))
+        } else {
+            S::fields(selected)
+        }
     }
 }
 

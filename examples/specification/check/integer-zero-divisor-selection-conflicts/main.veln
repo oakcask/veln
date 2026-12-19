@@ -69,3 +69,88 @@ pub fn success_agreement(flag: Bool, x: Int) -> Result<Int, String>
 	end
 	Ok(value? % 0)
 end
+
+fn fixed_int_record(n: Int) -> {n: Int}
+	{n: n}
+end
+
+fn fixed_bool_record(n: Int) -> {n: Bool}
+	{n: true}
+end
+
+pub fn ordinary_conflict(flag: Bool, x: Int) -> Int
+	let value = if flag
+		fixed_int_record(x / 0)
+	else
+		fixed_bool_record(x / 0)
+	end
+	value.n / 0
+end
+
+pub fn ordinary_conflict_reversed(flag: Bool, x: Int) -> Int
+	let value = if flag
+		fixed_bool_record(x / 0)
+	else
+		fixed_int_record(x / 0)
+	end
+	value.n / 0
+end
+
+pub fn ordinary_agreement(flag: Bool, x: Int) -> Int
+	let value = if flag
+		fixed_int_record(x / 0)
+	else
+		fixed_int_record(x / 0)
+	end
+	value.n / 0
+end
+
+pub fn saved_mixed_conflict(flag: Bool, outer: Bool, x: Int) -> Int
+	let value = if flag
+		fixed_int_record(x / 0)
+	else
+		record_bool(true, x / 0)
+	end
+	let nested = if outer
+		value
+	else
+		fixed_int_record(x / 0)
+	end
+	nested.n / 0
+end
+
+pub fn ordinary_unknown_arm(flag: Bool, x: Int) -> Int
+	let value = if flag
+		fixed_int_record(x / 0)
+	else
+		{n: missing}
+	end
+	value.n / 0
+end
+
+pub fn ordinary_conflict_other_field(flag: Bool, x: Int) -> Int
+	let value = if flag
+		{n: fixed_int_record(x / 0).n, other: x}
+	else
+		{n: fixed_int_record(x / 0).n, other: true}
+	end
+	value.n / 0
+end
+
+fn record_other<T>(tag: T, n: Int) -> {other: Int}
+	{other: n}
+end
+
+pub fn disjoint_written_fields(flag: Bool, outer: Bool, x: Int) -> Int
+	let value = if flag
+		record_int(true, x / 0)
+	else
+		record_other(true, x / 0)
+	end
+	let nested = if outer
+		value
+	else
+		{n: x}
+	end
+	nested.n / 0
+end

@@ -119,6 +119,9 @@ fn checked_reads(
         }
         ExprKind::Call { callee, .. } if matches!(callee.kind, ExprKind::NamePath { .. }) => {}
         ExprKind::Binary { op, .. } if *op != veln_ast::BinaryOp::PipeGreater => {}
+        // A field name is not a declaration read. scan_body visits the base
+        // to check its reads and any possible divisor refusal.
+        ExprKind::FieldAccess { .. } => {}
         ExprKind::Prefix { .. }
         | ExprKind::If { .. }
         | ExprKind::Match { .. }
@@ -168,14 +171,23 @@ mod tests {
     use veln_source::SourceFile;
 
     #[test]
-    fn list_children_gate_only_their_dependent_validation_rechecks() {
+    fn list_and_field_children_gate_only_their_dependent_validation_rechecks() {
         let cases = [
             ("unrelated", "[1, 2]", true),
             ("covered_nonzero", "[1, known() / 1]", true),
             ("covered_zero", "[1, known() / 0]", false),
             ("covered_unsafe_read", "[1, guarded()]", false),
             ("uncovered_read", "[1, known()]", false),
-            ("opaque_child", "[{value: 1}.value]", false),
+            ("field_without_read", "{value: 1}.value", true),
+            ("list_field_without_read", "[{value: 1}.value]", true),
+            ("field_covered_read", "{value: known()}.value", true),
+            ("field_uncovered_read", "{value: known()}.value", false),
+            (
+                "field_covered_unsafe_read",
+                "{value: guarded()}.value",
+                false,
+            ),
+            ("field_zero_in_base", "{value: 1 / 0}.value", false),
         ];
         let (module, environment, functions) = trial_before_divisor_refusal(&cases);
         let index = |name: &str| {
@@ -188,11 +200,18 @@ mod tests {
             dependents: BTreeMap::from([
                 (
                     index("known"),
-                    BTreeSet::from([index("covered_nonzero"), index("covered_zero")]),
+                    BTreeSet::from([
+                        index("covered_nonzero"),
+                        index("covered_zero"),
+                        index("field_covered_read"),
+                    ]),
                 ),
                 (
                     index("guarded"),
-                    BTreeSet::from([index("covered_unsafe_read")]),
+                    BTreeSet::from([
+                        index("covered_unsafe_read"),
+                        index("field_covered_unsafe_read"),
+                    ]),
                 ),
             ]),
             ..BodyReturnState::default()

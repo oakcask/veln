@@ -129,10 +129,10 @@ fn infer_private_non_constructor_call(
         return outcome;
     }
     infer_private_prelude_call(segments, args, expected, context).unwrap_or_else(|| {
-        // A missing callee is not an incomplete lexical monotype. Retain an
-        // unknown for recovery, but do not admit the containing argument.
-        context.accepted = false;
-        PrivateExprInference::successful(Type::Unknown)
+        // Check arguments of a missing callee without parameter context.
+        // Retain refusal without publishing local completion from the call.
+        let refusal = infer_rejected_call_arguments(args, None, context);
+        PrivateExprInference::successful(Type::Unknown).with_rejected_result(refusal)
     })
 }
 
@@ -428,7 +428,7 @@ fn infer_private_explicit_call(
         .numeric_shape_only
         .then(|| instance.result.as_type().clone());
     if !instance.recursive_instance_accepted {
-        let refusal = infer_rejected_explicit_arguments(args, None, context);
+        let refusal = infer_rejected_call_arguments(args, None, context);
         return Some(
             PrivateExprInference::successful(independent_result.unwrap_or(Type::Unknown))
                 .with_rejected_result(refusal),
@@ -533,7 +533,7 @@ fn infer_private_explicit_recovery(
         });
     // Target, annotation and recursive rejection precede parameter checking.
     // Otherwise retain written parameter context, but never its completion.
-    let refusal = infer_rejected_explicit_arguments(
+    let refusal = infer_rejected_call_arguments(
         args,
         recovered.as_ref().map(|(params, _)| params.as_slice()),
         context,
@@ -544,7 +544,7 @@ fn infer_private_explicit_recovery(
     )
 }
 
-fn infer_rejected_explicit_arguments(
+fn infer_rejected_call_arguments(
     args: &[Expr],
     params: Option<&[Type]>,
     context: &mut PrivateSignatureInferContext<'_, '_>,

@@ -9,10 +9,6 @@ pub(super) fn nominal_owner(identity: &str) -> String {
     format!("<type owner {identity}>")
 }
 
-pub(super) fn is_nominal_owner_path(path: &str) -> bool {
-    path.starts_with("<type owner ")
-}
-
 pub(super) fn nominal_argument(identity: &str, index: usize) -> String {
     format!("<type argument {identity}:{index}>")
 }

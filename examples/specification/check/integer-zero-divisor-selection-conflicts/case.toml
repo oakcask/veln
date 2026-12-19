@@ -1,5 +1,7 @@
 # Written types diagnose their own payload or an agreeing result path. They
 # cannot type another payload or survive a conflicting type at that path.
+# Contrast both orders of the nongeneric conflict with agreement, then
+# distinguish a saved conflict from absent evidence or an unrelated field.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -11,7 +13,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 15
+length = 34
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -120,3 +122,155 @@ equals = "type.remainder_by_zero"
 [[json_assert]]
 path = "diagnostics.14.span"
 equals = {"file": "main.veln", "start": {"line": 70, "column": 14, "offset": 1218}, "end": {"line": 70, "column": 15, "offset": 1219}}
+
+[[json_assert]]
+path = "diagnostics.15.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.15.span"
+equals = {"file": "main.veln", "start": {"line": 83, "column": 24, "offset": 1433}, "end": {"line": 83, "column": 25, "offset": 1434}}
+
+[[json_assert]]
+path = "diagnostics.16.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.16.span"
+equals = {"file": "main.veln", "start": {"line": 85, "column": 25, "offset": 1466}, "end": {"line": 85, "column": 26, "offset": 1467}}
+
+[[json_assert]]
+path = "diagnostics.17.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.17.span"
+equals = {"file": "main.veln", "start": {"line": 92, "column": 25, "offset": 1598}, "end": {"line": 92, "column": 26, "offset": 1599}}
+
+[[json_assert]]
+path = "diagnostics.18.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.18.span"
+equals = {"file": "main.veln", "start": {"line": 94, "column": 24, "offset": 1630}, "end": {"line": 94, "column": 25, "offset": 1631}}
+
+[[json_assert]]
+path = "diagnostics.19.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.19.span"
+equals = {"file": "main.veln", "start": {"line": 101, "column": 24, "offset": 1753}, "end": {"line": 101, "column": 25, "offset": 1754}}
+
+[[json_assert]]
+path = "diagnostics.20.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.20.span"
+equals = {"file": "main.veln", "start": {"line": 103, "column": 24, "offset": 1785}, "end": {"line": 103, "column": 25, "offset": 1786}}
+
+[[json_assert]]
+path = "diagnostics.21.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.21.span"
+equals = {"file": "main.veln", "start": {"line": 105, "column": 12, "offset": 1804}, "end": {"line": 105, "column": 13, "offset": 1805}}
+
+[[json_assert]]
+path = "diagnostics.22.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.22.span"
+equals = {"file": "main.veln", "start": {"line": 110, "column": 24, "offset": 1923}, "end": {"line": 110, "column": 25, "offset": 1924}}
+
+[[json_assert]]
+path = "diagnostics.23.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.23.span"
+equals = {"file": "main.veln", "start": {"line": 112, "column": 25, "offset": 1956}, "end": {"line": 112, "column": 26, "offset": 1957}}
+
+[[json_assert]]
+path = "diagnostics.24.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.24.span"
+equals = {"file": "main.veln", "start": {"line": 117, "column": 24, "offset": 2024}, "end": {"line": 117, "column": 25, "offset": 2025}}
+
+[[json_assert]]
+path = "diagnostics.25.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.25.span"
+equals = {"file": "main.veln", "start": {"line": 124, "column": 24, "offset": 2150}, "end": {"line": 124, "column": 25, "offset": 2151}}
+
+[[json_assert]]
+path = "diagnostics.26.id"
+equals = "name.unresolved"
+
+[[json_assert]]
+path = "diagnostics.26.span"
+equals = {"file": "main.veln", "start": {"line": 126, "column": 7, "offset": 2165}, "end": {"line": 126, "column": 14, "offset": 2172}}
+
+[[json_assert]]
+path = "diagnostics.27.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.27.span"
+equals = {"file": "main.veln", "start": {"line": 128, "column": 12, "offset": 2190}, "end": {"line": 128, "column": 13, "offset": 2191}}
+
+[[json_assert]]
+path = "diagnostics.28.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.28.span"
+equals = {"file": "main.veln", "start": {"line": 133, "column": 28, "offset": 2309}, "end": {"line": 133, "column": 29, "offset": 2310}}
+
+[[json_assert]]
+path = "diagnostics.29.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.29.span"
+equals = {"file": "main.veln", "start": {"line": 135, "column": 28, "offset": 2358}, "end": {"line": 135, "column": 29, "offset": 2359}}
+
+[[json_assert]]
+path = "diagnostics.30.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.30.span"
+equals = {"file": "main.veln", "start": {"line": 137, "column": 12, "offset": 2393}, "end": {"line": 137, "column": 13, "offset": 2394}}
+
+[[json_assert]]
+path = "diagnostics.31.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.31.span"
+equals = {"file": "main.veln", "start": {"line": 146, "column": 24, "offset": 2583}, "end": {"line": 146, "column": 25, "offset": 2584}}
+
+[[json_assert]]
+path = "diagnostics.32.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.32.span"
+equals = {"file": "main.veln", "start": {"line": 148, "column": 26, "offset": 2617}, "end": {"line": 148, "column": 27, "offset": 2618}}
+
+[[json_assert]]
+path = "diagnostics.33.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.33.span"
+equals = {"file": "main.veln", "start": {"line": 155, "column": 13, "offset": 2688}, "end": {"line": 155, "column": 14, "offset": 2689}}

@@ -82,6 +82,13 @@ fn tentative_parameters_keep_buffered_write_order() {
             false,
             "let _ = [g1(a0)]",
         ),
+        (
+            "competing types through a field receiver",
+            true,
+            false,
+            false,
+            "let _ = {value: g1(a0)}.value",
+        ),
     ] {
         let (ty, seed) = if compatible {
             ("Float", "2.0")

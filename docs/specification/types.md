@@ -4984,7 +4984,8 @@ The checker still checks the later fields. For example,
 record's errors, while `{n: missing + 1, n: 1}.n / 0` does not.
 
 At an `if` with a final `else` or a `match`, at least one result arm must
-independently establish `Int` at the selected path. A `Bool` arm beside a
+independently establish `Int` at the selected path. An arm with no evidence at
+that path does not contradict an independent `Int`. A `Bool` arm beside a
 recovery-only `Int` does not suffice. Where the ordinary join leaves a result
 or field without independent type evidence, a failed arm's written result
 can supply evidence for the divisor diagnostic. This does not add a type to
@@ -4997,9 +4998,12 @@ use the compiler `Result::Ok` payload, not an `Err` payload or another type's
 `Ok`. Conflicting written evidence cannot establish a type at that path. For
 example, selecting `n` from a join of failed calls with written results
 `{n: Int}` and `{n: Bool}` does not establish `Int`, in either arm order.
-The same applies to `?` on conflicting written `Result` success types.
-An enclosing join does not restore that evidence even if another arm
-supplies one of the conflicting types.
+This holds for nongeneric and generic calls, including when the ordinary
+checker retains one of the record types for recovery. The same applies to `?`
+on conflicting written `Result` success types. Saving the join in an
+unannotated binding does not erase the conflict. An enclosing join does not
+restore that evidence even if another arm supplies one of the conflicting
+types.
 
 A written record annotation can independently establish the types of
 destructured fields. For a constructor pattern in a `let` or `match`, the
@@ -5356,9 +5360,9 @@ exercises static admission of the computed divisor.
   outer binding into `defer`, or run next to an annotated binding, a local
   alias, or an independent scope. The measurements include wildcard
   initializers, nested record destructuring, and matches, both as unrelated
-  statements and as parts of the dependency chain. A discarded list of
-  integer literals adds no body scans and at most one body line per scan
-  relative to the same chain without the list. A refusal in an unrelated
+  statements and as parts of the dependency chain. A discarded closed field
+  read or list adds no body scans and at most one body line per scan
+  relative to the same chain without that expression. A refusal in an unrelated
   function does not prevent the chain from inferring `Float` parameters and
   returns, and the refusal still reports its diagnostic. A refusal that the
   candidate actually depends on must still be checked before publishing its

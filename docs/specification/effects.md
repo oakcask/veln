@@ -1415,7 +1415,11 @@ parameter. Compute the sets for static checking as follows:
 
 Retaining these sets does not admit a rejected construction. A surplus
 expression has no parameter context of its own. Its diagnostics and
-independent evaluation effects still contribute to checking.
+independent evaluation effects still contribute to checking. A required
+argument can contain a refused divisor inside a call whose target is
+unresolved. That call supplies no parameter context to its arguments, but the
+refusal still removes the mask and declaration effects, including when the
+construction is checked through a private wrapper.
 
 If a required argument has a refused divisor, its refusal does not discard
 parameter context for [independent argument effects](#refused-effect-arguments),

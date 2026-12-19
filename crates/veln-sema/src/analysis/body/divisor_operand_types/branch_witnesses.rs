@@ -3,20 +3,22 @@ use std::collections::{BTreeMap, HashMap};
 use super::evidence_fields::{EvidenceFields, FieldEvidence, FieldNode, count_update};
 
 type WitnessFields = EvidenceFields<IntBranchEvidence>;
+pub(super) type WitnessKey = (bool, bool, Option<*const FieldNode<IntBranchEvidence>>);
 
 use super::evidence_paths::{
     has_int_evidence_paths, nominal_arguments, nominal_owner, visit_selectable_children,
 };
 use super::{OperandEvidence, ResultRecovery, Type};
 
-/// For each selectable path, some input must independently establish Int.
-/// Absence of missing evidence in a branch is not enough: the branch may
-/// have a different field type or may not contain the field at all.
+/// At a selectable path an arm can independently establish Int, oppose it
+/// with a known non-integer type, or provide no type. A union retains both
+/// witnesses when the branches disagree.
 #[derive(Clone, Default)]
 pub(in crate::analysis::body) struct IntBranchEvidence {
     // At a result path this witnesses Int. A nominal owner key uses
     // the same bit to witness the declaration's identity.
     pub(super) established: bool,
+    pub(super) non_int: bool,
     fields: WitnessFields,
 }
 
@@ -27,26 +29,29 @@ impl IntBranchEvidence {
         Self {
             established,
             fields: WitnessFields::new(fields),
+            ..Self::default()
         }
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        !self.established && self.fields.root().is_none()
+        !self.established && !self.non_int && self.fields.root().is_none()
     }
 
     pub(super) fn field(&self, name: &str) -> Self {
         self.fields.get(name).cloned().unwrap_or_default()
     }
 
-    pub(super) fn has_non_int_nominal_type(&self) -> bool {
-        // Int uses the positive bit at this path instead of an owner field.
-        self.fields
-            .iter()
-            .any(|(path, _)| super::evidence_paths::is_nominal_owner_path(path))
+    pub(super) fn key(&self) -> WitnessKey {
+        (self.established, self.non_int, self.fields.root())
+    }
+
+    pub(super) fn has_int_conflict(&self) -> bool {
+        self.established && self.non_int
     }
 
     pub(super) fn union(&mut self, other: &Self) {
         self.established |= other.established;
+        self.non_int |= other.non_int;
         self.fields = Self::union_fields(&self.fields, &other.fields, &mut HashMap::new());
     }
 
@@ -71,9 +76,14 @@ impl IntBranchEvidence {
         }
         let fields = left.union(right, &mut |lhs, rhs| {
             let established = lhs.established || rhs.established;
+            let non_int = lhs.non_int || rhs.non_int;
             let fields = Self::union_fields(&lhs.fields, &rhs.fields, joined);
-            (established != lhs.established || fields.root() != lhs.fields.root()).then_some(Self {
+            (established != lhs.established
+                || non_int != lhs.non_int
+                || fields.root() != lhs.fields.root())
+            .then_some(Self {
                 established,
+                non_int,
                 fields,
             })
         });
@@ -145,7 +155,17 @@ impl IntBranchEvidence {
                 .or_default()
                 .established = true;
         }
-        Self::new(established, fields)
+        Self {
+            non_int: !established
+                && matches!(
+                    ty,
+                    Type::Named { .. }
+                        | Type::VariantRefinement { .. }
+                        | Type::Record(_)
+                        | Type::Function { .. }
+                ),
+            ..Self::new(established, fields)
+        }
     }
 
     /// Project each independently witnessed payload path onto the parameter
@@ -186,6 +206,14 @@ impl IntBranchEvidence {
         reported: &'a Type,
         projected: &mut HashMap<ReportedProjection<'a>, OperandEvidence>,
     ) -> OperandEvidence {
+        // A known disagreement is not an unwitnessed path. Keep it when
+        // the ordinary join picks one side and when a later join adds Int.
+        if self.has_int_conflict() {
+            return OperandEvidence {
+                extra: self.clone(),
+                ..OperandEvidence::unwitnessed()
+            };
+        }
         if *reported == Type::int() {
             return if self.established {
                 OperandEvidence::default()

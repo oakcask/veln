@@ -110,7 +110,9 @@ fn project_and_check_witness(
     let missing = (0..depth).fold(ResultRecovery::whole(true), |child, _| {
         ResultRecovery::record(vec![(nominal_argument("Fork", 0), child)])
     });
-    let projected = selected.for_missing_paths(&missing).unwrap();
+    let projected = selected
+        .for_branch_paths(&missing, &IntBranchEvidence::default())
+        .unwrap();
     let projections = take_visits();
     let typed = !matches!(join, Join::Conflicting);
     assert_eq!(

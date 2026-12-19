@@ -34,3 +34,33 @@ main.veln:48:1: error[effect.missing_public]: public function uses undeclared ef
   note: main.veln:49:2: Call to `surplus_zero_helper` requires this effect.
 main.veln:48:1: error[effect.missing_public]: public function uses undeclared effect `time`
   note: main.veln:49:2: Call to `surplus_zero_helper` requires this effect.
+main.veln:57:51: error[name.unresolved]: unresolved call_target `unknown`
+main.veln:57:63: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:57:59: Division operation is here.
+main.veln:56:1: error[effect.missing_public]: public function uses undeclared effect `main::Ask`
+  note: main.veln:57:9: Call to `main::Ask::ask` requires this effect.
+main.veln:61:51: error[name.unresolved]: unresolved call_target `unknown`
+main.veln:61:63: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:61:59: Division operation is here.
+main.veln:64:1: error[effect.missing_public]: public function uses undeclared effect `main::Ask`
+  note: main.veln:65:2: Call to `unresolved_required_zero_helper` requires this effect.
+main.veln:69:51: error[name.unresolved]: unresolved call_target `unknown`
+main.veln:68:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:69:33: Call to `main::unresolved_answer` requires this effect.
+main.veln:73:51: error[name.unresolved]: unresolved call_target `unknown`
+main.veln:76:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:77:2: Call to `unresolved_nonzero_helper` requires this effect.
+main.veln:81:33: error[core.call_arity_mismatch]: call expects 1 argument(s), but got 2
+  note: main.veln:52:1: Handler declared here.
+main.veln:81:54: error[name.unresolved]: unresolved call_target `unknown`
+main.veln:81:66: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:81:62: Division operation is here.
+main.veln:80:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:81:33: Call to `main::unresolved_answer` requires this effect.
+main.veln:85:33: error[core.call_arity_mismatch]: call expects 1 argument(s), but got 2
+  note: main.veln:52:1: Handler declared here.
+main.veln:85:54: error[name.unresolved]: unresolved call_target `unknown`
+main.veln:85:66: error[type.division_by_zero]: division divisor is zero
+  note: main.veln:85:62: Division operation is here.
+main.veln:88:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:89:2: Call to `unresolved_surplus_zero_helper` requires this effect.
