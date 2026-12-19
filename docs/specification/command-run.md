@@ -31,11 +31,13 @@ JVM entry converts the original text with `Double.parseDouble`.
 
 A final variadic parameter may use those element types and gathers additional
 arguments into `List<T>`. Non-variadic entries require exact arity;
-variadic entries require at least their fixed parameter count. If the entry
-name does not resolve, or its arguments fail the CLI's arity, type, or
-conversion validation, `run` exits with status 1 before reachable lowering or
-user code.
-It writes a human diagnostic to stderr and emits no JSON, even with `--json`.
+variadic entries require at least their fixed parameter count. After the
+pre-entry [analysis gates](#analysis-and-execution-gates) pass, an unresolved
+entry name or invalid argument count, type, or conversion makes `run` exit
+with status 1 before reachable lowering or user code. These entry and argument
+errors write a human diagnostic to stderr and emit no JSON, even with `--json`.
+An earlier analysis error prevents entry validation and can emit the
+[shared diagnostic envelope](run-json.md#static-diagnostic-gate) instead.
 
 ## Analysis and execution gates
 

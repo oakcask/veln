@@ -2078,9 +2078,10 @@ rechecking can tentatively infer the omitted parameter of `finish`, whose
 tail is that parameter. The candidate and types that depend solely on it
 can constrain ordinary callers only after the recheck settles the return.
 If the candidate is withdrawn, the dependent parameters
-and returns remain unresolved throughout the chain. Independent types, such
-as a wrapper's `Float` tail after a discarded recursive call, can still
-constrain callers.
+and returns remain unresolved throughout the chain. The check still applies
+when the dependent division is evaluated in a list element, even if the
+list's value is discarded. Independent types, such as a wrapper's `Float`
+tail after a discarded recursive call, can still constrain callers.
 
 Advancing an independent chain during rechecking does not reorder competing
 constraints on the same omitted parameter. For example, two calls to `pick`
@@ -5337,9 +5338,9 @@ exercises static admission of the computed divisor.
   checks candidate withdrawal, settled signature types, and consuming call
   instances and effects. They cover a tentative type that flows through a
   local into a second private call, with and without a repeated call to the
-  first helper. A zero divisor in a record field, a match scrutinee, or a
-  match arm still withdraws the dependent candidate; the nonzero controls
-  retain it.
+  first helper. A zero divisor in a list element, a record field, a match
+  scrutinee, or a match arm still withdraws the dependent candidate; the
+  nonzero controls retain it.
 - Competing parameter constraints:
   `crates/veln-sema/src/tests/declarations_and_names/private_signature_inference/trial_constraint_order.rs`
   checks the inferred signature and the mismatch span when competing arguments
@@ -5355,7 +5356,9 @@ exercises static admission of the computed divisor.
   outer binding into `defer`, or run next to an annotated binding, a local
   alias, or an independent scope. The measurements include wildcard
   initializers, nested record destructuring, and matches, both as unrelated
-  statements and as parts of the dependency chain. A refusal in an unrelated
+  statements and as parts of the dependency chain. A discarded list of
+  integer literals adds no body scans and at most one body line per scan
+  relative to the same chain without the list. A refusal in an unrelated
   function does not prevent the chain from inferring `Float` parameters and
   returns, and the refusal still reports its diagnostic. A refusal that the
   candidate actually depends on must still be checked before publishing its

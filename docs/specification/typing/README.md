@@ -2381,15 +2381,19 @@ inner division, not the outer one. A refusal needs a matching `refused_divisor`
 fact at the right operand in a failed body. Neither a recovered `Int` nor an
 unrelated failure certifies refusal. When the divisor evaluates to zero and
 there is no matching observation, lack of independent `Int` operand evidence
-leaves the enclosing divisor check unsupported. Even evidence that would
-contradict a reported divisor refusal does not certify refusal of the enclosing
-operator. For example, `(true + 1) % (1 - 1)` can count the `+` as refused
-without counting the `%` as refused. If independent evidence establishes both
-operands as `Int`, the missing observation fails the comparison instead. The
-checker validates each `refused_divisor` observation separately from result
-derivation. The observation must name the right operand of the matching
-operator in a failed function body or handler clause. Module initializers do
-not supply executable divisor observations.
+leaves the enclosing divisor check unsupported. An operand type refusal is not
+replaced by a missing-divisor error. For example, `(true + 1) % (1 - 1)` can
+count the `+` as refused without counting the `%` as refused. If independent
+evidence establishes both operands as `Int`, a missing observation fails the
+comparison even without reported operand types. A reported non-`Int` operand
+is not overridden by this check. Requiring the observation does not synthesize
+operand or result types or count an otherwise unsupported operator result as
+checked.
+
+The checker also validates each present `refused_divisor` observation
+separately from result derivation. The observation must name the right operand
+of the matching operator in a failed function body or handler clause. Module
+initializers do not supply executable divisor observations.
 The owner failure is required even when operand type facts are missing. An
 operand type refusal on the same operator contradicts divisor refusal even
 when operand types are missing. A divisor proved nonzero or without a constant
@@ -2574,25 +2578,19 @@ payload bindings from calls through recovery bindings of malformed patterns.
 These are direct CLI checks, not coverage of a new model rule or observation
 field.
 
-The operator certificate requires an observation at the right operand of ordinary
-executable `/` and `%` if independent evidence proves both `Int` types and a
-constant zero value. Missing reported operand types do not prevent this check.
-For example, both arms of an `if` can use a fixed nongeneric signature to supply
-`Int` even when neither call is admitted and the join has no reported type.
-The [fact tests](typing-facts-tests.pl) remove only the refusal observation in
-this case and check that the comparison detects its absence. A reported non-`Int`
-operand or an operand type refusal is not replaced by a missing-divisor error.
-With incomplete result evidence the operator result remains unsupported;
-the check does not synthesize a type for the operation or its operands.
-Rule coverage does not verify the recovery boundaries outside this proof.
-The CLI examples linked from
-[Constant integer divisor admission](../types.md#constant-integer-divisor-admission)
-check the presence or absence of the diagnostic separately from the original
-errors. The [fact tests](typing-facts-tests.pl)
-use the same source as the CLI operand-path check in
+Both arms of an `if` can use a fixed nongeneric signature to supply `Int`
+even when neither call is admitted and the join has no reported type. The
+[fact tests](typing-facts-tests.pl) remove the refusal observation for that
+input and check that the comparison detects its absence for `/` and `%`. The
+comparison does not require the observation for a nonzero divisor, or when
+the proof would need a failed call's fixed generic result. The fact tests
+also check unchanged and altered observations from the CLI operand-path
+example linked from
 [Constant integer divisor admission](../types.md#constant-integer-divisor-admission).
-They check the unchanged observations and insert or remove individual divisor
-observations. Separately, the direct call certificate checks admission, not
+Rule coverage does not verify recovery boundaries outside this proof; the
+linked CLI examples check the diagnostic separately from the original errors.
+
+Separately, the direct call certificate checks admission, not
 whether the diagnostic is present. For a division passed as an argument to a
 fixed call, the tests check that it rejects a forged admission both with and
 without its matching divisor observation. The tested dividend forms include

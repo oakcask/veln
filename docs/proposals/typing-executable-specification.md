@@ -211,17 +211,17 @@ substitution, propagation or source-order local completion still need
 independent inputs. Do not use an observed inferred instance as a witness for
 its own constraint.
 
-Check remaining pipeline invocations outside the direct call domain. Retain the [operator refusal evidence boundary](../specification/typing/README.md#operator-results)
-when extending to operands whose type is missing. Keep missing body or
-operand observations separate from independently diagnosed refusals. The
+Check remaining pipeline invocations outside the direct call domain. The
 [current divisor check](../specification/typing/README.md#constant-integer-divisors)
-already follows written callable fields bound to locals and resolved pipelines
-with a fixed written result. For a refused ordinary generic call, extend the
-comparison to its fixed written result, distinct from a result that depends
-on tentative type arguments. Follow that fixed result through a block tail,
-branch, field read, or compatible constructor pattern, including when every
-branch arm is refused and there is no reported `Int` result at the selected
-path. Compare the diagnostic when a local invokes a fixed callable selected
+already requires the refusal observation without a reported operand type when
+independent premises suffice, for example at a join of failed nongeneric
+calls with written `Int` results. Extend the independent type proof to a
+refused ordinary generic call with a fixed written result, but not to a result
+that depends on tentative type arguments. Keep missing body or operand
+observations separate from independently proved refusals. Follow that fixed
+result through a block tail, branch, field read, or compatible constructor
+pattern, including when every branch arm is refused and there is no reported
+`Int` result at the selected path. Compare the diagnostic when a local invokes a fixed callable selected
 by a field read or record pattern after such a join. Also check a fixed
 callable payload saved in a record field and invoked through a local alias.
 In project facts, require independent evidence of the resolved owner of a

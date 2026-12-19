@@ -1893,9 +1893,14 @@ and
 [`projected payload check`](../../examples/specification/check/integer-zero-divisor-projected-generic-payloads/)
 check each divisor span and its operation note separately, including when
 failed result arms agree on a record field or compiler `Ok` payload before a
-pattern selects the dividend. If the selected path has only conflicting
-written evidence, the original branch errors remain but that evidence does
-not justify an additional zero-divisor error. The
+pattern selects the dividend. If written types conflict at the selected
+record field or `Result` success path, the original branch errors remain
+but conflicting evidence does not justify an additional zero-divisor error.
+Likewise, a written type from a refused constructor argument can justify a
+diagnostic after selecting its own payload, but not after selecting a
+sibling payload that shares its type parameter. The
+[`selection conflict check`](../../examples/specification/check/integer-zero-divisor-selection-conflicts/)
+asserts the diagnostic set and divisor spans for both boundaries. The
 [`compound payload`](../../examples/specification/check/integer-zero-divisor-compound-payloads/)
 and [`callable record alias`](../../examples/specification/check/integer-zero-divisor-callable-record-alias/)
 checks cover callable payloads selected through a constructor pattern.
