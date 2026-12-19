@@ -66,8 +66,13 @@ A runner report uses `status: "error"`, `exit_code: 1`,
 `stderr`. The command emits this report without launching `VelnEntry` if it
 cannot find a Java launcher or the version probe fails, cannot establish a
 single Java major version, or finds a major version below 25. For an older
-Java, the message names the required and detected major versions. A JVM classfile generation
-failure occurs before report preparation. Even with `--json`, it writes a
+Java, the message names the required and detected major versions. A missing
+entry class after preparing the cached classfiles also produces a runner
+report. Failure to resolve or create the [cache root](command-run.md#jvm-cache)
+instead produces a command error on stderr without JSON.
+
+A JVM classfile generation failure occurs before report preparation. Even
+with `--json`, it writes a
 `veln: JVM backend could not generate the program: REASON` command error to
 standard error, exits with status 2, and emits no run JSON envelope.
 An accepted module immutable string that needs more than 65,535 bytes in JVM

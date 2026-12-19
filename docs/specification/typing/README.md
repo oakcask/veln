@@ -2907,12 +2907,13 @@ It does not check the types proposed while recursive calls are pending or
 whether rechecking a required evaluation withdraws a proposed type. It does
 not verify that an omitted parameter inferred from a provisional return is
 published only when that return settles, or that independent caller evidence
-remains available when the return is withdrawn. Compiler regression tests
-linked from the inference rules check these outcomes. Other cases outside
-this comparison include a pending local read after `defer`, a type argument
-solved by a sibling argument, and a constructor completed by context. If the
-selected tail depends on the omitted return across a body with `defer`, scalar flow
-reports an unsupported slot. It follows the dependency through resolved calls,
+remains available when the return is withdrawn. It also does not check
+which competing constraint settles a tentative parameter or bound the work
+of rechecking. Compiler regression tests linked from the inference rules
+check these outcomes. Other cases outside this comparison include a pending
+local read after `defer`, a type argument solved by a sibling argument, and a
+constructor completed by context. If the selected tail depends on the omitted
+return across a body with `defer`, scalar flow reports an unsupported slot. It follows the dependency through resolved calls,
 including mutually recursive declarations, without requiring call admission.
 Deferred statements inside scoped blocks also trigger this limit, including
 when a constructor pattern selects a result from such a block. A discarded

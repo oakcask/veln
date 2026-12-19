@@ -162,7 +162,8 @@ launch boundary in this order:
 2. resolve the cache root lexically;
 3. probe the selected launcher and require Java major 25 or newer;
 4. create the cache directory;
-5. launch `VelnEntry`.
+5. reuse or prepare and publish the generated classes;
+6. launch `VelnEntry`.
 
 An invalid relative `VELN_CACHE_DIR` therefore fails before a discovered Java
 24 launcher is probed. With a valid cache root, the same launcher produces the
@@ -181,6 +182,8 @@ publication fails, no partial replacement is published. Concurrent writers
 use only complete entries matching their generated program; a losing writer
 revalidates the published winner and does not delete it. Abandoned cache
 coordination produces a bounded pre-launch error; remnants are never executed.
+See the [run JSON envelope](run-json.md#envelope) for the distinction between
+cache-root errors and a missing entry class after class preparation.
 
 ## Human output and errors
 
@@ -235,12 +238,13 @@ reported instead of a contract-violation diagnostic.
 If an ordinary `Int` division evaluates its divisor to zero at runtime,
 it fails with a JVM arithmetic exception. Unlike remainder, it does not report
 a Veln diagnostic identifier, divisor location, or related operation note.
-A shift with a count discovered to be outside `0..63` at runtime fails with
-`runtime.invalid_shift_count`. If folding reduces the count to an out-of-range
-constant, the diagnostic identifies the original count expression and includes
-the complete shift as related context. Both failures unwind registered
-cleanup and stop later statements in the failing task. Earlier output is
-retained. If the failure reaches the entry, the command fails and the
+A dynamic shift count outside `0..63` fails with a JVM message that names the
+count and operator. Human mode forwards the message without a diagnostic ID
+or source location. If folding reduces the count to an out-of-range constant,
+the located `runtime.invalid_shift_count` diagnostic identifies the original
+count expression and includes the complete shift as related context.
+Division and shift failures unwind registered cleanup and stop later statements
+in the failing task. Earlier output is retained. If the failure reaches the entry, the command fails and the
 [run JSON contract](run-json.md#runtime-failures) defines its report shape.
 If a spawned task instead fails with the JVM division exception,
 [`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)`
@@ -268,6 +272,10 @@ check the test companion boundary. The
 checks rejection before launch. The
 `examples/specification/run/integer-unreachable-divisor-json/` case checks
 that the entry runs and the report omits unreachable divisor errors.
+The cases in
+`examples/specification/run/integer-bitwise-invalid-dynamic-shift-human/` and
+`examples/specification/run/integer-bitwise-invalid-dynamic-shift-json/`
+check the forwarded message and the JSON fallback, respectively.
 The
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case checks a deep recursive mismatch path through the JSON command boundary.

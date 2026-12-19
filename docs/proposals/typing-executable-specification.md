@@ -236,7 +236,8 @@ to distinguish these cases in the comparison. Compare the divisor observation
 independently of any propagation error or admission of the expression that
 uses the refused operator.
 Extend the comparison of omitted private returns beyond the
-[tested scrutinee prefixes](../specification/typing/README.md#private-conditional-results).
+[bounded match prerequisites](../specification/typing/README.md#private-match-results),
+including scrutinees whose evaluation depends on ordinary calls.
 For ordinary generic calls, distinguish recovery types from independently
 supported bounds. Include an independent block tail and a clean record field
 beside a refused field in the same argument. Neither an independent bound nor
