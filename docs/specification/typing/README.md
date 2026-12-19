@@ -2982,27 +2982,28 @@ For example, branches that bind `value` to `Ready` and `Closed` and return
 using the recorded local, branch or slot type. Annotated locals, longer branch
 bodies, other aggregate shapes and match patterns need separate witnesses.
 
-A value test requires the scrutinee to be evaluated before an arm's
-result can contribute. The private result comparison for a direct `match`
-tail detects a discarded division or remainder with a provably zero `Int`
-divisor in a scrutinee block. A literal, constructor, or record with a tested
-field cannot use arm types to justify a published result after this prefix
-fails, even when the tested field is independent of a refused sibling. The
-comparison also follows a simple unannotated local to an `if` initializer
-with two branches. If either branch consists of a `match` whose scrutinee is
-an independently proved refused division or remainder, testing a value of
-the local cannot justify a result. A refusal confined to a record field
-does not establish this whole-selection prerequisite. The
-[fact tests](typing-facts-tests.pl) remove the recorded divisor refusal to
-check the independent witness and replace the omitted return with `Int` to
-check that the proof rejects false publication.
+### Private match results
 
-The search stops at the first wildcard or binding arm. It neither tests
-wildcard fields nor derives arbitrary field or payload values from a failed
-block. It does not trace a refused field initializer through a saved record
-and a destructuring binding. The compiler check in
-`examples/specification/check/integer-zero-divisor-field-selection/` exercises
-that boundary separately.
+A value test requires evaluation of the tested part of the scrutinee before
+any arm can supply result evidence. This prerequisite stays with the match
+result through block tails and resolved local bindings. The comparison
+checks the scrutinee independently of the observed result and of any
+recorded divisor diagnostic. In particular, a discarded division or
+remainder with a provably zero `Int` divisor prevents testing a scrutinee
+block's tail. A selected record field does not need an unrelated sibling,
+but it still needs evaluation of the block prefix. A tested local can also
+inherit a refusal from a branch of its initializer, including from an inner
+match's scrutinee even when that match has a wildcard arm.
+
+The comparison stops at the first top-level wildcard or binding arm. A
+wildcard or binding within a pattern does not test its selected value. If a
+required evaluation has no independent proof, the match path supplies no
+witness and does not prove exclusion. A proved refusal excludes an omitted
+slot only if all its selected paths are refused; an independent accepted
+path can still support the slot. The [fact tests](typing-facts-tests.pl)
+compare the direct and transported outcomes and reject a forged inferred
+result. Arbitrary calls and other unmodeled evaluation shapes can still
+leave a path unsupported.
 
 ### Private vector contributed bounds
 

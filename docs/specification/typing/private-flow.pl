@@ -8,17 +8,18 @@
 :- use_module('function-values.pl',[callable_parameters/3]).
 :- use_module('constructor-certificates.pl',[constructor_node/5,inferred_declaration/4,payload_contribution/4]).
 :- use_module('direct-calls.pl',[explicit/2]).
-:- use_module('operator-certificates.pl',[direct_divisor_refusal/5]).
+:- use_module('match-prerequisites.pl',[match_prerequisite/6]).
 
 % Each vertex has a finite set of scalar witnesses at bounded field paths.
 % Recursive callers share the table, but separate sources never share IDs.
-:- table flow/3, selected_producer/5, factory/4, pending_return/5.
+:- table flow/3, match_refused_flow/3, selected_producer/5, factory/4, pending_return/5.
 
 private_slots(Rules,Index,Path,Facts,Statuses) :-
     ( needs_graph(Facts) ->
         setup_call_cleanup(trie_new(G),
             once(compare_slots(G,Rules,Index,Path,Facts,Statuses)),
             ( abolish_table_subgoals(flow(G,_,_)),
+              abolish_table_subgoals(match_refused_flow(G,_,_)),
               abolish_table_subgoals(factory(G,_,_,_)),
               abolish_table_subgoals(pending_return(G,_,_,_,_)),
               abolish_table_subgoals(selected_producer(G,_,_,_,_)), trie_destroy(G) ))
@@ -35,7 +36,8 @@ compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
     maplist(connect(G,Index),Facts),
     maplist(seed_explicit_scalar(G,Index,Rules,Path),Facts),
     saved_callbacks(G,Index,Rules,Path,Facts),
-    maplist(connect_tail(G,Index,Rules,Path),Slots),
+    maplist(guard_match(G,Index,Rules,Path),Facts),
+    maplist(connect_tail(G,Index,Rules),Slots),
     callback_inputs(G,Index,Rules,Facts),
     check_producers(G,Rules,Index,Path,Facts),
     maplist(compare_slot(G,Index,Rules,Path),Slots,Statuses).
@@ -63,12 +65,11 @@ mark_deferred(G,I,N) :-
     ( trie_lookup(I,node(N),value(F,_,_,_)) -> trie_update(G,has_deferred_line(F),true)
     ; true ).
 
-connect_tail(G,I,Rules,Path,slot(V,_)) :-
+connect_tail(G,I,Rules,slot(V,_)) :-
     ( V = result(F), trie_lookup(G,tail(F),Tail) ->
         ( Tail = expr(N) ->
             ( trie_lookup(G,has_deferred_line(F),true), pending_return(G,I,F,N,[]) ->
                 trie_insert(G,unverified_return(F),true)
-            ; once(refused_match_prefix(G,I,Rules,Path,F,N)) -> exclude(G,V)
             ; edge(G,N,result,V) )
         ; Tail == other, once(derive(Rules,synth([],body(empty),T,row([],[])),_)),
           expectation(G,T,V) )
@@ -94,45 +95,17 @@ pending_return(G,I,F,N,Fields) :-
     length(Next,Depth), Depth =< 8,
     pending_return(G,I,F,From,Next).
 
-% A value test depends on the evaluation before the scrutinee's tail.
-% Inspect the prefix independently of any refusal in the tail's fields.
-% These witnesses cover a direct match tail: a refused non-final block line,
-% or a whole-result prerequisite in a joined local's initializer.
-refused_match_prefix(G,I,Rules,Path,F,N) :-
-    trie_lookup(G,scrutinee(N),match(Base,Arms)),
-    match_tests_value(I,N,Arms),
-    refused_scrutinee_prefix(G,I,Rules,Path,F,Base).
+% An arm's result must cross its match selection before it can support
+% any enclosing block, alias, or omitted slot. Cache the gate once per match.
+guard_match(G,I,Rules,Path,Fact) :-
+    ( Fact = node(F,N,match,[_|_],_,_,_) ->
+        match_prerequisite(Rules,I,Path,F,N,Status),
+        trie_insert(G,match_gate(N),Status),
+        ( Status == refused -> trie_update(G,has_refused_match,true) ; true )
+    ; true ).
 
-refused_scrutinee_prefix(_,I,Rules,Path,F,Base) :-
-    trie_lookup(I,node(Base),value(F,begin,_,_)),
-    trie_lookup(I,numeric_shape_children(Base),Lines),
-    append(_, [Line,_|_], Lines),
-    \+ trie_lookup(I,defer_line(Line),true),
-    direct_divisor_refusal(Rules,I,Path,F,Line).
-refused_scrutinee_prefix(G,I,Rules,Path,F,Base) :-
-    trie_lookup(I,node(Base),value(F,local(K,_),_,_)),
-    trie_lookup(G,initializer(F,K),Init),
-    trie_lookup(G,conditional(Init),[_,Then,Else]),
-    member(Branch,[Then,Else]), trie_lookup(G,single_line(Branch),Selection),
-    % Crossing the inner match requires evaluating its scrutinee even if an
-    % arm can supply the joined local's type without testing that scrutinee.
-    trie_lookup(G,scrutinee(Selection),match(Input,_)),
-    direct_divisor_refusal(Rules,I,Path,F,Input).
-
-match_tests_value(I,N,[Arm|Rest]) :-
-    trie_lookup(I,arm(N,Arm),Pattern),
-    \+ untested_pattern(Pattern),
-    % Once a value test is known, further arms cannot change whether the
-    % scrutinee prefix needs to be evaluated.
-    ( pattern_tests_value(Pattern) -> true ; match_tests_value(I,N,Rest) ).
-
-untested_pattern(wildcard).
-untested_pattern(binding(_,_)).
-
-pattern_tests_value(Pattern) :- memberchk(Pattern,[int,bool,float,string,unit]).
-pattern_tests_value(variant(_,_)).
-pattern_tests_value(fields(Fields)) :-
-    member(_-Subpattern,Fields), pattern_tests_value(Subpattern).
+flow_allowed(G,arm,V) :- !, trie_lookup(G,match_gate(V),clear).
+flow_allowed(_,_,_).
 
 % Store terminal declaration identities for unannotated simple bindings.
 % Roots are in source order, and each local read names its resolved key.
@@ -444,7 +417,7 @@ compare_slot(G,_,_,Path,slot(V,Observed),Status) :-
     ( Types = [Expected] ->
         ( Observed == Expected -> Status = supported
         ; invalid(Path,V,private_type(Expected,Observed)) )
-    ; Types == [], trie_lookup(G,refused(V),true) ->
+    ; Types == [], refused_slot(G,V) ->
         ( Observed == none -> Status = excluded
         ; invalid(Path,V,rejected_only(Observed)) )
     ; Types == [] -> Status = unsupported
@@ -457,8 +430,34 @@ invalid(Path,V,Detail) :-
 flow(G,V,E) :- trie_lookup(G,seed(V),E).
 flow(G,V,E) :-
     trie_lookup(G,count(V),N), between(1,N,J), trie_lookup(G,input(V,J),from(U,Kind)),
+    flow_allowed(G,Kind,V),
     flow(G,U,Input), trie_lookup(G,rules,Rules),
     derive(Rules,transport(Kind,Input,E),_), modeled_feature(E).
+
+refused_slot(G,V) :- trie_lookup(G,refused(V),true).
+refused_slot(G,V) :- trie_lookup(G,has_refused_match,true), match_refused_flow(G,V,[]).
+
+% An omitted slot is excluded only when all its selected input paths
+% reach a proved refusal. A missing or unmodeled sibling is not a refusal.
+% Transport a dummy accepted value to identify the selected paths, never
+% to infer a type. A cyclic path without a proven leaf cannot exclude a slot.
+match_refused_flow(G,V,Fields) :-
+    ( trie_lookup(G,match_gate(V),refused) -> true
+    ; \+ trie_lookup(G,match_gate(V),unsupported),
+      \+ trie_lookup(G,seed(V),evidence(Fields,_,accepted)),
+      trie_lookup(G,count(V),Count), trie_lookup(G,rules,Tracked),
+      untracked(Tracked,Rules),
+      findall(U-Next,
+          ( between(1,Count,J), trie_lookup(G,input(V,J),from(U,Kind)),
+            derive(Rules,transport(Kind,evidence(Next,unit,accepted),evidence(Fields,unit,accepted)),_) ),
+          Inputs),
+      Inputs = [_|_], maplist(refused_input(G),Inputs) ).
+
+untracked(tracked(Rules,_),Rules) :- !.
+untracked(Rules,Rules).
+
+refused_input(G,U-Fields) :-
+    length(Fields,Depth), Depth =< 8, match_refused_flow(G,U,Fields).
 
 edge(G,U,Kind,V) :-
     % Extending one popular parameter must not copy its earlier callers.
@@ -480,7 +479,7 @@ connect(G,I,Fact) :-
         ( Kind == expr -> trie_update(G,tail(F),expr(N))
         ; trie_update(G,tail(F),other),
           ( Kind = let(binding(K,_),none) ->
-              trie_insert(G,initializer(F,K),N), edge(G,N,alias,binding(K))
+              edge(G,N,alias,binding(K))
           ; Kind = let(binding(K,_),some(_)),
             trie_lookup(I,node(N),value(F,_,adt(builtin,Owner,_),_)),
             memberchk(Owner,['Option','List','Result']) ->
@@ -530,7 +529,7 @@ node(G,I,N,Form,Cs,A) :-
         edge(G,Tail,block,N)
     ; Form == if, length(Cs,L), L mod 2 =:= 1 -> branches(G,N,Cs)
     ; Form == match, Cs = [Base|Arms] ->
-        trie_insert(G,scrutinee(N),match(Base,Arms)), maplist(arm(G,I,Base,N),Arms)
+        maplist(arm(G,I,Base,N),Arms)
     ; Form == call, Cs = [Callee|Args],
       trie_lookup(I,decision(N),decision(Name,some(F),Arity,Admitted,_)) ->
         ( Admitted == false ->
@@ -732,7 +731,7 @@ selected_producer(G,N,Fields,Fuel,E) :-
     ; Fuel > 0, Left is Fuel-1,
       trie_lookup(G,count(N),Count), trie_lookup(G,input(N,1),from(_,First)),
       ( memberchk(First,[conditional,arm]) ->
-          numlist(1,Count,Positions),
+          flow_allowed(G,First,N), numlist(1,Count,Positions),
           maplist(selected_arm(G,N,Fields,Left,First),Positions,Inputs),
           trie_lookup(G,rules,Rules), derive(Rules,alternatives(Inputs,E),_)
       ; between(1,Count,J), trie_lookup(G,input(N,J),from(U,Kind)),

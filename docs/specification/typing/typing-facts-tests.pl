@@ -697,6 +697,49 @@ test(corrupt_private_match_refusal,
     selectchk(signature(F,choose,Ps,none,[],true),Facts,signature(F,choose,Ps,int,[],true),Changed),
     private_comparison(Changed,_).
 
+private_transported_match(Form,Divisor,Pattern,Facts) :-
+    ( Pattern == "_" -> Fallback = "0" ; Fallback = "_" ),
+    format(string(Match),"match begin\n x / ~d\n x\n end\n ~s => 1\n ~s => 2\n end",
+        [Divisor,Pattern,Fallback]),
+    transported_match_body(Form,Match,Body),
+    format(string(Source),"fn choose(x: Int)\n ~s\nend\n",[Body]),
+    module_facts(Source,Facts).
+
+transported_match_body(direct,Match,Match).
+transported_match_body(block,Match,Body) :- format(string(Body),"begin\n ~s\n end",[Match]).
+transported_match_body(local,Match,Body) :- format(string(Body),"let chosen = ~s\n chosen",[Match]).
+transported_match_body(block_local,Match,Body) :-
+    format(string(Body),"begin\n let chosen = ~s\n chosen\n end",[Match]).
+
+test(private_match_result_transport,
+     [forall((member(Form,[direct,block,local,block_local]),
+              member(case(Divisor,Pattern,Status),[case(0,"0",excluded),case(1,"0",supported),
+                   case(0,"_",supported)])))]) :-
+    private_transported_match(Form,Divisor,Pattern,Facts),
+    exclude(division_refusal_fact,Facts,WithoutDiagnostic),
+    private_comparison(WithoutDiagnostic,[Status]).
+
+test(corrupt_transported_match_result,
+     [forall(member(Form,[direct,block,local,block_local])),
+      throws(error(invalid_certificate(test,result(_),rejected_only(int)),_))]) :-
+    private_transported_match(Form,0,"0",Facts),
+    selectchk(signature(F,choose,Ps,none,[],true),Facts,signature(F,choose,Ps,int,[],true),Edited),
+    exclude(division_refusal_fact,Edited,WithoutDiagnostic),
+    private_comparison(WithoutDiagnostic,_).
+
+test(private_match_transport_without_refusal_proof) :-
+    private_transported_match(local,0,"0",Facts),
+    selectchk(refused_divisor(Right,'Divide'),Facts,WithoutDiagnostic),
+    selectchk(operator_integer_token(Right,0),WithoutDiagnostic,WithoutProof),
+    private_comparison(WithoutProof,[unsupported]).
+
+test(private_match_transport_preserves_independent_alternative) :-
+    module_facts("fn choose(flag: Bool, x: Int)\n begin\n if flag\n match begin\n x / 0\n x\n end\n 0 => true\n _ => false\n end\n else\n x\n end\n end\nend\n",Facts),
+    private_comparison(Facts,[supported]),
+    selectchk(signature(F,choose,Ps,int,[],true),Facts,signature(F,choose,Ps,bool,[],true),Edited),
+    catch(private_comparison(Edited,_),error(invalid_certificate(test,result(F),Detail),_),true),
+    assertion(Detail == private_type(int,bool)).
+
 private_joined_match_scrutinee(Divisor,Pattern,Facts) :-
     format(string(Source),"fn choose(flag: Bool, x: Int)\n let rec = if flag\n {bad: begin\n x % 0\n x\n end, value: x}\n else\n match x / ~d\n _ => {bad: x, value: x}\n end\n end\n match rec\n ~s => x\n _ => x\n end\nend\n",[Divisor,Pattern]),
     module_facts(Source,Facts).
