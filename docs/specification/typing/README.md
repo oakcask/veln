@@ -2452,6 +2452,9 @@ checks the compiler's callable-field diagnostic, including after an `if`
 whose arms both fail. It also contrasts valid payload projections with wrong
 owners, impossible tags, wrong arities, duplicate bindings, and results that
 depend on ordinary type arguments. The
+`examples/specification/check/integer-zero-divisor-saved-generic-payloads/` case
+checks the same diagnostic outside the proof after a binding read or nested
+constructor selection. The
 `examples/specification/check/integer-zero-divisor-compound-payloads/` check
 compares direct destructuring with later field selection, local invocation,
 and `?`. The check in

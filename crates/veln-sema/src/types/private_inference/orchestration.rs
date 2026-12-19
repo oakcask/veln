@@ -163,6 +163,7 @@ impl<'a> CallSitePass<'a> {
             let lexical = trial
                 .as_ref()
                 .is_some_and(|trial| trial.writes.is_lexical(index));
+            let buffered_contributor = (trial.is_some() && !lexical).then_some(index);
             let mut advance_local = |functions: &mut [FunctionSignature],
                                      snapshot: &mut SignatureSnapshot,
                                      slots: &mut PrivateSlotMap,
@@ -185,6 +186,8 @@ impl<'a> CallSitePass<'a> {
                     &mut changed
                 },
                 advance: lexical.then_some(&mut advance_local),
+                buffered_contributor,
+                undo: None,
             };
             collect_private_call_site_constraints(function, &mut context);
             changed.extend(local_changes);

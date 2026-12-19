@@ -1,6 +1,9 @@
 use super::*;
 use crate::types::TypeParameterIdentityContext;
 
+mod buffered_defers;
+pub(super) use buffered_defers::BufferedDefers;
+
 // The ordinary pass collects writes against an immutable round view. An
 // isolated parameter trial can advance the view between lexical statements.
 pub(super) type AdvanceCallSites<'a> = dyn FnMut(&mut [FunctionSignature], &mut SignatureSnapshot, &mut PrivateSlotMap, BTreeSet<usize>)
@@ -16,6 +19,8 @@ pub(super) struct PrivateCallSiteConstraintContext<'a> {
     pub(super) adts: &'a AdtRegistry,
     pub(super) changed: &'a mut BTreeSet<usize>,
     pub(super) advance: Option<&'a mut AdvanceCallSites<'a>>,
+    pub(super) buffered_contributor: Option<usize>,
+    pub(super) undo: Option<BTreeMap<usize, (FunctionSignature, bool)>>,
 }
 
 impl PrivateCallSiteConstraintContext<'_> {
@@ -86,6 +91,7 @@ pub(super) fn collect_private_call_site_constraints(
         &type_parameters,
         &mut bindings,
         context,
+        true,
     );
 }
 
@@ -121,6 +127,7 @@ fn collect_private_call_site_body_constraints(
     type_parameters: &TypeParameterIdentityContext<'_>,
     bindings: &mut PrivateBindings,
     context: &mut PrivateCallSiteConstraintContext<'_>,
+    outermost: bool,
 ) {
     for (index, line) in body.iter().enumerate() {
         #[cfg(test)]
@@ -201,6 +208,25 @@ fn collect_private_call_site_body_constraints(
                 context.advance();
             }
             BodyLineKind::Defer { body, .. } => {
+                if outermost
+                    && context.advance.is_none()
+                    && let Some(contributor) = context.buffered_contributor
+                    && let Some(caller_key) = caller_key
+                    && let Some(mut work) = context.snapshot.buffered_defers.take()
+                {
+                    let collected = work.collect(
+                        (contributor, index),
+                        body,
+                        caller_key,
+                        type_parameters,
+                        bindings,
+                        context,
+                    );
+                    context.snapshot.buffered_defers = Some(work);
+                    if collected {
+                        continue;
+                    }
+                }
                 let binding_count = bindings.len();
                 record_scoped_binding_count(bindings);
                 collect_private_call_site_body_constraints(
@@ -212,6 +238,7 @@ fn collect_private_call_site_body_constraints(
                     type_parameters,
                     bindings,
                     context,
+                    false,
                 );
                 bindings.truncate(binding_count);
             }
@@ -441,6 +468,7 @@ pub(crate) fn collect_private_call_site_expr_constraints(
                 context.type_parameters,
                 context.bindings,
                 context.constraints,
+                false,
             );
             context.bindings.truncate(binding_count);
         }

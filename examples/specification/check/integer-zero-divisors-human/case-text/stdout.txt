@@ -21,3 +21,11 @@ recovery.veln:28:16: error[type.mismatch]: expected `Int`, but found `Bool`
   note: recovery.veln:28:16: Argument 2 contributes to this call's type constraints.
 recovery.veln:28:29: error[type.remainder_by_zero]: remainder divisor is zero
   note: recovery.veln:28:2: Remainder operation is here.
+recovery.veln:45:34: error[type.division_by_zero]: division divisor is zero
+  note: recovery.veln:45:30: Division operation is here.
+recovery.veln:47:17: error[type.division_by_zero]: division divisor is zero
+  note: recovery.veln:47:13: Division operation is here.
+recovery.veln:52:33: error[type.division_by_zero]: division divisor is zero
+  note: recovery.veln:52:29: Division operation is here.
+recovery.veln:53:23: error[type.division_by_zero]: division divisor is zero
+  note: recovery.veln:53:19: Division operation is here.

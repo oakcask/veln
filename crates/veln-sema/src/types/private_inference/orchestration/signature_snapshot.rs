@@ -6,6 +6,7 @@ pub(in crate::types::private_inference) struct SignatureSnapshot {
     pub(in crate::types::private_inference) returns: FunctionReturnMap,
     aliases: BTreeMap<FunctionKey, Vec<FunctionKey>>,
     dirty: BTreeSet<usize>,
+    pub(in crate::types::private_inference) buffered_defers: Option<BufferedDefers>,
 }
 
 impl SignatureSnapshot {
@@ -29,6 +30,7 @@ impl SignatureSnapshot {
             returns: returns_by_path(functions),
             aliases,
             dirty: BTreeSet::new(),
+            buffered_defers: None,
         }
     }
 
@@ -58,6 +60,9 @@ impl SignatureSnapshot {
         }
         self.signatures.insert(key, signature.clone());
         self.dirty.insert(index);
+        if let Some(work) = &mut self.buffered_defers {
+            work.wake(index);
+        }
     }
 
     pub(super) fn take_changes(&mut self) -> BTreeSet<usize> {

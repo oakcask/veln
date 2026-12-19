@@ -156,17 +156,35 @@ impl ParameterTrial {
         allowed: &BTreeSet<usize>,
         excluded: &BTreeSet<usize>,
     ) -> TrialResult {
+        self.call_view.buffered_defers = Some(BufferedDefers::default());
         self.update_visibility(allowed, excluded, 0..self.signatures.len());
+        let mut validation = ValidationBatch::new(bodies, &self.body_view, &self.state, allowed);
         let mut made_progress = false;
         let mut ready = (0..call_sites.contributors.len()).collect();
         let mut writes = schedule.begin_trial();
         loop {
             let changes = self.infer_parameters(call_sites, bodies, schedule, ready, &mut writes);
             if changes.parameters.is_empty() {
-                return self.finish(made_progress);
+                // The deferred candidates were already allowed, so their wait
+                // flags did not affect visibility. Settle them before publication.
+                bodies.run(
+                    BTreeSet::new(),
+                    validation.take(),
+                    &mut self.signatures,
+                    &mut self.body_view,
+                    &mut self.state,
+                    None,
+                );
+                let dirty = self.body_view.take_changes();
+                let rejected = self.rejected_exposures(&dirty);
+                return if rejected.is_empty() {
+                    self.finish(made_progress)
+                } else {
+                    TrialResult::Rejected(rejected)
+                };
             }
             made_progress = true;
-            let dirty = self.recheck_after_parameters(bodies, &changes);
+            let dirty = self.recheck_after_parameters(bodies, &changes, &mut validation);
             let rejected = self.rejected_exposures(&dirty);
             if !rejected.is_empty() {
                 return TrialResult::Rejected(rejected);
@@ -196,6 +214,7 @@ impl ParameterTrial {
         &mut self,
         bodies: &mut BodyReturnPass<'_>,
         changes: &TrialChanges,
+        validation: &mut ValidationBatch,
     ) -> BTreeSet<usize> {
         self.state.prepare_after_call_site_inference();
         let affected = changes.affected_bodies(bodies, &self.state);
@@ -214,6 +233,7 @@ impl ParameterTrial {
             &mut self.signatures,
             &mut self.body_view,
             &mut self.state,
+            Some(validation),
         );
         self.body_view.take_changes()
     }

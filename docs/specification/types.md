@@ -5069,10 +5069,14 @@ inference.
 
 If the written result is instead an ADT `Box` with a constructor `Box(Int)`,
 `match fixed(true, false)` can supply `Int` for `Box(n) => n / 0`, even
-when the failed scrutinee has no ordinary result type. This diagnostic-only
-selection requires the written owner, a possible tag, the declared payload
-count, and a valid pattern; for example, repeated bindings in `Pair(n, n)`
-do not establish an operand type. A wrong value argument count or a written
+when the failed scrutinee has no ordinary result type. The written type can
+also supply this evidence when the call is saved in an unannotated binding
+or when a nested pattern selects it from a constructor payload whose entire
+type comes from that argument. The written type belongs to that payload, not
+to other payloads that share its type parameter. This diagnostic-only selection
+requires the written owner, a possible tag, the declared payload count, and a
+valid pattern. For example, repeated bindings in `Pair(n, n)` do not establish
+an operand type. A wrong value argument count or a written
 result that depends on a type parameter cannot supply this selection. The
 same pattern requirements apply to an explicit call with the same fixed type.
 A selected fixed payload can supply evidence through a record field, the
@@ -5135,6 +5139,9 @@ shows that a fixed payload type does not admit a malformed construction.
 The [`compound payload check`](../../examples/specification/check/integer-zero-divisor-compound-payloads/)
 contrasts fixed payload projections with invalid patterns and type-dependent
 written results. The check in
+`examples/specification/check/integer-zero-divisor-saved-generic-payloads/`
+compares the divisor locations after saving and wrapping a refused call.
+The check in
 `examples/specification/check/integer-zero-divisors-human/` also verifies
 human messages for the zero divisor and the related operation.
 

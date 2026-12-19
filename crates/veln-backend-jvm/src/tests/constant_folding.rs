@@ -447,10 +447,26 @@ fn residual_zero_division_ir_preserves_output_cleanup_and_source_context() {
     let divisor_start = source.find("(2 - 1)").expect("divisor source offset");
     let operation_start = source.find("x / (2 - 1)").expect("operation source offset");
     let end = divisor_start + "(2 - 1)".len();
-    let expected_coordinates =
-        format!("\t7\t19\t{divisor_start}\t7\t26\t{end}\t7\t15\t{operation_start}\t7\t26\t{end}");
+    let hex_field =
+        |text: &str| -> String { text.bytes().map(|byte| format!("{byte:02x}")).collect() };
+    // Match the wire format expected by the CLI's located-division JSON test.
+    let expected_record = format!(
+        concat!(
+            "operator\t{}\t{}\t{}\t0\t{}",
+            "\t7\t19\t{}\t7\t26\t{}", // Divisor start and end.
+            "\t7\t15\t{}\t7\t26\t{}", // Operation start and end.
+        ),
+        hex_field("runtime.division_by_zero"),
+        hex_field("division divisor is zero"),
+        hex_field("/"),
+        hex_field("main.veln"),
+        divisor_start,
+        end,
+        operation_start,
+        end,
+    );
     let trace = trace.expect("division runtime trace");
-    assert!(trace.trim_end().ends_with(&expected_coordinates), "{trace}");
+    assert_eq!(trace.lines().collect::<Vec<_>>(), [expected_record]);
 }
 
 fn residual_zero_division_fixture(source: &str) -> TypedProgram {

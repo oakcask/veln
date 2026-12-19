@@ -1,6 +1,6 @@
 use super::*;
 use crate::aggregate_type_join::ConstructorTypeArgConstraints;
-use crate::analysis::body::divisor_operand_types::IntBranchEvidence;
+use crate::analysis::body::divisor_operand_types::ConstructorOperandEvidence;
 
 impl<'a> FunctionChecker<'a> {
     pub(in crate::analysis::body) fn infer_adt_constructor(
@@ -19,7 +19,7 @@ impl<'a> FunctionChecker<'a> {
         let diagnostic_count = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
         let mut argument_evidence =
-            vec![IntBranchEvidence::default(); constructor.descriptor.type_parameters.len()];
+            ConstructorOperandEvidence::new(constructor.descriptor.type_parameters.len());
         let mut inferred_type_args = self.infer_constructor_type_args(
             expr,
             args,
@@ -50,7 +50,7 @@ impl<'a> FunctionChecker<'a> {
         let inferred = adt::refined_constructed_type_from_args(constructor, type_args);
         self.divisor_admission
             .operand_types
-            .record_constructed_type(expr.node_id, &inferred, &argument_evidence);
+            .record_adt_constructed_type(expr.node_id, &inferred, constructor, argument_evidence);
         self.retain_expression_type(expr, &inferred, diagnostic_count, rejected_before);
         inferred
     }
@@ -107,7 +107,7 @@ impl<'a> FunctionChecker<'a> {
         args: &[Expr],
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor,
-        argument_evidence: &mut [IntBranchEvidence],
+        argument_evidence: &mut ConstructorOperandEvidence,
     ) -> Vec<Type> {
         let diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
@@ -153,7 +153,7 @@ impl<'a> FunctionChecker<'a> {
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor,
         type_args: &mut ConstructorTypeArgConstraints,
-        argument_evidence: &mut [IntBranchEvidence],
+        argument_evidence: &mut ConstructorOperandEvidence,
     ) -> bool {
         let arg_expected = self.constructor_payload_expected(
             call,

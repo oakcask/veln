@@ -287,7 +287,8 @@ pub(super) fn private_call_site_function_lookup<'a>(
 }
 
 // Bare names prefer the current owner, then select unambiguous public imports.
-fn private_bare_function_lookup<'a>(
+// This lookup does not record a body-return read.
+pub(super) fn private_bare_function_lookup<'a>(
     name: &str,
     current_module: Option<&str>,
     current_package: Option<&str>,
@@ -402,6 +403,7 @@ impl PrivateCallSiteConstraintContext<'_> {
                 &signature.type_parameters,
             )
         {
+            self.save_before_write(index);
             self.functions[index].return_type = inferred;
             self.changed.insert(index);
         } else {
@@ -418,15 +420,25 @@ impl PrivateCallSiteConstraintContext<'_> {
         let Some(&index) = self.indices.get(key) else {
             return;
         };
-        let signature = &mut self.functions[index];
-        if !private_signature_contribution_has_foreign_type_parameter(
+        if private_signature_contribution_has_foreign_type_parameter(
             &inferred,
-            &signature.type_parameters,
-        ) && let Some(current) = slot(signature)
+            &self.functions[index].type_parameters,
+        ) {
+            return;
+        }
+        self.save_before_write(index);
+        if let Some(current) = slot(&mut self.functions[index])
             && current.contains_unknown()
         {
             *current = inferred;
             self.changed.insert(index);
+        }
+    }
+
+    fn save_before_write(&mut self, index: usize) {
+        if let Some(undo) = &mut self.undo {
+            undo.entry(index)
+                .or_insert_with(|| (self.functions[index].clone(), self.changed.contains(&index)));
         }
     }
 }

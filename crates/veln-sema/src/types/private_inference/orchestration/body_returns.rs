@@ -3,8 +3,10 @@ use std::sync::Arc;
 
 mod parameter_rechecks;
 mod return_reads;
+mod validation_batch;
 pub(in crate::types::private_inference) use return_reads::BodyReturnReads;
 use return_reads::BodyReturnWaits;
+use validation_batch::ValidationBatch;
 
 #[derive(Clone, Default)]
 pub(crate) struct BodyReturnState {
@@ -118,7 +120,7 @@ pub(crate) fn infer_private_function_body_return_types(
     }
     let mut snapshot = pass.snapshot(module, functions, explicit_calls);
     let rechecks = state.provisional.clone();
-    pass.run(pending, rechecks, functions, &mut snapshot, state);
+    pass.run(pending, rechecks, functions, &mut snapshot, state, None);
 }
 
 fn needs_body_return(index: usize, functions: &[FunctionSignature], replay: &ReturnReplay) -> bool {
@@ -170,6 +172,7 @@ impl<'a> BodyReturnPass<'a> {
         functions: &mut [FunctionSignature],
         snapshot: &mut SignatureSnapshot,
         state: &mut BodyReturnState,
+        mut validation: Option<&mut ValidationBatch>,
     ) {
         loop {
             // Publish positive changes together, then wake only readers of
@@ -178,6 +181,9 @@ impl<'a> BodyReturnPass<'a> {
             let mut changes =
                 self.infer_round(std::mem::take(&mut pending), functions, snapshot, state);
             if changes.is_empty() {
+                if let Some(validation) = validation.as_deref_mut() {
+                    validation.queue(&mut rechecks);
+                }
                 changes = self.recheck_provisional_divisor_refusals(
                     std::mem::take(&mut rechecks),
                     functions,

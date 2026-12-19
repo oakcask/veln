@@ -28,3 +28,28 @@ pub fn refused_projected_call() -> Result<Int, String>
 	(result(true, false)?).n % 0
 	Ok(1)
 end
+
+type Box
+	Box(Int)
+end
+
+type Wrap<T>
+	Wrap(item: T)
+end
+
+fn fixed_box<T>(tag: T, n: Int) -> Box
+	Box(n)
+end
+
+pub fn saved_failed_call(x: Int) -> Int
+	let saved = fixed_box(true, x / 0)
+	match saved
+		Box(n) => n / 0
+	end
+end
+
+pub fn wrapped_failed_call(x: Int) -> Int
+	match Wrap(fixed_box(true, x / 0))
+		Wrap(Box(n)) => n / 0
+	end
+end

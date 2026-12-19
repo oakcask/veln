@@ -31,13 +31,69 @@ pub(super) struct OperandEvidence {
     diagnostic: Option<DiagnosticSelection>,
 }
 
-// Exact diagnostic-only shapes survive a field save/read. Unlike `extra`,
-// they are not combined with evidence from other branches. Share the sparse
-// field map so an alias or projection does not copy the enclosing record.
+// Exact diagnostic-only shapes survive lexical saves and value projections.
+// Unlike `extra`, they are not combined with evidence from other branches.
+// Share the sparse maps so a projection does not copy the enclosing value.
 #[derive(Clone)]
-enum DiagnosticSelection {
+pub(super) enum DiagnosticSelection {
     Written(Arc<Type>),
     Fields(Arc<BTreeMap<String, Self>>),
+    Payloads(Arc<DiagnosticPayloads>),
+}
+
+// Exact selections belong to a value's payload, not to the inferred type
+// parameter. Two payloads using the same parameter can have different tags.
+pub(super) struct DiagnosticPayloads {
+    owner: String,
+    tag: String,
+    selections: BTreeMap<usize, DiagnosticSelection>,
+}
+
+impl DiagnosticSelection {
+    pub(super) fn written_type(&self) -> Option<&Type> {
+        match self {
+            Self::Written(ty) => Some(ty),
+            _ => None,
+        }
+    }
+
+    pub(super) fn field(&self, name: &str) -> Option<&Self> {
+        match self {
+            Self::Fields(fields) => fields.get(name),
+            _ => None,
+        }
+    }
+
+    pub(super) fn payload(
+        &self,
+        owner: &Type,
+        constructor: AdtConstructor,
+        index: usize,
+    ) -> Option<&Self> {
+        match self {
+            Self::Payloads(payloads)
+                if nominal_arguments(owner).is_some_and(|(owner, _)| owner == payloads.owner)
+                    && constructor.variant.name == payloads.tag =>
+            {
+                payloads.selections.get(&index)
+            }
+            _ => None,
+        }
+    }
+}
+
+pub(super) struct ConstructorOperandEvidence {
+    arguments: Vec<IntBranchEvidence>,
+    selections: BTreeMap<usize, DiagnosticSelection>,
+}
+
+impl ConstructorOperandEvidence {
+    pub(super) fn new(parameters: usize) -> Self {
+        Self {
+            arguments: vec![IntBranchEvidence::default(); parameters],
+            selections: BTreeMap::new(),
+        }
+    }
 }
 
 impl OperandEvidence {
@@ -50,10 +106,12 @@ impl OperandEvidence {
     }
 
     pub(super) fn written_type(&self) -> Option<&Type> {
-        match &self.diagnostic {
-            Some(DiagnosticSelection::Written(ty)) => Some(ty),
-            _ => None,
-        }
+        self.diagnostic_selection()
+            .and_then(DiagnosticSelection::written_type)
+    }
+
+    pub(super) fn diagnostic_selection(&self) -> Option<&DiagnosticSelection> {
+        self.diagnostic.as_ref()
     }
 
     pub(super) fn record_field(&self, name: &str) -> Self {
@@ -64,9 +122,7 @@ impl OperandEvidence {
                     selected = selected.with_diagnostic_selection(ty);
                 }
             }
-            Some(DiagnosticSelection::Fields(fields)) => {
-                selected.diagnostic = fields.get(name).cloned();
-            }
+            Some(selection) => selected.diagnostic = selection.field(name).cloned(),
             None => {}
         }
         selected
@@ -110,18 +166,24 @@ impl OperandEvidence {
         if self.is_empty() {
             return Self::default();
         }
+        // The whole pattern was checked against this written shape. Keep its
+        // payload separate from the ordinary type, which can be a match hint.
+        if let Some(written) = self.written_type()
+            && let Some(selected) = adt::payload_type(written, constructor, index)
+        {
+            return Self::diagnostic_pattern_payload(&selected);
+        }
         let (identity, args) = nominal_arguments(owner).expect("resolved constructor owner");
         if self.missing.is_whole() && !self.extra.field(&nominal_owner(identity)).established {
             // A later selection does not restore an owner supplied only by
             // recovery, such as a nested ADT read from an invalid pattern.
             return Self::unwitnessed();
         }
-        if args.is_empty() {
-            return Self::default();
-        }
-        // Read evidence only for the nominal parameters used by this slot.
-        // Fixed parts come from the declaration, even if the input failed.
-        let evidence =
+        let mut evidence = if args.is_empty() {
+            Self::default()
+        } else {
+            // Read evidence only for the nominal parameters used by this slot.
+            // Fixed parts come from the declaration, even if the input failed.
             IntBranchEvidence::from_template(&payload_template(constructor, index), &|i| {
                 let mut observed = IntBranchEvidence::default();
                 if let Some(actual) = args.get(i) {
@@ -129,8 +191,14 @@ impl OperandEvidence {
                         .observe(actual, &mut observed);
                 }
                 observed
-            });
-        evidence.for_reported_type(payload)
+            })
+            .for_reported_type(payload)
+        };
+        evidence.diagnostic = self
+            .diagnostic_selection()
+            .and_then(|selection| selection.payload(owner, constructor, index))
+            .cloned();
+        evidence
     }
 
     pub(super) fn has_independent_selection(&self) -> bool {
@@ -347,23 +415,50 @@ impl IntTypeEvidence {
         );
     }
 
+    pub(super) fn record_adt_constructed_type(
+        &mut self,
+        node: NodeId,
+        reported: &Type,
+        constructor: AdtConstructor,
+        evidence: ConstructorOperandEvidence,
+    ) {
+        self.record_constructed_type(node, reported, &evidence.arguments);
+        if !evidence.selections.is_empty() {
+            let (owner, _) = nominal_arguments(reported).expect("constructed nominal type");
+            self.expressions.entry(node).or_default().diagnostic = Some(
+                DiagnosticSelection::Payloads(Arc::new(DiagnosticPayloads {
+                    owner: owner.to_owned(),
+                    tag: constructor.variant.name.clone(),
+                    selections: evidence.selections,
+                })),
+            );
+        }
+    }
+
     pub(super) fn observe_constructor_payload(
         &self,
         node: NodeId,
         actual: &Type,
         constructor: AdtConstructor,
         index: usize,
-        arguments: &mut [IntBranchEvidence],
+        constructor_evidence: &mut ConstructorOperandEvidence,
     ) {
+        let arguments = &mut constructor_evidence.arguments;
         if arguments.is_empty() || !has_int_evidence_paths(actual) {
             return;
         }
         let template = payload_template(constructor, index);
-        if let Type::InferenceSlot(index) = template {
-            self.observe_result(node, actual, &mut arguments[index]);
+        let operand = self.expression(node);
+        if let Type::InferenceSlot(parameter) = template {
+            operand.observe(actual, &mut arguments[parameter]);
+            // The argument supplies the entire type of this payload. Keep its
+            // exact diagnostic shape here, not in the merged type argument.
+            if let Some(selection) = operand.diagnostic {
+                constructor_evidence.selections.insert(index, selection);
+            }
         } else {
             let mut evidence = IntBranchEvidence::default();
-            self.observe_result(node, actual, &mut evidence);
+            operand.observe(actual, &mut evidence);
             evidence.contribute_template(&template, arguments);
         }
     }

@@ -3,6 +3,7 @@ use super::Cell;
 thread_local! {
     static SIGNATURE_LOOKUP_STEPS: Cell<usize> = const { Cell::new(0) };
     static BODY_RETURN_DEPENDENT_EDGES: Cell<usize> = const { Cell::new(0) };
+    static BODY_RETURN_LINES: Cell<usize> = const { Cell::new(0) };
     static BODY_RETURN_SCANS: Cell<usize> = const { Cell::new(0) };
     static BODY_RETURN_SNAPSHOTS: Cell<usize> = const { Cell::new(0) };
     static BODY_RETURN_SNAPSHOT_SIGNATURES: Cell<usize> = const { Cell::new(0) };
@@ -24,6 +25,7 @@ thread_local! {
 pub(crate) struct Snapshot {
     pub(crate) signature_lookup_steps: usize,
     pub(crate) body_return_dependent_edges: usize,
+    pub(crate) body_return_lines: usize,
     pub(crate) body_return_scans: usize,
     pub(crate) body_return_snapshots: usize,
     pub(crate) body_return_snapshot_signatures: usize,
@@ -44,6 +46,7 @@ pub(crate) struct Snapshot {
 pub(crate) fn reset() {
     SIGNATURE_LOOKUP_STEPS.set(0);
     BODY_RETURN_DEPENDENT_EDGES.set(0);
+    BODY_RETURN_LINES.set(0);
     BODY_RETURN_SCANS.set(0);
     BODY_RETURN_SNAPSHOTS.set(0);
     BODY_RETURN_SNAPSHOT_SIGNATURES.set(0);
@@ -65,6 +68,7 @@ pub(crate) fn snapshot() -> Snapshot {
     Snapshot {
         signature_lookup_steps: SIGNATURE_LOOKUP_STEPS.get(),
         body_return_dependent_edges: BODY_RETURN_DEPENDENT_EDGES.get(),
+        body_return_lines: BODY_RETURN_LINES.get(),
         body_return_scans: BODY_RETURN_SCANS.get(),
         body_return_snapshots: BODY_RETURN_SNAPSHOTS.get(),
         body_return_snapshot_signatures: BODY_RETURN_SNAPSHOT_SIGNATURES.get(),
@@ -89,6 +93,10 @@ pub(crate) fn record_signature_lookup_step() {
 
 pub(crate) fn record_body_return_dependent_edge() {
     BODY_RETURN_DEPENDENT_EDGES.set(BODY_RETURN_DEPENDENT_EDGES.get() + 1);
+}
+
+pub(crate) fn record_body_return_line() {
+    BODY_RETURN_LINES.set(BODY_RETURN_LINES.get() + 1);
 }
 
 pub(crate) fn record_body_return_scan() {

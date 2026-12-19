@@ -262,6 +262,13 @@ pub(super) fn infer_private_body_lines(
     let mut refused_prefix = false;
     let mut evaluations = RequiredInputs::new(context);
     for (index, line) in body.iter().enumerate() {
+        #[cfg(test)]
+        if context
+            .signatures_by_path
+            .is_some_and(|map| map.body_return_reads.is_some())
+        {
+            private_inference_counters::record_body_return_line();
+        }
         let is_tail = index + 1 == body.len();
         let (line_tail, line_may_contribute) =
             if is_tail && let BodyLineKind::Expr { expr } = &line.kind {

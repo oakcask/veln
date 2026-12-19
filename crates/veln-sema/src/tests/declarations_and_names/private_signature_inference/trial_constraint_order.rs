@@ -196,3 +196,37 @@ end
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn tentative_parameters_keep_distinct_contributors_for_duplicate_functions() {
+    let module = merged_modules(vec![
+        SourceFile::new(
+            "first.veln",
+            "fn writer() -> ()\n  defer\n    left(seed(true))\n    left(seed(true))\n    ()\n  end\n  ()\nend\n",
+        ),
+        SourceFile::new(
+            "second.veln",
+            "fn writer() -> ()\n  defer\n    right(seed(true))\n    right(seed(true))\n    ()\n  end\n  ()\nend\n",
+        ),
+        SourceFile::new(
+            "declarations.veln",
+            "fn seed(flag: Bool)\n  let result = if flag\n    1.0\n  else\n    seed(true)\n  end\n  defer\n    extra(seed(true))\n    ()\n  end\n  result\nend\nfn left(x)\n  x\nend\nfn right(x)\n  x\nend\nfn extra(x)\n  x\nend\n",
+        ),
+    ]);
+    let environment = TypeEnvironment::from_module(&module);
+    let diagnostics =
+        crate::pipeline::analyze_surface_module_with_environment_for_test(&module, &environment);
+    assert_eq!(
+        diagnostics
+            .iter()
+            .map(|diag| diag.id.as_str())
+            .collect::<Vec<_>>(),
+        ["name.duplicate"],
+        "{diagnostics:#?}"
+    );
+    for name in ["left", "right"] {
+        let signature = environment.function(name).unwrap();
+        assert_eq!(signature.params.as_slice(), &[Type::float()], "{name}");
+        assert_eq!(signature.return_type, Type::float(), "{name}");
+    }
+}

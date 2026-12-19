@@ -1,0 +1,63 @@
+type Box
+	Box(n: Int)
+end
+
+type Wrap<T>
+	Wrap(item: T)
+end
+
+fn fixed<T>(tag: T, n: Int) -> Box
+	Box(n)
+end
+
+pub fn saved(x: Int) -> Int
+	let saved = fixed(true, x / 0)
+	match saved
+		Box(n) => n / 0
+	end
+end
+
+pub fn wrapped(x: Int) -> Int
+	match Wrap(fixed(true, x / 0))
+		Wrap(Box(n)) => n / 0
+	end
+end
+
+pub fn direct(x: Int) -> Int
+	match fixed(true, x / 0)
+		Box(n) => n / 0
+	end
+end
+
+pub fn explicit(x: Int) -> Int
+	let saved = fixed<Bool>(true, x / 0)
+	match saved
+		Box(n) => n / 0
+	end
+end
+
+pub fn saved_inner_only(x: Int) -> Int
+	let saved = fixed(true, x / 0)
+	match saved
+		Box(n) => n / 1
+	end
+end
+
+pub fn wrapped_inner_only(x: Int) -> Int
+	match Wrap(fixed(true, x / 0))
+		Wrap(Box(n)) => n / 1
+	end
+end
+
+pub fn saved_nonzero(x: Int) -> Int
+	let saved = fixed(true, x / 1)
+	match saved
+		Box(n) => n / 1
+	end
+end
+
+pub fn wrapped_nonzero(x: Int) -> Int
+	match Wrap(fixed(true, x / 1))
+		Wrap(Box(n)) => n / 1
+	end
+end

@@ -1,4 +1,5 @@
 use super::*;
+use crate::analysis::body::divisor_operand_types::DiagnosticSelection;
 
 impl FunctionChecker<'_> {
     pub(super) fn constructor_pattern_bindings(
@@ -63,6 +64,7 @@ impl FunctionChecker<'_> {
                     if self.constructor_selection_is_valid(
                         pattern,
                         written,
+                        None,
                         context.in_let,
                         &mut HashSet::new(),
                         &mut |pattern, name, ty| {
@@ -122,10 +124,13 @@ impl FunctionChecker<'_> {
         &self,
         pattern: &'p Pattern,
         ty: &Type,
+        diagnostic: Option<&DiagnosticSelection>,
         in_let: bool,
         names: &mut HashSet<&'p str>,
         binding: &mut impl FnMut(&Pattern, &str, &Type),
     ) -> bool {
+        let written = diagnostic.and_then(DiagnosticSelection::written_type);
+        let selected_type = written.unwrap_or(ty);
         match &pattern.kind {
             PatternKind::Binding(name) => {
                 if !valid_value_binding_name(name)
@@ -137,31 +142,52 @@ impl FunctionChecker<'_> {
                 {
                     return false;
                 }
-                binding(pattern, name, ty);
+                binding(pattern, name, selected_type);
                 true
             }
             PatternKind::Constructor { name, args, .. } => {
-                let Some(constructor) = self.select_pattern_constructor(name, args.len(), ty)
+                let Some(constructor) =
+                    self.select_pattern_constructor(name, args.len(), selected_type)
                 else {
                     return false;
                 };
+                if written.is_some()
+                    && *ty != Type::Unknown
+                    && (!adt::type_matches_descriptor(ty, constructor.descriptor)
+                        || matches!(ty, Type::VariantRefinement { variants, .. }
+                            if !variants.contains(&constructor.variant.name)))
+                {
+                    return false;
+                }
                 args.iter().enumerate().all(|(index, child)| {
-                    adt::payload_type(ty, constructor, index).is_some_and(|payload| {
-                        self.constructor_selection_is_valid(child, &payload, in_let, names, binding)
+                    adt::payload_type(selected_type, constructor, index).is_some_and(|payload| {
+                        let child_selection = diagnostic
+                            .and_then(|selection| selection.payload(ty, constructor, index));
+                        self.constructor_selection_is_valid(
+                            child,
+                            &payload,
+                            child_selection,
+                            in_let,
+                            names,
+                            binding,
+                        )
                     })
                 })
             }
             PatternKind::Record(fields) => {
-                let Type::Record(expected) = ty else {
+                let Type::Record(expected) = selected_type else {
                     return false;
                 };
-                self.record_selection_is_valid(fields, expected, in_let, names, binding)
+                self.record_selection_is_valid(fields, expected, diagnostic, in_let, names, binding)
             }
             PatternKind::Wildcard => true,
             _ => {
                 !in_let
-                    && literal_or_unit_pattern_is_compatible(pattern, ty, &self.environment.adts)
-                        == Some(true)
+                    && literal_or_unit_pattern_is_compatible(
+                        pattern,
+                        selected_type,
+                        &self.environment.adts,
+                    ) == Some(true)
             }
         }
     }
@@ -197,6 +223,7 @@ impl FunctionChecker<'_> {
         &self,
         fields: &'p [veln_ast::PatternField],
         expected: &[(String, Type)],
+        diagnostic: Option<&DiagnosticSelection>,
         in_let: bool,
         names: &mut HashSet<&'p str>,
         binding: &mut impl FnMut(&Pattern, &str, &Type),
@@ -209,7 +236,14 @@ impl FunctionChecker<'_> {
         fields.iter().all(|field| {
             seen.insert(field.name.as_str())
                 && by_name.get(field.name.as_str()).is_some_and(|ty| {
-                    self.constructor_selection_is_valid(&field.pattern, ty, in_let, names, binding)
+                    self.constructor_selection_is_valid(
+                        &field.pattern,
+                        ty,
+                        diagnostic.and_then(|selection| selection.field(&field.name)),
+                        in_let,
+                        names,
+                        binding,
+                    )
                 })
         })
     }
@@ -243,12 +277,13 @@ impl FunctionChecker<'_> {
         if context.direct_refined_match_validation && args.len() != expected_payload_count {
             self.report_constructor_pattern_arity(pattern, constructor, args.len());
         }
-        let evidence = context.evidence.filter(|_| {
+        let evidence = context.evidence.filter(|evidence| {
             resolved_shape
                 && (context.constructor_selection_checked
                     || self.constructor_selection_is_valid(
                         pattern,
                         scrutinee_type,
+                        evidence.diagnostic_selection(),
                         context.in_let,
                         &mut HashSet::new(),
                         &mut |_, _, _| {},

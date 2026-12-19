@@ -143,6 +143,34 @@ impl BodyReturnReads {
         self.current.lock().unwrap().waits.parameters = true;
     }
 
+    #[cfg(test)]
+    pub(super) fn assert_no_pending_reads(&self) {
+        let current = self.current.lock().unwrap();
+        assert!(current.callees.is_empty() && current.parameter_owners.is_empty());
+        assert!(!current.waits.dividend && !current.waits.parameters);
+    }
+
+    pub(super) fn covers(
+        &self,
+        key: &FunctionKey,
+        reader: usize,
+        dependents: &BTreeMap<usize, BTreeSet<usize>>,
+        parameter_dependents: &BTreeMap<usize, BTreeSet<usize>>,
+    ) -> bool {
+        let has_reader = |edges: &BTreeMap<usize, BTreeSet<usize>>, owner| {
+            edges
+                .get(owner)
+                .is_some_and(|readers| readers.contains(&reader))
+        };
+        self.omitted
+            .get(key)
+            .is_none_or(|owner| has_reader(dependents, owner))
+            && self
+                .omitted_parameters
+                .get(key)
+                .is_none_or(|(owner, _)| has_reader(parameter_dependents, owner))
+    }
+
     pub(super) fn finish(
         &self,
         caller: usize,
