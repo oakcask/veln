@@ -36,7 +36,7 @@ fn inferred_type_contains(inferred: &Type, current: &Type) -> bool {
 }
 
 mod call_site_schedule;
-use call_site_schedule::TrialCallSiteSchedule;
+use call_site_schedule::{TrialCallSiteSchedule, TrialWriteFrontier};
 mod signature_snapshot;
 pub(super) use signature_snapshot::SignatureSnapshot;
 
@@ -78,7 +78,7 @@ fn infer_private_call_site_types(
 
 struct TrialCallSiteWork<'a> {
     contributors: &'a BTreeSet<usize>,
-    lexical: &'a BTreeSet<usize>,
+    writes: &'a TrialWriteFrontier,
     advance: &'a mut AdvanceCallSites<'a>,
 }
 
@@ -162,7 +162,7 @@ impl<'a> CallSitePass<'a> {
             let mut local_changes = BTreeSet::new();
             let lexical = trial
                 .as_ref()
-                .is_some_and(|trial| trial.lexical.contains(&index));
+                .is_some_and(|trial| trial.writes.is_lexical(index));
             let mut advance_local = |functions: &mut [FunctionSignature],
                                      snapshot: &mut SignatureSnapshot,
                                      slots: &mut PrivateSlotMap,
@@ -192,7 +192,7 @@ impl<'a> CallSitePass<'a> {
         changed
     }
 
-    fn refresh_slots(&self, signature: &FunctionSignature, slots: &mut PrivateSlotMap) {
+    fn refresh_slots(&self, signature: &FunctionSignature, slots: &mut PrivateSlotMap) -> bool {
         let key = signature_key(signature);
         if let Some((params, result)) = slots.get_mut(&key) {
             let function = self.function_by_path[&key];
@@ -202,8 +202,10 @@ impl<'a> CallSitePass<'a> {
             *result &= return_type_can_change(signature);
             if !*result && !params.iter().any(|omitted| *omitted) {
                 slots.remove(&key);
+                return true;
             }
         }
+        false
     }
 }
 

@@ -159,8 +159,9 @@ impl ParameterTrial {
         self.update_visibility(allowed, excluded, 0..self.signatures.len());
         let mut made_progress = false;
         let mut ready = (0..call_sites.contributors.len()).collect();
+        let mut writes = schedule.begin_trial();
         loop {
-            let changes = self.infer_parameters(call_sites, bodies, schedule, ready);
+            let changes = self.infer_parameters(call_sites, bodies, schedule, ready, &mut writes);
             if changes.parameters.is_empty() {
                 return self.finish(made_progress);
             }
@@ -171,7 +172,7 @@ impl ParameterTrial {
                 return TrialResult::Rejected(rejected);
             }
             let changed = self.update_visibility(allowed, excluded, dirty);
-            ready = schedule.wake(changed, &self.slots);
+            ready = schedule.wake(changed, &writes);
         }
     }
 
@@ -236,10 +237,12 @@ impl ParameterTrial {
         bodies: &mut BodyReturnPass<'_>,
         schedule: &TrialCallSiteSchedule,
         mut ready: BTreeSet<usize>,
+        writes: &mut TrialWriteFrontier,
     ) -> TrialChanges {
         let mut all = TrialChanges::default();
         let adts = bodies.adts;
         while !self.slots.is_empty() && !ready.is_empty() {
+            let mut settled = Vec::new();
             let mut advance = |functions: &mut [FunctionSignature],
                                call_view: &mut SignatureSnapshot,
                                slots: &mut PrivateSlotMap,
@@ -247,7 +250,9 @@ impl ParameterTrial {
                 for index in changed {
                     all.parameters.insert(index);
                     let signature = &functions[index];
-                    call_sites.refresh_slots(signature, slots);
+                    if call_sites.refresh_slots(signature, slots) {
+                        settled.push(index);
+                    }
                     self.body_view.refresh(index, signature);
                     if let Some(result) = advance_lexical_return(
                         index,
@@ -275,19 +280,22 @@ impl ParameterTrial {
                 adts,
                 Some(TrialCallSiteWork {
                     contributors: &ready,
-                    lexical: &schedule.lexical,
+                    writes,
                     advance: &mut advance,
                 }),
             );
             for &index in &buffered {
                 let signature = &self.signatures[index];
-                call_sites.refresh_slots(signature, &mut self.slots);
+                if call_sites.refresh_slots(signature, &mut self.slots) {
+                    settled.push(index);
+                }
                 self.body_view.refresh(index, signature);
                 self.call_view
                     .refresh(index, &visible_signature(signature, &self.hidden, index));
             }
             all.parameters.extend(buffered);
-            ready = schedule.wake(self.call_view.take_changes(), &self.slots);
+            schedule.retire(settled, writes);
+            ready = schedule.wake(self.call_view.take_changes(), writes);
         }
         all
     }

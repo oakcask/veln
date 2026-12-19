@@ -6,6 +6,7 @@ enum Dividend {
     IndependentCallArgument,
     RecursiveCallArgument,
     RecursiveCallChain,
+    RecursiveChainAfterDuplicate,
     RecursiveArgumentWithIndependentForwarder,
     MutuallyRecursiveCallArgument,
     BlockedByUnresolvedReturn,
@@ -166,6 +167,24 @@ fn recursive_dividend_resolves_before_a_defer_can_refuse_its_candidate() {
             &[incomplete, incomplete, incomplete, incomplete],
         ),
         (
+            "lexical chain advances after the duplicate call settles",
+            "Int",
+            Some("1"),
+            RecursiveChainAfterDuplicate,
+            true,
+            true,
+            &[],
+        ),
+        (
+            "refused Int candidate rolls back the promoted chain but not the independent relay",
+            "Int",
+            Some("0"),
+            RecursiveChainAfterDuplicate,
+            false,
+            false,
+            &[incomplete, incomplete, incomplete, incomplete],
+        ),
+        (
             "trial Int zero cannot publish its parameter but leaves an independent forwarder",
             "Int",
             Some("0"),
@@ -221,6 +240,7 @@ fn check_recursive_dividend_candidate(
         IndependentCallArgument | WrittenParameter => Some(&seed_type),
         RecursiveCallArgument
         | RecursiveCallChain
+        | RecursiveChainAfterDuplicate
         | MutuallyRecursiveCallArgument
         | BlockedByUnresolvedReturn
         | RecursiveArgumentWithIndependentForwarder => {
@@ -229,7 +249,9 @@ fn check_recursive_dividend_candidate(
     };
     let expected_relay = matches!(
         dividend,
-        IndependentCallArgument | RecursiveArgumentWithIndependentForwarder
+        IndependentCallArgument
+            | RecursiveArgumentWithIndependentForwarder
+            | RecursiveChainAfterDuplicate
     )
     .then(Type::float);
     let expected_refused = !publishes && matches!(dividend, Recursive | WrittenParameter);
@@ -240,7 +262,7 @@ fn check_recursive_dividend_candidate(
             result: expected_return,
             parameter: expected_parameter,
             relay: expected_relay.as_ref(),
-            finish: matches!(dividend, RecursiveCallChain)
+            finish: matches!(dividend, RecursiveCallChain | RecursiveChainAfterDuplicate)
                 .then_some(expected_parameter.unwrap_or(&Type::Unknown)),
             refused: expected_refused,
             ids,
@@ -263,6 +285,7 @@ fn recursive_dividend_source(
     let independent_call = if matches!(
         dividend,
         Dividend::RecursiveArgumentWithIndependentForwarder
+            | Dividend::RecursiveChainAfterDuplicate
     ) {
         "relay(wrapper())\n "
     } else {
@@ -286,6 +309,11 @@ fn recursive_dividend_source(
         Dividend::RecursiveCallChain => (
             "let next = source(f(true))\n finish(next)",
             "fn source(n)\n n\nend\nfn finish(value)\n value\nend\n".into(),
+        ),
+        Dividend::RecursiveChainAfterDuplicate => (
+            "let next = source(f(true))\n source(f(true))\n finish(next)",
+            "fn source(n)\n n\nend\nfn finish(value)\n value\nend\nfn wrapper()\n f(true)\n 2.0\nend\nfn relay(n)\n n\nend\n"
+                .into(),
         ),
         Dividend::RecursiveArgumentWithIndependentForwarder => (
             "source(f(true))",

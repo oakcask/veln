@@ -3,7 +3,12 @@ use crate::semantic_model::Type;
 use private_inference_counters::Snapshot;
 use std::fmt::Write as _;
 
-fn lexical_dependency_source(size: usize, chain: bool, divide: bool) -> SourceFile {
+fn lexical_dependency_source(
+    size: usize,
+    chain: bool,
+    divide: bool,
+    duplicate: bool,
+) -> SourceFile {
     let mut text = String::from(
         "fn f(flag: Bool)\n  let seed = if flag\n    1.0\n  else\n    f(true)\n  end\n  defer\n",
     );
@@ -15,6 +20,9 @@ fn lexical_dependency_source(size: usize, chain: bool, divide: bool) -> SourceFi
         };
         writeln!(text, "    let a{i} = g{i}({argument})").unwrap();
     }
+    if duplicate {
+        text.push_str("    g0(f(true))\n");
+    }
     if divide {
         writeln!(text, "    a{} / 0.0", size - 1).unwrap();
     }
@@ -25,8 +33,8 @@ fn lexical_dependency_source(size: usize, chain: bool, divide: bool) -> SourceFi
     SourceFile::new("main.veln", text)
 }
 
-fn lexical_dependency_work(size: usize, chain: bool, divide: bool) -> Snapshot {
-    let parsed = parse(&lexical_dependency_source(size, chain, divide));
+fn lexical_dependency_work(size: usize, chain: bool, divide: bool, duplicate: bool) -> Snapshot {
+    let parsed = parse(&lexical_dependency_source(size, chain, divide, duplicate));
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
     let module = lower_surface_ast(&parsed.tree);
     private_inference_counters::reset();
@@ -85,6 +93,11 @@ fn check_doubled_work(name: &str, small: &Snapshot, large: &Snapshot, failures: 
             large.trial_call_site_index_scans,
         ),
         (
+            "trial schedule edges",
+            small.trial_call_site_schedule_edges,
+            large.trial_call_site_schedule_edges,
+        ),
+        (
             "signature lookups",
             small.signature_lookup_steps,
             large.signature_lookup_steps,
@@ -102,14 +115,16 @@ fn check_doubled_work(name: &str, small: &Snapshot, large: &Snapshot, failures: 
 #[test]
 fn tentative_parameter_rechecks_bound_work_across_lexical_dependencies() {
     let mut failures = Vec::new();
-    for (name, chain, divide) in [
-        ("dependency chain", true, true),
-        ("independent arguments", false, true),
-        ("chain without division", true, false),
+    for (name, chain, divide, duplicate) in [
+        ("dependency chain", true, true, false),
+        ("independent arguments", false, true, false),
+        ("chain without division", true, false, false),
+        ("chain with a duplicate reference", true, true, true),
+        ("duplicate without division", true, false, true),
     ] {
         eprintln!("{name}: 80 and 160 parameters");
-        let small = lexical_dependency_work(80, chain, divide);
-        let large = lexical_dependency_work(160, chain, divide);
+        let small = lexical_dependency_work(80, chain, divide, duplicate);
+        let large = lexical_dependency_work(160, chain, divide, duplicate);
         check_doubled_work(name, &small, &large, &mut failures);
         eprintln!("{name}: {small:?} → {large:?}");
     }

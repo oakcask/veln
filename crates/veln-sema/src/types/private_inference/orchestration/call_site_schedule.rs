@@ -1,34 +1,90 @@
 use super::*;
 
 pub(super) struct TrialCallSiteSchedule {
-    pub(super) lexical: BTreeSet<usize>,
     readers: BTreeMap<usize, BTreeSet<usize>>,
-    writes: Vec<BTreeSet<FunctionKey>>,
+    targets: BTreeMap<usize, TrialTarget>,
+    initial_writes: TrialWriteFrontier,
+}
+
+struct TrialWriter {
+    contributor: usize,
+    blocks_lexical: bool,
+}
+
+#[derive(Default)]
+struct TrialTarget {
+    writers: Vec<TrialWriter>,
+    guarded_module: Option<usize>,
+}
+
+#[derive(Clone, Default)]
+struct TrialContributorWrites {
+    open: usize,
+    blockers: usize,
+    module: usize,
+    initially_lexical: bool,
+}
+
+#[derive(Clone)]
+pub(super) struct TrialWriteFrontier {
+    contributors: Vec<TrialContributorWrites>,
+    guarded_targets: Vec<usize>,
+}
+
+impl TrialWriteFrontier {
+    pub(super) fn is_lexical(&self, contributor: usize) -> bool {
+        let writes = &self.contributors[contributor];
+        // Preserve the original lexical path. A *new* promotion could also
+        // accelerate this body's inferred return, then feed competing writes
+        // in another body. Inferred private signatures are module-local, so
+        // conservatively keep the round order until its module is clear.
+        writes.open != 0
+            && writes.blockers == 0
+            && (writes.initially_lexical || self.guarded_targets[writes.module] == 0)
+    }
 }
 
 impl TrialCallSiteSchedule {
-    pub(super) fn wake(&self, changed: BTreeSet<usize>, slots: &PrivateSlotMap) -> BTreeSet<usize> {
-        if slots.is_empty() {
-            return BTreeSet::new();
+    pub(super) fn begin_trial(&self) -> TrialWriteFrontier {
+        self.initial_writes.clone()
+    }
+
+    // Retire writes only at a sweep boundary. Readers stay indexed: a
+    // settled parameter can be followed by a result becoming available.
+    pub(super) fn retire(&self, settled: Vec<usize>, writes: &mut TrialWriteFrontier) {
+        for owner in settled {
+            let target = &self.targets[&owner];
+            if let Some(module) = target.guarded_module {
+                writes.guarded_targets[module] -= 1;
+            }
+            for writer in &target.writers {
+                #[cfg(test)]
+                private_inference_counters::record_trial_call_site_schedule_edge();
+                let current = &mut writes.contributors[writer.contributor];
+                current.open -= 1;
+                current.blockers -= usize::from(writer.blocks_lexical);
+            }
         }
-        let mut ready = changed
+    }
+
+    pub(super) fn wake(
+        &self,
+        changed: BTreeSet<usize>,
+        writes: &TrialWriteFrontier,
+    ) -> BTreeSet<usize> {
+        changed
             .into_iter()
             .flat_map(|index| self.readers.get(&index).into_iter().flatten().copied())
-            .collect::<BTreeSet<_>>();
-        ready.retain(|&reader| {
-            self.writes[reader]
-                .iter()
-                .any(|key| slots.contains_key(key))
-        });
-        ready
+            .filter(|&reader| {
+                #[cfg(test)]
+                private_inference_counters::record_trial_call_site_schedule_edge();
+                writes.contributors[reader].open != 0
+            })
+            .collect()
     }
 }
 
 impl CallSitePass<'_> {
-    // Advancing a return inside a sweep can make a later argument concrete
-    // sooner. Keep the round order wherever that could change which of two
-    // independent constraints wins. A lexical region can advance when all
-    // of its writable slots have only one source, outside their own body.
     pub(super) fn trial_schedule(
         &self,
         slots: &PrivateSlotMap,
@@ -40,12 +96,54 @@ impl CallSitePass<'_> {
             private_inference_counters::record_trial_call_site_index_scan();
             self.index_trial_contributor(reader, function, slots, &mut index);
         }
-        let lexical = self.lexical_trial_contributors(slots, functions, &index);
-        TrialCallSiteSchedule {
-            lexical,
+        let exclusive = self.exclusive_trial_targets(slots, functions, &index);
+        let mut schedule = TrialCallSiteSchedule {
             readers: index.readers,
-            writes: index.writes,
+            targets: BTreeMap::new(),
+            initial_writes: TrialWriteFrontier {
+                contributors: Vec::with_capacity(self.contributors.len()),
+                guarded_targets: Vec::new(),
+            },
+        };
+        let mut modules = BTreeMap::new();
+        for (contributor, keys) in index.writes.into_iter().enumerate() {
+            let function = self.contributors[contributor];
+            let own_key = function_key(function);
+            let module = *modules
+                .entry((
+                    function.package_name.as_deref(),
+                    function.module_name.as_deref(),
+                ))
+                .or_insert_with(|| {
+                    let index = schedule.initial_writes.guarded_targets.len();
+                    schedule.initial_writes.guarded_targets.push(0);
+                    index
+                });
+            let mut initial = TrialContributorWrites {
+                module,
+                ..Default::default()
+            };
+            for key in keys {
+                #[cfg(test)]
+                private_inference_counters::record_trial_call_site_schedule_edge();
+                let target = schedule.targets.entry(self.indices[&key]).or_default();
+                if !exclusive.contains(&key) && target.guarded_module.is_none() {
+                    target.guarded_module = Some(module);
+                    schedule.initial_writes.guarded_targets[module] += 1;
+                }
+                let blocks_lexical =
+                    own_key.as_ref() == Some(&key) || target.guarded_module.is_some();
+                initial.open += 1;
+                initial.blockers += usize::from(blocks_lexical);
+                target.writers.push(TrialWriter {
+                    contributor,
+                    blocks_lexical,
+                });
+            }
+            initial.initially_lexical = initial.open != 0 && initial.blockers == 0;
+            schedule.initial_writes.contributors.push(initial);
         }
+        schedule
     }
 
     fn index_trial_contributor(
@@ -118,13 +216,17 @@ impl CallSitePass<'_> {
         bare
     }
 
-    fn lexical_trial_contributors(
+    // Count references across all contributors, not just writers in the
+    // candidate's body. An early signature update must not feed a competing
+    // write in another body. The target's own context-free body, checked
+    // without a return expectation, cannot supply a second parameter source.
+    fn exclusive_trial_targets<'a>(
         &self,
-        slots: &PrivateSlotMap,
+        slots: &'a PrivateSlotMap,
         functions: &[FunctionSignature],
         index: &TrialContributorIndex,
-    ) -> BTreeSet<usize> {
-        let exclusive = slots
+    ) -> BTreeSet<&'a FunctionKey> {
+        slots
             .keys()
             .filter(|key| {
                 index.write_counts.get(*key) == Some(&1)
@@ -132,19 +234,6 @@ impl CallSitePass<'_> {
                     && self.function_by_path.get(*key).is_some_and(|function| {
                         function.return_type.is_none() && context_free_body(&function.body)
                     })
-            })
-            .collect::<BTreeSet<_>>();
-        self.contributors
-            .iter()
-            .zip(&index.writes)
-            .enumerate()
-            .filter_map(|(index, (function, writes))| {
-                let can_write_own_slots =
-                    function_key(function).is_some_and(|key| slots.contains_key(&key));
-                (!can_write_own_slots
-                    && !writes.is_empty()
-                    && writes.iter().all(|key| exclusive.contains(key)))
-                .then_some(index)
             })
             .collect()
     }

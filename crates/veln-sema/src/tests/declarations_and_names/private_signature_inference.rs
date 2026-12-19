@@ -1,5 +1,6 @@
 use super::*;
 
+mod trial_constraint_order;
 #[test]
 fn private_function_reports_incomplete_annotation_inference() {
     let source = SourceFile::new("main.veln", "fn helper(value)\n  value\nend\n");

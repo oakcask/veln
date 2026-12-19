@@ -10,6 +10,7 @@ thread_local! {
     static CALL_SITE_LINES: Cell<usize> = const { Cell::new(0) };
     static CALL_SITE_SNAPSHOTS: Cell<usize> = const { Cell::new(0) };
     static CALL_SITE_SNAPSHOT_SIGNATURES: Cell<usize> = const { Cell::new(0) };
+    static TRIAL_CALL_SITE_SCHEDULE_EDGES: Cell<usize> = const { Cell::new(0) };
     static TRIAL_CALL_SITE_INDEX_SCANS: Cell<usize> = const { Cell::new(0) };
     static CALL_SITE_SCANS: Cell<usize> = const { Cell::new(0) };
     static CALLSITE_BUILTIN_PRESENCE_STEPS: Cell<usize> = const { Cell::new(0) };
@@ -30,6 +31,7 @@ pub(crate) struct Snapshot {
     pub(crate) call_site_lines: usize,
     pub(crate) call_site_snapshots: usize,
     pub(crate) call_site_snapshot_signatures: usize,
+    pub(crate) trial_call_site_schedule_edges: usize,
     pub(crate) trial_call_site_index_scans: usize,
     pub(crate) call_site_scans: usize,
     pub(crate) callsite_builtin_presence_steps: usize,
@@ -49,6 +51,7 @@ pub(crate) fn reset() {
     CALL_SITE_LINES.set(0);
     CALL_SITE_SNAPSHOTS.set(0);
     CALL_SITE_SNAPSHOT_SIGNATURES.set(0);
+    TRIAL_CALL_SITE_SCHEDULE_EDGES.set(0);
     TRIAL_CALL_SITE_INDEX_SCANS.set(0);
     CALL_SITE_SCANS.set(0);
     CALLSITE_BUILTIN_PRESENCE_STEPS.set(0);
@@ -69,6 +72,7 @@ pub(crate) fn snapshot() -> Snapshot {
         call_site_lines: CALL_SITE_LINES.get(),
         call_site_snapshots: CALL_SITE_SNAPSHOTS.get(),
         call_site_snapshot_signatures: CALL_SITE_SNAPSHOT_SIGNATURES.get(),
+        trial_call_site_schedule_edges: TRIAL_CALL_SITE_SCHEDULE_EDGES.get(),
         trial_call_site_index_scans: TRIAL_CALL_SITE_INDEX_SCANS.get(),
         call_site_scans: CALL_SITE_SCANS.get(),
         callsite_builtin_presence_steps: CALLSITE_BUILTIN_PRESENCE_STEPS.get(),
@@ -135,4 +139,8 @@ pub(crate) fn record_call_site_snapshot(signatures: usize) {
 
 pub(crate) fn record_trial_call_site_index_scan() {
     TRIAL_CALL_SITE_INDEX_SCANS.set(TRIAL_CALL_SITE_INDEX_SCANS.get() + 1);
+}
+
+pub(crate) fn record_trial_call_site_schedule_edge() {
+    TRIAL_CALL_SITE_SCHEDULE_EDGES.set(TRIAL_CALL_SITE_SCHEDULE_EDGES.get() + 1);
 }
