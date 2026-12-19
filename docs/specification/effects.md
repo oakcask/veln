@@ -269,12 +269,17 @@ does not restore the invocation effects of a call that uses it. When a private
 function's omitted return depends on a refused divisor result, calling it
 directly or through a local alias does not contribute its invocation effects.
 A [provisional recursive return](types.md#inference-rules) cannot justify an
-invocation while a required divisor check remains unresolved. If rechecking
-instead finds a `Float` dividend with an `Int` divisor, the operand mismatch
-alone does not prevent an independently supported return or suppress a valid
-consuming call's invocation effects. If rechecking finds a zero-divisor
-refusal in a required deferred evaluation, a call that consumes the return
-as an argument contributes no invocation effects of its own. This also applies
+invocation while a required divisor check remains unresolved. The same holds
+if a call that the return depends on still needs an omitted parameter type,
+even if the candidate tentatively supplies that type. Once the return settles,
+a valid consuming call contributes its invocation
+effects. For example, a `Float` dividend with an `Int` divisor can report an
+operand mismatch without suppressing the consuming call's effects. If
+rechecking a required deferred evaluation withdraws the return candidate,
+the consuming invocation still contributes no effects of its own, even if
+the final check cannot establish the dividend type and so reports no
+zero-divisor diagnostic. Calls supported by independent types are not
+subject to that withdrawal. The same boundary applies
 when the `defer` and the dependent tail are inside a nested `begin` block
 whose result is saved and then returned. Selecting an independent field can
 instead preserve the inferred return and the consuming invocation's effects

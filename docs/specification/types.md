@@ -2069,21 +2069,28 @@ call-site constraints. Other arguments can still infer omitted parameter types
 independently. For example, in a deferred `source(1.0) / 0`, the argument
 `1.0` can establish the omitted parameter of `fn source(n)`, whose tail is
 `n`, without using the provisional return of the enclosing function.
-If the deferred body instead calls `source(f(true))`, the provisional return
-can help recheck both `source`'s omitted parameter and the pending evaluation.
-An unvalidated candidate cannot constrain ordinary callers. If the recheck
-refuses the candidate, types inferred from it alone cannot constrain callers
-either; an independently known parameter type remains available.
+If the deferred body instead evaluates `source(f(true)) / 0`, the
+provisional return can supply a tentative type for `source`'s omitted
+parameter during rechecking. The candidate and types inferred from it alone
+can constrain ordinary callers only after the recheck settles the return.
+Independent types, such as a wrapper's `Float` tail after a discarded
+recursive call, can still constrain callers if the candidate is withdrawn.
 
-When the dividend settles as `Float`, the `Int` divisor reports a type
-mismatch, not a zero-divisor refusal. The result can then constrain callers,
-including an omitted parameter of a forwarding function. When the dividend
-settles as `Int`, the zero divisor refuses the required evaluation and the
-candidate is not published. The
+With a `Float` candidate, `source(f(true)) / 0` can settle the return as
+`Float`. The `Int` divisor reports a type mismatch, not a zero-divisor
+refusal. With an `Int` candidate, rechecking can discover a refusal and
+withdraw the candidate. If `source`'s parameter and return depended solely
+on that candidate, they remain unresolved. The rejected candidate alone
+cannot justify a zero-divisor diagnostic in the final check. A written `Int`
+parameter with `source` returning that parameter still supplies independent
+`Int` evidence for that diagnostic. The
 [`recursive dividend check`](../../examples/specification/check/integer-zero-divisor-recursive-dividend-json/)
-verifies the `Float` mismatch at the divisor and the effect from a caller
-that uses the `Float` result. An unrelated ordinary statement with a divisor
-error does not remove a type supplied by a non-provisional, independent tail.
+verifies the `Float` mismatch and the consuming caller's effect. The
+[recursive dividend semantic tests](#references) contrast the tentative and
+written `Int` parameters and check that an independent wrapper can still
+constrain its caller. An unrelated ordinary
+statement with a divisor error does not remove a type supplied by a
+non-provisional, independent tail.
 
 The checks in `examples/specification/check/private-recursive-guard-inference/`
 and `examples/specification/check/private-recursive-composite-inference/`
@@ -5276,6 +5283,10 @@ exercises static admission of the computed divisor.
   [`reversed`](../../examples/specification/check/numeric-syntax-source-identity-reverse-json/),
   and [`dependency-owned`](../../examples/specification/check/numeric-syntax-source-identity-owners-forward-json/)
   inputs.
+- Recursive dividend rechecking:
+  `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls/candidate_publication/recursive_dividends.rs`
+  checks candidate withdrawal, settled signature types, and consuming call
+  instances and effects.
 - Diagnostic-only callable fields:
   [`branch evidence tests`](../../crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls/branch_evidence.rs)
   compare first and last field selections across successive branch joins,

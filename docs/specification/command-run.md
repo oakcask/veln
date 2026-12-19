@@ -91,10 +91,11 @@ code during initialization.
 
 Variant-refinement errors inside that existing analysis boundary block backend
 launch, including errors for which recovery retains a type or constructor
-identity. Human and JSON output derive the diagnostic code, details, primary
-span, and related notes from the same diagnostic. Entry resolution and argument
-validation gate reachable lowering, so an invalid invocation reports its entry
-or argument failure before a reachable refinement error.
+identity. Human and JSON output render the same underlying diagnostic using
+[their respective fields and locations](run-json.md#static-diagnostic-gate).
+Entry resolution and argument validation gate reachable lowering, so an
+invalid invocation reports its entry or argument failure before a reachable
+refinement error.
 
 A reachable `begin` expression or `defer` statement proceeds through
 checked-core and typed-IR readiness and executes through the JVM backend. Its

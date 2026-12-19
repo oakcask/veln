@@ -88,10 +88,12 @@ veln --help
 | `veln lsp` | Start the language server on stdio. |
 | `veln mcp` | Start the MCP server on stdio. |
 
-In the examples that use `.`, run the command from the
+Run the examples that use `.` from the
 [package root](docs/specification/command-analysis.md#shared-command-analysis)
 to select the whole package. From a subdirectory, `.` names that directory
-without changing the package root.
+without changing the package root. For [`metrics`](docs/specification/command-metrics.md#selection-and-partial-analysis),
+the path selects module subjects; dependency analysis still uses the whole
+project graph.
 Use `veln <command> --help` for arguments and options.
 
 ## Documentation

@@ -532,7 +532,11 @@ have a written return type or an independently inferred result. A caller that
 expects an incompatible type still reports a mismatch in those cases. A
 [provisional recursive return](types.md#inference-rules) does not cause a
 caller mismatch if rechecking finds a zero-divisor refusal in an evaluation
-required by the return. For example, if a `defer` inside a `begin` block
+required by the return. If the dividend's `Int` evidence depends solely on a
+withdrawn return candidate, the affected private signature can instead report
+`type.private_inference_incomplete`, without `type.division_by_zero` at that
+operator. With independent `Int` evidence, the divisor diagnostic remains.
+For example, if a `defer` inside a `begin` block
 calls a helper that divides by constant zero, the error remains at the
 helper's divisor. Saving and later reading the dependent block result does
 not move the error to the caller or add a missing-effect error there. The

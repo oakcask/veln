@@ -2371,12 +2371,17 @@ keeps nested checks from proving the same operand tree repeatedly. For
 example, `x / (1 / (1 - 1))` supplies a refusal witness for the
 inner division, not the outer one. A refusal needs a matching `refused_divisor`
 fact at the right operand in a failed body. Neither a recovered `Int` nor an
-unrelated failure certifies refusal. Without the matching observation, an
-unresolved operand leaves the enclosing divisor check unsupported, even if a
-nested operator has its own proved operand refusal. The checker validates each
-`refused_divisor` observation separately from result derivation. The observation
-must name the right operand of the matching operator in a failed function body
-or handler clause. Module initializers do not supply executable divisor observations.
+unrelated failure certifies refusal. When the divisor evaluates to zero and
+there is no matching observation, lack of independent `Int` operand evidence
+leaves the enclosing divisor check unsupported. Even evidence that would
+contradict a reported divisor refusal does not certify refusal of the enclosing
+operator. For example, `(true + 1) % (1 - 1)` can count the `+` as refused
+without counting the `%` as refused. If independent evidence establishes both
+operands as `Int`, the missing observation fails the comparison instead. The
+checker validates each `refused_divisor` observation separately from result
+derivation. The observation must name the right operand of the matching
+operator in a failed function body or handler clause. Module initializers do
+not supply executable divisor observations.
 The owner failure is required even when operand type facts are missing. An
 operand type refusal on the same operator contradicts divisor refusal even
 when operand types are missing. A divisor proved nonzero or without a constant
@@ -2899,18 +2904,20 @@ not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
 The comparison does not check [provisional recursive results](../types.md#inference-rules).
 It does not check the types proposed while recursive calls are pending or
-whether rechecking a required evaluation withdraws a proposed type. This
-includes a pending local read after `defer`, a type argument solved by a
-sibling argument, and a constructor completed by context. If the selected
-tail depends on the omitted return across a body with `defer`, scalar flow
+whether rechecking a required evaluation withdraws a proposed type. It does
+not verify that an omitted parameter inferred from a provisional return is
+published only when that return settles, or that independent caller evidence
+remains available when the return is withdrawn. Compiler regression tests
+linked from the inference rules check these outcomes. Other cases outside
+this comparison include a pending local read after `defer`, a type argument
+solved by a sibling argument, and a constructor completed by context. If the
+selected tail depends on the omitted return across a body with `defer`, scalar flow
 reports an unsupported slot. It follows the dependency through resolved calls,
 including mutually recursive declarations, without requiring call admission.
 Deferred statements inside scoped blocks also trigger this limit, including
 when a constructor pattern selects a result from such a block. A discarded
 recursive read or an unselected field does not by itself make the selected
-result provisional. Independent scalar tails can still be compared. The
-compiler checks cited in the inference rules cover those candidate and
-refusal distinctions.
+result provisional. Independent scalar tails can still be compared.
 The generic call regressions in
 `crates/veln-sema/src/tests/generic_explicit_direct_calls/recovery.rs`
 separately compare instance admission and invocation effects for compatible
