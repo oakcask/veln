@@ -1298,9 +1298,11 @@ install that production client boundary.
   `schema.validation_failed` with the supplied offset and the failed field path
   or schema root. Schema predicates evaluate integer bitwise operations with
   signed 64-bit two's-complement behavior. A dynamic shift count outside
-  `0..63` stops execution with `runtime.invalid_shift_count`; it does not
-  return a schema validation `Err`. Integer division by zero during predicate
-  evaluation stays inside the schema-validation boundary. It returns
+  `0..63` raises an unlocated runtime failure instead of returning a schema
+  validation `Err`. See [run JSON runtime failures](run-json.md#runtime-failures)
+  for the report's identifier and count fields. Integer division by zero
+  during predicate evaluation stays inside the schema-validation boundary.
+  It returns
   `schema.validation_failed` with the supplied offset, the field or schema
   path, and a reason that identifies predicate evaluation failure; no host
   arithmetic exception escapes. Predicate references retain decoded `Int` or

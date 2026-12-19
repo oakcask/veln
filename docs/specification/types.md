@@ -1993,6 +1993,13 @@ inference. Both forms still report the arity and divisor errors. The
 contrasts these caller diagnostics and checks the local callable and
 collection boundaries above.
 
+An unresolved named call has no parameter context and cannot publish
+tentative local completions. The checker still checks its supplied arguments
+and carries their divisor refusals to the enclosing use. For example,
+`unknown(x / 0)` as a required handler argument follows the
+[required-input refusal rule](effects.md#ordered-handler-applications), even
+though `unknown` has no resolved signature.
+
 Constructor payloads can provide types to one another during checking, but
 that context cannot complete a local outside the construction if any payload
 is refused. For example, after `let xs = []`, a constructor parameter of

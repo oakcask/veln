@@ -99,6 +99,9 @@ A blocking source, lowering, or run-entry effect diagnostic stops the run
 before artifact generation or Java launch. It uses the
 [shared diagnostic envelope](diagnostics-json.md#envelope-and-common-fields),
 with `schema_version: 1` and no captured program `stdout` or `stderr` fields.
+The [run analysis gates](command-run.md#analysis-and-execution-gates) define
+which source diagnostics block entry lookup, including an invalid module
+identity derived from a selected source path.
 The envelope's `status` describes the diagnostics, not the process exit code.
 A blocking error diagnostic gives `status: "error"`. If typed IR is
 unavailable without an error diagnostic, the command still exits with status 1

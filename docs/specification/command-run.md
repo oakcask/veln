@@ -41,9 +41,13 @@ An earlier analysis error prevents entry validation and can emit the
 
 ## Analysis and execution gates
 
-Parse errors and invalid casing in a written module header in the selected
-analysis block `run` before entry lookup, even in a file that the entry does
-not use. Entry resolution, argument conversion, selected semantic diagnostics,
+Parse errors and invalid source-path module identities in the selected
+analysis block `run` before entry lookup, even in a selected file that the
+entry does not use. For example, selecting `App.veln` reports invalid module
+casing; a file outside the selected analysis does not contribute that error.
+A module header in a regular source file reports `module.source_mod`. An
+invalidly cased name in that header also reports `name.invalid_case`.
+Entry resolution, argument conversion, selected semantic diagnostics,
 reachable holes, checked-core readiness, and typed-IR readiness also gate
 backend launch. Reachability follows qualified calls through selected-file
 imports. An explicit alias qualifier and the import's full written path

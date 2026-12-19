@@ -2444,9 +2444,13 @@ least one result arm must independently establish `Int` at the selected path.
 A known non-`Int` type at the same path contradicts that evidence, in either
 arm order. For example, a join of two failed nongeneric calls with written
 results `{n: Int}` and `{n: Bool}` does not supply `Int` for `r.n` after
-saving the join in `r`. A later join does not erase the conflict. A missing
-path is not a competing type. A failed block prefix, an unselected field,
-or a nested zero-divisor refusal does not itself contradict the selected type.
+saving the join in `r`. A later join does not erase the conflict. The
+certificate rejects a reported refusal in this case even if no operand
+type was reported. In contrast, it requires the refusal at a constant
+zero when the supported proof establishes `Int` for both operands.
+A missing path is not a competing type. A failed block prefix, an unselected
+field, or a nested zero-divisor refusal does not itself contradict the
+selected type.
 
 The proof does not use operand type hints, recovered expression types,
 retained match binding types, or the divisor observation to establish `Int`.
@@ -2456,11 +2460,14 @@ observation, whereas a call whose generic result cannot be reconstructed
 leaves this comparison unsupported. In particular, the written-result proof
 for a fixed nongeneric call does not cover a failed ordinary generic call. The
 divisor certificate cannot use the generic declaration's fixed written
-result as evidence of `Int`. This leaves a join of failed generic calls and a
-field or constructor payload selected from a failed generic call's fixed
-result outside the proof. A local invocation of a callable field selected
-from that failed generic result is also unsupported, whether a field read or
-record pattern selects the callable directly or after one or more joins.
+result as evidence of `Int`. Such an unmodeled result could supply a competing
+type. An independently established `Int` in another arm does not certify
+agreement, including after a later join. The certificate can still reject
+an observation if the modeled arms already prove a conflict. A field or
+constructor payload selected from a failed generic call's fixed result is
+also outside the proof. This includes a local invocation of a callable
+field selected from that result by field access or a record pattern, whether
+selected directly or after one or more joins.
 Unsupported does not mean that no divisor diagnostic is required. The
 [`fixed generic call check`](../../../examples/specification/check/integer-zero-divisor-fixed-generic-calls/)
 checks the compiler's callable-field diagnostic, including after an `if`

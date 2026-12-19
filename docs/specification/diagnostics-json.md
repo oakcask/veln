@@ -1343,11 +1343,16 @@ handler keeps its mask and declaration effects. In either case, an independent
 argument effect can still cause `effect.missing_public`; the related
 `effect_provenance` note identifies the call that contributes it. If the
 public function uses the effect through a private wrapper, the note points to
-the wrapper call. The checks in
-`examples/specification/check/integer-zero-divisor-handler-recovery-context-human/`
-compare both diagnostic paths, and
-`examples/specification/check/integer-zero-divisor-handler-effects-human/`
-checks a retained effect that uses an earlier argument's local completion.
+the wrapper call. An unresolved call inside a construction argument still
+reports `name.unresolved` at its target and reports a divisor error within
+that argument if present. For a handler that masks `Ask` and declares `time`,
+`unknown(x / 0)` in a required position leaves `Ask`, not `time`, as the
+missing effect. With `unknown(x / 1)`, or with the refusal confined to a
+surplus position, the diagnostic instead identifies `time`. The
+check in `examples/specification/check/integer-zero-divisor-handler-recovery-context-human/`
+covers these outcomes both directly and through a private wrapper.
+The check in `examples/specification/check/integer-zero-divisor-handler-effects-human/`
+covers a retained effect that uses an earlier argument's local completion.
 
 A wrong operation argument count reports `core.call_arity_mismatch` at the
 whole `perform` expression. `details.facts.expected_argument_count` and
@@ -1896,6 +1901,11 @@ failed result arms agree on a record field or compiler `Ok` payload before a
 pattern selects the dividend. If written types conflict at the selected
 record field or `Result` success path, the original branch errors remain
 but conflicting evidence does not justify an additional zero-divisor error.
+For example, if two failed nongeneric calls have written results `{n: Int}`
+and `{n: Bool}`, reading `n` from their joined result does not justify a
+divisor error at `0` in `value.n / 0`, in either arm order. If the other arm
+provides no type for `n`, or disagrees only on a different field, an
+independently established `Int` for `n` still gives the divisor error.
 Likewise, a written type from a refused constructor argument can justify a
 diagnostic after selecting its own payload, but not after selecting a
 sibling payload that shares its type parameter. The
