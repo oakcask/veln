@@ -212,8 +212,9 @@ case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.
 
-An ordinary `Int` division by zero has `error.kind: "runtime"` and uses
-`details.id: "runtime.division_by_zero"`, `operator: "/"`, and numeric
+If ordinary `Int` division by zero is the uncaught primary failure,
+`error.kind` is `"runtime"` and the details use
+`id: "runtime.division_by_zero"`, `operator: "/"`, and numeric
 `divisor: 0`. This projection applies both to a zero read from a binding and
 to a closed divisor expression folded to zero. `divisor_span` identifies the
 original divisor expression and `operation_span` identifies the complete

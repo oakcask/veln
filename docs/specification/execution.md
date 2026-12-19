@@ -744,18 +744,22 @@ to choose where rounding or checked truncation takes place. On the JVM, these
 calls need no effect handler, and a failed conversion to `Int` returns `None`
 rather than raising a runtime error.
 
-When an ordinary `Int` division executes with a zero divisor, it raises
-`runtime.division_by_zero` at the divisor expression. This applies when the
-expression reads a binding as well as when a closed divisor folds to zero.
-The related note identifies the division that failed, even when several
-appear on the same source line. Earlier output remains observable, registered
-`defer` computations run once as their scopes unwind, and later statements
-on the failing path do not execute. This rule does not apply to `Float`
-division or to division operators written in
-[contract predicates](contracts.md#runtime-obligations), `satisfy` constraints,
-or schema predicates. The [run command](command-run.md#human-output-and-errors)
-and [run JSON](run-json.md#runtime-failures) specify how an uncaught division
-failure is reported. If the operation fails in a child task, the
+An ordinary `Int` division fails when its divisor evaluates to zero, whether
+it reads a binding or folds to zero. Earlier output remains observable,
+registered `defer` computations run once as their scopes unwind, and later
+statements on the failing path do not execute. When division by zero is the
+uncaught primary failure, the JVM entry boundary resolves its source location
+after unwinding. It reports `runtime.division_by_zero` at the divisor and
+identifies the failing operation in a related note, even when several
+operations appear on the same source line. The JVM's classfile and stack
+limits still apply.
+
+This located failure does not apply to `Float` division or to division
+operators written in [contract predicates](contracts.md#runtime-obligations),
+`satisfy` constraints, or schema predicates. The
+[run command](command-run.md#human-output-and-errors) and
+[run JSON](run-json.md#runtime-failures) specify how the failure is reported.
+If the operation fails in a child task, the
 [`task::join` contract](effects.md#concurrency-calls) governs what the caller
 observes when it joins that task.
 
@@ -1633,11 +1637,14 @@ than degrading it to a generic rendered result value.
   `-Xverify:all`, or to return the expected bounded backend failure for an
   oversized method, in
   [`class_builder.rs`](../../crates/veln-backend-jvm/src/classfile/class_builder.rs).
-- Division code-generation tests in
-  `crates/veln-backend-jvm/src/tests/division_codegen.rs` run wide calls, long
-  branches, and long methods with Java bytecode verification. They also check
-  that a contract division does not take on the location of a body division
-  in the same method.
+- JVM division tests in `crates/veln-backend-jvm/src/tests/division_codegen.rs`
+  check bytecode verification for wide calls, long branches, and long methods.
+  Contract arithmetic stays unlocated even when the same method contains a
+  located division. On Linux x86-64, fresh interpreted Java processes with a
+  bounded stack check that deep recursion preserves these distinct arithmetic
+  failures and that a child task's zero divisor does not exhaust its stack.
+  The long-method case also checks location reporting with JVM stack traces
+  disabled.
 - Host stack exhaustion with a waiting child task is checked for both run and
   reusable test entries in `crates/veln-backend-jvm/src/tests/concurrency.rs`.
 

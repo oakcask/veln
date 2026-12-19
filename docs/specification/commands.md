@@ -1,6 +1,6 @@
 ---
 role: routing
-update-when: A CLI command specification page is added, moved, reclassified, or removed.
+update-when: A CLI command specification page is added, moved, reclassified, or removed, or a shared CLI specification route changes scope.
 ---
 
 # Commands

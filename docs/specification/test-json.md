@@ -154,10 +154,12 @@ well. In these cases, `failure.kind` is `"runtime"`, the failure message reports
 the process exit status, and the details use the general runtime-failure shape.
 Unlike [`veln run --json`](run-json.md#runtime-failures), the test JSON boundary
 does not project `runtime.division_by_zero`, `runtime.remainder_by_zero`, or
-`runtime.invalid_shift_count` detail records. The human-readable division
-diagnostic remains in the captured stderr events, as the
-[`ordinary division case`](../../examples/specification/test/integer-division-zero-json/)
-checks.
+`runtime.invalid_shift_count` detail records. A general runtime failure has
+`failure.details: {}`. When there is no stdio trace for the case, its
+aggregate stderr event includes the human-readable division diagnostic. When
+a trace exists, `events` come from that trace, not from the JVM's raw stderr.
+The example at `examples/specification/test/integer-division-zero-json/case.toml`
+checks the failure details and output without a stdio trace.
 
 Tests or doctests that return `Err(value)` are reported as failed cases with
 `failure.kind: "result"`. The failure details use `kind: "result"` and

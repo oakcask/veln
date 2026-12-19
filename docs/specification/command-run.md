@@ -205,15 +205,16 @@ is specified by [run JSON](run-json.md). When the operation occurs in a
 runtime contract predicate, this runtime failure is reported instead of a
 contract-violation diagnostic.
 
-An ordinary `Int` division by zero fails with `runtime.division_by_zero` and
-the message `division divisor is zero` at the divisor expression, including
-when the divisor is read from a binding. The diagnostic names the source
-location instead of printing a JVM arithmetic stack trace. If constant folding
-reduces a shift count outside `0..63`, execution fails with
-`runtime.invalid_shift_count` at the original count expression. In both cases,
-a related note identifies the complete operation. Output produced before the
-failure is retained, registered cleanup runs, and later statements do not
-execute. [Run JSON](run-json.md#runtime-failures) defines the structured fields.
+If ordinary `Int` division by zero is the uncaught primary failure, `run`
+prints `runtime.division_by_zero` and the message `division divisor is zero`
+at the divisor expression, including when the divisor is read from a binding.
+The diagnostic names the source location instead of printing a JVM arithmetic
+stack trace. If constant folding reduces a shift count outside `0..63`,
+execution fails with `runtime.invalid_shift_count` at the original count
+expression. In both cases, a related note identifies the complete operation.
+Output produced before the failure is retained, registered cleanup runs, and
+later statements do not execute. [Run JSON](run-json.md#runtime-failures)
+defines the structured fields.
 
 ## Limits
 
