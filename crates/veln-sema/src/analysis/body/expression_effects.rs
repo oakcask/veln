@@ -1,5 +1,6 @@
 mod schema_operations;
 
+use super::super::companion_diagnostics::{PrivateTarget, private_companion_target_diagnostic};
 use super::*;
 
 type ResolvedHandler = Option<(String, Vec<String>, String)>;
@@ -362,15 +363,14 @@ impl<'a> FunctionChecker<'a> {
             }
             UserEffectPathResolution::PrivateCompanionTargetMismatch { effect, access } => {
                 self.infer_unconstrained_arguments(args);
-                self.diagnostics
-                    .push(private_companion_effect_target_diagnostic(
-                        expr.node_id.display("expr"),
-                        "perform_expression",
-                        &effect_path.join("::"),
-                        effect,
-                        access,
-                        effect_span.clone(),
-                    ));
+                self.diagnostics.push(private_companion_target_diagnostic(
+                    expr.node_id.display("expr"),
+                    "perform_expression",
+                    &effect_path.join("::"),
+                    PrivateTarget::Effect(effect),
+                    access,
+                    effect_span.clone(),
+                ));
                 None
             }
             UserEffectPathResolution::QuarantinedImportTarget => {
@@ -579,15 +579,14 @@ impl<'a> FunctionChecker<'a> {
             }
             HandlerPathResolution::PrivateCompanionTargetMismatch { handler, access } => {
                 self.infer_unconstrained_arguments(&entry.args);
-                self.diagnostics
-                    .push(private_companion_handler_target_diagnostic(
-                        expr.node_id.display("expr"),
-                        "handle_expression",
-                        &entry.handler.join("::"),
-                        handler,
-                        access,
-                        entry.handler_span.clone(),
-                    ));
+                self.diagnostics.push(private_companion_target_diagnostic(
+                    expr.node_id.display("expr"),
+                    "handle_expression",
+                    &entry.handler.join("::"),
+                    PrivateTarget::Handler(handler),
+                    access,
+                    entry.handler_span.clone(),
+                ));
                 None
             }
             HandlerPathResolution::QuarantinedImportTarget => {

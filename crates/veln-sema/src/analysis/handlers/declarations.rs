@@ -1,3 +1,4 @@
+use super::super::companion_diagnostics::{PrivateTarget, private_companion_target_diagnostic};
 use super::*;
 
 #[derive(Default)]
@@ -39,11 +40,11 @@ fn check_handler_declaration(
         UserEffectPathResolution::Found(effect) => effect,
         UserEffectPathResolution::PrivateCompanionTargetMismatch { effect, access } => {
             return HandlerAnalysis {
-                diagnostics: vec![private_companion_effect_target_diagnostic(
+                diagnostics: vec![private_companion_target_diagnostic(
                     handler.node_id.display("handler"),
                     "handler_declaration",
                     &handler.effect.join("::"),
-                    effect,
+                    PrivateTarget::Effect(effect),
                     access,
                     handler.effect_span.clone(),
                 )],

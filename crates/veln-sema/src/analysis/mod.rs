@@ -54,15 +54,15 @@ use crate::type_relations::{
 };
 use crate::type_syntax::parse_type_annotation;
 use crate::types::{
-    CompanionAccessTarget, EffectSignature, FunctionLookup, HandlerPathResolution,
-    HandlerSignature, MatchScrutineePatternInference, TypeEnvironment,
-    infer_match_scrutinee_type_from_constructor_patterns,
+    FunctionLookup, HandlerPathResolution, HandlerSignature, MatchScrutineePatternInference,
+    TypeEnvironment, infer_match_scrutinee_type_from_constructor_patterns,
 };
 
 #[cfg(feature = "typing-oracle")]
 pub(crate) use body::observe_body;
 mod body;
 pub(crate) mod boundary;
+mod companion_diagnostics;
 mod handlers;
 mod module_values;
 mod repair_reasoning;
@@ -130,131 +130,3 @@ pub(crate) use variant_refinement_visibility::{
 pub(crate) use variant_refinement_visibility::{
     reset_visibility_work, take_visibility_candidate_work, take_visibility_work,
 };
-
-fn private_companion_effect_target_diagnostic(
-    node_id: String,
-    boundary: &'static str,
-    effect_path: &str,
-    effect: &EffectSignature,
-    access: &CompanionAccessTarget,
-    span: SourceSpan,
-) -> Diagnostic {
-    let mut diagnostic = Diagnostic::new(
-        "effect.private_companion_target",
-        Severity::Error,
-        DiagnosticKind::Effect,
-        format!(
-            "private effect `{effect_path}` belongs to `{}` instead of companion target `{}`",
-            effect.module_name.clone().unwrap_or_default(),
-            access.target_module
-        ),
-        Some(span),
-        JsonValue::object([
-            ("phase", JsonValue::string("effect")),
-            ("node_id", JsonValue::string(node_id)),
-            ("boundary", JsonValue::string(boundary)),
-            ("effect", JsonValue::string(effect_path.to_string())),
-            (
-                "resolved_effect",
-                JsonValue::string(effect.qualified_name.clone()),
-            ),
-            (
-                "companion_path",
-                JsonValue::string(access.companion_path.clone()),
-            ),
-            (
-                "companion_target_module",
-                JsonValue::string(access.target_module.clone()),
-            ),
-            (
-                "effect_module",
-                JsonValue::string(effect.module_name.clone().unwrap_or_default()),
-            ),
-            ("reason", JsonValue::string("companion_target_mismatch")),
-        ]),
-    );
-    add_companion_target_related(&mut diagnostic, access, "effects");
-    diagnostic.related.push(JsonValue::object([
-        ("kind", JsonValue::string("effect_declaration")),
-        (
-            "message",
-            JsonValue::string(format!(
-                "Private effect `{}` is declared here.",
-                effect.qualified_name
-            )),
-        ),
-        ("effect", JsonValue::string(effect.qualified_name.clone())),
-        ("span", span_json(&effect.span)),
-    ]));
-    diagnostic
-}
-
-fn private_companion_handler_target_diagnostic(
-    node_id: String,
-    boundary: &'static str,
-    handler_path: &str,
-    handler: &HandlerSignature,
-    access: &CompanionAccessTarget,
-    span: SourceSpan,
-) -> Diagnostic {
-    let mut diagnostic = Diagnostic::new(
-        "handler.private_companion_target",
-        Severity::Error,
-        DiagnosticKind::Effect,
-        format!(
-            "private handler `{handler_path}` belongs to `{}` instead of companion target `{}`",
-            handler.module_name.clone().unwrap_or_default(),
-            access.target_module
-        ),
-        Some(span),
-        JsonValue::object([
-            ("phase", JsonValue::string("effect")),
-            ("node_id", JsonValue::string(node_id)),
-            ("boundary", JsonValue::string(boundary)),
-            ("handler", JsonValue::string(handler_path.to_string())),
-            (
-                "resolved_handler",
-                JsonValue::string(handler.qualified_name.clone()),
-            ),
-            (
-                "companion_path",
-                JsonValue::string(access.companion_path.clone()),
-            ),
-            (
-                "companion_target_module",
-                JsonValue::string(access.target_module.clone()),
-            ),
-            (
-                "handler_module",
-                JsonValue::string(handler.module_name.clone().unwrap_or_default()),
-            ),
-            ("reason", JsonValue::string("companion_target_mismatch")),
-        ]),
-    );
-    add_companion_target_related(&mut diagnostic, access, "handlers");
-    diagnostic
-}
-
-fn add_companion_target_related(
-    diagnostic: &mut Diagnostic,
-    access: &CompanionAccessTarget,
-    private_subject: &str,
-) {
-    diagnostic.related.push(JsonValue::object([
-        ("kind", JsonValue::string("companion_target")),
-        (
-            "message",
-            JsonValue::string(format!(
-                "This test companion may access private {private_subject} only from target module `{}`.", access.target_module
-            )),
-        ),
-        (
-            "companion_path",
-            JsonValue::string(access.companion_path.clone()),
-        ),
-        (
-            "companion_target_module",
-            JsonValue::string(access.target_module.clone()),
-        ),
-    ]));
-}
