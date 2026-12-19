@@ -1993,12 +1993,13 @@ inference. Both forms still report the arity and divisor errors. The
 contrasts these caller diagnostics and checks the local callable and
 collection boundaries above.
 
-An unresolved named call has no parameter context and cannot publish
-tentative local completions. The checker still checks its supplied arguments
-and carries their divisor refusals to the enclosing use. For example,
-`unknown(x / 0)` as a required handler argument follows the
-[required-input refusal rule](effects.md#ordered-handler-applications), even
-though `unknown` has no resolved signature.
+An unresolved named call, including `unknown<Int>(x / 0)`, has no
+parameter context. Neither does a generic call whose omitted type arguments
+are not supported, such as an ordinary call to a joint type-and-row scheme.
+The checker still checks the supplied arguments and carries their divisor
+refusals to the enclosing use. It does not admit the invocation or publish
+tentative local completions from those arguments. In a handler construction,
+the refusal follows the [required-input rule](effects.md#ordered-handler-applications).
 
 Constructor payloads can provide types to one another during checking, but
 that context cannot complete a local outside the construction if any payload
@@ -4998,7 +4999,10 @@ non-`Int` type at the selected field contradicts an independent `Int`, even if
 contextual record checking reports `Int` there for recovery. For example,
 joining `{n: 1}` and `{n: true}` does not establish `Int` for `n / 0` when `n`
 is read from that record, in either arm order. A mismatch in a different field
-does not remove evidence for `n`.
+does not remove evidence for `n`. The competing type can come from a
+well-typed computation, such as `x == 1` with `x: Int`, rather than from a
+literal. The recovery type of an invalid computation such as `true + 1`
+does not supply that computation's result as evidence.
 Where the ordinary join leaves a result or field without independent type
 evidence, a failed arm's written result can supply evidence for the divisor
 diagnostic. This does not add a type to the ordinary join or make the failed
@@ -5374,8 +5378,10 @@ exercises static admission of the computed divisor.
   alias, or an independent scope. The measurements include wildcard
   initializers, nested record destructuring, and matches, both as unrelated
   statements and as parts of the dependency chain. A discarded closed field
-  read or list adds no body scans and at most one body line per scan
-  relative to the same chain without that expression. A refusal in an unrelated
+  read, list, explicit call with a fixed target, or pipeline with a fixed
+  target adds no body scans and at most one body line per scan relative to
+  the same chain without that expression. The measured line count matches
+  the control with a single `let _ = 1` instead. A refusal in an unrelated
   function does not prevent the chain from inferring `Float` parameters and
   returns, and the refusal still reports its diagnostic. A refusal that the
   candidate actually depends on must still be checked before publishing its

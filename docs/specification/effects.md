@@ -1416,10 +1416,15 @@ parameter. Compute the sets for static checking as follows:
 Retaining these sets does not admit a rejected construction. A surplus
 expression has no parameter context of its own. Its diagnostics and
 independent evaluation effects still contribute to checking. A required
-argument can contain a refused divisor inside a call whose target is
-unresolved. That call supplies no parameter context to its arguments, but the
-refusal still removes the mask and declaration effects, including when the
-construction is checked through a private wrapper.
+argument can contain a refused divisor inside an unresolved call (with or
+without explicit type arguments) or a generic call that does not support
+omitting its type arguments. Even without parameter context for the inner
+call, the refusal removes the mask and declaration effects, including when
+checked through a private wrapper. For example, `answer(unknown<Int>(x / 0))`
+leaves the handled effect required and does not add `answer`'s declaration
+effects. With `x / 1` instead, or with that refused call in a surplus
+position, the resolved handler's mask and declaration effects remain. The
+inner lookup error remains in all three cases.
 
 If a required argument has a refused divisor, its refusal does not discard
 parameter context for [independent argument effects](#refused-effect-arguments),

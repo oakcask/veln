@@ -21,9 +21,11 @@ inside a nested package, or reached through a disallowed path fail ownership
 validation.
 
 `check`, `run`, `test`, and `repair` share source discovery, generated
-doctest creation when requested, parse diagnostics, module loading, semantic
-diagnostics, checked-core readiness, and selected-entry typed-IR readiness.
-Selection, output, execution, and write policy remain command specific.
+doctest creation when requested, parse diagnostics, module loading, and
+semantic diagnostics. `check` and `repair` consume analysis diagnostics
+without selecting or lowering an execution entry. `run` and `test` also
+require checked core and typed IR for the selected entry before JVM
+execution. Selection, output, and write policy remain command specific.
 
 A [constant zero `Int` divisor](types.md#constant-integer-divisor-admission)
 in an ordinary executable `/` or `%` expression is a semantic error, not a

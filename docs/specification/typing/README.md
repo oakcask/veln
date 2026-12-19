@@ -392,8 +392,10 @@ outside the relation.
 - An invalid input shape, empty fixture group or file, invalid rule source,
   exhausted proof search depth or timeout fails the check, not the judgement.
   The executable limits `--certificates` and `--coverage` to 45 seconds and
-  other commands to ten seconds. CI also gives the Prolog coverage step a
-  50-second outer limit. The depth limit for `outcome/3` is 512.
+  other commands to ten seconds. CI gives the Prolog coverage step a
+  50-second outer limit and the whole typing specification job seven minutes,
+  including the cold build and both corpus exports. The depth limit for
+  `outcome/3` is 512.
 - The comparison does not resolve names, infer whole function bodies, or
   check human or JSON diagnostic rendering. Some certificates check specific
   refusal observations. Passing fixtures and comparisons show finite
@@ -2458,7 +2460,10 @@ certificate applies the existing `operator` result rules. For example,
 Each can contradict an `Int` at the same selected path. Incompatible inputs
 such as `true + 1` supply no competing result. If the certificate cannot
 establish the inputs but the operation could have a result, the selected
-path comparison is unsupported, not an agreement or a proved conflict.
+path comparison is unsupported, not an agreement or a proved conflict. For
+example, equality between two records does not certify a `Bool` result in
+this scalar proof, even though the compiler supports structural equality.
+A reported refusal cannot resolve the unsupported comparison.
 
 The proof does not use operand type hints, recovered expression types,
 retained match binding types, or the divisor observation to establish `Int`.
