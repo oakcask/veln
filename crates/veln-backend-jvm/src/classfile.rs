@@ -26,6 +26,7 @@ mod constant_pool;
 mod contract_emission;
 mod contract_value;
 mod contracts_and_tail_recursion;
+mod division_sites;
 mod function_flow;
 mod local_bindings;
 mod method_code;
@@ -44,6 +45,7 @@ use contract_value::{
 };
 pub(crate) use contracts_and_tail_recursion::classify_tail_recursion;
 use contracts_and_tail_recursion::{ValueRef, object_method_descriptor, runtime_classes};
+use division_sites::{DivisionSite, DivisionSites};
 pub(crate) use function_flow::TailRecursionEligibility;
 use function_flow::{ContractCheckPosition, FunctionBytecodeEmitter};
 use method_code::*;
@@ -705,10 +707,7 @@ impl<'a> ClassfileEmitter<'a> {
 
     fn emit_with_entry_class(&self, entry_class: Vec<u8>) -> Result<JvmProgram, JvmBackendError> {
         let mut classes = runtime_classes();
-        classes.push(JvmClassFile {
-            path: format!("{}.class", self.options.program_class),
-            contents: self.emit_program_class()?,
-        });
+        self.emit_program_class(&mut classes)?;
         classes.push(JvmClassFile {
             path: "VelnEntry.class".to_string(),
             contents: entry_class,
@@ -734,8 +733,9 @@ impl<'a> ClassfileEmitter<'a> {
         Ok(JvmProgram { classes })
     }
 
-    fn emit_program_class(&self) -> Result<Vec<u8>, JvmBackendError> {
+    fn emit_program_class(&self, classes: &mut Vec<JvmClassFile>) -> Result<(), JvmBackendError> {
         let mut class = ClassBuilder::new(&self.options.program_class);
+        let mut divisions = DivisionSites::default();
         class.access_flags = 0x0031;
         class.add_default_constructor(0x0002);
         if !self.module_value_dependency_order.is_empty() {
@@ -762,17 +762,27 @@ impl<'a> ClassfileEmitter<'a> {
             let mut method = MethodCode::new(Rc::clone(&class.constant_pool));
             let mut emitter = FunctionBytecodeEmitter::new(self, function);
             emitter.emit(&mut method);
+            let name = self.function_name(&function.name);
+            let descriptor = object_method_descriptor(function.params.len());
+            divisions.add_method(&name, &descriptor, method.division_sites);
             class.add_method(MethodInfo {
                 access_flags: 0x0008,
-                name: self.function_name(&function.name),
-                descriptor: object_method_descriptor(function.params.len()),
+                name,
+                descriptor,
                 max_stack: method.max_stack,
                 max_locals: method.max_locals,
                 code: method.code,
                 exceptions: method.exceptions,
             });
         }
-        class.finish()
+        classes.push(JvmClassFile {
+            path: format!("{}.class", self.options.program_class),
+            contents: class.finish()?,
+        });
+        if let Some(metadata) = divisions.finish(&self.options.program_class)? {
+            classes.push(metadata);
+        }
+        Ok(())
     }
 
     fn emit_module_value_class(

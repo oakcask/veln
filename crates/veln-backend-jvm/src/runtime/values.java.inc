@@ -370,10 +370,6 @@
         private final LocatedOperatorFailure diagnostic;
 
         private LocatedDivisionFailure(
-            String id,
-            String message,
-            String operator,
-            long actual,
             String sourceFile,
             int operandStartLine,
             int operandStartColumn,
@@ -383,17 +379,14 @@
             int operandEndOffset,
             int operationStartLine,
             int operationStartColumn,
-            int operationStartOffset,
-            int operationEndLine,
-            int operationEndColumn,
-            int operationEndOffset
+            int operationStartOffset
         ) {
             super("/ by zero");
             this.diagnostic = new LocatedOperatorFailure(
-                id,
-                message,
-                operator,
-                actual,
+                "runtime.division_by_zero",
+                "division divisor is zero",
+                "/",
+                0L,
                 sourceFile,
                 operandStartLine,
                 operandStartColumn,
@@ -404,9 +397,9 @@
                 operationStartLine,
                 operationStartColumn,
                 operationStartOffset,
-                operationEndLine,
-                operationEndColumn,
-                operationEndOffset
+                operandEndLine,
+                operandEndColumn,
+                operandEndOffset
             );
         }
     }

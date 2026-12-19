@@ -42,16 +42,16 @@ equals = 0
 path = "error.details.divisor_span"
 equals = {
   "file": "main.veln",
-  "start": {"line": 5, "column": 14, "offset": 194},
-  "end": {"line": 5, "column": 21, "offset": 201}
+  "start": {"line": 5, "column": 34, "offset": 212},
+  "end": {"line": 5, "column": 41, "offset": 219}
 }
 
 [[json_assert]]
 path = "error.details.operation_span"
 equals = {
   "file": "main.veln",
-  "start": {"line": 5, "column": 10, "offset": 190},
-  "end": {"line": 5, "column": 21, "offset": 201}
+  "start": {"line": 5, "column": 30, "offset": 208},
+  "end": {"line": 5, "column": 41, "offset": 219}
 }
 
 [[json_assert]]
@@ -61,7 +61,7 @@ equals = [{
   "message": "Operator `/` is here.",
   "span": {
     "file": "main.veln",
-    "start": {"line": 5, "column": 10, "offset": 190},
-    "end": {"line": 5, "column": 21, "offset": 201}
+    "start": {"line": 5, "column": 30, "offset": 208},
+    "end": {"line": 5, "column": 41, "offset": 219}
   }
 }]

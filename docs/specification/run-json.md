@@ -220,9 +220,12 @@ original divisor expression and `operation_span` identifies the complete
 division. The primary message is `division divisor is zero`. The first
 related object has `kind: "operation"` and the same span as `operation_span`.
 Captured output includes output from before the failure and from registered
-cleanup. The binding-sourced and folded divisor projections are checked in
-`examples/specification/run/integer-division-zero-json/case.toml` and
-`examples/specification/run/literal-constant-folding-division-failure-json/case.toml`.
+cleanup. The checked
+[`binding-sourced case`](../../examples/specification/run/integer-division-zero-json/)
+identifies the failing division when two divisions are on the same source
+line. The checked
+[`folded-divisor case`](../../examples/specification/run/literal-constant-folding-division-failure-json/)
+retains the original source ranges after folding.
 
 A computed zero remainder divisor uses
 `details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric

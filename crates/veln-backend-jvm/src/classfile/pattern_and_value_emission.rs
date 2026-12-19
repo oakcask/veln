@@ -11,12 +11,6 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         self.emit_expr(code, left);
         self.emit_expr(code, right);
         let located_method = match (op, &right.kind) {
-            (BinaryOp::Divide, _) if right.ty == CoreType::int() => {
-                // Leave room above the ordinary expression stack for the source
-                // file and the start/end positions of both spans.
-                code.max_stack = code.max_stack.max(MethodCode::DEFAULT_MAX_STACK + 13);
-                Some("divideLocated")
-            }
             (BinaryOp::Remainder, _) => Some("remainder"),
             (BinaryOp::ShiftLeft, IrExprKind::IntConstant(count)) if !(0..64).contains(count) => {
                 Some("shiftLeftLocated")
@@ -39,6 +33,11 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
                 "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/String;IIIIIIIIIIII)Ljava/lang/Object;",
             );
             return;
+        }
+        if op == BinaryOp::Divide && right.ty == CoreType::int() {
+            // Record the opcode's BCI without adding instructions or constants to the caller.
+            code.division_sites
+                .push(DivisionSite::new(code.mark(), left, right));
         }
         code.invokestatic(
             &self.program.options.runtime_class,

@@ -19,13 +19,12 @@ pub(super) struct MethodCode {
     pub(super) max_stack: usize,
     pub(super) max_locals: u16,
     pub(super) exceptions: Vec<ExceptionHandler>,
+    pub(super) division_sites: Vec<DivisionSite>,
 }
 
 impl MethodCode {
-    pub(super) const DEFAULT_MAX_STACK: usize = 64;
-
     pub(super) fn new(constant_pool: Rc<RefCell<ConstantPool>>) -> Self {
-        Self::with_max_stack(constant_pool, Self::DEFAULT_MAX_STACK)
+        Self::with_max_stack(constant_pool, 64)
     }
 
     pub(super) fn with_max_stack(
@@ -51,6 +50,7 @@ impl MethodCode {
             max_stack,
             max_locals: 0,
             exceptions: Vec::new(),
+            division_sites: Vec::new(),
         }
     }
 

@@ -87,49 +87,19 @@
         if (isFloating(left) || isFloating(right)) {
             return floatDivide(left, right);
         }
-        return Long.valueOf(asLong(left) / asLong(right));
-    }
-
-    public static Object divideLocated(
-        Object left,
-        Object right,
-        String sourceFile,
-        int divisorStartLine,
-        int divisorStartColumn,
-        int divisorStartOffset,
-        int divisorEndLine,
-        int divisorEndColumn,
-        int divisorEndOffset,
-        int operationStartLine,
-        int operationStartColumn,
-        int operationStartOffset,
-        int operationEndLine,
-        int operationEndColumn,
-        int operationEndOffset
-    ) {
+        long dividend = asLong(left);
         long divisor = asLong(right);
         if (divisor == 0L) {
-            throw new LocatedDivisionFailure(
-                "runtime.division_by_zero",
-                "division divisor is zero",
-                "/",
-                divisor,
-                sourceFile,
-                divisorStartLine,
-                divisorStartColumn,
-                divisorStartOffset,
-                divisorEndLine,
-                divisorEndColumn,
-                divisorEndOffset,
-                operationStartLine,
-                operationStartColumn,
-                operationStartOffset,
-                operationEndLine,
-                operationEndColumn,
-                operationEndOffset
-            );
+            LocatedDivisionFailure failure = DivisionLocations.WALKER.walk(frames -> frames
+                .skip(1) // Skip divide itself; only the direct calling instruction can match.
+                .findFirst()
+                .map(frame -> DivisionLocations.BY_CLASS.get(frame.getDeclaringClass()).failureAt(frame))
+                .orElse(null));
+            if (failure != null) {
+                throw failure;
+            }
         }
-        return Long.valueOf(asLong(left) / divisor);
+        return Long.valueOf(dividend / divisor);
     }
 
     public static Object remainder(

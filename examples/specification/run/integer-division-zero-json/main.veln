@@ -1,7 +1,7 @@
-# Exercise run's failure reporting and unwind for a command-line divisor.
+# Exercise run reporting and unwind for two division sites on one line.
 pub fn main(divisor: Int) -> () effects [stdio]
 	defer stdio::println("cleanup")
 	stdio::println("before")
-	let _ = 7 / divisor
+	let _ = 7 / (divisor + 1) + 7 / divisor
 	stdio::println("after")
 end
