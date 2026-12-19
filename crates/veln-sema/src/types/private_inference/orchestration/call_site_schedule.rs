@@ -34,71 +34,109 @@ impl CallSitePass<'_> {
         slots: &PrivateSlotMap,
         functions: &[FunctionSignature],
     ) -> TrialCallSiteSchedule {
-        let mut readers = BTreeMap::<_, BTreeSet<_>>::new();
-        let mut counts = BTreeMap::<_, usize>::new();
-        let mut sites = Vec::with_capacity(self.contributors.len());
-        for (index, function) in self.contributors.iter().enumerate() {
+        let mut index = TrialContributorIndex::new(self.contributors.len());
+        for (reader, function) in self.contributors.iter().enumerate() {
             #[cfg(test)]
             private_inference_counters::record_trial_call_site_index_scan();
-            let mut names = BTreeMap::<_, usize>::new();
-            visit_bare_names_in_body(&function.body, &mut |name| {
-                let key = (
-                    function.package_name.clone(),
-                    function.module_name.clone(),
-                    name.to_owned(),
-                );
-                if let Some(&owner) = self.indices.get(&key) {
-                    readers.entry(owner).or_default().insert(index);
-                    if slots.contains_key(&key) {
-                        *names.entry(key).or_default() += 1;
-                    }
-                }
-            });
-            // A local function alias is another potentially independent
-            // source of a bound. In ambiguous cases keep buffered rounds.
-            let mut resolved = BTreeMap::<_, usize>::new();
-            let _ =
-                visit_private_function_references(function, &self.function_by_path, &mut |key| {
-                    if let Some(&owner) = self.indices.get(&key) {
-                        readers.entry(owner).or_default().insert(index);
-                        if slots.contains_key(&key) {
-                            *resolved.entry(key).or_default() += 1;
-                        }
-                    }
-                    std::ops::ControlFlow::Continue(())
-                });
-            for (key, count) in resolved {
-                let raw = names.entry(key).or_default();
-                *raw = (*raw).max(count);
-            }
-            for (key, count) in &names {
-                *counts.entry(key.clone()).or_default() += count;
-            }
-            if let Some(key) = function_key(function) {
-                if let Some(&owner) = self.indices.get(&key) {
-                    readers.entry(owner).or_default().insert(index);
-                }
-                if slots.contains_key(&key) {
-                    // A parameter can take context from a use in its own body.
-                    names.entry(key).or_default();
-                }
-            }
-            sites.push(names.into_keys().collect::<BTreeSet<_>>());
+            self.index_trial_contributor(reader, function, slots, &mut index);
         }
+        let lexical = self.lexical_trial_contributors(slots, functions, &index);
+        TrialCallSiteSchedule {
+            lexical,
+            readers: index.readers,
+            writes: index.writes,
+        }
+    }
+
+    fn index_trial_contributor(
+        &self,
+        reader: usize,
+        function: &Function,
+        slots: &PrivateSlotMap,
+        index: &mut TrialContributorIndex,
+    ) {
+        let mut counts =
+            self.trial_reference_write_counts(function, slots, reader, &mut index.readers);
+        for (key, count) in &counts {
+            *index.write_counts.entry(key.clone()).or_default() += count;
+        }
+        if let Some(key) = function_key(function) {
+            self.index_trial_read(&mut index.readers, reader, &key);
+            if slots.contains_key(&key) {
+                // A body can constrain its own parameters without an external reference.
+                counts.entry(key).or_default();
+            }
+        }
+        index.writes.push(counts.into_keys().collect());
+    }
+
+    fn index_trial_read(
+        &self,
+        readers: &mut BTreeMap<usize, BTreeSet<usize>>,
+        reader: usize,
+        key: &FunctionKey,
+    ) -> bool {
+        let Some(&owner) = self.indices.get(key) else {
+            return false;
+        };
+        readers.entry(owner).or_default().insert(reader);
+        true
+    }
+
+    fn trial_reference_write_counts(
+        &self,
+        function: &Function,
+        slots: &PrivateSlotMap,
+        reader: usize,
+        readers: &mut BTreeMap<usize, BTreeSet<usize>>,
+    ) -> BTreeMap<FunctionKey, usize> {
+        let mut bare = BTreeMap::<_, usize>::new();
+        let mut resolved = BTreeMap::<_, usize>::new();
+        let mut count_reference = |counts: &mut BTreeMap<FunctionKey, usize>, key| {
+            if self.index_trial_read(readers, reader, &key) && slots.contains_key(&key) {
+                *counts.entry(key).or_default() += 1;
+            }
+        };
+        visit_bare_names_in_body(&function.body, &mut |name| {
+            let key = (
+                function.package_name.clone(),
+                function.module_name.clone(),
+                name.to_owned(),
+            );
+            count_reference(&mut bare, key);
+        });
+        let _ = visit_private_function_references(function, &self.function_by_path, &mut |key| {
+            count_reference(&mut resolved, key);
+            std::ops::ControlFlow::Continue(())
+        });
+        // The walks can report the same reference. Use the larger count,
+        // while still allowing resolved aliases to rule out exclusivity.
+        for (key, count) in resolved {
+            let raw = bare.entry(key).or_default();
+            *raw = (*raw).max(count);
+        }
+        bare
+    }
+
+    fn lexical_trial_contributors(
+        &self,
+        slots: &PrivateSlotMap,
+        functions: &[FunctionSignature],
+        index: &TrialContributorIndex,
+    ) -> BTreeSet<usize> {
         let exclusive = slots
             .keys()
             .filter(|key| {
-                counts.get(*key) == Some(&1)
+                index.write_counts.get(*key) == Some(&1)
                     && functions[self.indices[*key]].return_type == Type::Unknown
                     && self.function_by_path.get(*key).is_some_and(|function| {
                         function.return_type.is_none() && context_free_body(&function.body)
                     })
             })
             .collect::<BTreeSet<_>>();
-        let lexical = self
-            .contributors
+        self.contributors
             .iter()
-            .zip(&sites)
+            .zip(&index.writes)
             .enumerate()
             .filter_map(|(index, (function, writes))| {
                 let can_write_own_slots =
@@ -108,11 +146,22 @@ impl CallSitePass<'_> {
                     && writes.iter().all(|key| exclusive.contains(key)))
                 .then_some(index)
             })
-            .collect();
-        TrialCallSiteSchedule {
-            lexical,
-            readers,
-            writes: sites,
+            .collect()
+    }
+}
+
+struct TrialContributorIndex {
+    readers: BTreeMap<usize, BTreeSet<usize>>,
+    writes: Vec<BTreeSet<FunctionKey>>,
+    write_counts: BTreeMap<FunctionKey, usize>,
+}
+
+impl TrialContributorIndex {
+    fn new(contributors: usize) -> Self {
+        Self {
+            readers: BTreeMap::new(),
+            writes: Vec::with_capacity(contributors),
+            write_counts: BTreeMap::new(),
         }
     }
 }

@@ -5295,7 +5295,7 @@ exercises static admission of the computed divisor.
   instances and effects, including when tentative types flow through a local
   into a second private call.
 - Tentative parameter recheck work:
-  [`private inference performance tests`](../../crates/veln-sema/src/tests/declarations_and_names/private_inference_performance.rs)
+  [`tentative parameter recheck tests`](../../crates/veln-sema/src/tests/declarations_and_names/private_inference_performance/tentative_parameter_rechecks.rs)
   compare inputs that call 80 and 160 identity helpers with omitted signature
   types from a `defer` body. The workloads cover a lexical chain, independent
   arguments, and a chain without division. All helpers must infer `Float`

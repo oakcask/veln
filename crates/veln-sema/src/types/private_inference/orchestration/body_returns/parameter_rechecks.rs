@@ -162,56 +162,72 @@ impl ParameterTrial {
         loop {
             let changes = self.infer_parameters(call_sites, bodies, schedule, ready);
             if changes.parameters.is_empty() {
-                let waiting =
-                    return_dependent_closure(&self.state.awaiting_rechecks, &self.state.dependents);
-                let rejected = waiting
-                    .into_iter()
-                    .filter(|index| self.exposed.contains_key(index))
-                    .collect::<BTreeSet<_>>();
-                return if !rejected.is_empty() {
-                    TrialResult::Rejected(rejected)
-                } else if made_progress {
-                    TrialResult::Settled
-                } else {
-                    TrialResult::Unchanged
-                };
+                return self.finish(made_progress);
             }
             made_progress = true;
-            self.state.prepare_after_call_site_inference();
-            let affected = changes.affected_bodies(bodies, &self.state);
-            let pending = affected
-                .iter()
-                .copied()
-                .filter(|&index| needs_body_return(index, &self.signatures, &self.state.replay))
-                .collect();
-            let rechecks = affected
-                .intersection(&self.state.provisional)
-                .copied()
-                .collect();
-            bodies.run(
-                pending,
-                rechecks,
-                &mut self.signatures,
-                &mut self.body_view,
-                &mut self.state,
-            );
-            let dirty = self.body_view.take_changes();
-            let rejected = dirty
-                .iter()
-                .copied()
-                .filter(|&index| {
-                    self.exposed.get(&index).is_some_and(|ty| {
-                        self.signatures[index].return_type != *ty
-                            || self.signatures[index].refused_divisor_return
-                    })
-                })
-                .collect::<BTreeSet<_>>();
+            let dirty = self.recheck_after_parameters(bodies, &changes);
+            let rejected = self.rejected_exposures(&dirty);
             if !rejected.is_empty() {
                 return TrialResult::Rejected(rejected);
             }
             let changed = self.update_visibility(allowed, excluded, dirty);
             ready = schedule.wake(changed, &self.slots);
         }
+    }
+
+    fn finish(&self, made_progress: bool) -> TrialResult {
+        let waiting =
+            return_dependent_closure(&self.state.awaiting_rechecks, &self.state.dependents);
+        let rejected = waiting
+            .into_iter()
+            .filter(|index| self.exposed.contains_key(index))
+            .collect::<BTreeSet<_>>();
+        if !rejected.is_empty() {
+            TrialResult::Rejected(rejected)
+        } else if made_progress {
+            TrialResult::Settled
+        } else {
+            TrialResult::Unchanged
+        }
+    }
+
+    fn recheck_after_parameters(
+        &mut self,
+        bodies: &mut BodyReturnPass<'_>,
+        changes: &TrialChanges,
+    ) -> BTreeSet<usize> {
+        self.state.prepare_after_call_site_inference();
+        let affected = changes.affected_bodies(bodies, &self.state);
+        let pending = affected
+            .iter()
+            .copied()
+            .filter(|&index| needs_body_return(index, &self.signatures, &self.state.replay))
+            .collect();
+        let rechecks = affected
+            .intersection(&self.state.provisional)
+            .copied()
+            .collect();
+        bodies.run(
+            pending,
+            rechecks,
+            &mut self.signatures,
+            &mut self.body_view,
+            &mut self.state,
+        );
+        self.body_view.take_changes()
+    }
+
+    fn rejected_exposures(&self, dirty: &BTreeSet<usize>) -> BTreeSet<usize> {
+        dirty
+            .iter()
+            .copied()
+            .filter(|&index| {
+                self.exposed.get(&index).is_some_and(|ty| {
+                    self.signatures[index].return_type != *ty
+                        || self.signatures[index].refused_divisor_return
+                })
+            })
+            .collect()
     }
 
     fn infer_parameters(
@@ -233,37 +249,18 @@ impl ParameterTrial {
                     let signature = &functions[index];
                     call_sites.refresh_slots(signature, slots);
                     self.body_view.refresh(index, signature);
-                    // A lexical chain can consume a newly known result in
-                    // its next statement. Only independent positive results
-                    // advance here; negative replay and provisional checks
-                    // wait for the parameter sweep to finish.
-                    if !self.hidden.contains(&index)
-                        && !self.state.provisional.contains(&index)
-                        && !signature.refused_divisor_return
-                        && signature.return_type == Type::Unknown
-                        && bodies.omitted.contains_key(&index)
-                        && !slots.contains_key(&signature_key(signature))
-                    {
-                        let (evidence, waits) =
-                            bodies.infer(index, &self.body_view, &mut self.state);
-                        if !evidence.awaiting_private_return
-                            && !waits.dividend
-                            && !waits.parameters
-                            && !evidence.ty.contains_unknown()
-                            && evidence.refusal == ValueRefusal::None
-                            && update_private_body_return(
-                                &mut functions[index],
-                                evidence.ty,
-                                evidence.refusal,
-                                false,
-                            )
-                            .is_some()
-                        {
-                            all.returns.insert(index);
-                            self.body_view.refresh(index, &functions[index]);
-                            self.exposed
-                                .insert(index, functions[index].return_type.clone());
-                        }
+                    if let Some(result) = advance_lexical_return(
+                        index,
+                        &mut functions[index],
+                        slots,
+                        bodies,
+                        &self.body_view,
+                        &mut self.state,
+                        &self.hidden,
+                    ) {
+                        all.returns.insert(index);
+                        self.body_view.refresh(index, &functions[index]);
+                        self.exposed.insert(index, result);
                     }
                     call_view.refresh(
                         index,
@@ -324,6 +321,40 @@ impl ParameterTrial {
         self.hidden = hidden;
         self.call_view.take_changes()
     }
+}
+
+// A lexical chain can consume a newly known result in its next statement.
+// Only independent positive results advance here; negative replay and
+// provisional checks wait for the parameter sweep to finish.
+fn advance_lexical_return(
+    index: usize,
+    signature: &mut FunctionSignature,
+    slots: &PrivateSlotMap,
+    bodies: &mut BodyReturnPass<'_>,
+    body_view: &SignatureSnapshot,
+    state: &mut BodyReturnState,
+    hidden: &BTreeSet<usize>,
+) -> Option<Type> {
+    if hidden.contains(&index)
+        || state.provisional.contains(&index)
+        || signature.refused_divisor_return
+        || signature.return_type != Type::Unknown
+        || !bodies.omitted.contains_key(&index)
+        || slots.contains_key(&signature_key(signature))
+    {
+        return None;
+    }
+    let (evidence, waits) = bodies.infer(index, body_view, state);
+    if evidence.awaiting_private_return
+        || waits.dividend
+        || waits.parameters
+        || evidence.ty.contains_unknown()
+        || evidence.refusal != ValueRefusal::None
+    {
+        return None;
+    }
+    update_private_body_return(signature, evidence.ty, evidence.refusal, false)?;
+    Some(signature.return_type.clone())
 }
 
 // A hidden result does not prevent independently typed arguments supplying
