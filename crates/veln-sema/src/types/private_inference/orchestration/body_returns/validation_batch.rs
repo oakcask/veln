@@ -199,7 +199,7 @@ mod tests {
         };
         let pass = BodyReturnPass::new(&module, &functions, &environment.adts).unwrap();
         let snapshot = pass.snapshot(&module, &functions, &Arc::default());
-        let allowed = cases.iter().map(|(name, ..)| index(*name)).collect();
+        let allowed = cases.iter().map(|(name, ..)| index(name)).collect();
         let mut batch = ValidationBatch::new(&pass, &snapshot, &state, &allowed);
         let mut immediate = allowed;
         batch.queue(&mut immediate);
