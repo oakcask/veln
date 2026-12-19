@@ -3002,8 +3002,12 @@ witness and does not prove exclusion. A proved refusal excludes an omitted
 slot only if all its selected paths are refused; an independent accepted
 path can still support the slot. The [fact tests](typing-facts-tests.pl)
 compare the direct and transported outcomes and reject a forged inferred
-result. Arbitrary calls and other unmodeled evaluation shapes can still
-leave a path unsupported.
+result. The prerequisite checker follows only supported lexical binding
+facts and checks at most eight field, constructor tag, or payload selection
+steps per path. Longer paths, arbitrary calls, and other unmodeled evaluation
+shapes can leave a path unsupported. The field-selection example under
+[Inference rules](../types.md#inference-rules) tests the compiler's handling
+of saved records and destructuring separately from the certificate.
 
 ### Private vector contributed bounds
 

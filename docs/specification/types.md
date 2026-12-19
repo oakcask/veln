@@ -2071,10 +2071,16 @@ independently. For example, in a deferred `source(1.0) / 0`, the argument
 `n`, without using the provisional return of the enclosing function.
 If the deferred body instead evaluates `source(f(true)) / 0`, the
 provisional return can supply a tentative type for `source`'s omitted
-parameter during rechecking. The candidate and types inferred from it alone
+parameter during rechecking. The tentative type can also pass through a
+chain of locals and private calls. For example, if a deferred body binds
+`let next = source(f(true))` and then uses `finish(next)` as the dividend,
+rechecking can tentatively infer the omitted parameter of `finish`, whose
+tail is that parameter. The candidate and types that depend solely on it
 can constrain ordinary callers only after the recheck settles the return.
-Independent types, such as a wrapper's `Float` tail after a discarded
-recursive call, can still constrain callers if the candidate is withdrawn.
+If the candidate is withdrawn, the dependent parameters
+and returns remain unresolved throughout the chain. Independent types, such
+as a wrapper's `Float` tail after a discarded recursive call, can still
+constrain callers.
 
 With a `Float` candidate, `source(f(true)) / 0` can settle the return as
 `Float`. The `Int` divisor reports a type mismatch, not a zero-divisor
@@ -5286,7 +5292,18 @@ exercises static admission of the computed divisor.
 - Recursive dividend rechecking:
   `crates/veln-sema/src/tests/integer_divisor_recovery/dependent_calls/candidate_publication/recursive_dividends.rs`
   checks candidate withdrawal, settled signature types, and consuming call
-  instances and effects.
+  instances and effects, including when tentative types flow through a local
+  into a second private call.
+- Tentative parameter recheck work:
+  [`private inference performance tests`](../../crates/veln-sema/src/tests/declarations_and_names/private_inference_performance.rs)
+  compare inputs that call 80 and 160 identity helpers with omitted signature
+  types from a `defer` body. The workloads cover a lexical chain, independent
+  arguments, and a chain without division. All helpers must infer `Float`
+  parameters and returns without diagnostics. Each measured counter may at
+  most double, including body scans, dependency visits, call-site discovery
+  and traversal, signature snapshot entries and lookups, and trial contributor
+  index scans.
+  These are work bounds for the tested inputs, not elapsed-time guarantees.
 - Diagnostic-only callable fields:
   [`branch evidence tests`](../../crates/veln-sema/src/tests/integer_divisor_recovery/ordinary_generic_calls/branch_evidence.rs)
   compare first and last field selections across successive branch joins,
