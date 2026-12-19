@@ -45,6 +45,30 @@ impl TrialWriteFrontier {
 }
 
 impl TrialCallSiteSchedule {
+    fn record_writer(
+        &mut self,
+        owner: usize,
+        contributor: usize,
+        is_exclusive: bool,
+        is_self_write: bool,
+        initial: &mut TrialContributorWrites,
+    ) {
+        #[cfg(test)]
+        private_inference_counters::record_trial_call_site_schedule_edge();
+        let target = self.targets.entry(owner).or_default();
+        if !is_exclusive && target.guarded_module.is_none() {
+            target.guarded_module = Some(initial.module);
+            self.initial_writes.guarded_targets[initial.module] += 1;
+        }
+        let blocks_lexical = is_self_write || target.guarded_module.is_some();
+        initial.open += 1;
+        initial.blockers += usize::from(blocks_lexical);
+        target.writers.push(TrialWriter {
+            contributor,
+            blocks_lexical,
+        });
+    }
+
     pub(super) fn begin_trial(&self) -> TrialWriteFrontier {
         self.initial_writes.clone()
     }
@@ -124,21 +148,13 @@ impl CallSitePass<'_> {
                 ..Default::default()
             };
             for key in keys {
-                #[cfg(test)]
-                private_inference_counters::record_trial_call_site_schedule_edge();
-                let target = schedule.targets.entry(self.indices[&key]).or_default();
-                if !exclusive.contains(&key) && target.guarded_module.is_none() {
-                    target.guarded_module = Some(module);
-                    schedule.initial_writes.guarded_targets[module] += 1;
-                }
-                let blocks_lexical =
-                    own_key.as_ref() == Some(&key) || target.guarded_module.is_some();
-                initial.open += 1;
-                initial.blockers += usize::from(blocks_lexical);
-                target.writers.push(TrialWriter {
+                schedule.record_writer(
+                    self.indices[&key],
                     contributor,
-                    blocks_lexical,
-                });
+                    exclusive.contains(&key),
+                    own_key.as_ref() == Some(&key),
+                    &mut initial,
+                );
             }
             initial.initially_lexical = initial.open != 0 && initial.blockers == 0;
             schedule.initial_writes.contributors.push(initial);

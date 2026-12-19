@@ -2,6 +2,8 @@ use super::*;
 use crate::semantic_model::Type;
 use std::fmt::Write as _;
 
+type DiagnosticSummary<'a> = (&'a str, String, Option<(usize, usize)>);
+
 fn check_winner(
     case: &str,
     text: &str,
@@ -33,16 +35,9 @@ fn check_winner(
                 location,
             )
         })
-        .collect::<Vec<_>>();
+        .collect::<Vec<DiagnosticSummary<'_>>>();
     let expected_diagnostics = mismatch
-        .map(|(call, arg)| {
-            let start = text.find(call).unwrap() + call.find(arg).unwrap();
-            (
-                "type.mismatch",
-                "expected `Bool`, but found `Float`".to_owned(),
-                Some((start, start + arg.len())),
-            )
-        })
+        .map(|(call, arg)| expected_mismatch(text, call, arg))
         .into_iter()
         .collect::<Vec<_>>();
     if signature.params.as_slice() != [expected.clone()]
@@ -54,6 +49,15 @@ fn check_winner(
             signature.params, signature.return_type,
         ));
     }
+}
+
+fn expected_mismatch(text: &str, call: &str, arg: &str) -> DiagnosticSummary<'static> {
+    let start = text.find(call).unwrap() + call.find(arg).unwrap();
+    (
+        "type.mismatch",
+        "expected `Bool`, but found `Float`".to_owned(),
+        Some((start, start + arg.len())),
+    )
 }
 
 #[test]
