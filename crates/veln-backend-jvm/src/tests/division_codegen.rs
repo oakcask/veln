@@ -314,133 +314,152 @@ fn long_method_keeps_its_first_division_located_on_a_small_stack() {
     }
 }
 
-#[test]
-fn division_fallback_fits_across_many_long_methods() {
+const DIVISIONS_PER_LONG_METHOD: usize = 4_800;
+
+fn long_quotient_methods(count: usize) -> String {
     use std::fmt::Write;
 
-    const DIVISIONS: usize = 4_800;
-    for count in [4, 5] {
-        let mut source = String::new();
-        let body = "  let _ = 7 / d\n".repeat(DIVISIONS);
-        for index in 0..count {
-            let callsite = if index == 1 { " callsite" } else { "" };
-            let result = if index == 0 { "one" } else { "1" };
-            writeln!(
-                source,
-                "fn q{index}(d: Int) -> Int{callsite}\n{body}  {result}\nend"
-            )
-            .unwrap();
-        }
-        let mut test_entries = Vec::new();
-        if count == 5 {
-            // A wide test dispatch and a short branch whose budget relies on
-            // narrow string loads. Separate owners must not widen those loads.
-            for index in 0..241 {
-                let name = format!("probe{index}");
-                writeln!(source, "fn {name}() -> ()\n  ()\nend").unwrap();
-                test_entries.push(name);
-            }
-            source.push_str("fn near_branch_limit(n: Int) -> ()\n");
-            for name in test_entries.iter().take(60) {
-                writeln!(source, "  {name}()").unwrap();
-            }
-            source.push_str("  if n == 0\n");
-            source.push_str(&"    \"x\"\n".repeat(9_000));
-            source.push_str("    ()\n  end\nend\n");
-        }
-        let last = count - 1;
-        let total = std::iter::once("invoke(q0, d)".to_string())
-            .chain((1..count).map(|index| format!("q{index}(d)")))
-            .collect::<Vec<_>>()
-            .join(" + ");
-        write!(
+    let mut source = String::new();
+    let body = "  let _ = 7 / d\n".repeat(DIVISIONS_PER_LONG_METHOD);
+    for index in 0..count {
+        let callsite = if index == 1 { " callsite" } else { "" };
+        let result = if index == 0 { "one" } else { "1" };
+        writeln!(
             source,
-            concat!(
-                "let one: Int = 1\n",
-                "fn invoke(q: fn(Int) -> Int, d: Int) -> Int\n  q(d)\nend\n",
-                "fn valid_depth(n: Int) -> Bool\n  n >= 0\nend\n",
-                "fn recurse(n: Int, d: Int) -> Int\n  if n == 0\n    q{last}(d)\n  else\n    1 + recurse(n - 1, d)\n  end\nend\n",
-                "pub fn main(n: Int, d: Int) -> () effects [stdio]\n",
-                "require valid_depth(n)\n{observe_branch}  if n > 0\n    stdio::println(int_to_string(recurse(n, d)))\n",
-                "  else\n    stdio::println(int_to_string({total}))\n  end\nend\n",
-                "pub fn verify() -> () effects [stdio]\n  main(0, 1)\nend\n",
-            ),
-            last = last,
-            total = total,
-            observe_branch = if count == 5 { "  near_branch_limit(n)\n" } else { "" },
+            "fn q{index}(d: Int) -> Int{callsite}\n{body}  {result}\nend"
         )
         .unwrap();
+    }
+    source
+}
+
+fn append_split_dispatch_probes(source: &mut String) -> Vec<String> {
+    use std::fmt::Write;
+
+    // A wide test dispatch and a short branch whose budget relies on
+    // narrow string loads. Separate owners must not widen those loads.
+    let mut test_entries = Vec::new();
+    for index in 0..241 {
+        let name = format!("probe{index}");
+        writeln!(source, "fn {name}() -> ()\n  ()\nend").unwrap();
+        test_entries.push(name);
+    }
+    source.push_str("fn near_branch_limit(n: Int) -> ()\n");
+    for name in test_entries.iter().take(60) {
+        writeln!(source, "  {name}()").unwrap();
+    }
+    source.push_str("  if n == 0\n");
+    source.push_str(&"    \"x\"\n".repeat(9_000));
+    source.push_str("    ()\n  end\nend\n");
+    test_entries.push("verify".to_string());
+    test_entries
+}
+
+fn append_long_quotient_entry_points(source: &mut String, count: usize, split: bool) {
+    use std::fmt::Write;
+
+    let last = count - 1;
+    let total = std::iter::once("invoke(q0, d)".to_string())
+        .chain((1..count).map(|index| format!("q{index}(d)")))
+        .collect::<Vec<_>>()
+        .join(" + ");
+    write!(
+        source,
+        concat!(
+            "let one: Int = 1\n",
+            "fn invoke(q: fn(Int) -> Int, d: Int) -> Int\n  q(d)\nend\n",
+            "fn valid_depth(n: Int) -> Bool\n  n >= 0\nend\n",
+            "fn recurse(n: Int, d: Int) -> Int\n  if n == 0\n    q{last}(d)\n  else\n    1 + recurse(n - 1, d)\n  end\nend\n",
+            "pub fn main(n: Int, d: Int) -> () effects [stdio]\n",
+            "require valid_depth(n)\n{observe_branch}  if n > 0\n    stdio::println(int_to_string(recurse(n, d)))\n",
+            "  else\n    stdio::println(int_to_string({total}))\n  end\nend\n",
+            "pub fn verify() -> () effects [stdio]\n  main(0, 1)\nend\n",
+        ),
+        last = last,
+        total = total,
+        observe_branch = if split { "  near_branch_limit(n)\n" } else { "" },
+    )
+    .unwrap();
+}
+
+fn assert_long_quotient_run(
+    name: &str,
+    program: &JvmProgram,
+    options: &[&str],
+    args: &[&str],
+    (status, stdout, stderr): (i32, &str, &str),
+) {
+    let output =
+        run_jvm_program_with_java_args_when_java_is_available(name, program, options, args)
+            .expect("the Java 25 test runtime should be available");
+    let actual_stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(status),
+        "{name}: {actual_stderr}"
+    );
+    assert_eq!(actual_stderr, stderr, "{name}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), stdout, "{name}");
+}
+
+fn assert_cold_split_division(program: &JvmProgram, last: usize) {
+    let line = last * (DIVISIONS_PER_LONG_METHOD + 3) + 2;
+    let located_failure = format!(
+        "main.veln:{line}:15: error[runtime.division_by_zero]: division divisor is zero\n  note: main.veln:{line}:11: Operator `/` is here.\n"
+    );
+    // The later method is called for the first time at depth in a fresh
+    // JVM. The divisor and note must not depend on throwable stack traces.
+    let mut options = vec!["-Xverify:all", "-XX:-StackTraceInThrowable"];
+    if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        options.extend(["-Xint", "-Xss256k"]);
+    }
+    for (name, args, expected) in [
+        ("late-nonzero", ["1050", "1"], (0, "1051\n", "")),
+        (
+            "late-zero",
+            ["1050", "0"],
+            (1, "", located_failure.as_str()),
+        ),
+    ] {
+        assert_long_quotient_run(
+            &format!("division-many-methods-{name}"),
+            program,
+            &options,
+            &args,
+            expected,
+        );
+    }
+}
+
+#[test]
+fn division_fallback_fits_across_many_long_methods() {
+    for (count, split) in [(4, false), (5, true)] {
+        let mut source = long_quotient_methods(count);
+        let test_entries = split.then(|| append_split_dispatch_probes(&mut source));
+        append_long_quotient_entry_points(&mut source, count, split);
         let ir = lower_to_ir(&source);
         let name = format!("division-many-methods-{count}");
         let program =
             try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int; 2])
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
-
         let total = format!("{count}\n");
-        let line = last * (DIVISIONS + 3) + 2;
-        let located_failure = format!(
-            "main.veln:{line}:15: error[runtime.division_by_zero]: division divisor is zero\n  note: main.veln:{line}:11: Operator `/` is here.\n"
+        assert_long_quotient_run(
+            &format!("{name}-all-nonzero"),
+            &program,
+            &["-Xverify:all"],
+            &["0", "1"],
+            (0, &total, ""),
         );
-        // The later method is called for the first time at depth in a fresh
-        // JVM. The divisor and note must not depend on throwable stack traces.
-        let mut cold_options = vec!["-Xverify:all", "-XX:-StackTraceInThrowable"];
-        if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-            cold_options.extend(["-Xint", "-Xss256k"]);
-        }
-        for (probe, options, args, status, stdout, stderr) in [
-            (
-                "all-nonzero",
-                &["-Xverify:all"][..],
-                ["0", "1"],
-                0,
-                total.as_str(),
-                "",
-            ),
-            (
-                "late-nonzero",
-                &cold_options,
-                ["1050", "1"],
-                0,
-                "1051\n",
-                "",
-            ),
-            (
-                "late-zero",
-                &cold_options,
-                ["1050", "0"],
-                1,
-                "",
-                located_failure.as_str(),
-            ),
-        ] {
-            if count == 4 && probe != "all-nonzero" {
-                continue;
-            }
-            let run = format!("{name}-{probe}");
-            let output = run_jvm_program_with_java_args_when_java_is_available(
-                &run, &program, options, &args,
-            )
-            .expect("the Java 25 test runtime should be available");
-            let actual_stderr = String::from_utf8_lossy(&output.stderr);
-            assert_eq!(output.status.code(), Some(status), "{run}: {actual_stderr}");
-            assert_eq!(actual_stderr, stderr, "{run}");
-            assert_eq!(String::from_utf8_lossy(&output.stdout), stdout, "{run}");
-        }
-
-        if count == 5 {
-            test_entries.push("verify".to_string());
+        if let Some(test_entries) = test_entries {
+            assert_cold_split_division(&program, count - 1);
             let program = generate_classfiles_with_test_entries(&ir, &test_entries);
-            let output = run_jvm_program_with_java_args_when_java_is_available(
+            assert_long_quotient_run(
                 "division-many-methods-test-entry",
                 &program,
                 &["-Xverify:all"],
                 &["probe0", "verify"],
-            )
-            .expect("the Java 25 test runtime should be available");
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            assert!(output.status.success(), "test entry: {stderr}");
-            assert_eq!(stderr, "", "test entry");
-            assert_eq!(String::from_utf8_lossy(&output.stdout), total, "test entry");
+                (0, &total, ""),
+            );
         }
     }
 }
