@@ -1,3 +1,4 @@
+use super::division_outlining::DivisionOutline;
 use super::*;
 
 const MAX_IMMEDIATE_SITE: usize = u16::MAX as usize;
@@ -39,6 +40,13 @@ pub(super) struct ClassDivisionSites {
     first_site: usize,
     sites: Vec<DivisionSite>,
     helper_methods: Vec<DivisionHelperCalls>,
+    outline_calls: Vec<OutlineCall>,
+}
+
+struct OutlineCall {
+    caller: usize,
+    callee: usize,
+    operand: usize,
 }
 
 struct DivisionHelperCalls {
@@ -58,6 +66,7 @@ impl DivisionSites {
             first_site: self.len,
             sites: Vec::new(),
             helper_methods: Vec::new(),
+            outline_calls: Vec::new(),
         }
     }
 
@@ -125,11 +134,44 @@ impl ClassDivisionSites {
         self.sites.extend(sites);
     }
 
-    pub(super) fn add_helpers(
+    pub(super) fn add_outlines(
+        &mut self,
+        class: &mut ClassBuilder,
+        caller: usize,
+        outlines: Vec<DivisionOutline>,
+    ) {
+        for DivisionOutline { method, operand } in outlines {
+            self.outline_calls.push(OutlineCall {
+                caller,
+                callee: class.methods.len(),
+                operand,
+            });
+            class.add_method(method);
+        }
+    }
+
+    pub(super) fn link_calls(
         self,
         class: &mut ClassBuilder,
         runtime: &str,
     ) -> Result<Vec<DivisionSite>, JvmBackendError> {
+        // Link only after body emission. A new method reference must not
+        // change ldc widths between the size probe and the final layout.
+        for OutlineCall {
+            caller,
+            callee,
+            operand,
+        } in self.outline_calls
+        {
+            let callee = &class.methods[callee];
+            let method_ref = class.constant_pool.borrow_mut().methodref(
+                &class.name,
+                &callee.name,
+                &callee.descriptor,
+            );
+            class.methods[caller].code[operand..operand + 2]
+                .copy_from_slice(&method_ref.to_be_bytes());
+        }
         let descriptor = object_method_descriptor(2);
         for calls in self.helper_methods {
             for DivisionHelperCall { site, operand } in calls.calls {

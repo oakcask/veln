@@ -2040,11 +2040,9 @@ normally. Cancellation, interruption, contract failure, and another
 non-runtime task failure return `Err(JoinError)`. An ordinary runtime failure
 from the task crosses the join boundary as that runtime failure instead of
 becoming a join error. Failure message text does not change this
-classification. An `Int` division-by-zero failure is a host arithmetic failure
-at this boundary. The task runs its registered cleanup during unwinding, but
-`task::join` returns a non-cancelled `Err(JoinError)` without the division's
-source locations or any failures attached during that cleanup. Joining does
-not emit a division diagnostic, even for a division that would produce a
+classification. If a task fails because of `Int` division by zero,
+`task::join` returns a non-cancelled `Err(JoinError)` without emitting a
+division diagnostic. This applies even to a division that would produce a
 [located diagnostic](execution.md#runtime-readiness-and-host-boundaries) if it
 reached the entry boundary as the primary failure. Remainder-by-zero and
 invalid-shift failures use the ordinary runtime-failure boundary.

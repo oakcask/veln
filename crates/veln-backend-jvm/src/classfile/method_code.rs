@@ -1,3 +1,4 @@
+use super::division_outlining::{CallerSpace, DivisionOutline};
 use super::division_sites::DivisionHelperCall;
 use super::*;
 
@@ -24,7 +25,8 @@ pub(super) struct MethodCode {
     pub(super) first_division_site: usize,
     pub(super) division_sites: Vec<DivisionSite>,
     pub(super) division_helper_calls: Vec<DivisionHelperCall>,
-    pub(super) division_outlines: Vec<MethodInfo>,
+    pub(super) division_outlines: Vec<DivisionOutline>,
+    pub(super) caller_space: Option<CallerSpace>,
     pub(super) has_division_outline_candidate: bool,
     pub(super) division_encoding: DivisionEncoding,
 }
@@ -62,6 +64,7 @@ impl MethodCode {
             division_sites: Vec::new(),
             division_helper_calls: Vec::new(),
             division_outlines: Vec::new(),
+            caller_space: None,
             has_division_outline_candidate: false,
             division_encoding: DivisionEncoding::Inline,
         }
@@ -188,7 +191,12 @@ impl MethodCode {
         let offset = target as isize - patch.pos as isize;
         match patch.width {
             BranchWidth::Short => {
-                self.short_branch_overflow |= i16::try_from(offset).is_err();
+                if i16::try_from(offset).is_err() {
+                    self.short_branch_overflow = true;
+                    if let Some(space) = &mut self.caller_space {
+                        space.record_branch(patch.pos, target);
+                    }
+                }
                 let bytes = (offset as i16).to_be_bytes();
                 self.code[patch.pos + 1] = bytes[0];
                 self.code[patch.pos + 2] = bytes[1];

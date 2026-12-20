@@ -1,6 +1,9 @@
 use super::local_bindings::LocalBindings;
 use super::*;
 
+mod caller_space;
+pub(super) use caller_space::CallerSpace;
+
 // Pick useful chunks that fit even with full-width location tokens. The
 // enclosing method is laid out and checked again with the cuts in place.
 pub(super) const MIN_OUTLINE_BYTES: usize = 4_096;
@@ -10,6 +13,7 @@ const MAX_OUTLINE_BYTES: usize = 49_152;
 pub(super) enum OutlinePolicy {
     LargeRegions,
     SavePoolSlots,
+    RecoverCallerSpace,
 }
 
 impl OutlinePolicy {
@@ -19,6 +23,7 @@ impl OutlinePolicy {
         }
         match self {
             Self::LargeRegions => shape.bytes >= MIN_OUTLINE_BYTES,
+            Self::RecoverCallerSpace => unreachable!("call-tree layout uses measured sizes"),
             Self::SavePoolSlots => {
                 // A per-site helper costs a name, name-and-type, and method
                 // reference. One outline uses those same three entries and
@@ -33,20 +38,59 @@ impl OutlinePolicy {
     }
 }
 
+pub(super) struct DivisionOutline {
+    pub(super) method: MethodInfo,
+    pub(super) operand: usize,
+}
+
 pub(super) struct DivisionOutliner {
-    owner: String,
-    policy: OutlinePolicy,
+    mode: OutlineMode,
+
     // Scoped to one source expression and its emission. Deferred bodies may
     // be cloned and emitted at several points, so do not keep their addresses.
     shapes: HashMap<*const IrExpr, Option<Shape>>,
 }
 
+enum OutlineMode {
+    Divisions(OutlinePolicy),
+    MeasureCalls,
+    MoveCalls { selected: Vec<bool>, next: usize },
+}
+
 impl DivisionOutliner {
-    pub(super) fn new(owner: &str, policy: OutlinePolicy) -> Self {
+    pub(super) fn divisions(policy: OutlinePolicy) -> Self {
+        Self::new(OutlineMode::Divisions(policy))
+    }
+
+    pub(super) fn measure_calls() -> Self {
+        Self::new(OutlineMode::MeasureCalls)
+    }
+
+    pub(super) fn move_calls(selected: Vec<bool>) -> Self {
+        Self::new(OutlineMode::MoveCalls { selected, next: 0 })
+    }
+
+    fn new(mode: OutlineMode) -> Self {
         Self {
-            owner: owner.to_string(),
-            policy,
+            mode,
             shapes: HashMap::new(),
+        }
+    }
+
+    pub(super) fn measures_calls(&self) -> bool {
+        matches!(self.mode, OutlineMode::MeasureCalls)
+    }
+
+    pub(super) fn considers(&self, expr: &IrExpr) -> bool {
+        match self.mode {
+            OutlineMode::Divisions(_) => matches!(
+                &expr.kind,
+                IrExprKind::Binary { op, right, .. } if division_sites::is_located_division(*op, right)
+            ),
+            _ => matches!(
+                &expr.kind,
+                IrExprKind::Call { target: IrCallTarget::Function(_), args } if !args.is_empty()
+            ),
         }
     }
 }
@@ -65,11 +109,14 @@ impl FunctionBytecodeEmitter<'_, '_> {
                 measure(expr, &mut outliner.shapes)
             }
         };
-        if let Some(shape) = shape
-            && outliner.policy.accepts(shape)
+        let eligible = shape.filter(|shape| match outliner.mode {
+            OutlineMode::Divisions(policy) => policy.accepts(*shape),
+            _ => shape.sites == 0 && shape.bytes <= MAX_OUTLINE_BYTES,
+        });
+        if let Some(shape) = eligible
             && let Some(captures) = captures(expr)
         {
-            self.emit_division_outline(code, expr, shape, captures);
+            self.handle_outline_candidate(code, expr, shape, captures);
         } else {
             self.emit_expr_body(code, expr);
         }
@@ -81,17 +128,63 @@ impl FunctionBytecodeEmitter<'_, '_> {
         }
     }
 
-    fn emit_division_outline(
+    fn handle_outline_candidate(
+        &mut self,
+        code: &mut MethodCode,
+        expr: &IrExpr,
+        shape: Shape,
+        captures: Vec<&str>,
+    ) {
+        let mut outliner = self.division_outliner.take().expect("outline layout");
+        match &mut outliner.mode {
+            OutlineMode::Divisions(_) => {
+                let first_site = code.first_division_site + code.division_sites.len();
+                self.emit_outline(
+                    code,
+                    expr,
+                    shape,
+                    captures,
+                    format!("$quotient{first_site}"),
+                );
+            }
+            OutlineMode::MeasureCalls => {
+                let start = code.mark();
+                let replacement = 3 + captures
+                    .iter()
+                    .map(|name| if self.local_slot(name) < 4 { 1 } else { 2 })
+                    .sum::<usize>();
+                // Use disjoint maximal candidates, in emission order. Both
+                // passes skip their descendants, even for an unselected tree.
+                self.emit_expr_body(code, expr);
+                let end = code.mark();
+                code.caller_space
+                    .as_mut()
+                    .expect("caller space probe")
+                    .record_call(start..end, replacement);
+            }
+            OutlineMode::MoveCalls { selected, next } => {
+                if selected[*next] {
+                    let name = format!("$callTree{}_{}", code.first_division_site, *next);
+                    self.emit_outline(code, expr, shape, captures, name);
+                } else {
+                    self.emit_expr_body(code, expr);
+                }
+                *next += 1;
+            }
+        }
+        self.division_outliner = Some(outliner);
+    }
+
+    fn emit_outline(
         &mut self,
         caller: &mut MethodCode,
         expr: &IrExpr,
         shape: Shape,
         captures: Vec<&str>,
+        name: String,
     ) {
         let first_site = caller.first_division_site + caller.division_sites.len();
-        let name = format!("$quotient{first_site}");
         let descriptor = object_method_descriptor(captures.len());
-        let outliner = self.division_outliner.take().expect("outline layout");
         let mut code = caller.fragment(shape.stack);
         code.first_division_site = first_site;
         code.division_encoding = DivisionEncoding::Immediate;
@@ -107,18 +200,22 @@ impl FunctionBytecodeEmitter<'_, '_> {
         // nested calls still execute once, in their original order.
         self.emit_expr_body(&mut code, expr);
         self.locals = locals;
-        caller.invokestatic(&outliner.owner, &name, &descriptor);
-        self.division_outliner = Some(outliner);
+        caller.op(0xb8); // invokestatic, resolved after emitting the class bodies
+        let operand = caller.mark();
+        write_u16(&mut caller.code, 0);
         code.op(0xb0);
         caller.division_sites.extend(code.division_sites);
-        caller.division_outlines.push(MethodInfo {
-            access_flags: 0x000a,
-            name,
-            descriptor,
-            max_stack: code.max_stack,
-            max_locals: code.max_locals,
-            code: code.code,
-            exceptions: code.exceptions,
+        caller.division_outlines.push(DivisionOutline {
+            operand,
+            method: MethodInfo {
+                access_flags: 0x000a,
+                name,
+                descriptor,
+                max_stack: code.max_stack,
+                max_locals: code.max_locals,
+                code: code.code,
+                exceptions: code.exceptions,
+            },
         });
     }
 }

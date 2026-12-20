@@ -267,9 +267,10 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
     }
 
     pub(super) fn emit_expr(&mut self, code: &mut MethodCode, expr: &IrExpr) {
-        if self.division_outliner.is_some()
-            && let IrExprKind::Binary { op, right, .. } = &expr.kind
-            && division_sites::is_located_division(*op, right)
+        if self
+            .division_outliner
+            .as_ref()
+            .is_some_and(|outliner| outliner.considers(expr))
         {
             self.emit_outline_candidate(code, expr);
         } else {

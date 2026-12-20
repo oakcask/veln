@@ -1094,8 +1094,10 @@ division expression, including module-value reads, into separate methods while
 keeping short calls for divisions left in the original method. The moved
 divisions can carry location tokens without using a constant-pool entry per
 site. If moving only large parts does not produce a valid layout, the backend
-can also move smaller parts that reduce the number of helper references. Each
-layout still has to satisfy the method and class limits. This does not
+can also move smaller parts that reduce the number of helper references.
+Moving a tree of direct calls without division can make enough room in the
+caller to use location tokens instead of helper references. Each layout still
+has to satisfy the method and class limits. This does not
 guarantee that every division expression fits.
 
 These layouts preserve left-to-right operand evaluation, including when an
@@ -1712,6 +1714,9 @@ than degrading it to a generic rendered result value.
   expressions made of small chunks at the joint limits, and partially moved
   expressions. The partial-layout case checks operand order, cleanup, and exact
   source ranges for a zero divisor in either the moved code or the original method.
+  The direct-call-tree case checks a caller at the joint limits where the
+  movable code contains no division, including the result for a nonzero input
+  and the evaluation order, cleanup, and source ranges for a zero input.
 - `crates/veln-backend-jvm/src/tests/division_stack.rs` checks
   ordinary and contract arithmetic failures and worker join behavior
   in fresh interpreted JVMs on Linux x86-64. It also checks a located failure

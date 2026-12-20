@@ -224,6 +224,156 @@ fn module_read_tree() -> TypedProgram {
     ir
 }
 
+#[test]
+fn direct_call_trees_make_room_for_inline_division_at_the_joint_limits() {
+    // The unary operation prevents relocating any of the divisions. Each
+    // right operand is a tree of distinct calls, so helper references would
+    // exhaust the caller's pool even after partitioning the declarations.
+    const OPERATION: &str = "-left() / inside(d)";
+    const DIVISOR: &str = "inside(d)";
+    let source = concat!(
+        "fn leaf() -> Int\n  1\nend\n",
+        "fn first(a: Int, b: Int) -> Int\n  a\nend\n",
+        "fn left() -> Int effects [stdio]\n  stdio::print(\"left|\")\n  1\nend\n",
+        "fn inside(d: Int) -> Int effects [stdio]\n  stdio::print(\"inside|\")\n  d\nend\n",
+        "fn finish() -> Int effects [stdio]\n  stdio::print(\"finish|\")\n  1\nend\n",
+        "fn later() -> Int effects [stdio]\n  stdio::print(\"later|\")\n  1\nend\n",
+        "fn wide(a: Int, b: Int, c: Int, e: Int, d: Int) -> Int effects [stdio]\n",
+        "  finish()\n  later()\n  -left() / inside(d)\nend\n",
+        "pub fn main(d: Int) -> () effects [stdio]\n",
+        "  defer stdio::print(\"cleanup|\")\n  stdio::print(\"before|\")\n",
+        "  stdio::print(int_to_string(wide(1, 1, 1, 1, d)))\n  stdio::print(\"|after|\")\nend\n",
+    );
+    let ir = quotient_of_call_trees(source);
+    let mut program = generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int]);
+    // This fixture only uses direct calls. Avoid writing thousands of
+    // unreferenced function-value adapter classes for each JVM run.
+    program
+        .classes
+        .retain(|class| !class.path.starts_with("VelnProgram$fn_"));
+    let root = temp_dir("division-with-call-trees");
+    write_jvm_program(&root, &program);
+    // Full verification reads the serialized constant pools and Code
+    // attributes, including those linked during split-class preparation.
+    let trace = root.join("runtime-errors.tsv");
+    let location =
+        DivisionLocation::new(source, source.find(OPERATION).unwrap(), OPERATION, DIVISOR);
+    let human = location.human();
+    for (name, arg, expected) in [
+        (
+            "nonzero",
+            "1",
+            (0, "before|left|inside|finish|later|-1|after|cleanup|", ""),
+        ),
+        (
+            "zero",
+            "0",
+            (1, "before|left|inside|finish|cleanup|", human.as_str()),
+        ),
+    ] {
+        let output = run_joint_capacity_case(&root, &trace, name, &[arg]);
+        assert_long_quotient_result(name, &output, expected);
+    }
+    location.assert_trace(&trace);
+    let _ = fs::remove_dir_all(root);
+}
+
+fn quotient_of_call_trees(source: &str) -> TypedProgram {
+    // 50 right operands and 21,789 calls, including the negated left operand.
+    // The remaining 21,788 calls are divided among odd-sized binary trees.
+    let mut ir = lower_to_ir(source);
+    let entry = ir.functions.pop().unwrap();
+    let mut wide = ir.functions.pop().unwrap();
+    let [finish, later, division] = wide.body.statements.as_slice() else {
+        panic!("expected two call seeds and the quotient");
+    };
+    let (
+        IrStmtKind::Expr { value: finish },
+        IrStmtKind::Expr { value: later },
+        IrStmtKind::Return { value: seed },
+    ) = (&finish.kind, &later.kind, &division.kind)
+    else {
+        panic!("expected call expressions and a division return");
+    };
+    let IrExprKind::Binary { left, right, .. } = &seed.kind else {
+        panic!("expected a division seed");
+    };
+    let mut tree = (**left).clone();
+    let [leaf, first, ..] = ir.functions.as_slice() else {
+        panic!("expected callee templates");
+    };
+    let mut calls = CallTreeFixture {
+        functions: Vec::new(),
+        leaf,
+        first,
+    };
+    for chunk in 0..50 {
+        // Give the observable first tree the most reclaimable code. The
+        // remaining counts keep the caller at the original code boundary.
+        let leaves = match chunk {
+            0 => 221,
+            1..=16 => 219,
+            _ => 218,
+        };
+        let rhs = calls.tree(right, 0, leaves, &|leaf| match (chunk, leaf) {
+            (0, 0) => Some(right),
+            (0, last) if last + 1 == leaves => Some(finish),
+            (1, 0) => Some(later),
+            _ => None,
+        });
+        tree = quotient(seed, tree, rhs);
+    }
+    wide.body.statements = vec![IrStmt {
+        kind: IrStmtKind::Return { value: tree },
+        ..division.clone()
+    }];
+    ir.functions.extend(calls.functions);
+    ir.functions.extend([wide, entry]);
+    ir
+}
+
+struct CallTreeFixture<'a> {
+    functions: Vec<IrFunction>,
+    leaf: &'a IrFunction,
+    first: &'a IrFunction,
+}
+
+impl CallTreeFixture<'_> {
+    fn tree<'a>(
+        &mut self,
+        seed: &IrExpr,
+        lo: usize,
+        hi: usize,
+        witness: &impl Fn(usize) -> Option<&'a IrExpr>,
+    ) -> IrExpr {
+        let (function, args) = if lo + 1 == hi {
+            if let Some(value) = witness(lo) {
+                let mut value = value.clone();
+                value.span = seed.span.clone();
+                return value;
+            }
+            (self.leaf, Vec::new())
+        } else {
+            let mid = (lo + hi) / 2;
+            let left = self.tree(seed, lo, mid, witness);
+            let right = self.tree(seed, mid, hi, witness);
+            (self.first, vec![left, right])
+        };
+        let name = format!("call{}", self.functions.len());
+        self.functions.push(IrFunction {
+            name: name.clone(),
+            ..function.clone()
+        });
+        IrExpr {
+            kind: IrExprKind::Call {
+                target: IrCallTarget::Function(name),
+                args,
+            },
+            ..seed.clone()
+        }
+    }
+}
+
 fn set_last_quotient_span_and_divisor(tree: &mut IrExpr, witness: &IrExpr) {
     let IrExprKind::Binary { left, right, .. } = &mut tree.kind else {
         panic!("expected a generated division");
