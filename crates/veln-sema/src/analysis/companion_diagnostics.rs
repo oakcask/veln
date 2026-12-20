@@ -4,6 +4,8 @@ use veln_source::SourceSpan;
 use crate::diagnostics::span_json;
 use crate::types::{CompanionAccessTarget, EffectSignature, HandlerSignature};
 
+const COMPANION_TARGET_MODULE: &str = "companion_target_module";
+
 pub(super) enum PrivateTarget<'a> {
     Effect(&'a EffectSignature),
     Handler(&'a HandlerSignature),
@@ -47,7 +49,7 @@ pub(super) fn private_companion_target_diagnostic(
                 JsonValue::string(&access.companion_path),
             ),
             (
-                "companion_target_module".to_owned(),
+                COMPANION_TARGET_MODULE.to_owned(),
                 JsonValue::string(target_module),
             ),
             (format!("{kind}_module"), JsonValue::string(module_name)),
@@ -66,7 +68,7 @@ pub(super) fn private_companion_target_diagnostic(
             )),
         ),
         ("companion_path", JsonValue::string(&access.companion_path)),
-        ("target_module", JsonValue::string(target_module)),
+        (COMPANION_TARGET_MODULE, JsonValue::string(target_module)),
     ]));
     if let PrivateTarget::Effect(effect) = target {
         diagnostic.related.push(JsonValue::object([
