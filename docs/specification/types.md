@@ -4733,11 +4733,12 @@ Module immutable-value initializers, schema expressions, and textual contract
 predicates do not use this executable folding pass. Their existing lowering or
 static reasoning remains independent.
 
-A division or remainder by a computed zero and a shift by a computed count
-outside `0..63` remain runtime operations. Their successful children can fold,
-but the failing operation retains its operand and operation spans. Literal
-source errors are diagnosed before folding, and all source in either branch of
-a closed condition is still checked. The checked
+Source checking rejects [constant-zero `Int` divisors](#constant-integer-divisors)
+before folding. A divisor outside that constant domain can still evaluate to
+zero at runtime. If a computed shift count folds to a value outside `0..63`,
+the shift remains executable and retains its original count and operation
+spans. All source in either branch of a closed condition is still checked.
+The checked
 [`literal-constant-folding-source-checking`](../../examples/specification/check/literal-constant-folding-source-checking/)
 case exercises that source-checking boundary.
 

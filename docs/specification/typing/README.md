@@ -1949,11 +1949,14 @@ lists against the same callback signature.
 For a selected fixed-arity generic call with a complete written ordinary
 list in the compact immutable fragment, a rejected direct non-tail line of
 an ordinary `begin` argument rules out admission. The line may be a statement
-or an initializer. For example, `let value = 2 % 0` rejects the argument even
-if the block's last expression is `1` and the parameter is `Int`. A positive
-or negative integer literal on the right is checked against the operator's
-literal domain; the left operand must be an integer literal. A computed
-right operand does not establish this refusal.
+or an initializer. For example, `let value = 2 % (1 - 1)` rejects the
+argument even if the block's last expression is `1` and the parameter is
+`Int`. For `/` and `%`, the comparison uses the
+[integer operator admission guard](#integer-operator-admission): both operands must be independently typed as `Int`,
+and the divisor must evaluate to zero. For a shift, the left operand must
+be an integer literal, and the count must be an out-of-range integer literal
+with at most one negation. A computed shift count does not establish this
+refusal.
 
 An unresolved or ambiguous name used directly as a value or ordinary call
 also establishes refusal if name resolution records the failure at that exact
@@ -2282,8 +2285,9 @@ read or a call is not evaluated, even if its result is known to be `Int`.
 `divisor_nonzero` and `divisor_no_value` admit a nonzero constant and a divisor
 with no constant value, respectively, **for this check only**. In particular,
 failed evaluation of a nested divisor cannot supply an outer zero.
-`divisor_zero` refuses an independently typed operator with a zero divisor.
-These rules do not change `Float` division or the separate admission of
+`divisor_zero` establishes that the divisor is a constant zero; the
+certificate checks whether the operator is independently typed. These rules
+do not change `Float` division or the separate admission of
 module immutable value initializers, contracts, `satisfy`, or schemas.
 
 To certify zero-divisor refusal, the comparison requires independently
@@ -2299,13 +2303,14 @@ refused. Thus a Boolean result can contradict an `Int` field even when it
 contains a refused integer division. This type evidence alone does not admit
 evaluation, a call, or a private-signature constraint.
 
-If an observation is missing or contradicts the independent proof, the
-comparison fails. It also rejects observations attached to the wrong operand
-or operator. A missing source token or an unsupported type-evidence path
-cannot certify a refusal. The [generated comparisons](generated-programs.pl)
-check both gates on the same source and mutate the branch refusal observations
-in both directions. The [wire tests](typing-facts-tests.pl) additionally mutate
-the token and diagnostic target.
+If the model proves refusal but the observation is missing, or if the
+observation contradicts the independent proof, the comparison fails. It
+also rejects observations attached to the wrong operand or operator. A missing
+source token or an unsupported type-evidence path leaves a comparison gap,
+not a certified refusal. The [generated comparisons](generated-programs.pl)
+check the value and type-evidence boundaries and mutate the branch refusal
+observations in both directions. The [wire tests](typing-facts-tests.pl)
+additionally mutate the token and diagnostic target.
 
 ### Pipeline invocations
 

@@ -1785,8 +1785,11 @@ these projections.
 In [contract predicates](contracts.md) and
 hole `satisfy` predicates, each literal integer zero remainder divisor still
 reports `type.remainder_by_zero` with the same details and related span.
-Those predicate rules do not use the ordinary constant-divisor test. Schema
-validation predicates reject `%` as unsupported syntax.
+Those predicate rules do not use the ordinary constant-divisor test. An
+immutable module initializer with a literal integer zero remainder divisor
+reports `type.remainder_by_zero` alongside `value.module_initializer_unsupported`.
+The initializer gate does not add a zero-divisor diagnostic for a computed
+zero. Schema validation predicates reject `%` as unsupported syntax.
 
 An invalid remainder operand preserves the diagnostic for the operand itself.
 A missing field in a contract predicate uses `contract.field_missing`; the

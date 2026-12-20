@@ -100,16 +100,18 @@ never becomes a contract obligation. The shared source admission and
 diagnostic boundary is specified under
 [Float literals](source-surface.md#float-literals).
 
-Integer remainder uses the same operator contract in predicates as in ordinary
-expressions: `%` has multiply-level precedence and left associativity, and both
-operands and the result are `Int`. A `Float` context does not widen either
-operand or the result. A non-`Int` operand reports `type.mismatch`. A literal
-integer zero divisor reports `type.remainder_by_zero` at the divisor, with the
-operation as related context, and the invalid predicate does not become a
-runtime obligation. A non-`Int` zero such as `0.0` reports only the operand
-`type.mismatch`; it does not also report `type.remainder_by_zero`. The complete
-operator contract is specified in
-[Operators and diagnostics](types.md#operators-and-diagnostics).
+Integer remainder has the same typing and precedence in predicates as in
+[ordinary expressions](types.md#operators-and-diagnostics): `%` has
+multiply-level precedence and left associativity, and both operands and the
+result are `Int`. A `Float` context does not widen either operand or the
+result. A non-`Int` operand reports `type.mismatch`. A literal integer zero
+divisor reports `type.remainder_by_zero` at the divisor, with the operation
+as related context, and the invalid predicate does not become a runtime
+obligation. A non-`Int` zero such as `0.0` reports only the operand
+`type.mismatch`; it does not also report `type.remainder_by_zero`. Unlike the
+[ordinary constant-divisor rule](types.md#constant-integer-divisors), this
+predicate rule does not reject a computed zero divisor such as `1 - 1` at
+source checking.
 
 Grouping, numeric prefix operators, comparisons, Boolean composition, and pure
 call arguments preserve this typing. They do not reassociate or reject an

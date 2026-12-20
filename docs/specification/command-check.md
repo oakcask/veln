@@ -54,6 +54,11 @@ define scope and rigid checking, while the
 [diagnostic specification](diagnostics-json.md#diagnostic-families) defines the
 human and JSON failures.
 
+An ordinary `Int` division or remainder with a
+[constant-zero divisor](types.md#constant-integer-divisors) fails the
+semantic gate, even in a branch that would not execute. The command reports
+an error at the divisor with the complete operation as related context.
+
 A parse-clean module immutable value declaration passes `check` when analysis
 validates its initializer against the written annotation, resolves acyclic same-module
 references including forward references, resolves eligible imported references

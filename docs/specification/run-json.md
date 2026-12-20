@@ -102,6 +102,10 @@ referenced type or constructor identity. The shared envelope preserves the
 same diagnostic id, details, primary span, and related notes as human output,
 and the rejected run creates no backend artifact or Java process.
 
+An ordinary [constant-zero `Int` divisor](types.md#constant-integer-divisors)
+in a reachable declaration also uses the static diagnostic envelope, not a
+runtime failure record.
+
 A named-generic argument or function input, variadic-element, result, or
 effect-set mismatch also uses the shared diagnostic envelope. The command
 retains every applicable mismatch from the whole-project

@@ -115,13 +115,18 @@ expectation for that source. Discovery and analysis continue for other selected
 sources before the static gate blocks their cases. The virtual-source boundary
 is specified by
 [Call-site Declarations](call-site-declarations.md#declaration-behavior).
+
+An ordinary `Int` division or remainder with a
+[constant-zero divisor](types.md#constant-integer-divisors) in the selected
+analysis fails the static gate before any test worker starts.
+
 A violated contract uses contract failure details; a returned `Err(value)`
 uses result failure details. An `Int` division or remainder by zero in a
 runtime contract predicate aborts predicate evaluation. If that failure reaches
 the test runner, it observes a general runtime failure, not a violated
-contract. The runner observes the same kind of failure for ordinary `Int`
-division by zero, including when the divisor is read from a binding, for
-remainder by zero, and for shifts by a count outside `0..63`.
+contract. The runner observes the same kind of failure when ordinary `Int`
+division or remainder receives zero at runtime, or when a shift receives a
+count outside `0..63`.
 A worker's division by zero can instead be observed as an `Err(JoinError)` by
 [`task::join`](effects.md#concurrency-calls). Closed scalar expressions use the
 shared [typed-IR folding boundary](types.md#closed-scalar-expression-folding).

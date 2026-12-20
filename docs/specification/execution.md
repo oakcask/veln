@@ -801,9 +801,10 @@ operation spans. The checked
 `examples/specification/run/literal-constant-folding-shift-failure-json/case.toml`
 covers this projection. The JVM also keeps the located failure and cleanup
 when a zero divisor is already immediate in residual typed IR; source
-admission does not replace this backend behavior. The JVM regression in
-`crates/veln-backend-jvm/src/tests/residual_division.rs` checks this path
-separately from source admission.
+admission does not replace this backend behavior. JVM regressions check this
+path separately from source admission for both division and remainder:
+`crates/veln-backend-jvm/src/tests/residual_division.rs` and
+`crates/veln-backend-jvm/src/tests/constant_folding.rs`, respectively.
 
 An accepted module immutable value declaration reaches checked core and typed
 IR. Both representations retain its package, module, and name identity, its

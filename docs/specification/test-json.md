@@ -149,9 +149,10 @@ runtime contract, the record has `kind: "contract"`. Its `details` use
 An `Int` division or remainder by zero in a runtime contract predicate
 aborts predicate evaluation without a Boolean result. If that failure reaches
 the test runner, the observed record describes a general runtime failure, not
-a violated contract. The same record kind applies to an uncaught ordinary
-`Int` division by zero, a remainder by zero, or a shift by a count outside
-`0..63`. If [`task::join`](effects.md#concurrency-calls) returns
+a violated contract. The same record kind applies when ordinary `Int`
+division or remainder receives zero at runtime, or when a shift receives a
+count outside `0..63`, and that failure reaches the runner. If
+[`task::join`](effects.md#concurrency-calls) returns
 `Err(JoinError)` for a worker's division by zero, that failure does not by
 itself fail the case.
 
@@ -309,7 +310,9 @@ defines the child-handler restoration and cancellation behavior.
 Parse and semantic error diagnostics in the selected test analysis set block
 the suite before JVM classfile generation or Java launch. The top-level
 status is `blocked`, and the run-level `diagnostics` array contains the
-diagnostics. Hints alone do not block the suite.
+diagnostics. This includes errors for ordinary
+[constant-zero `Int` divisors](types.md#constant-integer-divisors), which
+produce no runtime case failure record. Hints alone do not block the suite.
 Source identifier casing diagnostics outside the selected test analysis set
 are not reported by that invocation and do not block the selected suite.
 Source-path-derived module identity casing follows the same gate; a blocking

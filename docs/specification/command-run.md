@@ -77,6 +77,12 @@ span, and related notes from the same diagnostic. Entry resolution and argument
 validation gate reachable lowering, so an invalid invocation reports its entry
 or argument failure before a reachable refinement error.
 
+An ordinary `Int` division or remainder with a
+[constant-zero divisor](types.md#constant-integer-divisors) is also a semantic
+error. If its declaration is reachable from the selected entry, `run` reports
+it before Java launch, even if the operation is in a branch that would not
+execute.
+
 A reachable `begin` expression or `defer` statement proceeds through
 checked-core and typed-IR readiness and executes through the JVM backend. Its
 cleanup ordering, failure precedence, and cancellation behavior are specified
@@ -218,11 +224,9 @@ contract-violation diagnostic.
 If ordinary `Int` division by zero is the uncaught primary failure, `run`
 exits with status 1 and writes `runtime.division_by_zero` and the message
 `division divisor is zero` to stderr at the divisor expression. A divisor
-read from a binding can fail at runtime, while a
-[constant-zero divisor](types.md#constant-integer-divisors) fails source
-checking. A related note
-identifies the complete failing division, not another division on the same
-line. The located diagnostic replaces the JVM arithmetic stack trace.
+read from a binding can fail at runtime. A related note identifies the
+complete failing division, not another division on the same line. The located
+diagnostic replaces the JVM arithmetic stack trace.
 
 If constant folding reduces a shift count outside `0..63`, execution fails
 with `runtime.invalid_shift_count` at the original count expression. A
