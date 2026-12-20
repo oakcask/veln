@@ -9,17 +9,19 @@ specification-coverage: usage=#usage; behavior=#returned-result-values; limits=#
 
 `veln run --json` selects and executes one entry. When the invocation reaches
 run-report construction, it emits one run JSON document. An analysis failure
-instead emits the shared diagnostic envelope. A command failure before either
-envelope, including a JVM classfile generation failure, emits no JSON.
+instead emits the shared diagnostic envelope. A command error reported before
+either envelope emits no JSON. This includes errors returned by JVM classfile
+generation.
 
 ## Usage
 
 Run a project entry with `veln run --json ENTRY [PATH ...] [-- ARG ...]` (or the
 command's normal entry-selection options). Parse the single JSON document from
-stdout after a run report or shared diagnostic envelope is produced. A command
-failure before envelope construction writes its diagnostic to standard error
-and leaves standard output empty. `ENTRY` is required; `PATH` supplies optional
-source inputs and arguments after `--` are passed to the entry.
+stdout after a run report or shared diagnostic envelope is produced. For a
+command error reported before envelope construction, the CLI writes the
+diagnostic to standard error and leaves standard output empty. `ENTRY` is
+required; `PATH` supplies optional source inputs and arguments after `--` are
+passed to the entry.
 For example, a successful result begins:
 
 ```json
@@ -37,17 +39,19 @@ A completed run uses schema version `veln-run-json/v0` and these fields:
 | --- | --- |
 | `command` | Always `"run"`. |
 | `status` | `"passed"`, `"failed"`, or `"error"`. |
-| `exit_code` | Captured Java process status, or `1` for a tool error. |
+| `exit_code` | Numeric Java process exit status, or `1` if the process has no numeric exit status or the report represents a tool error. |
 | `stdout` | Captured program standard output. |
 | `stderr` | Captured program standard error. |
 | `error` | `null` for a passed run; a structured error otherwise. |
 
-A passed run has a null `error`. A non-passed run causes the CLI to exit
-unsuccessfully. A normal runtime failure preserves the program output captured
+When the CLI emits a run envelope, it exits with status 0 for a passed run
+and status 1 otherwise, independent of the numeric status in the envelope.
+A normal runtime failure preserves the program output captured
 before and during the failure. When a structured runtime failure record exists,
 its message is primary instead of application text written to stderr. When no
-valid record exists, the first nonempty captured stderr line is primary. If
-stderr is also empty, the process exit status supplies the message. A transport
+structured failure record is selected, the fallback uses a runtime message from
+the execution trace if available. Otherwise, it uses the first nonempty captured
+stderr line, or the process exit status if no such line exists. A transport
 failure replaces the captured stderr with its stable transport message followed
 by a newline; raw Java stderr is discarded.
 
@@ -57,36 +61,41 @@ and does not claim that the program reached the backend. A selected Java with
 a major version below 25 uses this tool-failure shape. Its message names the
 required and detected major versions, and the command does not launch
 `VelnEntry`. A version probe that fails or has no single recognized Java major
-uses the same shape and also suppresses launch. A JVM classfile generation
-failure occurs before report preparation. Even with `--json`, it writes a
-`veln: JVM backend could not generate the program: REASON` command error to
-standard error, exits with status 2, and emits no run JSON envelope.
+uses the same shape and also suppresses launch. If JVM classfile generation
+returns an error, the command stops before report preparation. Even with
+`--json`, it writes `veln: JVM backend could not generate the program: REASON`
+to standard error, exits with status 2, and emits no run JSON envelope.
 An accepted module immutable string that needs more than 65,535 bytes in JVM
 modified UTF-8 is not a generation failure for that reason alone. A successful
 entry that reads the complete value produces the normal passed envelope and
 captured output. The
-[execution boundary](execution.md#runtime-readiness-and-host-boundaries)
-defines the materialization and classfile-limit boundary.
-Other non-zero Java exits have `error.kind: "runtime"` and
-`details.phase: "runtime"`.
+[JVM classfile limits](execution.md#jvm-classfile-limits)
+section defines the materialization and classfile-limit boundary.
+A nonzero Java exit without a more specific failure record has
+`error.kind: "runtime"` and `details.phase: "runtime"`. The runtime
+fallback can add `runtime.invalid_shift_count` details when the primary
+message matches the invalid-shift message format.
 
 Every structured `error` includes a `related` array. A zero-divisor remainder
 failure and a located division or shift failure include an `operation` note
 with the complete operator-expression span.
-A cleanup failure attached
-to an existing primary failure contributes one object with
+Each recorded cleanup failure contributes one object with
 `kind: "cleanup_failure"` and its runtime `message`. Objects retain cleanup
-execution order. The array is empty when the failure contributes no related
-note.
+execution order. If the entry returns an `Err(JoinError)` that carries
+cleanup failures, the report keeps `error.kind: "result"` and lists those
+failures in `related`. Suppressed cleanup failures printed only by the JVM
+stay in captured `stderr`; they do not add objects to `related`. The array is
+empty when the failure contributes no related note.
 
 ## Static diagnostic gate
 
-Parse, source, semantic, lowering, and run-entry effect diagnostics stop the
-run before artifact generation or Java launch. The command then emits the
-shared diagnostic envelope with `schema_version: 1`, `status: "error"`,
-`diagnostics`, and `summary`; this pre-execution envelope has no captured
-program `stdout` or `stderr` fields. Any CLI diagnostic rendering on stderr is
-separate from the JSON contract.
+An error diagnostic from parsing, source analysis, semantic analysis,
+lowering, or the run-entry effect check stops the run before artifact
+generation or Java launch. The command emits the
+[shared diagnostic envelope](diagnostics-json.md#envelope-and-common-fields)
+on stdout with `schema_version: 1` and `status: "error"`. This envelope has
+no captured program `stdout` or `stderr` fields. Any CLI diagnostic rendering
+on stderr is separate from the JSON contract.
 
 Variant-refinement diagnostics use this gate even when recovery retains the
 referenced type or constructor identity. The shared envelope preserves the
@@ -110,20 +119,24 @@ contract deliberately does not construct hidden call-site context. The gate
 diagnostic identifiers and stable details are specified by
 [Check JSON And Diagnostics](diagnostics-json.md#diagnostic-families).
 
-Checked-core readiness can stop a diagnostic-free run for unsupported lowered
-behavior. Reachable `begin` and `defer` forms are executable and do not create
-such a blocker. Their runtime behavior is specified by the
-[execution boundary](execution.md#runtime-readiness-and-host-boundaries).
+Checked-core readiness can stop a run without an error diagnostic if typed
+IR is unavailable. Stdout still contains the shared diagnostic envelope, with
+`status: "partial"` if there is a hole diagnostic and `status: "ok"` otherwise.
+This status describes the diagnostics, not execution readiness. The command
+reports on stderr that the checked program is not executable, exits with
+status 1, and emits no run envelope. Reachable `begin` and `defer` forms are
+executable and do not create such a blocker. Their runtime behavior is
+specified by the [execution boundary](execution.md#runtime-readiness-and-host-boundaries).
 
-The gate examines the selected entry closure. It includes reachable
-declarations, aliases, type and constructor paths, handler bindings and
-clauses, written imports, source-path-derived module identities, and loaded
-direct dependencies. An invalid path or declaration outside that closure, an
+After the [whole-project source and variance gates](command-run.md#analysis-and-execution-gates),
+the remaining semantic and lowering gates examine the selected entry closure.
+It includes reachable declarations, aliases, type and constructor paths,
+handler bindings and clauses, written imports, source-path-derived module
+identities, and loaded direct dependencies. An invalid path or declaration outside that closure, an
 unused import path, an unselected source path, or an unloaded manifest
 dependency does not block an otherwise valid selected entry. Recovery
 ambiguity remains a diagnostic error and is not converted into a recovered
-name. The whole-project named-generic and function variance gate above is the
-exception to this reachability rule.
+name.
 
 ## Runtime failures
 
@@ -134,9 +147,10 @@ cleanup-specific detail is `phase: "runtime"`, and its message is
 `network system cleanup could not confirm closure of N resource(s) with M producer(s) still active`,
 where `N` and `M` are the retained-resource and active-producer counts after
 the bounded cleanup attempts. It does not project the operation, resource id,
-lifecycle phase, or commit facts from an individual close attempt. When a
-contract failure, another runtime failure, or cancellation is already primary,
-the same cleanup failure is instead appended to `related` as described above.
+lifecycle phase, or commit facts from an individual close attempt. If another
+failure is already primary, it remains primary. The cleanup failure appears
+in `related` when the JVM renders a Veln diagnostic. If the JVM instead prints
+a host stack trace, the suppressed failure stays in captured `stderr`.
 
 A contract failure has `error.kind: "contract"` and details:
 
@@ -199,28 +213,50 @@ acquire those `listen` or `connect` commit facts.
 
 An invalid dynamic shift count uses
 `details.id: "runtime.invalid_shift_count"` with `operator`,
-`actual_count`, `minimum_count`, and `maximum_count`. When constant folding
-reduces a closed count expression to an out-of-range value but leaves the
-failing shift executable, `count_span` identifies that original count
-expression and `operation_span` identifies the complete shift. The first
-related object has `kind: "operation"` and the same operation span. Captured
-output includes output from registered cleanup. Other host failures keep the
-generic runtime shape. The same projection applies when a schema field or
-schema-level predicate evaluates an invalid dynamic shift; the checked
-[`schema-runtime-refinement-predicate-invalid-shift-json`](../../examples/specification/run/schema-runtime-refinement-predicate-invalid-shift-json/)
+`actual_count`, `minimum_count`, and `maximum_count` but no operand or
+operation spans. This also applies when a schema field or schema-level
+predicate evaluates an invalid dynamic shift. If constant folding reduces a
+closed count expression in an ordinary body to an out-of-range value but
+leaves the failing shift executable, the report also includes `count_span`
+for the original count expression and `operation_span` for the complete
+shift. The first related object has `kind: "operation"` and the same
+operation span. Captured output includes output from registered cleanup. The
+checked [`schema-runtime-refinement-predicate-invalid-shift-json`](../../examples/specification/run/schema-runtime-refinement-predicate-invalid-shift-json/)
 case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.
 
-An `Int` division whose closed divisor expression folds to zero uses
-`details.id: "runtime.division_by_zero"`, `operator: "/"`, and numeric
-`divisor: 0`. `divisor_span` identifies the original divisor expression and
-`operation_span` identifies the complete division. The primary message is
-`division divisor is zero`; the first related object identifies the operation
-and its span. Captured output includes output produced before the failure and
-from registered cleanup. The checked
-[`literal-constant-folding-division-failure-json`](../../examples/specification/run/literal-constant-folding-division-failure-json/)
-case covers this projection.
+If ordinary `Int` division by zero is the uncaught primary failure, the run
+report has `status: "failed"` and `exit_code: 1`. `error.kind` is `"runtime"`
+and the details use
+`phase: "runtime"`, `id: "runtime.division_by_zero"`, `operator: "/"`,
+and numeric `divisor: 0`. This projection applies both to a zero read from a
+binding and to a closed divisor expression folded to zero. `divisor_span`
+identifies the original divisor expression and `operation_span` identifies
+the complete division. The primary message is `division divisor is zero`.
+The first related object has `kind: "operation"` and the same span as
+`operation_span`. Captured output retains output from before the failure,
+followed by output from registered cleanup. Statements after the failed division
+on that path do not run. The envelope's `stderr` string also contains the
+human-readable located diagnostic and operation note. The command does not
+forward those lines to its own stderr in JSON mode. The checked
+[`binding-sourced case`](../../examples/specification/run/integer-division-zero-json/)
+passes zero as the second of two divisor arguments. The reported ranges
+identify the second division on the line, after the first succeeds. The
+checked [`folded-divisor case`](../../examples/specification/run/literal-constant-folding-division-failure-json/)
+retains the original source ranges after folding.
+
+A zero divisor in an `Int` division written directly in a
+[runtime-required contract predicate](contracts.md#runtime-obligations) causes
+an arithmetic failure, not a failed contract check. The division itself emits
+neither a structured division diagnostic nor a contract failure record. If it
+is the uncaught primary failure and no structured failure record is selected,
+`error.kind` is `"runtime"` and `error.details` follows the [runtime
+fallback](#envelope). Division in an ordinary function body still uses the
+located rule when the predicate calls that function. If
+[`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)` for the
+arithmetic failure and the caller completes normally, the report has no
+arithmetic error.
 
 A computed zero remainder divisor uses
 `details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric
@@ -244,10 +280,10 @@ the runtime transport projection described above. A plain value without a
 recognized diagnostic form does not acquire typed fields.
 
 A generated binary-schema decoder that encounters integer division by zero in
-a predicate returns an ordinary entry result failure. Its envelope keeps
-`error.kind: "result"` and renders `schema predicate division by zero` in
-`details.value`; it does not project a generic runtime failure or a host
-arithmetic exception. The checked
+a predicate returns a plain `Err`. If the entry returns that error, the run
+report uses `error.kind: "result"` and renders `schema predicate division by
+zero` in `details.value`. It does not project a generic runtime failure or a
+host arithmetic exception. The checked
 [`binary-schema-predicate-division-by-zero-json`](../../examples/specification/run/binary-schema-predicate-division-by-zero-json/)
 case fixes this boundary.
 
@@ -316,18 +352,28 @@ Format-neutral runtime refinement validation reports these result failures in
 | `schema.variant_refinement_mismatch` | The exact supplied `byte_offset`, a `field_path` starting at the terminal schema declaration, passing through containing composed-schema or anonymous-record fields, source-ADT constructor and named or positional payload segments, decimal list or vector indices, and dictionary keys before the rejected field, plus `reason` naming the actual and admitted variants. |
 | `schema.validation_offset_invalid` | The exact negative supplied `byte_offset`, the terminal schema declaration root in `field_path`, and `reason` naming the rejected offset. |
 
-Both failures retain the supplied offset. Their paths do not start at a public
-alias used to reach the terminal schema. Source-ADT constructors and payloads
-use `field` segments; positional payload names are zero-based decimal indices.
-Regular direct and mutual recursion appends those segments for every visited
-value occurrence, including repeated uses of the same validation shape. The
-checked
+Explicit validation retains the supplied offset. Its `field_path` starts with
+a segment of `kind: "schema"` whose `name` is the terminal schema declaration,
+not the public alias used to reach it. All subsequent segments have
+`kind: "field"`, including source-ADT constructors and payloads. Positional
+payload names are zero-based decimal indices. Direct and mutual recursion
+appends path segments for every visited value occurrence, including repeated
+uses of the same validation shape. The checked
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case fixes the resulting deep recursive path.
 Container indices and dictionary keys also use `field` segments whose `name`
 is the decimal index or decoded key. The
 optional `field_path_display` retains the JSON Pointer spelling, where `~` is
 escaped as `~0` and `/` as `~1`.
+
+If an entry returns a predicate failure from explicit `validate`, its
+`WithReason` result projects `schema.validation_failed` with the supplied
+`byte_offset`, the path to the predicate's owning field or schema occurrence
+in `field_path`, and a `reason` that distinguishes a false predicate from an
+evaluation failure such as integer division by zero. This projection has no
+`decoded_values` or `byte_preview`: explicit validation inspects a value, not
+input bytes. See [Schema execution](execution.md#schema-execution) for path
+construction, predicate ordering, and which failures return a validation result.
 
 ### Value diagnostic projection
 

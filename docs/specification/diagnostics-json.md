@@ -1,7 +1,7 @@
 ---
 role: specification
 authority: normative
-update-when: The `veln check --json` diagnostic schema, human `veln check` rendering, stable check detail fields, check diagnostic producers, executable check diagnostic evidence, or source-visible runtime diagnostic projection changes.
+update-when: The `veln check --json` diagnostic schema, human `veln check` rendering, stable check detail fields, check diagnostic producers, executable check diagnostic evidence, or the route to CLI runtime diagnostic projections changes.
 specification-coverage: usage=#usage; behavior=#diagnostic-families; limits=#limits
 ---
 
@@ -2898,43 +2898,11 @@ and
 cases fix the target spans, messages, stable reasons, and JSON fields. The
 rejected
 [`schema-runtime-validation-missing-path`](source-surface-fixtures/rejected/schema-runtime-validation-missing-path.veln)
-fixture fixes the missing-path parse boundary. Runtime constructor rejection
-uses `schema.variant_refinement_mismatch`, and a negative offset uses
-`schema.validation_offset_invalid`. Their byte-diagnostic projection preserves
-the exact `ByteOffset`, `reason`, and decoded JSON Pointer `field_path`. The
-root segment has kind `schema` and the terminal declaration name; following
-segments have kind `field`, including each containing composed-schema or
-anonymous-record field, decimal list or vector index, and decoded dictionary
-key before the rejected position. Source-ADT traversal adds the actual
-constructor name followed by the declared payload name or zero-based
-positional payload index as `field` segments. Direct and mutual recursion adds
-those segments for every visited value occurrence, including repeated uses of
-the same validation shape. The checked
-[`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
-case fixes the resulting deep recursive path. The retained JSON Pointer display
-escapes `~` as `~0` and `/` as `~1`. The checked
-[`schema-runtime-refinement-validation-containers`](../../examples/specification/run/schema-runtime-refinement-validation-containers/)
-case fixes collection indices, deterministic dictionary ordering, and escaped
-dictionary keys. The checked
-[`schema-runtime-refinement-validation-container-json`](../../examples/specification/run/schema-runtime-refinement-validation-container-json/)
-and
-[`schema-runtime-refinement-validation-container-human`](../../examples/specification/run/schema-runtime-refinement-validation-container-human/)
-cases fix their structured and human diagnostic projections. Human rendering
-identifies the failed fact at the offset and places the path and mismatch or
-offset reason in notes.
-Runtime predicate rejection uses `schema.validation_failed` at the supplied
-offset. Its decoded JSON Pointer selects the containing field for a field
-predicate and the current schema root for a schema-level predicate. A
-predicate evaluation failure uses the same identifier, offset, and path and
-adds the language-level evaluation failure to the reason instead of exposing a
-host exception. The checked
-[`schema-runtime-refinement-predicate-order`](../../examples/specification/run/schema-runtime-refinement-predicate-order/)
-case fixes predicate precedence, paths, and reasons.
-The checked
-[`schema-runtime-source-adt-validation-json`](../../examples/specification/run/schema-runtime-source-adt-validation-json/)
-and
-[`schema-runtime-source-adt-validation-human`](../../examples/specification/run/schema-runtime-source-adt-validation-human/)
-cases fix positional and named source-ADT payload projection.
+fixture fixes the missing-path parse boundary. For runtime validation
+results, see [Schema execution](execution.md#schema-execution). When an
+entry returns a schema error, see the
+[run JSON result projections](run-json.md#returned-result-values) and
+[human run errors](command-run.md#human-output-and-errors).
 
 Type inference diagnostics include:
 
@@ -3021,9 +2989,9 @@ diagnostics use `boundary: "handler_operation_clause"` and do not emit a
 Advisory hole diagnostic fields, candidate eligibility, type-match ranking,
 and `satisfy` behavior are specified by [holes.md](holes.md). Candidate
 application-policy fields are specified by
-[repair-candidates.md](repair-candidates.md). Runtime result projections,
-including located division, remainder, and shift failures that remain after
-constant folding, are specified by [run-json.md](run-json.md).
+[repair-candidates.md](repair-candidates.md). For runtime failures, see
+[run JSON](run-json.md#runtime-failures) for operator diagnostics or
+[test JSON](test-json.md#cases) for case failure records.
 
 ## Limits
 

@@ -69,7 +69,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         if let IrCallbackTarget::Function(name) = target {
             self.emit_callback_args(code, args, callsite);
             code.invokestatic(
-                &self.program.options.program_class,
+                self.program.function_owner(name),
                 &self.program.function_name(name),
                 &object_method_descriptor(args.len()),
             );
@@ -89,7 +89,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             self.emit_expr(code, arg);
         }
         code.invokestatic(
-            &self.program.options.program_class,
+            self.program.function_owner(name),
             &self.program.function_name(name),
             &object_method_descriptor(args.len()),
         );

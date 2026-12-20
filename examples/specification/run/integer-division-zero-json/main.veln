@@ -1,0 +1,7 @@
+# Exercise run reporting and unwind for two division sites on one line.
+pub fn main(left: Int, right: Int) -> () effects [stdio]
+	defer stdio::print("cleanup|")
+	stdio::print("before|")
+	let _ = 7 / left + 7 / right
+	stdio::print("after|")
+end

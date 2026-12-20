@@ -1,9 +1,9 @@
 ---
 role: proposal
-update-when: The proposed located runtime Int division failure, task failure propagation, ownership cleanup, cancellation distinction, or verification boundary changes.
+update-when: The proposed task failure propagation, ownership cleanup, cancellation distinction, or verification boundary changes, or the current Int division-by-zero diagnostic or its preservation evidence changes.
 ---
 
-# Locate Runtime Division Failures and Propagate Task Failures
+# Propagate Task Failures Through Join
 
 The [current join boundary](../specification/effects.md#concurrency-calls)
 returns `Err(JoinError)` for `Int` division by zero and propagates remainder
@@ -14,24 +14,14 @@ admission belongs to the separate
 change `Float` division or arithmetic admission inside contracts, `satisfy`,
 or schemas.
 
-## Located runtime division failure
-
-An executable `Int` division by zero read from a binding currently reports an
-unlocated JVM arithmetic failure. The located report for a
-[closed divisor that folds to immediate zero](../specification/execution.md#runtime-readiness-and-host-boundaries)
-does not cover a binding read. For a zero established only at execution,
-report `runtime.division_by_zero` at the divisor and identify the complete
-operation in a related note. Preserve earlier output and registered cleanup.
-Keep remainder's existing identifier and location behavior.
-
 ## Task failure boundary
 
-`task::join` does not catch panic-like task failures as recoverable join
-results. When it observes an ordinary runtime failure, a contract failure, or
-another non-cancellation host failure from the task, propagate that failure.
-Preserve its original category, available source locations, and cleanup-related
-context. Do not replace it with `Err(JoinError)` or reclassify a contract or host
-failure as an arithmetic failure. Message text does not determine the category.
+Under the proposed rule, `task::join` propagates ordinary runtime failures,
+contract failures, and other non-cancellation host failures from the task.
+Preserve the original failure category, available source locations, and
+cleanup-related context. Do not replace the failure with `Err(JoinError)` or
+reclassify a contract or host failure as an arithmetic failure. Message text
+does not determine the category.
 This rule also applies when a task fails while joining another failed task.
 
 Normal completion returns `Ok(value)`, including `Ok(Err(error))` when the
@@ -70,7 +60,6 @@ returns a result, including when join returns a cancellation error.
 
 | Case | Required observation | Evidence |
 | --- | --- | --- |
-| Run ordinary `Int` division with a zero read from a binding | Fail with `runtime.division_by_zero` at the divisor and a related note on the operation. Preserve earlier output and cleanup; do not run later statements. | Human and JSON source-to-JVM cases; an injected immediate-zero IR test does not cover this case |
 | Join a job that divides or takes the remainder by zero read from a binding | Propagate the original located failure through `task::join`; do not return `Err(JoinError)`. Joining a normally completed or cancelled job keeps its existing outcome. | JVM task integration with prior output and cleanup controls |
 | Join a job with a contract failure, another ordinary runtime failure such as an invalid shift, or a non-cancellation host failure | Propagate the failure with its original category and available location and cleanup context; do not return a join error. Failure-message spelling cannot change the outcome. | Contract/runtime execution examples and focused JVM host-boundary tests |
 | A task joins a failed child, and its caller joins that task | Preserve the original failure across both joins; preserve cleanup context and do not execute user code following either failed join. | JVM nested-task integration with cleanup and prior-output controls |
@@ -93,8 +82,9 @@ diagnostic specifications with the implemented runtime boundary.
 
 ## Readiness and completion
 
-The located dynamic diagnostic and the join outcome rules are Ready. Verify
-location preservation with a binding-sourced divisor, independently of static
+The join outcome rules and caller cleanup are Ready. Verify that the
+[existing located diagnostic](../specification/run-json.md#runtime-failures)
+survives a join with a binding-sourced divisor, independently of static
 admission. Passing the runtime acceptance checks and updating the current
 specifications are completion conditions. If the static proposal is still
 open at that point, update its runtime preservation baseline and replace its
@@ -108,5 +98,7 @@ executable. That is evidence that changing join behavior is a contract change,
 not just an emitter correction. Preserve the original failure category and
 available locations regardless of whether the backend receives an immediate
 or a binding-sourced zero. Converting every failure to a join error is rejected
-because it makes panic-like failures recoverable task outcomes. A checker-only
-change would leave the dynamic zero-divisor cases asymmetric.
+because it would make panic-like failures recoverable task outcomes. A static
+admission change alone would still leave division and remainder failures with
+different outcomes at `task::join`, even though both already carry source
+locations.

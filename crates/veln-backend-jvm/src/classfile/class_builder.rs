@@ -1,5 +1,8 @@
 use super::*;
 
+pub(super) const METHOD_CODE_LIMIT: JvmBackendError =
+    JvmBackendError::new("JVM method code exceeds 65535 bytes");
+
 pub(super) struct ClassBuilder {
     pub(super) name: String,
     pub(super) access_flags: u16,
@@ -46,12 +49,20 @@ impl ClassBuilder {
     }
 
     pub(super) fn finish(self) -> Result<Vec<u8>, JvmBackendError> {
+        self.finish_with_attribute(None)
+    }
+
+    pub(super) fn finish_with_attribute(
+        self,
+        attribute: Option<(&str, &[u8])>,
+    ) -> Result<Vec<u8>, JvmBackendError> {
         validate_method_limits(&self.methods)?;
+        self.constant_pool.borrow_mut().resolve_method_owners();
         if let Some(error) = self.constant_pool.borrow().error() {
             return Err(error);
         }
         let class = serialize_class(&self)?;
-        class.write(&self.constant_pool)
+        class.write(&self.constant_pool, attribute)
     }
 }
 
@@ -60,7 +71,7 @@ fn validate_method_limits(methods: &[MethodInfo]) -> Result<(), JvmBackendError>
         .iter()
         .any(|method| method.code.len() > usize::from(u16::MAX))
     {
-        return Err(JvmBackendError::new("JVM method code exceeds 65535 bytes"));
+        return Err(METHOD_CODE_LIMIT);
     }
     if methods
         .iter()
@@ -189,7 +200,13 @@ struct SerializedClass {
 }
 
 impl SerializedClass {
-    fn write(self, constant_pool: &Rc<RefCell<ConstantPool>>) -> Result<Vec<u8>, JvmBackendError> {
+    fn write(
+        self,
+        constant_pool: &Rc<RefCell<ConstantPool>>,
+        attribute: Option<(&str, &[u8])>,
+    ) -> Result<Vec<u8>, JvmBackendError> {
+        let attribute =
+            attribute.map(|(name, contents)| (constant_pool.borrow_mut().utf8(name), contents));
         let mut out = Vec::new();
         write_u32(&mut out, 0xcafebabe);
         write_u16(&mut out, 0);
@@ -210,9 +227,24 @@ impl SerializedClass {
         for method in self.methods {
             method.write(&mut out);
         }
-        write_u16(&mut out, 0);
+        write_class_attributes(&mut out, attribute)?;
         Ok(out)
     }
+}
+
+fn write_class_attributes(
+    out: &mut Vec<u8>,
+    attribute: Option<(u16, &[u8])>,
+) -> Result<(), JvmBackendError> {
+    write_u16(out, u16::from(attribute.is_some()));
+    if let Some((name, contents)) = attribute {
+        let length = u32::try_from(contents.len())
+            .map_err(|_| JvmBackendError::new("JVM class attribute exceeds the length limit"))?;
+        write_u16(out, name);
+        write_u32(out, length);
+        out.extend_from_slice(contents);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -289,8 +321,7 @@ mod tests {
         class.finish()
     }
 
-    #[test]
-    fn java_25_verifies_widened_frames_through_converging_dead_blocks() {
+    fn converging_dead_blocks(class: &ClassBuilder) -> MethodCode {
         const RETURN: u8 = 0xb1;
         const ICONST_0: u8 = 0x03;
         const IFEQ: u8 = 0x99;
@@ -299,7 +330,6 @@ mod tests {
         const ALOAD_0: u8 = 0x2a;
         const POP: u8 = 0x57;
 
-        let mut class = ClassBuilder::new("VelnEntry");
         let mut code = MethodCode::with_max_stack(Rc::clone(&class.constant_pool), 1);
         let zero_branch = code.new_label();
         let argument_path = code.new_label();
@@ -327,6 +357,13 @@ mod tests {
                 0x00, 0x03, 0xa7, 0x00, 0x03, 0x57, 0xb1,
             ]
         );
+        code
+    }
+
+    #[test]
+    fn java_25_verifies_widened_frames_through_converging_dead_blocks() {
+        let mut class = ClassBuilder::new("VelnEntry");
+        let code = converging_dead_blocks(&class);
         class.add_method(MethodInfo {
             access_flags: 0x0009,
             name: "main".to_string(),

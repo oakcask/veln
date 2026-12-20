@@ -1,7 +1,7 @@
 ---
 role: reference
 authority: normative
-update-when: The standard-library test placement or helper naming policy, CLI integration harness discovery inventory, manifest grammar, common JSON assertion operations, file assertion operations, binary-fixture schema-reference resolution, structured JSON-RPC input directives, interactive protocol response references, identity selectors, source-derived ranges, interactive MCP cursor directive, decoded LSP or MCP JSON Pointer token model, decoded MCP JSONL output assertion model, scoped Veln effect fixture support, fixture command timeout or process-tree termination behavior, fixture diagnostics, semantic case baseline, saved-navigation cross-adapter conformance contract or executable evidence, manifest authoring policy, case-text fixture sidecar convention, workspace-file URI directive convention, or source-error guard evidence changes.
+update-when: The standard-library test placement or helper naming policy, CLI integration harness discovery inventory, manifest grammar, common JSON assertion operations, file assertion operations, binary-fixture schema-reference resolution, structured JSON-RPC input directives, interactive protocol response references, identity selectors, source-derived ranges, interactive MCP cursor directive, decoded LSP or MCP JSON Pointer token model, decoded MCP JSONL output assertion model, scoped Veln effect fixture support, fixture command timeout or process-tree termination behavior, fixture diagnostics, semantic case baseline, saved-navigation cross-adapter conformance contract or executable evidence, manifest authoring policy, case-text fixture sidecar or fixed-offset source fixture checkout convention, workspace-file URI directive convention, or source-error guard evidence changes.
 ---
 
 # Toolchain Test Harness
@@ -760,6 +760,13 @@ Repeated invocations reuse the same discovered text snapshot. Checked-in
 files under `case-text/` are checked out as LF-normalized text unless the path
 ends in `.raw`, which reserves an exact-byte fixture convention for content
 that must not be line-ending normalized.
+
+For a case that asserts fixed byte offsets in a source span, pin each affected
+source file's intended checkout line endings in `.gitattributes`. The
+[`integer division run JSON case`](../../examples/specification/run/integer-division-zero-json/)
+pins `main.veln` to LF because a CRLF checkout would shift the expected
+byte offsets. The `case-text/` rule does not apply to source files outside
+that directory.
 
 The `manifest_sidecar_*` tests in `toolchain_harness.rs` are the executable
 evidence for sidecar path grammar, link rejection, operand cardinality, UTF-8

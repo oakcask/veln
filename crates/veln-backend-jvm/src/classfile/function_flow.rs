@@ -1,5 +1,6 @@
 mod cleanup;
 
+use super::division_outlining::DivisionOutliner;
 use super::local_bindings::LocalBindings;
 use super::*;
 use cleanup::{RegisteredCleanup, UnwindNode};
@@ -7,6 +8,7 @@ use cleanup::{RegisteredCleanup, UnwindNode};
 pub(super) struct FunctionBytecodeEmitter<'a, 'program> {
     pub(super) program: &'a ClassfileEmitter<'program>,
     pub(super) function: &'a IrFunction,
+    pub(super) division_outliner: Option<DivisionOutliner>,
     pub(super) locals: LocalBindings,
     pub(super) next_local: u16,
     pub(super) max_local: u16,
@@ -45,6 +47,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         Self {
             program,
             function,
+            division_outliner: None,
             locals: LocalBindings::new(locals),
             next_local: unwind_result + 1,
             max_local: unwind_result + 1,
@@ -88,6 +91,14 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             code.op(0xb0);
         }
         self.emit_unwind_blocks(code);
+        if !code.division_sites.is_empty() {
+            // The site ID is pushed after evaluating both operands.
+            code.max_stack += match code.division_encoding {
+                DivisionEncoding::Inline => 1,
+                DivisionEncoding::Immediate => 2,
+                DivisionEncoding::Helper => 0,
+            };
+        }
         code.max_locals = self.max_local.max(1);
     }
 
@@ -163,6 +174,9 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         let mut tail = false;
         let mut has_result = false;
         for stmt in body {
+            if code.load_search_complete() {
+                break;
+            }
             if let IrStmtKind::Return { value } = &stmt.kind {
                 tail = self.emit_tail_expr(code, value);
                 has_result = true;
@@ -253,6 +267,18 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
     }
 
     pub(super) fn emit_expr(&mut self, code: &mut MethodCode, expr: &IrExpr) {
+        if self
+            .division_outliner
+            .as_ref()
+            .is_some_and(|outliner| outliner.considers(expr))
+        {
+            self.emit_outline_candidate(code, expr);
+        } else {
+            self.emit_expr_body(code, expr);
+        }
+    }
+
+    pub(super) fn emit_expr_body(&mut self, code: &mut MethodCode, expr: &IrExpr) {
         match &expr.kind {
             IrExprKind::Local(_)
             | IrExprKind::ModuleValue(_)

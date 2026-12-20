@@ -1,0 +1,18 @@
+# Ordinary run reports the left binding as the zero divisor on stderr.
+command = ["run", "main", "main.veln", "--", "0", "1"]
+exit = 1
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "text"
+contains = [
+  "main.veln:5:14: error[runtime.division_by_zero]: division divisor is zero",
+  'note: main.veln:5:10: Operator `/` is here.',
+]
+not_contains = ["ArithmeticException", "/ by zero"]

@@ -1,3 +1,5 @@
+use super::division_outlining::{CallerSpace, DivisionOutline};
+use super::division_sites::DivisionHelperCall;
 use super::*;
 
 pub(super) struct MethodCode {
@@ -19,6 +21,14 @@ pub(super) struct MethodCode {
     pub(super) max_stack: usize,
     pub(super) max_locals: u16,
     pub(super) exceptions: Vec<ExceptionHandler>,
+    pub(super) short_branch_overflow: bool,
+    pub(super) first_division_site: usize,
+    pub(super) division_sites: Vec<DivisionSite>,
+    pub(super) division_helper_calls: Vec<DivisionHelperCall>,
+    pub(super) division_outlines: Vec<DivisionOutline>,
+    pub(super) caller_space: Option<CallerSpace>,
+    pub(super) has_division_outline_candidate: bool,
+    pub(super) division_encoding: DivisionEncoding,
 }
 
 impl MethodCode {
@@ -49,7 +59,19 @@ impl MethodCode {
             max_stack,
             max_locals: 0,
             exceptions: Vec::new(),
+            short_branch_overflow: false,
+            first_division_site: 0,
+            division_sites: Vec::new(),
+            division_helper_calls: Vec::new(),
+            division_outlines: Vec::new(),
+            caller_space: None,
+            has_division_outline_candidate: false,
+            division_encoding: DivisionEncoding::Inline,
         }
+    }
+
+    pub(super) fn fragment(&self, max_stack: usize) -> Self {
+        Self::with_max_stack(Rc::clone(&self.constant_pool), max_stack)
     }
 
     pub(super) fn op(&mut self, op: u8) {
@@ -169,6 +191,12 @@ impl MethodCode {
         let offset = target as isize - patch.pos as isize;
         match patch.width {
             BranchWidth::Short => {
+                if i16::try_from(offset).is_err() {
+                    self.short_branch_overflow = true;
+                    if let Some(space) = &mut self.caller_space {
+                        space.record_branch(patch.pos, target);
+                    }
+                }
                 let bytes = (offset as i16).to_be_bytes();
                 self.code[patch.pos + 1] = bytes[0];
                 self.code[patch.pos + 2] = bytes[1];
@@ -256,15 +284,30 @@ impl MethodCode {
                 self.code.extend_from_slice(&(value as i16).to_be_bytes());
             }
             _ => {
-                let index = { self.constant_pool.borrow_mut().integer(value) };
-                self.ldc_index(index);
+                let index = self.constant_pool.borrow_mut().integer_load(value);
+                if let Some(index) = index {
+                    self.ldc_index(index);
+                }
             }
+        }
+    }
+
+    pub(super) fn ldc_division_site(&mut self, value: i32) {
+        let index = {
+            let mut pool = self.constant_pool.borrow_mut();
+            let index = pool.integer(value);
+            pool.allocates_entries().then_some(index)
+        };
+        if let Some(index) = index {
+            self.ldc_index(index);
         }
     }
 
     pub(super) fn ldc_string(&mut self, value: &str) {
         let index = self.constant_pool.borrow_mut().string(value);
-        self.ldc_index(index);
+        if let Some(index) = index {
+            self.ldc_index(index);
+        }
     }
 
     pub(super) fn ldc_long(&mut self, value: i64) {
@@ -279,7 +322,17 @@ impl MethodCode {
         write_u16(&mut self.code, index);
     }
 
-    pub(super) fn ldc_index(&mut self, index: u16) {
+    // A rejected layout only needs first-use order. Its partial code is
+    // never verified, so it can stop emitting at statement boundaries.
+    pub(super) fn load_search_complete(&self) -> bool {
+        self.constant_pool.borrow().load_search_complete()
+    }
+
+    pub(super) fn can_locate_division(&self) -> bool {
+        self.constant_pool.borrow().allocates_entries()
+    }
+
+    fn ldc_index(&mut self, index: u16) {
         if index <= u8::MAX as u16 {
             self.code.push(0x12);
             self.code.push(index as u8);

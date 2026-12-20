@@ -31,16 +31,20 @@ even when `--json` is present; they do not produce a run JSON envelope.
 
 Parse, selected source-path module identity, entry resolution, argument
 conversion, selected semantic diagnostics, reachable holes, checked-core
-readiness, and typed-IR readiness all gate backend launch. Reachability follows
-qualified calls through selected-file imports. An explicit alias qualifier and
+readiness, and typed-IR readiness all gate backend launch. Source errors in
+loaded code, including parse errors, and invalid module-header casing block
+entry selection even when the selected entry would not reach that code.
+Reachability for the remaining semantic diagnostics follows qualified calls
+through selected-file imports. An explicit alias qualifier and
 the import's full written path select the same target identity for reachability;
 the [name-resolution specification](name-resolution.md#explicit-import-aliases)
 defines their lookup boundary, including the importing package and module that
 own each binding. Imports in same-spelled modules from different packages do
-not cross-quarantine during reachable lowering. A reachable invalid dependency
-declaration blocks the run; unreachable declarations in an imported dependency
-and diagnostics in an unimported manifest dependency do not. An unreachable
-local function does not block the selected entry. Alias-qualified,
+not cross-quarantine during reachable lowering. After the whole-project source
+and variance gates, a reachable invalid dependency declaration blocks the run.
+The remaining semantic diagnostics for unreachable local functions,
+unreachable declarations in imported dependencies, or unimported manifest
+dependencies do not block the selected entry. Alias-qualified,
 full-written-path, and bare calls retain the selected module identity through
 JVM execution when distinct imported modules export the same function name.
 The selected entry also retains its declaring-module identity when a reachable
@@ -103,18 +107,18 @@ failure. The probe accepts the major only from a `java version "VERSION"` or
 the requirement. There is no older-runtime fallback.
 
 JVM classfile generation can reject a program that exceeds a classfile
-representation limit. This failure occurs after typed-IR readiness and before
-cache configuration, artifact publication, or Java launch. The command writes
-`veln: JVM backend could not generate the program: REASON` to standard error
-and exits with status 2. This is a command error, so `--json` does not emit a
-run JSON envelope for it.
+representation limit. If generation returns an error, the command stops after
+typed-IR readiness and before cache configuration, artifact publication, or Java
+launch. It writes `veln: JVM backend could not generate the program: REASON`
+to standard error and exits with status 2. This is a command error, so `--json`
+does not emit a run JSON envelope for it.
 An accepted module immutable string or finite initializer is not rejected only
 because its complete representation exceeds one constant-pool string or one
 method, or because its construction constants exceed one generated class
 constant pool. The backend emits bounded pieces and preserves the complete
 value even when several initializers share declaration storage; the
-[execution boundary](execution.md#runtime-readiness-and-host-boundaries)
-defines the supported values and remaining classfile limits.
+[JVM classfile limits](execution.md#jvm-classfile-limits)
+section defines the supported values and remaining classfile limits.
 
 ## JVM cache
 
@@ -161,12 +165,17 @@ coordination produces a bounded pre-launch error; remnants are never executed.
 ## Human output and errors
 
 Human mode forwards process stdout and stderr and returns the Java status for
-ordinary runtime failures. Contract failures identify the failed clause at its
-source span and place blame and related facts in diagnostic details. Decode,
-schema, byte-write, and protocol failures use the diagnostic shapes routed by
-[run JSON](run-json.md). Cleanup failures related to an existing failure are
-printed after the primary message in cleanup execution order. Runtime trace
-files remain isolated to this invocation.
+ordinary runtime failures. For a violated contract, the JVM prints the
+clause, predicate, function, blame, source path, and node identifier. The
+structured clause span is available in
+[run JSON](run-json.md#runtime-failures). Decode, schema, byte-write, and
+protocol failures use the diagnostic shapes routed by [run JSON](run-json.md).
+
+When the JVM renders a Veln diagnostic, it prints related cleanup failures
+after the primary diagnostic in cleanup execution order. If the entry returns
+an `Err(JoinError)` that carries cleanup failures, the CLI appends those
+failures to the human result report in the same order. Runtime trace files
+remain isolated to this invocation.
 
 An excluded constructor returned by explicit schema runtime validation reports
 `schema.variant_refinement_mismatch` at the exact supplied byte offset. A
@@ -181,13 +190,13 @@ and payload segments for every visited value occurrence, including repeated
 uses of the same validation shape.
 
 A dynamic integer zero divisor inside a schema predicate stays inside the
-schema-validation result boundary. Explicit validation reports
-`schema.validation_failed` with the supplied offset and field or schema path;
-a generated binary decoder returns its schema predicate division failure as an
-ordinary entry `Err`. Neither path exposes a JVM arithmetic exception. The
-predicate and decoder boundaries are specified by the
-[execution specification](execution.md#runtime-readiness-and-host-boundaries),
-and `--json` projection is specified by [run JSON](run-json.md).
+[schema result boundary](execution.md#schema-execution). If the entry returns
+an error from explicit `validate`, human mode reports `schema.validation_failed`
+with the supplied offset and predicate path. If the entry returns the plain
+error from a generated binary decoder, human mode renders that error value.
+Neither path exposes a JVM arithmetic exception. Handling the error within the
+program does not by itself fail the run. See
+[run JSON result projections](run-json.md#returned-result-values) for machine output.
 
 If `net::system()` returns a host socket failure from `listen` or `connect` and
 the selected entry returns that `Err`, human mode prints the stable transport
@@ -205,23 +214,40 @@ is specified by [run JSON](run-json.md). When the operation occurs in a
 runtime contract predicate, this runtime failure is reported instead of a
 contract-violation diagnostic.
 
-If constant folding reduces a computed `Int` division divisor to zero,
-execution fails with `runtime.division_by_zero` and the message
-`division divisor is zero` at the original divisor-expression location. If it
-reduces a shift count outside `0..63`, execution fails with
-`runtime.invalid_shift_count` at the original count-expression location. In
-both cases, a related note identifies the complete operator expression,
-output produced before the failure is retained, registered cleanup runs, and
-later statements do not execute. The [run JSON contract](run-json.md) owns the
-structured fields for these failures.
+If ordinary `Int` division by zero is the uncaught primary failure, `run`
+exits with status 1 and writes `runtime.division_by_zero` and the message
+`division divisor is zero` to stderr at the divisor expression. This applies
+whether the divisor is read from a binding or folds to zero. A related note
+identifies the complete failing division, not another division on the same
+line. The located diagnostic replaces the JVM arithmetic stack trace.
+
+If constant folding reduces a shift count outside `0..63`, execution fails
+with `runtime.invalid_shift_count` at the original count expression. A
+related note identifies the complete shift.
+
+For these division, remainder, and shift failures, output produced before the
+failure is retained, registered cleanup runs, and later statements on the
+failing path do not execute. [Run JSON](run-json.md#runtime-failures) defines
+the structured fields.
+
+If an `Int` division written directly in a
+[runtime-required contract predicate](contracts.md#runtime-obligations) has a
+zero divisor and the arithmetic failure reaches the entry boundary as the
+uncaught primary failure, human mode forwards the JVM arithmetic error instead
+of a located division diagnostic or a violated-contract report. Suppressed
+cleanup failures appear in the JVM output, not as Veln related notes. If
+[`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)` for that
+failure and the caller completes normally, the command does not report the
+arithmetic failure.
 
 ## Limits
 
 The command does not execute unreachable code, acquire dependencies, or fall
 back to another cache root after a configuration failure. Static gates prevent
 artifact generation and Java launch, so no user output is produced before a
-static failure. Backend representation failures also prevent artifact
-publication and Java launch. Java versions older than 25 prevent cache-directory
+static failure. Errors returned by classfile generation also prevent artifact
+publication and Java launch. This gate does not cover JVM verification after
+launch. Java versions older than 25 prevent cache-directory
 creation and entry launch. A call-site-aware entry is a static failure
 even when its body does not read the built-in value.
 
@@ -229,7 +255,11 @@ even when its body does not read the built-in value.
 
 Implementation: `crates/veln-cli/src/commands/run.rs`. JVM report projection:
 `crates/veln-cli/src/commands/run_report.rs`. Machine fields and runtime
-projections: [run-json.md](run-json.md).
+projections: [run-json.md](run-json.md). The human case at
+`examples/specification/run/integer-division-zero-human/case.toml` passes zero
+as the first of two divisor arguments. It checks the diagnostic and operation
+note for the first division on the line, and the output before failure and
+from cleanup.
 The
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case checks a deep recursive mismatch path through the JSON command boundary.

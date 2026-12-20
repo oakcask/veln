@@ -459,12 +459,11 @@ Text in a release component, a modern underscore component such as `25_0`, or
 any compiler-banner suffix is malformed. Runtime banners can retain text after
 the closing version quote, as produced by Java launchers.
 
-Generated Java 25 classes exercised through the backend and command runtime are
-loadable by the supported Java runtime. If class construction cannot represent
-a compatible generated class, it returns a bounded backend failure instead of
-writing an invalid classfile. This includes methods whose unreachable control
-flow converges after paths carry different local verification types: the
-emitted stack-map frames pass Java 25 full verification.
+Generated classes remain subject to JVM verification. For example, the
+backend emits stack-map frames that pass Java 25 full verification for methods
+whose unreachable control flow converges after paths carry different local
+verification types. The [JVM classfile limits](#jvm-classfile-limits) section
+identifies the representation checks that can fail before Java starts.
 
 Explicit import aliases affect source lookup only. Lowering and reachability
 use the selected target module and declaration identity for calls,
@@ -744,6 +743,30 @@ to choose where rounding or checked truncation takes place. On the JVM, these
 calls need no effect handler, and a failed conversion to `Int` returns `None`
 rather than raising a runtime error.
 
+An ordinary `Int` division fails when its divisor evaluates to zero, whether
+it reads a binding or folds to zero. Earlier output remains observable,
+registered `defer` computations run once as their scopes unwind, and later
+statements on the failing path do not execute. When division by zero is the
+uncaught primary failure, the JVM entry boundary resolves its source location
+from the generated metadata after unwinding. It reports
+`runtime.division_by_zero` at the divisor and identifies the failing operation
+in a related note, even when several operations appear on the same source line
+or JVM throwable stack traces are disabled. See
+[JVM classfile limits](#jvm-classfile-limits) for the requirements when
+running the generated artifacts directly.
+
+Division operators written directly in [contract predicates](contracts.md#runtime-obligations)
+or [schema predicates](#schema-execution) use their respective evaluation
+boundaries, not this located failure. The located failure does not apply to
+`Float` division or to `satisfy` constraints. The
+[run command](command-run.md#human-output-and-errors) and
+[run JSON](run-json.md#runtime-failures) specify how the failure is reported.
+[Test JSON](test-json.md#cases) specifies the separate test runner record and
+when captured stderr contains the diagnostic. If the operation fails in a
+child task, the
+[`task::join` contract](effects.md#concurrency-calls) governs what the caller
+observes when it joins that task.
+
 Scalar `Float` comparisons at execution follow the
 [operator contract](types.md#operators-and-diagnostics), including its
 non-finite and signed-zero boundaries. The checked
@@ -956,12 +979,15 @@ Every registered cleanup runs even when an earlier cleanup fails. If the
 region was successful, the first cleanup failure becomes primary after all
 cleanup has run. If a contract failure, runtime failure, or cancellation was
 already primary, it remains primary and cleanup failures are attached in
-execution order as related failures. Human execution prints those failures as ordered related
-cleanup lines; run JSON exposes the same order in `error.related`. Task
-cancellation waits for the task worker to leave its cleanup regions before
-join reports cancellation. The effect boundary during unwinding is specified by
-[effects.md](effects.md#effect-labels). The backend transfers a successful
-`begin` value only after that region's cleanup completes.
+execution order as related failures. When the JVM renders a Veln diagnostic,
+human `run` prints ordered related cleanup lines and
+[run JSON](run-json.md#runtime-failures) exposes them in `error.related`.
+When the JVM instead prints a host stack trace, the suppressed failures stay
+in that output. Task cancellation waits for the task worker to leave its
+cleanup regions before join reports cancellation. See
+[Effects](effects.md#effect-labels) for the effect boundary during unwinding.
+The backend transfers a successful `begin` value only after that region's
+cleanup completes.
 
 ### Ordered handler lists
 
@@ -1045,24 +1071,89 @@ reported on standard error and terminates the process with a nonzero status,
 even when spawned tasks are still waiting. A fatal host error such as stack
 exhaustion does not guarantee completion of task cleanup.
 
+## JVM classfile limits
+
 The JVM backend emits classfile artifacts and invokes the selected entry. Java
 source generation and Java source compilation are outside the command contract.
-If one generated class cannot represent its constant pool, a constant-pool
-string requires more than 65,535 bytes in JVM modified UTF-8, a method requires
-more than 65,535 bytes of code, or a method requires more than 65,535 operand
-stack slots, classfile generation returns a bounded backend failure before it
-writes an invalid or truncated classfile. Runtime contract predicate source is
-split across valid constant-pool strings and reconstructed without changing
-the diagnostic text. A predicate is therefore not rejected solely because its
-complete source exceeds the per-string modified UTF-8 limit; the method and
-class-wide limits still apply. Module immutable-value materialization
-splits admitted strings and initializer trees before those per-entry,
-per-method, and class-wide constant-pool limits apply. It also isolates
-construction resources for initializers that share declaration storage.
+
+The backend checks the constant-pool capacity of each class and the
+65,535-byte modified UTF-8 limit of each constant-pool string. It checks each
+method's code length (at most 65,535 bytes) and declared `max_stack` (at most
+65,535 slots). It also checks that short branches in program methods have
+byte displacements in `-32,768..=32,767`, measured from the branch opcode.
+When generation returns an error for one of these limits, the command reports
+a generation error without launching Java. Passing source analysis does not
+guarantee successful generation. The generation checks do not replace JVM
+verification: for example, checking the declared `max_stack` fits in the
+classfile does not establish that the instructions fit within that stack.
+
+The constant-pool capacity applies per class, not to the number of located
+division sites across the program. Short calls to per-site division helpers
+save method bytes but consume constant-pool entries. If a class has pending
+helper calls and exceeds the pool limit at linking or final validation, the
+backend can retry the combined class before splitting functions across
+classes. This retry does not require a large division-rooted expression.
+A program with located divisions can also retry across multiple classes after
+a method-code or short-branch limit failure. Each method must still fit its own
+limits.
+
+After splitting, a class that hits a limit can retry with lower pool indexes
+for constants whose short loads were identified in the combined attempt.
+The retry reserves space only for the constants that the split class uses.
+A class with a single program function can also retry its method layout if
+it still exceeds the pool limit.
+
+The backend can move parts of a straight-line division expression, including
+module-value reads, into separate methods. The moved divisions can use inline
+location tokens without using a constant-pool entry per site. Smaller parts
+can also be worth moving if doing so removes enough helper references. If
+inline tokens make the caller exceed its code or short-branch limit, the
+backend can move eligible straight-line parts of the caller to reclaim that
+space. These parts can contain mixed trees of direct calls, ordinary `Int`
+divisions, integer additions, and integer negations. A direct-call tree can
+be moved even if its divisions occur only in its leaves.
+
+The method must fit both the total code limit and every short branch's
+displacement limit. Moving code outside the interval between a branch and
+its target can shorten the method without shortening that displacement. If
+moving eligible code inside the interval does not save enough bytes, the
+backend can keep fixed-width calls to division helpers there while using
+inline tokens elsewhere. This can avoid paying for a helper at every site.
+The caller, the moved code, and the class with its linked calls must all fit
+their respective limits. The backend does not guarantee a fitting layout for
+every expression.
+
+These layouts preserve left-to-right operand evaluation, including when an
+operand reads a module value. Splitting code does not change module
+initialization, entry selection, or the cleanup and source ranges of a located
+division failure. The JVM stack limit still applies; Veln does not guarantee
+a particular maximum recursion depth.
+
+When deploying generated classfiles directly, keep all emitted artifacts on
+the classpath under their emitted names, including supporting classes and
+any division location metadata. If the location metadata is absent, an
+uncaught division by zero still exits with status 1, but the JVM reports the
+arithmetic failure without a Veln diagnostic ID or source ranges. Additional
+artifacts for a split layout or for division locations do not reduce the
+filename space available to the custom program class name. All generated
+filenames remain subject to the filesystem's limits.
+
+Runtime contract predicate source is split across valid constant-pool strings
+and reconstructed without changing the diagnostic text. A predicate is
+therefore not rejected solely because its complete source exceeds the per-string
+modified UTF-8 limit; the method and class-wide limits still apply.
+
+Module immutable-value materialization splits admitted strings and initializer
+trees before those per-entry, per-method, and class-wide constant-pool limits
+apply. It also isolates construction resources for initializers that share
+declaration storage.
 Deeply nested finite module-value initializers do not consume native compiler
 or JVM call stack in proportion to their nesting depth. The focused JVM backend
 test generates, executes, observes, and releases recursive ADT initializers on
 bounded compiler and JVM stacks.
+
+## Runtime values and host effects
+
 `ByteChunk`, `ByteView`, `StreamInput`, `DecodeStep<T>`, `DecodeReadiness`,
 `DecodeError`, `EncodeStep<TState>`, and `EncodeError` are immutable
 source-visible values. Byte and view helpers are pure; invalid values,
@@ -1275,15 +1366,19 @@ install that production client boundary.
   declaration order. A composed child's field and schema predicates run before
   the predicate on its containing field. Each schema-level predicate runs
   after that schema's field predicates. The first failed predicate returns
-  `schema.validation_failed` with the supplied offset and the failed field path
-  or schema root. Schema predicates evaluate integer bitwise operations with
+  `schema.validation_failed` with the supplied offset. Its path starts at the
+  terminal schema declaration and follows the containing fields to the field
+  or schema occurrence that owns the predicate. For example, the path is
+  `/Parent/child/value` for the child's `value` predicate, `/Parent/child`
+  for the child schema's predicate, and `/Parent` for the root schema's
+  predicate. Schema predicates evaluate integer bitwise operations with
   signed 64-bit two's-complement behavior. A dynamic shift count outside
   `0..63` stops execution with `runtime.invalid_shift_count`; it does not
   return a schema validation `Err`. Integer predicate division by a dynamic
   zero stays inside the schema-validation boundary. It returns
-  `schema.validation_failed` with the supplied offset, the field or schema
-  path, and a reason that identifies predicate evaluation failure; no host
-  arithmetic exception escapes. Predicate references retain decoded `Int` or
+  `schema.validation_failed` with the same offset and path rules and a reason
+  that identifies predicate evaluation failure. No host arithmetic exception
+  escapes. Predicate references retain decoded `Int` or
   `Bool` values. A `Bool` reference can be the predicate or an operand of
   Boolean equality and Boolean operators. Other decoded value types, including
   `String`, `Float`, and source ADTs, are rejected during schema analysis
@@ -1617,6 +1712,55 @@ than degrading it to a generic rendered result value.
   `-Xverify:all`, or to return the expected bounded backend failure for an
   oversized method, in
   [`class_builder.rs`](../../crates/veln-backend-jvm/src/classfile/class_builder.rs).
+- `crates/veln-backend-jvm/src/tests/division_codegen.rs`
+  checks verification and exact source ranges near method and branch limits,
+  including in split programs with a caller that has many distinct callees.
+  It checks normal run and reusable test dispatch across classes, including
+  module value access, and distinguishes ordinary division from unlocated
+  contract arithmetic in the same method.
+- `crates/veln-backend-jvm/src/tests/division_codegen/narrow_loads.rs`
+  checks successful generation and execution when shared constant-pool
+  pressure would otherwise cause a branch or method to exceed its size limit.
+  It checks exact failure ranges after a division-heavy prefix.
+- `crates/veln-backend-jvm/src/tests/division_codegen/high_site_capacity.rs`
+  checks successful nonzero division in a long method with many distinct
+  callees after more than 65,536 preceding division sites. A zero divisor
+  late in that method still reports the exact divisor and operation ranges.
+- [`joint_capacity.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity.rs)
+  checks a division tree near the method code limit whose distinct call and
+  division helper references would exhaust a shared constant pool. Execution
+  continues with a nonzero divisor; a binding-sourced zero reports both
+  source ranges, preserves prior output, and runs deferred cleanup.
+- Under full JVM verification,
+  [`mixed_layout.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity/mixed_layout.rs)
+  checks execution near the joint limits for module-value reads, small
+  division expressions, and direct-call trees. Separate failure runs check
+  operand order, cleanup, and exact divisor and operation ranges for moved
+  and retained sites. The adjacent
+  [`caller_limits.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity/mixed_layout/caller_limits.rs)
+  checks call arguments containing integer addition and negation, and a
+  method that must recover bytes both inside a constrained branch interval
+  and elsewhere.
+- The unit test in
+  [`caller_space.rs`](../../crates/veln-backend-jvm/src/classfile/division_outlining/caller_space.rs)
+  checks the planner's byte savings for overlapping short-branch intervals and
+  the whole method, without emitting branch bytecode.
+- `crates/veln-backend-jvm/src/tests/division_stack.rs` checks
+  ordinary and contract arithmetic failures and worker join behavior
+  in fresh interpreted JVMs on Linux x86-64. It also checks a located failure
+  with throwable stack traces disabled.
+- `crates/veln-backend-jvm/src/tests/constant_folding.rs` checks that
+  the caller can continue with a non-cancelled join error whether
+  the worker divided in an ordinary expression or directly in a contract
+  predicate.
+- The variadic run entry tests in
+  [`entry_execution.rs`](../../crates/veln-backend-jvm/src/tests/basic_backend/entry_execution.rs)
+  verify the exact method code limit on split and unsplit layouts. Both fail
+  before launch with one additional variadic argument.
+  The custom class name regressions in
+  [`division_codegen.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen.rs)
+  check that both layouts can write all classfiles and report the located
+  failure when the required adapter filenames are near the filesystem limit.
 - Host stack exhaustion with a waiting child task is checked for both run and
   reusable test entries in `crates/veln-backend-jvm/src/tests/concurrency.rs`.
 

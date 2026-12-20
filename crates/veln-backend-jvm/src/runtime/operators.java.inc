@@ -90,44 +90,10 @@
         return Long.valueOf(asLong(left) / asLong(right));
     }
 
-    public static Object divideLocated(
-        Object left,
-        Object right,
-        String sourceFile,
-        int divisorStartLine,
-        int divisorStartColumn,
-        int divisorStartOffset,
-        int divisorEndLine,
-        int divisorEndColumn,
-        int divisorEndOffset,
-        int operationStartLine,
-        int operationStartColumn,
-        int operationStartOffset,
-        int operationEndLine,
-        int operationEndColumn,
-        int operationEndOffset
-    ) {
+    public static Object divideAt(Object left, Object right, int site) {
         long divisor = asLong(right);
         if (divisor == 0L) {
-            throw new LocatedDivisionFailure(
-                "runtime.division_by_zero",
-                "division divisor is zero",
-                "/",
-                divisor,
-                sourceFile,
-                divisorStartLine,
-                divisorStartColumn,
-                divisorStartOffset,
-                divisorEndLine,
-                divisorEndColumn,
-                divisorEndOffset,
-                operationStartLine,
-                operationStartColumn,
-                operationStartOffset,
-                operationEndLine,
-                operationEndColumn,
-                operationEndOffset
-            );
+            throw new LocatedDivisionFailure(site < 0 ? site & 0xffff : site);
         }
         return Long.valueOf(asLong(left) / divisor);
     }

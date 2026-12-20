@@ -89,8 +89,9 @@ assertion. Runtime expectation matching and output comparison are independent.
 
 ## Gates and failures
 
-Static diagnostics block the suite before Java execution. Selected cases become
-blocked with reason `static_gate` in JSON. The
+Static error diagnostics block the suite before Java execution. Selected cases
+become blocked with reason `static_gate` in JSON. Hints alone do not block the
+suite. The
 [runnable-entry effect gate](effects.md#effect-labels) checks each selected
 test's own retained effects. A retained user-defined effect blocks that case
 before JVM execution; effects on another imported declaration cannot replace
@@ -114,20 +115,32 @@ expectation for that source. Discovery and analysis continue for other selected
 sources before the static gate blocks their cases. The virtual-source boundary
 is specified by
 [Call-site Declarations](call-site-declarations.md#declaration-behavior).
-Runtime contract failures use contract failure details; returned `Err(value)`
-uses result failure details. A computed zero divisor inside a runtime contract
-predicate terminates the selected case as a general runtime failure rather than
-as a contract failure. Closed scalar expressions use the shared
-[typed-IR folding boundary](types.md#closed-scalar-expression-folding). A
-division or remainder by a computed zero and a shift by a computed count
-outside `0..63` remain executable and terminate the selected case as general
-runtime failures. The test command does not project the structured
-`runtime.division_by_zero`, `runtime.remainder_by_zero`, or
-`runtime.invalid_shift_count` records provided by `run --json`.
-A runtime expectation passes only when the actual structured failure matches.
-A different failure or successful execution fails with
-`reason: "expected_runtime_failure"`. Missing Java is a case error with
-`reason: "runner_error"`. Before any selected case launches, `test` invokes
+A violated contract uses contract failure details; a returned `Err(value)`
+uses result failure details. An `Int` division or remainder by zero in a
+runtime contract predicate aborts predicate evaluation. If that failure reaches
+the test runner, it observes a general runtime failure, not a violated
+contract. The runner observes the same kind of failure for ordinary `Int`
+division by zero, including when the divisor is read from a binding, for
+remainder by zero, and for shifts by a count outside `0..63`.
+A worker's division by zero can instead be observed as an `Err(JoinError)` by
+[`task::join`](effects.md#concurrency-calls). Closed scalar expressions use the
+shared [typed-IR folding boundary](types.md#closed-scalar-expression-folding).
+
+For a general runtime failure without a runtime expectation, human `test`
+prints `not ok NAME` to stdout and reports the process exit status on stderr.
+It does not replay the JVM's captured stderr, so it does not show the located
+division diagnostic. See the [test JSON failure record](test-json.md#cases) and
+[stdio events](test-json.md#stdio-events) for how `test --json` reports the same
+failure.
+When a doctest expects a runtime failure, the verdict depends on whether the
+observed failure matches. A general runtime failure cannot satisfy a runtime
+expectation. Human `test` then prints `not ok NAME` and reports the expectation
+mismatch instead of the process exit status. A matching failure still requires
+any expected output to match. See [test case verdicts](test-json.md#cases) for
+the JSON failure records and expectation rules.
+
+Missing Java is a case error with `reason: "runner_error"`. Before any
+selected case launches, `test` invokes
 the selected `java -version` and requires major version 25 or newer. An older
 runtime produces an owned runner error naming required major 25 and the
 detected major; no `VelnEntry` process starts. There is no older-runtime
@@ -136,11 +149,11 @@ banner is also a runner error. The probe ignores unrelated wrapper output when
 determining the selected Java major.
 
 JVM classfile generation can reject a suite program or an independently
-lowered test that exceeds a classfile representation limit. Before it launches
-any worker, publishes cache state, or launches Java, the command attempts
+lowered test that exceeds a classfile representation limit. Before it starts
+workers, publishes cache state, or launches Java, the command attempts
 generation for the reusable suite program or for every independently lowered
-runnable test. A failure in any of those attempts aborts the command before an
-earlier runnable test can execute. The command writes a
+runnable test. If any generation attempt returns an error, the command stops
+before an earlier runnable test can execute. It writes a
 `veln: JVM backend could not generate ...` message to standard error and exits
 with status 2. It does not produce case records; `--json` does not emit a test
 JSON envelope for this command error.
@@ -150,8 +163,8 @@ method, or because its construction constants exceed one generated class
 constant pool. The backend emits bounded pieces before workers start and
 preserves the complete value even when several initializers share declaration
 storage. The
-[execution boundary](execution.md#runtime-readiness-and-host-boundaries)
-defines the supported values and remaining classfile limits.
+[JVM classfile limits](execution.md#jvm-classfile-limits)
+section defines the supported values and remaining classfile limits.
 
 Workers capture output per case. The coordinator waits for all workers and
 renders human status, JSON cases, diagnostics, events, summaries, failures, and
@@ -172,8 +185,9 @@ not match arbitrary panics, raw stderr, or process exit status. Output matching
 does not satisfy a runtime expectation, and satisfying an expectation does not
 satisfy an output fence.
 
-Backend representation failures are command errors rather than case failures.
-They do not start workers and cannot be matched by runtime expectations.
+Errors returned by classfile generation are command errors rather than case
+failures. They do not start workers and cannot be matched by runtime
+expectations. This gate does not cover JVM verification after launch.
 Java versions older than 25 are runner errors and do not start a case JVM.
 
 Timing stage durations are diagnostic measurements rather than stable

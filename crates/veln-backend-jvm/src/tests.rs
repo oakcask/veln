@@ -36,6 +36,9 @@ mod concurrency;
 mod constant_folding;
 mod deferred_cleanup;
 mod direct_conditionals;
+mod division_codegen;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod division_stack;
 mod effect_boundary_policy;
 mod effect_injection;
 mod generic_explicit_direct_calls;
@@ -305,6 +308,13 @@ fn jvm_test_child_timeout_kills_and_reports_the_case() {
         .unwrap_or("");
     assert!(message.contains("bounded-jvm-case"), "{message}");
     assert!(message.contains("exceeded"), "{message}");
+}
+
+fn program_is_split(program: &JvmProgram) -> bool {
+    program
+        .classes
+        .iter()
+        .any(|class| class.path.starts_with("VelnBody-"))
 }
 
 fn write_jvm_program(root: &std::path::Path, program: &JvmProgram) {

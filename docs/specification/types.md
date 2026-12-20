@@ -4671,9 +4671,13 @@ operators use these rules on every backend:
 | `<`, `<=`, `>`, `>=` | Compare the signed values. |
 | `==`, `!=` | Compare the operand values and produce the corresponding Boolean value. |
 
-A computed zero divisor remains a runtime division or remainder failure. A
-computed shift count outside `0..63` remains a runtime invalid-shift failure.
-The operator-specific source diagnostics described above run before execution.
+An ordinary `/` operation with a zero `Int` divisor fails at runtime, whether
+the divisor comes from a binding or a closed expression. The
+[execution specification](execution.md#runtime-readiness-and-host-boundaries)
+defines when the failure is reported at the divisor and how cleanup runs.
+A computed zero remainder divisor remains a runtime remainder failure, and a
+computed shift count outside `0..63` remains a runtime invalid-shift failure. The operator-specific source
+diagnostics described above run before execution.
 
 ### Closed scalar expression folding
 

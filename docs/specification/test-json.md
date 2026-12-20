@@ -1,7 +1,7 @@
 ---
 role: specification
 authority: normative
-update-when: The `veln test --json` output schema, selection behavior, static gate behavior, case records, runtime failure details, expected-output details, stdio event fields, or executable test JSON evidence changes.
+update-when: The `veln test --json` output schema, selection behavior, static gate behavior, case records, runtime failure details, expected-output details, stdio trace selection or event fields, or executable test JSON evidence changes.
 specification-coverage: usage=#test-json; behavior=#selection; limits=#usage-and-limits
 ---
 
@@ -121,8 +121,8 @@ the same error shape and also suppresses the case JVM.
 
 Before report construction or Java launch, the command attempts JVM classfile
 generation for the reusable suite program or for every independently lowered
-runnable test. A generation failure in any runnable test aborts the command
-before an earlier test can execute or publish cache state. It writes a
+runnable test. If generation returns an error, the command stops before any
+runnable test executes or publishes cache state. It writes a
 `veln: JVM backend could not generate ...` command error to standard error and
 exits with status 2. The command emits no test JSON envelope or case record for
 this failure.
@@ -130,11 +130,12 @@ An accepted module immutable string that needs more than 65,535 bytes in JVM
 modified UTF-8 is not a generation failure for that reason alone. A selected
 test that reads the complete value produces the normal passed case, summary,
 and output events. The
-[execution boundary](execution.md#runtime-readiness-and-host-boundaries)
-defines the materialization and classfile-limit boundary.
+[JVM classfile limits](execution.md#jvm-classfile-limits)
+section defines the materialization and classfile-limit boundary.
 
-Runtime contract failures inside a selected test case are reported as failed
-cases with `failure.kind: "contract"`. The failure details use
+An observed runtime failure record has `kind`, `message`, and `details`.
+The case outcome depends on the expectations described below. For a violated
+runtime contract, the record has `kind: "contract"`. Its `details` use
 `kind: "contract"` and `phase: "runtime"` and include:
 
 - `clause`: `require`, `ensure`, or `invariant`
@@ -145,28 +146,40 @@ cases with `failure.kind: "contract"`. The failure details use
 - `node_id`: the contract node identifier
 - `span`: the source span for the failed clause
 
-A computed zero divisor reached while evaluating a runtime contract predicate
-terminates the case before a contract result exists. A division or remainder
-by a computed zero and a shift by a computed count outside `0..63` also remain
-executable after closed scalar expression folding. The case has
-`failure.kind: "runtime"`; its message reports the process exit status, and its
-details use the general runtime-failure shape. Unlike `veln run --json`, the
-test JSON boundary does not project `runtime.division_by_zero`,
-`runtime.remainder_by_zero`, or `runtime.invalid_shift_count` detail records.
+An `Int` division or remainder by zero in a runtime contract predicate
+aborts predicate evaluation without a Boolean result. If that failure reaches
+the test runner, the observed record describes a general runtime failure, not
+a violated contract. The same record kind applies to an uncaught ordinary
+`Int` division by zero, a remainder by zero, or a shift by a count outside
+`0..63`. If [`task::join`](effects.md#concurrency-calls) returns
+`Err(JoinError)` for a worker's division by zero, that failure does not by
+itself fail the case.
 
-Tests or doctests that return `Err(value)` are reported as failed cases with
-`failure.kind: "result"`. The failure details use `kind: "result"` and
-`phase: "runtime"` and include `value`, the formatted returned error value.
+For a general runtime failure, the runner records `kind: "runtime"`,
+`details: {}`, and a message reporting the process exit status.
+Unlike [`veln run --json`](run-json.md#runtime-failures), the test JSON boundary
+does not project `runtime.division_by_zero`, `runtime.remainder_by_zero`, or
+`runtime.invalid_shift_count` detail records. For an uncaught ordinary `Int`
+division by zero, the JVM writes the human-readable located failure to stderr.
+That diagnostic is included in the aggregate stderr event only if the stdio
+trace is absent or empty. The example at
+`examples/specification/test/integer-division-zero-json/case.toml` checks the
+failure details and aggregate stderr without a stdio trace.
+
+When a test or doctest returns `Err(value)`, the record has `kind: "result"`.
+Its `details` use `kind: "result"` and `phase: "runtime"` and include `value`,
+the formatted returned error value.
 When the returned value is a source-visible `RuntimeDiagnostic(...)` payload,
 the details keep that rendered value and project contained byte, value, and
 protocol payload fields into the same structured diagnostic details used by
-`run --json`.
+`run --json`. For an explicit schema validation error, the record's
+`details.byte_diagnostic` uses the same
+[byte diagnostic projection](run-json.md#byte-diagnostic-projection).
 
-Doctests with runtime failure metadata pass when the runtime failure details
-match the expected contract, ensure, or result failure. The pass case omits a
-failure record. If execution succeeds or produces a different runtime failure,
-the case is reported with `status: "failed"`,
-`reason: "expected_runtime_failure"`, and
+Without a runtime expectation, an observed runtime failure produces
+`status: "failed"` and the observed record is the case's `failure`.
+With a runtime expectation, successful execution or a different failure
+produces `status: "failed"`, `reason: "expected_runtime_failure"`, and
 `failure.kind: "runtime_expectation"`. The failure details use
 `kind: "runtime_expectation"` and include:
 
@@ -176,8 +189,14 @@ the case is reported with `status: "failed"`,
   `predicate`, the metadata fence `span`, and any supplied `function` or
   `blame`. Result expectations include `kind`, `value`, and the metadata fence
   `span`.
-- `actual`: the actual runtime failure record, or `null` when execution
+- `actual`: the observed runtime failure record, or `null` when execution
   succeeded
+
+The runner checks expected output only after a runtime expectation matches,
+or after successful execution when there is no runtime expectation. If the
+output does not match, the case has `status: "failed"` and
+`failure.kind: "output"`. If the output matches or there is no output
+expectation, the case has `status: "passed"` and `failure: null`.
 
 Static gates still block execution before runtime expectation matching. This
 includes diagnostics and a checked-core readiness blocker that prevents typed
@@ -245,32 +264,33 @@ runtime expectation metadata, missing runtime expectation details, missing
 `stream`, duplicate `stream` attributes on one output fence, and unsupported
 output streams use `doctest.invalid_metadata`.
 
-Captured stdio events use:
+### Stdio events
 
-- `kind`: `stdio`
-- `stream`: `stdout` or `stderr`
-- `operation`: `print`, `println`, `eprint`, or `eprintln`
-- `text`: the string passed to the stdio operation, without the logical
-  newline for `println` or `eprintln`
-- `terminator`: `none` for `print` and `eprint`, or `newline` for `println`
-  and `eprintln`
-- `sequence`: a monotonic integer within the case
-- `node_id`: the source call node identifier
-- `span`: the source call span
+Each event has `kind: "stdio"`, a `stream` of `stdout` or `stderr`, and an
+integer `sequence` within the case. The other fields depend on whether a
+nonempty stdio trace is available:
 
-The event list is operation-oriented. `println` and `eprintln` preserve their
-logical newline through `terminator`, not by appending it to `text`. If runtime
-tracing is unavailable, output may be represented as aggregate stdout or stderr
-events attached to the case source.
-When runtime tracing is available, stdio operations are serialized before
-capture. The `sequence` field defines the observed operation order across
-stdout and stderr, including output produced by spawned tasks.
+| Field | Traced operation | Aggregate process stream |
+| --- | --- | --- |
+| `operation` | `print`, `println`, `eprint`, or `eprintln` | `print` for either stream |
+| `text` | String passed to the stdio operation, without its logical terminator | Complete stream decoded as UTF-8, with invalid sequences replaced and line endings retained |
+| `terminator` | `none` for `print` and `eprint`, or `newline` for `println` and `eprintln` | `none` |
+| `node_id` | Source call identity, or case source identity if the trace omits it | Case source identity |
+| `span` | Source call span, or case source span if the call span cannot be resolved | Case source span |
+
+A nonempty stdio trace supplies the events. Process stdout and stderr are not
+added to it. The `sequence` field records the observed operation order across
+streams, including output produced by spawned tasks. If the trace is absent
+or empty, each nonempty stream supplies one aggregate event. The stdout event
+precedes the stderr event when both are present; this order does not describe
+when the program wrote to the streams.
 
 Output emitted while an ordered handler list unwinds remains in the case event
 list in observed operation order. If cleanup fails after a successful body,
-the case has `failure.kind: "runtime"`. If a contract failure is already
-primary, the case keeps `failure.kind: "contract"` while retaining the cleanup
-events. The [execution boundary](execution.md#runtime-readiness-and-host-boundaries)
+the observed failure record has `kind: "runtime"`. If a contract failure is
+already primary, the observed record keeps `kind: "contract"` while the case
+retains the cleanup events. The
+[execution boundary](execution.md#runtime-readiness-and-host-boundaries)
 defines cleanup ordering and failure precedence. The checked
 [`multiple-handler-cleanup-failure-precedence`](../../examples/specification/test/multiple-handler-cleanup-failure-precedence/)
 case exercises both outcomes through serial `veln test --json` execution.
@@ -286,11 +306,12 @@ defines the child-handler restoration and cancellation behavior.
 
 ## Static Gate
 
-Parse and semantic diagnostics in the selected test analysis set block the
-suite before Java compilation or execution. The top-level status is `blocked`,
-and diagnostics are reported in the run-level `diagnostics` array. Source
-identifier casing diagnostics outside the selected test analysis set are not
-reported by that invocation and do not block the selected suite.
+Parse and semantic error diagnostics in the selected test analysis set block
+the suite before JVM classfile generation or Java launch. The top-level
+status is `blocked`, and the run-level `diagnostics` array contains the
+diagnostics. Hints alone do not block the suite.
+Source identifier casing diagnostics outside the selected test analysis set
+are not reported by that invocation and do not block the selected suite.
 Source-path-derived module identity casing follows the same gate; a blocking
 gate does not launch Java.
 
@@ -314,7 +335,7 @@ If a parse error prevents a test declaration from being parsed, no case is
 invented for that broken declaration. Parse-clean selected cases from other
 files may still be discovered before the static gate blocks execution.
 
-When other semantic diagnostics block execution, every discovered selected
+When other semantic errors block execution, every discovered selected
 case is also reported with `status: "blocked"` and `reason: "static_gate"`,
 including cases from other selected test files.
 
@@ -345,9 +366,9 @@ and nested handler contexts unwind.
 Read `selection` before `cases`: explicit targets may add companions or
 dependency-selected tests. Incomplete graph evidence widens selection with
 `confidence: "unknown"`. Static failures block execution. Runtime expectations
-apply only to doctests. Output matching and runtime expectations are
-independent. A backend representation failure is outside this envelope because
-report construction has not completed.
+apply only to doctests. Matching a runtime expectation does not satisfy an
+output expectation. An error returned by classfile generation is outside this
+envelope because report construction has not completed.
 
 When `VELN_TEST_TIMINGS` is present, timing diagnostics are written to standard
 error after the report. They are not fields in the JSON envelope or case event
