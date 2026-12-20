@@ -123,6 +123,31 @@ fn division_sites_match_the_executed_method_and_exclude_contract_arithmetic() {
     }
 }
 
+#[test]
+fn located_division_preserves_long_custom_program_class_names() {
+    let source = "pub fn main(d: Int) -> Int\n  7 / d\nend\n";
+    let ir = lower_to_ir(source);
+    // The required entry adapter already uses 254 bytes of a 255-byte
+    // filename component. Location reporting must not narrow this budget.
+    let program = try_generate_classfiles_with_entry_arg_types_options(
+        &ir,
+        "main",
+        &[EntryArgType::Int],
+        &JvmBackendOptions {
+            program_class: "P".repeat(240),
+        },
+    )
+    .expect("the custom program class should be generated");
+    assert_long_quotient_run(
+        "long-custom-class-nonzero",
+        &program,
+        &["-Xverify:all"],
+        &["1"],
+        (0, "", ""),
+    );
+    assert_zero_division_site("long-custom-class-zero", &program, source, "d", "0");
+}
+
 const DIVISIONS_PER_LONG_METHOD: usize = 4_800;
 
 fn quotient_name(index: usize) -> String {

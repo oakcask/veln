@@ -212,16 +212,18 @@ case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.
 
-If ordinary `Int` division by zero is the uncaught primary failure,
-`error.kind` is `"runtime"` and the details use
+If ordinary `Int` division by zero is the uncaught primary failure, the run
+report has `status: "failed"` and `exit_code: 1`. `error.kind` is `"runtime"`
+and the details use
 `phase: "runtime"`, `id: "runtime.division_by_zero"`, `operator: "/"`,
 and numeric `divisor: 0`. This projection applies both to a zero read from a
 binding and to a closed divisor expression folded to zero. `divisor_span`
 identifies the original divisor expression and `operation_span` identifies
 the complete division. The primary message is `division divisor is zero`.
 The first related object has `kind: "operation"` and the same span as
-`operation_span`. Captured output includes output from before the failure and
-from registered cleanup. The envelope's `stderr` string also contains the
+`operation_span`. Captured output retains output from before the failure,
+followed by output from registered cleanup. Statements after the failed division
+on that path do not run. The envelope's `stderr` string also contains the
 human-readable located diagnostic and operation note. The command does not
 forward those lines to its own stderr in JSON mode. The checked
 [`binding-sourced case`](../../examples/specification/run/integer-division-zero-json/)

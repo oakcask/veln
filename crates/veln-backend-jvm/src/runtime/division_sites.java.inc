@@ -1,6 +1,7 @@
     // Called only at the reporting boundary, after user frames and defers unwind.
     private static LocatedOperatorFailure divisionLocation(String programClass, int site) {
-        try (var stream = VelnRuntime.class.getResourceAsStream("/" + programClass + "$DivisionSites.class")) {
+        // Matches the reserved resource suffix in classfile/division_sites.rs.
+        try (var stream = VelnRuntime.class.getResourceAsStream("/" + programClass + "$D.class")) {
             if (stream != null) {
                 var metadata = java.lang.classfile.ClassFile.of().parse(stream.readAllBytes());
                 for (var attribute : metadata.attributes()) {

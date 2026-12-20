@@ -1129,9 +1129,10 @@ code or more than 65,535 operand stack slots. If a short branch is still out of
 range after retrying a located division layout, backend generation fails.
 
 Division location lookup does not reduce the entry method's code budget for
-run argument conversion or reusable test dispatch. The launchers load the
-program class name in the failure reporter, after user frames unwind, not in
-the entry method. The entry method itself must still fit in the JVM code limit.
+run argument conversion or reusable test dispatch. A split program can use the
+same run argument-conversion budget as an unsplit program with the same entry
+signature. The entry method can use all 65,535 bytes. If it exceeds that limit,
+classfile generation fails before Java launches.
 
 Runtime contract predicate source is split across valid constant-pool strings
 and reconstructed without changing the diagnostic text. A predicate is
@@ -1747,11 +1748,15 @@ than degrading it to a generic rendered result value.
   checks that a worker's division failure in an ordinary expression or a
   directly written contract predicate returns a non-cancelled join error and
   the caller continues.
-- The variadic run entry test in
+- The variadic run entry tests in
   [`entry_execution.rs`](../../crates/veln-backend-jvm/src/tests/basic_backend/entry_execution.rs)
-  verifies and runs an entry whose argument conversions fit exactly at the JVM
-  method code limit. One additional variadic argument produces a bounded
-  backend error before launch.
+  verify the exact method code limit on split and unsplit layouts. Both fail
+  before launch with one additional variadic argument.
+  The custom class name regression in
+  [`division_codegen.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen.rs)
+  verifies that generated division metadata still fits a filename component
+  when the required program artifacts are near its limit. It checks both
+  nonzero execution and the located failure.
 - The constant-pool test in
   `crates/veln-backend-jvm/src/classfile/constant_pool.rs` checks that a
   diagnostic-only integer becomes a narrow-load candidate on program use

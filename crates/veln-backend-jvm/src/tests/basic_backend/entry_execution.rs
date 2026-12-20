@@ -51,14 +51,41 @@ fn bytecode_backend_classfiles_run_when_java_is_available() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "ok\n");
 }
 
+const VARIADIC_ENTRY: &str = "pub fn main(flag: Bool, values: ...String) -> () effects [stdio]";
+
 #[test]
 fn variadic_entry_preserves_the_jvm_method_code_boundary() {
-    let ir = lower_to_ir("pub fn main(flag: Bool, values: ...String) -> ()\n  ()\nend\n");
+    let ir = lower_to_ir(&format!(
+        "{VARIADIC_ENTRY}\n  stdio::print(\"after\")\nend\n"
+    ));
+    assert_variadic_entry_code_boundary("variadic-entry-code-boundary", &ir, false);
+}
+
+#[test]
+fn split_variadic_entry_preserves_the_jvm_method_code_boundary() {
+    use std::fmt::Write;
+
+    // These methods fit individually, but the combined class does not.
+    let mut source = String::new();
+    let divisions = "  let _ = 7 / d\n".repeat(4_800);
+    for index in 0..5 {
+        writeln!(source, "fn h{index}(d: Int) -> ()\n{divisions}  ()\nend").unwrap();
+    }
+    writeln!(source, "{VARIADIC_ENTRY}").unwrap();
+    for index in 0..5 {
+        writeln!(source, "  h{index}(1)").unwrap();
+    }
+    source.push_str("  stdio::print(\"after\")\nend\n");
+    let ir = lower_to_ir(&source);
+    assert_variadic_entry_code_boundary("split-variadic-entry-code-boundary", &ir, true);
+}
+
+fn assert_variadic_entry_code_boundary(name: &str, ir: &TypedProgram, split: bool) {
     // The argument conversions and reporting handlers exactly fill the
     // JVM code budget for this shape. The next element must still fail.
     let generate = |count| {
         try_generate_classfiles_with_entry_arg_types(
-            &ir,
+            ir,
             "main",
             &[
                 EntryArgType::Bool,
@@ -70,28 +97,36 @@ fn variadic_entry_preserves_the_jvm_method_code_boundary() {
         )
     };
     let exact_fit = 7_278;
-    let program = generate(exact_fit).expect("the exact-fit launcher should be generated");
+    let program = generate(exact_fit).unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert_eq!(
+        program
+            .classes
+            .iter()
+            .any(|class| class.path.starts_with("VelnProgram$Body$")),
+        split,
+        "{name}: expected split layout = {split}",
+    );
     assert_eq!(
         generate(exact_fit + 1)
             .expect_err("one more element exceeds the method limit")
             .to_string(),
         "JVM method code exceeds 65535 bytes",
+        "{name}",
     );
 
     let mut args = vec!["true"];
     args.resize(exact_fit + 1, "x");
-    if let Some(output) = run_jvm_program_with_java_args_when_java_is_available(
-        "variadic-entry-code-boundary",
+    let output = run_jvm_program_with_java_args_when_java_is_available(
+        name,
         &program,
         &["-Xverify:all"],
         &args,
-    ) {
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
+    )
+    .expect("the Java 25 test runtime should be available");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{name}: {stderr}");
+    assert_eq!(stderr, "", "{name}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "after", "{name}");
 }
 
 #[test]

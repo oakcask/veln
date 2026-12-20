@@ -78,8 +78,10 @@ impl DivisionSites {
         write_u32(&mut contents, self.file_indices.len() as u32);
         contents.extend(self.files);
         contents.extend(self.sites);
-        // The runtime reads this generated class as a resource, not as code.
-        let name = format!("{}$DivisionSites", options.program_class);
+        // The runtime reads this as a resource (see division_sites.java.inc).
+        // Reserve a suffix shorter than the mandatory function adapters'
+        // `$fn_…`, so location data does not shrink the filename budget.
+        let name = format!("{}$D", options.program_class);
         classes.push(JvmClassFile {
             path: format!("{name}.class"),
             contents: ClassBuilder::new(&name)

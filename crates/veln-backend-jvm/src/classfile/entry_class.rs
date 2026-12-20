@@ -2,6 +2,7 @@ use super::*;
 use crate::model::EntryArgScalar;
 
 const VELN_ENTRY: &str = "VelnEntry";
+const INVOKE_PREPARED_ENTRY: &str = "invokePreparedEntry";
 const REPORT_HOST_FAILURE: &str = "reportHostFailure";
 const THROWABLE_REPORTER: &str = "(Ljava/lang/Throwable;)V";
 
@@ -24,11 +25,23 @@ impl ClassfileEmitter<'_> {
             "([Ljava/lang/String;)V",
         );
         self.emit_entry_argument_conversions(&mut code, entry_arg_types);
-        self.emit_entry_invocation_and_result(&mut code, entry_function, entry_arg_types);
+        let descriptor = object_method_descriptor(entry_arg_types.len());
+        self.emit_entry_invocation(&mut code, entry_function, &descriptor);
+        code.astore(1);
+        self.emit_entry_result(&mut code);
         let try_end = code.mark();
         code.op(0xb1);
 
-        self.finish_entry_class(class, code, try_start, try_end)
+        self.add_entry_handlers_and_main(&mut class, code, try_start, try_end);
+        if self.has_split_program_classes() {
+            self.add_prepared_entry_invoker(
+                &mut class,
+                entry_function,
+                descriptor,
+                entry_arg_types.len(),
+            )?;
+        }
+        class.finish()
     }
 
     pub(super) fn emit_test_entry_class(
@@ -69,7 +82,8 @@ impl ClassfileEmitter<'_> {
         let try_end = code.mark();
         code.op(0xb1);
 
-        self.finish_entry_class(class, code, try_start, try_end)
+        self.add_entry_handlers_and_main(&mut class, code, try_start, try_end);
+        class.finish()
     }
 
     fn emit_test_entry_dispatch(
@@ -86,11 +100,7 @@ impl ClassfileEmitter<'_> {
             code.invokevirtual("java/lang/String", "equals", "(Ljava/lang/Object;)Z");
             let next = code.branch(0x99);
             self.emit_program_preparation(code);
-            code.invokestatic(
-                self.function_owner(entry_function),
-                &self.function_name(entry_function),
-                &object_method_descriptor(0),
-            );
+            self.emit_user_entry_call(code, entry_function, &object_method_descriptor(0));
             code.astore(1);
             self.emit_entry_result(code);
             self.emit_test_dispatch_jump(code, dispatched);
@@ -112,19 +122,18 @@ impl ClassfileEmitter<'_> {
         }
     }
 
-    fn finish_entry_class(
+    fn add_entry_handlers_and_main(
         &self,
-        mut class: ClassBuilder,
+        class: &mut ClassBuilder,
         mut code: MethodCode,
         try_start: usize,
         try_end: usize,
-    ) -> Result<Vec<u8>, JvmBackendError> {
+    ) {
         self.emit_entry_contract_failure_handler(&mut code, try_start, try_end);
         self.emit_entry_runtime_failure_handler(&mut code, try_start, try_end);
         self.emit_entry_host_failure_handler(&mut code, try_start, try_end);
-        self.add_entry_main_method(&mut class, code);
-        self.add_entry_host_failure_reporter(&mut class);
-        class.finish()
+        self.add_entry_main_method(class, code);
+        self.add_entry_host_failure_reporter(class);
     }
 
     fn emit_entry_argument_conversions(
@@ -215,20 +224,54 @@ impl ClassfileEmitter<'_> {
         }
     }
 
-    fn emit_entry_invocation_and_result(
+    fn emit_entry_invocation(&self, code: &mut MethodCode, entry_function: &str, descriptor: &str) {
+        if self.has_split_program_classes() {
+            // Keep the call inside the entry's try range, without charging
+            // program preparation to the argument conversion code budget.
+            code.invokestatic(VELN_ENTRY, INVOKE_PREPARED_ENTRY, descriptor);
+        } else {
+            self.emit_user_entry_call(code, entry_function, descriptor);
+        }
+    }
+
+    fn add_prepared_entry_invoker(
         &self,
-        code: &mut MethodCode,
+        class: &mut ClassBuilder,
         entry_function: &str,
-        entry_arg_types: &[EntryArgType],
-    ) {
-        self.emit_program_preparation(code);
+        descriptor: String,
+        arg_count: usize,
+    ) -> Result<(), JvmBackendError> {
+        // Each converted argument occupies one parameter slot in this static method.
+        let arg_count = u8::try_from(arg_count)
+            .map_err(|_| JvmBackendError::new("JVM method parameter count exceeds 255 slots"))?;
+        let mut code = MethodCode::with_max_stack(
+            Rc::clone(&class.constant_pool),
+            usize::from(arg_count.max(1)),
+        );
+        self.emit_program_preparation(&mut code);
+        for index in 0..arg_count {
+            code.aload(u16::from(index));
+        }
+        self.emit_user_entry_call(&mut code, entry_function, &descriptor);
+        code.op(0xb0);
+        class.add_method(MethodInfo {
+            access_flags: 0x000a,
+            name: INVOKE_PREPARED_ENTRY.to_string(),
+            descriptor,
+            max_stack: code.max_stack,
+            max_locals: code.max_locals,
+            code: code.code,
+            exceptions: code.exceptions,
+        });
+        Ok(())
+    }
+
+    fn emit_user_entry_call(&self, code: &mut MethodCode, entry_function: &str, descriptor: &str) {
         code.invokestatic(
             self.function_owner(entry_function),
             &self.function_name(entry_function),
-            &object_method_descriptor(entry_arg_types.len()),
+            descriptor,
         );
-        code.astore(1);
-        self.emit_entry_result(code);
     }
 
     fn emit_entry_result(&self, code: &mut MethodCode) {
