@@ -2898,9 +2898,10 @@ and
 cases fix the target spans, messages, stable reasons, and JSON fields. The
 rejected
 [`schema-runtime-validation-missing-path`](source-surface-fixtures/rejected/schema-runtime-validation-missing-path.veln)
-fixture fixes the missing-path parse boundary. For diagnostic results returned
-while evaluating a schema, see the
-[run JSON byte projection](run-json.md#byte-diagnostic-projection) and
+fixture fixes the missing-path parse boundary. For runtime validation
+results, see [Schema execution](execution.md#schema-execution). When an
+entry returns a schema error, see the
+[run JSON result projections](run-json.md#returned-result-values) and
 [human run errors](command-run.md#human-output-and-errors).
 
 Type inference diagnostics include:

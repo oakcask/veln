@@ -346,6 +346,16 @@ is the decimal index or decoded key. The
 optional `field_path_display` retains the JSON Pointer spelling, where `~` is
 escaped as `~0` and `/` as `~1`.
 
+If an entry returns a predicate failure from explicit `validate`, its
+`WithReason` result projects `schema.validation_failed` with the supplied
+`byte_offset`, the field or schema root in `field_path`, and `reason`. The
+reason distinguishes a false predicate from an evaluation failure such as
+integer division by zero. Unlike the generated binary decoder's predicate
+record, this projection has no `decoded_values` or `byte_preview`: explicit
+validation inspects a value, not input bytes. See
+[Schema execution](execution.md#schema-execution) for predicate ordering and
+which failures return a validation result.
+
 ### Value diagnostic projection
 
 A source-visible `ValueDiagnostic` projects `details.value_diagnostic`.
