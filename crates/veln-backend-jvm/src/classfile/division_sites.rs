@@ -21,7 +21,14 @@ pub(super) struct DivisionSites {
     files: Vec<u8>,
     file_indices: HashMap<String, u32>,
     sites: Vec<u8>,
-    pub(super) len: usize,
+    len: usize,
+}
+
+// A layout attempt can reject one class and still examine its siblings.
+// Site IDs and patch offsets from that class must not reach another class.
+pub(super) struct ClassDivisionSites {
+    first_site: usize,
+    sites: Vec<DivisionSite>,
     helper_methods: Vec<DivisionHelperCalls>,
 }
 
@@ -32,20 +39,15 @@ struct DivisionHelperCalls {
 }
 
 impl DivisionSites {
-    pub(super) fn extend(
-        &mut self,
-        sites: Vec<DivisionSite>,
-        method_index: usize,
-        helper_operands: Vec<usize>,
-    ) {
-        if !helper_operands.is_empty() {
-            debug_assert_eq!(helper_operands.len(), sites.len());
-            self.helper_methods.push(DivisionHelperCalls {
-                method_index,
-                first_site: self.len,
-                operands: helper_operands,
-            });
+    pub(super) fn for_class(&self) -> ClassDivisionSites {
+        ClassDivisionSites {
+            first_site: self.len,
+            sites: Vec::new(),
+            helper_methods: Vec::new(),
         }
+    }
+
+    pub(super) fn extend(&mut self, sites: Vec<DivisionSite>) {
         for site in sites {
             self.len += 1;
             let next_index = self.file_indices.len() as u32;
@@ -85,14 +87,37 @@ impl DivisionSites {
         });
         Ok(())
     }
+}
+
+impl ClassDivisionSites {
+    pub(super) fn next_site(&self) -> usize {
+        self.first_site + self.sites.len()
+    }
+
+    pub(super) fn extend(
+        &mut self,
+        sites: Vec<DivisionSite>,
+        method_index: usize,
+        helper_operands: Vec<usize>,
+    ) {
+        if !helper_operands.is_empty() {
+            debug_assert_eq!(helper_operands.len(), sites.len());
+            self.helper_methods.push(DivisionHelperCalls {
+                method_index,
+                first_site: self.next_site(),
+                operands: helper_operands,
+            });
+        }
+        self.sites.extend(sites);
+    }
 
     pub(super) fn add_helpers(
-        &mut self,
+        self,
         class: &mut ClassBuilder,
         runtime: &str,
-    ) -> Result<(), JvmBackendError> {
+    ) -> Result<Vec<DivisionSite>, JvmBackendError> {
         let descriptor = object_method_descriptor(2);
-        for calls in std::mem::take(&mut self.helper_methods) {
+        for calls in self.helper_methods {
             for (index, operand) in calls.operands.into_iter().enumerate() {
                 let site = calls.first_site + index;
                 let name = format!("$divide{site}");
@@ -124,7 +149,7 @@ impl DivisionSites {
                 });
             }
         }
-        Ok(())
+        Ok(self.sites)
     }
 }
 

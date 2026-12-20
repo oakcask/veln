@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use super::division_sites::DivisionSites;
+use super::division_sites::{ClassDivisionSites, DivisionSites};
 use super::*;
 
 const SHORT_BRANCH_LIMIT: JvmBackendError =
@@ -70,10 +70,11 @@ impl ClassfileEmitter<'_> {
         classes: &mut Vec<JvmClassFile>,
     ) -> Result<(), JvmBackendError> {
         let mut class = self.program_class();
+        let mut class_sites = divisions.for_class();
         for function in &self.program.functions {
-            self.add_program_method(&mut class, divisions, function)?;
+            self.add_program_method(&mut class, &mut class_sites, function)?;
         }
-        self.finish_program_class(class, divisions, classes)
+        self.finish_program_class(class, class_sites, divisions, classes)
     }
 
     fn emit_partitioned_program_classes(
@@ -148,15 +149,16 @@ impl ClassfileEmitter<'_> {
         if group.functions.start == 0 {
             class.add_default_constructor(0x0002);
         }
+        let mut class_sites = divisions.for_class();
         for function in &self.program.functions[group.functions.clone()] {
-            self.add_program_method(&mut class, divisions, function)?;
+            self.add_program_method(&mut class, &mut class_sites, function)?;
         }
         if group.functions.start == 0 {
             self.add_program_initialization(&mut class);
         } else {
             add_static_noop(&mut class, LINK_BODY_CLASS);
         }
-        self.finish_program_class(class, divisions, classes)
+        self.finish_program_class(class, class_sites, divisions, classes)
     }
 
     fn program_class(&self) -> ClassBuilder {
@@ -170,18 +172,18 @@ impl ClassfileEmitter<'_> {
     fn add_program_method(
         &self,
         class: &mut ClassBuilder,
-        divisions: &mut DivisionSites,
+        divisions: &mut ClassDivisionSites,
         function: &IrFunction,
     ) -> Result<(), JvmBackendError> {
         let checkpoint = class.constant_pool.borrow().checkpoint();
-        let mut method = self.emit_program_method(class, function, divisions.len, false);
+        let mut method = self.emit_program_method(class, function, divisions.next_site(), false);
         let use_helpers = !method.division_sites.is_empty()
             && (method.code.len() > usize::from(u16::MAX) || method.short_branch_overflow);
         if use_helpers {
             // Use two-operand calls where even a compact location operand
             // would push this method past its code or branch limits.
             class.constant_pool.borrow_mut().rollback(checkpoint);
-            method = self.emit_program_method(class, function, divisions.len, true);
+            method = self.emit_program_method(class, function, divisions.next_site(), true);
         }
         if let Some(error) = class.constant_pool.borrow().error() {
             return Err(error);
@@ -209,18 +211,20 @@ impl ClassfileEmitter<'_> {
     fn finish_program_class(
         &self,
         mut class: ClassBuilder,
+        class_sites: ClassDivisionSites,
         divisions: &mut DivisionSites,
         classes: &mut Vec<JvmClassFile>,
     ) -> Result<(), JvmBackendError> {
         // Keep fallback helpers on the caller class so that division does
         // not have to load another generated class in a deep frame.
-        divisions.add_helpers(&mut class, &self.options.runtime_class)?;
+        let sites = class_sites.add_helpers(&mut class, &self.options.runtime_class)?;
         // Finishing also charges declarations, headers, and stack-map types
         // to the same pool as the bytecode and helpers.
         classes.push(JvmClassFile {
             path: format!("{}.class", class.name),
             contents: class.finish()?,
         });
+        divisions.extend(sites);
         Ok(())
     }
 

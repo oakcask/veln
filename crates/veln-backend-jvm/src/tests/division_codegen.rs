@@ -511,3 +511,30 @@ fn division_layout_preserves_a_caller_with_many_distinct_callees() {
     source.push_str("  ()\nend\n");
     assert_layout_division("division-many-callees", &source, "d");
 }
+
+#[test]
+fn division_layout_retry_drops_helpers_from_the_rejected_class() {
+    // The first split still places the helper body, literal prefix and
+    // short-branch witness together. The last of those rejects the group
+    // after the first already queued helper patches. The sibling group
+    // must not use any method indices or byte offsets from that class.
+    use std::fmt::Write;
+
+    let mut source = format!(
+        "fn a(d: Int) -> ()\n  if d >= 0\n{}{}    ()\n  end\nend\nfn b() -> ()\n",
+        "    let _ = 7 / d\n".repeat(1_000),
+        "    \"x\"\n".repeat(6_500),
+    );
+    for index in 0..130 {
+        writeln!(source, "  \"s{index}\"").unwrap();
+    }
+    source.push_str(&format!(
+        concat!(
+            "  ()\nend\nfn c(d: Int) -> ()\n  if d >= 0\n{}    ()\n  end\nend\n",
+            "fn e() -> ()\n  ()\nend\nfn f() -> ()\n  ()\nend\n",
+            "pub fn main(d: Int) -> ()\n  a(d)\n  b()\n  c(d)\n  e()\n  f()\n  ()\nend\n"
+        ),
+        "    \"y\"\n".repeat(9_000),
+    ));
+    assert_layout_division("division-retry-rejected-helpers", &source, "d");
+}
