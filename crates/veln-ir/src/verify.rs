@@ -149,6 +149,12 @@ struct Scope<'a> {
     journal: Vec<&'a str>,
     floor: usize,
 }
+#[derive(Clone, Copy)]
+struct ScopeCheckpoint {
+    bindings: usize,
+    floor: usize,
+}
+
 impl<'a> Scope<'a> {
     fn bind(&mut self, name: &'a str) {
         self.names.entry(name).or_default().push(self.journal.len());
@@ -160,8 +166,19 @@ impl<'a> Scope<'a> {
             .and_then(|positions| positions.last())
             .is_some_and(|pos| *pos >= self.floor)
     }
-    fn restore(&mut self, checkpoint: usize, floor: usize) {
-        while self.journal.len() > checkpoint {
+    fn checkpoint(&self) -> ScopeCheckpoint {
+        ScopeCheckpoint {
+            bindings: self.journal.len(),
+            floor: self.floor,
+        }
+    }
+    fn isolate(&mut self) -> ScopeCheckpoint {
+        let checkpoint = self.checkpoint();
+        self.floor = checkpoint.bindings;
+        checkpoint
+    }
+    fn restore(&mut self, checkpoint: ScopeCheckpoint) {
+        while self.journal.len() > checkpoint.bindings {
             let name = self.journal.pop().unwrap();
             let positions = self.names.get_mut(name).unwrap();
             positions.pop();
@@ -169,7 +186,7 @@ impl<'a> Scope<'a> {
                 self.names.remove(name);
             }
         }
-        self.floor = floor;
+        self.floor = checkpoint.floor;
     }
 }
 
@@ -179,7 +196,7 @@ enum Work<'a> {
     Region(&'a [IrStmt]),
     Arm(&'a IrMatchArm),
     Bind(&'a str),
-    Restore(usize, usize),
+    Restore(ScopeCheckpoint),
 }
 
 impl<'a> Verifier<'a> {
@@ -294,169 +311,192 @@ impl<'a> Verifier<'a> {
         while let Some(item) = work.pop() {
             visit();
             match item {
-                Work::Restore(checkpoint, floor) => scope.restore(checkpoint, floor),
+                Work::Restore(checkpoint) => scope.restore(checkpoint),
                 Work::Bind(name) => scope.bind(name),
                 Work::Region(statements) => {
-                    work.push(Work::Restore(scope.journal.len(), scope.floor));
+                    work.push(Work::Restore(scope.checkpoint()));
                     work.extend(statements.iter().rev().map(Work::Stmt));
                 }
                 Work::Arm(arm) => {
-                    work.push(Work::Restore(scope.journal.len(), scope.floor));
-                    let mut patterns = vec![&arm.pattern];
-                    let mut names = HashSet::new();
-                    while let Some(pattern) = patterns.pop() {
-                        visit();
-                        match &pattern.kind {
-                            IrPatternKind::Binding(name) => {
-                                if !names.insert(name.as_str()) {
-                                    self.error(
-                                        Some(pattern.node_id),
-                                        IrViolationKind::DuplicateBinding(name.clone()),
-                                    );
-                                }
-                                scope.bind(name);
-                            }
-                            IrPatternKind::Record(fields) => {
-                                patterns.extend(fields.iter().map(|field| &field.pattern))
-                            }
-                            IrPatternKind::Constructor { args, .. } => patterns.extend(args),
-                            IrPatternKind::Wildcard
-                            | IrPatternKind::StringLiteral(_)
-                            | IrPatternKind::IntLiteral(_)
-                            | IrPatternKind::FloatLiteral(_)
-                            | IrPatternKind::BoolLiteral(_)
-                            | IrPatternKind::Unit => {}
-                        }
-                    }
+                    work.push(Work::Restore(scope.checkpoint()));
+                    self.bind_pattern(&arm.pattern, &mut scope);
                     work.push(Work::Expr(&arm.value));
                 }
-                Work::Stmt(statement) => match &statement.kind {
-                    IrStmtKind::Let { name, ty, value } => {
-                        self.ty(statement.node_id, ty);
-                        work.push(Work::Bind(name));
-                        work.push(Work::Expr(value));
+                Work::Stmt(statement) => self.schedule_statement(statement, &mut scope, &mut work),
+                Work::Expr(expr) => self.schedule_expression(expr, &scope, &mut work),
+            }
+        }
+    }
+
+    fn bind_pattern(&mut self, root: &'a IrPattern, scope: &mut Scope<'a>) {
+        let mut patterns = vec![root];
+        let mut names = HashSet::new();
+        while let Some(pattern) = patterns.pop() {
+            visit();
+            match &pattern.kind {
+                IrPatternKind::Binding(name) => {
+                    if !names.insert(name.as_str()) {
+                        self.error(
+                            Some(pattern.node_id),
+                            IrViolationKind::DuplicateBinding(name.clone()),
+                        );
                     }
-                    IrStmtKind::Expr { value } | IrStmtKind::Return { value } => {
-                        work.push(Work::Expr(value))
-                    }
-                    IrStmtKind::Defer(deferred) => {
-                        for capture in &deferred.captures {
-                            self.ty(statement.node_id, &capture.ty);
-                            self.local(statement.node_id, &capture.name, &scope);
-                        }
-                        work.push(Work::Restore(scope.journal.len(), scope.floor));
-                        scope.floor = scope.journal.len();
-                        for capture in &deferred.captures {
-                            scope.bind(&capture.name);
-                        }
-                        work.extend(deferred.body.iter().rev().map(Work::Stmt));
-                    }
-                },
-                Work::Expr(expr) => {
-                    self.ty(expr.node_id, &expr.ty);
-                    match &expr.kind {
-                        IrExprKind::Local(name) => self.local(expr.node_id, name, &scope),
-                        IrExprKind::ModuleValue(identity) => {
-                            if !self.values.contains(identity)
-                                && !self.external.module_values.contains(identity)
-                            {
-                                self.error(
-                                    Some(expr.node_id),
-                                    IrViolationKind::UnknownModuleValue(identity.clone()),
-                                );
-                            }
-                        }
-                        IrExprKind::FunctionValue { name, .. } => {
-                            self.function(expr.node_id, name, None)
-                        }
-                        IrExprKind::ResultOk(value)
-                        | IrExprKind::ResultErr(value)
-                        | IrExprKind::OptionSome(value)
-                        | IrExprKind::Try(value)
-                        | IrExprKind::Prefix { expr: value, .. }
-                        | IrExprKind::FieldAccess { base: value, .. } => {
-                            work.push(Work::Expr(value))
-                        }
-                        IrExprKind::ListCons {
-                            head: left,
-                            tail: right,
-                        }
-                        | IrExprKind::Binary { left, right, .. } => {
-                            work.push(Work::Expr(right));
-                            work.push(Work::Expr(left));
-                        }
-                        IrExprKind::AdtVariant { payloads, .. }
-                        | IrExprKind::List(payloads)
-                        | IrExprKind::Perform { args: payloads, .. } => {
-                            work.extend(payloads.iter().rev().map(Work::Expr))
-                        }
-                        IrExprKind::Record(fields) => {
-                            work.extend(fields.iter().rev().map(|field| Work::Expr(&field.value)))
-                        }
-                        IrExprKind::Dict(entries) => {
-                            for entry in entries.iter().rev() {
-                                work.push(Work::Expr(&entry.value));
-                                work.push(Work::Expr(&entry.key));
-                            }
-                        }
-                        IrExprKind::CleanupRegion { region } => {
-                            work.push(Work::Region(&region.statements))
-                        }
-                        IrExprKind::Match { scrutinee, arms } => {
-                            work.extend(arms.iter().rev().map(Work::Arm));
-                            work.push(Work::Expr(scrutinee));
-                        }
-                        IrExprKind::Handle { entries, body } => {
-                            work.push(Work::Expr(body));
-                            for entry in entries.iter().rev() {
-                                for provider in &entry.providers {
-                                    self.function(expr.node_id, &provider.function, None);
-                                }
-                                work.extend(entry.context_args.iter().rev().map(Work::Expr));
-                            }
-                        }
-                        IrExprKind::Call { target, args } => {
-                            match target {
-                                IrCallTarget::Function(name) => {
-                                    self.function(expr.node_id, name, Some(args.len()))
-                                }
-                                IrCallTarget::CallbackBoundary { target, callsite } => {
-                                    if let IrCallbackTarget::Function(name) = target {
-                                        self.function(expr.node_id, name, Some(args.len()));
-                                    }
-                                    work.push(Work::Expr(callsite));
-                                }
-                                IrCallTarget::CallsiteValue { name, callsite } => {
-                                    self.local(expr.node_id, name, &scope);
-                                    work.push(Work::Expr(callsite));
-                                }
-                                // Classified schema/host targets have separate registries/ABIs.
-                                IrCallTarget::SchemaDecode(_)
-                                | IrCallTarget::SchemaDecodeStep(_)
-                                | IrCallTarget::SchemaNeutralDecode(_)
-                                | IrCallTarget::SchemaNeutralEncode(_)
-                                | IrCallTarget::SchemaEncode(_)
-                                | IrCallTarget::SchemaEncodeStep(_)
-                                | IrCallTarget::SchemaValidate(_)
-                                | IrCallTarget::SchemaRefinementValidate(_)
-                                | IrCallTarget::StdioBuiltin(_)
-                                | IrCallTarget::ConcurrencyBuiltin(_)
-                                | IrCallTarget::StandardLibraryBuiltin(_)
-                                | IrCallTarget::PreludeBuiltin(_) => {}
-                            }
-                            work.extend(args.iter().rev().map(Work::Expr));
-                        }
-                        IrExprKind::BoolLiteral(_)
-                        | IrExprKind::StringLiteral(_)
-                        | IrExprKind::IntLiteral(_)
-                        | IrExprKind::IntConstant(_)
-                        | IrExprKind::FloatLiteral(_)
-                        | IrExprKind::Unit
-                        | IrExprKind::OptionNone
-                        | IrExprKind::ListNil => {}
-                    }
+                    scope.bind(name);
+                }
+                IrPatternKind::Record(fields) => {
+                    patterns.extend(fields.iter().map(|field| &field.pattern))
+                }
+                IrPatternKind::Constructor { args, .. } => patterns.extend(args),
+                IrPatternKind::Wildcard
+                | IrPatternKind::StringLiteral(_)
+                | IrPatternKind::IntLiteral(_)
+                | IrPatternKind::FloatLiteral(_)
+                | IrPatternKind::BoolLiteral(_)
+                | IrPatternKind::Unit => {}
+            }
+        }
+    }
+
+    fn schedule_statement(
+        &mut self,
+        statement: &'a IrStmt,
+        scope: &mut Scope<'a>,
+        work: &mut Vec<Work<'a>>,
+    ) {
+        match &statement.kind {
+            IrStmtKind::Let { name, ty, value } => {
+                self.ty(statement.node_id, ty);
+                work.push(Work::Bind(name));
+                work.push(Work::Expr(value));
+            }
+            IrStmtKind::Expr { value } | IrStmtKind::Return { value } => {
+                work.push(Work::Expr(value))
+            }
+            IrStmtKind::Defer(deferred) => {
+                for capture in &deferred.captures {
+                    self.ty(statement.node_id, &capture.ty);
+                    self.local(statement.node_id, &capture.name, scope);
+                }
+                work.push(Work::Restore(scope.isolate()));
+                for capture in &deferred.captures {
+                    scope.bind(&capture.name);
+                }
+                work.extend(deferred.body.iter().rev().map(Work::Stmt));
+            }
+        }
+    }
+
+    fn schedule_expression(
+        &mut self,
+        expr: &'a IrExpr,
+        scope: &Scope<'a>,
+        work: &mut Vec<Work<'a>>,
+    ) {
+        self.ty(expr.node_id, &expr.ty);
+        match &expr.kind {
+            IrExprKind::Local(name) => self.local(expr.node_id, name, scope),
+            IrExprKind::ModuleValue(identity) => {
+                if !self.values.contains(identity)
+                    && !self.external.module_values.contains(identity)
+                {
+                    self.error(
+                        Some(expr.node_id),
+                        IrViolationKind::UnknownModuleValue(identity.clone()),
+                    );
                 }
             }
+            IrExprKind::FunctionValue { name, .. } => self.function(expr.node_id, name, None),
+            IrExprKind::ResultOk(value)
+            | IrExprKind::ResultErr(value)
+            | IrExprKind::OptionSome(value)
+            | IrExprKind::Try(value)
+            | IrExprKind::Prefix { expr: value, .. }
+            | IrExprKind::FieldAccess { base: value, .. } => work.push(Work::Expr(value)),
+            IrExprKind::ListCons {
+                head: left,
+                tail: right,
+            }
+            | IrExprKind::Binary { left, right, .. } => {
+                work.push(Work::Expr(right));
+                work.push(Work::Expr(left));
+            }
+            IrExprKind::AdtVariant { payloads, .. }
+            | IrExprKind::List(payloads)
+            | IrExprKind::Perform { args: payloads, .. } => {
+                work.extend(payloads.iter().rev().map(Work::Expr))
+            }
+            IrExprKind::Record(fields) => {
+                work.extend(fields.iter().rev().map(|field| Work::Expr(&field.value)))
+            }
+            IrExprKind::Dict(entries) => {
+                for entry in entries.iter().rev() {
+                    work.push(Work::Expr(&entry.value));
+                    work.push(Work::Expr(&entry.key));
+                }
+            }
+            IrExprKind::CleanupRegion { region } => work.push(Work::Region(&region.statements)),
+            IrExprKind::Match { scrutinee, arms } => {
+                work.extend(arms.iter().rev().map(Work::Arm));
+                work.push(Work::Expr(scrutinee));
+            }
+            IrExprKind::Handle { entries, body } => {
+                work.push(Work::Expr(body));
+                for entry in entries.iter().rev() {
+                    for provider in &entry.providers {
+                        self.function(expr.node_id, &provider.function, None);
+                    }
+                    work.extend(entry.context_args.iter().rev().map(Work::Expr));
+                }
+            }
+            IrExprKind::Call { target, args } => {
+                // Resolve the target now; the work stack visits arguments before its callsite.
+                self.schedule_call_target(expr.node_id, target, args.len(), scope, work);
+                work.extend(args.iter().rev().map(Work::Expr));
+            }
+            IrExprKind::BoolLiteral(_)
+            | IrExprKind::StringLiteral(_)
+            | IrExprKind::IntLiteral(_)
+            | IrExprKind::IntConstant(_)
+            | IrExprKind::FloatLiteral(_)
+            | IrExprKind::Unit
+            | IrExprKind::OptionNone
+            | IrExprKind::ListNil => {}
+        }
+    }
+
+    fn schedule_call_target(
+        &mut self,
+        node: NodeId,
+        target: &'a IrCallTarget,
+        arity: usize,
+        scope: &Scope<'a>,
+        work: &mut Vec<Work<'a>>,
+    ) {
+        match target {
+            IrCallTarget::Function(name) => self.function(node, name, Some(arity)),
+            IrCallTarget::CallbackBoundary { target, callsite } => {
+                if let IrCallbackTarget::Function(name) = target {
+                    self.function(node, name, Some(arity));
+                }
+                work.push(Work::Expr(callsite));
+            }
+            IrCallTarget::CallsiteValue { name, callsite } => {
+                self.local(node, name, scope);
+                work.push(Work::Expr(callsite));
+            }
+            // Classified schema/host targets have separate registries/ABIs.
+            IrCallTarget::SchemaDecode(_)
+            | IrCallTarget::SchemaDecodeStep(_)
+            | IrCallTarget::SchemaNeutralDecode(_)
+            | IrCallTarget::SchemaNeutralEncode(_)
+            | IrCallTarget::SchemaEncode(_)
+            | IrCallTarget::SchemaEncodeStep(_)
+            | IrCallTarget::SchemaValidate(_)
+            | IrCallTarget::SchemaRefinementValidate(_)
+            | IrCallTarget::StdioBuiltin(_)
+            | IrCallTarget::ConcurrencyBuiltin(_)
+            | IrCallTarget::StandardLibraryBuiltin(_)
+            | IrCallTarget::PreludeBuiltin(_) => {}
         }
     }
 }
