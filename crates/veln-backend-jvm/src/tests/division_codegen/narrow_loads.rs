@@ -162,27 +162,28 @@ fn assert_layout_recovers_later_shared_load(name: &str, repeats: usize) {
     assert_successful_nonzero_execution(name, &source);
 }
 
-#[test]
-fn division_sites_preserve_shared_loads_after_pool_exhaustion() {
+fn high_site_pool_exhaustion_source() -> String {
     use std::fmt::Write;
 
     // High site IDs exhaust the shared pool in h32. The first uses of
     // "in-method" and "divide" then occur in the rejecting body and a
     // later body, respectively. The witness needs both loads to stay
     // narrow even when its own distinct literals are first in its pool.
-    let divisions = "  7 / d\n".repeat(4_000);
     let mut source = String::new();
     for index in 0..34 {
-        writeln!(source, "fn h{index}(d: Int) -> ()\n{divisions}").unwrap();
+        writeln!(source, "fn h{index}(d: Int) -> ()\n  7 / d\n  7 / d").unwrap();
         if index == 32 {
             source.push_str("  \"in-method\"\n");
         }
         source.push_str("  ()\nend\n");
     }
-    source.push_str("fn seed() -> ()\n  \"divide\"\n  ()\nend\nfn witness() -> ()\n");
+    source.push_str("fn seed() -> ()\n  \"divide\"\n  ()\nend\nfn witness(d: Int) -> ()\n");
     append_literal_prefix(&mut source, "unique", 130);
-    source.push_str(&"  \"divide\"\n  \"in-method\"\n".repeat(8_500));
-    source.push_str("  ()\nend\n");
+    // Across the short branch, each pair costs six bytes when both
+    // loads are narrow and at least seven if either is widened.
+    source.push_str("  if d >= 0\n");
+    source.push_str(&"    \"divide\"\n    \"in-method\"\n".repeat(4_700));
+    source.push_str("    ()\n  end\nend\n");
     for index in 0..33 {
         writeln!(source, "fn z{index}() -> ()\n  ()\nend").unwrap();
     }
@@ -190,14 +191,29 @@ fn division_sites_preserve_shared_loads_after_pool_exhaustion() {
     for index in 0..34 {
         writeln!(source, "  h{index}(d)").unwrap();
     }
-    source.push_str("  seed()\n  witness()\n");
+    source.push_str("  seed()\n  witness(d)\n");
     for index in 0..33 {
         writeln!(source, "  z{index}()").unwrap();
     }
     source.push_str("  let divisor = d - 1\n  7 / divisor\n  stdio::print(\"after\")\nend\n");
 
+    source
+}
+
+#[test]
+fn division_sites_preserve_shared_loads_after_pool_exhaustion() {
+    let source = high_site_pool_exhaustion_source();
     let name = "division-shared-loads-after-pool-exhaustion";
-    let ir = lower_to_ir(&source);
+    let mut ir = lower_to_ir(&source);
+    // Inflate emitter input without reparsing the repeated padding. The
+    // late division in main still has its own source span.
+    for function in ir
+        .functions
+        .iter_mut()
+        .filter(|function| function.name.starts_with('h'))
+    {
+        pad_divisions(function, 4_000);
+    }
     let program = try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int])
         .unwrap_or_else(|error| panic!("{name}: {error}"));
     assert_long_quotient_run(name, &program, &["-Xverify:all"], &["2"], (0, "after", ""));

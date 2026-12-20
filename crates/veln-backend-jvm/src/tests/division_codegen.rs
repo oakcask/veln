@@ -162,17 +162,16 @@ fn quotient_name(index: usize) -> String {
     }
 }
 
-fn long_quotient_methods(count: usize) -> String {
+fn long_quotient_methods(indices: std::ops::Range<usize>) -> String {
     use std::fmt::Write;
 
     let mut source = String::new();
-    let body = "  let _ = 7 / d\n".repeat(DIVISIONS_PER_LONG_METHOD);
-    for index in 0..count {
+    for index in indices {
         let callsite = if index == 1 { " callsite" } else { "" };
         let result = if index == 0 { "one" } else { "1" };
         writeln!(
             source,
-            "fn {}(d: Int) -> Int{callsite}\n{body}  {result}\nend",
+            "fn {}(d: Int) -> Int{callsite}\n  let _ = 7 / d\n  let _ = 7 / d\n  {result}\nend",
             quotient_name(index)
         )
         .unwrap();
@@ -362,10 +361,20 @@ impl DivisionLocation {
 #[test]
 fn division_fallback_fits_across_many_long_methods() {
     for (count, split) in [(4, false), (5, true)] {
-        let mut source = long_quotient_methods(count);
+        let mut source = long_quotient_methods(0..count - 1);
         let test_entries = append_split_dispatch_probes(&mut source);
+        // Put the cold callee on the other side of the first split. There
+        // is no need to retry groups of probes to separate the quotients.
+        source.push_str(&long_quotient_methods(count - 1..count));
         append_long_quotient_entry_points(&mut source, count);
         let mut ir = lower_to_ir(&source);
+        for function in ir
+            .functions
+            .iter_mut()
+            .filter(|function| function.name.starts_with('q'))
+        {
+            pad_divisions(function, DIVISIONS_PER_LONG_METHOD);
+        }
         // Hold the branch and dispatch payload fixed. Only the five-method
         // row exhausts the pool when the branch uses narrow loads.
         move_before_first_quotient(&mut ir, "near_branch_limit");
@@ -376,6 +385,14 @@ fn division_fallback_fits_across_many_long_methods() {
         let program =
             try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int; 2])
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(
+            program
+                .classes
+                .iter()
+                .any(|class| class.path.starts_with("VelnProgram$Body$")),
+            split,
+            "{name}: unexpected program class layout",
+        );
         let total = count.to_string();
         assert_long_quotient_run(
             &format!("{name}-all-nonzero"),
@@ -397,6 +414,14 @@ fn division_fallback_fits_across_many_long_methods() {
             );
         }
     }
+}
+
+// Reuse the second division as bytecode ballast. The first site's span
+// remains distinct so a failure there cannot be attributed to the padding.
+fn pad_divisions(function: &mut veln_ir::IrFunction, count: usize) {
+    let statements = &mut function.body.statements;
+    let padding = statements[1].clone();
+    statements.splice(2..2, std::iter::repeat_n(padding, count - 2));
 }
 
 fn move_before_first_quotient(ir: &mut TypedProgram, name: &str) {
