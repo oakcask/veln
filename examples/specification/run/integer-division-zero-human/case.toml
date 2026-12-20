@@ -1,4 +1,5 @@
-command = ["run", "main", "main.veln", "--", "-1"]
+# Ordinary run reports the left binding as the zero divisor on stderr.
+command = ["run", "main", "main.veln", "--", "0", "1"]
 exit = 1
 
 [requires]
