@@ -521,8 +521,7 @@ fn check_clause_result(
         declaration_span: Some(operation.name_span.clone()),
         origin_message: "Operation result type is declared here.",
     };
-    checker.prepare_divisor_evidence(&clause.body);
-    let actual = checker.infer_expr(&clause.body, Some(&expected));
+    let actual = checker.infer_handler_clause_expr(&clause.body, &expected);
     checker.check_assignable(
         &clause.body,
         &operation.return_type,

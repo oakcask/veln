@@ -84,11 +84,47 @@ impl Evidence {
     }
 }
 
+impl FunctionChecker<'_> {
+    pub(in crate::analysis) fn infer_handler_clause_expr(
+        &mut self,
+        expr: &Expr,
+        expected: &ExpectedType,
+    ) -> Type {
+        self.divisor_type_evidence =
+            DivisorTypeEvidence::for_roots(vec![expr], &mut self.constant_integers);
+        self.infer_expr(expr, Some(expected))
+    }
+
+    pub(super) fn observe_divisor_evidence(
+        &mut self,
+        expr: &Expr,
+        ty: &Type,
+        before: (usize, usize),
+    ) {
+        let Some(facts) = self.divisor_type_evidence.as_mut() else {
+            return;
+        };
+        let local = match &expr.kind {
+            ExprKind::NamePath { segments, .. } if let [name] = segments.as_slice() => self
+                .binding_positions
+                .get(name)
+                .and_then(|indices| indices.last())
+                .copied(),
+            _ => None,
+        };
+        facts.observe(
+            expr,
+            ty,
+            local,
+            before != (self.diagnostics.len(), self.rejected_call_applications),
+            &self.environment.adts,
+        );
+    }
+}
+
 impl DivisorTypeEvidence {
-    pub(super) fn for_body(
-        body: &[BodyLine],
-        constants: &mut ConstantIntegers,
-    ) -> Option<Box<Self>> {
+    pub(super) fn for_body(body: &[BodyLine]) -> (ConstantIntegers, Option<Box<Self>>) {
+        let mut constants = ConstantIntegers::default();
         let mut pending = Vec::new();
         let mut lines: Vec<_> = body.iter().collect();
         while let Some(line) = lines.pop() {
@@ -97,13 +133,11 @@ impl DivisorTypeEvidence {
                 BodyLineKind::Defer { body, .. } => lines.extend(body),
             }
         }
-        Self::for_roots(pending, constants)
+        let evidence = Self::for_roots(pending, &mut constants);
+        (constants, evidence)
     }
 
-    pub(super) fn for_roots(
-        mut pending: Vec<&Expr>,
-        constants: &mut ConstantIntegers,
-    ) -> Option<Box<Self>> {
+    fn for_roots(mut pending: Vec<&Expr>, constants: &mut ConstantIntegers) -> Option<Box<Self>> {
         while let Some(expr) = pending.pop() {
             if let ExprKind::Binary { op, right, .. } = &expr.kind
                 && constants.is_zero_divisor(*op, right)
@@ -199,6 +233,31 @@ impl DivisorTypeEvidence {
                 .expressions
                 .get(&base.node_id)
                 .map_or_else(inferred, |value| value.field(field)),
+            ExprKind::Begin { .. }
+            | ExprKind::BranchBody { .. }
+            | ExprKind::If {
+                else_branch: Some(_),
+                ..
+            }
+            | ExprKind::Match { .. } => self.control_flow_result(expr),
+            ExprKind::Prefix { expr, .. } if self.get(expr).ty() == Some(ty) => {
+                Evidence::from_type(ty)
+            }
+            ExprKind::Prefix { .. } => Evidence::Missing,
+            ExprKind::Binary {
+                op: BinaryOp::PipeGreater,
+                ..
+            } => inferred(),
+            ExprKind::Binary { op, left, right } => {
+                self.operator_result(*op, left, right, ty, adts)
+            }
+            _ => inferred(),
+        };
+        self.expressions.insert(expr.node_id, evidence);
+    }
+
+    fn control_flow_result(&self, expr: &Expr) -> Evidence {
+        match &expr.kind {
             ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => match body.last() {
                 Some(BodyLine {
                     kind: BodyLineKind::Expr { expr },
@@ -220,20 +279,8 @@ impl DivisorTypeEvidence {
                 .iter()
                 .map(|arm| self.get(&arm.expr))
                 .fold(Evidence::Missing, Evidence::join),
-            ExprKind::Prefix { expr, .. } if self.get(expr).ty() == Some(ty) => {
-                Evidence::from_type(ty)
-            }
-            ExprKind::Prefix { .. } => Evidence::Missing,
-            ExprKind::Binary {
-                op: BinaryOp::PipeGreater,
-                ..
-            } => inferred(),
-            ExprKind::Binary { op, left, right } => {
-                self.operator_result(*op, left, right, ty, adts)
-            }
-            _ => inferred(),
-        };
-        self.expressions.insert(expr.node_id, evidence);
+            _ => unreachable!("expected a block or branches with a result"),
+        }
     }
 
     fn operator_result(

@@ -526,13 +526,6 @@ impl<'a> FunctionChecker<'a> {
         checker
     }
 
-    pub(super) fn prepare_divisor_evidence(&mut self, expr: &Expr) {
-        self.divisor_type_evidence = divisor_type_evidence::DivisorTypeEvidence::for_roots(
-            vec![expr],
-            &mut self.constant_integers,
-        );
-    }
-
     fn new(
         function: &'a Function,
         environment: &'a TypeEnvironment,
@@ -549,11 +542,8 @@ impl<'a> FunctionChecker<'a> {
             &type_parameter_context,
         );
         let resolution_uses = resolution_uses_for_function(function, environment);
-        let mut constant_integers = Default::default();
-        let divisor_type_evidence = divisor_type_evidence::DivisorTypeEvidence::for_body(
-            &function.body,
-            &mut constant_integers,
-        );
+        let (constant_integers, divisor_type_evidence) =
+            divisor_type_evidence::DivisorTypeEvidence::for_body(&function.body);
         Self {
             function,
             environment,

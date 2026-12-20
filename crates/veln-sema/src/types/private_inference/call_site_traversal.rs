@@ -227,31 +227,7 @@ pub(crate) fn collect_private_callback_let_bindings(
     let mut recovery_only = crate::semantic_model::ResultRecovery::default();
     let mut selected_constraints = None;
     let ty = if let Some(ty) = annotation_type {
-        if initializer_may_carry_recovery(expression, bindings)
-            || expression_outcome::annotated_payload_carrier(
-                &ty,
-                context.current_module,
-                context.adts,
-            )
-        {
-            // Read result provenance without committing any contextual
-            // completions back into the caller's bindings.
-            #[cfg(test)]
-            private_inference_counters::record_annotated_initializer_recheck();
-            bindings.begin_inference_transaction();
-            let outcome = infer_private_signature_expr_type_with_failures(
-                expression,
-                Some(&ty),
-                context.current_module,
-                context.current_package,
-                context.uses,
-                bindings,
-                context.signatures_by_path,
-                context.returns_by_path,
-                context.adts,
-                &mut 0,
-            );
-            bindings.rollback_inference_transaction();
+        if let Some(outcome) = probe_annotated_initializer(expression, &ty, context, bindings) {
             selected_constraints = outcome.selected_constraints;
             recovery_only = outcome.recovery_only;
         }
@@ -287,6 +263,37 @@ pub(crate) fn collect_private_callback_let_bindings(
     if let Some(binding) = bindings.get_mut(count) {
         binding.generic_scheme = scheme;
     }
+}
+
+fn probe_annotated_initializer(
+    expression: &Expr,
+    ty: &Type,
+    context: &PrivateCallbackBindingContext<'_, '_>,
+    bindings: &mut PrivateBindings,
+) -> Option<expression_outcome::PrivateExprInference> {
+    if !initializer_may_carry_recovery(expression, bindings)
+        && !expression_outcome::annotated_payload_carrier(ty, context.current_module, context.adts)
+    {
+        return None;
+    }
+    // Read result provenance without committing contextual completions.
+    #[cfg(test)]
+    private_inference_counters::record_annotated_initializer_recheck();
+    bindings.begin_inference_transaction();
+    let outcome = infer_private_signature_expr_type_with_failures(
+        expression,
+        Some(ty),
+        context.current_module,
+        context.current_package,
+        context.uses,
+        bindings,
+        context.signatures_by_path,
+        context.returns_by_path,
+        context.adts,
+        &mut 0,
+    );
+    bindings.rollback_inference_transaction();
+    Some(outcome)
 }
 
 // An annotation determines a type, but does not prove that computing the
