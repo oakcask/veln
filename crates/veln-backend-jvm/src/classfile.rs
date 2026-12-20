@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
@@ -1245,27 +1244,6 @@ impl<'a> ClassfileEmitter<'a> {
             code: code.code,
             exceptions: code.exceptions,
         });
-    }
-
-    fn function_owner(&self, name: &str) -> Cow<'_, str> {
-        if self.split_program
-            && let Some(symbol) = self.function_symbols.get(name)
-        {
-            // The owner filename has a bounded suffix independent of
-            // the source identifier, which may already be long.
-            return Cow::Owned(format!(
-                "{}$Body${}",
-                self.options.program_class, symbol.index
-            ));
-        }
-        Cow::Borrowed(&self.options.program_class)
-    }
-
-    fn function_name(&self, name: &str) -> String {
-        self.function_symbols
-            .get(name)
-            .map(|symbol| symbol.method.clone())
-            .unwrap_or_else(|| format!("fn_{}", sanitize_identifier_text(name)))
     }
 
     fn runtime_nested(&self, nested: &str) -> String {

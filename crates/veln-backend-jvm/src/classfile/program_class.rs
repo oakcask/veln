@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use super::division_sites::DivisionSites;
 use super::*;
 
@@ -7,6 +9,27 @@ const SHORT_BRANCH_LIMIT: JvmBackendError =
 const INITIALIZE_MODULES: &str = "initializeModules";
 
 impl ClassfileEmitter<'_> {
+    pub(super) fn function_owner(&self, name: &str) -> Cow<'_, str> {
+        if self.split_program
+            && let Some(symbol) = self.function_symbols.get(name)
+        {
+            // The owner filename has a bounded suffix independent of
+            // the source identifier, which may already be long.
+            return Cow::Owned(format!(
+                "{}$Body${}",
+                self.options.program_class, symbol.index
+            ));
+        }
+        Cow::Borrowed(&self.options.program_class)
+    }
+
+    pub(super) fn function_name(&self, name: &str) -> String {
+        self.function_symbols
+            .get(name)
+            .map(|symbol| symbol.method.clone())
+            .unwrap_or_else(|| format!("fn_{}", sanitize_identifier_text(name)))
+    }
+
     pub(super) fn emit_program_classes(
         &mut self,
         classes: &mut Vec<JvmClassFile>,

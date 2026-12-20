@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use super::*;
 
 fn division_in_wide_call(arity: usize) -> String {
@@ -458,8 +460,12 @@ fn assert_cold_split_division(program: &JvmProgram, source: &str, last: usize) {
         .expect("the Java 25 test runtime should be available");
         assert_long_quotient_result(&name, &output, expected);
     }
-    let trace = fs::read_to_string(&trace_path).expect("division runtime trace");
-    let end = start + operation.len();
+    assert_split_division_trace(&trace_path, line, start, start + operation.len());
+    let _ = fs::remove_dir_all(trace_root);
+}
+
+fn assert_split_division_trace(trace_path: &Path, line: usize, start: usize, end: usize) {
+    let trace = fs::read_to_string(trace_path).expect("division runtime trace");
     let divisor = end - 1;
     let ranges = format!(
         "\t{line}\t15\t{divisor}\t{line}\t16\t{end}\t{line}\t11\t{start}\t{line}\t16\t{end}"
@@ -468,7 +474,6 @@ fn assert_cold_split_division(program: &JvmProgram, source: &str, last: usize) {
         trace.trim_end().ends_with(&ranges),
         "expected ranges {ranges:?}, got {trace:?}"
     );
-    let _ = fs::remove_dir_all(trace_root);
 }
 
 #[test]
