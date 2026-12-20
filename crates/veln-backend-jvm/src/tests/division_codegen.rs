@@ -470,17 +470,6 @@ fn long_quotient_fixture(count: usize) -> (String, TypedProgram, Vec<String>) {
     (source, ir, test_entries)
 }
 
-// Reuse the second division as bytecode ballast. The first site's span
-// remains distinct so a failure there cannot be attributed to the padding.
-fn pad_divisions(function: &mut veln_ir::IrFunction, count: usize) {
-    pad_division_statements(&mut function.body.statements, count);
-}
-
-fn pad_division_statements(statements: &mut Vec<veln_ir::IrStmt>, count: usize) {
-    let padding = statements[1].clone();
-    statements.splice(2..2, std::iter::repeat_n(padding, count - 2));
-}
-
 fn move_before_first_quotient(ir: &mut TypedProgram, name: &str) {
     let index = ir
         .functions

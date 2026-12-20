@@ -65,18 +65,29 @@ fn variadic_entry_preserves_the_jvm_method_code_boundary() {
 fn split_variadic_entry_preserves_the_jvm_method_code_boundary() {
     use std::fmt::Write;
 
-    // These methods fit individually, but the combined class does not.
+    // Expand typed divisions below: the split is a codegen boundary, not a
+    // source-analysis boundary. Each helper fits, but one shared class does not.
     let mut source = String::new();
-    let divisions = "  let _ = 7 / d\n".repeat(4_800);
     for index in 0..5 {
-        writeln!(source, "fn h{index}(d: Int) -> ()\n{divisions}  ()\nend").unwrap();
+        writeln!(
+            source,
+            "fn h{index}(d: Int) -> ()\n  let _ = 7 / d\n  let _ = 7 / d\n  ()\nend"
+        )
+        .unwrap();
     }
     writeln!(source, "{VARIADIC_ENTRY}").unwrap();
     for index in 0..5 {
         writeln!(source, "  h{index}(1)").unwrap();
     }
     source.push_str("  stdio::print(\"after\")\nend\n");
-    let ir = lower_to_ir(&source);
+    let mut ir = lower_to_ir(&source);
+    for helper in ir
+        .functions
+        .iter_mut()
+        .filter(|function| function.name.starts_with('h'))
+    {
+        pad_divisions(helper, 4_800);
+    }
     assert_variadic_entry_code_boundary("split-variadic-entry-code-boundary", &ir, true);
 }
 
