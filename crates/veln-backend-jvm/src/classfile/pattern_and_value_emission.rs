@@ -36,33 +36,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             return;
         }
         if division_sites::is_located_division(op, right) {
-            if !code.can_locate_division() {
-                return;
-            }
-            let local_site = code.division_sites.len();
-            let site = code.first_division_site + local_site;
-            code.division_sites.push(DivisionSite::new(left, right));
-            if code.division_encoding == DivisionEncoding::Helper
-                || self
-                    .division_outliner
-                    .as_ref()
-                    .is_some_and(|outliner| outliner.uses_site_helper(local_site))
-            {
-                division_sites::emit_divide_helper_call(code, site);
-                code.has_division_outline_candidate |=
-                    code.mark() - start >= division_outlining::MIN_OUTLINE_BYTES;
-            } else {
-                let token_start = code.mark();
-                division_sites::emit_located_divide(
-                    code,
-                    &self.program.options.runtime_class,
-                    site,
-                );
-                let end = code.mark();
-                if let Some(space) = &mut code.caller_space {
-                    space.record_site(token_start..end, local_site);
-                }
-            }
+            self.emit_division_site(code, left, right, start);
             return;
         }
         code.invokestatic(
@@ -70,6 +44,38 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             binary_method(op),
             "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
         );
+    }
+
+    fn emit_division_site(
+        &self,
+        code: &mut MethodCode,
+        left: &IrExpr,
+        right: &IrExpr,
+        start: usize,
+    ) {
+        if !code.can_locate_division() {
+            return;
+        }
+        let local_site = code.division_sites.len();
+        let site = code.first_division_site + local_site;
+        code.division_sites.push(DivisionSite::new(left, right));
+        if code.division_encoding == DivisionEncoding::Helper
+            || self
+                .division_outliner
+                .as_ref()
+                .is_some_and(|outliner| outliner.uses_site_helper(local_site))
+        {
+            division_sites::emit_divide_helper_call(code, site);
+            code.has_division_outline_candidate |=
+                code.mark() - start >= division_outlining::MIN_OUTLINE_BYTES;
+        } else {
+            let token_start = code.mark();
+            division_sites::emit_located_divide(code, &self.program.options.runtime_class, site);
+            let end = code.mark();
+            if let Some(space) = &mut code.caller_space {
+                space.record_site(token_start..end, local_site);
+            }
+        }
     }
 
     fn emit_operator_spans(code: &mut MethodCode, left: &IrExpr, right: &IrExpr) {

@@ -238,6 +238,26 @@ impl Shape {
         }
     }
 
+    fn binary_operator(is_division: bool) -> Self {
+        if is_division {
+            // A full token plus divideAt uses at most 14 bytes and
+            // needs up to two slots above the operands.
+            Self {
+                sites: 1,
+                ..Self::leaf(14, 4)
+            }
+        } else {
+            Self::leaf(3, 2) // ordinary add runtime call
+        }
+    }
+
+    fn local_read(name: &str) -> Self {
+        Self {
+            captures: [Some(Rc::from(name)), None],
+            ..Self::leaf(2, 1)
+        }
+    }
+
     fn captures(&self) -> impl Iterator<Item = &str> {
         self.captures.iter().flatten().map(Rc::as_ref)
     }
@@ -275,16 +295,7 @@ fn measure(
         {
             let left_shape = measure(left, recovers_caller_space, shapes);
             let right_shape = measure(right, recovers_caller_space, shapes);
-            let operator = if division_sites::is_located_division(*op, right) {
-                // A full token plus divideAt uses at most 14 bytes and
-                // needs up to two slots above the operands.
-                Shape {
-                    sites: 1,
-                    ..Shape::leaf(14, 4)
-                }
-            } else {
-                Shape::leaf(3, 2) // ordinary add runtime call
-            };
+            let operator = Shape::binary_operator(division_sites::is_located_division(*op, right));
             left_shape
                 .zip(right_shape)
                 .and_then(|(left, right)| operator.include(left, 0)?.include(right, 1))
@@ -302,11 +313,7 @@ fn measure(
         }
         // Keep the field read at its original point in operand evaluation.
         IrExprKind::ModuleValue(_) => Some(Shape::leaf(3, 1)),
-        IrExprKind::Local(name) => {
-            let mut local = Shape::leaf(2, 1);
-            local.captures[0] = Some(Rc::from(name.as_str()));
-            Some(local)
-        }
+        IrExprKind::Local(name) => Some(Shape::local_read(name)),
         IrExprKind::IntLiteral(_) | IrExprKind::IntConstant(_) => Some(Shape::leaf(6, 2)),
         // Only straight-line evaluation is relocatable here. Never move
         // control flow, handlers, or defers.

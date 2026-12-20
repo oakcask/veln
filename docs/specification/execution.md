@@ -1734,12 +1734,13 @@ than degrading it to a generic rendered result value.
 - Under full JVM verification,
   [`mixed_layout.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity/mixed_layout.rs)
   checks execution near the joint limits for module-value reads, small
-  division expressions, and direct-call trees, including arguments containing
-  integer addition and negation. One program executes a constrained branch
-  followed by a call tree in a method that needs to recover bytes both inside
-  the branch interval and elsewhere. Separate failure runs check operand
-  order, cleanup, and exact divisor and operation ranges for moved and
-  retained sites.
+  division expressions, and direct-call trees. Separate failure runs check
+  operand order, cleanup, and exact divisor and operation ranges for moved
+  and retained sites. The adjacent
+  [`caller_limits.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity/mixed_layout/caller_limits.rs)
+  checks call arguments containing integer addition and negation, and a
+  method that must recover bytes both inside a constrained branch interval
+  and elsewhere.
 - The unit test in
   [`caller_space.rs`](../../crates/veln-backend-jvm/src/classfile/division_outlining/caller_space.rs)
   checks the planner's byte savings for overlapping short-branch intervals and
