@@ -1086,21 +1086,26 @@ share a class in the new layout, so a caller does not need a distinct class
 reference for each callee.
 
 Before splitting a rejected group further, the backend can retry it with
-narrow loads (one-byte constant-pool indexes). The candidates are integer and
-string constants in order of first program load in the shared layout. Only
-candidates count toward the narrow index budget. Method references and integers
-used only to identify division diagnostic sites do not reserve narrow slots.
-An integer used for both a site and program execution becomes a candidate at
-its first program load. This retry can recover a method near its code or branch
-limit even if diagnostics widened a load or an earlier group first used the
-constant.
+narrow loads (one-byte constant-pool indexes). This can recover a method near
+its code or branch limit even if diagnostics widened a load or an earlier
+group first loaded the constant.
+
+The shared layout considers string and JVM `Integer` constants in order of
+first program load. The narrow index budget includes the slots for those
+constants and their supporting UTF-8 string entries, but excludes unrelated
+entries such as method references and integers loaded only as division site
+IDs. A site ID and a program integer of the same value share a pool entry,
+but the integer becomes eligible to reserve a narrow slot only on its first
+program load. If the backend replaces a direct division call layout with a
+helper-based method layout, the discarded attempt does not count as a first
+program load, even for an entry that was already in the pool.
 
 The backend can continue collecting candidates after a method exceeds its code
 or branch limit. Later methods can contribute candidates in the shared layout
-and can establish which candidates a split group uses. The group retry
-reserves narrow slots only for candidates used by that group. The retry can
-therefore recover more than one method that needs narrow loads without
-copying unused constants between classes.
+and can establish which candidates a split group loads. A group retry
+reserves narrow slots only for candidates it loads as program constants. The
+retry can therefore recover more than one method that needs narrow loads
+without copying unused constants between classes.
 
 Each body and its division helpers must still fit in one class, and the final
 layout must accommodate cross-class references. Rejected helper calls and
@@ -1713,9 +1718,9 @@ than degrading it to a generic rendered result value.
   including when two methods need narrow loads and the first exceeds the
   code limit before the second method's constant is discovered. The control
   checks the later method with the first already within the code limit. A
-  division-heavy prefix that runs past the 16-bit site encoding range also
-  preserves a later narrow load and reports the exact ranges for a late zero
-  divisor.
+  division-heavy prefix beyond the 16-bit immediate site range checks both
+  verified nonzero execution with a later narrow string load and exact ranges
+  for a late zero divisor.
   A generated program checks that a method with many callees can still run
   when a division-heavy group has to be split.
   The retry regression checks JVM verification and normal execution after
@@ -1734,6 +1739,11 @@ than degrading it to a generic rendered result value.
   checks that a worker's division failure in an ordinary expression or a
   directly written contract predicate returns a non-cancelled join error and
   the caller continues.
+- The constant-pool test in
+  `crates/veln-backend-jvm/src/classfile/constant_pool.rs` checks that a
+  diagnostic-only integer becomes a narrow-load candidate on program use
+  without duplicating its pool entry. Rolling back that use removes its
+  eligibility without removing the earlier entry.
 - Host stack exhaustion with a waiting child task is checked for both run and
   reusable test entries in `crates/veln-backend-jvm/src/tests/concurrency.rs`.
 

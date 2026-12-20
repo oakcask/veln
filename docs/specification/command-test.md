@@ -115,12 +115,12 @@ sources before the static gate blocks their cases. The virtual-source boundary
 is specified by
 [Call-site Declarations](call-site-declarations.md#declaration-behavior).
 A violated contract uses contract failure details; a returned `Err(value)`
-uses result failure details. A zero divisor in a runtime contract predicate
-aborts predicate evaluation. If that failure reaches the test runner, it fails
-the case as a general runtime failure, not a violated contract. The same case
-classification applies when an ordinary `Int` division by zero reaches the
-runner, including when the divisor is read from a binding. A worker's division
-by zero can instead be observed as an `Err(JoinError)` by
+uses result failure details. An `Int` division or remainder by zero in a
+runtime contract predicate aborts predicate evaluation. If that failure reaches
+the test runner, it fails the case as a general runtime failure, not a violated
+contract. The same case classification applies when an ordinary `Int` division
+by zero reaches the runner, including when the divisor is read from a binding.
+A worker's division by zero can instead be observed as an `Err(JoinError)` by
 [`task::join`](effects.md#concurrency-calls). Closed scalar expressions use the
 shared [typed-IR folding boundary](types.md#closed-scalar-expression-folding).
 A remainder by zero or a shift by a count outside `0..63` that reaches the

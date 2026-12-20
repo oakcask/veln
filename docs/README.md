@@ -30,6 +30,8 @@ is not obvious.
   [specification/diagnostics-json.md](specification/diagnostics-json.md).
 - Update human `veln run` output or runtime errors:
   [Run: Human output and errors](specification/command-run.md#human-output-and-errors).
+- Update how human `veln test` output reports runtime failures:
+  [Test: Gates and failures](specification/command-test.md#gates-and-failures).
 - Update command JSON behavior:
   [specification/json-output.md](specification/json-output.md).
 - Update LSP diagnostic projection or editor behavior:

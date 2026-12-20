@@ -133,8 +133,8 @@ and output events. The
 [JVM classfile limits](execution.md#jvm-classfile-limits)
 section defines the materialization and classfile-limit boundary.
 
-Runtime contract failures inside a selected test case are reported as failed
-cases with `failure.kind: "contract"`. The failure details use
+A violated runtime contract inside a selected test case produces a failed
+case with `failure.kind: "contract"`. The failure details use
 `kind: "contract"` and `phase: "runtime"` and include:
 
 - `clause`: `require`, `ensure`, or `invariant`
@@ -145,11 +145,11 @@ cases with `failure.kind: "contract"`. The failure details use
 - `node_id`: the contract node identifier
 - `span`: the source span for the failed clause
 
-A zero divisor in a runtime contract predicate aborts predicate evaluation
-without a Boolean result. If that failure reaches the test runner, it fails
-the case as a general runtime failure, not a violated contract. The same case
-classification applies to an uncaught ordinary `Int` division by zero, a
-remainder by zero, or a shift by a count outside `0..63`. If
+An `Int` division or remainder by zero in a runtime contract predicate
+aborts predicate evaluation without a Boolean result. If that failure reaches
+the test runner, it fails the case as a general runtime failure, not a violated
+contract. The same case classification applies to an uncaught ordinary `Int`
+division by zero, a remainder by zero, or a shift by a count outside `0..63`. If
 [`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)` for a
 worker's division by zero, that failure does not by itself fail the case.
 

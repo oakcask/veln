@@ -71,10 +71,12 @@ discovery guidance; the linked subject pages own behavior and evidence.
   spans, and stable details: [diagnostics-json.md](diagnostics-json.md).
 - Human output and runtime errors from `veln run`:
   [command-run.md](command-run.md#human-output-and-errors).
+- Human test output for runtime failures:
+  [command-test.md](command-test.md#gates-and-failures).
 - Hole candidate JSON fields and application policy:
   [repair-candidates.md](repair-candidates.md), then
   [diagnostics-json.md](diagnostics-json.md).
-- Run JSON records, output events, failures, and summaries:
+- Run JSON envelope, captured streams, and runtime failures:
   [run-json.md](run-json.md).
 - Test JSON selection, case records, failures, errors, and summaries:
   [test-json.md](test-json.md).

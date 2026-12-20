@@ -67,8 +67,8 @@ entry that reads the complete value produces the normal passed envelope and
 captured output. The
 [JVM classfile limits](execution.md#jvm-classfile-limits)
 section defines the materialization and classfile-limit boundary.
-Other non-zero Java exits have `error.kind: "runtime"` and
-`details.phase: "runtime"`.
+A nonzero Java exit without a more specific failure record has
+`error.kind: "runtime"` and `details.phase: "runtime"`.
 
 Every structured `error` includes a `related` array. A zero-divisor remainder
 failure and a located division or shift failure include an `operation` note
