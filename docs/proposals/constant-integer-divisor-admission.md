@@ -73,7 +73,7 @@ as a control that still requires revalidation.
 | Boundary | Required observation | Evidence |
 | --- | --- | --- |
 | Former source cases with a constant-zero divisor | Reject before executing the operation. | Checker and `run` launch diagnostic cases |
-| `/` and `%` with zero read from a binding | Preserve the located `runtime.division_by_zero` and `runtime.remainder_by_zero` failures, divisor and operation spans, related notes, prior output, and cleanup. | Source-to-JVM examples for the [run JSON failure projections](../specification/run-json.md#runtime-failures) |
+| `/` and `%` with zero read from a binding | Preserve the located `runtime.division_by_zero` and `runtime.remainder_by_zero` failures, divisor and operation spans, related notes, prior output, and cleanup. | Reuse the binding-sourced division case cited in [run JSON](../specification/run-json.md#runtime-failures). For completion, extend `examples/specification/run/integer-remainder-zero-json/` to check exact ranges and cleanup. |
 | A task dividing by zero read from a binding | Preserve the existing `Err(JoinError)` and the caller's ability to continue. | JVM task regression |
 | JVM division with an immediate zero in residual typed IR | Preserve `runtime.division_by_zero`, the divisor and operation spans, related context, and cleanup. | JVM execution with an immediate zero introduced after source checking, and CLI projection of the corresponding trace format |
 

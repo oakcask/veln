@@ -150,17 +150,18 @@ terminates the case before a contract result exists. An ordinary `Int`
 division by zero also fails the case if the failure reaches the test runner,
 whether the divisor is read from a binding or folded to zero. A remainder by a
 computed zero and a shift by a computed count outside `0..63` fail the case as
-well. In these cases, `failure.kind` is `"runtime"`, the failure message reports
-the process exit status, and the details use the general runtime-failure shape.
+well. The runner records a general runtime failure with `kind: "runtime"`,
+`details: {}`, and a message reporting the process exit status. This record
+appears as `failure` when the case has no runtime expectation, or as
+`failure.details.actual` when it does not match the case's runtime expectation.
 Unlike [`veln run --json`](run-json.md#runtime-failures), the test JSON boundary
 does not project `runtime.division_by_zero`, `runtime.remainder_by_zero`, or
-`runtime.invalid_shift_count` detail records. A general runtime failure has
-`failure.details: {}`. When there is no stdio trace for the case, its
-aggregate stderr event includes the JVM's raw stderr. For an uncaught ordinary
-`Int` division by zero, that stderr contains the human-readable located
-failure. When a trace exists, `events` come from that trace instead.
-The example at `examples/specification/test/integer-division-zero-json/case.toml`
-checks the failure details and output without a stdio trace.
+`runtime.invalid_shift_count` detail records. For an uncaught ordinary `Int`
+division by zero, the JVM writes the human-readable located failure to stderr.
+That diagnostic is included in the aggregate stderr event only if the stdio
+trace is absent or empty. The example at
+`examples/specification/test/integer-division-zero-json/case.toml` checks the
+failure details and aggregate stderr without a stdio trace.
 
 Tests or doctests that return `Err(value)` are reported as failed cases with
 `failure.kind: "result"`. The failure details use `kind: "result"` and
@@ -267,12 +268,13 @@ Captured stdio events use:
 - `span`: the source call span
 
 The event list is operation-oriented. `println` and `eprintln` preserve their
-logical newline through `terminator`, not by appending it to `text`. If runtime
-tracing is unavailable, output may be represented as aggregate stdout or stderr
-events attached to the case source.
-When runtime tracing is available, stdio operations are serialized before
-capture. The `sequence` field defines the observed operation order across
-stdout and stderr, including output produced by spawned tasks.
+logical newline through `terminator`, not by appending it to `text`. A
+nonempty stdio trace supplies the events; process stdout and stderr are not
+added to it. The `sequence` field defines the observed operation order across
+stdout and stderr, including output produced by spawned tasks. If the trace
+is absent or empty, each nonempty process stream becomes one aggregate event
+attached to the case source. Its `text` contains the complete stream decoded
+as UTF-8, with invalid sequences replaced and any line endings retained.
 
 Output emitted while an ordered handler list unwinds remains in the case event
 list in observed operation order. If cleanup fails after a successful body,

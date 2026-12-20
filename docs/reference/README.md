@@ -1,6 +1,6 @@
 ---
 role: routing
-update-when: A reference document is added, moved, reclassified, or removed.
+update-when: A reference document is added, moved, reclassified, or removed, or a reference index route changes scope.
 ---
 
 # Reference

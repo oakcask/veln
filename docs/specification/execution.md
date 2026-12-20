@@ -751,8 +751,8 @@ statements on the failing path do not execute. When division by zero is the
 uncaught primary failure, the JVM entry boundary resolves its source location
 after unwinding. It reports `runtime.division_by_zero` at the divisor and
 identifies the failing operation in a related note, even when several
-operations appear on the same source line. The JVM's classfile and stack
-limits still apply.
+operations appear on the same source line or JVM throwable stack traces are
+disabled. The JVM's classfile and stack limits still apply.
 
 This located failure does not apply to `Float` division or to division
 operators written in [contract predicates](contracts.md#runtime-obligations),
@@ -1069,11 +1069,16 @@ source generation and Java source compilation are outside the command contract.
 A program with located `Int` divisions does not have to fit all function
 bodies and their division helpers into one shared class constant pool. The
 backend retries with separate classes for the function bodies if the shared
-layout exceeds the pool, method code, or short branch limit. Both run and test
-entries still initialize module values before executing the selected body. The
-split preserves the divisor and operation locations reported on failure.
+layout exceeds the pool, method code, or short branch limit. The retry also
+applies when wider constant loads push a method or branch past its limit
+before the shared pool is full. Split body filenames use bounded suffixes
+independent of the source function names, so splitting does not require a
+longer filename for a longer function name. Both run and test entries still
+initialize module values before executing the selected body. The split
+preserves the divisor and operation locations reported on failure.
 
-Each function body and its division helpers must still fit in one class.
+Each function body and its division helpers must still fit in one class, and
+branches within a body must still fit the backend's branch encoding.
 Classfile generation returns a bounded backend failure instead of writing an
 invalid or truncated classfile if any generated class still exceeds its
 constant-pool limit, contains a constant-pool string longer than 65,535 bytes
@@ -1648,7 +1653,8 @@ than degrading it to a generic rendered result value.
   `-Xverify:all`, or to return the expected bounded backend failure for an
   oversized method, in
   [`class_builder.rs`](../../crates/veln-backend-jvm/src/classfile/class_builder.rs).
-- JVM division tests in `crates/veln-backend-jvm/src/tests/division_codegen.rs`
+- JVM division tests in
+  [`division_codegen.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen.rs)
   check bytecode verification for wide calls, long branches, and long methods.
   Contract arithmetic stays unlocated even when the same method contains a
   located division. On Linux x86-64, fresh interpreted Java processes with a
@@ -1659,8 +1665,12 @@ than degrading it to a generic rendered result value.
   sides of the shared constant-pool limit. On the split path, the regression
   verifies successful execution through run and reusable test entries, a
   module value read from a split body, and both source ranges on the first
-  failing call to a later method in a fresh JVM. It also exercises the retry
-  when literal loads widen a branch before the shared pool is full.
+  failing call to a later method in a fresh JVM. It also checks writing
+  classfiles for a long function name and the retry when constant loads widen
+  a branch before the shared pool is full. The join regression in
+  [`constant_folding.rs`](../../crates/veln-backend-jvm/src/tests/constant_folding.rs)
+  checks that a worker's division failure returns a non-cancelled join error
+  and the caller continues.
 - Host stack exhaustion with a waiting child task is checked for both run and
   reusable test entries in `crates/veln-backend-jvm/src/tests/concurrency.rs`.
 
