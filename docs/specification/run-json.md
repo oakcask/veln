@@ -214,20 +214,20 @@ case covers the located folded-count projection.
 
 If ordinary `Int` division by zero is the uncaught primary failure,
 `error.kind` is `"runtime"` and the details use
-`id: "runtime.division_by_zero"`, `operator: "/"`, and numeric
-`divisor: 0`. This projection applies both to a zero read from a binding and
-to a closed divisor expression folded to zero. `divisor_span` identifies the
-original divisor expression and `operation_span` identifies the complete
-division. The primary message is `division divisor is zero`. The first
-related object has `kind: "operation"` and the same span as `operation_span`.
-Captured output includes output from before the failure and from registered
-cleanup. The envelope's `stderr` string also contains the human-readable
-located diagnostic and operation note. The command does not forward those
-lines to its own stderr in JSON mode. The checked
+`phase: "runtime"`, `id: "runtime.division_by_zero"`, `operator: "/"`,
+and numeric `divisor: 0`. This projection applies both to a zero read from a
+binding and to a closed divisor expression folded to zero. `divisor_span`
+identifies the original divisor expression and `operation_span` identifies
+the complete division. The primary message is `division divisor is zero`.
+The first related object has `kind: "operation"` and the same span as
+`operation_span`. Captured output includes output from before the failure and
+from registered cleanup. The envelope's `stderr` string also contains the
+human-readable located diagnostic and operation note. The command does not
+forward those lines to its own stderr in JSON mode. The checked
 [`binding-sourced case`](../../examples/specification/run/integer-division-zero-json/)
-identifies the failing division when two divisions are on the same source
-line. The checked
-[`folded-divisor case`](../../examples/specification/run/literal-constant-folding-division-failure-json/)
+passes zero as the second of two divisor arguments. The reported ranges
+identify the second division on the line, after the first succeeds. The
+checked [`folded-divisor case`](../../examples/specification/run/literal-constant-folding-division-failure-json/)
 retains the original source ranges after folding. If an `Int` division written
 in a [runtime contract predicate](contracts.md#runtime-obligations) evaluates
 a zero divisor, the JSON report uses the generic runtime error shape, not the

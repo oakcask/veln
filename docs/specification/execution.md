@@ -759,7 +759,9 @@ operators written in [contract predicates](contracts.md#runtime-obligations),
 `satisfy` constraints, or schema predicates. The
 [run command](command-run.md#human-output-and-errors) and
 [run JSON](run-json.md#runtime-failures) specify how the failure is reported.
-If the operation fails in a child task, the
+[Test JSON](test-json.md#cases) specifies the separate test runner record and
+when captured stderr contains the diagnostic. If the operation fails in a
+child task, the
 [`task::join` contract](effects.md#concurrency-calls) governs what the caller
 observes when it joins that task.
 
@@ -1691,9 +1693,14 @@ than degrading it to a generic rendered result value.
   checks JVM verification and normal execution after a group with pending
   division helpers exceeds the short branch limit. It also checks the exact
   divisor and operation ranges when the retried program divides by zero.
-  Split programs preserve run and reusable test dispatch, module
-  initialization, and both source ranges on division failure, including on a
-  first call across groups in a fresh JVM with a bounded stack. The join regression in
+  The split-layout test checks normal dispatch and module value access through
+  both run and reusable test entries. Its run entry also checks both source
+  ranges when a deep first call crosses groups and divides by zero in a fresh
+  JVM. Linking order for both entry kinds and rejection when a single body
+  cannot fit its short branches follow from the entry preparation and
+  single-group error paths in
+  [`program_class.rs`](../../crates/veln-backend-jvm/src/classfile/program_class.rs).
+  The join regression in
   [`constant_folding.rs`](../../crates/veln-backend-jvm/src/tests/constant_folding.rs)
   checks that a worker's division failure returns a non-cancelled join error
   and the caller continues.
