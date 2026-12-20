@@ -1087,18 +1087,23 @@ verification: for example, checking the declared `max_stack` fits in the
 classfile does not establish that the instructions fit within that stack.
 
 The constant-pool capacity applies per class, not to the number of located
-division sites across the program. When division helper references exhaust a
-shared constant pool, the backend can try a different method layout before
-splitting functions across classes. It can move parts of a straight-line
-division expression, including module-value reads, into separate methods while
-keeping short calls for divisions left in the original method. The moved
-divisions can carry location tokens without using a constant-pool entry per
-site. If moving only large parts does not produce a valid layout, the backend
-can also move smaller parts that reduce the number of helper references.
-Moving a tree of direct calls without division can make enough room in the
-caller to use location tokens instead of helper references. Each layout still
-has to satisfy the method and class limits. This does not
-guarantee that every division expression fits.
+division sites across the program. Short calls to per-site division helpers
+save method bytes but consume constant-pool entries. When those references
+exhaust the pool, the backend can try a different method layout before
+splitting functions across classes. It can also retry the layout after
+splitting if a class with a single program function still exceeds its pool
+limit.
+
+The backend can move parts of a straight-line division expression, including
+module-value reads, into separate methods. The moved divisions can use inline
+location tokens without using a constant-pool entry per site. If moving only
+large parts does not produce a valid layout, the backend can also move smaller
+parts that reduce the number of helper references. When inline tokens make the
+caller too large or a short branch too long, the backend can instead move
+straight-line trees of direct calls that contain no division. This can make
+room for inline tokens without another helper reference per site. Every
+emitted layout still has to satisfy the method, branch, and class limits; not
+every division expression fits.
 
 These layouts preserve left-to-right operand evaluation, including when an
 operand reads a module value. Splitting code does not change module
@@ -1714,9 +1719,15 @@ than degrading it to a generic rendered result value.
   expressions made of small chunks at the joint limits, and partially moved
   expressions. The partial-layout case checks operand order, cleanup, and exact
   source ranges for a zero divisor in either the moved code or the original method.
-  The direct-call-tree case checks a caller at the joint limits where the
-  movable code contains no division, including the result for a nonzero input
-  and the evaluation order, cleanup, and source ranges for a zero input.
+  The direct-call-tree case checks a straight-line caller at the joint limits
+  where the movable code contains no division. It checks the result for a
+  nonzero input and the evaluation order, cleanup, and reported ranges for a
+  zero input. That case uses shared source ranges for its generated divisions;
+  it does not distinguish their site identities.
+- The unit test in
+  [`caller_space.rs`](../../crates/veln-backend-jvm/src/classfile/division_outlining/caller_space.rs)
+  checks the planner's byte savings for overlapping short-branch intervals and
+  the whole method, without emitting branch bytecode.
 - `crates/veln-backend-jvm/src/tests/division_stack.rs` checks
   ordinary and contract arithmetic failures and worker join behavior
   in fresh interpreted JVMs on Linux x86-64. It also checks a located failure

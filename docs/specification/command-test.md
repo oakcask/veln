@@ -117,14 +117,13 @@ is specified by
 A violated contract uses contract failure details; a returned `Err(value)`
 uses result failure details. An `Int` division or remainder by zero in a
 runtime contract predicate aborts predicate evaluation. If that failure reaches
-the test runner, it fails the case as a general runtime failure, not a violated
-contract. The same case classification applies when an ordinary `Int` division
-by zero reaches the runner, including when the divisor is read from a binding.
+the test runner, it observes a general runtime failure, not a violated
+contract. The runner observes the same kind of failure for ordinary `Int`
+division by zero, including when the divisor is read from a binding, for
+remainder by zero, and for shifts by a count outside `0..63`.
 A worker's division by zero can instead be observed as an `Err(JoinError)` by
 [`task::join`](effects.md#concurrency-calls). Closed scalar expressions use the
 shared [typed-IR folding boundary](types.md#closed-scalar-expression-folding).
-A remainder by zero or a shift by a count outside `0..63` that reaches the
-runner also fails the case as a general runtime failure.
 
 For a general runtime failure without a runtime expectation, human `test`
 prints `not ok NAME` to stdout and reports the process exit status on stderr,
@@ -136,10 +135,12 @@ The test failure record does not project the structured
 `runtime.division_by_zero`, `runtime.remainder_by_zero`, or
 `runtime.invalid_shift_count` details provided by
 [`run --json`](run-json.md#runtime-failures).
-When the actual failure matches a doctest's runtime expectation, that match
-satisfies only the runtime expectation. The case must also satisfy its output
-expectation, if present. If execution succeeds or fails differently than
-expected, the case fails with `reason: "expected_runtime_failure"`.
+When a doctest expects a runtime failure, the verdict depends on whether the
+observed failure matches. A general runtime failure cannot satisfy a runtime
+expectation. Human `test` then prints `not ok NAME` and reports the expectation
+mismatch instead of the process exit status. A matching failure still requires
+any expected output to match. See [test case verdicts](test-json.md#cases) for
+the JSON failure records and expectation rules.
 
 Missing Java is a case error with `reason: "runner_error"`. Before any
 selected case launches, `test` invokes
