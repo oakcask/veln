@@ -1079,7 +1079,8 @@ source generation and Java source compilation are outside the command contract.
 The backend checks the constant-pool capacity of each class and the
 65,535-byte modified UTF-8 limit of each constant-pool string. It checks each
 method's code length (at most 65,535 bytes) and declared `max_stack` (at most
-65,535 slots). It also checks short-branch displacements in program methods.
+65,535 slots). It also checks that short branches in program methods have
+byte displacements in `-32,768..=32,767`, measured from the branch opcode.
 When generation returns an error for one of these limits, the command reports
 a generation error without launching Java. Passing source analysis does not
 guarantee successful generation. The generation checks do not replace JVM
@@ -1092,6 +1093,10 @@ save method bytes but consume constant-pool entries. If a class has pending
 helper calls and exceeds the pool limit at linking or final validation, the
 backend can retry the combined class before splitting functions across
 classes. This retry does not require a large division-rooted expression.
+A program with located divisions can also retry across multiple classes after
+a method-code or short-branch limit failure. Each method must still fit its own
+limits.
+
 After splitting, a class that hits a limit can retry with lower pool indexes
 for constants whose short loads were identified in the combined attempt.
 The retry reserves space only for the constants that the split class uses.
@@ -1106,12 +1111,17 @@ inline tokens make the caller exceed its code or short-branch limit, the
 backend can move eligible straight-line parts of the caller to reclaim that
 space. These parts can contain mixed trees of direct calls, ordinary `Int`
 divisions, integer additions, and integer negations. A direct-call tree can
-be moved even if its divisions occur only in its leaves. A short branch can
-retain fixed-width site calls while the rest of the caller uses inline
-tokens or moves code. Moving code after a branch does not reduce that
-branch's displacement. The caller and the moved code must fit their
-respective method limits, and the class must fit its constant pool after the
-new calls are linked. Not every expression fits.
+be moved even if its divisions occur only in its leaves.
+
+The method must fit both the total code limit and every short branch's
+displacement limit. Moving code outside the interval between a branch and
+its target can shorten the method without shortening that displacement. If
+moving eligible code inside the interval does not save enough bytes, the
+backend can keep fixed-width calls to division helpers there while using
+inline tokens elsewhere. This can avoid paying for a helper at every site.
+The caller, the moved code, and the class with its linked calls must all fit
+their respective limits. The backend does not guarantee a fitting layout for
+every expression.
 
 These layouts preserve left-to-right operand evaluation, including when an
 operand reads a module value. Splitting code does not change module
@@ -1721,16 +1731,15 @@ than degrading it to a generic rendered result value.
   division helper references would exhaust a shared constant pool. Execution
   continues with a nonzero divisor; a binding-sourced zero reports both
   source ranges, preserves prior output, and runs deferred cleanup.
-  The tests in
-  `crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity/mixed_layout.rs`
-  run emitted classes under full JVM verification. They cover module-value
-  reads, small division chunks, and direct-call trees with and without
-  division in the leaves. The partial-layout checks trigger zero divisors
-  at a moved site and at a retained site in separate runs. They verify
-  operand order, cleanup, and each site's divisor and operation ranges.
-  The wide-call case covers call arguments containing integer addition and
-  negation. The constrained-branch case needs both short site calls inside
-  a branch and a moved call tree after it.
+- Under full JVM verification,
+  [`mixed_layout.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity/mixed_layout.rs)
+  checks execution near the joint limits for module-value reads, small
+  division expressions, and direct-call trees, including arguments containing
+  integer addition and negation. One program executes a constrained branch
+  followed by a call tree in a method that needs to recover bytes both inside
+  the branch interval and elsewhere. Separate failure runs check operand
+  order, cleanup, and exact divisor and operation ranges for moved and
+  retained sites.
 - The unit test in
   [`caller_space.rs`](../../crates/veln-backend-jvm/src/classfile/division_outlining/caller_space.rs)
   checks the planner's byte savings for overlapping short-branch intervals and

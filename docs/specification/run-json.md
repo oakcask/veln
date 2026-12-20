@@ -89,12 +89,13 @@ empty when the failure contributes no related note.
 
 ## Static diagnostic gate
 
-Parse, source, semantic, lowering, and run-entry effect diagnostics stop the
-run before artifact generation or Java launch. The command then emits the
-shared diagnostic envelope with `schema_version: 1`, `status: "error"`,
-`diagnostics`, and `summary`; this pre-execution envelope has no captured
-program `stdout` or `stderr` fields. Any CLI diagnostic rendering on stderr is
-separate from the JSON contract.
+An error diagnostic from parsing, source analysis, semantic analysis,
+lowering, or the run-entry effect check stops the run before artifact
+generation or Java launch. The command emits the
+[shared diagnostic envelope](diagnostics-json.md#envelope-and-common-fields)
+on stdout with `schema_version: 1` and `status: "error"`. This envelope has
+no captured program `stdout` or `stderr` fields. Any CLI diagnostic rendering
+on stderr is separate from the JSON contract.
 
 Variant-refinement diagnostics use this gate even when recovery retains the
 referenced type or constructor identity. The shared envelope preserves the
@@ -118,11 +119,13 @@ contract deliberately does not construct hidden call-site context. The gate
 diagnostic identifiers and stable details are specified by
 [Check JSON And Diagnostics](diagnostics-json.md#diagnostic-families).
 
-Checked-core readiness can stop a diagnostic-free run for unsupported lowered
-behavior. In that case, stdout contains the shared diagnostic envelope with
-no error diagnostic, and stderr reports that the checked program is not
-executable. No run envelope is produced. Reachable `begin` and `defer` forms
-are executable and do not create such a blocker. Their runtime behavior is
+Checked-core readiness can stop a run without an error diagnostic if typed
+IR is unavailable. Stdout still contains the shared diagnostic envelope, with
+`status: "partial"` if there is a hole diagnostic and `status: "ok"` otherwise.
+This status describes the diagnostics, not execution readiness. The command
+reports on stderr that the checked program is not executable, exits with
+status 1, and emits no run envelope. Reachable `begin` and `defer` forms are
+executable and do not create such a blocker. Their runtime behavior is
 specified by the [execution boundary](execution.md#runtime-readiness-and-host-boundaries).
 
 After the [whole-project source and variance gates](command-run.md#analysis-and-execution-gates),
