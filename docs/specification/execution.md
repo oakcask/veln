@@ -1105,10 +1105,13 @@ can also be worth moving if doing so removes enough helper references. If
 inline tokens make the caller exceed its code or short-branch limit, the
 backend can move eligible straight-line parts of the caller to reclaim that
 space. These parts can contain mixed trees of direct calls, ordinary `Int`
-divisions, and integer negations. A direct-call tree can be moved even if
-its divisions occur only in its leaves. The caller and the moved code must
-fit their respective method limits, and the class must fit its constant pool
-after the new calls are linked. Not every expression fits.
+divisions, integer additions, and integer negations. A direct-call tree can
+be moved even if its divisions occur only in its leaves. A short branch can
+retain fixed-width site calls while the rest of the caller uses inline
+tokens or moves code. Moving code after a branch does not reduce that
+branch's displacement. The caller and the moved code must fit their
+respective method limits, and the class must fit its constant pool after the
+new calls are linked. Not every expression fits.
 
 These layouts preserve left-to-right operand evaluation, including when an
 operand reads a module value. Splitting code does not change module
@@ -1725,8 +1728,9 @@ than degrading it to a generic rendered result value.
   division in the leaves. The partial-layout checks trigger zero divisors
   at a moved site and at a retained site in separate runs. They verify
   operand order, cleanup, and each site's divisor and operation ranges.
-  A separate wide-call case verifies successful execution when call arguments
-  contain integer negation.
+  The wide-call case covers call arguments containing integer addition and
+  negation. The constrained-branch case needs both short site calls inside
+  a branch and a moved call tree after it.
 - The unit test in
   [`caller_space.rs`](../../crates/veln-backend-jvm/src/classfile/division_outlining/caller_space.rs)
   checks the planner's byte savings for overlapping short-branch intervals and

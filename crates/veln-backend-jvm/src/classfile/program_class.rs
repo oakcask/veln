@@ -397,19 +397,18 @@ impl ClassfileEmitter<'_> {
         if !probe.short_branch_overflow && probe.code.len() <= usize::from(u16::MAX) {
             return Some(probe);
         }
-        let selected = room.select(probe.code.len());
+        let layout = room.select(probe.code.len(), probe.division_sites.len());
         drop(probe);
         class.constant_pool.borrow_mut().rollback(checkpoint);
-        // A moved region still references the same callees. It pays a few
-        // pool entries to make room for immediate tokens, not for a layout
-        // that still needs site helpers. Verify the method and finish the pool
-        // as usual; the measured cuts do not authorize publishing a class.
+        // Keep immediate tokens unless a short call is needed for space
+        // that an eligible cut cannot reclaim. Recheck the re-emitted method
+        // and the linked pool; the measured savings alone are not validation.
         Some(self.emit_program_method(
             class,
             function,
             first_site,
             DivisionEncoding::Immediate,
-            Some(DivisionOutliner::move_regions(selected?)),
+            Some(DivisionOutliner::apply_layout(layout?)),
         ))
     }
 

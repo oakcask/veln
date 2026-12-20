@@ -3,19 +3,45 @@ use std::ops::Range;
 
 #[derive(Default)]
 pub(in crate::classfile) struct CallerSpace {
-    regions: Vec<Region>,
+    replacements: Vec<Replacement>,
+    regions: usize,
     branches: Vec<(Range<usize>, usize)>,
 }
 
-struct Region {
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::classfile) struct CallerLayout {
+    pub(super) regions: Vec<bool>,
+    pub(super) helpers: Vec<bool>,
+}
+
+struct Replacement {
     code: Range<usize>,
     saved: usize,
+    kind: ReplacementKind,
+}
+
+#[derive(Clone, Copy)]
+enum ReplacementKind {
+    Region(usize),
+    Helper(usize),
 }
 
 impl CallerSpace {
     pub(super) fn record_region(&mut self, code: Range<usize>, replacement: usize) {
-        let saved = code.len().saturating_sub(replacement);
-        self.regions.push(Region { code, saved });
+        let kind = ReplacementKind::Region(self.regions);
+        self.regions += 1;
+        self.record_replacement(code, replacement, kind);
+    }
+
+    pub(in crate::classfile) fn record_site(&mut self, code: Range<usize>, site: usize) {
+        self.record_replacement(code, 3, ReplacementKind::Helper(site));
+    }
+
+    fn record_replacement(&mut self, code: Range<usize>, width: usize, kind: ReplacementKind) {
+        let saved = code.len().saturating_sub(width);
+        if saved > 0 {
+            self.replacements.push(Replacement { code, saved, kind });
+        }
     }
 
     pub(in crate::classfile) fn record_branch(&mut self, pos: usize, target: usize) {
@@ -25,38 +51,62 @@ impl CallerSpace {
         self.branches.push((code, excess));
     }
 
-    pub(in crate::classfile) fn select(mut self, code_len: usize) -> Option<Vec<bool>> {
-        let mut selected = vec![false; self.regions.len()];
-        let mut savings = Savings::new(&self.regions);
-        // First make space where a short branch actually needs it. Straight-line
-        // regions have no branches into or out of their interior, so a cut
-        // shrinks precisely the intervals containing it.
+    pub(in crate::classfile) fn select(
+        mut self,
+        code_len: usize,
+        sites: usize,
+    ) -> Option<CallerLayout> {
+        if self.regions == 0 {
+            return None;
+        }
+        let mut selected = vec![false; self.replacements.len()];
+        let mut savings = Savings::new(&self.replacements);
+        // First make space where a short branch actually needs it. A branch
+        // can only benefit from cuts and narrower calls inside its interval.
         self.branches.sort_unstable_by_key(|(code, _)| code.end);
         for (code, excess) in self.branches {
             let lo = self
-                .regions
-                .partition_point(|region| region.code.start < code.start);
+                .replacements
+                .partition_point(|replacement| replacement.code.start < code.start);
             let hi = self
-                .regions
-                .partition_point(|region| region.code.end <= code.end);
-            savings.reclaim(lo..hi, excess, &mut selected)?;
+                .replacements
+                .partition_point(|replacement| replacement.code.end <= code.end);
+            savings.reclaim(lo..hi, excess, &mut selected, true)?;
         }
+        // Spend pool entries on short calls only for constrained branches.
+        // For the total method size, count their savings but prefer to move
+        // code instead of introducing more helpers.
         savings.reclaim(
-            0..self.regions.len(),
+            0..self.replacements.len(),
             code_len.saturating_sub(usize::from(u16::MAX)),
             &mut selected,
+            false,
         )?;
-        Some(selected)
+        let mut layout = CallerLayout {
+            regions: vec![false; self.regions],
+            helpers: vec![false; sites],
+        };
+        for (replacement, selected) in self.replacements.into_iter().zip(selected) {
+            if selected {
+                match replacement.kind {
+                    ReplacementKind::Region(index) => layout.regions[index] = true,
+                    ReplacementKind::Helper(site) => layout.helpers[site] = true,
+                }
+            }
+        }
+        // Without a cut, leave helper-only layouts to the normal retry and
+        // class partitioning path.
+        layout.regions.contains(&true).then_some(layout)
     }
 }
 
-// A range query counts cuts already shared with other branches and finds the
-// next best cut. Planning visits O(log n) nodes per branch and per selected
-// candidate; it never re-emits the method to compare individual candidates.
+// A range query counts savings already shared with other branches and finds
+// the next replacement. Cuts take priority over per-site pool costs. Planning
+// visits O(log n) nodes per branch and selected replacement, without re-emission.
 #[derive(Clone, Copy, Default)]
 struct Room {
     saved: usize,
-    best: (usize, Reverse<usize>),
+    best: (bool, usize, Reverse<usize>),
 }
 
 impl Room {
@@ -74,11 +124,15 @@ struct Savings {
 }
 
 impl Savings {
-    fn new(regions: &[Region]) -> Self {
-        let leaves = regions.len().next_power_of_two();
+    fn new(replacements: &[Replacement]) -> Self {
+        let leaves = replacements.len().next_power_of_two();
         let mut rooms = vec![Room::default(); leaves * 2];
-        for (index, region) in regions.iter().enumerate() {
-            rooms[leaves + index].best = (region.saved, Reverse(index));
+        for (index, replacement) in replacements.iter().enumerate() {
+            rooms[leaves + index].best = (
+                matches!(replacement.kind, ReplacementKind::Region(_)),
+                replacement.saved,
+                Reverse(index),
+            );
         }
         for node in (1..leaves).rev() {
             rooms[node] = rooms[node * 2].merge(rooms[node * 2 + 1]);
@@ -86,11 +140,17 @@ impl Savings {
         Self { leaves, rooms }
     }
 
-    fn reclaim(&mut self, range: Range<usize>, excess: usize, selected: &mut [bool]) -> Option<()> {
+    fn reclaim(
+        &mut self,
+        range: Range<usize>,
+        excess: usize,
+        selected: &mut [bool],
+        allow_helpers: bool,
+    ) -> Option<()> {
         let mut room = self.query(range.clone());
         while room.saved < excess {
-            let (bytes, Reverse(index)) = room.best;
-            if bytes == 0 {
+            let (is_region, bytes, Reverse(index)) = room.best;
+            if bytes == 0 || (!is_region && !allow_helpers) {
                 return None;
             }
             selected[index] = true;
@@ -141,6 +201,12 @@ mod tests {
         space.record_branch(65_540, 32_758); // Needs 14, including the shared cut.
         // The largest cut is outside both branches, but is also needed to
         // reclaim 23 bytes overall. The small cut in the first branch isn't.
-        assert_eq!(space.select(65_558), Some(vec![true, false, true, true]),);
+        assert_eq!(
+            space.select(65_558, 0),
+            Some(CallerLayout {
+                regions: vec![true, false, true, true],
+                helpers: vec![],
+            }),
+        );
     }
 }

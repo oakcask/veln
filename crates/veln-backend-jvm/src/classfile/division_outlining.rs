@@ -2,6 +2,7 @@ use super::local_bindings::LocalBindings;
 use super::*;
 
 mod caller_space;
+use caller_space::CallerLayout;
 pub(super) use caller_space::CallerSpace;
 
 // Leave one byte for the outline return, even with full-width site tokens.
@@ -54,7 +55,7 @@ pub(super) struct DivisionOutliner {
 enum OutlineMode {
     Divisions(OutlinePolicy),
     MeasureRegions,
-    MoveRegions { selected: Vec<bool>, next: usize },
+    ApplyLayout { layout: CallerLayout, next: usize },
 }
 
 impl DivisionOutliner {
@@ -66,8 +67,15 @@ impl DivisionOutliner {
         Self::new(OutlineMode::MeasureRegions)
     }
 
-    pub(super) fn move_regions(selected: Vec<bool>) -> Self {
-        Self::new(OutlineMode::MoveRegions { selected, next: 0 })
+    pub(super) fn apply_layout(layout: CallerLayout) -> Self {
+        Self::new(OutlineMode::ApplyLayout { layout, next: 0 })
+    }
+
+    pub(super) fn uses_site_helper(&self, site: usize) -> bool {
+        match &self.mode {
+            OutlineMode::ApplyLayout { layout, .. } => layout.helpers[site],
+            _ => false,
+        }
     }
 
     fn new(mode: OutlineMode) -> Self {
@@ -87,7 +95,10 @@ impl DivisionOutliner {
 
     pub(super) fn considers(&self, expr: &IrExpr) -> bool {
         match &expr.kind {
-            IrExprKind::Binary { op, right, .. } => division_sites::is_located_division(*op, right),
+            IrExprKind::Binary { op, left, right } => {
+                division_sites::is_located_division(*op, right)
+                    || (self.recovers_caller_space() && is_integer_addition(*op, left, right))
+            }
             IrExprKind::Call {
                 target: IrCallTarget::Function(_),
                 args,
@@ -149,17 +160,15 @@ impl FunctionBytecodeEmitter<'_, '_> {
                     .captures()
                     .map(|name| if self.local_slot(name) < 4 { 1 } else { 2 })
                     .sum::<usize>();
-                // Use disjoint maximal candidates, in emission order. Both
-                // passes skip their descendants, even for an unselected tree.
+                // Use disjoint maximal regions, in emission order. Their
+                // descendants use inline tokens even if the region stays put.
+                let mut space = code.caller_space.take().expect("caller space probe");
                 self.emit_expr_body(code, expr);
-                let end = code.mark();
-                code.caller_space
-                    .as_mut()
-                    .expect("caller space probe")
-                    .record_region(start..end, replacement);
+                space.record_region(start..code.mark(), replacement);
+                code.caller_space = Some(space);
             }
-            OutlineMode::MoveRegions { selected, next } => {
-                if selected[*next] {
+            OutlineMode::ApplyLayout { layout, next } => {
+                if layout.regions[*next] {
                     let name = format!("$region{}_{}", code.first_division_site, *next);
                     self.emit_outline(code, expr, shape, name);
                 } else {
@@ -250,6 +259,10 @@ impl Shape {
     }
 }
 
+fn is_integer_addition(op: BinaryOp, left: &IrExpr, right: &IrExpr) -> bool {
+    op == BinaryOp::Add && left.ty == CoreType::int() && right.ty == CoreType::int()
+}
+
 fn measure(
     expr: &IrExpr,
     recovers_caller_space: bool,
@@ -257,16 +270,24 @@ fn measure(
 ) -> Option<Shape> {
     let shape = match &expr.kind {
         IrExprKind::Binary { op, left, right }
-            if division_sites::is_located_division(*op, right) =>
+            if division_sites::is_located_division(*op, right)
+                || (recovers_caller_space && is_integer_addition(*op, left, right)) =>
         {
-            let left = measure(left, recovers_caller_space, shapes);
-            let right = measure(right, recovers_caller_space, shapes);
-            // An immediate token plus divideAt uses at most 14 bytes, and
-            // building the full token can temporarily use two stack slots.
-            let mut divide = Shape::leaf(14, 4);
-            divide.sites = 1;
-            left.zip(right)
-                .and_then(|(left, right)| divide.include(left, 0)?.include(right, 1))
+            let left_shape = measure(left, recovers_caller_space, shapes);
+            let right_shape = measure(right, recovers_caller_space, shapes);
+            let operator = if division_sites::is_located_division(*op, right) {
+                // A full token plus divideAt uses at most 14 bytes and
+                // needs up to two slots above the operands.
+                Shape {
+                    sites: 1,
+                    ..Shape::leaf(14, 4)
+                }
+            } else {
+                Shape::leaf(3, 2) // ordinary add runtime call
+            };
+            left_shape
+                .zip(right_shape)
+                .and_then(|(left, right)| operator.include(left, 0)?.include(right, 1))
         }
         IrExprKind::Call {
             target: IrCallTarget::Function(_),
