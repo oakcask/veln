@@ -84,7 +84,6 @@ fn division_layout_preserves_shared_narrow_loads_at_method_code_limit() {
 fn assert_layout_reuses_shared_load(limit: &str, body: &str) {
     use std::fmt::Write;
 
-    let divisions = "  let _ = 7 / d\n".repeat(DIVISIONS_PER_LONG_METHOD);
     for count in [4, 5] {
         // The fifth division-heavy body exhausts the shared pool.
         // Keep the seed before that load and the witness after it.
@@ -93,7 +92,7 @@ fn assert_layout_reuses_shared_load(limit: &str, body: &str) {
         for index in 0..count {
             writeln!(
                 source,
-                "fn heavy{index}(d: Int) -> ()\n{divisions}  ()\nend"
+                "fn heavy{index}(d: Int) -> ()\n  let _ = 7 / d\n  let _ = 7 / d\n  ()\nend"
             )
             .unwrap();
         }
@@ -108,7 +107,15 @@ fn assert_layout_reuses_shared_load(limit: &str, body: &str) {
             writeln!(source, "  heavy{index}(d)").unwrap();
         }
         source.push_str("  witness(d)\n  stdio::print(\"after\")\nend\n");
-        assert_successful_nonzero_execution(&format!("division-shared-{limit}-{count}"), &source);
+        let mut ir = lower_to_ir(&source);
+        for heavy in ir
+            .functions
+            .iter_mut()
+            .filter(|f| f.name.starts_with("heavy"))
+        {
+            pad_divisions(heavy, DIVISIONS_PER_LONG_METHOD);
+        }
+        assert_successful_nonzero_layout(&format!("division-shared-{limit}-{count}"), &ir);
     }
 }
 
@@ -229,8 +236,11 @@ fn append_literal_prefix(source: &mut String, prefix: &str, count: usize) {
 }
 
 fn assert_successful_nonzero_execution(name: &str, source: &str) {
-    let ir = lower_to_ir(source);
-    let program = try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int])
+    assert_successful_nonzero_layout(name, &lower_to_ir(source));
+}
+
+fn assert_successful_nonzero_layout(name: &str, ir: &TypedProgram) {
+    let program = try_generate_classfiles_with_entry_arg_types(ir, "main", &[EntryArgType::Int])
         .unwrap_or_else(|error| panic!("{name}: expected nonzero execution, got {error}"));
     assert_long_quotient_run(name, &program, &["-Xverify:all"], &["1"], (0, "after", ""));
 }

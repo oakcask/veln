@@ -1749,8 +1749,8 @@ than degrading it to a generic rendered result value.
   a group with pending division helpers exceeds the short branch limit. It also
   checks the exact divisor and operation ranges when the retried program
   divides by zero.
-  The split-layout test checks normal dispatch and module value access through
-  both run and reusable test entries. Its run entry also checks both source
+  The split-layout tests check normal dispatch and module value access through
+  both run and reusable test entries. The run case also checks both source
   ranges when a deep first call crosses groups and divides by zero in a fresh
   JVM. Linking order for both entry kinds and rejection when a single body
   cannot fit its short branches follow from the entry preparation and

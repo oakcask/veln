@@ -361,35 +361,13 @@ impl DivisionLocation {
 #[test]
 fn division_fallback_fits_across_many_long_methods() {
     for (count, split) in [(4, false), (5, true)] {
-        let mut source = long_quotient_methods(0..count - 1);
-        let test_entries = append_split_dispatch_probes(&mut source);
-        // Put the cold callee on the other side of the first split. There
-        // is no need to retry groups of probes to separate the quotients.
-        source.push_str(&long_quotient_methods(count - 1..count));
-        append_long_quotient_entry_points(&mut source, count);
-        let mut ir = lower_to_ir(&source);
-        for function in ir
-            .functions
-            .iter_mut()
-            .filter(|function| function.name.starts_with('q'))
-        {
-            pad_divisions(function, DIVISIONS_PER_LONG_METHOD);
-        }
-        // Hold the branch and dispatch payload fixed. Only the five-method
-        // row exhausts the pool when the branch uses narrow loads.
-        move_before_first_quotient(&mut ir, "near_branch_limit");
-        // The recursion belongs to the first group in the split row. Its
-        // leaf calls a quotient in a later group that user code has not run.
-        move_before_first_quotient(&mut ir, "recurse");
+        let (source, ir, _) = long_quotient_fixture(count);
         let name = format!("division-many-methods-{count}");
         let program =
             try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int; 2])
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
         assert_eq!(
-            program
-                .classes
-                .iter()
-                .any(|class| class.path.starts_with("VelnProgram$Body$")),
+            program_is_split(&program),
             split,
             "{name}: unexpected program class layout",
         );
@@ -403,17 +381,53 @@ fn division_fallback_fits_across_many_long_methods() {
         );
         if split {
             assert_cold_split_division(&program, &source, count - 1);
-            // Reusable test dispatch must work on the split layout too.
-            let program = generate_classfiles_with_test_entries(&ir, &test_entries);
-            assert_long_quotient_run(
-                "division-many-methods-test-entry",
-                &program,
-                &["-Xverify:all"],
-                &["probe0", "verify"],
-                (0, &total, ""),
-            );
         }
     }
+}
+
+#[test]
+fn reusable_test_dispatch_verifies_split_program_classes() {
+    let (_, ir, test_entries) = long_quotient_fixture(5);
+    let program = generate_classfiles_with_test_entries(&ir, &test_entries);
+    assert!(program_is_split(&program), "expected split test program");
+    assert_long_quotient_run(
+        "division-many-methods-test-entry",
+        &program,
+        &["-Xverify:all"],
+        &["probe0", "verify"],
+        (0, "5", ""),
+    );
+}
+
+fn program_is_split(program: &JvmProgram) -> bool {
+    program
+        .classes
+        .iter()
+        .any(|class| class.path.starts_with("VelnProgram$Body$"))
+}
+
+fn long_quotient_fixture(count: usize) -> (String, TypedProgram, Vec<String>) {
+    let mut source = long_quotient_methods(0..count - 1);
+    let test_entries = append_split_dispatch_probes(&mut source);
+    // Put the cold callee on the other side of the first split. There
+    // is no need to retry groups of probes to separate the quotients.
+    source.push_str(&long_quotient_methods(count - 1..count));
+    append_long_quotient_entry_points(&mut source, count);
+    let mut ir = lower_to_ir(&source);
+    for function in ir
+        .functions
+        .iter_mut()
+        .filter(|function| function.name.starts_with('q'))
+    {
+        pad_divisions(function, DIVISIONS_PER_LONG_METHOD);
+    }
+    // Hold the branch and dispatch payload fixed. Four quotients fit in
+    // one class; five exhaust the pool even with narrow loads.
+    move_before_first_quotient(&mut ir, "near_branch_limit");
+    // The recursion belongs to the first group in the split row. Its
+    // leaf calls a quotient in a later group that user code has not run.
+    move_before_first_quotient(&mut ir, "recurse");
+    (source, ir, test_entries)
 }
 
 // Reuse the second division as bytecode ballast. The first site's span
@@ -488,18 +502,49 @@ fn division_layout_preserves_a_caller_with_many_distinct_callees() {
         )
         .unwrap();
     }
-    for i in 0..13_200 {
-        writeln!(source, "fn f{i}() -> ()\n  ()\nend").unwrap();
-    }
-    source.push_str("pub fn main(d: Int) -> ()\n");
+    source.push_str("fn f0() -> ()\n  ()\nend\npub fn main(d: Int) -> ()\n");
     for i in 0..4 {
         writeln!(source, "  block{i}(d)").unwrap();
     }
-    for i in 0..13_200 {
-        writeln!(source, "  f{i}()").unwrap();
+    source.push_str("  f0()\n  ()\nend\n");
+
+    let mut ir = lower_to_ir(&source);
+    add_noop_callees(&mut ir, 13_200);
+    let name = "division-many-callees";
+    let program = try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int])
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert_long_quotient_run(name, &program, &["-Xverify:all"], &["1"], (0, "", ""));
+    assert_zero_division_site(name, &program, &source, "d", "0");
+}
+
+fn add_noop_callees(ir: &mut TypedProgram, count: usize) {
+    // The frontend only needs to lower one representative direct call. The
+    // backend still sees the same number of distinct emitted function names.
+    let mut main = ir.functions.pop().expect("main must lower last");
+    let seed = ir.functions.last().expect("direct callee").clone();
+    assert_eq!(main.name, "main");
+    assert_eq!(seed.name, "f0");
+    let statements = &mut main.body.statements;
+    let tail = statements.pop().expect("unit return");
+    let call = statements.last().expect("direct call").clone();
+    for index in 1..count {
+        let name = format!("f{index}");
+        let mut function = seed.clone();
+        function.name = name.clone();
+        ir.functions.push(function);
+
+        let mut call = call.clone();
+        let IrStmtKind::Expr { value } = &mut call.kind else {
+            panic!("expected an expression statement");
+        };
+        let IrExprKind::Call { target, .. } = &mut value.kind else {
+            panic!("expected a call expression");
+        };
+        *target = IrCallTarget::Function(name);
+        statements.push(call);
     }
-    source.push_str("  ()\nend\n");
-    assert_layout_division("division-many-callees", &source, "d");
+    statements.push(tail);
+    ir.functions.push(main);
 }
 
 #[test]
