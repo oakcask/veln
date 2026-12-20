@@ -78,6 +78,25 @@ fn partly_outlinable_tree(source: &str) -> TypedProgram {
     else {
         panic!("expected division expressions and a return");
     };
+    let (tree, next) = partial_layout_tree(padding, moved, retained, start);
+    *start = tree;
+    wide.body.statements.drain(..3);
+    let seed = ir.functions[0].clone();
+    ir.functions.extend((2..next).map(|index| {
+        let mut function = seed.clone();
+        function.name = format!("f{index}");
+        function
+    }));
+    ir.functions.extend([wide, entry]);
+    ir
+}
+
+fn partial_layout_tree(
+    padding: &IrExpr,
+    moved: &IrExpr,
+    retained: &IrExpr,
+    start: &IrExpr,
+) -> (IrExpr, usize) {
     let mut next = 1;
     let mut tree = start.clone();
     for (count, witness) in std::iter::once((256, Some(moved)))
@@ -98,16 +117,7 @@ fn partly_outlinable_tree(source: &str) -> TypedProgram {
         tree = quotient(padding, tree, chunk);
         next += count;
     }
-    *start = tree;
-    wide.body.statements.drain(..3);
-    let seed = ir.functions[0].clone();
-    ir.functions.extend((2..next).map(|index| {
-        let mut function = seed.clone();
-        function.name = format!("f{index}");
-        function
-    }));
-    ir.functions.extend([wide, entry]);
-    ir
+    (tree, next)
 }
 
 #[test]
