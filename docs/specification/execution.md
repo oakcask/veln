@@ -1705,10 +1705,10 @@ than degrading it to a generic rendered result value.
   source ranges, preserves prior output, and runs deferred cleanup.
   The checks in
   `crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity/mixed_layout.rs`
-  run both partially moved division expressions and expressions with module-value
-  reads under full JVM verification. The partial-layout case checks operand
-  order, cleanup, and exact source ranges for a zero divisor in either the
-  moved code or the original method.
+  use full JVM verification for division expressions with module-value reads,
+  expressions made of small chunks at the joint limits, and partially moved
+  expressions. The partial-layout case checks operand order, cleanup, and exact
+  source ranges for a zero divisor in either the moved code or the original method.
 - `crates/veln-backend-jvm/src/tests/division_stack.rs` checks
   ordinary and contract arithmetic failures and worker join behavior
   in fresh interpreted JVMs on Linux x86-64. It also checks a located failure

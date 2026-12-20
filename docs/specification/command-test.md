@@ -136,10 +136,13 @@ The test failure record does not project the structured
 `runtime.division_by_zero`, `runtime.remainder_by_zero`, or
 `runtime.invalid_shift_count` details provided by
 [`run --json`](run-json.md#runtime-failures).
-A runtime expectation passes only when the actual structured failure matches.
-A different failure or successful execution fails with
-`reason: "expected_runtime_failure"`. Missing Java is a case error with
-`reason: "runner_error"`. Before any selected case launches, `test` invokes
+When the actual failure matches a doctest's runtime expectation, that match
+satisfies only the runtime expectation. The case must also satisfy its output
+expectation, if present. If execution succeeds or fails differently than
+expected, the case fails with `reason: "expected_runtime_failure"`.
+
+Missing Java is a case error with `reason: "runner_error"`. Before any
+selected case launches, `test` invokes
 the selected `java -version` and requires major version 25 or newer. An older
 runtime produces an owned runner error naming required major 25 and the
 detected major; no `VelnEntry` process starts. There is no older-runtime
@@ -148,11 +151,11 @@ banner is also a runner error. The probe ignores unrelated wrapper output when
 determining the selected Java major.
 
 JVM classfile generation can reject a suite program or an independently
-lowered test that exceeds a classfile representation limit. Before it launches
-any worker, publishes cache state, or launches Java, the command attempts
+lowered test that exceeds a classfile representation limit. Before it starts
+workers, publishes cache state, or launches Java, the command attempts
 generation for the reusable suite program or for every independently lowered
-runnable test. A failure in any of those attempts aborts the command before an
-earlier runnable test can execute. The command writes a
+runnable test. If any generation attempt returns an error, the command stops
+before an earlier runnable test can execute. It writes a
 `veln: JVM backend could not generate ...` message to standard error and exits
 with status 2. It does not produce case records; `--json` does not emit a test
 JSON envelope for this command error.

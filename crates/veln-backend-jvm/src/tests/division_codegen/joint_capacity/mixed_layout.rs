@@ -1,3 +1,5 @@
+use veln_ir::{IrFunction, IrStmt};
+
 use super::*;
 
 #[test]
@@ -118,6 +120,57 @@ fn partial_layout_tree(
         next += count;
     }
     (tree, next)
+}
+
+#[test]
+fn quotient_chunks_below_the_coarse_cutoff_fit_at_both_classfile_limits() {
+    let ir = small_chunk_tree();
+    let program = generate_classfiles_with_entry(&ir, "main");
+    assert_long_quotient_run(
+        "division-tree-with-small-chunks",
+        &program,
+        &["-Xverify:all"],
+        &[],
+        (0, "", ""),
+    );
+}
+
+fn small_chunk_tree() -> TypedProgram {
+    // The leading negation prevents moving the left spine. Each right-hand
+    // chunk is too small for the coarse pass, but moving a chunk eliminates
+    // many distinct helper references from the near-limit caller.
+    const LEAVES: usize = 10_921;
+    const CHUNK: usize = 192;
+    let mut ir = lower_to_ir(
+        "fn f0() -> Int\n  1\nend\npub fn main() -> Int\n  f0() / f0()\n  -f0()\nend\n",
+    );
+    let mut entry = ir.functions.pop().unwrap();
+    let [division, negation] = entry.body.statements.as_slice() else {
+        panic!("expected division and negation seeds");
+    };
+    let (IrStmtKind::Expr { value: seed }, IrStmtKind::Return { value: start }) =
+        (&division.kind, &negation.kind)
+    else {
+        panic!("expected a division expression and a negated return");
+    };
+    let mut tree = start.clone();
+    for lo in (1..LEAVES).step_by(CHUNK) {
+        let chunk = quotient_tree(seed, lo, (lo + CHUNK).min(LEAVES), &|index, leaf| {
+            leaf.kind = direct_call(format!("f{index}"));
+        });
+        tree = quotient(seed, tree, chunk);
+    }
+    entry.body.statements = vec![IrStmt {
+        kind: IrStmtKind::Return { value: tree },
+        ..negation.clone()
+    }];
+    let seed_callee = ir.functions[0].clone();
+    ir.functions.extend((1..LEAVES).map(|index| IrFunction {
+        name: format!("f{index}"),
+        ..seed_callee.clone()
+    }));
+    ir.functions.push(entry);
+    ir
 }
 
 #[test]

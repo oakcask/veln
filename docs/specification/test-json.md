@@ -121,8 +121,8 @@ the same error shape and also suppresses the case JVM.
 
 Before report construction or Java launch, the command attempts JVM classfile
 generation for the reusable suite program or for every independently lowered
-runnable test. A generation failure in any runnable test aborts the command
-before an earlier test can execute or publish cache state. It writes a
+runnable test. If generation returns an error, the command stops before any
+runnable test executes or publishes cache state. It writes a
 `veln: JVM backend could not generate ...` command error to standard error and
 exits with status 2. The command emits no test JSON envelope or case record for
 this failure.
@@ -176,10 +176,11 @@ protocol payload fields into the same structured diagnostic details used by
 `failure.details.byte_diagnostic` uses the same
 [byte diagnostic projection](run-json.md#byte-diagnostic-projection).
 
-Doctests with runtime failure metadata pass when the runtime failure details
-match the expected contract, ensure, or result failure. A matching case has
-`failure: null`. If execution succeeds or produces a different runtime failure,
-the case is reported with `status: "failed"`,
+For a doctest with runtime failure metadata, matching the expected contract,
+ensure, or result failure satisfies only the runtime expectation. If the case
+also has an output expectation, its output must match for the case to pass.
+A passed case has `failure: null`. If execution succeeds or fails differently
+than expected, the case is reported with `status: "failed"`,
 `reason: "expected_runtime_failure"`, and
 `failure.kind: "runtime_expectation"`. The failure details use
 `kind: "runtime_expectation"` and include:

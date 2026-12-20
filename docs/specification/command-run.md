@@ -107,11 +107,11 @@ failure. The probe accepts the major only from a `java version "VERSION"` or
 the requirement. There is no older-runtime fallback.
 
 JVM classfile generation can reject a program that exceeds a classfile
-representation limit. This failure occurs after typed-IR readiness and before
-cache configuration, artifact publication, or Java launch. The command writes
-`veln: JVM backend could not generate the program: REASON` to standard error
-and exits with status 2. This is a command error, so `--json` does not emit a
-run JSON envelope for it.
+representation limit. If generation returns an error, the command stops after
+typed-IR readiness and before cache configuration, artifact publication, or Java
+launch. It writes `veln: JVM backend could not generate the program: REASON`
+to standard error and exits with status 2. This is a command error, so `--json`
+does not emit a run JSON envelope for it.
 An accepted module immutable string or finite initializer is not rejected only
 because its complete representation exceeds one constant-pool string or one
 method, or because its construction constants exceed one generated class

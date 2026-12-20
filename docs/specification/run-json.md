@@ -9,17 +9,19 @@ specification-coverage: usage=#usage; behavior=#returned-result-values; limits=#
 
 `veln run --json` selects and executes one entry. When the invocation reaches
 run-report construction, it emits one run JSON document. An analysis failure
-instead emits the shared diagnostic envelope. A command failure before either
-envelope, including a JVM classfile generation failure, emits no JSON.
+instead emits the shared diagnostic envelope. A command error reported before
+either envelope emits no JSON. This includes errors returned by JVM classfile
+generation.
 
 ## Usage
 
 Run a project entry with `veln run --json ENTRY [PATH ...] [-- ARG ...]` (or the
 command's normal entry-selection options). Parse the single JSON document from
-stdout after a run report or shared diagnostic envelope is produced. A command
-failure before envelope construction writes its diagnostic to standard error
-and leaves standard output empty. `ENTRY` is required; `PATH` supplies optional
-source inputs and arguments after `--` are passed to the entry.
+stdout after a run report or shared diagnostic envelope is produced. For a
+command error reported before envelope construction, the CLI writes the
+diagnostic to standard error and leaves standard output empty. `ENTRY` is
+required; `PATH` supplies optional source inputs and arguments after `--` are
+passed to the entry.
 For example, a successful result begins:
 
 ```json
@@ -59,10 +61,10 @@ and does not claim that the program reached the backend. A selected Java with
 a major version below 25 uses this tool-failure shape. Its message names the
 required and detected major versions, and the command does not launch
 `VelnEntry`. A version probe that fails or has no single recognized Java major
-uses the same shape and also suppresses launch. A JVM classfile generation
-failure occurs before report preparation. Even with `--json`, it writes a
-`veln: JVM backend could not generate the program: REASON` command error to
-standard error, exits with status 2, and emits no run JSON envelope.
+uses the same shape and also suppresses launch. If JVM classfile generation
+returns an error, the command stops before report preparation. Even with
+`--json`, it writes `veln: JVM backend could not generate the program: REASON`
+to standard error, exits with status 2, and emits no run JSON envelope.
 An accepted module immutable string that needs more than 65,535 bytes in JVM
 modified UTF-8 is not a generation failure for that reason alone. A successful
 entry that reads the complete value produces the normal passed envelope and
