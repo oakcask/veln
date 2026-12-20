@@ -35,6 +35,9 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             return;
         }
         if division_sites::is_located_division(op, right) {
+            if !code.can_locate_division() {
+                return;
+            }
             let site = code.first_division_site + code.division_sites.len();
             code.division_sites.push(DivisionSite::new(left, right));
             if self.use_division_helpers {

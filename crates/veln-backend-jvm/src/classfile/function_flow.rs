@@ -169,6 +169,9 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         let mut tail = false;
         let mut has_result = false;
         for stmt in body {
+            if code.load_search_complete() {
+                break;
+            }
             if let IrStmtKind::Return { value } = &stmt.kind {
                 tail = self.emit_tail_expr(code, value);
                 has_result = true;

@@ -9,17 +9,128 @@ pub(super) struct ConstantPool {
     entries: Vec<CpEntry>,
     keys: Vec<Option<CpKey>>,
     indexes: BTreeMap<CpKey, u16>,
-    // First program-load order can differ from constant-pool entry order.
-    load_order: Vec<u16>,
-    load_seen: Vec<bool>,
+    pub(super) loads: NarrowLoads,
+    probing_loads: bool,
     error: Option<JvmBackendError>,
     pub(super) defer_method_owners: bool,
+}
+
+// A retry needs the program's load requests, not just the entries the
+// rejected pool could allocate. Bound collection by the shared narrow prefix
+// or, for a split group, by the keys it can actually inherit.
+#[derive(Default)]
+pub(super) struct NarrowLoads {
+    budget: LoadBudget,
+    order: Vec<CpKey>,
+    observed: BTreeMap<CpKey, LoadUse>,
+}
+
+enum LoadUse {
+    Unused,
+    Used(Option<u16>),
+}
+
+#[derive(Clone, Copy, Default)]
+enum LoadBudget {
+    #[default]
+    Disabled,
+    Shared(usize),
+    Split,
 }
 
 pub(super) struct PoolCheckpoint {
     slots: usize,
     loads: usize,
+    load_budget: LoadBudget,
     error: Option<JvmBackendError>,
+}
+
+impl NarrowLoads {
+    pub(super) fn shared() -> Self {
+        Self {
+            budget: LoadBudget::Shared(usize::from(u8::MAX)),
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn split(shared: &[CpKey]) -> Self {
+        Self {
+            budget: LoadBudget::Split,
+            observed: shared
+                .iter()
+                .cloned()
+                .map(|key| (key, LoadUse::Unused))
+                .collect(),
+            ..Self::default()
+        }
+    }
+
+    fn record(&mut self, key: CpKey, index: Option<u16>) {
+        match &mut self.budget {
+            LoadBudget::Disabled | LoadBudget::Shared(0) => return,
+            LoadBudget::Shared(remaining) => {
+                if self.observed.contains_key(&key) {
+                    return;
+                }
+                let cost = match key {
+                    CpKey::String(_) => 2, // Includes the supporting UTF-8 entry.
+                    CpKey::Integer(_) => 1,
+                    _ => unreachable!("only narrow-load candidates are tracked"),
+                };
+                if cost > *remaining {
+                    // Keep a prefix, not a best fit. A later key cannot
+                    // take the slot left by the first key that did not fit.
+                    *remaining = 0;
+                    return;
+                }
+                *remaining -= cost;
+                self.observed.insert(key.clone(), LoadUse::Used(index));
+            }
+            LoadBudget::Split => {
+                if self.order.len() == self.observed.len() {
+                    return;
+                }
+                let Some(slot @ LoadUse::Unused) = self.observed.get_mut(&key) else {
+                    return;
+                };
+                *slot = LoadUse::Used(index);
+            }
+        }
+        self.order.push(key);
+    }
+
+    fn rollback(&mut self, len: usize, budget: LoadBudget) {
+        for key in self.order.drain(len..) {
+            if matches!(budget, LoadBudget::Split) {
+                *self.observed.get_mut(&key).unwrap() = LoadUse::Unused;
+            } else {
+                self.observed.remove(&key);
+            }
+        }
+        self.budget = budget;
+    }
+
+    pub(super) fn preferred_keys(&self) -> &[CpKey] {
+        &self.order
+    }
+
+    pub(super) fn needs_seed(&self) -> bool {
+        matches!(self.budget, LoadBudget::Split)
+            && self.order.iter().any(|key| {
+                // A load without an index in the exhausted pool can still
+                // be seeded. It has no width until it is actually allocated.
+                matches!(self.observed[key], LoadUse::Used(index)
+                    if index.is_none_or(|index| index > u16::from(u8::MAX)))
+            })
+    }
+
+    pub(super) fn needs_more_keys(&self) -> bool {
+        match self.budget {
+            LoadBudget::Disabled | LoadBudget::Shared(0) => false,
+            LoadBudget::Shared(_) => true,
+            LoadBudget::Split => self.order.len() < self.observed.len(),
+        }
+    }
 }
 
 impl ConstantPool {
@@ -34,7 +145,8 @@ impl ConstantPool {
     pub(super) fn checkpoint(&self) -> PoolCheckpoint {
         PoolCheckpoint {
             slots: self.entries.len(),
-            loads: self.load_order.len(),
+            loads: self.loads.order.len(),
+            load_budget: self.loads.budget,
             error: self.error.clone(),
         }
     }
@@ -42,9 +154,8 @@ impl ConstantPool {
     pub(super) fn rollback(&mut self, checkpoint: PoolCheckpoint) {
         // The rejected body can be the first program use of an already
         // interned diagnostic integer. Undo uses as well as new entries.
-        for index in self.load_order.drain(checkpoint.loads..) {
-            self.load_seen[usize::from(index)] = false;
-        }
+        self.loads
+            .rollback(checkpoint.loads, checkpoint.load_budget);
         for key in self.keys.drain(checkpoint.slots..).flatten() {
             self.indexes.remove(&key);
         }
@@ -56,85 +167,51 @@ impl ConstantPool {
         self.error.clone()
     }
 
-    pub(super) fn preferred_load_keys(&self) -> Vec<CpKey> {
-        // Preserve shared encounter order, but budget only the slots
-        // required by ldc constants themselves. A diagnostic method
-        // reference (or its descriptor) can already widen a load in the
-        // shared attempt, and must not disqualify that load from the retry.
-        let mut slots = 0;
-        let mut loads = Vec::new();
-        for (key, cost) in self.load_keys_from(0) {
-            slots += cost;
-            if slots > usize::from(u8::MAX) {
-                break;
-            }
-            loads.push(key.clone());
+    pub(super) fn start_load_probe(&mut self) -> bool {
+        // In a split group, seeding cannot fix a rejecting prefix that
+        // has no wide or unassigned shared load.
+        self.probing_loads = self.loads.needs_more_keys()
+            && (matches!(self.loads.budget, LoadBudget::Shared(_)) || self.loads.needs_seed());
+        self.probing_loads
+    }
+
+    pub(super) fn load_search_complete(&self) -> bool {
+        !self.allocates_entries() && !self.loads.needs_more_keys()
+    }
+
+    pub(super) fn allocates_entries(&self) -> bool {
+        !self.probing_loads && self.error.is_none()
+    }
+
+    pub(super) fn seed_shared_loads(&mut self, shared: &[CpKey], used: &NarrowLoads) {
+        // Only reserve slots for candidates this group actually loads.
+        for key in shared
+            .iter()
+            .filter(|key| matches!(used.observed.get(*key), Some(LoadUse::Used(_))))
+        {
+            self.program_load(key.clone());
         }
-        loads
     }
 
-    pub(super) fn load_key_count(&self) -> usize {
-        self.load_order.len()
-    }
-
-    pub(super) fn load_keys_from(
-        &self,
-        first_load: usize,
-    ) -> impl Iterator<Item = (&CpKey, usize)> {
-        self.load_order[first_load..].iter().map(|&index| {
-            let key = self.key(index).expect("tracked load must have a pool key");
-            let cost = match key {
-                CpKey::String(_) => 2, // Includes the underlying UTF-8 entry.
-                CpKey::Integer(_) => 1,
+    fn program_load(&mut self, key: CpKey) -> Option<u16> {
+        let index = if let Some(&index) = self.indexes.get(&key) {
+            Some(index)
+        } else if self.allocates_entries() {
+            let index = match &key {
+                CpKey::String(value) => {
+                    let utf8 = self.utf8(value);
+                    self.intern(key.clone(), |_| CpEntry::String(utf8))
+                }
+                CpKey::Integer(value) => self.integer(*value),
                 _ => unreachable!("only narrow-load candidates are tracked"),
             };
-            (key, cost)
-        })
-    }
-
-    fn note_load(&mut self, index: u16) {
-        if self.error.is_some() {
-            return;
-        }
-        let slot = usize::from(index);
-        if slot >= self.load_seen.len() {
-            self.load_seen.resize(slot + 1, false);
-        }
-        if !self.load_seen[slot] {
-            self.load_seen[slot] = true;
-            self.load_order.push(index);
-        }
-    }
-
-    fn load_index(&self, key: &CpKey) -> Option<u16> {
-        self.indexes
-            .get(key)
-            .copied()
-            .filter(|&index| self.load_seen.get(usize::from(index)) == Some(&true))
-    }
-
-    pub(super) fn has_load_key(&self, key: &CpKey) -> bool {
-        self.load_index(key).is_some()
-    }
-
-    pub(super) fn reused_widened_loads(&self, shared: &[CpKey]) -> bool {
-        shared.iter().any(|key| {
-            self.load_index(key)
-                .is_some_and(|index| index > u16::from(u8::MAX))
-        })
-    }
-
-    pub(super) fn seed_shared_loads(&mut self, shared: &[CpKey], used: &Self) {
-        // The compact shared prefix fits in the narrow range, and each class
-        // needs only the subset it used on the rejected attempt. Do not add
-        // unused constants to classes that are already close to capacity.
-        for key in shared.iter().filter(|key| used.has_load_key(key)) {
-            match key {
-                CpKey::String(value) => self.string(value),
-                CpKey::Integer(value) => self.integer_load(*value),
-                _ => unreachable!("only ldc constants can reserve narrow slots"),
-            };
-        }
+            // intern's error placeholder is not a load index.
+            self.error.is_none().then_some(index)
+        } else {
+            None
+        };
+        self.loads.record(key, index);
+        index
     }
 
     pub(super) fn utf8(&mut self, value: &str) -> u16 {
@@ -142,12 +219,13 @@ impl ConstantPool {
         if let Some(index) = self.indexes.get(&key) {
             return *index;
         }
+        if !self.allocates_entries() {
+            return 1;
+        }
         let Some(encoded) = encode_modified_utf8(value) else {
-            if self.error.is_none() {
-                self.error = Some(JvmBackendError::new(
-                    "JVM class constant-pool string exceeds 65535 bytes",
-                ));
-            }
+            self.error = Some(JvmBackendError::new(
+                "JVM class constant-pool string exceeds 65535 bytes",
+            ));
             return 1;
         };
         self.intern(key, |key| match key {
@@ -163,21 +241,16 @@ impl ConstantPool {
         })
     }
 
-    pub(super) fn string(&mut self, value: &str) -> u16 {
-        let utf8 = self.utf8(value);
-        let index = self.intern(CpKey::String(value.to_string()), |_| CpEntry::String(utf8));
-        self.note_load(index);
-        index
+    pub(super) fn string(&mut self, value: &str) -> Option<u16> {
+        self.program_load(CpKey::String(value.to_string()))
     }
 
     pub(super) fn long(&mut self, value: i64) -> u16 {
         self.intern(CpKey::Long(value), |_| CpEntry::Long(value))
     }
 
-    pub(super) fn integer_load(&mut self, value: i32) -> u16 {
-        let index = self.integer(value);
-        self.note_load(index);
-        index
+    pub(super) fn integer_load(&mut self, value: i32) -> Option<u16> {
+        self.program_load(CpKey::Integer(value))
     }
 
     // A diagnostic-only site ID must not reserve a narrow load slot. Share
@@ -268,7 +341,7 @@ impl ConstantPool {
         if let Some(index) = self.indexes.get(&key) {
             return *index;
         }
-        if self.error.is_some() {
+        if !self.allocates_entries() {
             return 1;
         }
         let entry_slots = if matches!(key, CpKey::Long(_) | CpKey::Double(_)) {
@@ -452,28 +525,49 @@ mod tests {
         let value = 65_536;
         let shared = [CpKey::String("body".to_string()), CpKey::Integer(value)];
         let mut pool = ConstantPool::new();
-        // Put the site beyond the narrow range, independent of the
-        // preferred load budget.
-        for index in 0..=u8::MAX {
-            pool.utf8(&index.to_string());
-        }
+        pool.loads = NarrowLoads::shared();
         let site_index = pool.integer(value);
         pool.string("body");
         let checkpoint = pool.checkpoint();
-        assert_eq!(pool.integer_load(value), site_index);
-        assert_eq!(pool.preferred_load_keys(), shared);
-        assert!(pool.reused_widened_loads(&shared[1..]));
+        assert_eq!(pool.integer_load(value), Some(site_index));
+        assert_eq!(pool.loads.preferred_keys(), shared);
 
         pool.rollback(checkpoint);
-        assert_eq!(pool.preferred_load_keys().as_slice(), &shared[..1]);
-        assert!(!pool.reused_widened_loads(&shared[1..]));
-        let mut seeded = ConstantPool::new();
-        seeded.seed_shared_loads(&shared, &pool);
-        assert_eq!(seeded.preferred_load_keys().as_slice(), &shared[..1]);
+        assert_eq!(pool.loads.preferred_keys(), &shared[..1]);
+        assert_eq!(pool.integer_load(value), Some(site_index));
+        assert_eq!(pool.loads.preferred_keys(), shared);
+    }
 
-        assert_eq!(pool.integer_load(value), site_index);
-        seeded.seed_shared_loads(&shared, &pool);
-        assert_eq!(seeded.preferred_load_keys(), shared);
+    #[test]
+    fn exhausted_pool_seeds_only_the_requested_keys_in_shared_order() {
+        let site = 65_536;
+        let shared = [
+            CpKey::String("seen after the pool filled".to_string()),
+            CpKey::String("not used by this group".to_string()),
+            CpKey::Integer(site),
+        ];
+        let mut group = ConstantPool::new();
+        group.loads = NarrowLoads::split(&shared);
+        group
+            .entries
+            .resize_with(usize::from(u16::MAX) - 2, || CpEntry::Padding);
+        let site_index = group.integer(site);
+        assert!(
+            !group.loads.needs_seed(),
+            "site use alone must not trigger seeding"
+        );
+
+        assert_eq!(group.string("seen after the pool filled"), None);
+        assert_eq!(group.error(), Some(CONSTANT_POOL_LIMIT));
+        assert_eq!(group.integer_load(site), Some(site_index));
+        assert!(group.loads.needs_seed());
+
+        let mut seeded = ConstantPool::new();
+        seeded.seed_shared_loads(&shared, &group.loads);
+        let string = seeded.indexes[&shared[0]];
+        let integer = seeded.indexes[&shared[2]];
+        assert!(string < integer && integer <= u16::from(u8::MAX));
+        assert!(!seeded.indexes.contains_key(&shared[1]));
     }
 
     #[test]

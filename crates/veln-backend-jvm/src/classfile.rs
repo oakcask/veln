@@ -57,6 +57,8 @@ use module_value_order::module_values_in_dependency_order;
 const PROGRAM_MAJOR_VERSION: u16 = 69;
 const JAVA_LANG_OBJECT: &str = "java/lang/Object";
 const VELN_ENTRY: &str = "VelnEntry";
+const REPORT_HOST_FAILURE: &str = "reportHostFailure";
+const THROWABLE_REPORTER: &str = "(Ljava/lang/Throwable;)V";
 const MODULE_VALUE_DESCRIPTOR: &str = "Ljava/lang/Object;";
 const MODULE_VALUES_PER_CLASS: usize = 1_000;
 const MODULE_VALUE_HELPER_CODE_LIMIT: usize = 60_000;
@@ -995,6 +997,7 @@ impl<'a> ClassfileEmitter<'a> {
         self.emit_entry_runtime_failure_handler(&mut code, try_start, try_end);
         self.emit_entry_host_failure_handler(&mut code, try_start, try_end);
         self.add_entry_main_method(&mut class, code);
+        self.add_entry_host_failure_reporter(&mut class);
         class.finish()
     }
 
@@ -1221,12 +1224,9 @@ impl<'a> ClassfileEmitter<'a> {
         try_end: usize,
     ) {
         let handler = code.mark();
-        code.ldc_string(&self.options.program_class);
-        code.invokestatic(
-            &self.options.runtime_class,
-            "printHostFailure",
-            "(Ljava/lang/Throwable;Ljava/lang/String;)V",
-        );
+        // The caught exception is already on the stack. Keep the program
+        // class load outside main, even when argument conversion fills it.
+        code.invokestatic(VELN_ENTRY, REPORT_HOST_FAILURE, THROWABLE_REPORTER);
         code.push_i32(1);
         code.invokestatic("java/lang/System", "exit", "(I)V");
         code.op(0xb1);
@@ -1235,6 +1235,27 @@ impl<'a> ClassfileEmitter<'a> {
             end_pc: try_end,
             handler_pc: handler,
             catch_type: "java/lang/Throwable".to_string(),
+        });
+    }
+
+    fn add_entry_host_failure_reporter(&self, class: &mut ClassBuilder) {
+        let mut code = MethodCode::with_max_stack(Rc::clone(&class.constant_pool), 2);
+        code.aload(0);
+        code.ldc_string(&self.options.program_class);
+        code.invokestatic(
+            &self.options.runtime_class,
+            "printHostFailure",
+            "(Ljava/lang/Throwable;Ljava/lang/String;)V",
+        );
+        code.op(0xb1);
+        class.add_method(MethodInfo {
+            access_flags: 0x000a,
+            name: REPORT_HOST_FAILURE.to_string(),
+            descriptor: THROWABLE_REPORTER.to_string(),
+            max_stack: code.max_stack,
+            max_locals: code.max_locals,
+            code: code.code,
+            exceptions: code.exceptions,
         });
     }
 

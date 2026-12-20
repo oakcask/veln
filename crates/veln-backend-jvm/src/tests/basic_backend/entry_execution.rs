@@ -50,6 +50,50 @@ fn bytecode_backend_classfiles_run_when_java_is_available() {
     );
     assert_eq!(String::from_utf8_lossy(&output.stdout), "ok\n");
 }
+
+#[test]
+fn variadic_entry_preserves_the_jvm_method_code_boundary() {
+    let ir = lower_to_ir("pub fn main(flag: Bool, values: ...String) -> ()\n  ()\nend\n");
+    // The argument conversions and reporting handlers exactly fill the
+    // JVM code budget for this shape. The next element must still fail.
+    let generate = |count| {
+        try_generate_classfiles_with_entry_arg_types(
+            &ir,
+            "main",
+            &[
+                EntryArgType::Bool,
+                EntryArgType::VariadicList {
+                    element: EntryArgScalar::String,
+                    count,
+                },
+            ],
+        )
+    };
+    let exact_fit = 7_278;
+    let program = generate(exact_fit).expect("the exact-fit launcher should be generated");
+    assert_eq!(
+        generate(exact_fit + 1)
+            .expect_err("one more element exceeds the method limit")
+            .to_string(),
+        "JVM method code exceeds 65535 bytes",
+    );
+
+    let mut args = vec!["true"];
+    args.resize(exact_fit + 1, "x");
+    if let Some(output) = run_jvm_program_with_java_args_when_java_is_available(
+        "variadic-entry-code-boundary",
+        &program,
+        &["-Xverify:all"],
+        &args,
+    ) {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
 #[test]
 fn bytecode_backend_reports_entry_result_failures_when_java_is_available() {
     let cases = [

@@ -266,19 +266,29 @@ impl MethodCode {
             }
             _ => {
                 let index = self.constant_pool.borrow_mut().integer_load(value);
-                self.ldc_index(index);
+                if let Some(index) = index {
+                    self.ldc_index(index);
+                }
             }
         }
     }
 
     pub(super) fn ldc_division_site(&mut self, value: i32) {
-        let index = self.constant_pool.borrow_mut().integer(value);
-        self.ldc_index(index);
+        let index = {
+            let mut pool = self.constant_pool.borrow_mut();
+            let index = pool.integer(value);
+            pool.allocates_entries().then_some(index)
+        };
+        if let Some(index) = index {
+            self.ldc_index(index);
+        }
     }
 
     pub(super) fn ldc_string(&mut self, value: &str) {
         let index = self.constant_pool.borrow_mut().string(value);
-        self.ldc_index(index);
+        if let Some(index) = index {
+            self.ldc_index(index);
+        }
     }
 
     pub(super) fn ldc_long(&mut self, value: i64) {
@@ -293,7 +303,17 @@ impl MethodCode {
         write_u16(&mut self.code, index);
     }
 
-    pub(super) fn ldc_index(&mut self, index: u16) {
+    // A rejected layout only needs first-use order. Its partial code is
+    // never verified, so it can stop emitting at statement boundaries.
+    pub(super) fn load_search_complete(&self) -> bool {
+        self.constant_pool.borrow().load_search_complete()
+    }
+
+    pub(super) fn can_locate_division(&self) -> bool {
+        self.constant_pool.borrow().allocates_entries()
+    }
+
+    fn ldc_index(&mut self, index: u16) {
         if index <= u8::MAX as u16 {
             self.code.push(0x12);
             self.code.push(index as u8);

@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::ops::Range;
 
 use super::division_sites::{ClassDivisionSites, DivisionSites};
@@ -13,12 +12,6 @@ const LINK_BODY_CLASS: &str = "linkBodyClass";
 pub(super) struct ProgramClassGroup {
     functions: Range<usize>,
     owner: String,
-}
-
-enum LoadProbe<'a> {
-    Shared,
-    Split(&'a [CpKey]),
-    Disabled,
 }
 
 impl ClassfileEmitter<'_> {
@@ -57,7 +50,7 @@ impl ClassfileEmitter<'_> {
             Err(CONSTANT_POOL_LIMIT | METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT)
                 if self.has_located_division() =>
             {
-                let shared_loads = shared_pool.borrow().preferred_load_keys();
+                let shared_loads = shared_pool.borrow().loads.preferred_keys().to_vec();
                 drop(shared_pool);
                 return self.emit_partitioned_program_classes(&shared_loads, classes);
             }
@@ -83,12 +76,7 @@ impl ClassfileEmitter<'_> {
         classes: &mut Vec<JvmClassFile>,
     ) -> Result<(), JvmBackendError> {
         let mut class_sites = divisions.for_class();
-        self.add_program_methods(
-            &mut class,
-            &mut class_sites,
-            &self.program.functions,
-            LoadProbe::Shared,
-        )?;
+        self.add_program_methods(&mut class, &mut class_sites, &self.program.functions)?;
         self.finish_program_class(class, class_sites, divisions, classes)
     }
 
@@ -167,15 +155,10 @@ impl ClassfileEmitter<'_> {
     ) -> Result<(), JvmBackendError> {
         let class = ClassBuilder::new(&group.owner);
         let unseeded_pool = Rc::clone(&class.constant_pool);
-        match self.emit_split_program_class(
-            class,
-            group,
-            LoadProbe::Split(shared_loads),
-            divisions,
-            classes,
-        ) {
+        unseeded_pool.borrow_mut().loads = NarrowLoads::split(shared_loads);
+        match self.emit_split_program_class(class, group, divisions, classes) {
             Err(CONSTANT_POOL_LIMIT | METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT)
-                if unseeded_pool.borrow().reused_widened_loads(shared_loads) =>
+                if unseeded_pool.borrow().loads.needs_seed() =>
             {
                 // Retry before bisecting. Widened loads can either exceed a
                 // method limit directly or force division helpers whose refs
@@ -184,15 +167,9 @@ impl ClassfileEmitter<'_> {
                 seeded
                     .constant_pool
                     .borrow_mut()
-                    .seed_shared_loads(shared_loads, &unseeded_pool.borrow());
+                    .seed_shared_loads(shared_loads, &unseeded_pool.borrow().loads);
                 drop(unseeded_pool);
-                self.emit_split_program_class(
-                    seeded,
-                    group,
-                    LoadProbe::Disabled,
-                    divisions,
-                    classes,
-                )
+                self.emit_split_program_class(seeded, group, divisions, classes)
             }
             result => result,
         }
@@ -202,7 +179,6 @@ impl ClassfileEmitter<'_> {
         &self,
         mut class: ClassBuilder,
         group: &ProgramClassGroup,
-        probe: LoadProbe<'_>,
         divisions: &mut DivisionSites,
         classes: &mut Vec<JvmClassFile>,
     ) -> Result<(), JvmBackendError> {
@@ -216,7 +192,6 @@ impl ClassfileEmitter<'_> {
             &mut class,
             &mut class_sites,
             &self.program.functions[group.functions.clone()],
-            probe,
         )?;
         if group.functions.start == 0 {
             self.add_program_initialization(&mut class);
@@ -231,28 +206,34 @@ impl ClassfileEmitter<'_> {
         class: &mut ClassBuilder,
         divisions: &mut ClassDivisionSites,
         functions: &[IrFunction],
-        probe: LoadProbe<'_>,
     ) -> Result<(), JvmBackendError> {
         for (index, function) in functions.iter().enumerate() {
             let first_site = divisions.next_site();
             let method = self.layout_program_method(class, function, first_site);
-            if let Some(error) = class.constant_pool.borrow().error() {
-                return Err(error);
-            }
-            let limit = if method.short_branch_overflow {
-                Some(SHORT_BRANCH_LIMIT)
-            } else if method.code.len() > usize::from(u16::MAX) {
-                Some(METHOD_CODE_LIMIT)
-            } else {
-                None
-            };
-            if let Some(error) = limit
-                && self.has_located_division()
-            {
-                let next_site = first_site + method.division_sites.len();
-                drop(method);
-                self.probe_later_loads(class, &functions[index + 1..], next_site, probe);
-                return Err(error);
+            let pool_error = class.constant_pool.borrow().error();
+            let pool_failed = pool_error.is_some();
+            let limit = pool_error.or_else(|| {
+                if method.short_branch_overflow {
+                    Some(SHORT_BRANCH_LIMIT)
+                } else if method.code.len() > usize::from(u16::MAX) {
+                    Some(METHOD_CODE_LIMIT)
+                } else {
+                    None
+                }
+            });
+            if let Some(error) = limit {
+                let retryable = matches!(
+                    error,
+                    CONSTANT_POOL_LIMIT | METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT
+                );
+                if retryable && self.has_located_division() {
+                    drop(method);
+                    self.probe_later_loads(class, &functions[index + 1..]);
+                    return Err(error);
+                }
+                if pool_failed {
+                    return Err(error);
+                }
             }
             divisions.extend(
                 method.division_sites,
@@ -272,74 +253,24 @@ impl ClassfileEmitter<'_> {
         Ok(())
     }
 
-    fn probe_later_loads(
-        &self,
-        class: &ClassBuilder,
-        functions: &[IrFunction],
-        mut first_site: usize,
-        probe: LoadProbe<'_>,
-    ) {
-        if functions.is_empty() {
+    fn probe_later_loads(&self, class: &ClassBuilder, functions: &[IrFunction]) {
+        if !class.constant_pool.borrow_mut().start_load_probe() {
             return;
         }
-        let mut first_load = 0;
-        let mut load_slots = 0;
-        let mut missing = match probe {
-            LoadProbe::Shared => None,
-            LoadProbe::Split(shared) => {
-                let pool = class.constant_pool.borrow();
-                if !pool.reused_widened_loads(shared) {
-                    // Without a widened candidate in the rejecting prefix,
-                    // seeding cannot make this layout fit.
-                    return;
-                }
-                first_load = pool.load_key_count();
-                Some(
-                    shared
-                        .iter()
-                        .filter(|key| !pool.has_load_key(key))
-                        .collect::<BTreeSet<_>>(),
-                )
-            }
-            LoadProbe::Disabled => return,
-        };
         for function in functions {
-            {
-                let pool = class.constant_pool.borrow();
-                if pool.error().is_some() {
-                    break;
-                }
-                let new_loads = pool.load_keys_from(first_load);
-                if let Some(missing) = &mut missing {
-                    for (key, _) in new_loads {
-                        missing.remove(key);
-                    }
-                    if missing.is_empty() {
-                        break;
-                    }
-                } else {
-                    // Once the narrow prefix is full, a new key cannot
-                    // displace an earlier candidate.
-                    load_slots += new_loads.map(|(_, cost)| cost).sum::<usize>();
-                    if load_slots >= usize::from(u8::MAX) {
-                        break;
-                    }
-                }
-                first_load = pool.load_key_count();
+            if !class.constant_pool.borrow().loads.needs_more_keys() {
+                break;
             }
-            // The attempt has already failed. Retain the pool's encounter
-            // order, but discard this bytecode and its provisional sites and
-            // patches. Only the subsequent layout can publish these methods.
-            first_site += self
-                .layout_program_method(class, function, first_site)
-                .division_sites
-                .len();
+            // Reuse the emitter's load order, but don't lay out helpers or
+            // allocate site IDs in code that cannot be published.
+            self.emit_program_method(class, function, 0, false);
         }
     }
 
     fn program_class(&self) -> ClassBuilder {
         let mut class = ClassBuilder::new(&self.options.program_class);
         class.access_flags = 0x0031;
+        class.constant_pool.borrow_mut().loads = NarrowLoads::shared();
         class.add_default_constructor(0x0002);
         self.add_program_initialization(&mut class);
         class
@@ -354,6 +285,7 @@ impl ClassfileEmitter<'_> {
         let checkpoint = class.constant_pool.borrow().checkpoint();
         let method = self.emit_program_method(class, function, first_site, false);
         let use_helpers = !method.division_sites.is_empty()
+            && class.constant_pool.borrow().allocates_entries()
             && (method.code.len() > usize::from(u16::MAX) || method.short_branch_overflow);
         if use_helpers {
             // Use two-operand calls where even a compact location operand

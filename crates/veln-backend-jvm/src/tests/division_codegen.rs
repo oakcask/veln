@@ -583,35 +583,40 @@ fn assert_layout_recovers_later_shared_load(name: &str, repeats: usize) {
 }
 
 #[test]
-fn division_site_constants_do_not_displace_later_shared_loads() {
+fn division_sites_preserve_shared_loads_after_pool_exhaustion() {
     use std::fmt::Write;
 
-    // The prefix passes the 16-bit site encoding range before the first
-    // string load. The witness needs that string's narrow load to fit,
-    // even when its own distinct literals are first in a split pool.
+    // High site IDs exhaust the shared pool in h32. The first uses of
+    // "in-method" and "divide" then occur in the rejecting body and a
+    // later body, respectively. The witness needs both loads to stay
+    // narrow even when its own distinct literals are first in its pool.
     let divisions = "  7 / d\n".repeat(4_000);
     let mut source = String::new();
-    for index in 0..17 {
-        writeln!(source, "fn h{index}(d: Int) -> ()\n{divisions}  ()\nend").unwrap();
+    for index in 0..34 {
+        writeln!(source, "fn h{index}(d: Int) -> ()\n{divisions}").unwrap();
+        if index == 32 {
+            source.push_str("  \"in-method\"\n");
+        }
+        source.push_str("  ()\nend\n");
     }
     source.push_str("fn seed() -> ()\n  \"divide\"\n  ()\nend\nfn witness() -> ()\n");
     append_literal_prefix(&mut source, "unique", 130);
-    source.push_str(&"  \"divide\"\n".repeat(17_000));
+    source.push_str(&"  \"divide\"\n  \"in-method\"\n".repeat(8_500));
     source.push_str("  ()\nend\n");
-    for index in 0..16 {
+    for index in 0..33 {
         writeln!(source, "fn z{index}() -> ()\n  ()\nend").unwrap();
     }
     source.push_str("pub fn main(d: Int) -> () effects [stdio]\n");
-    for index in 0..17 {
+    for index in 0..34 {
         writeln!(source, "  h{index}(d)").unwrap();
     }
     source.push_str("  seed()\n  witness()\n");
-    for index in 0..16 {
+    for index in 0..33 {
         writeln!(source, "  z{index}()").unwrap();
     }
     source.push_str("  let divisor = d - 1\n  7 / divisor\n  stdio::print(\"after\")\nend\n");
 
-    let name = "division-shared-loads-after-high-sites";
+    let name = "division-shared-loads-after-pool-exhaustion";
     let ir = lower_to_ir(&source);
     let program = try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int])
         .unwrap_or_else(|error| panic!("{name}: {error}"));

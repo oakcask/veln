@@ -1100,12 +1100,12 @@ program load. If the backend replaces a direct division call layout with a
 helper-based method layout, the discarded attempt does not count as a first
 program load, even for an entry that was already in the pool.
 
-The backend can continue collecting candidates after a method exceeds its code
-or branch limit. Later methods can contribute candidates in the shared layout
-and can establish which candidates a split group loads. A group retry
-reserves narrow slots only for candidates it loads as program constants. The
-retry can therefore recover more than one method that needs narrow loads
-without copying unused constants between classes.
+Candidate collection does not require a constant-pool index. It can continue
+in the rejecting method and in later methods, even after the shared pool is
+full. The shared layout stops collecting when no further key can fit in its
+narrow prefix. A split group reserves slots only for shared candidates the
+group loads. The retry can therefore recover more than one method that needs
+narrow loads without copying unused constants between classes.
 
 Each body and its division helpers must still fit in one class, and the final
 layout must accommodate cross-class references. Rejected helper calls and
@@ -1125,6 +1125,13 @@ constant-pool limit, contains a constant-pool string longer than 65,535 bytes
 in JVM modified UTF-8, or contains a method with more than 65,535 bytes of
 code or more than 65,535 operand stack slots. If a short branch is still out of
 range after retrying a located division layout, backend generation fails.
+
+The run and reusable test launchers report an uncaught host failure after
+user frames unwind. The launcher passes the caught exception to a separate
+reporting method. The reporter loads the name of the program class that owns
+the division site table. This load does not take space in the entry method
+that expands run arguments or dispatches tests. The entry method itself is
+still subject to the JVM code limit.
 
 Runtime contract predicate source is split across valid constant-pool strings
 and reconstructed without changing the diagnostic text. A predicate is

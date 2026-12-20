@@ -32,6 +32,9 @@ impl FunctionBytecodeEmitter<'_, '_> {
         self.active_cleanup_regions.push(Vec::new());
         let mut returns = false;
         for stmt in body {
+            if code.load_search_complete() {
+                break;
+            }
             match &stmt.kind {
                 IrStmtKind::Defer(block) => {
                     self.emit_defer_registration(code, block);
@@ -124,6 +127,9 @@ impl FunctionBytecodeEmitter<'_, '_> {
             self.locals.insert(name.clone(), *slot);
         }
         for stmt in &cleanup.block.body {
+            if code.load_search_complete() {
+                break;
+            }
             match &stmt.kind {
                 IrStmtKind::Return { value } => {
                     self.emit_expr(code, value);
@@ -271,7 +277,9 @@ impl FunctionBytecodeEmitter<'_, '_> {
     }
 
     pub(super) fn emit_unwind_blocks(&mut self, code: &mut MethodCode) {
-        if self.unwind_return_label.is_none() && !self.exception_unwind_used {
+        if code.load_search_complete()
+            || (self.unwind_return_label.is_none() && !self.exception_unwind_used)
+        {
             return;
         }
         let scratch_base = self.max_local;
@@ -293,6 +301,9 @@ impl FunctionBytecodeEmitter<'_, '_> {
         scratch_base: u16,
     ) {
         for index in 0..self.unwind_nodes.len() {
+            if code.load_search_complete() {
+                return;
+            }
             let node = self.unwind_nodes[index].clone();
             code.bind(node.label);
             self.prepare_unwind_node(node.parent, scratch_base);
@@ -345,6 +356,9 @@ impl FunctionBytecodeEmitter<'_, '_> {
         scratch_base: u16,
     ) {
         for index in 0..self.unwind_nodes.len() {
+            if code.load_search_complete() {
+                return;
+            }
             let node = self.unwind_nodes[index].clone();
             code.bind(node.exception_entry_label);
             code.astore(self.unwind_result);
