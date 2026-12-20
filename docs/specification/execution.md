@@ -1083,8 +1083,10 @@ exceed a method limit before the first division is emitted. Bodies can still
 share a class in the new layout, so a caller does not need a distinct class
 reference for each callee. Each body and its division helpers must still fit
 in one class, and the final layout must also accommodate cross-class
-references. Neither layout changes the divisor and operation ranges reported
-on failure.
+references. If a class is rejected during a retry, its division helper calls
+and provisional source locations do not carry over to other classes. A
+successful layout preserves the original divisor and operation ranges on
+failure.
 
 For a split layout, both run and reusable test entries link the additional
 body classes before initializing module values and invoking the selected
@@ -1685,10 +1687,13 @@ than degrading it to a generic rendered result value.
   check that a program can run when earlier bodies exhaust a shared pool or
   cause wider loads to exceed a branch or code limit before the first located
   division. A generated program checks that a method with many callees can
-  still run when a division-heavy group has to be split. Split programs
-  preserve run and reusable test dispatch, module initialization, and both
-  source ranges on division failure, including on a first call across groups
-  in a fresh JVM with a bounded stack. The join regression in
+  still run when a division-heavy group has to be split. The retry regression
+  checks JVM verification and normal execution after a group with pending
+  division helpers exceeds the short branch limit. It also checks the exact
+  divisor and operation ranges when the retried program divides by zero.
+  Split programs preserve run and reusable test dispatch, module
+  initialization, and both source ranges on division failure, including on a
+  first call across groups in a fresh JVM with a bounded stack. The join regression in
   [`constant_folding.rs`](../../crates/veln-backend-jvm/src/tests/constant_folding.rs)
   checks that a worker's division failure returns a non-cancelled join error
   and the caller continues.

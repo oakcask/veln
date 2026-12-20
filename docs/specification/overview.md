@@ -50,8 +50,10 @@ The following behavior is fixed for the implemented slice:
   unchanged when retained past the originating function return or when the
   source tree moves between absolute roots. See
   [call-site-declarations.md](call-site-declarations.md#declaration-behavior).
-- Diagnostics use the stable top-level check JSON envelope described in
-  [diagnostics-json.md](diagnostics-json.md).
+- Analysis diagnostics use the stable top-level check JSON envelope described
+  in [diagnostics-json.md](diagnostics-json.md). Runtime failure reports follow
+  the separate [run JSON](run-json.md#runtime-failures) and
+  [test JSON](test-json.md#cases) contracts.
 - Human diagnostics keep the primary message focused on the failed fact at the
   reported span; causes, provenance, and repair hints belong in related notes.
 - A named-generic argument or function input, variadic-element, result, or
@@ -93,8 +95,8 @@ The following behavior is fixed for the implemented slice:
 The following behavior is not fixed by this reference:
 
 - Source-decision history that predates the categorized reference files.
-- The exact shape of kind-specific diagnostic `details` fields not listed in
-  [diagnostics-json.md](diagnostics-json.md).
+- The exact shape of kind-specific analysis diagnostic `details` fields not
+  listed in [diagnostics-json.md](diagnostics-json.md).
 - Package manifests beyond implemented package fields, tool fields,
   `[lib].exports` validation, imports, modules beyond source discovery, and
   the exact on-disk layout of build caches.
