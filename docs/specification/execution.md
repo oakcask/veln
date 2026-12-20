@@ -1064,21 +1064,34 @@ reported on standard error and terminates the process with a nonzero status,
 even when spawned tasks are still waiting. A fatal host error such as stack
 exhaustion does not guarantee completion of task cleanup.
 
+## JVM classfile limits
+
 The JVM backend emits classfile artifacts and invokes the selected entry. Java
 source generation and Java source compilation are outside the command contract.
-For a program with located `Int` divisions, exhausting the shared class
-constant pool does not by itself prevent generation when the individual
-bodies fit. The backend retries with separate body classes if the shared
-layout exceeds the pool, method code, or short branch limit, even if the
-limit is reached before the first division. For example, a shared pool can
-widen constant loads enough to exceed a code or branch limit before it runs
-out of entries. The retry does not impose a longer filename based on the
-source function name. Both run and test entries still initialize module
-values before executing the selected body, and a zero divisor still reports
-both source locations.
+
+For an ordinary `Int` division that remains after folding, the generated
+classfiles store the source ranges separately from the function bodies.
+The direct call passes a site identifier in one extra operand stack slot.
+If that encoding exceeds the method code or short branch limit, the backend
+uses a two-operand helper call instead. The helpers and references still
+consume entries in the caller class's constant pool, but adding them does
+not widen constant loads in the emitted bodies. Each helper stays in the
+caller class, so invoking it does not load a separate generated class.
+
+If an executable program contains a located `Int` division and the shared
+function class would exceed the constant-pool, method code, or short branch
+limit, the backend retries with a separate class for each function body. This
+applies even if the limit is reached before the first division is emitted.
+For example, a shared pool can widen constant loads enough to exceed a code
+or branch limit before it runs out of entries. Splitting does not make a
+body's filename depend on the length of its source function name. Both run
+and test entries still initialize module values before executing the selected
+body. The runtime diagnostic preserves the divisor and operation locations
+across both layouts.
 
 Each function body and its division helpers must still fit in one class.
-Branches within a body must still fit the backend's branch encoding.
+A short branch that is still out of range after the retry is a backend
+failure, not a reason to emit an invalid branch.
 Classfile generation returns a bounded backend failure instead of writing an
 invalid or truncated classfile if any generated class still exceeds its
 constant-pool limit, contains a constant-pool string longer than 65,535 bytes
@@ -1098,6 +1111,8 @@ Deeply nested finite module-value initializers do not consume native compiler
 or JVM call stack in proportion to their nesting depth. The focused JVM backend
 test generates, executes, observes, and releases recursive ADT initializers on
 bounded compiler and JVM stacks.
+
+## Runtime values and host effects
 
 `ByteChunk`, `ByteView`, `StreamInput`, `DecodeStep<T>`, `DecodeReadiness`,
 `DecodeError`, `EncodeStep<TState>`, and `EncodeError` are immutable

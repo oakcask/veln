@@ -121,7 +121,11 @@ as a contract failure. Closed scalar expressions use the shared
 [typed-IR folding boundary](types.md#closed-scalar-expression-folding). An
 ordinary `Int` division by zero that reaches the test runner terminates the
 case as a general runtime failure, including when the divisor is read from a
-binding. Remainder by a computed zero and a shift by a computed count outside
+binding. For a failed case without a runtime expectation, human `test`
+prints `not ok` and reports the process exit status, not the divisor location.
+It does not replay the JVM's captured stderr. The located diagnostic can appear
+as an [aggregate stderr event](test-json.md#stdio-events) in `test --json`.
+Remainder by a computed zero and a shift by a computed count outside
 `0..63` also terminate the case as general runtime failures. The test failure
 record does not project the structured `runtime.division_by_zero`,
 `runtime.remainder_by_zero`, or `runtime.invalid_shift_count` details provided
@@ -152,8 +156,8 @@ method, or because its construction constants exceed one generated class
 constant pool. The backend emits bounded pieces before workers start and
 preserves the complete value even when several initializers share declaration
 storage. The
-[execution boundary](execution.md#runtime-readiness-and-host-boundaries)
-defines the supported values and remaining classfile limits.
+[JVM classfile limits](execution.md#jvm-classfile-limits)
+section defines the supported values and remaining classfile limits.
 
 Workers capture output per case. The coordinator waits for all workers and
 renders human status, JSON cases, diagnostics, events, summaries, failures, and

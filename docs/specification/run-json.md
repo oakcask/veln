@@ -65,8 +65,8 @@ An accepted module immutable string that needs more than 65,535 bytes in JVM
 modified UTF-8 is not a generation failure for that reason alone. A successful
 entry that reads the complete value produces the normal passed envelope and
 captured output. The
-[execution boundary](execution.md#runtime-readiness-and-host-boundaries)
-defines the materialization and classfile-limit boundary.
+[JVM classfile limits](execution.md#jvm-classfile-limits)
+section defines the materialization and classfile-limit boundary.
 Other non-zero Java exits have `error.kind: "runtime"` and
 `details.phase: "runtime"`.
 
@@ -204,9 +204,9 @@ reduces a closed count expression to an out-of-range value but leaves the
 failing shift executable, `count_span` identifies that original count
 expression and `operation_span` identifies the complete shift. The first
 related object has `kind: "operation"` and the same operation span. Captured
-output includes output from registered cleanup. Other host failures keep the
-generic runtime shape. The same projection applies when a schema field or
-schema-level predicate evaluates an invalid dynamic shift; the checked
+output includes output from registered cleanup. The same projection applies
+when a schema field or schema-level predicate evaluates an invalid dynamic
+shift. The checked
 [`schema-runtime-refinement-predicate-invalid-shift-json`](../../examples/specification/run/schema-runtime-refinement-predicate-invalid-shift-json/)
 case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
@@ -221,12 +221,17 @@ original divisor expression and `operation_span` identifies the complete
 division. The primary message is `division divisor is zero`. The first
 related object has `kind: "operation"` and the same span as `operation_span`.
 Captured output includes output from before the failure and from registered
-cleanup. The checked
+cleanup. The envelope's `stderr` string also contains the human-readable
+located diagnostic and operation note. The command does not forward those
+lines to its own stderr in JSON mode. The checked
 [`binding-sourced case`](../../examples/specification/run/integer-division-zero-json/)
 identifies the failing division when two divisions are on the same source
 line. The checked
 [`folded-divisor case`](../../examples/specification/run/literal-constant-folding-division-failure-json/)
-retains the original source ranges after folding.
+retains the original source ranges after folding. If an `Int` division written
+in a [runtime contract predicate](contracts.md#runtime-obligations) evaluates
+a zero divisor, the JSON report uses the generic runtime error shape, not the
+located division details or a contract failure record.
 
 A computed zero remainder divisor uses
 `details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric

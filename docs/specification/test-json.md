@@ -130,8 +130,8 @@ An accepted module immutable string that needs more than 65,535 bytes in JVM
 modified UTF-8 is not a generation failure for that reason alone. A selected
 test that reads the complete value produces the normal passed case, summary,
 and output events. The
-[execution boundary](execution.md#runtime-readiness-and-host-boundaries)
-defines the materialization and classfile-limit boundary.
+[JVM classfile limits](execution.md#jvm-classfile-limits)
+section defines the materialization and classfile-limit boundary.
 
 Runtime contract failures inside a selected test case are reported as failed
 cases with `failure.kind: "contract"`. The failure details use
@@ -254,27 +254,25 @@ runtime expectation metadata, missing runtime expectation details, missing
 `stream`, duplicate `stream` attributes on one output fence, and unsupported
 output streams use `doctest.invalid_metadata`.
 
-Captured stdio events use:
+### Stdio events
 
-- `kind`: `stdio`
-- `stream`: `stdout` or `stderr`
-- `operation`: `print`, `println`, `eprint`, or `eprintln`
-- `text`: the string passed to the stdio operation, without the logical
-  newline for `println` or `eprintln`
-- `terminator`: `none` for `print` and `eprint`, or `newline` for `println`
-  and `eprintln`
-- `sequence`: a monotonic integer within the case
-- `node_id`: the source call node identifier
-- `span`: the source call span
+Each event has `kind: "stdio"`, a `stream` of `stdout` or `stderr`, and an
+integer `sequence` within the case. The other fields depend on whether a
+nonempty stdio trace is available:
 
-The event list is operation-oriented. `println` and `eprintln` preserve their
-logical newline through `terminator`, not by appending it to `text`. A
-nonempty stdio trace supplies the events; process stdout and stderr are not
-added to it. The `sequence` field defines the observed operation order across
-stdout and stderr, including output produced by spawned tasks. If the trace
-is absent or empty, each nonempty process stream becomes one aggregate event
-attached to the case source. Its `text` contains the complete stream decoded
-as UTF-8, with invalid sequences replaced and any line endings retained.
+| Field | Traced operation | Aggregate process stream |
+| --- | --- | --- |
+| `operation` | `print`, `println`, `eprint`, or `eprintln` | `print` for either stream |
+| `text` | String passed to the stdio operation, without its logical terminator | Complete stream decoded as UTF-8, with invalid sequences replaced and line endings retained |
+| `terminator` | `none` for `print` and `eprint`, or `newline` for `println` and `eprintln` | `none` |
+| `node_id` and `span` | Source call identity and span when available | Case source identity and span |
+
+A nonempty stdio trace supplies the events. Process stdout and stderr are not
+added to it. The `sequence` field records the observed operation order across
+streams, including output produced by spawned tasks. If the trace is absent
+or empty, each nonempty stream supplies one aggregate event. The stdout event
+precedes the stderr event when both are present; this order does not describe
+when the program wrote to the streams.
 
 Output emitted while an ordered handler list unwinds remains in the case event
 list in observed operation order. If cleanup fails after a successful body,

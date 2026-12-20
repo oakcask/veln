@@ -113,8 +113,8 @@ because its complete representation exceeds one constant-pool string or one
 method, or because its construction constants exceed one generated class
 constant pool. The backend emits bounded pieces and preserves the complete
 value even when several initializers share declaration storage; the
-[execution boundary](execution.md#runtime-readiness-and-host-boundaries)
-defines the supported values and remaining classfile limits.
+[JVM classfile limits](execution.md#jvm-classfile-limits)
+section defines the supported values and remaining classfile limits.
 
 ## JVM cache
 
