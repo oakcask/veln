@@ -217,15 +217,17 @@ contract-violation diagnostic.
 If ordinary `Int` division by zero is the uncaught primary failure, `run`
 exits with status 1 and writes `runtime.division_by_zero` and the message
 `division divisor is zero` to stderr at the divisor expression. This applies
-when the divisor is read from a binding. A related note identifies the
-complete failing division, not another division on the same line. The
-located diagnostic replaces the JVM arithmetic stack trace.
+whether the divisor is read from a binding or folds to zero. A related note
+identifies the complete failing division, not another division on the same
+line. The located diagnostic replaces the JVM arithmetic stack trace.
 
 If constant folding reduces a shift count outside `0..63`, execution fails
 with `runtime.invalid_shift_count` at the original count expression. A
-related note identifies the complete shift. For both failures, output
-produced before the failure is retained, registered cleanup runs, and later
-statements do not execute. [Run JSON](run-json.md#runtime-failures) defines
+related note identifies the complete shift.
+
+For these division, remainder, and shift failures, output produced before the
+failure is retained, registered cleanup runs, and later statements on the
+failing path do not execute. [Run JSON](run-json.md#runtime-failures) defines
 the structured fields.
 
 If an `Int` division written directly in a

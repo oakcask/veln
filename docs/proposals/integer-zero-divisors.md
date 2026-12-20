@@ -1,6 +1,6 @@
 ---
 role: proposal
-update-when: The proposed task failure propagation, ownership cleanup, cancellation distinction, or verification boundary changes.
+update-when: The proposed task failure propagation, ownership cleanup, cancellation distinction, or verification boundary changes, or the current Int division-by-zero diagnostic or its preservation evidence changes.
 ---
 
 # Propagate Task Failures Through Join

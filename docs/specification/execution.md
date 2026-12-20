@@ -1087,13 +1087,16 @@ verification: for example, checking the declared `max_stack` fits in the
 classfile does not establish that the instructions fit within that stack.
 
 The constant-pool capacity applies per class, not to the number of located
-division sites across the program. The backend can relocate code to fit both
-method and constant-pool limits. For example, it can move part of a
-straight-line division expression, including module-value reads, into a
-separate method while keeping short calls for divisions left in the original
-method. The moved divisions can carry location tokens without using a
-constant-pool entry per site. This does not guarantee that every expression
-fits: the resulting methods and classes still have to fit their own limits.
+division sites across the program. When division helper references exhaust a
+shared constant pool, the backend can try a different method layout before
+splitting functions across classes. It can move parts of a straight-line
+division expression, including module-value reads, into separate methods while
+keeping short calls for divisions left in the original method. The moved
+divisions can carry location tokens without using a constant-pool entry per
+site. If moving only large parts does not produce a valid layout, the backend
+can also move smaller parts that reduce the number of helper references. Each
+layout still has to satisfy the method and class limits. This does not
+guarantee that every division expression fits.
 
 These layouts preserve left-to-right operand evaluation, including when an
 operand reads a module value. Splitting code does not change module
