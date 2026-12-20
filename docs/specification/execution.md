@@ -1138,7 +1138,8 @@ Generated division location metadata is a classfile resource. Keep it on the
 classpath with the generated program classes so the entry can report source
 ranges after unwinding. For a custom program class name, the metadata filename
 is shorter than the function adapter filenames, so it does not impose a
-stricter filename component limit. All generated filenames remain subject to
+stricter filename component limit. Additional body class filenames do not grow
+with the custom program class name. All generated filenames remain subject to
 the filesystem's limits.
 
 Runtime contract predicate source is split across valid constant-pool strings
@@ -1765,11 +1766,10 @@ than degrading it to a generic rendered result value.
   [`entry_execution.rs`](../../crates/veln-backend-jvm/src/tests/basic_backend/entry_execution.rs)
   verify the exact method code limit on split and unsplit layouts. Both fail
   before launch with one additional variadic argument.
-  The custom class name regression in
+  The custom class name regressions in
   [`division_codegen.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen.rs)
-  verifies that generated division metadata still fits a filename component
-  when the required program artifacts are near its limit. It checks both
-  nonzero execution and the located failure.
+  check that both layouts can write all classfiles and report the located
+  failure when the required adapter filenames are near the filesystem limit.
 - The constant-pool test in
   `crates/veln-backend-jvm/src/classfile/constant_pool.rs` checks that a
   diagnostic-only integer becomes a narrow-load candidate on program use

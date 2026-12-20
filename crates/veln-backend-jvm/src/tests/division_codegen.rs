@@ -150,6 +150,51 @@ fn located_division_preserves_long_custom_program_class_names() {
     assert_zero_division_site("long-custom-class-zero", &program, source, "d", "0");
 }
 
+#[test]
+fn located_division_preserves_long_custom_program_class_names_when_split() {
+    let source = concat!(
+        "fn a(d: Int) -> ()\n  let _ = 7 / d\n  let _ = 7 / d\nend\n",
+        "fn b(d: Int) -> ()\n  let _ = 7 / d\n  let _ = 7 / d\nend\n",
+        "fn c(d: Int) -> ()\n  let _ = 7 / d\n  let _ = 7 / d\nend\n",
+        "fn e(d: Int) -> ()\n  let _ = 7 / d\n  let _ = 7 / d\nend\n",
+        "fn z(n: Int) -> ()\n  let _ = 7 / n\n  let _ = 7 / n\nend\n",
+        "pub fn f(n: Int) -> ()\n  a(1)\n  b(1)\n  c(1)\n  e(1)\n  z(n)\nend\n",
+    );
+    let mut ir = lower_to_ir(source);
+    // The longest required adapter filename is already 254 bytes on its
+    // own. Neither location metadata nor splitting may narrow that budget.
+    let options = JvmBackendOptions {
+        program_class: "P".repeat(243),
+    };
+    let generate = |ir: &TypedProgram| {
+        try_generate_classfiles_with_entry_arg_types_options(
+            ir,
+            "f",
+            &[EntryArgType::Int],
+            &options,
+        )
+        .expect("the custom program class should be generated")
+    };
+    let unsplit_count = generate(&ir).classes.len();
+    for function in ir
+        .functions
+        .iter_mut()
+        .filter(|function| function.name != "f")
+    {
+        pad_divisions(function, DIVISIONS_PER_LONG_METHOD);
+    }
+    let program = generate(&ir);
+    // Padding keeps the adapters and division table, but forces extra body
+    // classes. The last quotient is the only one that reads the entry argument.
+    assert!(
+        program.classes.len() > unsplit_count,
+        "expected split layout"
+    );
+    let name = "long-custom-split-class";
+    assert_long_quotient_run(name, &program, &["-Xverify:all"], &["1"], (0, "", ""));
+    assert_zero_division_site(name, &program, source, "n", "0");
+}
+
 const DIVISIONS_PER_LONG_METHOD: usize = 4_800;
 
 fn quotient_name(index: usize) -> String {
@@ -397,13 +442,6 @@ fn reusable_test_dispatch_verifies_split_program_classes() {
         &["probe0", "verify"],
         (0, "5", ""),
     );
-}
-
-fn program_is_split(program: &JvmProgram) -> bool {
-    program
-        .classes
-        .iter()
-        .any(|class| class.path.starts_with("VelnProgram$Body$"))
 }
 
 fn long_quotient_fixture(count: usize) -> (String, TypedProgram, Vec<String>) {

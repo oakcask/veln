@@ -310,6 +310,13 @@ fn jvm_test_child_timeout_kills_and_reports_the_case() {
     assert!(message.contains("exceeded"), "{message}");
 }
 
+fn program_is_split(program: &JvmProgram) -> bool {
+    program
+        .classes
+        .iter()
+        .any(|class| class.path.starts_with("VelnBody-"))
+}
+
 fn write_jvm_program(root: &std::path::Path, program: &JvmProgram) {
     for class in &program.classes {
         fs::write(root.join(&class.path), &class.contents).expect("classfile should be written");

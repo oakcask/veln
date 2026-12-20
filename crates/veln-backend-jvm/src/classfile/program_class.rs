@@ -140,8 +140,9 @@ impl ClassfileEmitter<'_> {
         let owner = if functions.start == 0 {
             self.options.program_class.clone()
         } else {
-            // Keep the filename independent of potentially long source names.
-            format!("{}$Body${}", self.options.program_class, functions.start)
+            // Keep filenames independent of the custom program name and use
+            // a JVM-valid hyphen to avoid collisions with sanitized names.
+            format!("VelnBody-{}", functions.start)
         };
         ProgramClassGroup { functions, owner }
     }

@@ -99,10 +99,7 @@ fn assert_variadic_entry_code_boundary(name: &str, ir: &TypedProgram, split: boo
     let exact_fit = 7_278;
     let program = generate(exact_fit).unwrap_or_else(|error| panic!("{name}: {error}"));
     assert_eq!(
-        program
-            .classes
-            .iter()
-            .any(|class| class.path.starts_with("VelnProgram$Body$")),
+        program_is_split(&program),
         split,
         "{name}: expected split layout = {split}",
     );
