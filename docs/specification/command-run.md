@@ -164,9 +164,9 @@ Human mode forwards process stdout and stderr and returns the Java status for
 ordinary runtime failures. Contract failures identify the failed clause at its
 source span and place blame and related facts in diagnostic details. Decode,
 schema, byte-write, and protocol failures use the diagnostic shapes routed by
-[run JSON](run-json.md). Cleanup failures related to an existing failure are
-printed after the primary message in cleanup execution order. Runtime trace
-files remain isolated to this invocation.
+[run JSON](run-json.md). When the JVM renders a Veln diagnostic, it prints
+related cleanup failures after the primary diagnostic in cleanup execution
+order. Runtime trace files remain isolated to this invocation.
 
 An excluded constructor returned by explicit schema runtime validation reports
 `schema.variant_refinement_mismatch` at the exact supplied byte offset. A
@@ -223,7 +223,8 @@ If an `Int` division written directly in a
 [runtime-required contract predicate](contracts.md#runtime-obligations) has a
 zero divisor and the arithmetic failure reaches the entry boundary as the
 uncaught primary failure, human mode forwards the JVM arithmetic error instead
-of a located division diagnostic or a violated-contract report. If
+of a located division diagnostic or a violated-contract report. Suppressed
+cleanup failures appear in the JVM output, not as Veln related notes. If
 [`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)` for that
 failure and the caller completes normally, the command does not report the
 arithmetic failure.

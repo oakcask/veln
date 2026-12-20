@@ -1094,18 +1094,20 @@ The shared layout considers string and JVM `Integer` constants in order of
 first program load. The narrow index budget includes the slots for those
 constants and their supporting UTF-8 string entries, but excludes unrelated
 entries such as method references and integers loaded only as division site
-IDs. A site ID and a program integer of the same value share a pool entry,
-but the integer becomes eligible to reserve a narrow slot only on its first
-program load. If the backend replaces a direct division call layout with a
-helper-based method layout, the discarded attempt does not count as a first
-program load, even for an entry that was already in the pool.
+IDs. If a site ID and a program integer use the same pool entry, that entry
+becomes eligible to reserve a narrow slot only on its first program load.
+If the backend replaces a direct division call layout with a helper-based
+method layout, the discarded attempt does not count as a first program load,
+even for an entry that was already in the pool.
 
-Candidate collection does not require a constant-pool index. It can continue
-in the rejecting method and in later methods, even after the shared pool is
-full. The shared layout stops collecting when no further key can fit in its
-narrow prefix. A split group reserves slots only for shared candidates the
-group loads. The retry can therefore recover more than one method that needs
-narrow loads without copying unused constants between classes.
+A program load can contribute a candidate even if the rejected layout cannot
+allocate its pool index. This applies in the rejecting method and in later
+methods. The shared layout keeps the longest prefix of distinct candidates
+that fits in the narrow index budget. It stops at the first candidate that
+does not fit rather than taking a smaller later candidate. On retry, a split
+group reserves slots only for candidates from that prefix that the group
+loads. The retry can therefore recover more than one method that needs narrow
+loads without copying unused constants between classes.
 
 Each body and its division helpers must still fit in one class, and the final
 layout must accommodate cross-class references. Rejected helper calls and
@@ -1126,12 +1128,10 @@ in JVM modified UTF-8, or contains a method with more than 65,535 bytes of
 code or more than 65,535 operand stack slots. If a short branch is still out of
 range after retrying a located division layout, backend generation fails.
 
-The run and reusable test launchers report an uncaught host failure after
-user frames unwind. The launcher passes the caught exception to a separate
-reporting method. The reporter loads the name of the program class that owns
-the division site table. This load does not take space in the entry method
-that expands run arguments or dispatches tests. The entry method itself is
-still subject to the JVM code limit.
+Division location lookup does not reduce the entry method's code budget for
+run argument conversion or reusable test dispatch. The launchers load the
+program class name in the failure reporter, after user frames unwind, not in
+the entry method. The entry method itself must still fit in the JVM code limit.
 
 Runtime contract predicate source is split across valid constant-pool strings
 and reconstructed without changing the diagnostic text. A predicate is
@@ -1725,9 +1725,10 @@ than degrading it to a generic rendered result value.
   including when two methods need narrow loads and the first exceeds the
   code limit before the second method's constant is discovered. The control
   checks the later method with the first already within the code limit. A
-  division-heavy prefix beyond the 16-bit immediate site range checks both
-  verified nonzero execution with a later narrow string load and exact ranges
-  for a late zero divisor.
+  division-heavy prefix beyond the 16-bit immediate site range exhausts the
+  shared pool before two string loads first occur. The regression checks that
+  a later method that needs both narrow loads verifies and runs with a nonzero
+  divisor, and that a late zero divisor still reports both exact ranges.
   A generated program checks that a method with many callees can still run
   when a division-heavy group has to be split.
   The retry regression checks JVM verification and normal execution after
@@ -1746,6 +1747,11 @@ than degrading it to a generic rendered result value.
   checks that a worker's division failure in an ordinary expression or a
   directly written contract predicate returns a non-cancelled join error and
   the caller continues.
+- The variadic run entry test in
+  [`entry_execution.rs`](../../crates/veln-backend-jvm/src/tests/basic_backend/entry_execution.rs)
+  verifies and runs an entry whose argument conversions fit exactly at the JVM
+  method code limit. One additional variadic argument produces a bounded
+  backend error before launch.
 - The constant-pool test in
   `crates/veln-backend-jvm/src/classfile/constant_pool.rs` checks that a
   diagnostic-only integer becomes a narrow-load candidate on program use

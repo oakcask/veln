@@ -73,11 +73,11 @@ A nonzero Java exit without a more specific failure record has
 Every structured `error` includes a `related` array. A zero-divisor remainder
 failure and a located division or shift failure include an `operation` note
 with the complete operator-expression span.
-A cleanup failure attached
-to an existing primary failure contributes one object with
+Each recorded cleanup failure contributes one object with
 `kind: "cleanup_failure"` and its runtime `message`. Objects retain cleanup
-execution order. The array is empty when the failure contributes no related
-note.
+execution order. Suppressed cleanup failures printed only by the JVM stay in
+captured `stderr`; they do not add objects to `related`. The array is empty
+when the failure contributes no related note.
 
 ## Static diagnostic gate
 
@@ -199,15 +199,15 @@ acquire those `listen` or `connect` commit facts.
 
 An invalid dynamic shift count uses
 `details.id: "runtime.invalid_shift_count"` with `operator`,
-`actual_count`, `minimum_count`, and `maximum_count`. When constant folding
-reduces a closed count expression to an out-of-range value but leaves the
-failing shift executable, `count_span` identifies that original count
-expression and `operation_span` identifies the complete shift. The first
-related object has `kind: "operation"` and the same operation span. Captured
-output includes output from registered cleanup. The same projection applies
-when a schema field or schema-level predicate evaluates an invalid dynamic
-shift. The checked
-[`schema-runtime-refinement-predicate-invalid-shift-json`](../../examples/specification/run/schema-runtime-refinement-predicate-invalid-shift-json/)
+`actual_count`, `minimum_count`, and `maximum_count` but no operand or
+operation spans. This also applies when a schema field or schema-level
+predicate evaluates an invalid dynamic shift. If constant folding reduces a
+closed count expression in an ordinary body to an out-of-range value but
+leaves the failing shift executable, the report also includes `count_span`
+for the original count expression and `operation_span` for the complete
+shift. The first related object has `kind: "operation"` and the same
+operation span. Captured output includes output from registered cleanup. The
+checked [`schema-runtime-refinement-predicate-invalid-shift-json`](../../examples/specification/run/schema-runtime-refinement-predicate-invalid-shift-json/)
 case covers that boundary. The checked
 [`literal-constant-folding-shift-failure-json`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
 case covers the located folded-count projection.

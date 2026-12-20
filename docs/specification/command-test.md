@@ -127,9 +127,11 @@ A remainder by zero or a shift by a count outside `0..63` that reaches the
 runner also fails the case as a general runtime failure.
 
 For a general runtime failure without a runtime expectation, human `test`
-prints `not ok` and reports the process exit status, not the divisor location.
-It does not replay the JVM's captured stderr. The located diagnostic can appear
-as an [aggregate stderr event](test-json.md#stdio-events) in `test --json`.
+prints `not ok NAME` to stdout and reports the process exit status on stderr,
+not the divisor location. It does not replay the JVM's captured stderr. The
+located diagnostic can appear in `test --json` as an
+[aggregate stderr event](test-json.md#stdio-events) only when the stdio trace
+is absent or empty.
 The test failure record does not project the structured
 `runtime.division_by_zero`, `runtime.remainder_by_zero`, or
 `runtime.invalid_shift_count` details provided by
