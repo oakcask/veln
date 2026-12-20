@@ -37,6 +37,8 @@ mod constant_folding;
 mod deferred_cleanup;
 mod direct_conditionals;
 mod division_codegen;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod division_stack;
 mod effect_boundary_policy;
 mod effect_injection;
 mod generic_explicit_direct_calls;

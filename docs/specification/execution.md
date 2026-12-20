@@ -1674,11 +1674,13 @@ than degrading it to a generic rendered result value.
   [`division_codegen.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen.rs)
   check bytecode verification for wide calls, long branches, and long methods.
   Contract arithmetic stays unlocated even when the same method contains a
-  located division. On Linux x86-64, fresh interpreted Java processes with a
-  bounded stack check that deep recursion preserves these distinct arithmetic
-  failures and that a child task's zero divisor does not exhaust its stack.
-  The long-method cases also check location reporting with JVM stack traces
-  disabled. Generated cases verify that division helpers do not widen
+  located division. The separate
+  [`division_stack.rs`](../../crates/veln-backend-jvm/src/tests/division_stack.rs)
+  tests use fresh interpreted Java processes with a bounded stack on Linux
+  x86-64. They check that deep recursion preserves these distinct arithmetic
+  failures, including with JVM stack traces disabled in the long-method case,
+  and that a child task's zero divisor does not exhaust its stack. Generated
+  layout cases verify that division helpers do not widen
   constant loads in a body already near the short branch limit. They also
   check that a program can run when earlier bodies exhaust a shared pool or
   cause wider loads to exceed a branch or code limit before the first located
