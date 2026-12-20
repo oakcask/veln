@@ -22,15 +22,31 @@ pub(super) struct DivisionSites {
     file_indices: HashMap<String, u32>,
     sites: Vec<u8>,
     pub(super) len: usize,
-    helpers: Vec<usize>,
+    helper_methods: Vec<DivisionHelperCalls>,
+}
+
+struct DivisionHelperCalls {
+    method_index: usize,
+    first_site: usize,
+    operands: Vec<usize>,
 }
 
 impl DivisionSites {
-    pub(super) fn extend(&mut self, sites: Vec<DivisionSite>, use_helpers: bool) {
+    pub(super) fn extend(
+        &mut self,
+        sites: Vec<DivisionSite>,
+        method_index: usize,
+        helper_operands: Vec<usize>,
+    ) {
+        if !helper_operands.is_empty() {
+            debug_assert_eq!(helper_operands.len(), sites.len());
+            self.helper_methods.push(DivisionHelperCalls {
+                method_index,
+                first_site: self.len,
+                operands: helper_operands,
+            });
+        }
         for site in sites {
-            if use_helpers {
-                self.helpers.push(self.len);
-            }
             self.len += 1;
             let next_index = self.file_indices.len() as u32;
             let file_index = self
@@ -70,23 +86,45 @@ impl DivisionSites {
         Ok(())
     }
 
-    pub(super) fn add_helpers(&mut self, class: &mut ClassBuilder, runtime: &str) {
-        for site in std::mem::take(&mut self.helpers) {
-            let mut code = MethodCode::with_max_stack(Rc::clone(&class.constant_pool), 3);
-            code.aload(0);
-            code.aload(1);
-            emit_located_divide(&mut code, runtime, site);
-            code.op(0xb0);
-            class.add_method(MethodInfo {
-                access_flags: 0x000a,
-                name: helper_name(site),
-                descriptor: object_method_descriptor(2),
-                max_stack: code.max_stack,
-                max_locals: code.max_locals,
-                code: code.code,
-                exceptions: code.exceptions,
-            });
+    pub(super) fn add_helpers(
+        &mut self,
+        class: &mut ClassBuilder,
+        runtime: &str,
+    ) -> Result<(), JvmBackendError> {
+        let descriptor = object_method_descriptor(2);
+        for calls in std::mem::take(&mut self.helper_methods) {
+            for (index, operand) in calls.operands.into_iter().enumerate() {
+                let site = calls.first_site + index;
+                let name = format!("$divide{site}");
+                // The body layout is fixed. Intern the whole reference now so
+                // its entries cannot widen ldc instructions in any body.
+                let method_ref =
+                    class
+                        .constant_pool
+                        .borrow_mut()
+                        .methodref(&class.name, &name, &descriptor);
+                class.methods[calls.method_index].code[operand..operand + 2]
+                    .copy_from_slice(&method_ref.to_be_bytes());
+                let mut code = MethodCode::with_max_stack(Rc::clone(&class.constant_pool), 3);
+                code.aload(0);
+                code.aload(1);
+                emit_located_divide(&mut code, runtime, site);
+                if let Some(error) = class.constant_pool.borrow().error() {
+                    return Err(error);
+                }
+                code.op(0xb0);
+                class.add_method(MethodInfo {
+                    access_flags: 0x000a,
+                    name,
+                    descriptor: descriptor.clone(),
+                    max_stack: code.max_stack,
+                    max_locals: code.max_locals,
+                    code: code.code,
+                    exceptions: code.exceptions,
+                });
+            }
         }
+        Ok(())
     }
 }
 
@@ -106,16 +144,104 @@ pub(super) fn emit_located_divide(code: &mut MethodCode, runtime: &str, site: us
     );
 }
 
-pub(super) fn emit_divide_helper_call(code: &mut MethodCode, owner: &str, site: usize) {
-    code.invokestatic(
-        owner,
-        &helper_name(site),
-        "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
-    );
+pub(super) fn emit_divide_helper_call(code: &mut MethodCode) {
+    code.op(0xb8); // invokestatic, with a fixed-width reference resolved at class finish
+    code.division_helper_calls.push(code.code.len());
+    write_u16(&mut code.code, 0);
 }
 
-fn helper_name(site: usize) -> String {
-    format!("$divide{site}")
+pub(super) fn is_located_division(op: BinaryOp, right: &IrExpr) -> bool {
+    op == BinaryOp::Divide && right.ty == CoreType::int()
+}
+
+// Only needed on a shared layout limit. Walk executable bodies, not the
+// separate contract and schema expression forms.
+pub(super) fn region_has_located_division(body: &[IrStmt]) -> bool {
+    for stmt in body {
+        match &stmt.kind {
+            IrStmtKind::Return { value } => return expr_has_located_division(value),
+            _ if stmt_has_located_division(stmt) => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+fn stmt_has_located_division(stmt: &IrStmt) -> bool {
+    match &stmt.kind {
+        IrStmtKind::Let { value, .. }
+        | IrStmtKind::Expr { value }
+        | IrStmtKind::Return { value } => expr_has_located_division(value),
+        IrStmtKind::Defer(block) => block.body.iter().any(stmt_has_located_division),
+    }
+}
+
+fn expr_has_located_division(expr: &IrExpr) -> bool {
+    match &expr.kind {
+        IrExprKind::Binary { op, left, right } => {
+            is_located_division(*op, right)
+                || expr_has_located_division(left)
+                || expr_has_located_division(right)
+        }
+        IrExprKind::Call { target, args } => {
+            args.iter().any(expr_has_located_division)
+                || match target {
+                    IrCallTarget::CallsiteValue { callsite, .. } => {
+                        expr_has_located_division(callsite)
+                    }
+                    IrCallTarget::CallbackBoundary { callsite, .. }
+                        if args
+                            .iter()
+                            .any(|arg| matches!(arg.ty, CoreType::Function { .. })) =>
+                    {
+                        expr_has_located_division(callsite)
+                    }
+                    _ => false,
+                }
+        }
+        IrExprKind::ResultOk(value)
+        | IrExprKind::ResultErr(value)
+        | IrExprKind::OptionSome(value)
+        | IrExprKind::Try(value)
+        | IrExprKind::Prefix { expr: value, .. }
+        | IrExprKind::FieldAccess { base: value, .. } => expr_has_located_division(value),
+        IrExprKind::ListCons { head, tail } => {
+            expr_has_located_division(head) || expr_has_located_division(tail)
+        }
+        IrExprKind::AdtVariant { payloads, .. }
+        | IrExprKind::List(payloads)
+        | IrExprKind::Perform { args: payloads, .. } => {
+            payloads.iter().any(expr_has_located_division)
+        }
+        IrExprKind::Record(fields) => fields
+            .iter()
+            .any(|field| expr_has_located_division(&field.value)),
+        IrExprKind::Dict(entries) => entries.iter().any(|entry| {
+            expr_has_located_division(&entry.key) || expr_has_located_division(&entry.value)
+        }),
+        IrExprKind::Match { scrutinee, arms } => {
+            expr_has_located_division(scrutinee)
+                || arms.iter().any(|arm| expr_has_located_division(&arm.value))
+        }
+        IrExprKind::Handle { entries, body } => {
+            entries
+                .iter()
+                .any(|entry| entry.context_args.iter().any(expr_has_located_division))
+                || expr_has_located_division(body)
+        }
+        IrExprKind::CleanupRegion { region } => region_has_located_division(region),
+        IrExprKind::Local(_)
+        | IrExprKind::ModuleValue(_)
+        | IrExprKind::BoolLiteral(_)
+        | IrExprKind::StringLiteral(_)
+        | IrExprKind::IntLiteral(_)
+        | IrExprKind::IntConstant(_)
+        | IrExprKind::FloatLiteral(_)
+        | IrExprKind::Unit
+        | IrExprKind::OptionNone
+        | IrExprKind::ListNil
+        | IrExprKind::FunctionValue { .. } => false,
+    }
 }
 
 fn write_text(output: &mut Vec<u8>, text: &str) {

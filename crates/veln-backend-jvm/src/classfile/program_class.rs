@@ -38,10 +38,10 @@ impl ClassfileEmitter<'_> {
         let mut divisions = DivisionSites::default();
         match self.emit_combined_program_class(&mut divisions, classes) {
             Err(CONSTANT_POOL_LIMIT | METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT)
-                if divisions.len != 0 =>
+                if self.has_located_division() =>
             {
-                // Site-specific calls fill the shared pool and can widen
-                // literal loads in later methods even before it is full.
+                // The shared pool can fill (or widen literal loads)
+                // before emission reaches the first division.
                 // Fix owners before re-emitting calls, without forwarders.
                 self.split_program = true;
                 divisions = DivisionSites::default();
@@ -50,6 +50,15 @@ impl ClassfileEmitter<'_> {
             result => result?,
         }
         divisions.emit(&self.options, classes)
+    }
+
+    fn has_located_division(&self) -> bool {
+        *self.has_located_division.get_or_init(|| {
+            self.program
+                .functions
+                .iter()
+                .any(|function| division_sites::region_has_located_division(&function.body))
+        })
     }
 
     fn emit_combined_program_class(
@@ -104,13 +113,17 @@ impl ClassfileEmitter<'_> {
             class.constant_pool.borrow_mut().rollback(checkpoint);
             method = self.emit_program_method(class, function, divisions.len, true);
         }
-        divisions.extend(method.division_sites, use_helpers);
         if let Some(error) = class.constant_pool.borrow().error() {
             return Err(error);
         }
-        if (divisions.len != 0 || self.split_program) && method.short_branch_overflow {
+        if method.short_branch_overflow && (self.split_program || self.has_located_division()) {
             return Err(SHORT_BRANCH_LIMIT);
         }
+        divisions.extend(
+            method.division_sites,
+            class.methods.len(),
+            method.division_helper_calls,
+        );
         class.add_method(MethodInfo {
             access_flags: 0x0008,
             name: self.function_name(&function.name),
@@ -131,7 +144,7 @@ impl ClassfileEmitter<'_> {
     ) -> Result<(), JvmBackendError> {
         // Keep fallback helpers on the caller class so that division does
         // not have to load another generated class in a deep frame.
-        divisions.add_helpers(&mut class, &self.options.runtime_class);
+        divisions.add_helpers(&mut class, &self.options.runtime_class)?;
         // Finishing also charges declarations, headers, and stack-map types
         // to the same pool as the bytecode and helpers.
         classes.push(JvmClassFile {
@@ -151,7 +164,7 @@ impl ClassfileEmitter<'_> {
         let mut method = MethodCode::new(Rc::clone(&class.constant_pool));
         method.first_division_site = first_division_site;
         let mut emitter = FunctionBytecodeEmitter::new(self, function);
-        emitter.division_helper_owner = use_division_helpers.then_some(class.name.as_str());
+        emitter.use_division_helpers = use_division_helpers;
         emitter.emit(&mut method);
         method
     }

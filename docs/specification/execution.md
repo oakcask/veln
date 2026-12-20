@@ -1066,19 +1066,19 @@ exhaustion does not guarantee completion of task cleanup.
 
 The JVM backend emits classfile artifacts and invokes the selected entry. Java
 source generation and Java source compilation are outside the command contract.
-A program with located `Int` divisions does not have to fit all function
-bodies and their division helpers into one shared class constant pool. The
-backend retries with separate classes for the function bodies if the shared
-layout exceeds the pool, method code, or short branch limit. The retry also
-applies when wider constant loads push a method or branch past its limit
-before the shared pool is full. Split body filenames use bounded suffixes
-independent of the source function names, so splitting does not require a
-longer filename for a longer function name. Both run and test entries still
-initialize module values before executing the selected body. The split
-preserves the divisor and operation locations reported on failure.
+For a program with located `Int` divisions, exhausting the shared class
+constant pool does not by itself prevent generation when the individual
+bodies fit. The backend retries with separate body classes if the shared
+layout exceeds the pool, method code, or short branch limit, even if the
+limit is reached before the first division. For example, a shared pool can
+widen constant loads enough to exceed a code or branch limit before it runs
+out of entries. The retry does not impose a longer filename based on the
+source function name. Both run and test entries still initialize module
+values before executing the selected body, and a zero divisor still reports
+both source locations.
 
-Each function body and its division helpers must still fit in one class, and
-branches within a body must still fit the backend's branch encoding.
+Each function body and its division helpers must still fit in one class.
+Branches within a body must still fit the backend's branch encoding.
 Classfile generation returns a bounded backend failure instead of writing an
 invalid or truncated classfile if any generated class still exceeds its
 constant-pool limit, contains a constant-pool string longer than 65,535 bytes
@@ -1661,13 +1661,13 @@ than degrading it to a generic rendered result value.
   bounded stack check that deep recursion preserves these distinct arithmetic
   failures and that a child task's zero divisor does not exhaust its stack.
   The long-method cases also check location reporting with JVM stack traces
-  disabled. A generated program with several long methods exercises both
-  sides of the shared constant-pool limit. On the split path, the regression
-  verifies successful execution through run and reusable test entries, a
-  module value read from a split body, and both source ranges on the first
-  failing call to a later method in a fresh JVM. It also checks writing
-  classfiles for a long function name and the retry when constant loads widen
-  a branch before the shared pool is full. The join regression in
+  disabled. Generated cases verify that division helpers do not widen
+  constant loads in a body already near the short branch limit. They also
+  check that a program can run when earlier bodies exhaust a shared pool or
+  cause wider loads to exceed a branch or code limit before the first located
+  division. Split programs preserve run and reusable test dispatch, module
+  initialization, and both source ranges on division failure, including on
+  a first call to a later method in a fresh JVM. The join regression in
   [`constant_folding.rs`](../../crates/veln-backend-jvm/src/tests/constant_folding.rs)
   checks that a worker's division failure returns a non-cancelled join error
   and the caller continues.

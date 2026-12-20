@@ -34,11 +34,11 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             );
             return;
         }
-        if op == BinaryOp::Divide && right.ty == CoreType::int() {
+        if division_sites::is_located_division(op, right) {
             let site = code.first_division_site + code.division_sites.len();
             code.division_sites.push(DivisionSite::new(left, right));
-            if let Some(owner) = self.division_helper_owner {
-                division_sites::emit_divide_helper_call(code, owner, site);
+            if self.use_division_helpers {
+                division_sites::emit_divide_helper_call(code);
             } else {
                 division_sites::emit_located_divide(
                     code,

@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
@@ -624,6 +624,7 @@ pub(crate) struct ClassfileEmitter<'a> {
     options: SanitizedOptions,
     function_symbols: BTreeMap<String, FunctionSymbol>,
     split_program: bool,
+    has_located_division: OnceCell<bool>,
     module_value_names: BTreeMap<CoreModuleValueIdentity, String>,
     module_value_owners: BTreeMap<CoreModuleValueIdentity, String>,
     module_value_dependency_order: Vec<usize>,
@@ -659,6 +660,7 @@ impl<'a> ClassfileEmitter<'a> {
             options,
             function_symbols,
             split_program: false,
+            has_located_division: OnceCell::new(),
             module_value_names,
             module_value_owners: BTreeMap::new(),
             module_value_dependency_order,

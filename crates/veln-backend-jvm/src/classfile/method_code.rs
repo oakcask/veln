@@ -22,6 +22,7 @@ pub(super) struct MethodCode {
     pub(super) short_branch_overflow: bool,
     pub(super) first_division_site: usize,
     pub(super) division_sites: Vec<DivisionSite>,
+    pub(super) division_helper_calls: Vec<usize>,
 }
 
 impl MethodCode {
@@ -55,6 +56,7 @@ impl MethodCode {
             short_branch_overflow: false,
             first_division_site: 0,
             division_sites: Vec::new(),
+            division_helper_calls: Vec::new(),
         }
     }
 

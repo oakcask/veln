@@ -15,6 +15,10 @@ path = "status"
 equals = "failed"
 
 [[json_assert]]
+path = "exit_code"
+equals = 1
+
+[[json_assert]]
 path = "stdout"
 equals_file = "case-text/stdout.txt"
 

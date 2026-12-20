@@ -361,8 +361,8 @@ fn append_split_dispatch_probes(source: &mut String) -> Vec<String> {
     for name in test_entries.iter().take(60) {
         writeln!(source, "  {name}()").unwrap();
     }
-    // A helper for this site cannot shorten the branch. Only a fresh
-    // constant pool lets the string loads in the branch stay narrow.
+    // The branch has no divisions to shorten and only fits while its
+    // string loads stay narrow.
     source.push_str("  let _ = 7 / (n + 1)\n  if n == 0\n");
     source.push_str(&"    \"x\"\n".repeat(9_000));
     source.push_str("    ()\n  end\nend\n");
@@ -429,10 +429,8 @@ fn assert_cold_split_division(program: &JvmProgram, source: &str, last: usize) {
     let method = source.find(&format!("fn {name}(")).expect("later method");
     let operation = "7 / d";
     let start = method + source[method..].find(operation).expect("later division");
-    let line = source[..start].lines().count();
-    let located_failure = format!(
-        "main.veln:{line}:15: error[runtime.division_by_zero]: division divisor is zero\n  note: main.veln:{line}:11: Operator `/` is here.\n"
-    );
+    let location = DivisionLocation::new(source, start, operation, "d");
+    let located_failure = location.human();
     // The later method is called for the first time at depth in a fresh
     // JVM. The divisor and note must not depend on throwable stack traces.
     let mut options = vec!["-Xverify:all", "-XX:-StackTraceInThrowable"];
@@ -462,20 +460,70 @@ fn assert_cold_split_division(program: &JvmProgram, source: &str, last: usize) {
         .expect("the Java 25 test runtime should be available");
         assert_long_quotient_result(&name, &output, expected);
     }
-    assert_split_division_trace(&trace_path, line, start, start + operation.len());
+    location.assert_trace(&trace_path);
     let _ = fs::remove_dir_all(trace_root);
 }
 
-fn assert_split_division_trace(trace_path: &Path, line: usize, start: usize, end: usize) {
-    let trace = fs::read_to_string(trace_path).expect("division runtime trace");
-    let divisor = end - 1;
-    let ranges = format!(
-        "\t{line}\t15\t{divisor}\t{line}\t16\t{end}\t{line}\t11\t{start}\t{line}\t16\t{end}"
-    );
-    assert!(
-        trace.trim_end().ends_with(&ranges),
-        "expected ranges {ranges:?}, got {trace:?}"
-    );
+struct DivisionLocation {
+    line: usize,
+    operation_start: usize,
+    operation_column: usize,
+    divisor_start: usize,
+    divisor_column: usize,
+    end: usize,
+    end_column: usize,
+}
+
+impl DivisionLocation {
+    fn new(source: &str, start: usize, operation: &str, divisor: &str) -> Self {
+        let prefix = &source[..start];
+        let column = start - prefix.rfind('\n').expect("division follows a newline");
+        let divisor_offset = operation.len() - divisor.len();
+        Self {
+            line: prefix.lines().count(),
+            operation_start: start,
+            operation_column: column,
+            divisor_start: start + divisor_offset,
+            divisor_column: column + divisor_offset,
+            end: start + operation.len(),
+            end_column: column + operation.len(),
+        }
+    }
+
+    fn human(&self) -> String {
+        let Self {
+            line,
+            divisor_column,
+            operation_column,
+            ..
+        } = self;
+        format!(
+            "main.veln:{line}:{divisor_column}: error[runtime.division_by_zero]: division divisor is zero\n  note: main.veln:{line}:{operation_column}: Operator `/` is here.\n"
+        )
+    }
+
+    fn assert_trace(&self, trace_path: &Path) {
+        let trace = fs::read_to_string(trace_path).expect("division runtime trace");
+        // The one operator record contains the exact divisor and operation
+        // ranges. Test the emitted trace rather than inspecting the site table.
+        let Self {
+            line,
+            operation_start,
+            operation_column,
+            divisor_start,
+            divisor_column,
+            end,
+            end_column,
+        } = self;
+        let ranges = format!(
+            "\t{line}\t{divisor_column}\t{divisor_start}\t{line}\t{end_column}\t{end}\t{line}\t{operation_column}\t{operation_start}\t{line}\t{end_column}\t{end}"
+        );
+        assert_eq!(trace.lines().count(), 1, "{trace}");
+        assert!(
+            trace.trim_end().ends_with(&ranges),
+            "expected ranges {ranges:?}, got {trace:?}"
+        );
+    }
 }
 
 #[test]
@@ -487,7 +535,7 @@ fn division_fallback_fits_across_many_long_methods() {
         let mut ir = lower_to_ir(&source);
         // Hold the branch and dispatch payload fixed. Only the five-method
         // row exhausts the pool when the branch uses narrow loads.
-        move_branch_before_quotient(&mut ir, 0);
+        move_branch_before_first_quotient(&mut ir);
         let name = format!("division-many-methods-{count}");
         let program =
             try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int; 2])
@@ -502,9 +550,7 @@ fn division_fallback_fits_across_many_long_methods() {
         );
         if split {
             assert_cold_split_division(&program, &source, count - 1);
-            // The branch now exceeds its limit before the fifth quotient
-            // fills the shared pool. Reusable test dispatch must still work.
-            move_branch_before_quotient(&mut ir, count - 1);
+            // Reusable test dispatch must work on the split layout too.
             let program = generate_classfiles_with_test_entries(&ir, &test_entries);
             assert_long_quotient_run(
                 "division-many-methods-test-entry",
@@ -517,18 +563,109 @@ fn division_fallback_fits_across_many_long_methods() {
     }
 }
 
-fn move_branch_before_quotient(ir: &mut TypedProgram, index: usize) {
+fn move_branch_before_first_quotient(ir: &mut TypedProgram) {
     let branch = ir
         .functions
         .iter()
         .position(|function| function.name == "near_branch_limit")
         .expect("branch probe should lower");
     let branch = ir.functions.remove(branch);
-    let quotient = quotient_name(index);
     let position = ir
         .functions
         .iter()
-        .position(|function| function.name == quotient)
+        .position(|function| function.name == "q0")
         .expect("quotient should lower");
     ir.functions.insert(position, branch);
+}
+
+fn assert_layout_division(name: &str, source: &str, divisor: &str) {
+    let ir = lower_to_ir(source);
+    let program = try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int])
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert_long_quotient_run(name, &program, &["-Xverify:all"], &["1"], (0, "", ""));
+
+    let operation = format!("7 / {divisor}");
+    let start = source.find(&operation).expect("division in test source");
+    let location = DivisionLocation::new(source, start, &operation, divisor);
+    let trace_root = temp_dir(name);
+    let trace_path = trace_root.join("runtime-errors.tsv");
+    let output = run_jvm_program_with_env_and_java_args_when_java_is_available(
+        name,
+        &program,
+        &[("VELN_RUNTIME_ERRORS", trace_path.to_str().unwrap())],
+        &["-Xverify:all"],
+        &["0"],
+    )
+    .expect("the Java 25 test runtime should be available");
+    assert_long_quotient_result(name, &output, (1, "", &location.human()));
+    location.assert_trace(&trace_path);
+    let _ = fs::remove_dir_all(trace_root);
+}
+
+#[test]
+fn division_helpers_do_not_widen_later_loads_in_the_same_body() {
+    // With three-byte loads, the branch cannot reach across these literals
+    // and divisions; it fits with two-byte loads. The first "x" must remain
+    // after the divisions, and both arguments must enter the branch.
+    let source = format!(
+        "pub fn main(divisor: Int) -> ()\n  if divisor >= 0\n{}{}    ()\n  end\nend\n",
+        "    let _ = 7 / divisor\n".repeat(1_000),
+        "    \"x\"\n".repeat(6_500)
+    );
+    assert_layout_division("division-helper-load-width", &source, "divisor");
+}
+
+fn distinct_literal_functions(functions: usize, literals: usize) -> String {
+    use std::fmt::Write;
+
+    let mut source = String::new();
+    for i in 0..functions {
+        writeln!(source, "fn a{i}(d: Int) -> Int").unwrap();
+        for j in 0..literals {
+            writeln!(source, "  \"s{i}_{j}\"").unwrap();
+        }
+        source.push_str("  1\nend\n");
+    }
+    source
+}
+
+#[test]
+fn division_layout_retries_limits_reached_before_the_first_site() {
+    // Each prefix body fits by itself. Only three such bodies together
+    // exhaust the pool; the first division stays in the last method.
+    for (name, bodies, main) in [
+        ("division-pool-control", 2, "a0(d) + a1(d) + 7 / d"),
+        (
+            "division-pool-before-site",
+            3,
+            "a0(d) + a1(d) + a2(d) + 7 / d",
+        ),
+    ] {
+        let mut source = distinct_literal_functions(bodies, 12_000);
+        source.push_str(&format!("pub fn main(d: Int) -> Int\n  {main}\nend\n"));
+        assert_layout_division(name, &source, "d");
+    }
+
+    // A pool well below capacity already widens "x" in the next body.
+    // The same body fits when its constant loads are narrow. Neither
+    // body contains a site, so the retry must consider the later entry.
+    let prefix = distinct_literal_functions(1, 130);
+    for (name, body) in [
+        (
+            "division-branch-before-site",
+            format!(
+                "  if d >= 0\n{}    ()\n  end\n",
+                "    \"x\"\n".repeat(9_000)
+            ),
+        ),
+        (
+            "division-code-before-site",
+            "  \"x\"\n".repeat(17_000) + "  ()\n",
+        ),
+    ] {
+        let source = format!(
+            "{prefix}fn witness(d: Int) -> ()\n{body}end\npub fn main(d: Int) -> Int\n  let _ = a0(d)\n  witness(d)\n  7 / d\nend\n"
+        );
+        assert_layout_division(name, &source, "d");
+    }
 }
