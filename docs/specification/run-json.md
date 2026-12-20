@@ -37,13 +37,14 @@ A completed run uses schema version `veln-run-json/v0` and these fields:
 | --- | --- |
 | `command` | Always `"run"`. |
 | `status` | `"passed"`, `"failed"`, or `"error"`. |
-| `exit_code` | Captured Java process status, or `1` for a tool error. |
+| `exit_code` | Numeric Java process exit status, or `1` if the process has no numeric exit status or the report represents a tool error. |
 | `stdout` | Captured program standard output. |
 | `stderr` | Captured program standard error. |
 | `error` | `null` for a passed run; a structured error otherwise. |
 
-A passed run has a null `error`. A non-passed run causes the CLI to exit
-unsuccessfully. A normal runtime failure preserves the program output captured
+When the CLI emits a run envelope, it exits with status 0 for a passed run
+and status 1 otherwise, independent of the numeric status in the envelope.
+A normal runtime failure preserves the program output captured
 before and during the failure. When a structured runtime failure record exists,
 its message is primary instead of application text written to stderr. When no
 valid record exists, the first nonempty captured stderr line is primary. If
@@ -263,10 +264,10 @@ the runtime transport projection described above. A plain value without a
 recognized diagnostic form does not acquire typed fields.
 
 A generated binary-schema decoder that encounters integer division by zero in
-a predicate returns an ordinary entry result failure. Its envelope keeps
-`error.kind: "result"` and renders `schema predicate division by zero` in
-`details.value`; it does not project a generic runtime failure or a host
-arithmetic exception. The checked
+a predicate returns a plain `Err`. If the entry returns that error, the run
+report uses `error.kind: "result"` and renders `schema predicate division by
+zero` in `details.value`. It does not project a generic runtime failure or a
+host arithmetic exception. The checked
 [`binary-schema-predicate-division-by-zero-json`](../../examples/specification/run/binary-schema-predicate-division-by-zero-json/)
 case fixes this boundary.
 
@@ -350,13 +351,12 @@ escaped as `~0` and `/` as `~1`.
 
 If an entry returns a predicate failure from explicit `validate`, its
 `WithReason` result projects `schema.validation_failed` with the supplied
-`byte_offset`, the field or schema root in `field_path`, and `reason`. The
-reason distinguishes a false predicate from an evaluation failure such as
-integer division by zero. Unlike the generated binary decoder's predicate
-record, this projection has no `decoded_values` or `byte_preview`: explicit
-validation inspects a value, not input bytes. See
-[Schema execution](execution.md#schema-execution) for predicate ordering and
-which failures return a validation result.
+`byte_offset`, the path to the predicate's owning field or schema occurrence
+in `field_path`, and a `reason` that distinguishes a false predicate from an
+evaluation failure such as integer division by zero. This projection has no
+`decoded_values` or `byte_preview`: explicit validation inspects a value, not
+input bytes. See [Schema execution](execution.md#schema-execution) for path
+construction, predicate ordering, and which failures return a validation result.
 
 ### Value diagnostic projection
 

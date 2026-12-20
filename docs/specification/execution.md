@@ -1128,11 +1128,18 @@ in JVM modified UTF-8, or contains a method with more than 65,535 bytes of
 code or more than 65,535 operand stack slots. If a short branch is still out of
 range after retrying a located division layout, backend generation fails.
 
-Division location lookup does not reduce the entry method's code budget for
-run argument conversion or reusable test dispatch. A split program can use the
-same run argument-conversion budget as an unsplit program with the same entry
-signature. The entry method can use all 65,535 bytes. If it exceeds that limit,
-classfile generation fails before Java launches.
+Division location lookup runs in the failure reporter, outside the entry
+method. In `run`, split-class preparation also leaves the argument-conversion
+budget unchanged for the same entry signature. In a reusable `test` entry,
+split-class preparation and wider branches use space in the dispatch method.
+The 65,535-byte method limit still applies to both entries.
+
+Generated division location metadata is a classfile resource. Keep it on the
+classpath with the generated program classes so the entry can report source
+ranges after unwinding. For a custom program class name, the metadata filename
+is shorter than the function adapter filenames, so it does not impose a
+stricter filename component limit. All generated filenames remain subject to
+the filesystem's limits.
 
 Runtime contract predicate source is split across valid constant-pool strings
 and reconstructed without changing the diagnostic text. A predicate is
@@ -1362,15 +1369,19 @@ install that production client boundary.
   declaration order. A composed child's field and schema predicates run before
   the predicate on its containing field. Each schema-level predicate runs
   after that schema's field predicates. The first failed predicate returns
-  `schema.validation_failed` with the supplied offset and the failed field path
-  or schema root. Schema predicates evaluate integer bitwise operations with
+  `schema.validation_failed` with the supplied offset. Its path starts at the
+  terminal schema declaration and follows the containing fields to the field
+  or schema occurrence that owns the predicate. For example, the path is
+  `/Parent/child/value` for the child's `value` predicate, `/Parent/child`
+  for the child schema's predicate, and `/Parent` for the root schema's
+  predicate. Schema predicates evaluate integer bitwise operations with
   signed 64-bit two's-complement behavior. A dynamic shift count outside
   `0..63` stops execution with `runtime.invalid_shift_count`; it does not
   return a schema validation `Err`. Integer predicate division by a dynamic
   zero stays inside the schema-validation boundary. It returns
-  `schema.validation_failed` with the supplied offset, the field or schema
-  path, and a reason that identifies predicate evaluation failure; no host
-  arithmetic exception escapes. Predicate references retain decoded `Int` or
+  `schema.validation_failed` with the same offset and path rules and a reason
+  that identifies predicate evaluation failure. No host arithmetic exception
+  escapes. Predicate references retain decoded `Int` or
   `Bool` values. A `Bool` reference can be the predicate or an operand of
   Boolean equality and Boolean operators. Other decoded value types, including
   `String`, `Float`, and source ADTs, are rejected during schema analysis

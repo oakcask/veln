@@ -181,13 +181,13 @@ and payload segments for every visited value occurrence, including repeated
 uses of the same validation shape.
 
 A dynamic integer zero divisor inside a schema predicate stays inside the
-schema-validation result boundary. Explicit validation reports
-`schema.validation_failed` with the supplied offset and field or schema path;
-a generated binary decoder returns its schema predicate division failure as an
-ordinary entry `Err`. Neither path exposes a JVM arithmetic exception. The
-predicate and decoder boundaries are specified by the
-[execution specification](execution.md#runtime-readiness-and-host-boundaries),
-and `--json` projection is specified by [run JSON](run-json.md).
+[schema result boundary](execution.md#schema-execution). If the entry returns
+an error from explicit `validate`, human mode reports `schema.validation_failed`
+with the supplied offset and predicate path. If the entry returns the plain
+error from a generated binary decoder, human mode renders that error value.
+Neither path exposes a JVM arithmetic exception. Handling the error within the
+program does not by itself fail the run. See
+[run JSON result projections](run-json.md#returned-result-values) for machine output.
 
 If `net::system()` returns a host socket failure from `listen` or `connect` and
 the selected entry returns that `Err`, human mode prints the stable transport

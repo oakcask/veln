@@ -2989,9 +2989,9 @@ diagnostics use `boundary: "handler_operation_clause"` and do not emit a
 Advisory hole diagnostic fields, candidate eligibility, type-match ranking,
 and `satisfy` behavior are specified by [holes.md](holes.md). Candidate
 application-policy fields are specified by
-[repair-candidates.md](repair-candidates.md). Runtime failure projections,
-including located division, remainder, and shift failures, are specified by
-[run-json.md](run-json.md).
+[repair-candidates.md](repair-candidates.md). For runtime failures, see
+[run JSON](run-json.md#runtime-failures) for operator diagnostics or
+[test JSON](test-json.md#cases) for case failure records.
 
 ## Limits
 

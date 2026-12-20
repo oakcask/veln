@@ -172,11 +172,13 @@ Tests or doctests that return `Err(value)` are reported as failed cases with
 When the returned value is a source-visible `RuntimeDiagnostic(...)` payload,
 the details keep that rendered value and project contained byte, value, and
 protocol payload fields into the same structured diagnostic details used by
-`run --json`.
+`run --json`. If a test returns an explicit schema validation error, its
+`failure.details.byte_diagnostic` uses the same
+[byte diagnostic projection](run-json.md#byte-diagnostic-projection).
 
 Doctests with runtime failure metadata pass when the runtime failure details
-match the expected contract, ensure, or result failure. The pass case omits a
-failure record. If execution succeeds or produces a different runtime failure,
+match the expected contract, ensure, or result failure. A matching case has
+`failure: null`. If execution succeeds or produces a different runtime failure,
 the case is reported with `status: "failed"`,
 `reason: "expected_runtime_failure"`, and
 `failure.kind: "runtime_expectation"`. The failure details use
