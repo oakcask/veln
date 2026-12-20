@@ -114,22 +114,26 @@ expectation for that source. Discovery and analysis continue for other selected
 sources before the static gate blocks their cases. The virtual-source boundary
 is specified by
 [Call-site Declarations](call-site-declarations.md#declaration-behavior).
-Runtime contract failures use contract failure details; returned `Err(value)`
-uses result failure details. A computed zero divisor inside a runtime contract
-predicate terminates the selected case as a general runtime failure rather than
-as a contract failure. Closed scalar expressions use the shared
-[typed-IR folding boundary](types.md#closed-scalar-expression-folding). An
-ordinary `Int` division by zero that reaches the test runner terminates the
-case as a general runtime failure, including when the divisor is read from a
-binding. For a failed case without a runtime expectation, human `test`
+A violated contract uses contract failure details; a returned `Err(value)`
+uses result failure details. A zero divisor in a runtime contract predicate
+aborts predicate evaluation. If that failure reaches the test runner, it fails
+the case as a general runtime failure, not a violated contract. The same case
+classification applies when an ordinary `Int` division by zero reaches the
+runner, including when the divisor is read from a binding. A worker's division
+by zero can instead be observed as an `Err(JoinError)` by
+[`task::join`](effects.md#concurrency-calls). Closed scalar expressions use the
+shared [typed-IR folding boundary](types.md#closed-scalar-expression-folding).
+A remainder by zero or a shift by a count outside `0..63` that reaches the
+runner also fails the case as a general runtime failure.
+
+For a general runtime failure without a runtime expectation, human `test`
 prints `not ok` and reports the process exit status, not the divisor location.
 It does not replay the JVM's captured stderr. The located diagnostic can appear
 as an [aggregate stderr event](test-json.md#stdio-events) in `test --json`.
-Remainder by a computed zero and a shift by a computed count outside
-`0..63` also terminate the case as general runtime failures. The test failure
-record does not project the structured `runtime.division_by_zero`,
-`runtime.remainder_by_zero`, or `runtime.invalid_shift_count` details provided
-by [`run --json`](run-json.md#runtime-failures).
+The test failure record does not project the structured
+`runtime.division_by_zero`, `runtime.remainder_by_zero`, or
+`runtime.invalid_shift_count` details provided by
+[`run --json`](run-json.md#runtime-failures).
 A runtime expectation passes only when the actual structured failure matches.
 A different failure or successful execution fails with
 `reason: "expected_runtime_failure"`. Missing Java is a case error with

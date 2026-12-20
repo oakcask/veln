@@ -16,12 +16,12 @@ or schemas.
 
 ## Task failure boundary
 
-`task::join` does not catch panic-like task failures as recoverable join
-results. When it observes an ordinary runtime failure, a contract failure, or
-another non-cancellation host failure from the task, propagate that failure.
-Preserve its original category, available source locations, and cleanup-related
-context. Do not replace it with `Err(JoinError)` or reclassify a contract or host
-failure as an arithmetic failure. Message text does not determine the category.
+Under the proposed rule, `task::join` propagates ordinary runtime failures,
+contract failures, and other non-cancellation host failures from the task.
+Preserve the original failure category, available source locations, and
+cleanup-related context. Do not replace the failure with `Err(JoinError)` or
+reclassify a contract or host failure as an arithmetic failure. Message text
+does not determine the category.
 This rule also applies when a task fails while joining another failed task.
 
 Normal completion returns `Ok(value)`, including `Ok(Err(error))` when the

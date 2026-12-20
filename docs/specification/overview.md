@@ -51,9 +51,11 @@ The following behavior is fixed for the implemented slice:
   source tree moves between absolute roots. See
   [call-site-declarations.md](call-site-declarations.md#declaration-behavior).
 - Analysis diagnostics use the stable top-level check JSON envelope described
-  in [diagnostics-json.md](diagnostics-json.md). Runtime failure reports follow
-  the separate [run JSON](run-json.md#runtime-failures) and
-  [test JSON](test-json.md#cases) contracts.
+  in [diagnostics-json.md](diagnostics-json.md). JSON runtime failure reports
+  follow the separate [run JSON](run-json.md#runtime-failures) and
+  [test JSON](test-json.md#cases) contracts. For human runtime output, see
+  [run errors](command-run.md#human-output-and-errors) and
+  [test failures](command-test.md#gates-and-failures).
 - Human diagnostics keep the primary message focused on the failed fact at the
   reported span; causes, provenance, and repair hints belong in related notes.
 - A named-generic argument or function input, variadic-element, result, or

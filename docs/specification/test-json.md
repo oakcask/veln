@@ -145,12 +145,15 @@ cases with `failure.kind: "contract"`. The failure details use
 - `node_id`: the contract node identifier
 - `span`: the source span for the failed clause
 
-A computed zero divisor reached while evaluating a runtime contract predicate
-terminates the case before a contract result exists. An ordinary `Int`
-division by zero also fails the case if the failure reaches the test runner,
-whether the divisor is read from a binding or folded to zero. A remainder by a
-computed zero and a shift by a computed count outside `0..63` fail the case as
-well. The runner records a general runtime failure with `kind: "runtime"`,
+A zero divisor in a runtime contract predicate aborts predicate evaluation
+without a Boolean result. If that failure reaches the test runner, it fails
+the case as a general runtime failure, not a violated contract. The same case
+classification applies to an uncaught ordinary `Int` division by zero, a
+remainder by zero, or a shift by a count outside `0..63`. If
+[`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)` for a
+worker's division by zero, that failure does not by itself fail the case.
+
+For a general runtime failure, the runner records `kind: "runtime"`,
 `details: {}`, and a message reporting the process exit status. This record
 appears as `failure` when the case has no runtime expectation, or as
 `failure.details.actual` when it does not match the case's runtime expectation.
@@ -296,10 +299,10 @@ defines the child-handler restoration and cancellation behavior.
 ## Static Gate
 
 Parse and semantic diagnostics in the selected test analysis set block the
-suite before Java compilation or execution. The top-level status is `blocked`,
-and diagnostics are reported in the run-level `diagnostics` array. Source
-identifier casing diagnostics outside the selected test analysis set are not
-reported by that invocation and do not block the selected suite.
+suite before JVM classfile generation or Java launch. The top-level status is
+`blocked`, and the run-level `diagnostics` array contains the diagnostics.
+Source identifier casing diagnostics outside the selected test analysis set
+are not reported by that invocation and do not block the selected suite.
 Source-path-derived module identity casing follows the same gate; a blocking
 gate does not launch Java.
 

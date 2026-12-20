@@ -182,12 +182,13 @@ For a nonzero divisor, runtime integer remainder computes `q = trunc(a / b)`
 and `r = a - q * b` over mathematical integers, then returns `r`. Minimum
 `Int` remainder by `-1` is `0`. A computed zero divisor reports
 `runtime.remainder_by_zero` at the divisor instead of reporting a violated
-contract or exposing a host exception. If an `Int` division written in a
-runtime-required predicate evaluates a zero divisor, it fails before the
+contract or exposing a host exception. If an `Int` division written directly
+in a runtime-required predicate evaluates a zero divisor, it fails before the
 predicate returns a Boolean result. On the JVM this is a host arithmetic
-failure, not a failed contract check or the
-[located division failure](execution.md#runtime-readiness-and-host-boundaries)
-reported for ordinary executable expressions.
+failure, not a failed contract check. An ordinary function called from a
+predicate still uses the
+[located division behavior](execution.md#runtime-readiness-and-host-boundaries)
+for divisions written in its body.
 
 The shared multiply-level precedence and left associativity also determine the
 numeric type of a mixed expression. For example, `1 % 2 / 2` groups as

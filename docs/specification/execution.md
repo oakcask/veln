@@ -1085,14 +1085,20 @@ exceed a method limit before the first division is emitted. Bodies can still
 share a class in the new layout, so a caller does not need a distinct class
 reference for each callee.
 
-Before splitting a rejected group further, the backend can retry that group
-with narrow loads for early shared constants used by the group. This can
-recover a method near its code or branch limit when its constant was first
-used in a different group or when a division diagnostic reference widened the
-load in the shared layout. When an earlier method exceeds its code or branch
-limit, the backend can still discover eligible loads in later methods. The
-retry reserves space only for eligible constants used in the group, not for
-unused constants from the shared pool.
+Before splitting a rejected group further, the backend can retry it with
+narrow loads (one-byte constant-pool indexes). The candidates are early
+integer and string constants in shared layout order that fit the narrow index
+range without counting other entries, such as method references. This can
+recover a method near its code or branch limit even if a division diagnostic
+reference widened a load in the shared layout or an earlier group first used
+the constant.
+
+The backend can continue collecting candidates after a method exceeds its code
+or branch limit. Later methods can contribute candidates in the shared layout
+and can establish which candidates a split group uses. The group retry
+reserves narrow slots only for candidates used by that group. The retry can
+therefore recover more than one method that needs narrow loads without
+copying unused constants between classes.
 
 Each body and its division helpers must still fit in one class, and the final
 layout must accommodate cross-class references. Rejected helper calls and
@@ -1686,8 +1692,8 @@ than degrading it to a generic rendered result value.
 - JVM division tests in
   [`division_codegen.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen.rs)
   check bytecode verification for wide calls, long branches, and long methods.
-  Contract arithmetic stays unlocated even when the same method contains a
-  located division. The separate
+  A division written directly in a contract predicate stays unlocated even
+  when the same method contains a located division. The separate
   [`division_stack.rs`](../../crates/veln-backend-jvm/src/tests/division_stack.rs)
   tests use fresh interpreted Java processes with a bounded stack on Linux
   x86-64. They check that deep recursion preserves these distinct arithmetic
@@ -1702,9 +1708,11 @@ than degrading it to a generic rendered result value.
   shared pool, but the program still verifies and runs with a nonzero divisor
   when the constant's first user moves to another class. Separate regressions
   check nonzero execution when the located call reference widens shared loads,
-  including when an earlier method goes over the code limit before a later
-  method's constant is discovered. A generated program checks that a method with
-  many callees can still run when a division-heavy group has to be split.
+  including when two methods need narrow loads and the first exceeds the
+  code limit before the second method's constant is discovered. The control
+  checks the later method with the first already within the code limit.
+  A generated program checks that a method with many callees can still run
+  when a division-heavy group has to be split.
   The retry regression checks JVM verification and normal execution after
   a group with pending division helpers exceeds the short branch limit. It also
   checks the exact divisor and operation ranges when the retried program
