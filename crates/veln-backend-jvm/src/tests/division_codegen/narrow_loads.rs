@@ -224,7 +224,7 @@ fn division_sites_preserve_shared_loads_after_pool_exhaustion() {
     let program = try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int])
         .unwrap_or_else(|error| panic!("{name}: {error}"));
     assert_long_quotient_run(name, &program, &["-Xverify:all"], &["2"], (0, "after", ""));
-    assert_zero_division_site(name, &program, &source, "divisor", "1");
+    assert_zero_division_site(name, &program, &source, "divisor", "1", "");
 }
 
 fn append_literal_prefix(source: &mut String, prefix: &str, count: usize) {

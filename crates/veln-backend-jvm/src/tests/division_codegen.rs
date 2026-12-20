@@ -147,7 +147,7 @@ fn located_division_preserves_long_custom_program_class_names() {
         &["1"],
         (0, "", ""),
     );
-    assert_zero_division_site("long-custom-class-zero", &program, source, "d", "0");
+    assert_zero_division_site("long-custom-class-zero", &program, source, "d", "0", "");
 }
 
 #[test]
@@ -192,7 +192,7 @@ fn located_division_preserves_long_custom_program_class_names_when_split() {
     );
     let name = "long-custom-split-class";
     assert_long_quotient_run(name, &program, &["-Xverify:all"], &["1"], (0, "", ""));
-    assert_zero_division_site(name, &program, source, "n", "0");
+    assert_zero_division_site(name, &program, source, "n", "0", "");
 }
 
 const DIVISIONS_PER_LONG_METHOD: usize = 4_800;
@@ -471,7 +471,10 @@ fn long_quotient_fixture(count: usize) -> (String, TypedProgram, Vec<String>) {
 // Reuse the second division as bytecode ballast. The first site's span
 // remains distinct so a failure there cannot be attributed to the padding.
 fn pad_divisions(function: &mut veln_ir::IrFunction, count: usize) {
-    let statements = &mut function.body.statements;
+    pad_division_statements(&mut function.body.statements, count);
+}
+
+fn pad_division_statements(statements: &mut Vec<veln_ir::IrStmt>, count: usize) {
     let padding = statements[1].clone();
     statements.splice(2..2, std::iter::repeat_n(padding, count - 2));
 }
@@ -496,7 +499,7 @@ fn assert_layout_division(name: &str, source: &str, divisor: &str) {
     let program = try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int])
         .unwrap_or_else(|error| panic!("{name}: {error}"));
     assert_long_quotient_run(name, &program, &["-Xverify:all"], &["1"], (0, "", ""));
-    assert_zero_division_site(name, &program, source, divisor, "0");
+    assert_zero_division_site(name, &program, source, divisor, "0", "");
 }
 
 fn assert_zero_division_site(
@@ -505,6 +508,7 @@ fn assert_zero_division_site(
     source: &str,
     divisor: &str,
     arg: &str,
+    expected_stdout: &str,
 ) {
     let operation = format!("7 / {divisor}");
     let start = source.find(&operation).expect("division in test source");
@@ -519,50 +523,77 @@ fn assert_zero_division_site(
         &[arg],
     )
     .expect("the Java 25 test runtime should be available");
-    assert_long_quotient_result(name, &output, (1, "", &location.human()));
+    assert_long_quotient_result(name, &output, (1, expected_stdout, &location.human()));
     location.assert_trace(&trace_path);
     let _ = fs::remove_dir_all(trace_root);
 }
 
 #[test]
 fn division_layout_preserves_a_caller_with_many_distinct_callees() {
-    use std::fmt::Write;
-
     // The unsplit program fit before locating divisions. Giving every
-    // function its own class overflows the pool of main (which has no
+    // function its own class overflows the pool of the caller (which has no
     // division) with thousands of otherwise unnecessary class constants.
-    let divisions = "    let _ = 7 / d\n".repeat(2_400);
-    let mut source = String::new();
-    for i in 0..4 {
-        writeln!(
-            source,
-            "fn block{i}(d: Int) -> ()\n  if d >= 0\n{divisions}    ()\n  end\nend"
-        )
-        .unwrap();
-    }
-    source.push_str("fn f0() -> ()\n  ()\nend\npub fn main(d: Int) -> ()\n");
-    for i in 0..4 {
-        writeln!(source, "  block{i}(d)").unwrap();
-    }
-    source.push_str("  f0()\n  ()\nend\n");
-
+    let source = fan_out_source();
     let mut ir = lower_to_ir(&source);
+    for function in &mut ir.functions[..4] {
+        pad_branch_divisions(function, 2_400);
+    }
     add_noop_callees(&mut ir, 13_200);
     let name = "division-many-callees";
     let program = try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int])
         .unwrap_or_else(|error| panic!("{name}: {error}"));
-    assert_long_quotient_run(name, &program, &["-Xverify:all"], &["1"], (0, "", ""));
-    assert_zero_division_site(name, &program, &source, "d", "0");
+    assert!(program_is_split(&program), "expected split fan-out program");
+    // All nonzero calls run before the marker. Then a zero checks the exact
+    // ranges using the same JVM launch and the same generated adapters.
+    assert_zero_division_site(name, &program, &source, "d", "0", "fan-out complete|");
+}
+
+fn fan_out_source() -> String {
+    use std::fmt::Write;
+
+    let mut source = String::new();
+    for i in 0..4 {
+        writeln!(
+            source,
+            "fn block{i}(d: Int) -> ()\n  if d >= 0\n    let _ = 7 / d\n    let _ = 7 / d\n    ()\n  end\nend"
+        )
+        .unwrap();
+    }
+    source.push_str("fn f0() -> ()\n  ()\nend\nfn fan_out(d: Int) -> ()\n");
+    for i in 0..4 {
+        writeln!(source, "  block{i}(d)").unwrap();
+    }
+    source.push_str(concat!(
+        "  f0()\n  ()\nend\n",
+        "pub fn main(d: Int) -> () effects [stdio]\n",
+        "  fan_out(d + 1)\n  stdio::print(\"fan-out complete|\")\n  block0(d)\nend\n",
+    ));
+    source
+}
+
+fn pad_branch_divisions(function: &mut veln_ir::IrFunction, count: usize) {
+    let IrStmtKind::Return { value } = &mut function.body.statements[0].kind else {
+        panic!("expected a returned conditional in {}", function.name);
+    };
+    let IrExprKind::Match { arms, .. } = &mut value.kind else {
+        panic!("expected conditional arms in {}", function.name);
+    };
+    let IrExprKind::CleanupRegion { region } = &mut arms[0].value.kind else {
+        panic!("expected a taken branch body in {}", function.name);
+    };
+    pad_division_statements(&mut region.statements, count);
 }
 
 fn add_noop_callees(ir: &mut TypedProgram, count: usize) {
     // The frontend only needs to lower one representative direct call. The
     // backend still sees the same number of distinct emitted function names.
-    let mut main = ir.functions.pop().expect("main must lower last");
+    let entry = ir.functions.pop().expect("entry must lower last");
+    let mut caller = ir.functions.pop().expect("fan-out caller");
     let seed = ir.functions.last().expect("direct callee").clone();
-    assert_eq!(main.name, "main");
+    assert_eq!(entry.name, "main");
+    assert_eq!(caller.name, "fan_out");
     assert_eq!(seed.name, "f0");
-    let statements = &mut main.body.statements;
+    let statements = &mut caller.body.statements;
     let tail = statements.pop().expect("unit return");
     let call = statements.last().expect("direct call").clone();
     for index in 1..count {
@@ -582,7 +613,7 @@ fn add_noop_callees(ir: &mut TypedProgram, count: usize) {
         statements.push(call);
     }
     statements.push(tail);
-    ir.functions.push(main);
+    ir.functions.extend([caller, entry]);
 }
 
 #[test]
