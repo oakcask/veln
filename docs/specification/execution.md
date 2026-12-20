@@ -749,10 +749,12 @@ it reads a binding or folds to zero. Earlier output remains observable,
 registered `defer` computations run once as their scopes unwind, and later
 statements on the failing path do not execute. When division by zero is the
 uncaught primary failure, the JVM entry boundary resolves its source location
-after unwinding. It reports `runtime.division_by_zero` at the divisor and
-identifies the failing operation in a related note, even when several
-operations appear on the same source line or JVM throwable stack traces are
-disabled. The JVM's classfile and stack limits still apply.
+from the generated metadata after unwinding. It reports
+`runtime.division_by_zero` at the divisor and identifies the failing operation
+in a related note, even when several operations appear on the same source line
+or JVM throwable stack traces are disabled. See
+[JVM classfile limits](#jvm-classfile-limits) for the requirements when
+running the generated artifacts directly.
 
 This located failure does not apply to `Float` division or to division
 operators written in [contract predicates](contracts.md#runtime-obligations),
@@ -977,12 +979,15 @@ Every registered cleanup runs even when an earlier cleanup fails. If the
 region was successful, the first cleanup failure becomes primary after all
 cleanup has run. If a contract failure, runtime failure, or cancellation was
 already primary, it remains primary and cleanup failures are attached in
-execution order as related failures. Human execution prints those failures as ordered related
-cleanup lines; run JSON exposes the same order in `error.related`. Task
-cancellation waits for the task worker to leave its cleanup regions before
-join reports cancellation. The effect boundary during unwinding is specified by
-[effects.md](effects.md#effect-labels). The backend transfers a successful
-`begin` value only after that region's cleanup completes.
+execution order as related failures. When the JVM renders a Veln diagnostic,
+human `run` prints ordered related cleanup lines and
+[run JSON](run-json.md#runtime-failures) exposes them in `error.related`.
+When the JVM instead prints a host stack trace, the suppressed failures stay
+in that output. Task cancellation waits for the task worker to leave its
+cleanup regions before join reports cancellation. See
+[Effects](effects.md#effect-labels) for the effect boundary during unwinding.
+The backend transfers a successful `begin` value only after that region's
+cleanup completes.
 
 ### Ordered handler lists
 
@@ -1078,17 +1083,18 @@ in the same class to keep the call at two operands. The helper still uses
 space in the class's constant pool.
 
 If a program contains a located division and the shared layout exceeds the
-constant-pool, method code, or short branch limit, the backend retries with
-groups of function bodies in separate classes. The retry applies even if a
-body without division exhausts the shared pool or if wider constant loads
-exceed a method limit before the first division is emitted. Bodies can still
-share a class in the new layout, so a caller does not need a distinct class
-reference for each callee.
+constant-pool, method code, or short branch limit, the backend retries the
+layout. The retry applies even if a body without division exhausts the
+shared pool or if wider constant loads exceed a method limit before the first
+division is emitted. A program with multiple function bodies can split into
+separate classes. Bodies can still share a class, so a caller does not need a
+distinct class reference for each callee.
 
-Before splitting a rejected group further, the backend can retry it with
-narrow loads (one-byte constant-pool indexes). This can recover a method near
-its code or branch limit even if diagnostics widened a load or an earlier
-group first loaded the constant.
+The backend can retry a rejected group with narrow loads (one-byte
+constant-pool indexes), even if the group contains only one body and cannot
+be split further. This can recover a method near its code or branch limit
+even if diagnostics widened a load or an earlier group first loaded the
+constant.
 
 The shared layout considers string and JVM `Integer` constants in order of
 first program load. The narrow index budget includes the slots for those
@@ -1134,13 +1140,18 @@ budget unchanged for the same entry signature. In a reusable `test` entry,
 split-class preparation and wider branches use space in the dispatch method.
 The 65,535-byte method limit still applies to both entries.
 
-Generated division location metadata is a classfile resource. Keep it on the
-classpath with the generated program classes so the entry can report source
-ranges after unwinding. For a custom program class name, the metadata filename
-is shorter than the function adapter filenames, so it does not impose a
-stricter filename component limit. Additional body class filenames do not grow
-with the custom program class name. All generated filenames remain subject to
-the filesystem's limits.
+When deploying generated classfiles directly, keep all emitted artifacts on
+the classpath under their emitted names. This includes the additional body
+classes in a split layout and the division location metadata, which the runtime
+reads as a classfile resource after unwinding. If the metadata resource is
+absent, an uncaught division by zero still fails with status 1. The JVM reports
+the arithmetic failure without a Veln diagnostic ID or source ranges.
+
+A custom program class name does not lengthen the filenames of additional body
+classes. The division metadata filename is shorter than the function adapter
+filenames. Neither splitting nor emitting division metadata therefore reduces
+the filename space available to the custom program class name. All generated
+filenames remain subject to the filesystem's limits.
 
 Runtime contract predicate source is split across valid constant-pool strings
 and reconstructed without changing the diagnostic text. A predicate is

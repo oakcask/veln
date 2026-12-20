@@ -135,9 +135,10 @@ cleanup-specific detail is `phase: "runtime"`, and its message is
 `network system cleanup could not confirm closure of N resource(s) with M producer(s) still active`,
 where `N` and `M` are the retained-resource and active-producer counts after
 the bounded cleanup attempts. It does not project the operation, resource id,
-lifecycle phase, or commit facts from an individual close attempt. When a
-contract failure, another runtime failure, or cancellation is already primary,
-the same cleanup failure is instead appended to `related` as described above.
+lifecycle phase, or commit facts from an individual close attempt. If another
+failure is already primary, it remains primary. The cleanup failure appears
+in `related` when the JVM renders a Veln diagnostic. If the JVM instead prints
+a host stack trace, the suppressed failure stays in captured `stderr`.
 
 A contract failure has `error.kind: "contract"` and details:
 
@@ -336,12 +337,13 @@ Format-neutral runtime refinement validation reports these result failures in
 | `schema.variant_refinement_mismatch` | The exact supplied `byte_offset`, a `field_path` starting at the terminal schema declaration, passing through containing composed-schema or anonymous-record fields, source-ADT constructor and named or positional payload segments, decimal list or vector indices, and dictionary keys before the rejected field, plus `reason` naming the actual and admitted variants. |
 | `schema.validation_offset_invalid` | The exact negative supplied `byte_offset`, the terminal schema declaration root in `field_path`, and `reason` naming the rejected offset. |
 
-Both failures retain the supplied offset. Their paths do not start at a public
-alias used to reach the terminal schema. Source-ADT constructors and payloads
-use `field` segments; positional payload names are zero-based decimal indices.
-Regular direct and mutual recursion appends those segments for every visited
-value occurrence, including repeated uses of the same validation shape. The
-checked
+Explicit validation retains the supplied offset. Its `field_path` starts with
+a segment of `kind: "schema"` whose `name` is the terminal schema declaration,
+not the public alias used to reach it. All subsequent segments have
+`kind: "field"`, including source-ADT constructors and payloads. Positional
+payload names are zero-based decimal indices. Direct and mutual recursion
+appends path segments for every visited value occurrence, including repeated
+uses of the same validation shape. The checked
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case fixes the resulting deep recursive path.
 Container indices and dictionary keys also use `field` segments whose `name`

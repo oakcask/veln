@@ -50,9 +50,9 @@ The following behavior is fixed for the implemented slice:
   unchanged when retained past the originating function return or when the
   source tree moves between absolute roots. See
   [call-site-declarations.md](call-site-declarations.md#declaration-behavior).
-- `check --json` and static failures from `run --json` use the shared
-  [diagnostic envelope](diagnostics-json.md). `test --json` uses the same
-  diagnostic objects inside its [test envelope](test-json.md#envelope).
+- `check --json` and the [`run --json` diagnostic gate](run-json.md#static-diagnostic-gate)
+  use the shared [diagnostic envelope](diagnostics-json.md). `test --json`
+  uses the same diagnostic objects inside its [test envelope](test-json.md#envelope).
   Runtime failures follow the separate [run JSON](run-json.md#runtime-failures)
   and [test JSON](test-json.md#cases) contracts. For human runtime output, see
   [run errors](command-run.md#human-output-and-errors) and
