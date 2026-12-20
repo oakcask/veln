@@ -308,39 +308,13 @@ impl FunctionBytecodeEmitter<'_, '_> {
             code.bind(node.label);
             self.prepare_unwind_node(node.parent, scratch_base);
             let target = self.return_unwind_target(node.parent, return_label);
-            match node.action {
-                UnwindAction::Cleanup(cleanup) => {
-                    let cleanup_failure_handler =
-                        self.emit_cleanup_with_failure_handler(code, &cleanup);
-                    code.branch_wide_to(target);
-                    code.bind(cleanup_failure_handler);
-                    code.astore(self.unwind_result);
-                    let failure_target = self.exception_unwind_target(
-                        node.parent,
-                        throw_label.expect("exception unwind label"),
-                    );
-                    code.branch_wide_to(failure_target);
-                }
-                UnwindAction::PopHandler => {
-                    let cleanup_start = code.mark();
-                    self.emit_pop_handler(code);
-                    let cleanup_end = code.mark();
-                    code.branch_wide_to(target);
-                    let cleanup_failure_handler = code.new_label();
-                    code.add_exception_handler_to_label(
-                        cleanup_start,
-                        cleanup_end,
-                        cleanup_failure_handler,
-                    );
-                    code.bind(cleanup_failure_handler);
-                    code.astore(self.unwind_result);
-                    let failure_target = self.exception_unwind_target(
-                        node.parent,
-                        throw_label.expect("exception unwind label"),
-                    );
-                    code.branch_wide_to(failure_target);
-                }
-            }
+            let failure_handler = self.emit_unwind_action(code, node.action);
+            code.branch_wide_to(target);
+            code.bind(failure_handler);
+            code.astore(self.unwind_result);
+            let failure_target = self
+                .exception_unwind_target(node.parent, throw_label.expect("exception unwind label"));
+            code.branch_wide_to(failure_target);
         }
         code.bind(return_label);
         let result = self.unwind_result;
@@ -365,35 +339,13 @@ impl FunctionBytecodeEmitter<'_, '_> {
             code.bind(node.exception_action_label);
             self.prepare_unwind_node(node.parent, scratch_base);
             let target = self.exception_unwind_target(node.parent, throw_label);
-            match node.action {
-                UnwindAction::Cleanup(cleanup) => {
-                    let cleanup_failure_handler =
-                        self.emit_cleanup_with_failure_handler(code, &cleanup);
-                    code.branch_wide_to(target);
-                    code.bind(cleanup_failure_handler);
-                    let cleanup_failure = self.alloc_local();
-                    code.astore(cleanup_failure);
-                    self.emit_attach_cleanup_failure(code, self.unwind_result, cleanup_failure);
-                    code.branch_wide_to(target);
-                }
-                UnwindAction::PopHandler => {
-                    let cleanup_start = code.mark();
-                    self.emit_pop_handler(code);
-                    let cleanup_end = code.mark();
-                    code.branch_wide_to(target);
-                    let cleanup_failure_handler = code.new_label();
-                    code.add_exception_handler_to_label(
-                        cleanup_start,
-                        cleanup_end,
-                        cleanup_failure_handler,
-                    );
-                    code.bind(cleanup_failure_handler);
-                    let cleanup_failure = self.alloc_local();
-                    code.astore(cleanup_failure);
-                    self.emit_attach_cleanup_failure(code, self.unwind_result, cleanup_failure);
-                    code.branch_wide_to(target);
-                }
-            }
+            let failure_handler = self.emit_unwind_action(code, node.action);
+            code.branch_wide_to(target);
+            code.bind(failure_handler);
+            let cleanup_failure = self.alloc_local();
+            code.astore(cleanup_failure);
+            self.emit_attach_cleanup_failure(code, self.unwind_result, cleanup_failure);
+            code.branch_wide_to(target);
         }
         code.bind(throw_label);
         code.aload(self.unwind_result);
@@ -405,17 +357,16 @@ impl FunctionBytecodeEmitter<'_, '_> {
         self.next_local = scratch_base;
     }
 
-    fn emit_cleanup_with_failure_handler(
-        &mut self,
-        code: &mut MethodCode,
-        cleanup: &RegisteredCleanup,
-    ) -> usize {
-        let cleanup_start = code.mark();
-        self.emit_registered_cleanup(code, cleanup);
-        let cleanup_end = code.mark();
-        let cleanup_failure_handler = code.new_label();
-        code.add_exception_handler_to_label(cleanup_start, cleanup_end, cleanup_failure_handler);
-        cleanup_failure_handler
+    fn emit_unwind_action(&mut self, code: &mut MethodCode, action: UnwindAction) -> usize {
+        let start = code.mark();
+        match action {
+            UnwindAction::Cleanup(cleanup) => self.emit_registered_cleanup(code, &cleanup),
+            UnwindAction::PopHandler => self.emit_pop_handler(code),
+        }
+        let end = code.mark();
+        let failure_handler = code.new_label();
+        code.add_exception_handler_to_label(start, end, failure_handler);
+        failure_handler
     }
 
     fn return_unwind_target(&self, parent: Option<usize>, return_label: usize) -> usize {
