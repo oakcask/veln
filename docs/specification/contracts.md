@@ -108,10 +108,12 @@ result. A non-`Int` operand reports `type.mismatch`. A literal integer zero
 divisor reports `type.remainder_by_zero` at the divisor, with the operation
 as related context, and the invalid predicate does not become a runtime
 obligation. A non-`Int` zero such as `0.0` reports only the operand
-`type.mismatch`; it does not also report `type.remainder_by_zero`. Unlike the
-[ordinary constant-divisor rule](types.md#constant-integer-divisors), this
-predicate rule does not reject a computed zero divisor such as `1 - 1` at
-source checking.
+`type.mismatch`; it does not also report `type.remainder_by_zero`.
+The [ordinary constant-divisor rule](types.md#constant-integer-divisors) does
+not apply to predicate expressions. For example, `value / 0` and
+`value % (1 - 1)` with `value: Int` pass the divisor admission check in a
+predicate. If reached in a runtime obligation, they can fail during
+[predicate evaluation](#runtime-obligations).
 
 Grouping, numeric prefix operators, comparisons, Boolean composition, and pure
 call arguments preserve this typing. They do not reassociate or reject an

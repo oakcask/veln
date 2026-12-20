@@ -104,7 +104,10 @@ and the rejected run creates no backend artifact or Java process.
 
 An ordinary [constant-zero `Int` divisor](types.md#constant-integer-divisors)
 in a reachable declaration also uses the static diagnostic envelope, not a
-runtime failure record.
+runtime failure record. The checked
+examples in `examples/specification/run/integer-division-static-zero-json/`
+and `examples/specification/run/integer-remainder-static-zero-json/`
+exercise this gate with no Java launcher available.
 
 A named-generic argument or function input, variadic-element, result, or
 effect-set mismatch also uses the shared diagnostic envelope. The command
@@ -265,14 +268,17 @@ located rule when the predicate calls that function. If
 arithmetic failure and the caller completes normally, the report has no
 arithmetic error.
 
-A remainder divisor that evaluates to zero at runtime uses
-`details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric
-`divisor: 0`. `divisor_span` identifies the divisor expression and
-`operation_span` identifies the complete operation. The primary message is
-`remainder divisor is zero`. Captured output remains in `stdout`; the human
-command renders the divisor location and the related operation location
-without exposing a host arithmetic exception. A zero divisor evaluated inside
-a runtime contract predicate uses this same record instead of a contract
+If integer remainder by zero is the uncaught primary failure, the run report
+has `status: "failed"`, `exit_code: 1`, and `error.kind: "runtime"`. Its details
+use `phase: "runtime"`, `id: "runtime.remainder_by_zero"`, `operator: "%"`, and
+numeric `divisor: 0`. `divisor_span` identifies the divisor expression and
+`operation_span` identifies the complete remainder. The primary message is
+`remainder divisor is zero`. The first related object has `kind: "operation"`
+and the same span as `operation_span`. Earlier output and output from
+registered cleanup remain in `stdout`. The envelope's `stderr` string contains
+the located diagnostic and operation note; the command does not forward those
+lines to its own stderr in JSON mode. A zero divisor of `%` inside a runtime
+contract predicate uses the same runtime failure record instead of a contract
 failure record. The checked
 [`binding-sourced remainder case`](../../examples/specification/run/integer-remainder-zero-json/)
 checks the exact spans, prior output, and cleanup.

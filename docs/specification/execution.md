@@ -745,10 +745,8 @@ rather than raising a runtime error.
 
 Ordinary `Int` division and remainder with a
 [constant-zero divisor](types.md#constant-integer-divisors) fail source
-checking before execution. The checked
-`examples/specification/run/integer-division-static-zero-json/` and
-`examples/specification/run/integer-remainder-static-zero-json/` examples
-verify this boundary without a Java launcher.
+checking before execution. [Run JSON](run-json.md#static-diagnostic-gate)
+describes the launch gate and its checked evidence.
 
 If an executable `Int` division receives zero at runtime, the operation
 fails. For example, the divisor can read a binding containing zero.

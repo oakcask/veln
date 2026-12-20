@@ -176,9 +176,12 @@ applies when `%` is nested in a pure call argument, before the enclosing call
 result is checked as the Boolean predicate. The operand failure is not replaced
 by `hole.satisfy_type_mismatch` or `hole.satisfy_unsupported_construct`.
 
-A hole blocks execution. Therefore, a computed zero divisor inside `satisfy`
-does not produce `runtime.remainder_by_zero`; a nonliteral remainder
-relationship remains unresolved repair analysis.
+The [ordinary constant-divisor rule](types.md#constant-integer-divisors) does
+not apply inside `satisfy`. For an `Int` candidate, `candidate / 0` and
+`candidate % (1 - 1)` are not rejected by that rule. A nonliteral remainder
+relationship remains unresolved in repair analysis. A hole blocks execution,
+so these expressions cannot cause a runtime failure while it remains
+unfilled.
 
 ## Safe repair classes
 

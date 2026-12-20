@@ -2306,6 +2306,15 @@ refused. Thus a Boolean result can contradict an `Int` field even when it
 contains a refused integer division. This type evidence alone does not admit
 evaluation, a call, or a private-signature constraint.
 
+A divisor certificate checks the operator site. The model also checks a
+[direct refusal in an argument block](#refusal-in-an-argument-block), but
+neither check proves that a refusal carried through a saved call result or
+collection excludes later private-signature constraints. The
+[private scalar comparison](#private-scalar-evidence) takes local call
+admission as input. The compiler tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery.rs` cover those carried
+refusals separately.
+
 If the model proves refusal but the observation is missing, or if the
 observation contradicts the independent proof, the comparison fails. It
 also rejects observations attached to the wrong operand or operator. A missing

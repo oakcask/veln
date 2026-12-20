@@ -280,6 +280,14 @@ an independent initializer type without treating recovery as a passing check.
 
 ## Remaining private evidence
 
+Extend the private comparison beyond the
+[local divisor certificate](../specification/typing/README.md#integer-operator-admission).
+Prove that a constant-zero divisor refusal carried through a saved call
+result or a whole-collection comparison cannot constrain a later private
+call, even after an explicit binding annotation. Compare with a clean call
+that does contribute and check that reordering the two calls does not turn
+the refused one into a constraint source.
+
 Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
 to check independent argument provenance beyond closed identity calls. Account for
 explicit argument resolution beyond [committed explicit scalars](../specification/typing/README.md#committed-explicit-scalar-producers) and the [uncommitted scalar check](../specification/typing/README.md#uncommitted-scalar-producers), selected generic values beyond closed unit sinks, caller expectations beyond closed tail chains and fixed scalar callback inputs,

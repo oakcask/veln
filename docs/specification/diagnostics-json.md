@@ -500,8 +500,10 @@ diagnostic without an additional type error from the recovery result.
 The producer-admission
 [`human`](../../examples/specification/check/generic-joint-public-admission-producers-human/)
 and [`JSON`](../../examples/specification/check/generic-joint-public-admission-producers-json/)
-examples also corroborate static failures whose recovery types could fit the
-argument:
+examples corroborate static failures whose recovery types could fit the
+argument, including remainder by zero. The argument-probe case in
+`examples/specification/check/integer-zero-divisor-probe-recovery/`
+checks division by zero. These failures include:
 
 - A constant-zero `Int` divisor reports `type.division_by_zero` or
   `type.remainder_by_zero` at the divisor.

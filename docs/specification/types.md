@@ -1711,6 +1711,17 @@ wall-clock latency. The
 check all forms for both declaration references and local scheme aliases and
 report parsing, lowering, and analysis times for investigation.
 
+A separate work check in
+`crates/veln-sema/src/tests/declarations_and_names/private_inference_performance.rs`
+uses chains of 8 and 24 dependent private helpers. Replacing a parameter read
+in a typed initializer with a fixed qualified call or pipeline preserves the
+inferred signatures and does not increase body return or call-site scans.
+The fixed call and pipeline variants need no annotated-initializer rechecks.
+A constant-zero divisor in the same initializer is the refusal control; its
+total recheck count is at least the chain length. These are logical work
+counts for the named workloads, not wall-clock targets or bounds for arbitrary
+programs.
+
 ## Inference rules
 
 The [literal and local read rules such as `synth_int` and `synth_local`](typing/README.md#local-expression-certificates)
@@ -4701,9 +4712,12 @@ such as `1.0 + 1` provides no competing result type. A conflict in one of its
 inputs does not create a conflict in the result.
 
 Diagnostic type evidence does not admit a failed evaluation as a call
-argument or a private-signature constraint. For example, `[x / 0] == [1]`
-cannot supply a call argument, even after saving it in a binding annotated
-`Bool`. Selecting a record field whose value is independent of a refused
+argument or a private-signature constraint. An operator that consumes a whole
+collection retains the refusal of a required vector element, dictionary key,
+or dictionary value. For example, `[x / 0] == [1]` cannot supply a call
+argument, even after saving it in a binding annotated `Bool`. An independently
+valid call in another collection member can still constrain a private
+signature. Selecting a record field whose value is independent of a refused
 sibling does not inherit that sibling's refusal.
 
 The rule does not apply to `Float` division, predicates in contracts or
