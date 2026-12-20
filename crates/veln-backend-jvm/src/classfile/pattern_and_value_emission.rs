@@ -8,6 +8,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         left: &IrExpr,
         right: &IrExpr,
     ) {
+        let start = code.mark();
         self.emit_expr(code, left);
         self.emit_expr(code, right);
         let located_method = match (op, &right.kind) {
@@ -42,6 +43,8 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             code.division_sites.push(DivisionSite::new(left, right));
             if self.use_division_helpers {
                 division_sites::emit_divide_helper_call(code);
+                code.has_division_outline_candidate |=
+                    code.mark() - start >= division_outlining::MIN_OUTLINE_BYTES;
             } else {
                 division_sites::emit_located_divide(
                     code,

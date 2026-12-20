@@ -3,6 +3,7 @@ use std::path::Path;
 use super::*;
 
 mod high_site_capacity;
+mod joint_capacity;
 mod narrow_loads;
 
 fn division_in_wide_call(arity: usize) -> String {

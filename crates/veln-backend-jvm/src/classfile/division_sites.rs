@@ -139,7 +139,7 @@ impl ClassDivisionSites {
                     MethodCode::with_max_stack(Rc::clone(&class.constant_pool), max_stack);
                 code.aload(0);
                 code.aload(1);
-                emit_helper_site_token(&mut code, site);
+                emit_immediate_site_token(&mut code, site);
                 invoke_divide_at(&mut code, runtime);
                 if let Some(error) = class.constant_pool.borrow().error() {
                     return Err(error);
@@ -163,22 +163,21 @@ impl ClassDivisionSites {
 pub(super) fn emit_located_divide(code: &mut MethodCode, runtime: &str, site: usize) {
     // Use the full signed immediate range before using pool entries. The
     // runtime decodes negative tokens as unsigned 16-bit site IDs.
-    if site <= MAX_IMMEDIATE_SITE {
-        code.push_i32(i32::from(site as i16));
+    if site <= MAX_IMMEDIATE_SITE || code.assemble_high_division_sites {
+        emit_immediate_site_token(code, site);
     } else {
         code.ldc_division_site(site as i32);
     }
     invoke_divide_at(code, runtime);
 }
 
-fn emit_helper_site_token(code: &mut MethodCode, site: usize) {
+fn emit_immediate_site_token(code: &mut MethodCode, site: usize) {
     if site <= MAX_IMMEDIATE_SITE {
         code.push_i32(i32::from(site as i16));
         return;
     }
-    // Only the helper has room to assemble the token from immediates.
-    // A pool entry per high site can exhaust a long caller's pool even
-    // when it fits the fixed-width calls to these helpers.
+    // In a compact helper or an outlined layout, assemble the token
+    // without spending one constant-pool entry per high site.
     code.push_i32(i32::from((site >> 16) as i16));
     code.push_i32(16);
     code.op(0x78); // ishl

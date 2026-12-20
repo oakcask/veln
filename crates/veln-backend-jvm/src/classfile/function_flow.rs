@@ -1,5 +1,6 @@
 mod cleanup;
 
+use super::division_outlining::DivisionOutliner;
 use super::local_bindings::LocalBindings;
 use super::*;
 use cleanup::{RegisteredCleanup, UnwindNode};
@@ -8,6 +9,7 @@ pub(super) struct FunctionBytecodeEmitter<'a, 'program> {
     pub(super) program: &'a ClassfileEmitter<'program>,
     pub(super) function: &'a IrFunction,
     pub(super) use_division_helpers: bool,
+    pub(super) division_outliner: Option<DivisionOutliner>,
     pub(super) locals: LocalBindings,
     pub(super) next_local: u16,
     pub(super) max_local: u16,
@@ -47,6 +49,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             program,
             function,
             use_division_helpers: false,
+            division_outliner: None,
             locals: LocalBindings::new(locals),
             next_local: unwind_result + 1,
             max_local: unwind_result + 1,
@@ -92,7 +95,11 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         self.emit_unwind_blocks(code);
         if !self.use_division_helpers && !code.division_sites.is_empty() {
             // The site ID is pushed after evaluating both operands.
-            code.max_stack += 1;
+            code.max_stack += if code.assemble_high_division_sites {
+                2
+            } else {
+                1
+            };
         }
         code.max_locals = self.max_local.max(1);
     }
@@ -262,6 +269,17 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
     }
 
     pub(super) fn emit_expr(&mut self, code: &mut MethodCode, expr: &IrExpr) {
+        if self.division_outliner.is_some()
+            && let IrExprKind::Binary { op, right, .. } = &expr.kind
+            && division_sites::is_located_division(*op, right)
+        {
+            self.emit_outline_candidate(code, expr);
+        } else {
+            self.emit_expr_body(code, expr);
+        }
+    }
+
+    pub(super) fn emit_expr_body(&mut self, code: &mut MethodCode, expr: &IrExpr) {
         match &expr.kind {
             IrExprKind::Local(_)
             | IrExprKind::ModuleValue(_)

@@ -1689,6 +1689,10 @@ than degrading it to a generic rendered result value.
   checks successful nonzero division in a long method with many distinct
   callees after more than 65,536 preceding division sites. A zero divisor
   late in that method still reports the exact divisor and operation ranges.
+- `crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity.rs`
+  verifies a division tree near the method code limit whose distinct calls
+  and division sites would exhaust a shared constant pool. A binding-sourced
+  zero in that tree preserves both source ranges, prior output, and cleanup.
 - `crates/veln-backend-jvm/src/tests/division_stack.rs` checks
   ordinary and contract arithmetic failures and worker join behavior
   in fresh interpreted JVMs on Linux x86-64. It also checks a located failure

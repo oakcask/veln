@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use super::division_outlining::DivisionOutliner;
 use super::division_sites::{ClassDivisionSites, DivisionSites};
 use super::*;
 
@@ -8,6 +9,12 @@ const SHORT_BRANCH_LIMIT: JvmBackendError =
 
 const PREPARE_PROGRAM: &str = "prepareProgram";
 const LINK_BODY_CLASS: &str = "linkBodyClass";
+
+enum DivisionLayout {
+    Inline,
+    Helpers,
+    Outlined,
+}
 
 pub(super) struct ProgramClassGroup {
     functions: Range<usize>,
@@ -76,8 +83,31 @@ impl ClassfileEmitter<'_> {
         classes: &mut Vec<JvmClassFile>,
     ) -> Result<(), JvmBackendError> {
         let mut class_sites = divisions.for_class();
-        self.add_program_methods(&mut class, &mut class_sites, &self.program.functions)?;
-        self.finish_program_class(class, class_sites, divisions, classes)
+        let can_outline =
+            self.add_program_methods(&mut class, &mut class_sites, &self.program.functions, false)?;
+        match self.finish_program_class(class, class_sites, divisions, classes) {
+            Err(CONSTANT_POOL_LIMIT) if can_outline => {
+                // Try the tighter encoding in place before bisecting every
+                // group along the path to an isolated large caller.
+                let mut class = self.program_class();
+                let mut class_sites = divisions.for_class();
+                let result = self
+                    .add_program_methods(
+                        &mut class,
+                        &mut class_sites,
+                        &self.program.functions,
+                        true,
+                    )
+                    .and_then(|_| {
+                        self.finish_program_class(class, class_sites, divisions, classes)
+                    });
+                match result {
+                    Err(METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT) => Err(CONSTANT_POOL_LIMIT),
+                    result => result,
+                }
+            }
+            result => result,
+        }
     }
 
     fn emit_partitioned_program_classes(
@@ -157,20 +187,37 @@ impl ClassfileEmitter<'_> {
         let class = ClassBuilder::new(&group.owner);
         let unseeded_pool = Rc::clone(&class.constant_pool);
         unseeded_pool.borrow_mut().loads = NarrowLoads::split(shared_loads);
-        match self.emit_split_program_class(class, group, divisions, classes) {
-            Err(CONSTANT_POOL_LIMIT | METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT)
-                if unseeded_pool.borrow().loads.needs_seed() =>
-            {
+        let new_seeded_class = || {
+            let class = ClassBuilder::new(&group.owner);
+            class
+                .constant_pool
+                .borrow_mut()
+                .seed_shared_loads(shared_loads, &unseeded_pool.borrow().loads);
+            class
+        };
+        let result = self.emit_split_program_class(class, group, divisions, classes, false);
+        let needs_seed = unseeded_pool.borrow().loads.needs_seed();
+        let result = match result {
+            Err(CONSTANT_POOL_LIMIT | METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT) if needs_seed => {
                 // Retry before bisecting. Widened loads can either exceed a
                 // method limit directly or force division helpers whose refs
                 // exceed the pool limit at class finish.
-                let seeded = ClassBuilder::new(&group.owner);
-                seeded
-                    .constant_pool
-                    .borrow_mut()
-                    .seed_shared_loads(shared_loads, &unseeded_pool.borrow().loads);
-                drop(unseeded_pool);
-                self.emit_split_program_class(seeded, group, divisions, classes)
+                self.emit_split_program_class(new_seeded_class(), group, divisions, classes, false)
+            }
+            result => result,
+        };
+        match result {
+            Err(CONSTANT_POOL_LIMIT) if group.functions.len() == 1 => {
+                // Another class partition cannot reduce this caller's pool.
+                // Cut large straight-line quotient expressions into methods
+                // with room for inline location tokens instead of one method
+                // reference for every division site.
+                let class = if needs_seed {
+                    new_seeded_class()
+                } else {
+                    ClassBuilder::new(&group.owner)
+                };
+                self.emit_split_program_class(class, group, divisions, classes, true)
             }
             result => result,
         }
@@ -182,6 +229,7 @@ impl ClassfileEmitter<'_> {
         group: &ProgramClassGroup,
         divisions: &mut DivisionSites,
         classes: &mut Vec<JvmClassFile>,
+        outline_divisions: bool,
     ) -> Result<(), JvmBackendError> {
         class.access_flags = 0x0031;
         class.constant_pool.borrow_mut().defer_method_owners = true;
@@ -193,6 +241,7 @@ impl ClassfileEmitter<'_> {
             &mut class,
             &mut class_sites,
             &self.program.functions[group.functions.clone()],
+            outline_divisions,
         )?;
         if group.functions.start == 0 {
             self.add_program_initialization(&mut class);
@@ -207,10 +256,16 @@ impl ClassfileEmitter<'_> {
         class: &mut ClassBuilder,
         divisions: &mut ClassDivisionSites,
         functions: &[IrFunction],
-    ) -> Result<(), JvmBackendError> {
+        outline_divisions: bool,
+    ) -> Result<bool, JvmBackendError> {
+        let mut can_outline = false;
         for (index, function) in functions.iter().enumerate() {
             let first_site = divisions.next_site();
-            let method = self.layout_program_method(class, function, first_site);
+            let method = if outline_divisions {
+                self.emit_program_method(class, function, first_site, DivisionLayout::Outlined)
+            } else {
+                self.layout_program_method(class, function, first_site)
+            };
             let pool_error = class.constant_pool.borrow().error();
             let pool_failed = pool_error.is_some();
             let limit = pool_error.or_else(|| {
@@ -236,6 +291,7 @@ impl ClassfileEmitter<'_> {
                     return Err(error);
                 }
             }
+            can_outline |= method.has_division_outline_candidate;
             divisions.extend(
                 method.division_sites,
                 class.methods.len(),
@@ -250,8 +306,9 @@ impl ClassfileEmitter<'_> {
                 code: method.code,
                 exceptions: method.exceptions,
             });
+            class.methods.extend(method.division_outlines);
         }
-        Ok(())
+        Ok(can_outline)
     }
 
     fn probe_later_loads(&self, class: &ClassBuilder, functions: &[IrFunction]) {
@@ -264,7 +321,7 @@ impl ClassfileEmitter<'_> {
             }
             // Reuse the emitter's load order, but don't lay out helpers or
             // allocate site IDs in code that cannot be published.
-            self.emit_program_method(class, function, 0, false);
+            self.emit_program_method(class, function, 0, DivisionLayout::Inline);
         }
     }
 
@@ -284,7 +341,7 @@ impl ClassfileEmitter<'_> {
         first_site: usize,
     ) -> MethodCode {
         let checkpoint = class.constant_pool.borrow().checkpoint();
-        let method = self.emit_program_method(class, function, first_site, false);
+        let method = self.emit_program_method(class, function, first_site, DivisionLayout::Inline);
         let use_helpers = !method.division_sites.is_empty()
             && class.constant_pool.borrow().allocates_entries()
             && (method.code.len() > usize::from(u16::MAX) || method.short_branch_overflow);
@@ -293,7 +350,7 @@ impl ClassfileEmitter<'_> {
             // would push this method past its code or branch limits.
             drop(method);
             class.constant_pool.borrow_mut().rollback(checkpoint);
-            self.emit_program_method(class, function, first_site, true)
+            self.emit_program_method(class, function, first_site, DivisionLayout::Helpers)
         } else {
             method
         }
@@ -324,12 +381,19 @@ impl ClassfileEmitter<'_> {
         class: &ClassBuilder,
         function: &IrFunction,
         first_division_site: usize,
-        use_division_helpers: bool,
+        division_layout: DivisionLayout,
     ) -> MethodCode {
         let mut method = MethodCode::new(Rc::clone(&class.constant_pool));
         method.first_division_site = first_division_site;
         let mut emitter = FunctionBytecodeEmitter::new(self, function);
-        emitter.use_division_helpers = use_division_helpers;
+        match division_layout {
+            DivisionLayout::Inline => {}
+            DivisionLayout::Helpers => emitter.use_division_helpers = true,
+            DivisionLayout::Outlined => {
+                emitter.division_outliner = Some(DivisionOutliner::new(&class.name));
+                method.assemble_high_division_sites = true;
+            }
+        }
         emitter.emit(&mut method);
         method
     }

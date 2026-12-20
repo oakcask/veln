@@ -23,6 +23,9 @@ pub(super) struct MethodCode {
     pub(super) first_division_site: usize,
     pub(super) division_sites: Vec<DivisionSite>,
     pub(super) division_helper_calls: Vec<usize>,
+    pub(super) division_outlines: Vec<MethodInfo>,
+    pub(super) has_division_outline_candidate: bool,
+    pub(super) assemble_high_division_sites: bool,
 }
 
 impl MethodCode {
@@ -57,7 +60,14 @@ impl MethodCode {
             first_division_site: 0,
             division_sites: Vec::new(),
             division_helper_calls: Vec::new(),
+            division_outlines: Vec::new(),
+            has_division_outline_candidate: false,
+            assemble_high_division_sites: false,
         }
+    }
+
+    pub(super) fn fragment(&self, max_stack: usize) -> Self {
+        Self::with_max_stack(Rc::clone(&self.constant_pool), max_stack)
     }
 
     pub(super) fn op(&mut self, op: u8) {

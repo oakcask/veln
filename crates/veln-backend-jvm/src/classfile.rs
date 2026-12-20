@@ -24,6 +24,7 @@ mod constant_pool;
 mod contract_emission;
 mod contract_value;
 mod contracts_and_tail_recursion;
+mod division_outlining;
 mod division_sites;
 mod entry_class;
 mod function_flow;
