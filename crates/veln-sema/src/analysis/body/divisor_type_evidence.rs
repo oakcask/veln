@@ -90,28 +90,7 @@ impl Evidence {
         match (self, other) {
             (Self::Missing, known) | (known, Self::Missing) => known,
             (Self::Typed(left), Self::Typed(right)) if left == right => Self::Typed(left),
-            (Self::Record(left), Self::Record(right)) if Arc::ptr_eq(&left, &right) => {
-                Self::Record(left)
-            }
-            (Self::Record(left), Self::Record(right)) => {
-                let consistent_labels = left.consistent_labels
-                    && right.consistent_labels
-                    && left.fields.keys().eq(right.fields.keys());
-                let (left, right) = (&left.fields, &right.fields);
-                let fields = left
-                    .keys()
-                    .chain(right.keys().filter(|name| !left.contains_key(*name)))
-                    .map(|name| {
-                        let lhs = left.get(name).cloned().unwrap_or_default();
-                        let rhs = right.get(name).cloned().unwrap_or_default();
-                        (name.clone(), lhs.join(rhs))
-                    })
-                    .collect();
-                Self::Record(Arc::new(RecordEvidence {
-                    fields,
-                    consistent_labels,
-                }))
-            }
+            (Self::Record(left), Self::Record(right)) => Self::Record(left.join(right)),
             (Self::Typed(Type::Record(left)), Self::Typed(Type::Record(right))) => {
                 Self::from_record_type(&left).join(Self::from_record_type(&right))
             }
@@ -121,6 +100,31 @@ impl Evidence {
             }
             _ => Self::Conflict,
         }
+    }
+}
+
+impl RecordEvidence {
+    fn join(self: Arc<Self>, other: Arc<Self>) -> Arc<Self> {
+        if Arc::ptr_eq(&self, &other) {
+            return self;
+        }
+        let consistent_labels = self.consistent_labels
+            && other.consistent_labels
+            && self.fields.keys().eq(other.fields.keys());
+        let (left, right) = (&self.fields, &other.fields);
+        let fields = left
+            .keys()
+            .chain(right.keys().filter(|name| !left.contains_key(*name)))
+            .map(|name| {
+                let lhs = left.get(name).cloned().unwrap_or_default();
+                let rhs = right.get(name).cloned().unwrap_or_default();
+                (name.clone(), lhs.join(rhs))
+            })
+            .collect();
+        Arc::new(Self {
+            fields,
+            consistent_labels,
+        })
     }
 }
 

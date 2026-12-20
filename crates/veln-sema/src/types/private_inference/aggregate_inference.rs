@@ -6,40 +6,15 @@ pub(super) fn infer_private_list_type(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let failure_count = *context.failures;
-    let mut item_type = expected
-        .and_then(Type::vec_part)
-        .cloned()
-        .unwrap_or(Type::Unknown);
-    // Admitted context completes holes; it must not fix the type of
-    // independently inferred members or suppress their aggregate join.
-    let has_context = !context.expected_is_admitted && !item_type.contains_unknown();
-    let partial_context = take_partial_aggregate_context(&mut item_type);
-    let mut joined_items = None;
+    let mut member = AggregateComponent::new(expected.and_then(Type::vec_part), context);
     let mut has_independent_item = false;
     let mut rejected_value = false;
     for item in items {
-        has_independent_item |= infer_private_aggregate_component(
-            item,
-            has_context,
-            &mut item_type,
-            &mut joined_items,
-            partial_context.as_ref(),
-            &mut rejected_value,
-            context,
-        );
+        has_independent_item |= member.infer(item, &mut rejected_value, context);
     }
-    if let Some(joined) = joined_items {
-        let Some(resolved) = joined.resolved_result_type() else {
-            return PrivateExprInference::rejected(Type::Unknown)
-                .with_rejected_result(rejected_value);
-        };
-        item_type = resolved;
-    }
-    if items.is_empty()
-        && let Some(expected) = partial_context
-    {
-        item_type = expected;
-    }
+    let Some(item_type) = member.resolve(items.is_empty()) else {
+        return PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_value);
+    };
     PrivateExprInference {
         ty: Type::vec(item_type),
         may_contribute: *context.failures == failure_count,
@@ -57,61 +32,23 @@ pub(super) fn infer_private_dict_type(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let failure_count = *context.failures;
-    let (mut key_type, mut value_type) = expected
+    let (expected_key, expected_value) = expected
         .and_then(Type::dict_parts)
-        .map_or((Type::Unknown, Type::Unknown), |(key, value)| {
-            (key.clone(), value.clone())
-        });
-    let mut joined_keys = None;
-    let mut joined_values = None;
-    let has_key_context = !context.expected_is_admitted && !key_type.contains_unknown();
-    let has_value_context = !context.expected_is_admitted && !value_type.contains_unknown();
-    let partial_key_context = take_partial_aggregate_context(&mut key_type);
-    let partial_value_context = take_partial_aggregate_context(&mut value_type);
+        .map_or((None, None), |(key, value)| (Some(key), Some(value)));
+    let mut keys = AggregateComponent::new(expected_key, context);
+    let mut values = AggregateComponent::new(expected_value, context);
     let mut has_independent_component = false;
     let mut rejected_value = false;
     for entry in entries {
-        has_independent_component |= infer_private_aggregate_component(
-            &entry.key,
-            has_key_context,
-            &mut key_type,
-            &mut joined_keys,
-            partial_key_context.as_ref(),
-            &mut rejected_value,
-            context,
-        );
-        has_independent_component |= infer_private_aggregate_component(
-            &entry.value,
-            has_value_context,
-            &mut value_type,
-            &mut joined_values,
-            partial_value_context.as_ref(),
-            &mut rejected_value,
-            context,
-        );
+        has_independent_component |= keys.infer(&entry.key, &mut rejected_value, context);
+        has_independent_component |= values.infer(&entry.value, &mut rejected_value, context);
     }
-    if let Some(joined) = joined_keys {
-        let Some(resolved) = joined.resolved_result_type() else {
-            return PrivateExprInference::rejected(Type::Unknown)
-                .with_rejected_result(rejected_value);
-        };
-        key_type = resolved;
-    }
-    if let Some(joined) = joined_values {
-        let Some(resolved) = joined.resolved_result_type() else {
-            return PrivateExprInference::rejected(Type::Unknown)
-                .with_rejected_result(rejected_value);
-        };
-        value_type = resolved;
-    }
-    if entries.is_empty() {
-        if let Some(expected) = partial_key_context {
-            key_type = expected;
-        }
-        if let Some(expected) = partial_value_context {
-            value_type = expected;
-        }
-    }
+    let Some(key_type) = keys.resolve(entries.is_empty()) else {
+        return PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_value);
+    };
+    let Some(value_type) = values.resolve(entries.is_empty()) else {
+        return PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_value);
+    };
     PrivateExprInference {
         ty: Type::dict(key_type, value_type),
         may_contribute: *context.failures == failure_count,
@@ -121,6 +58,54 @@ pub(super) fn infer_private_dict_type(
         needs_constructor_context: false,
     }
     .with_rejected_result(rejected_value)
+}
+
+struct AggregateComponent {
+    ty: Type,
+    has_context: bool,
+    partial_context: Option<Type>,
+    joined: Option<crate::aggregate_type_join::AggregateTypeJoin>,
+}
+
+impl AggregateComponent {
+    fn new(expected: Option<&Type>, context: &PrivateSignatureInferContext<'_, '_>) -> Self {
+        let mut ty = expected.cloned().unwrap_or(Type::Unknown);
+        // Admitted context completes holes; it must not fix the type of
+        // independently inferred members or suppress their aggregate join.
+        let has_context = !context.expected_is_admitted && !ty.contains_unknown();
+        let partial_context = take_partial_aggregate_context(&mut ty);
+        Self {
+            ty,
+            has_context,
+            partial_context,
+            joined: None,
+        }
+    }
+
+    fn infer(
+        &mut self,
+        expr: &Expr,
+        rejected_value: &mut bool,
+        context: &mut PrivateSignatureInferContext<'_, '_>,
+    ) -> bool {
+        infer_private_aggregate_component(
+            expr,
+            self.has_context,
+            &mut self.ty,
+            &mut self.joined,
+            self.partial_context.as_ref(),
+            rejected_value,
+            context,
+        )
+    }
+
+    fn resolve(self, empty: bool) -> Option<Type> {
+        let inferred = match self.joined {
+            Some(joined) => joined.resolved_result_type()?,
+            None => self.ty,
+        };
+        Some(self.partial_context.filter(|_| empty).unwrap_or(inferred))
+    }
 }
 
 // Partial expectations are checking/selection context, not evidence for the
