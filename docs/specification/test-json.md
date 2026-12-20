@@ -265,7 +265,8 @@ nonempty stdio trace is available:
 | `operation` | `print`, `println`, `eprint`, or `eprintln` | `print` for either stream |
 | `text` | String passed to the stdio operation, without its logical terminator | Complete stream decoded as UTF-8, with invalid sequences replaced and line endings retained |
 | `terminator` | `none` for `print` and `eprint`, or `newline` for `println` and `eprintln` | `none` |
-| `node_id` and `span` | Source call identity and span when available | Case source identity and span |
+| `node_id` | Source call identity, or case source identity if the trace omits it | Case source identity |
+| `span` | Source call span, or case source span if the call span cannot be resolved | Case source span |
 
 A nonempty stdio trace supplies the events. Process stdout and stderr are not
 added to it. The `sequence` field records the observed operation order across

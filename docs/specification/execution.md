@@ -1070,19 +1070,28 @@ The JVM backend emits classfile artifacts and invokes the selected entry. Java
 source generation and Java source compilation are outside the command contract.
 
 The JVM imposes per-class constant-pool limits and per-method code and branch
-limits. If source locations for ordinary `Int` division put a shared class
-layout over one of these limits, the backend can retry with groups of function
-bodies in separate classes. A retry can also occur if a shared pool widens
-constant loads enough to exceed a code or branch limit before the first
-located division. Each function body and any helpers for its divisions still
-have to fit in one class. The choice of layout does not change the divisor
-and operation ranges reported on failure.
+limits. If passing a site identifier to an ordinary `Int` division call
+would exceed the method code or short branch limit, the backend uses a helper
+in the same class to keep the call at two operands. The helper still uses
+space in the class's constant pool.
 
-Run and test entries prepare any additional program body classes without
-executing user functions. Module values are still initialized before the
-selected function runs. This preparation keeps class loading and verification
-introduced by partitioning out of a deep first call. The JVM's stack limit
-still applies; Veln does not guarantee a particular maximum recursion depth.
+If a program contains a located division and the shared layout exceeds the
+constant-pool, method code, or short branch limit, the backend retries with
+groups of function bodies in separate classes. The retry applies even if a
+body without division exhausts the shared pool or if wider constant loads
+exceed a method limit before the first division is emitted. Bodies can still
+share a class in the new layout, so a caller does not need a distinct class
+reference for each callee. Each body and its division helpers must still fit
+in one class, and the final layout must also accommodate cross-class
+references. Neither layout changes the divisor and operation ranges reported
+on failure.
+
+For a split layout, both run and reusable test entries link the additional
+body classes before initializing module values and invoking the selected
+function. Linking does not invoke the additional user functions. This keeps
+the initial loading and verification of those classes out of a deep first
+call. The JVM's stack limit still applies; Veln does not guarantee a particular
+maximum recursion depth.
 
 Classfile generation returns a bounded backend failure instead of writing an
 invalid or truncated classfile if any generated class still exceeds its
