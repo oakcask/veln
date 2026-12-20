@@ -37,6 +37,48 @@ impl ConstantPool {
         self.error.clone()
     }
 
+    pub(super) fn preferred_load_keys(&self) -> Vec<CpKey> {
+        // Preserve shared encounter order, but budget only the slots
+        // required by ldc constants themselves. A diagnostic method
+        // reference (or its descriptor) can already widen a load in the
+        // shared attempt, and must not disqualify that load from the retry.
+        let mut slots = 0;
+        let mut loads = Vec::new();
+        for key in self.keys.iter().flatten() {
+            slots += match key {
+                CpKey::String(_) => 2, // Includes the underlying UTF-8 entry.
+                CpKey::Integer(_) => 1,
+                _ => continue,
+            };
+            if slots > usize::from(u8::MAX) {
+                break;
+            }
+            loads.push(key.clone());
+        }
+        loads
+    }
+
+    pub(super) fn reused_widened_loads(&self, shared: &[CpKey]) -> bool {
+        shared.iter().any(|key| {
+            self.indexes
+                .get(key)
+                .is_some_and(|&index| index > u16::from(u8::MAX))
+        })
+    }
+
+    pub(super) fn seed_shared_loads(&mut self, shared: &[CpKey], used: &Self) {
+        // The compact shared prefix fits in the narrow range, and each class
+        // needs only the subset it used on the rejected attempt. Do not add
+        // unused constants to classes that are already close to capacity.
+        for key in shared.iter().filter(|key| used.indexes.contains_key(key)) {
+            match key {
+                CpKey::String(value) => self.string(value),
+                CpKey::Integer(value) => self.integer(*value),
+                _ => unreachable!("only ldc constants can reserve narrow slots"),
+            };
+        }
+    }
+
     pub(super) fn utf8(&mut self, value: &str) -> u16 {
         let key = CpKey::Utf8(value.to_string());
         if let Some(index) = self.indexes.get(&key) {

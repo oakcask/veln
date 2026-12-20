@@ -462,24 +462,106 @@ fn division_layout_retries_limits_reached_before_the_first_site() {
     // The same body fits when its constant loads are narrow. Neither
     // body contains a site, so the retry must consider the later entry.
     let prefix = distinct_literal_functions(1, 130);
-    for (name, body) in [
-        (
-            "division-branch-before-site",
-            format!(
-                "  if d >= 0\n{}    ()\n  end\n",
-                "    \"x\"\n".repeat(9_000)
-            ),
-        ),
-        (
-            "division-code-before-site",
-            "  \"x\"\n".repeat(17_000) + "  ()\n",
-        ),
+    for (limit, body) in [
+        ("branch", near_short_branch_limit()),
+        ("code", near_method_code_limit()),
     ] {
+        let name = format!("division-{limit}-before-site");
         let source = format!(
             "{prefix}fn witness(d: Int) -> ()\n{body}end\npub fn main(d: Int) -> Int\n  let _ = a0(d)\n  witness(d)\n  7 / d\nend\n"
         );
-        assert_layout_division(name, &source, "d");
+        assert_layout_division(&name, &source, "d");
     }
+}
+
+fn near_short_branch_limit() -> String {
+    format!(
+        "  if d >= 0\n{}    ()\n  end\n",
+        "    \"x\"\n".repeat(9_000)
+    )
+}
+
+fn near_method_code_limit() -> String {
+    "  \"x\"\n".repeat(17_000) + "  ()\n"
+}
+
+#[test]
+fn division_layout_preserves_shared_narrow_loads_at_short_branch_limit() {
+    assert_layout_reuses_shared_load("branch", &near_short_branch_limit());
+}
+
+#[test]
+fn division_layout_preserves_shared_narrow_loads_at_method_code_limit() {
+    assert_layout_reuses_shared_load("code", &near_method_code_limit());
+}
+
+fn assert_layout_reuses_shared_load(limit: &str, body: &str) {
+    use std::fmt::Write;
+
+    let divisions = "  let _ = 7 / d\n".repeat(DIVISIONS_PER_LONG_METHOD);
+    for count in [4, 5] {
+        // The fifth division-heavy body exhausts the shared pool.
+        // Keep the seed before that load and the witness after it.
+        // Without the seed, the witness's own prefix makes "x" wide.
+        let mut source = String::from("fn seed() -> ()\n  \"x\"\n  ()\nend\n");
+        for index in 0..count {
+            writeln!(
+                source,
+                "fn heavy{index}(d: Int) -> ()\n{divisions}  ()\nend"
+            )
+            .unwrap();
+        }
+        source.push_str("fn witness(d: Int) -> ()\n");
+        append_literal_prefix(&mut source, "uniq", 130);
+        writeln!(
+            source,
+            "{body}end\npub fn main(d: Int) -> () effects [stdio]\n  seed()"
+        )
+        .unwrap();
+        for index in 0..count {
+            writeln!(source, "  heavy{index}(d)").unwrap();
+        }
+        source.push_str("  witness(d)\n  stdio::println(\"after\")\nend\n");
+        assert_successful_nonzero_execution(&format!("division-shared-{limit}-{count}"), &source);
+    }
+}
+
+#[test]
+fn division_layout_recovers_loads_widened_by_the_diagnostic_reference() {
+    // With the old two-operand call, "divide" shares the method name's
+    // UTF-8 slot and "x" is still narrow. The located call has a different
+    // name and descriptor, so "x" can already be wide before splitting.
+    let mut source =
+        String::from("fn seed(d: Int) -> ()\n  let _ = 7 + d\n  let _ = 7 / d\n  \"divide\"\n");
+    append_literal_prefix(&mut source, "seed", 113);
+    source.push_str("  \"x\"\n  ()\nend\nfn witness() -> ()\n");
+    append_literal_prefix(&mut source, "uniq", 130);
+    source.push_str(&near_method_code_limit());
+    source.push_str(
+        "end\npub fn main(d: Int) -> () effects [stdio]\n  seed(d)\n  witness()\n  stdio::println(\"after\")\nend\n",
+    );
+    assert_successful_nonzero_execution("division-shared-diagnostic-reference", &source);
+}
+
+fn append_literal_prefix(source: &mut String, prefix: &str, count: usize) {
+    use std::fmt::Write;
+
+    for index in 0..count {
+        writeln!(source, "  \"{prefix}{index}\"").unwrap();
+    }
+}
+
+fn assert_successful_nonzero_execution(name: &str, source: &str) {
+    let ir = lower_to_ir(source);
+    let program = try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int])
+        .unwrap_or_else(|error| panic!("{name}: expected nonzero execution, got {error}"));
+    assert_long_quotient_run(
+        name,
+        &program,
+        &["-Xverify:all"],
+        &["1"],
+        (0, "after\n", ""),
+    );
 }
 
 #[test]

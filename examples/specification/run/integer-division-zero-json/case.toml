@@ -41,6 +41,10 @@ path = "error.message"
 equals = "division divisor is zero"
 
 [[json_assert]]
+path = "error.details.phase"
+equals = "runtime"
+
+[[json_assert]]
 path = "error.details.id"
 equals = "runtime.division_by_zero"
 

@@ -44,14 +44,19 @@ impl ClassfileEmitter<'_> {
     ) -> Result<(), JvmBackendError> {
         self.program_class_groups.clear();
         let mut divisions = DivisionSites::default();
-        match self.emit_combined_program_class(&mut divisions, classes) {
+        let class = self.program_class();
+        let shared_pool = Rc::clone(&class.constant_pool);
+        match self.emit_combined_program_class(class, &mut divisions, classes) {
             Err(CONSTANT_POOL_LIMIT | METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT)
                 if self.has_located_division() =>
             {
-                return self.emit_partitioned_program_classes(classes);
+                let shared_loads = shared_pool.borrow().preferred_load_keys();
+                drop(shared_pool);
+                return self.emit_partitioned_program_classes(&shared_loads, classes);
             }
             result => result?,
         }
+        drop(shared_pool);
         divisions.emit(&self.options, classes)
     }
 
@@ -66,19 +71,18 @@ impl ClassfileEmitter<'_> {
 
     fn emit_combined_program_class(
         &self,
+        mut class: ClassBuilder,
         divisions: &mut DivisionSites,
         classes: &mut Vec<JvmClassFile>,
     ) -> Result<(), JvmBackendError> {
-        let mut class = self.program_class();
         let mut class_sites = divisions.for_class();
-        for function in &self.program.functions {
-            self.add_program_method(&mut class, &mut class_sites, function)?;
-        }
+        self.add_program_methods(&mut class, &mut class_sites, &self.program.functions)?;
         self.finish_program_class(class, class_sites, divisions, classes)
     }
 
     fn emit_partitioned_program_classes(
         &mut self,
+        shared_loads: &[CpKey],
         classes: &mut Vec<JvmClassFile>,
     ) -> Result<(), JvmBackendError> {
         // Split only groups that hit a limit. Small callees keep sharing an
@@ -94,7 +98,12 @@ impl ClassfileEmitter<'_> {
             let mut emitted = Vec::new();
             let mut retry = false;
             for group in &self.program_class_groups {
-                match self.emit_program_class_group(group, &mut divisions, &mut emitted) {
+                match self.emit_program_class_group(
+                    group,
+                    shared_loads,
+                    &mut divisions,
+                    &mut emitted,
+                ) {
                     Err(CONSTANT_POOL_LIMIT | METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT)
                         if group.functions.len() > 1 =>
                     {
@@ -140,25 +149,67 @@ impl ClassfileEmitter<'_> {
     fn emit_program_class_group(
         &self,
         group: &ProgramClassGroup,
+        shared_loads: &[CpKey],
         divisions: &mut DivisionSites,
         classes: &mut Vec<JvmClassFile>,
     ) -> Result<(), JvmBackendError> {
-        let mut class = ClassBuilder::new(&group.owner);
+        let class = ClassBuilder::new(&group.owner);
+        let unseeded_pool = Rc::clone(&class.constant_pool);
+        match self.emit_split_program_class(class, group, divisions, classes) {
+            Err(CONSTANT_POOL_LIMIT | METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT)
+                if unseeded_pool.borrow().reused_widened_loads(shared_loads) =>
+            {
+                // Retry before bisecting. Widened loads can either exceed a
+                // method limit directly or force division helpers whose refs
+                // exceed the pool limit at class finish.
+                let seeded = ClassBuilder::new(&group.owner);
+                seeded
+                    .constant_pool
+                    .borrow_mut()
+                    .seed_shared_loads(shared_loads, &unseeded_pool.borrow());
+                drop(unseeded_pool);
+                self.emit_split_program_class(seeded, group, divisions, classes)
+            }
+            result => result,
+        }
+    }
+
+    fn emit_split_program_class(
+        &self,
+        mut class: ClassBuilder,
+        group: &ProgramClassGroup,
+        divisions: &mut DivisionSites,
+        classes: &mut Vec<JvmClassFile>,
+    ) -> Result<(), JvmBackendError> {
         class.access_flags = 0x0031;
         class.constant_pool.borrow_mut().defer_method_owners = true;
         if group.functions.start == 0 {
             class.add_default_constructor(0x0002);
         }
         let mut class_sites = divisions.for_class();
-        for function in &self.program.functions[group.functions.clone()] {
-            self.add_program_method(&mut class, &mut class_sites, function)?;
-        }
+        self.add_program_methods(
+            &mut class,
+            &mut class_sites,
+            &self.program.functions[group.functions.clone()],
+        )?;
         if group.functions.start == 0 {
             self.add_program_initialization(&mut class);
         } else {
             add_static_noop(&mut class, LINK_BODY_CLASS);
         }
         self.finish_program_class(class, class_sites, divisions, classes)
+    }
+
+    fn add_program_methods(
+        &self,
+        class: &mut ClassBuilder,
+        divisions: &mut ClassDivisionSites,
+        functions: &[IrFunction],
+    ) -> Result<(), JvmBackendError> {
+        for function in functions {
+            self.add_program_method(class, divisions, function)?;
+        }
+        Ok(())
     }
 
     fn program_class(&self) -> ClassBuilder {
@@ -190,6 +241,9 @@ impl ClassfileEmitter<'_> {
         }
         if method.short_branch_overflow && self.has_located_division() {
             return Err(SHORT_BRANCH_LIMIT);
+        }
+        if method.code.len() > usize::from(u16::MAX) && self.has_located_division() {
+            return Err(METHOD_CODE_LIMIT);
         }
         divisions.extend(
             method.division_sites,
