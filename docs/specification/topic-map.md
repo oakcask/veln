@@ -131,6 +131,8 @@ discovery guidance; the linked subject pages own behavior and evidence.
 - JVM execution behavior, values, calls, control flow, schema execution and
   codecs, and host boundaries:
   [execution.md](execution.md).
+- JVM classfile limits and division layout retries:
+  [execution.md#jvm-classfile-limits](execution.md#jvm-classfile-limits).
 - User-facing source examples: [examples.md](examples.md).
 - Stability boundary and explicit non-goals: [overview.md](overview.md).
 - Decision rationale after the behavior page is not enough:

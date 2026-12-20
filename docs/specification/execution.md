@@ -1081,15 +1081,22 @@ If a program contains a located division and the shared layout exceeds the
 constant-pool, method code, or short branch limit, the backend retries with
 groups of function bodies in separate classes. The retry applies even if a
 body without division exhausts the shared pool or if wider constant loads
-exceed a method limit before the first division is emitted. A split body
-near a code or branch limit can keep loads narrow for constants used early in
-the shared layout, even if the function that first used them moves to
-another class. Bodies can still share a class in the new layout, so a caller
-does not need a distinct class reference for each callee. Each body and its
-division helpers must still fit in one class, and the final layout must also
-accommodate cross-class references. A rejected class's helper calls and
-provisional source locations do not carry over to other classes. A successful
-layout preserves the original divisor and operation ranges on failure.
+exceed a method limit before the first division is emitted. Bodies can still
+share a class in the new layout, so a caller does not need a distinct class
+reference for each callee.
+
+Before splitting a rejected group further, the backend can retry that group
+with narrow loads for early shared constants that the group used with wide
+loads. This retry can recover a method near its code or branch limit when the
+function that first used a constant moves to another class. It can also
+recover when a division diagnostic reference already widened the load in the
+shared layout. The retry reserves space only for eligible constants used in
+the rejected class, not for unused constants from the shared pool.
+
+Each body and its division helpers must still fit in one class, and the final
+layout must accommodate cross-class references. Rejected helper calls and
+provisional source locations are discarded on retry. A successful layout
+preserves the original divisor and operation ranges on failure.
 
 For a split layout, both run and reusable test entries link the additional
 body classes before initializing module values and invoking the selected
@@ -1689,9 +1696,12 @@ than degrading it to a generic rendered result value.
   constant loads in a body already near the short branch limit. They also
   check that a program can run when earlier bodies exhaust a shared pool or
   cause wider loads to exceed a branch or code limit before the first located
-  division. Separate controls check that a branch-limited or code-limited
-  method can still load a constant first used by a function in another
-  class after such a split. A generated program checks that a method with
+  division. The shared-load regressions compare four- and five-method
+  workloads at both limits. The fifth division-heavy method exhausts the
+  shared pool, but the program still verifies and runs with a nonzero divisor
+  when the constant's first user moves to another class. A separate regression
+  checks nonzero execution when the located call reference itself widens a
+  load in the shared layout. A generated program checks that a method with
   many callees can still run when a division-heavy group has to be split.
   The retry regression checks JVM verification and normal execution after
   a group with pending division helpers exceeds the short branch limit. It also
