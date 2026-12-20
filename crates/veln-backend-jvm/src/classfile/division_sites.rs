@@ -183,22 +183,7 @@ fn expr_has_located_division(expr: &IrExpr) -> bool {
                 || expr_has_located_division(left)
                 || expr_has_located_division(right)
         }
-        IrExprKind::Call { target, args } => {
-            args.iter().any(expr_has_located_division)
-                || match target {
-                    IrCallTarget::CallsiteValue { callsite, .. } => {
-                        expr_has_located_division(callsite)
-                    }
-                    IrCallTarget::CallbackBoundary { callsite, .. }
-                        if args
-                            .iter()
-                            .any(|arg| matches!(arg.ty, CoreType::Function { .. })) =>
-                    {
-                        expr_has_located_division(callsite)
-                    }
-                    _ => false,
-                }
-        }
+        IrExprKind::Call { target, args } => call_has_located_division(target, args),
         IrExprKind::ResultOk(value)
         | IrExprKind::ResultErr(value)
         | IrExprKind::OptionSome(value)
@@ -223,12 +208,7 @@ fn expr_has_located_division(expr: &IrExpr) -> bool {
             expr_has_located_division(scrutinee)
                 || arms.iter().any(|arm| expr_has_located_division(&arm.value))
         }
-        IrExprKind::Handle { entries, body } => {
-            entries
-                .iter()
-                .any(|entry| entry.context_args.iter().any(expr_has_located_division))
-                || expr_has_located_division(body)
-        }
+        IrExprKind::Handle { entries, body } => handled_body_has_located_division(entries, body),
         IrExprKind::CleanupRegion { region } => region_has_located_division(region),
         IrExprKind::Local(_)
         | IrExprKind::ModuleValue(_)
@@ -242,6 +222,28 @@ fn expr_has_located_division(expr: &IrExpr) -> bool {
         | IrExprKind::ListNil
         | IrExprKind::FunctionValue { .. } => false,
     }
+}
+
+fn handled_body_has_located_division(entries: &[IrHandlerApplication], body: &IrExpr) -> bool {
+    entries
+        .iter()
+        .any(|entry| entry.context_args.iter().any(expr_has_located_division))
+        || expr_has_located_division(body)
+}
+
+fn call_has_located_division(target: &IrCallTarget, args: &[IrExpr]) -> bool {
+    args.iter().any(expr_has_located_division)
+        || match target {
+            IrCallTarget::CallsiteValue { callsite, .. } => expr_has_located_division(callsite),
+            IrCallTarget::CallbackBoundary { callsite, .. }
+                if args
+                    .iter()
+                    .any(|arg| matches!(arg.ty, CoreType::Function { .. })) =>
+            {
+                expr_has_located_division(callsite)
+            }
+            _ => false,
+        }
 }
 
 fn write_text(output: &mut Vec<u8>, text: &str) {
