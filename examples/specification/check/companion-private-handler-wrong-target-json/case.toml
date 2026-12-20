@@ -31,3 +31,11 @@ equals = "other"
 [[json_assert]]
 path = "diagnostics.0.details.handler_module"
 equals = "math"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "companion_target"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.companion_target_module"
+equals = "other"
