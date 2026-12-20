@@ -1725,9 +1725,11 @@ than degrading it to a generic rendered result value.
   x86-64. They check that deep recursion preserves these distinct arithmetic
   failures, including with JVM stack traces disabled in the long-method case,
   and that a child task's zero divisor does not exhaust its stack. Generated
-  layout cases verify that division helpers do not widen
-  constant loads in a body already near the short branch limit. They also
-  check that a program can run when earlier bodies exhaust a shared pool or
+  layout cases in
+  [`narrow_loads.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen/narrow_loads.rs)
+  verify that division helpers do not widen constant loads in a body already
+  near the short branch limit. They also check that a program can run when
+  earlier bodies exhaust a shared pool or
   cause wider loads to exceed a branch or code limit before the first located
   division. The shared-load regressions compare four- and five-method
   workloads at both limits. The fifth division-heavy method exhausts the

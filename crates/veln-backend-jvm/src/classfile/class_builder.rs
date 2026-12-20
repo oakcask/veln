@@ -321,8 +321,7 @@ mod tests {
         class.finish()
     }
 
-    #[test]
-    fn java_25_verifies_widened_frames_through_converging_dead_blocks() {
+    fn converging_dead_blocks(class: &ClassBuilder) -> MethodCode {
         const RETURN: u8 = 0xb1;
         const ICONST_0: u8 = 0x03;
         const IFEQ: u8 = 0x99;
@@ -331,7 +330,6 @@ mod tests {
         const ALOAD_0: u8 = 0x2a;
         const POP: u8 = 0x57;
 
-        let mut class = ClassBuilder::new("VelnEntry");
         let mut code = MethodCode::with_max_stack(Rc::clone(&class.constant_pool), 1);
         let zero_branch = code.new_label();
         let argument_path = code.new_label();
@@ -359,6 +357,13 @@ mod tests {
                 0x00, 0x03, 0xa7, 0x00, 0x03, 0x57, 0xb1,
             ]
         );
+        code
+    }
+
+    #[test]
+    fn java_25_verifies_widened_frames_through_converging_dead_blocks() {
+        let mut class = ClassBuilder::new("VelnEntry");
+        let code = converging_dead_blocks(&class);
         class.add_method(MethodInfo {
             access_flags: 0x0009,
             name: "main".to_string(),
