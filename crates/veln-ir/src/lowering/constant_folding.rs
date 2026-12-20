@@ -55,30 +55,11 @@ fn fold_int_binary(
     let left = int_value(left)?;
     let right = int_value(right)?;
     if ty == &CoreType::int() {
-        fold_int_result(op, left, right).map(IrExprKind::IntConstant)
+        veln_core::integer::evaluate_binary(op, left, right).map(IrExprKind::IntConstant)
     } else if ty == &CoreType::bool() {
         fold_int_comparison(op, left, right).map(IrExprKind::BoolLiteral)
     } else {
         None
-    }
-}
-
-fn fold_int_result(op: BinaryOp, left: i64, right: i64) -> Option<i64> {
-    match op {
-        BinaryOp::Add => Some(left.wrapping_add(right)),
-        BinaryOp::Subtract => Some(left.wrapping_sub(right)),
-        BinaryOp::Multiply => Some(left.wrapping_mul(right)),
-        BinaryOp::Divide if right != 0 => Some(left.wrapping_div(right)),
-        BinaryOp::Remainder if right != 0 => Some(left.wrapping_rem(right)),
-        BinaryOp::BitwiseAnd => Some(left & right),
-        BinaryOp::BitwiseXor => Some(left ^ right),
-        BinaryOp::BitwiseOr => Some(left | right),
-        BinaryOp::ShiftLeft if (0..64).contains(&right) => Some(left.wrapping_shl(right as u32)),
-        BinaryOp::ShiftRight if (0..64).contains(&right) => Some(left >> right),
-        BinaryOp::ShiftRightLogical if (0..64).contains(&right) => {
-            Some(((left as u64) >> right) as i64)
-        }
-        _ => None,
     }
 }
 

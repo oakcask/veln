@@ -7,8 +7,9 @@
 :- use_module('handler-certificates.pl').
 :- use_module('fixed-helpers.pl', [check_selected_query/9]).
 :- use_module('schema-certificates.pl',[schema_comparable/3]).
-:- use_module('operator-certificates.pl',[static_literal_refusal/4]).
+:- use_module('operator-certificates.pl',[static_value_refusal/5]).
 :- use_module('selection-boundary.pl').
+:- use_module('divisor-type-evidence.pl',[index_divisor_evidence/2]).
 :- use_module(library(dcg/basics),[blanks//0]).
 
 % A local callable can shadow a same-named function. Use the selected
@@ -17,8 +18,10 @@ index_calls(Index,Path,Facts) :-
     maplist(index(Index,Path),Facts), index_source_classes(Index,Facts).
 
 index(Index,Path,Fact) :-
-    ( Fact = signature(Id,Name,Params,T,Effects,_) ->
-        store(Index,Path,signature(Id),signature(Name,Params,T,Effects))
+    index_divisor_evidence(Index,Fact),
+    ( Fact = signature(Id,Name,Params,T,Effects,Failed) ->
+        store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
+        store(Index,Path,body_failure(Id),Failed)
     ; Fact = external_signature(Id,_,Name,Params,T,Effects) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
         store(Index,Path,external_declaration(Id),true)
@@ -38,9 +41,13 @@ index(Index,Path,Fact) :-
         index_handler_node(Index,Fact),
         ( Fact = node(_,_,binary('PipeGreater'),[_,Right],_,_,_) ->
             store(Index,Path,pipeline_rhs(Right),true)
-        ; Fact = node(_,_,prefix('Negate'),[Child],_,_,_) -> store(Index,Path,negated_operand(Id),Child)
-        ; ( K = binary(_) ; memberchk(K,[begin,branch,if]) ) ->
-            store(Index,Path,numeric_shape_children(Id),Children)
+        ; K = prefix(Op), Children = [Child] ->
+            store(Index,Path,prefix_operand(Id),Child),
+            ( Op == 'Negate' -> store(Index,Path,negated_operand(Id),Child) ; true )
+        ; ( K = binary(_) ; memberchk(K,[begin,branch,if,match]) ) ->
+            store(Index,Path,numeric_shape_children(Id),Children),
+            ( K = binary(Op), Children = [Left,Right], modeled_feature(divisor(Op,dynamic)) ->
+                store(Index,Path,divisor_parent(Right),parent(F,Op,Left)) ; true )
         ; Fact = node(_,_,field(_),[Base],_,_,_) -> store(Index,Path,field_base(Id),Base)
         ; Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child), trie_update(Index,applied_by(Child),Id)
         ; Fact = node(_,_,call,[C|Args],_,_,Labels) ->
@@ -60,6 +67,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,operator_integer_token(Id),Value)
     ; Fact = refused_literal_operand(Id,Reason) ->
         store(Index,Path,refused_literal_operand(Id),Reason)
+    ; Fact = refused_divisor(Id,Op) ->
+        store(Index,Path,refused_divisor(Id),Op)
     ; Fact = blocked_selection(Id,Namespace,Reason) ->
         store(Index,Path,blocked_selection(Id,Namespace,Reason),true)
     ; Fact = selected_constructor(Id,Owner,Type,Variant) ->
@@ -113,6 +122,7 @@ index(Index,Path,Fact) :-
     ; Fact = selected_fixed_alias(Id,D,Name) -> store(Index,Path,selected_fixed_alias(Id),alias(D,Name))
     ; Fact = selected_scheme_alias(Id,D,Source) -> store(Index,Path,selected_scheme_alias(Id),alias(D,Source))
     ; Fact = scheme_alias_initializer(Id,D,Source) -> store(Index,Path,scheme_alias_initializer(Id),alias(D,Source))
+    ; Fact = handler_clause(F,_,_,_,_,Failed) -> store(Index,Path,body_failure(F),Failed)
     ; Fact = module_initializer(F,_,_) -> store(Index,Path,module_initializer(F),true)
     ; Fact = published_module_value(Key,T) -> store(Index,Path,published_module_value(Key),T)
     ; Fact = module_value_reference(Id,Key) -> store(Index,Path,module_value_reference(Id),Key)
@@ -281,27 +291,27 @@ check_argument_block_refusal(Rules,I,Path,body(F,_,Failed,_),node(F,N,call,[C|Id
     decision_name(I,some(D),Symbol,H),
     trie_lookup(I,signature(D),signature(H,Params,_,_)),
     same_length(Params,Ids), maplist(fixed_template,Params,_), maplist(explicit,Texts,_),
-    once((member(A,Ids), rejected_argument_block(Rules,I,F,A))),
+    once((member(A,Ids), rejected_argument_block(Rules,I,Path,F,A))),
     scheme_target(Rules,I,Path,F,Leaf,D,H),
     ( trie_lookup(I,instance(C),_) -> Committed = true ; Committed = false ),
     ( Failed == true, Arity == true, Admitted == false, Effects == [], Committed == false,
       nth0(J,Ids,A), nth0(J,Evidence,evidence(A,rejected)) -> true
     ; invalid(Path,N,argument_block_refusal(A,Failed,Arity,Admitted,Effects,Committed,Evidence)) ).
 
-rejected_argument_block(Rules,I,F,A) :-
+rejected_argument_block(Rules,I,Path,F,A) :-
     trie_lookup(I,node(A),value(F,begin,_,_)),
     trie_lookup(I,numeric_shape_children(A),Lines),
     length(Lines,Count), Count =< 32,
     append(Before,[Line,Next|After],Lines),
     \+ trie_lookup(I,defer_line(Line),true),
-    refused_argument_line(Rules,I,F,Line),
+    refused_argument_line(Rules,I,Path,F,Line),
     same_length(Before,Unchecked), maplist(=(unexamined),Unchecked),
     append(Unchecked,[refused,Next|After],Witness),
     once(derive(Rules,refused_argument_prefix(Witness),_)).
 
-refused_argument_line(Rules,I,F,Line) :-
-    static_literal_refusal(Rules,I,F,Line).
-refused_argument_line(_,I,F,Line) :-
+refused_argument_line(Rules,I,Path,F,Line) :-
+    static_value_refusal(Rules,I,Path,F,Line).
+refused_argument_line(_,I,_,F,Line) :-
     trie_lookup(I,node(Line),value(F,K,_,_)),
     ( K == call ->
         \+ trie_lookup(I,pipeline_rhs(Line),true),
@@ -311,7 +321,7 @@ refused_argument_line(_,I,F,Line) :-
 % Read the type constructor and its written ordinary arguments, not any
 % type recovered for the initializer. Only compiler-owned unqualified
 % constructors and lists of primitive arguments are in this comparison.
-refused_argument_line(Rules,I,F,Line) :-
+refused_argument_line(Rules,I,_,F,Line) :-
     trie_lookup(I,written_local_annotation(Line),Text),
     trie_lookup(I,decompose(Line),let(true,_)),
     trie_lookup(I,node(Line),value(F,_,_,_)),

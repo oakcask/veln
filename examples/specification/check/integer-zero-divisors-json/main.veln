@@ -1,0 +1,39 @@
+fn literal_division(value: Int) -> Int
+	value / 0
+end
+
+fn literal_remainder(value: Int) -> Int
+	value % 0
+end
+
+fn computed_division(value: Int) -> Int
+	value / (1 - 1)
+end
+
+fn computed_remainder(value: Int) -> Int
+	value % (1 - 1)
+end
+
+fn dormant_branch(value: Int) -> Int
+	if false
+		value / (1 - 1)
+	else
+		value
+	end
+end
+
+fn nested_division(value: Int) -> Int
+	value % (1 / (1 - 1))
+end
+
+fn nested_remainder(value: Int) -> Int
+	value / (1 % (1 - 1))
+end
+
+fn wrapping_division(value: Int) -> Int
+	value / ((9223372036854775807 + 1) * 2)
+end
+
+fn wrapping_remainder(value: Int) -> Int
+	value % ((~0 & 1) << 63 << 1)
+end

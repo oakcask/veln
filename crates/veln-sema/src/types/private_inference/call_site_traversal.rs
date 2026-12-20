@@ -227,9 +227,17 @@ pub(crate) fn collect_private_callback_let_bindings(
     let mut recovery_only = crate::semantic_model::ResultRecovery::default();
     let mut selected_constraints = None;
     let ty = if let Some(ty) = annotation_type {
-        if expression_outcome::annotated_payload_carrier(&ty) {
-            // Read only payload provenance. A probe must not commit any
-            // contextual completions back into the caller's bindings.
+        if initializer_may_carry_recovery(expression, bindings)
+            || expression_outcome::annotated_payload_carrier(
+                &ty,
+                context.current_module,
+                context.adts,
+            )
+        {
+            // Read result provenance without committing any contextual
+            // completions back into the caller's bindings.
+            #[cfg(test)]
+            private_inference_counters::record_annotated_initializer_recheck();
             bindings.begin_inference_transaction();
             let outcome = infer_private_signature_expr_type_with_failures(
                 expression,
@@ -245,6 +253,7 @@ pub(crate) fn collect_private_callback_let_bindings(
             );
             bindings.rollback_inference_transaction();
             selected_constraints = outcome.selected_constraints;
+            recovery_only = outcome.recovery_only;
         }
         ty
     } else if let Some(scheme) = &scheme {
@@ -278,6 +287,34 @@ pub(crate) fn collect_private_callback_let_bindings(
     if let Some(binding) = bindings.get_mut(count) {
         binding.generic_scheme = scheme;
     }
+}
+
+// An annotation determines a type, but does not prove that computing the
+// initializer produced an admitted value. Avoid a second inference traversal
+// of annotated initializers that have no possible zero-divisor provenance.
+fn initializer_may_carry_recovery(expr: &Expr, bindings: &PrivateBindings) -> bool {
+    let mut pending = vec![expr];
+    let mut constants = crate::operator_rules::ConstantIntegers::default();
+    while let Some(expr) = pending.pop() {
+        match &expr.kind {
+            ExprKind::Binary { op, right, .. } if constants.is_zero_divisor(*op, right) => {
+                return true;
+            }
+            ExprKind::NamePath { segments, .. }
+                if let [name] = segments.as_slice()
+                    && let Some(index) = bindings.visible_index(name)
+                    && (bindings[index].private_recovery_only.has_recovery()
+                        || bindings[index]
+                            .private_selected_constraints
+                            .as_ref()
+                            .is_some_and(|fact| fact.has_recovery())) =>
+            {
+                return true;
+            }
+            _ => expr.for_each_child(&mut |child| pending.push(child)),
+        }
+    }
+    false
 }
 
 pub(crate) fn collect_private_call_site_expr_constraints(

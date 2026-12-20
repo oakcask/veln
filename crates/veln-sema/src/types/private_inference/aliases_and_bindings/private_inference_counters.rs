@@ -4,6 +4,7 @@ thread_local! {
     static SIGNATURE_LOOKUP_STEPS: Cell<usize> = const { Cell::new(0) };
     static BODY_RETURN_SCANS: Cell<usize> = const { Cell::new(0) };
     static CALL_SITE_DISCOVERY_SCANS: Cell<usize> = const { Cell::new(0) };
+    static ANNOTATED_INITIALIZER_RECHECKS: Cell<usize> = const { Cell::new(0) };
     static CALL_SITE_SCANS: Cell<usize> = const { Cell::new(0) };
     static CALLSITE_BUILTIN_PRESENCE_STEPS: Cell<usize> = const { Cell::new(0) };
     static PRIVATE_REFERENCE_CANDIDATE_SCANS: Cell<usize> = const { Cell::new(0) };
@@ -17,6 +18,7 @@ pub(crate) struct Snapshot {
     pub(crate) signature_lookup_steps: usize,
     pub(crate) body_return_scans: usize,
     pub(crate) call_site_discovery_scans: usize,
+    pub(crate) annotated_initializer_rechecks: usize,
     pub(crate) call_site_scans: usize,
     pub(crate) callsite_builtin_presence_steps: usize,
     pub(crate) private_reference_candidate_scans: usize,
@@ -30,6 +32,7 @@ pub(crate) fn reset() {
     BODY_RETURN_SCANS.set(0);
     CALL_SITE_DISCOVERY_SCANS.set(0);
     CALL_SITE_SCANS.set(0);
+    ANNOTATED_INITIALIZER_RECHECKS.set(0);
     CALLSITE_BUILTIN_PRESENCE_STEPS.set(0);
     PRIVATE_REFERENCE_CANDIDATE_SCANS.set(0);
     PRIVATE_REFERENCE_INDEX_SCANS.set(0);
@@ -42,6 +45,7 @@ pub(crate) fn snapshot() -> Snapshot {
         signature_lookup_steps: SIGNATURE_LOOKUP_STEPS.get(),
         body_return_scans: BODY_RETURN_SCANS.get(),
         call_site_discovery_scans: CALL_SITE_DISCOVERY_SCANS.get(),
+        annotated_initializer_rechecks: ANNOTATED_INITIALIZER_RECHECKS.get(),
         call_site_scans: CALL_SITE_SCANS.get(),
         callsite_builtin_presence_steps: CALLSITE_BUILTIN_PRESENCE_STEPS.get(),
         private_reference_candidate_scans: PRIVATE_REFERENCE_CANDIDATE_SCANS.get(),
@@ -61,6 +65,10 @@ pub(crate) fn record_body_return_scan() {
 
 pub(crate) fn record_call_site_discovery_scan() {
     CALL_SITE_DISCOVERY_SCANS.set(CALL_SITE_DISCOVERY_SCANS.get() + 1);
+}
+
+pub(crate) fn record_annotated_initializer_recheck() {
+    ANNOTATED_INITIALIZER_RECHECKS.set(ANNOTATED_INITIALIZER_RECHECKS.get() + 1);
 }
 
 pub(crate) fn record_call_site_scan() {

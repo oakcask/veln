@@ -1,5 +1,6 @@
+use super::super::remainder_diagnostics::zero_divisor_diagnostic;
 use super::*;
-use crate::operator_rules::{invalid_literal_shift_count, is_literal_zero, shift_operator_text};
+use crate::operator_rules::{invalid_literal_shift_count, shift_operator_text};
 
 impl<'a> FunctionChecker<'a> {
     pub(super) fn report_incompatible_equality_operand(
@@ -42,29 +43,35 @@ impl<'a> FunctionChecker<'a> {
         ));
     }
 
-    pub(super) fn report_literal_zero_remainder(&mut self, left: &Expr, right: &Expr) {
-        if !is_literal_zero(right) {
+    pub(super) fn check_constant_divisor(
+        &mut self,
+        node_id: NodeId,
+        op: BinaryOp,
+        left: &Expr,
+        right: &Expr,
+    ) {
+        if self.module_initializer || !self.constant_integers.is_zero_divisor(op, right) {
             return;
         }
+        if self
+            .divisor_type_evidence
+            .as_ref()
+            .is_some_and(|facts| !facts.has_int(left) || !facts.has_int(right))
+        {
+            return;
+        }
+        self.rejected_divisor_results.insert(node_id);
+        self.report_zero_divisor(op, left, right);
+    }
+
+    pub(super) fn report_zero_divisor(&mut self, op: BinaryOp, left: &Expr, right: &Expr) {
         let mut operation_span = left.span.clone();
         operation_span.end = right.span.end;
-        let mut diagnostic = Diagnostic::new(
-            "type.remainder_by_zero",
-            Severity::Error,
-            DiagnosticKind::Type,
-            "remainder divisor is zero",
-            Some(right.span.clone()),
-            JsonValue::object([
-                ("operator", JsonValue::string("%")),
-                ("divisor", JsonValue::Number(0)),
-            ]),
-        );
-        diagnostic.related.push(JsonValue::object([
-            ("kind", JsonValue::string("operation")),
-            ("message", JsonValue::string("Remainder operation is here.")),
-            ("span", span_json(&operation_span)),
-        ]));
-        self.diagnostics.push(diagnostic);
+        self.diagnostics.push(zero_divisor_diagnostic(
+            op,
+            right.span.clone(),
+            &operation_span,
+        ));
     }
 
     pub(super) fn report_invalid_literal_shift_count(&mut self, op: BinaryOp, right: &Expr) {

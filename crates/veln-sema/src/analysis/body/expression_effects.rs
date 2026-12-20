@@ -127,6 +127,7 @@ impl<'a> FunctionChecker<'a> {
                 matches!(expr.kind, ExprKind::Call { .. }).then_some(expr.node_id),
             )
         });
+        let before = (self.diagnostics.len(), self.rejected_call_applications);
         let ty = if self.cyclic_argument_replay != Some(expr.node_id)
             && self.environment.has_cyclic_effect_argument(
                 expr,
@@ -226,6 +227,26 @@ impl<'a> FunctionChecker<'a> {
                 }
             }
         };
+        if let Some(facts) = self.divisor_type_evidence.as_mut() {
+            let local = match &expr.kind {
+                ExprKind::NamePath { segments, .. } => match segments.as_slice() {
+                    [name] => self
+                        .binding_positions
+                        .get(name)
+                        .and_then(|indices| indices.last())
+                        .copied(),
+                    _ => None,
+                },
+                _ => None,
+            };
+            facts.observe(
+                expr,
+                &ty,
+                local,
+                before != (self.diagnostics.len(), self.rejected_call_applications),
+                &self.environment.adts,
+            );
+        }
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {
             body.expression(expr, expected.map(|e| &e.ty), &ty);

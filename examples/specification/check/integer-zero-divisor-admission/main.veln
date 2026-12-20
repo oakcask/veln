@@ -1,0 +1,20 @@
+fn nonzero_constants(value: Int) -> Int
+	(value / 1) + (value % -1) + (value / (2 - 1)) + (value % (3 - 1))
+end
+
+fn zero() -> Int
+	0
+end
+
+fn outside_constant_domain(value: Int) -> Int
+	let divisor = 1 - 1
+	(value / divisor) + (value % divisor) + (value / zero()) + (value % zero())
+end
+
+fn float_division(value: Float) -> Float
+	(value / 0.0) + (value / (1.0 - 1.0))
+end
+
+fn failed_constant_evaluation(value: Int) -> Int
+	(value / (1 << (32 + 32))) + (value % (1 >>> (32 + 32)))
+end

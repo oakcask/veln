@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::Type;
 
 fn invalid_callsite_binding_presence_work(binding_pairs: usize) -> usize {
     let mut text = String::from("fn subject() callsite\n");
@@ -449,4 +450,101 @@ fn prelude_callback_return_inference_has_zero_scan_when_helper_return_is_fixed()
         .expect("fixed callback should be present");
     assert_eq!(fixed.params[0], crate::semantic_model::Type::int());
     assert_eq!(fixed.return_type, crate::semantic_model::Type::string());
+}
+
+#[test]
+fn fixed_calls_do_not_increase_initializer_revalidation_along_a_private_chain() {
+    for helpers in [8, 24] {
+        let plain = private_chain_work(helpers, "plain", "value");
+        for (case, expression) in [
+            ("qualified call", "fixed::pass(value)"),
+            ("qualified pipeline", "value |> fixed::pass()"),
+        ] {
+            let work = private_chain_work(helpers, case, expression);
+            assert_eq!(
+                work.annotated_initializer_rechecks, 0,
+                "{helpers} {case}: {work:?}"
+            );
+            assert_eq!(
+                work.body_return_scans, plain.body_return_scans,
+                "{helpers} {case}"
+            );
+            assert_eq!(
+                work.call_site_scans, plain.call_site_scans,
+                "{helpers} {case}"
+            );
+        }
+        let refused = private_chain_work(helpers, "refused", "value / (1 - 1)");
+        assert!(
+            refused.annotated_initializer_rechecks >= helpers,
+            "{helpers}: {refused:?}"
+        );
+    }
+}
+
+fn private_chain_work(
+    helpers: usize,
+    case: &str,
+    expression: &str,
+) -> private_inference_counters::Snapshot {
+    let mut chain = String::from("use fixed\nfn identity(value)\n  value\nend\n");
+    for index in 0..helpers {
+        let preceding = if index == 0 {
+            "value".to_owned()
+        } else {
+            format!("helper_{}(value)", index - 1)
+        };
+        chain.push_str(&format!(
+            "fn helper_{index}(value: Int)\n  let checked: Int = {expression}\n  identity(checked)\n  {preceding}\nend\n",
+        ));
+    }
+    // A clean source-ordered contribution remains; a refusal cannot replace or
+    // conflict with it just because `checked` has a written Int annotation.
+    chain.push_str("fn clean() -> Int\n  identity(2)\nend\n");
+    let module = merged_modules_with_identities(vec![
+        (
+            "fixed",
+            SourceFile::new(
+                "fixed.veln",
+                "pub fn pass(value: Int) -> Int\n  value\nend\n",
+            ),
+        ),
+        ("chain", SourceFile::new("chain.veln", chain)),
+    ]);
+    private_inference_counters::reset();
+    let (fixture, diagnostics) = crate::tests::analysis_fixture::from_module(module);
+    let counters = private_inference_counters::snapshot();
+    if case == "refused" {
+        assert_eq!(
+            diagnostics
+                .iter()
+                .filter(|d| d.id == "type.division_by_zero")
+                .count(),
+            helpers,
+            "{case}: {diagnostics:#?}"
+        );
+    } else {
+        assert!(diagnostics.is_empty(), "{helpers} {case}: {diagnostics:#?}");
+    }
+    let identity = fixture.environment.function("identity").unwrap();
+    assert_eq!(identity.params, [Type::int()], "{helpers} {case}");
+    assert_eq!(identity.return_type, Type::int(), "{helpers} {case}");
+    for index in 0..helpers {
+        let helper = fixture
+            .environment
+            .function(&format!("helper_{index}"))
+            .unwrap();
+        assert_eq!(
+            helper.return_type,
+            Type::int(),
+            "{helpers} {case} helper_{index}"
+        );
+    }
+    eprintln!(
+        "{helpers} {case}: {} return scans, {} call-site scans, {} initializer rechecks",
+        counters.body_return_scans,
+        counters.call_site_scans,
+        counters.annotated_initializer_rechecks
+    );
+    counters
 }

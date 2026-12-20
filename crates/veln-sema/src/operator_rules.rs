@@ -1,6 +1,8 @@
 // Operator-specific rules shared by body diagnostics and non-diagnostic queries.
 use veln_ast::{BinaryOp, Expr, ExprKind};
+mod constant_integers;
 mod lexical_numeric;
+pub(crate) use constant_integers::ConstantIntegers;
 mod numeric_syntax;
 pub(crate) use lexical_numeric::{LexicalNumericShapes, capture_independent_numeric_leaf};
 pub(crate) use numeric_syntax::NumericSyntaxShapes;
@@ -37,6 +39,14 @@ pub(crate) fn invalid_literal_shift_count(op: BinaryOp, expr: &Expr) -> Option<i
         _ => return None,
     };
     (!(0..=63).contains(&value)).then_some(value)
+}
+
+pub(crate) fn divisor_operator_text(op: BinaryOp) -> Option<&'static str> {
+    match op {
+        BinaryOp::Divide => Some("/"),
+        BinaryOp::Remainder => Some("%"),
+        _ => None,
+    }
 }
 
 pub(crate) fn is_literal_zero(expr: &Expr) -> bool {

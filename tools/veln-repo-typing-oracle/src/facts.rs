@@ -1,6 +1,6 @@
 mod terms;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
@@ -183,59 +183,75 @@ fn selected_patterns<'a>(
     Ok(())
 }
 
-// Export lexical magnitudes, not a checked count or the compiler's
-// decision about the divisor. The model interprets the prefix nodes.
-fn integer_operand(out: &mut impl Write, e: &Expr, body: &Body) -> io::Result<()> {
-    use veln_ast::{BinaryOp, PrefixOp};
-    let ExprKind::Binary { op, right, .. } = &e.kind else {
-        return Ok(());
-    };
-    let reason = match op {
-        BinaryOp::Remainder => "zero_divisor",
-        BinaryOp::ShiftLeft | BinaryOp::ShiftRight | BinaryOp::ShiftRightLogical => {
-            "shift_out_of_range"
+// Group final diagnostics once per body. Offsets narrow the lookup; exact
+// span equality also distinguishes files and generated origins.
+struct IntegerRefusals<'a> {
+    by_offsets: HashMap<(&'static str, usize, usize), Vec<&'a veln_source::SourceSpan>>,
+}
+
+impl<'a> IntegerRefusals<'a> {
+    fn new(body: &'a Body) -> Self {
+        let mut by_offsets = HashMap::<_, Vec<_>>::new();
+        for (tag, span) in &body.refused_integer_operands {
+            by_offsets
+                .entry((*tag, span.start.offset, span.end.offset))
+                .or_default()
+                .push(span);
         }
-        _ => return Ok(()),
-    };
-    let mut token = right.as_ref();
-    let mut negations = 0;
-    while let ExprKind::Prefix {
-        op: PrefixOp::Negate,
-        expr,
-    } = &token.kind
-    {
-        token = expr;
-        negations += 1;
-        if *op != BinaryOp::Remainder && negations > 1 {
-            return Ok(());
-        }
+        Self { by_offsets }
     }
-    if let ExprKind::IntLiteral(text) = &token.kind
-        && let Ok(integer) = veln_literals::parse_integer_literal(text)
-    {
-        writeln!(
-            out,
-            "fact(operator_integer_token({},{})).",
-            token.node_id.as_u32(),
-            integer.value
-        )?;
-        if body
-            .refused_literal_operands
-            .iter()
-            .any(|(tag, span)| *tag == reason && *span == right.span)
+
+    fn contains(&self, tag: &'static str, span: &veln_source::SourceSpan) -> bool {
+        self.by_offsets
+            .get(&(tag, span.start.offset, span.end.offset))
+            .is_some_and(|candidates| candidates.contains(&span))
+    }
+
+    fn write(&self, out: &mut impl Write, expr: &Expr) -> io::Result<()> {
+        use veln_ast::BinaryOp;
+        // Lexical magnitudes are inputs; prefix and binary shapes are separate
+        // nodes. Do not serialize the compiler's evaluated constant.
+        if let ExprKind::IntLiteral(text) = &expr.kind
+            && let Ok(integer) = veln_literals::parse_integer_literal(text)
         {
             writeln!(
                 out,
-                "fact(refused_literal_operand({},{})).",
-                right.node_id.as_u32(),
-                reason
+                "fact(operator_integer_token({},{})).",
+                expr.node_id.as_u32(),
+                integer.value
             )?;
         }
+        if let ExprKind::Binary { op, right, .. } = &expr.kind {
+            let id = right.node_id.as_u32();
+            match op {
+                BinaryOp::Divide if self.contains("type.division_by_zero", &right.span) => {
+                    writeln!(out, "fact(refused_divisor({id},'Divide')).")?;
+                }
+                BinaryOp::Remainder if self.contains("type.remainder_by_zero", &right.span) => {
+                    writeln!(out, "fact(refused_divisor({id},'Remainder')).")?;
+                }
+                BinaryOp::ShiftLeft | BinaryOp::ShiftRight | BinaryOp::ShiftRightLogical
+                    if self.contains("type.invalid_shift_count", &right.span) =>
+                {
+                    writeln!(
+                        out,
+                        "fact(refused_literal_operand({id},shift_out_of_range))."
+                    )?;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
-    Ok(())
 }
 
-fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<()> {
+fn tree(
+    out: &mut impl Write,
+    owner: u32,
+    root: &Expr,
+    b: &Body,
+    refusals: &IntegerRefusals<'_>,
+) -> io::Result<()> {
     let mut stack = vec![(root, false)];
     while let Some((e, piped)) = stack.pop() {
         let key = e.node_id;
@@ -279,7 +295,7 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                 ty(annotation)
             )?;
         }
-        integer_operand(out, e, b)?;
+        refusals.write(out, e)?;
         if b.refused_operator_operands.contains(&id) {
             writeln!(out, "fact(refused_operator_operand({id})).")?;
         }
@@ -587,7 +603,13 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
     }
     Ok(())
 }
-fn lines(out: &mut impl Write, owner: u32, body: &[BodyLine], b: &Body) -> io::Result<()> {
+fn lines(
+    out: &mut impl Write,
+    owner: u32,
+    body: &[BodyLine],
+    b: &Body,
+    refusals: &IntegerRefusals<'_>,
+) -> io::Result<()> {
     for line in body {
         let (form, expr) = match &line.kind {
             BodyLineKind::Let {
@@ -635,12 +657,12 @@ fn lines(out: &mut impl Write, owner: u32, body: &[BodyLine], b: &Body) -> io::R
             BodyLineKind::Expr { expr } => ("expr".into(), expr),
             BodyLineKind::Defer { body, .. } => {
                 deferred_roots(out, body)?;
-                lines(out, owner, body, b)?;
+                lines(out, owner, body, b, refusals)?;
                 continue;
             }
         };
         writeln!(out, "fact(root({owner},{form},{})).", expr.node_id.as_u32())?;
-        tree(out, owner, expr, b)?;
+        tree(out, owner, expr, b, refusals)?;
     }
     Ok(())
 }
@@ -854,7 +876,7 @@ fn write_observations(
             }
         }
         binding_declarations(out, id, &b)?;
-        lines(out, id, &f.body, &b)?;
+        lines(out, id, &f.body, &b, &IntegerRefusals::new(&b))?;
     }
     let absent = Body::default();
     for value in &m.module_values {
@@ -872,9 +894,21 @@ fn write_observations(
                     "fact(root({id},expr,{})).",
                     value.initializer.node_id.as_u32()
                 )?;
-                tree(out, id, &value.initializer, &found.body)?;
+                tree(
+                    out,
+                    id,
+                    &value.initializer,
+                    &found.body,
+                    &IntegerRefusals::new(&found.body),
+                )?;
             } else {
-                tree(out, id, &value.initializer, &absent)?;
+                tree(
+                    out,
+                    id,
+                    &value.initializer,
+                    &absent,
+                    &IntegerRefusals::new(&absent),
+                )?;
             }
         }
     }
@@ -903,9 +937,21 @@ fn write_observations(
                 "fact(root({id},expr,{})).",
                 clause.body.node_id.as_u32()
             )?;
-            tree(out, id, &clause.body, &found.body)?;
+            tree(
+                out,
+                id,
+                &clause.body,
+                &found.body,
+                &IntegerRefusals::new(&found.body),
+            )?;
         } else {
-            tree(out, id, &clause.body, &absent)?;
+            tree(
+                out,
+                id,
+                &clause.body,
+                &absent,
+                &IntegerRefusals::new(&absent),
+            )?;
         }
     }
     writeln!(out, "fact(end_source).")
@@ -1553,7 +1599,7 @@ fn generated(mut input: impl BufRead, out: &mut impl Write) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(55).")?;
+        writeln!(out, "typing_facts(56).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         write_observations(out, &module, None, observe_source(&module))?;
         out.flush()?;
@@ -1567,7 +1613,7 @@ pub fn run(mode: &str) -> io::Result<()> {
     if mode == "--generated-batch" {
         return generated(io::stdin().lock(), &mut out);
     }
-    writeln!(out, "typing_facts(55).")?;
+    writeln!(out, "typing_facts(56).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -1583,7 +1629,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(55).")?;
+    writeln!(out, "typing_facts(56).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, &Project::discover(root, &[])?, &paths, "", None)?;
     out.flush()

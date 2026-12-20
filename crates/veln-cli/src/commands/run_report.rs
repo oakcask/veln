@@ -647,26 +647,7 @@ mod tests {
         assert!(details.contains("\"offset\":30"));
     }
 
-    #[test]
-    fn operator_failure_trace_projects_remainder_divisor_details() {
-        let trace = format!(
-            "operator\t{}\t{}\t{}\t0\t{}\t2\t9\t30\t2\t16\t37\t2\t5\t26\t2\t16\t37\n",
-            trace_hex("runtime.remainder_by_zero"),
-            trace_hex("remainder divisor is zero"),
-            trace_hex("%"),
-            trace_hex("main.veln"),
-        );
-        let failure =
-            operator_failure_from_trace(&trace).expect("operator failure trace should parse");
-
-        assert_eq!(failure.id, "runtime.remainder_by_zero");
-        assert_eq!(failure.actual, 0);
-        let details = failure.details().to_json();
-        assert!(details.contains("\"divisor\":0"));
-        assert!(details.contains("\"divisor_span\""));
-        assert!(details.contains("\"operation_span\""));
-        assert!(!details.contains("\"actual_count\""));
-    }
+    mod operator_divisors;
 
     #[cfg(unix)]
     #[test]

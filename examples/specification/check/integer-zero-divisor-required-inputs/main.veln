@@ -1,0 +1,43 @@
+effect Ask
+	value() -> Int
+end
+
+handler ask(offset: Int) for Ask
+	value() => offset
+end
+
+fn relay(value)
+	value
+end
+
+fn after_later_condition(x: Int) -> ()
+	let selected: Int = if false
+		7
+	else if x / 0 == 0
+		8
+	else
+		9
+	end
+	relay(selected)
+	()
+end
+
+fn after_scalar_match(x: Int) -> ()
+	let selected: Int = match x / 0
+		0 => 7
+		_ => 8
+	end
+	relay(selected)
+	()
+end
+
+fn after_handler_argument(x: Int) -> ()
+	let handled: Int = handle perform Ask::value() with ask(x / 0)
+	relay(handled)
+	()
+end
+
+fn independent() -> ()
+	relay(true)
+	()
+end

@@ -197,6 +197,9 @@ impl<'a> FunctionChecker<'a> {
         } {
             return;
         }
+        if self.expression_value_is_wholly_rejected(expr, expected) {
+            return;
+        }
         if direct
             && !expected.contains_unknown()
             && !actual.contains_unknown()

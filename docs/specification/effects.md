@@ -255,13 +255,13 @@ argument-evaluation effects, but not the enclosing callee's invocation effects
 or tentative local completion. The
 [`refuse_argument_statement` and `refuse_argument_prefix` checks](typing/README.md#refusal-in-an-argument-block)
 compare the absence of invocation effects when a direct non-tail line has
-a literal-operator refusal or an exact unresolved or ambiguous lookup.
+an operator admission refusal or an exact unresolved or ambiguous lookup.
 Completing a block-local monotype before its scope ends or using a legal Unit
 deferred computation does not reject the argument; an otherwise valid call still
 contributes its invocation effects.
 
 Static rejection also applies when the expression has the expected type:
-literal zero remainder divisors, out-of-range literal shift counts, and `?`
+constant-zero `Int` divisors, out-of-range literal shift counts, and `?`
 with an incompatible enclosing `Result` error type do not certify an argument.
 Discarding an initializer with a wildcard does not hide an invalid annotation
 or a constructor that needs type context. The producer-admission

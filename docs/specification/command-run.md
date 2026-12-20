@@ -206,7 +206,8 @@ known local or peer endpoint, the lifecycle phase, false input, output, and
 ownership commit facts, and the platform cause. A plain `Err` without carried
 diagnostic provenance keeps the ordinary rendered-result behavior.
 
-A computed zero remainder divisor fails with `runtime.remainder_by_zero` and
+A remainder divisor that evaluates to zero at runtime fails with
+`runtime.remainder_by_zero` and
 the message `remainder divisor is zero` at the divisor location. A related note
 identifies the complete remainder operation. Output produced before the
 failure is retained, and later statements do not execute. The JSON projection
@@ -216,8 +217,10 @@ contract-violation diagnostic.
 
 If ordinary `Int` division by zero is the uncaught primary failure, `run`
 exits with status 1 and writes `runtime.division_by_zero` and the message
-`division divisor is zero` to stderr at the divisor expression. This applies
-whether the divisor is read from a binding or folds to zero. A related note
+`division divisor is zero` to stderr at the divisor expression. A divisor
+read from a binding can fail at runtime, while a
+[constant-zero divisor](types.md#constant-integer-divisors) fails source
+checking. A related note
 identifies the complete failing division, not another division on the same
 line. The located diagnostic replaces the JVM arithmetic stack trace.
 

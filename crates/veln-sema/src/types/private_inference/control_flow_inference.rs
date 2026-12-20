@@ -22,6 +22,16 @@ pub(super) fn infer_private_match_type(
         | MatchScrutineePatternInference::Ambiguous(_) => None,
     };
     let scrutinee_outcome = context.infer_outcome(scrutinee, scrutinee_expected.as_ref());
+    // Selecting by a rejected scrutinee cannot supply result evidence. A
+    // leading catch-all needs no value to select its arm. Pattern bindings
+    // still withhold rejected values without hiding independent payloads.
+    let rejected_selection = scrutinee_outcome.has_wholly_rejected_value()
+        && arms.first().is_some_and(|arm| {
+            !matches!(
+                arm.pattern.kind,
+                PatternKind::Wildcard | PatternKind::Binding(_)
+            )
+        });
     let scrutinee_type = scrutinee_outcome.ty;
     context.bindings.match_refinements.prepare_module_root(
         scrutinee,
@@ -48,6 +58,7 @@ pub(super) fn infer_private_match_type(
         expected,
         context,
     )
+    .with_required_input_refusal(rejected_selection)
 }
 
 pub(super) fn infer_private_if_result_type(
@@ -64,9 +75,13 @@ pub(super) fn infer_private_if_result_type(
     } else {
         expected.filter(|expected| !is_incomplete_compiler_covariant(expected))
     };
-    context.infer_expected_outcome(condition, &Type::bool());
-    for branch in else_if_branches {
-        context.infer_expected_outcome(&branch.condition, &Type::bool());
+    let mut rejected_condition = false;
+    for guard in
+        std::iter::once(condition).chain(else_if_branches.iter().map(|branch| &branch.condition))
+    {
+        rejected_condition |= context
+            .infer_expected_outcome(guard, &Type::bool())
+            .has_rejected_value();
     }
     infer_private_control_flow_results(
         std::iter::once(then_branch)
@@ -77,6 +92,7 @@ pub(super) fn infer_private_if_result_type(
         expected,
         context,
     )
+    .with_required_input_refusal(rejected_condition)
 }
 
 fn infer_private_control_flow_results<'a>(

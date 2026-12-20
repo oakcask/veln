@@ -5,23 +5,11 @@ impl<'a> FunctionChecker<'a> {
         &mut self,
         remainder: &PredicateRemainder,
     ) {
-        let mut diagnostic = Diagnostic::new(
-            "type.remainder_by_zero",
-            Severity::Error,
-            DiagnosticKind::Type,
-            "remainder divisor is zero",
-            Some(remainder.right_span.clone()),
-            JsonValue::object([
-                ("operator", JsonValue::string("%")),
-                ("divisor", JsonValue::Number(0)),
-            ]),
-        );
-        diagnostic.related.push(JsonValue::object([
-            ("kind", JsonValue::string("operation")),
-            ("message", JsonValue::string("Remainder operation is here.")),
-            ("span", span_json(&remainder.operation_span)),
-        ]));
-        self.diagnostics.push(diagnostic);
+        self.diagnostics.push(zero_divisor_diagnostic(
+            veln_ast::BinaryOp::Remainder,
+            remainder.right_span.clone(),
+            &remainder.operation_span,
+        ));
     }
 
     pub(in crate::analysis) fn report_predicate_remainder_operand_mismatches(
@@ -115,4 +103,44 @@ fn remainder_operand_ranges(remainders: &[PredicateRemainder]) -> Vec<std::ops::
         })
         .flatten()
         .collect()
+}
+
+pub(super) fn zero_divisor_diagnostic(
+    op: veln_ast::BinaryOp,
+    divisor_span: SourceSpan,
+    operation_span: &SourceSpan,
+) -> Diagnostic {
+    use veln_ast::BinaryOp;
+    let (id, message, note) = match op {
+        BinaryOp::Divide => (
+            "type.division_by_zero",
+            "division divisor is zero",
+            "Division operation is here.",
+        ),
+        BinaryOp::Remainder => (
+            "type.remainder_by_zero",
+            "remainder divisor is zero",
+            "Remainder operation is here.",
+        ),
+        _ => unreachable!("only division and remainder have divisors"),
+    };
+    let operator = crate::operator_rules::divisor_operator_text(op)
+        .expect("divisor operator should have text");
+    let mut diagnostic = Diagnostic::new(
+        id,
+        Severity::Error,
+        DiagnosticKind::Type,
+        message,
+        Some(divisor_span),
+        JsonValue::object([
+            ("operator", JsonValue::string(operator)),
+            ("divisor", JsonValue::Number(0)),
+        ]),
+    );
+    diagnostic.related.push(JsonValue::object([
+        ("kind", JsonValue::string("operation")),
+        ("message", JsonValue::string(note)),
+        ("span", span_json(operation_span)),
+    ]));
+    diagnostic
 }

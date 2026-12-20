@@ -140,6 +140,11 @@ impl<'a> FunctionChecker<'a> {
         for binding in pattern_bindings {
             self.bind_let_pattern(binding, &binding_context);
         }
+        if annotation.is_none()
+            && let Some(evidence) = &mut self.divisor_type_evidence
+        {
+            evidence.bind(expr, pattern, binding_start, &self.bindings);
+        }
         if let Some(result_facts) = result_facts {
             result_facts.apply_to_pattern(pattern, &mut self.bindings[binding_start..]);
         }

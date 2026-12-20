@@ -18,7 +18,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v55.pl').
+:- use_module('typing-facts-v56.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -46,7 +46,9 @@ generate_programs(Observer,Depth,Seed) :-
     length(Literals,3),
     check_operator_programs(Observer,Rules),
     check_literal_operators(Observer,Rules),
-    check_literal_argument_blocks(Observer,Rules),
+    check_constant_divisors(Observer,Rules),
+    check_divisor_field_evidence(Observer,Rules),
+    check_operator_argument_blocks(Observer,Rules),
     check_selection_argument_blocks(Observer,Rules),
     check_annotation_argument_blocks(Observer,Rules),
     check_pipeline_programs(Observer,Rules),
@@ -909,6 +911,7 @@ operator_probe(binary('Add'),[int,int],float,"42 + 1","Float").
 operator_probe(binary('Add'),[int,float],float,"42 + 1.0","Float").
 operator_probe(binary('Divide'),[int,int],ordinary,"7 / 2","Int").
 operator_probe(binary('Divide'),[float,float],float,"7.0 / 2.0","Float").
+operator_probe(binary('Divide'),[float,float],float,"7.0 / 0.0","Float").
 operator_probe(binary('Add'),[int,bool],ordinary,"42 + true","Int").
 operator_probe(binary('Less'),[float,int],ordinary,"1.0 < 42","Bool").
 operator_probe(binary('Remainder'),[int,float],ordinary,"42 % 1.0","Int").
@@ -936,14 +939,78 @@ check_literal_operators(Observer,Rules) :-
 literal_operator_probe(Op,Token,N,Infix) :-
     member(Op-Infix,['ShiftLeft'-"<<",'ShiftRight'-">>",'ShiftRightLogical'-">>>"]),
     member(Token-N,["-1"-(-1),"0b0"-0,"0x3f"-63,"64"-64]).
-literal_operator_probe('Remainder',Token,N,"%") :-
-    member(Token-N,["-1"-(-1),"-0"-0,"0x0"-0,"0b1"-1]).
 
-check_literal_argument_blocks(Observer,Rules) :-
-    forall((member(Op-Token-Value-Infix,['Remainder'-"0"-0-"%",'Remainder'-"1"-1-"%",
-                                        'ShiftLeft'-"64"-64-"<<",'ShiftLeft'-"63"-63-"<<"]),
+% The fixture expression supplies the value judgement. The compiler sees the
+% same source tokens, and the certificate must reconstruct the same agreement.
+check_constant_divisors(Observer,Rules) :-
+    forall((member(Op-Infix,['Divide'-"/",'Remainder'-"%"]), divisor_probe(Text,Expr,Extra)),
+        ( ( once(derive(Rules,divisor_admission(Op,Expr),_)) -> Gate = admitted
+          ; once(derive(Rules,divisor_refusal(Op,Expr),_)), Gate = refused ),
+          ( Gate == refused -> Status = refused ; Extra == [] -> Status = synthesized ; Status = site_only ),
+          ( Gate == refused -> Failed = true ; Extra = [_|_] -> Failed = true ; Failed = false ),
+          format(string(Source), 'fn zero() -> Int~n	0~nend~n~nfn sample(x: Int) -> Int~n	let divisor = 1 - 1~n	x ~s ~s~nend~n',
+                 [Infix,Text]),
+          ( observe(Observer,Source,Failed,Facts), memberchk(signature(F,sample,_,int,_,Failed),Facts),
+            memberchk(root(F,expr,N),Facts), Node = node(F,N,binary(Op),[_,R],_,_,_), memberchk(Node,Facts),
+            check_generated_divisor(Rules,Facts,F,Op,R,Gate,Extra,Node,Failed,Status) -> true
+          ; throw(error(generated_divisor_mismatch(Op,Text,Gate,Status),_)) ) )).
+
+divisor_probe("0x0",integer(0),[]).
+divisor_probe("(1 - 1)",binary('Subtract',integer(1),integer(1)),[]).
+divisor_probe("-1",prefix('Negate',integer(1)),[]).
+divisor_probe("(2 - 1)",binary('Subtract',integer(2),integer(1)),[]).
+divisor_probe("(~0 >>> 63)",binary('ShiftRightLogical',prefix('BitwiseNot',integer(0)),integer(63)),[]).
+divisor_probe("(4611686018427387904 * 4)",binary('Multiply',integer(4611686018427387904),integer(4)),[]).
+divisor_probe("divisor",dynamic,[]).
+divisor_probe("zero()",dynamic,[]).
+divisor_probe("(1 << 63 + 1)",binary('ShiftLeft',integer(1),binary('Add',integer(63),integer(1))),[]).
+divisor_probe("(1 / (1 - 1))",binary('Divide',integer(1),binary('Subtract',integer(1),integer(1))),['Divide']).
+
+check_generated_divisor(Rules,Facts,F,Op,R,Gate,Extra,Node,Failed,Status) :-
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,generated,Facts),
+          check_divisor_observations(Rules,I,generated,Facts),
+          divisor_site(Rules,I,generated,F,Op,R,ActualGate), ActualGate == Gate,
+          findall(E,(member(refused_divisor(At,E),Facts), At \== R),Extra),
+          forall((member(refused_divisor(At,E),Facts), At \== R),
+              ( divisor_site(Rules,I,generated,F,E,At,NestedGate), NestedGate == refused )),
+          ( Status == site_only -> true ; check_operator(Rules,I,generated,Node,Failed,Status) ) ),
+        trie_destroy(I)).
+
+% Only a well-typed competing result at the selected field blocks the outer
+% diagnostic. A conflict at the input of an ill-typed operator is not a
+% conflict at its result; an inner value refusal is not an ill-typed result.
+check_divisor_field_evidence(Observer,Rules) :-
+    forall(divisor_field_probe(Competing,Gate,Inner),
+        ( format(string(Source), 'fn sample(flag: Bool, x: Int) -> Int~n	let record = if flag~n		{ value: x }~n	else~n		{ value: ~s }~n	end~n	record.value / (1 - 1)~nend~n',
+                 [Competing]),
+          ( observe(Observer,Source,true,Facts), memberchk(root(F,expr,N),Facts),
+            Node = node(F,N,binary('Divide'),[_,R],_,_,_), memberchk(Node,Facts),
+            ( Gate == refused -> Status = refused ; Status = site_only ),
+            check_generated_divisor(Rules,Facts,F,'Divide',R,Gate,Inner,Node,true,Status),
+            check_edited_divisor(Rules,Facts,R,Gate) -> true
+          ; throw(error(generated_divisor_field_mismatch(Competing,Gate,Inner),_)) ) )).
+
+divisor_field_probe("1.0 + 1",refused,[]).
+divisor_field_probe("if flag\n\t\t\tx\n\t\telse\n\t\t\tfalse\n\t\tend + 1",refused,[]).
+divisor_field_probe("if flag\n\t\t\tx\n\t\telse\n\t\t\tfalse\n\t\tend",blocked,[]).
+divisor_field_probe("x / 0 == 1",blocked,['Divide']).
+
+check_edited_divisor(Rules,Facts,Right,Gate) :-
+    ( Gate == refused ->
+        select(refused_divisor(Right,'Divide'),Facts,Edited), Error = missing_divisor_refusal('Divide')
+    ; Edited = [refused_divisor(Right,'Divide')|Facts], Error = divisor_operand_evidence('Divide',conflict,known(int),'Divide') ),
+    memberchk(node(F,_,binary('Divide'),[_,Right],_,_,_),Facts),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,edited,Edited),
+          catch((divisor_site(Rules,I,edited,F,'Divide',Right,_), fail),
+                error(invalid_certificate(edited,Right,Error),_), true) ),
+        trie_destroy(I)).
+
+check_operator_argument_blocks(Observer,Rules) :-
+    forall((operator_argument_probe(Op,Token,Goal,Infix),
             member(Target-Prefix,["consume"-"","forward"-"\t\t1\n"])),
-        ( ( outcome(Rules,literal_operator_operand(Op,Value),rejected) ->
+        ( ( outcome(Rules,Goal,rejected) ->
               Rejected = true, Admission = false, Status = refused,
               ( Prefix == "" -> Lines = [refused,unexamined]
               ; Lines = [unexamined,refused,unexamined] ),
@@ -961,6 +1028,12 @@ check_literal_argument_blocks(Observer,Rules) :-
                    check_call(Rules,I,generated,body(F,int,Rejected,_),Call,Status) ),
                  trie_destroy(I)) -> true
           ; throw(error(generated_argument_block_mismatch(Op,Token,Target),_)) ) )).
+
+operator_argument_probe(Op,Text,divisor_admission(Op,E),Infix) :-
+    member(Op-Infix,['Divide'-"/",'Remainder'-"%"]),
+    member(Text-E,["(1 - 1)"-binary('Subtract',integer(1),integer(1)),"1"-integer(1)]).
+operator_argument_probe('ShiftLeft',Text,literal_operator_operand('ShiftLeft',N),"<<") :-
+    member(Text-N,["64"-64,"63"-63]).
 
 check_selection_argument_blocks(Observer,Rules) :-
     % Pair unresolved and ambiguous uses with a selected counterpart in the

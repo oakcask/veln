@@ -1,0 +1,14 @@
+# Computed invalid shift counts still reach runtime, including in a divisor
+# position: failed constant evaluation does not yield a zero value.
+command = ["check", "--json", "main.veln"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 0

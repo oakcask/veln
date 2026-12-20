@@ -230,10 +230,10 @@ If ordinary `Int` division by zero is the uncaught primary failure, the run
 report has `status: "failed"` and `exit_code: 1`. `error.kind` is `"runtime"`
 and the details use
 `phase: "runtime"`, `id: "runtime.division_by_zero"`, `operator: "/"`,
-and numeric `divisor: 0`. This projection applies both to a zero read from a
-binding and to a closed divisor expression folded to zero. `divisor_span`
-identifies the original divisor expression and `operation_span` identifies
-the complete division. The primary message is `division divisor is zero`.
+and numeric `divisor: 0`. A binding read or call can supply zero at runtime;
+[constant-zero divisors](types.md#constant-integer-divisors) fail source
+checking. `divisor_span` identifies the divisor expression, and
+`operation_span` identifies the complete division. The primary message is `division divisor is zero`.
 The first related object has `kind: "operation"` and the same span as
 `operation_span`. Captured output retains output from before the failure,
 followed by output from registered cleanup. Statements after the failed division
@@ -243,8 +243,11 @@ forward those lines to its own stderr in JSON mode. The checked
 [`binding-sourced case`](../../examples/specification/run/integer-division-zero-json/)
 passes zero as the second of two divisor arguments. The reported ranges
 identify the second division on the line, after the first succeeds. The
-checked [`folded-divisor case`](../../examples/specification/run/literal-constant-folding-division-failure-json/)
-retains the original source ranges after folding.
+JVM regression in `crates/veln-backend-jvm/src/tests/residual_division.rs`
+checks the same trace fields for an immediate zero in residual typed IR.
+The CLI regression in
+`crates/veln-cli/src/commands/run_report/tests/operator_divisors.rs` checks
+the corresponding report.
 
 A zero divisor in an `Int` division written directly in a
 [runtime-required contract predicate](contracts.md#runtime-obligations) causes
@@ -258,7 +261,7 @@ located rule when the predicate calls that function. If
 arithmetic failure and the caller completes normally, the report has no
 arithmetic error.
 
-A computed zero remainder divisor uses
+A remainder divisor that evaluates to zero at runtime uses
 `details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric
 `divisor: 0`. `divisor_span` identifies the divisor expression and
 `operation_span` identifies the complete operation. The primary message is
@@ -267,8 +270,8 @@ command renders the divisor location and the related operation location
 without exposing a host arithmetic exception. A zero divisor evaluated inside
 a runtime contract predicate uses this same record instead of a contract
 failure record. The checked
-[`literal-constant-folding-remainder-failure-json`](../../examples/specification/run/literal-constant-folding-remainder-failure-json/)
-case covers preservation after folding the divisor child.
+[`binding-sourced remainder case`](../../examples/specification/run/integer-remainder-zero-json/)
+checks the exact spans, prior output, and cleanup.
 
 ## Returned result values
 

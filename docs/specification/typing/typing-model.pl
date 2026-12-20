@@ -25,7 +25,21 @@ derive_scoped(Rules, Scope, Goal, Proof) :-
         prove(Source,Scope,Goal,Proof), record_proof(Seen,Proof)
     ; prove(Rules,Scope,Goal,Proof) ).
 
-% Bounded integer input relations of the literal-only guards.
+% Numeric primitives for integer expression proofs. SWI's unbounded integer
+% arithmetic keeps intermediate precision until the rule truncates to 64 bits.
+prove(_, _, signed64(Expression,N), input) :- !,
+    N is ((Expression + 9223372036854775808) mod 18446744073709551616) - 9223372036854775808.
+% Certificate-local references supply previously proved child values. They
+% are not expression terms in the ground fixture domain. Missing evidence
+% cannot prove either a value or its absence.
+prove(_, Scope, constant_int(Ref,N), input) :-
+    nonvar(Ref), Ref = source_integer(_,_), !,
+    ground(Ref), Scope \== none, trie_lookup(Scope,integer_evaluation(Ref),value(N)).
+prove(_, Scope, no_constant_int(Ref), input) :-
+    nonvar(Ref), Ref = source_integer(_,_), !,
+    ground(Ref), Scope \== none, trie_lookup(Scope,integer_evaluation(Ref),no_value).
+prove(Rules, Scope, no_constant_int(E), input) :- !,
+    ground(E), \+ prove(Rules,Scope,constant_int(E,_),_).
 prove(_, _, shift_count(N), input) :- !, between(0,63,N).
 prove(_, _, nonzero_integer(N), input) :- !, dif(N,0).
 prove(_, _, equality_primitive(T), input) :- !, modeled_feature(literal(T)).
@@ -53,6 +67,10 @@ outcome(Rules, Goal, Outcome) :-
     ; ground(Goal), Goal = literal_operator_operand(Op,N) ->
         ( modeled_feature(literal_operator(Op)), integer(N) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
+    ; ground(Goal), Goal = constant_int(E,N), integer(N), modeled_feature(integer_expression(E)) ->
+        decide(Rules,Goal,Outcome)
+    ; ground(Goal), ( Goal = divisor_admission(Op,E) ; Goal = divisor_refusal(Op,E) ),
+      modeled_feature(divisor(Op,E)) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = pipeline_target_refusal(Shape),
       memberchk(Shape,[expression,call(name),call(other)]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = contributed_bound(Ts,T),

@@ -5,8 +5,7 @@ mod function_values;
 mod operators;
 
 use function_values::infer_private_signature_name_type;
-pub(crate) use operators::infer_private_binary_type;
-use operators::infer_private_prefix_type;
+use operators::{infer_private_binary_outcome, infer_private_prefix_outcome};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn infer_private_signature_expr_type(
@@ -148,17 +147,15 @@ fn infer_private_expr_with_context(
         | ExprKind::FieldAccess { .. }
         | ExprKind::Try { .. } => infer_private_schema_type(expr, expected, context)
             .expect("schema expression dispatch must match its inference family"),
-        ExprKind::Prefix { op, expr } => PrivateExprInference::successful(
-            infer_private_prefix_type(*op, expr, expected, context),
-        ),
+        ExprKind::Prefix { op, expr } => infer_private_prefix_outcome(*op, expr, expected, context),
         ExprKind::Binary {
             op: veln_ast::BinaryOp::PipeGreater,
             left,
             right,
         } => operators::infer_private_pipeline_outcome(left, right, expected, context),
-        ExprKind::Binary { op, left, right } => PrivateExprInference::successful(
-            infer_private_binary_type(*op, left, right, expected, context),
-        ),
+        ExprKind::Binary { op, left, right } => {
+            infer_private_binary_outcome(*op, left, right, expected, context)
+        }
         _ => unreachable!("leaf expressions return before delegated inference"),
     }
 }
@@ -238,6 +235,7 @@ fn infer_private_value_type(
             ..
         } => infer_private_effect_operation(effect, operation, args, context),
         ExprKind::Handle { body, entries } => {
+            let mut rejected_argument = false;
             for entry in entries {
                 if let Some(declarations) = context.effect_declarations {
                     let handler = crate::types::expression_effects::handler_for_path_in_owner(
@@ -248,18 +246,21 @@ fn infer_private_value_type(
                         declarations.handlers,
                         declarations.companion_access_targets,
                     );
-                    infer_private_declared_arguments(
+                    let (_, rejected) = infer_private_declared_arguments(
                         handler.map(|h| h.params.as_slice()),
                         &entry.args,
                         context,
                     );
+                    rejected_argument |= rejected;
                 } else {
                     for arg in &entry.args {
-                        context.infer(arg, None);
+                        rejected_argument |= context.infer_outcome(arg, None).has_rejected_value();
                     }
                 }
             }
-            context.infer_outcome(body, expected)
+            context
+                .infer_outcome(body, expected)
+                .with_required_input_refusal(rejected_argument)
         }
         _ => unreachable!("expression dispatched to its inference family"),
     }
@@ -275,10 +276,12 @@ fn infer_private_effect_operation(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let Some(operations) = context.effect_declarations else {
+        let mut rejected_argument_value = false;
         for arg in args {
-            context.infer(arg, None);
+            rejected_argument_value |= context.infer_outcome(arg, None).has_rejected_value();
         }
-        return PrivateExprInference::successful(Type::Unknown);
+        return PrivateExprInference::successful(Type::Unknown)
+            .with_rejected_result(rejected_argument_value);
     };
     let signature = crate::types::effect_inference::user_effect_signature_for_path(
         effect,
@@ -294,7 +297,7 @@ fn infer_private_effect_operation(
             .iter()
             .find(|candidate| candidate.name == operation)
     });
-    let accepted =
+    let (accepted, rejected_argument_value) =
         infer_private_declared_arguments(signature.map(|s| s.params.as_slice()), args, context);
     PrivateExprInference {
         ty: if accepted {
@@ -308,6 +311,7 @@ fn infer_private_effect_operation(
         selected_constraints: None,
         needs_constructor_context: false,
     }
+    .with_rejected_result(rejected_argument_value)
 }
 
 // Known operation and handler parameters share argument admission and the same
@@ -316,9 +320,10 @@ fn infer_private_declared_arguments(
     params: Option<&[Type]>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> bool {
+) -> (bool, bool) {
     context.bindings.begin_inference_transaction();
     let mut accepted = params.is_some_and(|params| params.len() == args.len());
+    let mut rejected_argument_value = false;
     for (index, arg) in args.iter().enumerate() {
         let param = params.and_then(|params| params.get(index));
         let outcome = if let Some(param) = param {
@@ -326,17 +331,17 @@ fn infer_private_declared_arguments(
         } else {
             context.infer_outcome(arg, None)
         };
+        rejected_argument_value |= outcome.has_rejected_value();
         accepted &= outcome.accepted && outcome.may_contribute && !outcome.ty.contains_unknown();
     }
     if accepted {
         context.bindings.commit_inference_transaction();
-        true
     } else {
         context.bindings.rollback_inference_transaction();
         *context.failures += 1;
         context.accepted = false;
-        false
     }
+    (accepted, rejected_argument_value)
 }
 
 pub(crate) fn item_type_unknown_as_none(ty: &Type) -> Option<&Type> {

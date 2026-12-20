@@ -3,6 +3,7 @@
 mod complete;
 pub use complete::{CompleteProgram, CoreCompletionError};
 
+pub mod integer;
 pub mod model;
 pub mod readiness;
 pub mod types;

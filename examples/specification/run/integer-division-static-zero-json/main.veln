@@ -1,0 +1,4 @@
+fn main() -> Int
+	let value = 6
+	value / (2 - 2)
+end

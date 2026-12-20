@@ -428,8 +428,8 @@ pub struct Body {
     /// Final operation lookup error at this perform expression.
     pub operation_selection_failures: HashMap<u32, &'static str>,
     pub refused_operator_operands: BTreeSet<u32>,
-    /// Value-specific diagnostics retained at the final operand span.
-    pub refused_literal_operands: Vec<(&'static str, veln_source::SourceSpan)>,
+    /// Integer operand diagnostic IDs retained at their final operand spans.
+    pub refused_integer_operands: Vec<(&'static str, veln_source::SourceSpan)>,
     pub refused_pipeline_targets: BTreeSet<u32>,
     /// Final resolver diagnostics restricted to expression names: namespace and failure.
     pub blocked_selections: HashMap<u32, BTreeSet<(&'static str, &'static str)>>,

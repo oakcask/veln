@@ -16,9 +16,6 @@ also states it.
 
 ## Ready
 
-- [Reject Constant-Zero Integer Divisors](constant-integer-divisor-admission.md):
-  reject constant-zero `Int` divisors without changing runtime failure
-  behavior.
 - [Propagate Task Failures Through Join](integer-zero-divisors.md):
   propagate non-cancellation failures through joins and preserve ownership
   cleanup at callers.

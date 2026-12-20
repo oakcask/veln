@@ -1,0 +1,15 @@
+effect Supply
+	get() -> Bool
+end
+
+fn take<T>(a: T, b: T, c: Vec<T>) -> ()
+	()
+end
+
+fn example() -> ()
+	take(1 / (1 / 0), perform Supply::get(), [])
+end
+
+fn control() -> ()
+	take(true, perform Supply::get(), [])
+end

@@ -170,7 +170,7 @@ check need not infer which headings are normative.
 | types | Representative usage | The example combines multiple judgments, not a separate rule. |
 | types | Ordinary-only selection and pending results | No pending inference state is exported. |
 | types | Nested inference work | Work accounting is not a typing judgment. |
-| types | Executable integer evaluation | The model retains literal types, not evaluated integers. |
+| types | Executable integer evaluation | The model evaluates closed `Int` operands for admission, not execution of programs. See [operator admission](#integer-operator-admission). |
 | types | Closed scalar expression folding | Constant folding needs values and operation semantics. |
 | types | Schema predicate operators | The model does not evaluate schema predicates. |
 | types | References | Evidence routes are not judgments. |
@@ -580,7 +580,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 55 reader](typing-facts-v55.pl) reads `typing_facts(55).` followed
+The [version 56 reader](typing-facts-v56.pl) reads `typing_facts(56).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -629,12 +629,13 @@ no spelling, proposed declaration, argument types, or admission result.
 mismatch attributable to an operator. It carries no diagnostic text, span,
 expected type, or whole-body outcome. Errors in an operand's own computation
 and operator-specific literal restrictions do not supply this fact.
-`operator_integer_token(Node,Magnitude)` instead records the parsed
-nonnegative integer token in a shift count or remainder divisor. Unary
-negations remain separate nodes. `refused_literal_operand(Node,Reason)`
-records a matching final diagnostic at the right operand, with reason
-`shift_out_of_range` or `zero_divisor`. It does not encode the token or
-replace an operand type refusal.
+`operator_integer_token(Node,Magnitude)` records a parsed nonnegative
+integer literal. Unary operators and their inputs remain separate nodes.
+`refused_literal_operand(Node,shift_out_of_range)` records a final shift count
+diagnostic at the right operand. `refused_divisor(Node,Operator)` records a
+final integer zero-divisor diagnostic at that operand, with `Operator` either
+`'Divide'` or `'Remainder'`. These observations encode neither the evaluated
+constant nor evidence that the operands have the required types.
 
 A `decision` or `pipeline_decision` has declaration origin `runtime` if the
 compiler selected a qualified source-less standard symbol. Its target is the
@@ -2263,18 +2264,48 @@ effects, and the call's `Float` expectation. It counts a refusal at the
 operator without checking its recovered result type. Peers that require local
 completion or an inferred generic instance still need independent witnesses.
 
-For a typed `Int` shift count or remainder divisor, the literal-only
-comparison also checks the independently observed integer token. The rules
-`op_shift_left_literal`, `op_shift_right_literal` and
-`op_shift_right_logical_literal` admit counts in `0..63`;
-`op_remainder_literal` admits a nonzero divisor. The checker interprets
-one negation of a shift count and nested negations of a remainder divisor.
-A computed expression stays in the type-only comparison: `2 % (1 - 1)`
-does not receive a compile-time refusal certificate. An invalid literal
-needs its specific diagnostic at the right operand to count as refused;
-a recovered `Int` or an unrelated failure does not establish refusal.
-Missing token evidence does not certify literal admission. These rules do
-not model evaluation or admit operators with incomplete operands.
+### Integer operator admission
+
+The literal shift guard remains separate from integer constant evaluation.
+`op_shift_left_literal`, `op_shift_right_literal`, and
+`op_shift_right_logical_literal` admit counts in `0..63`. The guard interprets
+one negation of an integer literal; it does not evaluate computed counts.
+For a refusal certificate, an invalid literal count must have the matching
+diagnostic. Missing token evidence does not establish admission or refusal.
+
+For ordinary `Int` division and remainder, `constant_int` interprets integer
+literals and the supported prefix and binary operations in the
+[executable integer rules](../types.md#executable-integer-evaluation).
+Parentheses do not add a node. Each computation uses signed 64-bit wrapping;
+invalid shift counts and zero divisors produce no constant value. A binding
+read or a call is not evaluated, even if its result is known to be `Int`.
+`divisor_nonzero` and `divisor_no_value` admit a nonzero constant and a divisor
+with no constant value, respectively, **for this check only**. In particular,
+failed evaluation of a nested divisor cannot supply an outer zero.
+`divisor_zero` refuses an independently typed operator with a zero divisor.
+These rules do not change `Float` division or the separate admission of
+module immutable value initializers, contracts, `satisfy`, or schemas.
+
+To certify zero-divisor refusal, the comparison requires independently
+established `Int` types on both operands as well as the zero value. It derives
+types from source shapes and declaration inputs, not contextual expectations,
+operator recovery types or the reported diagnostic. The comparison can
+follow a written type or a binding initializer, a projection of a record
+field, or the results of branches and block tails. At a selected field, a
+proved ill-typed arm supplies no competing type. A conflict in an operator's
+input is not a conflict at its result: that operator supplies no type.
+A well-typed operator retains its type evidence even if its evaluation was
+refused. Thus a Boolean result can contradict an `Int` field even when it
+contains a refused integer division. This type evidence alone does not admit
+evaluation, a call, or a private-signature constraint.
+
+If an observation is missing or contradicts the independent proof, the
+comparison fails. It also rejects observations attached to the wrong operand
+or operator. A missing source token or an unsupported type-evidence path
+cannot certify a refusal. The [generated comparisons](generated-programs.pl)
+check both gates on the same source and mutate the branch refusal observations
+in both directions. The [wire tests](typing-facts-tests.pl) additionally mutate
+the token and diagnostic target.
 
 ### Pipeline invocations
 

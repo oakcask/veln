@@ -1,4 +1,5 @@
 use super::*;
+use veln_ast::BinaryOp;
 
 // HotSpot 25 interpreter regression on Linux x86-64. At this witness depth,
 // arithmetic fits, but a cold stack walk and resource lookup at the leaf do not.
@@ -6,10 +7,10 @@ use super::*;
 fn first_zero_at_interpreter_stack_depth_preserves_arithmetic_failure() {
     for (name, prefix, signature, division, recursive_args, expected) in [
         (
-            "folded",
+            "immediate",
             "",
             "n: Int",
-            "7 / (1 - 1)",
+            "n / (2 - 1)",
             "n - 1",
             "main.veln:3:9: error[runtime.division_by_zero]: division divisor is zero\n  note: main.veln:3:5: Operator `/` is here.\n",
         ),
@@ -30,13 +31,16 @@ fn first_zero_at_interpreter_stack_depth_preserves_arithmetic_failure() {
             "java.lang.ArithmeticException: / by zero\n",
         ),
     ] {
-        let has_divisor_arg = name != "folded";
+        let has_divisor_arg = name != "immediate";
         let entry_args = if has_divisor_arg { "n, d" } else { "n" };
         let source = format!(
             "{prefix}fn recurse({signature}) -> Int\n  if n == 0\n    {division}\n  else\n    1 + recurse({recursive_args})\n  end\nend\n\
              pub fn main({signature}) -> () effects [stdio]\n  defer stdio::println(\"cleanup\")\n  stdio::println(\"before\")\n  let _ = recurse({entry_args})\n  stdio::println(\"after\")\nend\n"
         );
-        let ir = lower_to_ir(&source);
+        let mut ir = lower_to_ir(&source);
+        if !has_divisor_arg {
+            inject_first_branch_zero_divisor(&mut ir);
+        }
         let types = if has_divisor_arg {
             &[EntryArgType::Int; 2][..]
         } else {
@@ -80,6 +84,22 @@ fn first_zero_at_interpreter_stack_depth_preserves_arithmetic_failure() {
             }
         }
     }
+}
+
+fn inject_first_branch_zero_divisor(ir: &mut TypedProgram) {
+    let IrStmtKind::Return { value } = &mut ir.functions[0].body[0].kind else {
+        panic!("fixture should return the recursive conditional");
+    };
+    let IrExprKind::Match { arms, .. } = &mut value.kind else {
+        panic!("fixture conditional should lower to a match");
+    };
+    let IrExprKind::CleanupRegion { region } = &mut arms[0].value.kind else {
+        panic!("fixture branch should lower to a cleanup region");
+    };
+    let IrStmtKind::Return { value } = &mut region[0].kind else {
+        panic!("fixture branch should return the quotient");
+    };
+    inject_immediate_zero_divisor(value, BinaryOp::Divide);
 }
 
 #[test]

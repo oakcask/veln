@@ -1,0 +1,27 @@
+type Box
+	Box(value: Int)
+end
+
+fn fixed(value: Int) -> Int
+	value
+end
+
+fn relay(value)
+	value
+end
+
+fn caller(x: Int) -> ()
+	let bad: Int = fixed(x / (1 - 1))
+	relay(bad)
+	relay(match Box(1 / (1 / 0))
+		Box(value) => value
+	end)
+	let selected: Int = if x / 0 == 0
+		7
+	else
+		8
+	end
+	relay(selected)
+	relay(true)
+	()
+end

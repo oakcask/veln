@@ -1,0 +1,422 @@
+use super::analysis_fixture::{analyze, facts};
+use crate::semantic_model::Type;
+
+#[test]
+fn rejected_divisor_arguments_do_not_commit_generic_instances_or_effects() {
+    for (case, setup, call, diagnostic) in [
+        (
+            "direct division",
+            "",
+            "keep(x / (1 - 1))",
+            "type.division_by_zero",
+        ),
+        (
+            "saved remainder",
+            "let bad = x % 0",
+            "keep(bad)",
+            "type.remainder_by_zero",
+        ),
+        (
+            "saved division with explicit arguments",
+            "let bad = x / (1 - 1)",
+            "keep<Int>(bad)",
+            "type.division_by_zero",
+        ),
+    ] {
+        let source = format!(
+            "fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
+             fn rejected_only(x: Int) -> ()\n {setup}\n {call}\n ()\nend\n\
+             fn with_independent(x: Int) -> ()\n {setup}\n {call}\n keep(true)\n ()\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        assert_eq!(
+            diagnostics
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>(),
+            [diagnostic, diagnostic],
+            "{case}: {diagnostics:#?}"
+        );
+        assert!(
+            facts(&fixture, "rejected_only").generic.is_empty(),
+            "{case}"
+        );
+        assert!(
+            fixture
+                .environment
+                .function("rejected_only")
+                .unwrap()
+                .effects
+                .is_empty(),
+            "{case}"
+        );
+        let valid = facts(&fixture, "with_independent")
+            .generic
+            .values()
+            .collect::<Vec<_>>();
+        assert_eq!(valid.len(), 1, "{case}");
+        assert_eq!(valid[0].ordinary_arguments, [Type::bool()], "{case}");
+        assert_eq!(
+            fixture
+                .environment
+                .function("with_independent")
+                .unwrap()
+                .effects,
+            ["net"],
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn rejected_divisor_values_do_not_constrain_omitted_private_parameters() {
+    for (case, binding, calls, expected) in [
+        ("rejected only", "bad", "relay(bad)", Type::Unknown),
+        (
+            "rejected first",
+            "bad",
+            "relay(bad)\n relay(true)",
+            Type::bool(),
+        ),
+        (
+            "rejected last",
+            "bad",
+            "relay(true)\n relay(bad)",
+            Type::bool(),
+        ),
+        (
+            "written annotation",
+            "bad: Int",
+            "relay(bad)\n relay(true)",
+            Type::bool(),
+        ),
+    ] {
+        let source = format!(
+            "fn relay(value)\n value\nend\n\
+             fn caller(x: Int) -> ()\n let {binding} = x / (1 - 1)\n {calls}\n ()\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let relay = fixture.environment.function("relay").unwrap();
+        assert_eq!(
+            relay.params.as_slice(),
+            std::slice::from_ref(&expected),
+            "{case}: {diagnostics:#?}"
+        );
+        assert_eq!(relay.return_type, expected, "{case}: {diagnostics:#?}");
+        assert_eq!(
+            diagnostics
+                .iter()
+                .filter(|d| d.id == "type.division_by_zero")
+                .count(),
+            1,
+            "{case}: {diagnostics:#?}"
+        );
+    }
+}
+
+#[test]
+fn static_divisor_rejection_follows_private_tail_values_not_body_admission() {
+    for (case, body, expected) in [
+        ("direct", "x / (1 - 1)", Type::Unknown),
+        ("negated", "-(x / (1 - 1))", Type::Unknown),
+        (
+            "annotated",
+            "let bad: Int = x / (1 - 1)\n bad",
+            Type::Unknown,
+        ),
+        (
+            "computed from a saved result",
+            "let bad = x / (1 - 1)\n bad + 1",
+            Type::Unknown,
+        ),
+        (
+            "independent catch-all result",
+            "match x / (1 - 1)\n _ => true\n end",
+            Type::bool(),
+        ),
+        (
+            "independent tail",
+            "let _bad = x / (1 - 1)\n true",
+            Type::bool(),
+        ),
+    ] {
+        let source = format!("fn producer(x: Int)\n {body}\nend\n");
+        let (fixture, diagnostics) = analyze(&source);
+        assert_eq!(
+            fixture
+                .environment
+                .function("producer")
+                .unwrap()
+                .return_type,
+            expected,
+            "{case}: {diagnostics:#?}"
+        );
+        assert_eq!(
+            diagnostics
+                .iter()
+                .filter(|d| d.id == "type.division_by_zero")
+                .count(),
+            1,
+            "{case}: {diagnostics:#?}"
+        );
+    }
+}
+
+#[test]
+fn rejected_fixed_call_result_cannot_supply_an_annotated_binding_constraint() {
+    for (case, call, divisor, independent, expected) in [
+        (
+            "declared callee",
+            "fixed(x / (1 - 1))",
+            true,
+            "relay(true)",
+            Type::bool(),
+        ),
+        (
+            "lexical callee",
+            "local_fixed(x / (1 - 1))",
+            true,
+            "relay(true)",
+            Type::bool(),
+        ),
+        (
+            "ordinary inferred callee",
+            "generic(true, x / (1 - 1))",
+            true,
+            "relay(true)",
+            Type::bool(),
+        ),
+        (
+            "explicit callee",
+            "generic<Bool>(true, x / (1 - 1))",
+            true,
+            "relay(true)",
+            Type::bool(),
+        ),
+        (
+            "row callee",
+            "row(callback, x / (1 - 1))",
+            true,
+            "relay(true)",
+            Type::bool(),
+        ),
+        (
+            "effect operation",
+            "perform Supply::produce(x / (1 - 1))",
+            true,
+            "relay(true)",
+            Type::bool(),
+        ),
+        (
+            "rejected result only",
+            "fixed(x / (1 - 1))",
+            true,
+            "",
+            Type::Unknown,
+        ),
+        (
+            "admitted fixed result",
+            "fixed(x / (2 - 1))",
+            false,
+            "",
+            Type::int(),
+        ),
+    ] {
+        let source = format!(
+            "effect Supply\n produce(value: Int) -> Int\nend\n\
+             fn fixed(value: Int) -> Int\n value\nend\n\
+             fn generic<T>(tag: T, value: Int) -> Int\n value\nend\n\
+             fn row<effect E>(callback: fn() -> Int effects [...E], value: Int) -> Int effects [...E]\n value\nend\n\
+             fn callback() -> Int effects [fs]\n 1\nend\n\
+             fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
+             fn relay(value)\n value\nend\n\
+             fn caller(x: Int) -> ()\n let local_fixed: fn(Int) -> Int = fixed\n\
+             let bad: Int = {call}\n keep(bad)\n relay(bad)\n {independent}\n ()\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let relay = fixture.environment.function("relay").unwrap();
+        let caller = fixture.environment.function("caller").unwrap();
+        assert_eq!(
+            relay.params.as_slice(),
+            std::slice::from_ref(&expected),
+            "{case}: {diagnostics:#?}"
+        );
+        assert_eq!(relay.return_type, expected, "{case}: {diagnostics:#?}");
+        let instances = &facts(&fixture, "caller").generic;
+        if divisor {
+            assert_eq!(
+                instances.len(),
+                0,
+                "{case}: unexpected generic call instances"
+            );
+            assert!(
+                !caller.effects.iter().any(|effect| effect == "net"),
+                "{case}: {:?}",
+                caller.effects
+            );
+            assert_divisor_without_mismatch(&diagnostics, case);
+        } else {
+            assert_eq!(
+                instances.len(),
+                1,
+                "{case}: expected one generic call instance"
+            );
+            assert_eq!(
+                instances.values().next().unwrap().ordinary_arguments,
+                [Type::int()]
+            );
+            assert_eq!(caller.effects, ["net"], "{case}");
+            assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
+        }
+    }
+}
+
+#[test]
+fn required_inputs_control_result_evidence_after_binding() {
+    for (case, initializer) in [
+        (
+            "first condition",
+            "if x / {divisor} == 0\n 7\n else\n 8\n end",
+        ),
+        (
+            "later condition",
+            "if false\n 7\n else if x / {divisor} == 0\n 8\n else\n 9\n end",
+        ),
+        (
+            "scalar scrutinee",
+            "match x / {divisor}\n 0 => 7\n _ => 8\n end",
+        ),
+        (
+            "handler argument",
+            "handle perform Ask::value() with ask(x / {divisor})",
+        ),
+    ] {
+        for (divisor, follow_up, expected) in
+            [("0", "relay(true)", Type::bool()), ("1", "", Type::int())]
+        {
+            let case = format!("{case}, divisor {divisor}");
+            eprintln!("{case}");
+            let initializer = initializer.replace("{divisor}", divisor);
+            let source = format!(
+                "effect Ask\n value() -> Int\nend\n\
+                 handler ask(offset: Int) for Ask\n value() => offset\nend\n\
+                 fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
+                 fn relay(value)\n value\nend\n\
+                 fn caller(x: Int) -> ()\n let value: Int = {initializer}\n \
+                 keep(value)\n relay(value)\n {follow_up}\n ()\nend\n"
+            );
+            let (fixture, diagnostics) = analyze(&source);
+            let relay = fixture.environment.function("relay").unwrap();
+            let caller = fixture.environment.function("caller").unwrap();
+            assert_eq!(
+                relay.params.as_slice(),
+                std::slice::from_ref(&expected),
+                "{case}: {diagnostics:#?}"
+            );
+            assert_eq!(relay.return_type, expected, "{case}");
+            let generic_args = facts(&fixture, "caller")
+                .generic
+                .values()
+                .map(|instance| instance.ordinary_arguments.to_vec())
+                .collect::<Vec<_>>();
+            if divisor == "0" {
+                assert_required_input_divisor_diagnostic(&source, &diagnostics, &case);
+                assert!(generic_args.is_empty(), "{case}: {generic_args:?}");
+                assert!(caller.effects.is_empty(), "{case}: {:?}", caller.effects);
+            } else {
+                assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
+                assert_eq!(generic_args, [vec![Type::int()]], "{case}");
+                assert_eq!(caller.effects, ["net"], "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn rejected_condition_blocks_a_direct_call_argument() {
+    let source = "fn keep<T>(value: T) -> T effects [net]\n value\nend\n\
+                  fn caller(x: Int) -> ()\n keep(if x / 0 == 0\n 7\n else\n 8\n end)\n ()\nend\n";
+    let (fixture, diagnostics) = analyze(source);
+    assert_required_input_divisor_diagnostic(source, &diagnostics, "direct argument");
+    assert!(facts(&fixture, "caller").generic.is_empty());
+    assert!(
+        fixture
+            .environment
+            .function("caller")
+            .unwrap()
+            .effects
+            .is_empty()
+    );
+}
+
+fn assert_required_input_divisor_diagnostic(
+    source: &str,
+    diagnostics: &[veln_diagnostics::Diagnostic],
+    case: &str,
+) {
+    assert_eq!(diagnostics.len(), 1, "{case}: {diagnostics:#?}");
+    assert_eq!(diagnostics[0].id, "type.division_by_zero", "{case}");
+    let operation_start = source.find("x / 0").unwrap();
+    let divisor = diagnostics[0].span.as_ref().unwrap();
+    assert_eq!(
+        divisor.start.offset,
+        operation_start + "x / ".len(),
+        "{case}"
+    );
+    assert_eq!(
+        divisor.end.offset,
+        operation_start + "x / 0".len(),
+        "{case}"
+    );
+}
+
+#[test]
+fn source_constructor_pattern_preserves_each_divisor_payloads_evidence() {
+    for (case, argument, follow_up, expected) in [
+        ("rejected payload", "bad", "", Type::Unknown),
+        ("independent later call", "bad", "relay(true)", Type::bool()),
+        ("independent payload", "good", "", Type::bool()),
+    ] {
+        for saved in [false, true] {
+            let (prefix, suffix) = if saved {
+                (
+                    "begin\n let box_value: Box = Box(1 / (1 / 0), true)\n match box_value",
+                    "\n end",
+                )
+            } else {
+                ("match Box(1 / (1 / 0), true)", "")
+            };
+            let source = format!(
+                "type Box\n Box(bad: Int, good: Bool)\nend\n\
+                 fn relay(value)\n value\nend\n\
+                 fn caller() -> ()\n relay({prefix}\n\
+                 Box(bad, good) => {argument}\n end{suffix})\n {follow_up}\n ()\nend\n"
+            );
+            let case = format!("{case}, saved: {saved}");
+            let (fixture, diagnostics) = analyze(&source);
+            let relay = fixture.environment.function("relay").unwrap();
+            assert_eq!(
+                relay.params.as_slice(),
+                std::slice::from_ref(&expected),
+                "{case}: {diagnostics:#?}"
+            );
+            assert_eq!(relay.return_type, expected, "{case}: {diagnostics:#?}");
+            assert_divisor_without_mismatch(&diagnostics, &case);
+        }
+    }
+}
+
+fn assert_divisor_without_mismatch(diagnostics: &[super::Diagnostic], case: &str) {
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|d| d.id == "type.division_by_zero")
+            .count(),
+        1,
+        "{case}: {diagnostics:#?}"
+    );
+    assert!(
+        diagnostics.iter().all(|d| d.id != "type.mismatch"),
+        "{case}: {diagnostics:#?}"
+    );
+}

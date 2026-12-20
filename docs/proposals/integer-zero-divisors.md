@@ -8,11 +8,12 @@ update-when: The proposed task failure propagation, ownership cleanup, cancellat
 The [current join boundary](../specification/effects.md#concurrency-calls)
 returns `Err(JoinError)` for `Int` division by zero and propagates remainder
 by zero as a runtime failure. Propagate both failures under the same rule for
-non-cancellation failures. This work adds no public panic operation. Static
-admission belongs to the separate
-[constant divisor proposal](constant-integer-divisor-admission.md). Do not
-change `Float` division or arithmetic admission inside contracts, `satisfy`,
-or schemas.
+non-cancellation failures. This work adds no public panic operation. Ordinary
+`Int` expressions already reject
+[constant-zero divisors](../specification/types.md#constant-integer-divisors)
+before execution. Zero from a binding can still reach either runtime operation.
+Do not change `Float` division or arithmetic admission inside contracts,
+`satisfy`, or schemas.
 
 ## Task failure boundary
 

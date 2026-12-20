@@ -1,0 +1,10 @@
+divisor_admission('Divide',integer(0)).
+divisor_admission('Remainder',prefix('Negate',integer(0))).
+divisor_admission('Divide',binary('Subtract',integer(1),integer(1))).
+divisor_admission('Remainder',binary('Subtract',integer(1),integer(1))).
+divisor_admission('Divide',binary('Multiply',integer(4611686018427387904),integer(4))).
+divisor_refusal('Divide',binary('Divide',integer(1),integer(0))).
+divisor_refusal('Remainder',dynamic).
+constant_int(binary('ShiftRight',integer(0),integer(64)),0).
+constant_int(binary('ShiftLeft',integer(0),prefix('Negate',integer(1))),0).
+constant_int(binary('Remainder',integer(1),integer(0)),0).

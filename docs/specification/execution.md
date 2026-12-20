@@ -743,8 +743,14 @@ to choose where rounding or checked truncation takes place. On the JVM, these
 calls need no effect handler, and a failed conversion to `Int` returns `None`
 rather than raising a runtime error.
 
-An ordinary `Int` division fails when its divisor evaluates to zero, whether
-it reads a binding or folds to zero. Earlier output remains observable,
+Ordinary `Int` division and remainder with a
+[constant-zero divisor](types.md#constant-integer-divisors) fail source
+checking before execution. The checked `examples/specification/run/integer-division-static-zero-json/case.toml`
+verifies this boundary without a Java launcher.
+
+If an executable `Int` division receives zero at runtime, the operation
+fails. For example, the divisor can read a binding containing zero.
+Earlier output remains observable,
 registered `defer` computations run once as their scopes unwind, and later
 statements on the failing path do not execute. When division by zero is the
 uncaught primary failure, the JVM entry boundary resolves its source location
@@ -788,15 +794,16 @@ admitting them again as source literals. Focused IR and emitted-method evidence 
 and
 [`constant_folding.rs`](../../crates/veln-backend-jvm/src/tests/constant_folding.rs).
 
-If a computed zero divisor or invalid computed shift count prevents folding,
-the residual operation executes after any earlier output and unwinds registered
-cleanup on failure. Run JSON retains the computed operand span and complete
-operation span, and reports the operation as related context. The checked
-[`division`](../../examples/specification/run/literal-constant-folding-division-failure-json/),
-[`remainder`](../../examples/specification/run/literal-constant-folding-remainder-failure-json/),
-and
-[`shift`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
-cases cover these projections and preserved output and cleanup.
+If an invalid computed shift count prevents folding, the residual operation
+executes after any earlier output and unwinds registered cleanup on failure.
+[Run JSON](run-json.md#runtime-failures) retains the original count and
+operation spans. The checked
+`examples/specification/run/literal-constant-folding-shift-failure-json/case.toml`
+covers this projection. The JVM also keeps the located failure and cleanup
+when a zero divisor is already immediate in residual typed IR; source
+admission does not replace this backend behavior. The JVM regression in
+`crates/veln-backend-jvm/src/tests/residual_division.rs` checks this path
+separately from source admission.
 
 An accepted module immutable value declaration reaches checked core and typed
 IR. Both representations retain its package, module, and name identity, its
@@ -1047,8 +1054,8 @@ identifies the complete operation in a related note. Earlier output remains
 observable. The [operator specification](types.md#operators-and-diagnostics)
 defines the signed result, and [run JSON](run-json.md) defines the structured
 failure projection. The same runtime behavior applies when `%` is evaluated
-inside a runtime-required `require`, `ensure`, or `invariant` predicate. A
-literal zero divisor is rejected during analysis instead, as specified by
+inside a runtime-required `require`, `ensure`, or `invariant` predicate. In
+those predicates a literal zero divisor is rejected during analysis, as specified by
 [contracts](contracts.md#predicate-usage-and-validation).
 
 ## Cleanup limits

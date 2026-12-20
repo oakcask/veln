@@ -547,15 +547,16 @@ compatible result type. It uses the existing
 constructor payload bindings and legal replacement of a captured binding.
 Static checks still apply when an initializer's value is discarded; a wildcard
 does not turn an invalid annotation or ambiguous constructor into an accepted
-statement. Correct operand types alone do not admit a literal zero remainder
-divisor or a literal shift count outside `0..=63`. The
+statement. Correct operand types alone do not admit an
+[integer constant-zero divisor](#constant-integer-divisors) or a literal shift
+count outside `0..=63`. The
 [`refuse_argument_statement` and `refuse_argument_prefix` checks](typing/README.md#refusal-in-an-argument-block)
-compare propagation of literal-operator refusals, exact unresolved or
+compare propagation of operator admission refusals, exact unresolved or
 ambiguous lookups, and wrong compiler-owned annotation arity from a non-tail
 argument line.
 Result propagation must also satisfy the enclosing `Result` return's error type, when present; recovering the
-success type does not admit incompatible error propagation. Computed divisors
-and shift counts retain their existing runtime behavior.
+success type does not admit incompatible error propagation. Integer divisors
+that do not yield a constant and computed shift counts are checked at runtime.
 The [deferred-computation restrictions](#inference-rules)
 apply through nested blocks and branches. A normal Unit result does not permit
 nested registration or result propagation from a deferred computation. A new
@@ -4631,19 +4632,14 @@ equal itself, even when both operands refer to the same value. For example,
 containers. The checked `examples/specification/run/structural-equality/`
 case exercises these rules through the JVM backend.
 
-An integer remainder whose divisor is written as an integer zero literal
-reports `type.remainder_by_zero` at the divisor with the operation as related
-context (see [`op_remainder_literal`](typing/README.md#operator-results)).
-A non-`Int` zero such as `0.0` reports only `type.mismatch` for the
-operand. In an ordinary executable expression or a runtime-required contract
-obligation, a computed zero divisor fails at runtime after both operands have
-evaluated once from left to right. The failure preserves completed output and
-registered cleanup, and expressions after the failed operation do not run.
-Contract and `satisfy` predicates share the `Int`-only typing and literal-zero
-diagnostic. A hole blocks execution, so a nonliteral remainder in `satisfy`
-stays an unresolved repair constraint and cannot produce a runtime remainder
-failure. Schema count, length, and validation expressions and compound
-assignment do not accept `%`.
+Remainder requires two `Int` operands and produces `Int`. A non-`Int`
+operand such as `0.0` fails the operand type check. Ordinary division and
+remainder also require [constant-divisor admission](#constant-integer-divisors).
+[Contract](contracts.md) and [`satisfy`](holes.md) predicates retain their own
+literal-zero remainder diagnostic. A hole blocks execution, so a nonliteral
+remainder in `satisfy` cannot produce a runtime remainder failure. Schema
+count, length, and validation expressions and compound assignment do not
+accept `%`.
 
 Integer bitwise operations use signed 64-bit two's-complement patterns on
 every backend. Their precedence from highest to lowest is prefix, multiply,
@@ -4671,13 +4667,47 @@ operators use these rules on every backend:
 | `<`, `<=`, `>`, `>=` | Compare the signed values. |
 | `==`, `!=` | Compare the operand values and produce the corresponding Boolean value. |
 
-An ordinary `/` operation with a zero `Int` divisor fails at runtime, whether
-the divisor comes from a binding or a closed expression. The
-[execution specification](execution.md#runtime-readiness-and-host-boundaries)
-defines when the failure is reported at the divisor and how cleanup runs.
-A computed zero remainder divisor remains a runtime remainder failure, and a
-computed shift count outside `0..63` remains a runtime invalid-shift failure. The operator-specific source
-diagnostics described above run before execution.
+A computed shift count outside `0..63` remains a runtime invalid-shift failure.
+A literal count outside that range is rejected before execution.
+
+### Constant integer divisors
+
+In ordinary executable expressions, `/` and `%` require that a divisor
+in the integer constant-expression domain not evaluate to zero. The domain
+contains integer literals, parentheses, unary `-` and `~`, and binary `+`,
+`-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, and `>>>` on constant operands.
+The [integer evaluation rules](#executable-integer-evaluation) apply, including
+wrapping to zero. A binding read, a call, or a failed evaluation does not
+supply a constant. For example, a computed out-of-range shift cannot certify
+a zero divisor. Whether an optimizer folds an expression does not affect
+source admission.
+
+When both operands have independently established type `Int`, the checker
+reports `type.division_by_zero` or `type.remainder_by_zero` at the constant
+zero divisor, with the entire operation as related context. The dividend
+need not be constant. The checker also visits branches that will not execute.
+In `x / (1 / (1 - 1))` it reports the inner refusal, not an outer zero.
+
+A result type used only for error recovery does not establish an operand's
+type. An operator with valid operand types can establish a result type even
+if its evaluation is refused. For example, `(x / 0) == 1` with `x: Int`
+has type evidence for `Bool`, so it conflicts with an `Int` at the same
+selected record field in another branch. Selecting that field does not
+establish an `Int` operand. An ill-typed computation such as `1.0 + 1`
+provides no competing result type. A conflict in one of its inputs does not
+create a conflict in the result. Diagnostic type evidence does not admit a
+failed evaluation as a call argument or a private-signature constraint.
+
+The rule does not apply to `Float` division, predicates in contracts or
+`satisfy`, schema expressions, or immutable module initializers. A divisor
+that reads zero from a binding or obtains it from a call can still fail at
+[runtime](execution.md#runtime-readiness-and-host-boundaries). The
+executable rules [`divisor_zero`, `divisor_nonzero`, and
+`divisor_no_value`](typing/README.md#integer-operator-admission) verify the static boundary independently. The checked examples
+`examples/specification/check/integer-zero-divisors-json/case.toml` and
+`examples/specification/check/integer-zero-divisor-branch-evidence/case.toml`
+verify the diagnostic ranges and the difference between missing and conflicting
+type evidence.
 
 ### Closed scalar expression folding
 

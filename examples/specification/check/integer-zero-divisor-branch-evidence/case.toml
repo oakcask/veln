@@ -1,0 +1,42 @@
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 6
+column = 14
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 18
+column = 14
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 31
+column = 19
+
+# Exactly six operand/field mismatches and four divisor refusals. In
+# particular there is no outer refusal at either real field conflict.
+[[json_assert]]
+path = "diagnostics"
+length = 10
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 46
+column = 14

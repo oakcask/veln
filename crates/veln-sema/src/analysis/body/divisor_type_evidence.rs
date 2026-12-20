@@ -1,0 +1,271 @@
+use std::sync::Arc;
+
+use super::*;
+use crate::operator_rules::ConstantIntegers;
+
+/// The checker's recovery type and the independently established shape can
+/// differ. Keep this second view local to bodies that can report a zero
+/// divisor; it does not participate in inference or call admission.
+#[derive(Default)]
+pub(super) struct DivisorTypeEvidence {
+    expressions: HashMap<NodeId, Evidence>,
+    bindings: HashMap<usize, Evidence>,
+}
+
+#[derive(Clone, Default)]
+enum Evidence {
+    #[default]
+    Missing,
+    Conflict,
+    Typed(Type),
+    Record(Arc<BTreeMap<String, Evidence>>),
+}
+
+impl Evidence {
+    fn from_type(ty: &Type) -> Self {
+        if *ty == Type::Unknown {
+            Self::Missing
+        } else {
+            Self::Typed(ty.clone())
+        }
+    }
+
+    fn from_record_type(fields: &[(String, Type)]) -> Self {
+        Self::Record(Arc::new(
+            fields
+                .iter()
+                .map(|(name, ty)| (name.clone(), Self::from_type(ty)))
+                .collect(),
+        ))
+    }
+
+    fn field(&self, name: &str) -> Self {
+        match self {
+            Self::Typed(ty) => ty.record_field(name).map_or(Self::Missing, Self::from_type),
+            Self::Record(fields) => fields.get(name).cloned().unwrap_or_default(),
+            Self::Conflict => Self::Conflict,
+            Self::Missing => Self::Missing,
+        }
+    }
+
+    fn ty(&self) -> Option<&Type> {
+        match self {
+            Self::Typed(ty) => Some(ty),
+            _ => None,
+        }
+    }
+
+    fn join(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Missing, known) | (known, Self::Missing) => known,
+            (Self::Typed(left), Self::Typed(right)) if left == right => Self::Typed(left),
+            (Self::Record(left), Self::Record(right)) if Arc::ptr_eq(&left, &right) => {
+                Self::Record(left)
+            }
+            (Self::Record(left), Self::Record(right)) => Self::Record(Arc::new(
+                left.keys()
+                    .chain(right.keys().filter(|name| !left.contains_key(*name)))
+                    .map(|name| {
+                        let lhs = left.get(name).cloned().unwrap_or_default();
+                        let rhs = right.get(name).cloned().unwrap_or_default();
+                        (name.clone(), lhs.join(rhs))
+                    })
+                    .collect(),
+            )),
+            (Self::Typed(Type::Record(left)), Self::Typed(Type::Record(right))) => {
+                Self::from_record_type(&left).join(Self::from_record_type(&right))
+            }
+            (Self::Record(fields), Self::Typed(Type::Record(typed)))
+            | (Self::Typed(Type::Record(typed)), Self::Record(fields)) => {
+                Self::Record(fields).join(Self::from_record_type(&typed))
+            }
+            _ => Self::Conflict,
+        }
+    }
+}
+
+impl DivisorTypeEvidence {
+    pub(super) fn for_body(
+        body: &[BodyLine],
+        constants: &mut ConstantIntegers,
+    ) -> Option<Box<Self>> {
+        let mut pending = Vec::new();
+        let mut lines: Vec<_> = body.iter().collect();
+        while let Some(line) = lines.pop() {
+            match &line.kind {
+                BodyLineKind::Let { expr, .. } | BodyLineKind::Expr { expr } => pending.push(expr),
+                BodyLineKind::Defer { body, .. } => lines.extend(body),
+            }
+        }
+        Self::for_roots(pending, constants)
+    }
+
+    pub(super) fn for_roots(
+        mut pending: Vec<&Expr>,
+        constants: &mut ConstantIntegers,
+    ) -> Option<Box<Self>> {
+        while let Some(expr) = pending.pop() {
+            if let ExprKind::Binary { op, right, .. } = &expr.kind
+                && constants.is_zero_divisor(*op, right)
+            {
+                return Some(Box::default());
+            }
+            expr.for_each_child(&mut |child| pending.push(child));
+        }
+        None
+    }
+
+    fn get(&self, expr: &Expr) -> Evidence {
+        self.expressions
+            .get(&expr.node_id)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub(super) fn has_int(&self, expr: &Expr) -> bool {
+        self.expressions.get(&expr.node_id).and_then(Evidence::ty) == Some(&Type::int())
+    }
+
+    pub(super) fn truncate_bindings(&mut self, range: std::ops::Range<usize>) {
+        for index in range {
+            self.bindings.remove(&index);
+        }
+    }
+
+    pub(super) fn bind(
+        &mut self,
+        expr: &Expr,
+        pattern: &Pattern,
+        start: usize,
+        bindings: &[Binding],
+    ) {
+        self.bind_pattern(self.get(expr), pattern, start, bindings);
+    }
+
+    fn bind_pattern(
+        &mut self,
+        value: Evidence,
+        pattern: &Pattern,
+        start: usize,
+        bindings: &[Binding],
+    ) {
+        match &pattern.kind {
+            PatternKind::Binding(name) => {
+                if let Some(index) = (start..bindings.len())
+                    .rev()
+                    .find(|&i| bindings[i].name == *name)
+                {
+                    self.bindings.insert(index, value);
+                }
+            }
+            PatternKind::Record(fields) => {
+                for field in fields {
+                    self.bind_pattern(value.field(&field.name), &field.pattern, start, bindings);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn observe(
+        &mut self,
+        expr: &Expr,
+        ty: &Type,
+        local: Option<usize>,
+        refused: bool,
+        adts: &crate::adt::registry::AdtRegistry,
+    ) {
+        let inferred = || {
+            if refused {
+                Evidence::Missing
+            } else {
+                Evidence::from_type(ty)
+            }
+        };
+        let evidence = match &expr.kind {
+            ExprKind::NamePath { .. } => local
+                .and_then(|index| self.bindings.get(&index))
+                .cloned()
+                .unwrap_or_else(inferred),
+            ExprKind::Record(fields) if matches!(ty, Type::Record(_)) => {
+                Evidence::Record(Arc::new(
+                    fields
+                        .iter()
+                        .map(|field| (field.name.clone(), self.get(&field.expr)))
+                        .collect(),
+                ))
+            }
+            ExprKind::FieldAccess { base, field, .. } => self
+                .expressions
+                .get(&base.node_id)
+                .map_or_else(inferred, |value| value.field(field)),
+            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => match body.last() {
+                Some(BodyLine {
+                    kind: BodyLineKind::Expr { expr },
+                    ..
+                }) => self.get(expr),
+                _ => Evidence::from_type(&Type::unit()),
+            },
+            ExprKind::If {
+                then_branch,
+                else_if_branches,
+                else_branch: Some(alternative),
+                ..
+            } => std::iter::once(then_branch.as_ref())
+                .chain(else_if_branches.iter().map(|branch| &branch.expr))
+                .chain(std::iter::once(alternative.as_ref()))
+                .map(|branch| self.get(branch))
+                .fold(Evidence::Missing, Evidence::join),
+            ExprKind::Match { arms, .. } => arms
+                .iter()
+                .map(|arm| self.get(&arm.expr))
+                .fold(Evidence::Missing, Evidence::join),
+            ExprKind::Prefix { expr, .. } if self.get(expr).ty() == Some(ty) => {
+                Evidence::from_type(ty)
+            }
+            ExprKind::Prefix { .. } => Evidence::Missing,
+            ExprKind::Binary {
+                op: BinaryOp::PipeGreater,
+                ..
+            } => inferred(),
+            ExprKind::Binary { op, left, right } => {
+                self.operator_result(*op, left, right, ty, adts)
+            }
+            _ => inferred(),
+        };
+        self.expressions.insert(expr.node_id, evidence);
+    }
+
+    fn operator_result(
+        &self,
+        op: BinaryOp,
+        left: &Expr,
+        right: &Expr,
+        result: &Type,
+        adts: &crate::adt::registry::AdtRegistry,
+    ) -> Evidence {
+        let left = self.get(left);
+        let right = self.get(right);
+        let (Some(lhs), Some(rhs)) = (left.ty(), right.ty()) else {
+            // Neither a missing input nor an input conflict is a result conflict.
+            return Evidence::Missing;
+        };
+        let satisfied = match op {
+            BinaryOp::Equal | BinaryOp::NotEqual => {
+                !matches!(lhs, Type::Function { .. })
+                    && !matches!(rhs, Type::Function { .. })
+                    && crate::type_relations::equality_operands_compatible(lhs, rhs, adts)
+            }
+            BinaryOp::And | BinaryOp::Or => *lhs == Type::bool() && lhs == rhs,
+            BinaryOp::Less | BinaryOp::LessEqual | BinaryOp::Greater | BinaryOp::GreaterEqual => {
+                (*lhs == Type::int() || *lhs == Type::float()) && lhs == rhs
+            }
+            _ => lhs == result && rhs == result,
+        };
+        if satisfied {
+            Evidence::from_type(result)
+        } else {
+            Evidence::Missing
+        }
+    }
+}

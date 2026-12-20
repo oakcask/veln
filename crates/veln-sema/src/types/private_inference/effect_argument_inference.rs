@@ -180,6 +180,14 @@ impl EffectExpressionResultFacts {
                 .is_some_and(|fact| fact.has_recovery())
     }
 
+    pub(crate) fn rejects_whole_value(&self) -> bool {
+        self.recovery.is_whole()
+            || self
+                .selected_constraints
+                .as_ref()
+                .is_some_and(|fact| fact.is_whole())
+    }
+
     pub(crate) fn apply_to_pattern(&self, pattern: &Pattern, bindings: &mut [Binding]) {
         apply_result_recovery_to_pattern(pattern, &self.recovery, bindings);
         apply_selected_constraints_to_pattern(
@@ -457,7 +465,7 @@ pub(crate) fn infer_checked_effect_call_instance(
         accepted: true,
         in_defer: effect_declarations.in_defer,
     };
-    call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context)
+    call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context).0
 }
 
 // Known ordinary parameters share the same lexical monotypes across siblings
