@@ -265,10 +265,15 @@ impl MethodCode {
                 self.code.extend_from_slice(&(value as i16).to_be_bytes());
             }
             _ => {
-                let index = { self.constant_pool.borrow_mut().integer(value) };
+                let index = self.constant_pool.borrow_mut().integer_load(value);
                 self.ldc_index(index);
             }
         }
+    }
+
+    pub(super) fn ldc_division_site(&mut self, value: i32) {
+        let index = self.constant_pool.borrow_mut().integer(value);
+        self.ldc_index(index);
     }
 
     pub(super) fn ldc_string(&mut self, value: &str) {

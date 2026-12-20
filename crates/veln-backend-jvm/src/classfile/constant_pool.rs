@@ -8,8 +8,17 @@ pub(super) struct ConstantPool {
     entries: Vec<CpEntry>,
     keys: Vec<Option<CpKey>>,
     indexes: BTreeMap<CpKey, u16>,
+    // First program-load order can differ from constant-pool entry order.
+    load_order: Vec<u16>,
+    load_seen: Vec<bool>,
     error: Option<JvmBackendError>,
     pub(super) defer_method_owners: bool,
+}
+
+pub(super) struct PoolCheckpoint {
+    slots: usize,
+    loads: usize,
+    error: Option<JvmBackendError>,
 }
 
 impl ConstantPool {
@@ -21,16 +30,25 @@ impl ConstantPool {
         self.entries.len()
     }
 
-    pub(super) fn checkpoint(&self) -> (usize, Option<JvmBackendError>) {
-        (self.entries.len(), self.error.clone())
+    pub(super) fn checkpoint(&self) -> PoolCheckpoint {
+        PoolCheckpoint {
+            slots: self.entries.len(),
+            loads: self.load_order.len(),
+            error: self.error.clone(),
+        }
     }
 
-    pub(super) fn rollback(&mut self, (len, error): (usize, Option<JvmBackendError>)) {
-        for key in self.keys.drain(len..).flatten() {
+    pub(super) fn rollback(&mut self, checkpoint: PoolCheckpoint) {
+        // The rejected body can be the first program use of an already
+        // interned diagnostic integer. Undo uses as well as new entries.
+        for index in self.load_order.drain(checkpoint.loads..) {
+            self.load_seen[usize::from(index)] = false;
+        }
+        for key in self.keys.drain(checkpoint.slots..).flatten() {
             self.indexes.remove(&key);
         }
-        self.entries.truncate(len);
-        self.error = error;
+        self.entries.truncate(checkpoint.slots);
+        self.error = checkpoint.error;
     }
 
     pub(super) fn error(&self) -> Option<JvmBackendError> {
@@ -54,29 +72,54 @@ impl ConstantPool {
         loads
     }
 
+    pub(super) fn load_key_count(&self) -> usize {
+        self.load_order.len()
+    }
+
     pub(super) fn load_keys_from(
         &self,
-        first_slot: usize,
+        first_load: usize,
     ) -> impl Iterator<Item = (&CpKey, usize)> {
-        self.keys[first_slot..].iter().flatten().filter_map(|key| {
+        self.load_order[first_load..].iter().map(|&index| {
+            let key = self.key(index).expect("tracked load must have a pool key");
             let cost = match key {
                 CpKey::String(_) => 2, // Includes the underlying UTF-8 entry.
                 CpKey::Integer(_) => 1,
-                _ => return None,
+                _ => unreachable!("only narrow-load candidates are tracked"),
             };
-            Some((key, cost))
+            (key, cost)
         })
     }
 
+    fn note_load(&mut self, index: u16) {
+        if self.error.is_some() {
+            return;
+        }
+        let slot = usize::from(index);
+        if slot >= self.load_seen.len() {
+            self.load_seen.resize(slot + 1, false);
+        }
+        if !self.load_seen[slot] {
+            self.load_seen[slot] = true;
+            self.load_order.push(index);
+        }
+    }
+
+    fn load_index(&self, key: &CpKey) -> Option<u16> {
+        self.indexes
+            .get(key)
+            .copied()
+            .filter(|&index| self.load_seen.get(usize::from(index)) == Some(&true))
+    }
+
     pub(super) fn has_load_key(&self, key: &CpKey) -> bool {
-        self.indexes.contains_key(key)
+        self.load_index(key).is_some()
     }
 
     pub(super) fn reused_widened_loads(&self, shared: &[CpKey]) -> bool {
         shared.iter().any(|key| {
-            self.indexes
-                .get(key)
-                .is_some_and(|&index| index > u16::from(u8::MAX))
+            self.load_index(key)
+                .is_some_and(|index| index > u16::from(u8::MAX))
         })
     }
 
@@ -84,10 +127,10 @@ impl ConstantPool {
         // The compact shared prefix fits in the narrow range, and each class
         // needs only the subset it used on the rejected attempt. Do not add
         // unused constants to classes that are already close to capacity.
-        for key in shared.iter().filter(|key| used.indexes.contains_key(key)) {
+        for key in shared.iter().filter(|key| used.has_load_key(key)) {
             match key {
                 CpKey::String(value) => self.string(value),
-                CpKey::Integer(value) => self.integer(*value),
+                CpKey::Integer(value) => self.integer_load(*value),
                 _ => unreachable!("only ldc constants can reserve narrow slots"),
             };
         }
@@ -121,13 +164,23 @@ impl ConstantPool {
 
     pub(super) fn string(&mut self, value: &str) -> u16 {
         let utf8 = self.utf8(value);
-        self.intern(CpKey::String(value.to_string()), |_| CpEntry::String(utf8))
+        let index = self.intern(CpKey::String(value.to_string()), |_| CpEntry::String(utf8));
+        self.note_load(index);
+        index
     }
 
     pub(super) fn long(&mut self, value: i64) -> u16 {
         self.intern(CpKey::Long(value), |_| CpEntry::Long(value))
     }
 
+    pub(super) fn integer_load(&mut self, value: i32) -> u16 {
+        let index = self.integer(value);
+        self.note_load(index);
+        index
+    }
+
+    // A diagnostic-only site ID must not reserve a narrow load slot. Share
+    // the actual pool entry if the same integer is also used by the program.
     pub(super) fn integer(&mut self, value: i32) -> u16 {
         self.intern(CpKey::Integer(value), |_| CpEntry::Integer(value))
     }
@@ -368,7 +421,7 @@ fn checked_utf8_length(bytes: &[u8]) -> Option<u16> {
     u16::try_from(bytes.len()).ok()
 }
 
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum CpKey {
     Utf8(String),
     Class(String),
@@ -475,6 +528,35 @@ pub(super) fn write_u32(out: &mut Vec<u8>, value: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_site_integer_becomes_a_load_candidate_only_on_program_use() {
+        let value = 65_536;
+        let shared = [CpKey::String("body".to_string()), CpKey::Integer(value)];
+        let mut pool = ConstantPool::new();
+        // Put the site beyond the narrow range, independent of the
+        // preferred load budget.
+        for index in 0..=u8::MAX {
+            pool.utf8(&index.to_string());
+        }
+        let site_index = pool.integer(value);
+        pool.string("body");
+        let checkpoint = pool.checkpoint();
+        assert_eq!(pool.integer_load(value), site_index);
+        assert_eq!(pool.preferred_load_keys(), shared);
+        assert!(pool.reused_widened_loads(&shared[1..]));
+
+        pool.rollback(checkpoint);
+        assert_eq!(pool.preferred_load_keys().as_slice(), &shared[..1]);
+        assert!(!pool.reused_widened_loads(&shared[1..]));
+        let mut seeded = ConstantPool::new();
+        seeded.seed_shared_loads(&shared, &pool);
+        assert_eq!(seeded.preferred_load_keys().as_slice(), &shared[..1]);
+
+        assert_eq!(pool.integer_load(value), site_index);
+        seeded.seed_shared_loads(&shared, &pool);
+        assert_eq!(seeded.preferred_load_keys(), shared);
+    }
 
     #[test]
     fn intern_rejects_an_entry_that_would_overflow_the_constant_pool_count() {

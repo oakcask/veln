@@ -156,12 +156,11 @@ impl ClassDivisionSites {
 pub(super) fn emit_located_divide(code: &mut MethodCode, runtime: &str, site: usize) {
     // Use the full signed immediate range before using pool entries. The
     // runtime decodes negative tokens as unsigned 16-bit site IDs.
-    let token = if site <= usize::from(u16::MAX) {
-        i32::from(site as i16)
+    if site <= usize::from(u16::MAX) {
+        code.push_i32(i32::from(site as i16));
     } else {
-        site as i32
-    };
-    code.push_i32(token);
+        code.ldc_division_site(site as i32);
+    }
     code.invokestatic(
         runtime,
         "divideAt",

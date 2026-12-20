@@ -1086,12 +1086,14 @@ share a class in the new layout, so a caller does not need a distinct class
 reference for each callee.
 
 Before splitting a rejected group further, the backend can retry it with
-narrow loads (one-byte constant-pool indexes). The candidates are early
-integer and string constants in shared layout order that fit the narrow index
-range without counting other entries, such as method references. This can
-recover a method near its code or branch limit even if a division diagnostic
-reference widened a load in the shared layout or an earlier group first used
-the constant.
+narrow loads (one-byte constant-pool indexes). The candidates are integer and
+string constants in order of first program load in the shared layout. Only
+candidates count toward the narrow index budget. Method references and integers
+used only to identify division diagnostic sites do not reserve narrow slots.
+An integer used for both a site and program execution becomes a candidate at
+its first program load. This retry can recover a method near its code or branch
+limit even if diagnostics widened a load or an earlier group first used the
+constant.
 
 The backend can continue collecting candidates after a method exceeds its code
 or branch limit. Later methods can contribute candidates in the shared layout
@@ -1710,7 +1712,10 @@ than degrading it to a generic rendered result value.
   check nonzero execution when the located call reference widens shared loads,
   including when two methods need narrow loads and the first exceeds the
   code limit before the second method's constant is discovered. The control
-  checks the later method with the first already within the code limit.
+  checks the later method with the first already within the code limit. A
+  division-heavy prefix that runs past the 16-bit site encoding range also
+  preserves a later narrow load and reports the exact ranges for a late zero
+  divisor.
   A generated program checks that a method with many callees can still run
   when a division-heavy group has to be split.
   The retry regression checks JVM verification and normal execution after

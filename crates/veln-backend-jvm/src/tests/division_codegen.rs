@@ -21,7 +21,7 @@ fn division_in_wide_call(arity: usize) -> String {
 fn division_in_branch(count: usize) -> String {
     let divisions = "    let _ = 7 / divisor\n".repeat(count);
     format!(
-        "pub fn main(divisor: Int) -> () effects [stdio]\n  if divisor > 0\n{divisions}    stdio::println(\"branch\")\n  end\n  stdio::println(\"after\")\nend\n"
+        "pub fn main(divisor: Int) -> () effects [stdio]\n  if divisor > 0\n{divisions}    stdio::print(\"branch\")\n  end\n  stdio::print(\"after\")\nend\n"
     )
 }
 
@@ -37,14 +37,9 @@ fn division_codegen_preserves_jvm_stack_and_code_limits() {
     for (name, source, args, expected_stdout) in [
         ("call-63", division_in_wide_call(63), &["1", "1"][..], ""),
         ("call-64", division_in_wide_call(64), &["1", "1"][..], ""),
-        ("branch-500", division_in_branch(500), &["0"][..], "after\n"),
-        ("branch-780", division_in_branch(780), &["0"][..], "after\n"),
-        (
-            "branch-2400",
-            division_in_branch(2400),
-            &["0"][..],
-            "after\n",
-        ),
+        ("branch-500", division_in_branch(500), &["0"][..], "after"),
+        ("branch-780", division_in_branch(780), &["0"][..], "after"),
+        ("branch-2400", division_in_branch(2400), &["0"][..], "after"),
         (
             "straight-1400",
             divisions_in_straight_line(1400),
@@ -198,8 +193,8 @@ fn append_long_quotient_entry_points(source: &mut String, count: usize) {
             "fn valid_depth(n: Int) -> Bool\n  n >= 0\nend\n",
             "fn recurse(n: Int, d: Int) -> Int\n  if n == 0\n    {last}(d)\n  else\n    1 + recurse(n - 1, d)\n  end\nend\n",
             "pub fn main(n: Int, d: Int) -> () effects [stdio]\n",
-            "require valid_depth(n)\n  if n > 0\n    stdio::println(int_to_string(recurse(n, d)))\n",
-            "  else\n    near_branch_limit(n)\n    stdio::println(int_to_string({total}))\n  end\nend\n",
+            "require valid_depth(n)\n  if n > 0\n    stdio::print(int_to_string(recurse(n, d)))\n",
+            "  else\n    near_branch_limit(n)\n    stdio::print(int_to_string({total}))\n  end\nend\n",
             "pub fn verify() -> () effects [stdio]\n  main(0, 1)\nend\n",
         ),
         last = last,
@@ -232,7 +227,9 @@ fn assert_long_quotient_result(
         Some(status),
         "{name}: {actual_stderr}"
     );
-    assert_eq!(actual_stderr, stderr, "{name}");
+    // Java supplies the diagnostic line separators. Keep exact text and
+    // ordering, without requiring any particular host newline convention.
+    assert_eq!(actual_stderr.replace("\r\n", "\n"), stderr, "{name}");
     assert_eq!(String::from_utf8_lossy(&output.stdout), stdout, "{name}");
 }
 
@@ -248,9 +245,9 @@ fn assert_cold_split_division(program: &JvmProgram, source: &str, last: usize) {
     let mut options = vec!["-Xverify:all", "-XX:-StackTraceInThrowable"];
     let (depth, result) = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         options.extend(["-Xint", "-Xss256k"]);
-        ("1085", "1086\n")
+        ("1085", "1086")
     } else {
-        ("1050", "1051\n")
+        ("1050", "1051")
     };
     let trace_root = temp_dir("division-many-methods-trace");
     let trace_path = trace_root.join("runtime-errors.tsv");
@@ -352,7 +349,7 @@ fn division_fallback_fits_across_many_long_methods() {
         let program =
             try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int; 2])
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
-        let total = format!("{count}\n");
+        let total = count.to_string();
         assert_long_quotient_run(
             &format!("{name}-all-nonzero"),
             &program,
@@ -395,7 +392,16 @@ fn assert_layout_division(name: &str, source: &str, divisor: &str) {
     let program = try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int])
         .unwrap_or_else(|error| panic!("{name}: {error}"));
     assert_long_quotient_run(name, &program, &["-Xverify:all"], &["1"], (0, "", ""));
+    assert_zero_division_site(name, &program, source, divisor, "0");
+}
 
+fn assert_zero_division_site(
+    name: &str,
+    program: &JvmProgram,
+    source: &str,
+    divisor: &str,
+    arg: &str,
+) {
     let operation = format!("7 / {divisor}");
     let start = source.find(&operation).expect("division in test source");
     let location = DivisionLocation::new(source, start, &operation, divisor);
@@ -403,10 +409,10 @@ fn assert_layout_division(name: &str, source: &str, divisor: &str) {
     let trace_path = trace_root.join("runtime-errors.tsv");
     let output = run_jvm_program_with_env_and_java_args_when_java_is_available(
         name,
-        &program,
+        program,
         &[("VELN_RUNTIME_ERRORS", trace_path.to_str().unwrap())],
         &["-Xverify:all"],
-        &["0"],
+        &[arg],
     )
     .expect("the Java 25 test runtime should be available");
     assert_long_quotient_result(name, &output, (1, "", &location.human()));
@@ -521,7 +527,7 @@ fn assert_layout_reuses_shared_load(limit: &str, body: &str) {
         for index in 0..count {
             writeln!(source, "  heavy{index}(d)").unwrap();
         }
-        source.push_str("  witness(d)\n  stdio::println(\"after\")\nend\n");
+        source.push_str("  witness(d)\n  stdio::print(\"after\")\nend\n");
         assert_successful_nonzero_execution(&format!("division-shared-{limit}-{count}"), &source);
     }
 }
@@ -538,7 +544,7 @@ fn division_layout_recovers_loads_widened_by_the_diagnostic_reference() {
     append_literal_prefix(&mut source, "uniq", 130);
     source.push_str(&near_method_code_limit());
     source.push_str(
-        "end\npub fn main(d: Int) -> () effects [stdio]\n  seed(d)\n  witness()\n  stdio::println(\"after\")\nend\n",
+        "end\npub fn main(d: Int) -> () effects [stdio]\n  seed(d)\n  witness()\n  stdio::print(\"after\")\nend\n",
     );
     assert_successful_nonzero_execution("division-shared-diagnostic-reference", &source);
 }
@@ -571,9 +577,46 @@ fn assert_layout_recovers_later_shared_load(name: &str, repeats: usize) {
         "  ()\nend\nfn extra() -> ()\n  ()\nend\n",
         "pub fn main(d: Int) -> () effects [stdio]\n",
         "  let _ = seed_x(d)\n  witness_x()\n  seed_y()\n  witness_y()\n  extra()\n",
-        "  stdio::println(\"after\")\nend\n",
+        "  stdio::print(\"after\")\nend\n",
     ));
     assert_successful_nonzero_execution(name, &source);
+}
+
+#[test]
+fn division_site_constants_do_not_displace_later_shared_loads() {
+    use std::fmt::Write;
+
+    // The prefix passes the 16-bit site encoding range before the first
+    // string load. The witness needs that string's narrow load to fit,
+    // even when its own distinct literals are first in a split pool.
+    let divisions = "  7 / d\n".repeat(4_000);
+    let mut source = String::new();
+    for index in 0..17 {
+        writeln!(source, "fn h{index}(d: Int) -> ()\n{divisions}  ()\nend").unwrap();
+    }
+    source.push_str("fn seed() -> ()\n  \"divide\"\n  ()\nend\nfn witness() -> ()\n");
+    append_literal_prefix(&mut source, "unique", 130);
+    source.push_str(&"  \"divide\"\n".repeat(17_000));
+    source.push_str("  ()\nend\n");
+    for index in 0..16 {
+        writeln!(source, "fn z{index}() -> ()\n  ()\nend").unwrap();
+    }
+    source.push_str("pub fn main(d: Int) -> () effects [stdio]\n");
+    for index in 0..17 {
+        writeln!(source, "  h{index}(d)").unwrap();
+    }
+    source.push_str("  seed()\n  witness()\n");
+    for index in 0..16 {
+        writeln!(source, "  z{index}()").unwrap();
+    }
+    source.push_str("  let divisor = d - 1\n  7 / divisor\n  stdio::print(\"after\")\nend\n");
+
+    let name = "division-shared-loads-after-high-sites";
+    let ir = lower_to_ir(&source);
+    let program = try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int])
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert_long_quotient_run(name, &program, &["-Xverify:all"], &["2"], (0, "after", ""));
+    assert_zero_division_site(name, &program, &source, "divisor", "1");
 }
 
 fn append_literal_prefix(source: &mut String, prefix: &str, count: usize) {
@@ -588,13 +631,7 @@ fn assert_successful_nonzero_execution(name: &str, source: &str) {
     let ir = lower_to_ir(source);
     let program = try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int])
         .unwrap_or_else(|error| panic!("{name}: expected nonzero execution, got {error}"));
-    assert_long_quotient_run(
-        name,
-        &program,
-        &["-Xverify:all"],
-        &["1"],
-        (0, "after\n", ""),
-    );
+    assert_long_quotient_run(name, &program, &["-Xverify:all"], &["1"], (0, "after", ""));
 }
 
 #[test]

@@ -282,7 +282,7 @@ impl ClassfileEmitter<'_> {
         if functions.is_empty() {
             return;
         }
-        let mut first_slot = 0;
+        let mut first_load = 0;
         let mut load_slots = 0;
         let mut missing = match probe {
             LoadProbe::Shared => None,
@@ -293,7 +293,7 @@ impl ClassfileEmitter<'_> {
                     // seeding cannot make this layout fit.
                     return;
                 }
-                first_slot = pool.slot_count();
+                first_load = pool.load_key_count();
                 Some(
                     shared
                         .iter()
@@ -309,7 +309,7 @@ impl ClassfileEmitter<'_> {
                 if pool.error().is_some() {
                     break;
                 }
-                let new_loads = pool.load_keys_from(first_slot);
+                let new_loads = pool.load_keys_from(first_load);
                 if let Some(missing) = &mut missing {
                     for (key, _) in new_loads {
                         missing.remove(key);
@@ -325,7 +325,7 @@ impl ClassfileEmitter<'_> {
                         break;
                     }
                 }
-                first_slot = pool.slot_count();
+                first_load = pool.load_key_count();
             }
             // The attempt has already failed. Retain the pool's encounter
             // order, but discard this bytecode and its provisional sites and
