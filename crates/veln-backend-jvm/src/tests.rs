@@ -310,6 +310,17 @@ fn jvm_test_child_timeout_kills_and_reports_the_case() {
     assert!(message.contains("exceeded"), "{message}");
 }
 
+// Reuse the second division as bytecode ballast. The first site's span
+// remains distinct so a failure there cannot be attributed to the padding.
+fn pad_divisions(function: &mut veln_ir::IrFunction, count: usize) {
+    pad_division_statements(&mut function.body.statements, count);
+}
+
+fn pad_division_statements(statements: &mut Vec<veln_ir::IrStmt>, count: usize) {
+    let padding = statements[1].clone();
+    statements.splice(2..2, std::iter::repeat_n(padding, count - 2));
+}
+
 fn program_is_split(program: &JvmProgram) -> bool {
     program
         .classes
