@@ -30,6 +30,7 @@ mod division_sites;
 mod function_flow;
 mod local_bindings;
 mod method_code;
+mod modified_utf8;
 mod module_value_order;
 mod pattern_and_value_emission;
 mod program_class;
@@ -50,6 +51,7 @@ use division_sites::DivisionSite;
 pub(crate) use function_flow::TailRecursionEligibility;
 use function_flow::{ContractCheckPosition, FunctionBytecodeEmitter};
 use method_code::*;
+use modified_utf8::modified_utf8_chunks;
 use module_value_order::module_values_in_dependency_order;
 
 const PROGRAM_MAJOR_VERSION: u16 = 69;
