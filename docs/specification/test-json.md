@@ -306,9 +306,10 @@ defines the child-handler restoration and cancellation behavior.
 
 ## Static Gate
 
-Parse and semantic diagnostics in the selected test analysis set block the
-suite before JVM classfile generation or Java launch. The top-level status is
-`blocked`, and the run-level `diagnostics` array contains the diagnostics.
+Parse and semantic error diagnostics in the selected test analysis set block
+the suite before JVM classfile generation or Java launch. The top-level
+status is `blocked`, and the run-level `diagnostics` array contains the
+diagnostics. Hints alone do not block the suite.
 Source identifier casing diagnostics outside the selected test analysis set
 are not reported by that invocation and do not block the selected suite.
 Source-path-derived module identity casing follows the same gate; a blocking
@@ -334,7 +335,7 @@ If a parse error prevents a test declaration from being parsed, no case is
 invented for that broken declaration. Parse-clean selected cases from other
 files may still be discovered before the static gate blocks execution.
 
-When other semantic diagnostics block execution, every discovered selected
+When other semantic errors block execution, every discovered selected
 case is also reported with `status: "blocked"` and `reason: "static_gate"`,
 including cases from other selected test files.
 

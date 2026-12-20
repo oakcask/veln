@@ -89,8 +89,9 @@ assertion. Runtime expectation matching and output comparison are independent.
 
 ## Gates and failures
 
-Static diagnostics block the suite before Java execution. Selected cases become
-blocked with reason `static_gate` in JSON. The
+Static error diagnostics block the suite before Java execution. Selected cases
+become blocked with reason `static_gate` in JSON. Hints alone do not block the
+suite. The
 [runnable-entry effect gate](effects.md#effect-labels) checks each selected
 test's own retained effects. A retained user-defined effect blocks that case
 before JVM execution; effects on another imported declaration cannot replace
@@ -126,15 +127,11 @@ A worker's division by zero can instead be observed as an `Err(JoinError)` by
 shared [typed-IR folding boundary](types.md#closed-scalar-expression-folding).
 
 For a general runtime failure without a runtime expectation, human `test`
-prints `not ok NAME` to stdout and reports the process exit status on stderr,
-not the divisor location. It does not replay the JVM's captured stderr. The
-located diagnostic can appear in `test --json` as an
-[aggregate stderr event](test-json.md#stdio-events) only when the stdio trace
-is absent or empty.
-The test failure record does not project the structured
-`runtime.division_by_zero`, `runtime.remainder_by_zero`, or
-`runtime.invalid_shift_count` details provided by
-[`run --json`](run-json.md#runtime-failures).
+prints `not ok NAME` to stdout and reports the process exit status on stderr.
+It does not replay the JVM's captured stderr, so it does not show the located
+division diagnostic. See the [test JSON failure record](test-json.md#cases) and
+[stdio events](test-json.md#stdio-events) for how `test --json` reports the same
+failure.
 When a doctest expects a runtime failure, the verdict depends on whether the
 observed failure matches. A general runtime failure cannot satisfy a runtime
 expectation. Human `test` then prints `not ok NAME` and reports the expectation

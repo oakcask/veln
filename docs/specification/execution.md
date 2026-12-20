@@ -1088,24 +1088,27 @@ classfile does not establish that the instructions fit within that stack.
 
 The constant-pool capacity applies per class, not to the number of located
 division sites across the program. Short calls to per-site division helpers
-save method bytes but consume constant-pool entries. When those references
-exhaust the pool, the backend can try a different method layout before
-splitting functions across classes. It can also retry the layout after
-splitting if a class with a single program function still exceeds its pool
-limit.
+save method bytes but consume constant-pool entries. If a class has pending
+helper calls and exceeds the pool limit at linking or final validation, the
+backend can retry the combined class before splitting functions across
+classes. This retry does not require a large division-rooted expression.
+After splitting, a class that hits a limit can retry with lower pool indexes
+for constants whose short loads were identified in the combined attempt.
+The retry reserves space only for the constants that the split class uses.
+A class with a single program function can also retry its method layout if
+it still exceeds the pool limit.
 
 The backend can move parts of a straight-line division expression, including
 module-value reads, into separate methods. The moved divisions can use inline
-location tokens without using a constant-pool entry per site. If moving only
-large parts does not produce a valid layout, the backend can also move smaller
-parts that reduce the number of helper references. When inline tokens make the
-caller too large or a short branch too long, the backend can instead move a
-straight-line part of a larger expression into a separate method. That part
-can contain direct calls, ordinary `Int` divisions, and integer negations.
-This makes room for inline tokens without a helper reference for each site.
-The caller and the moved code must fit their respective method limits, and
-the class must fit its constant pool after the new calls are linked. Not every
-division expression fits.
+location tokens without using a constant-pool entry per site. Smaller parts
+can also be worth moving if doing so removes enough helper references. If
+inline tokens make the caller exceed its code or short-branch limit, the
+backend can move eligible straight-line parts of the caller to reclaim that
+space. These parts can contain mixed trees of direct calls, ordinary `Int`
+divisions, and integer negations. A direct-call tree can be moved even if
+its divisions occur only in its leaves. The caller and the moved code must
+fit their respective method limits, and the class must fit its constant pool
+after the new calls are linked. Not every expression fits.
 
 These layouts preserve left-to-right operand evaluation, including when an
 operand reads a module value. Splitting code does not change module
@@ -1715,17 +1718,15 @@ than degrading it to a generic rendered result value.
   division helper references would exhaust a shared constant pool. Execution
   continues with a nonzero divisor; a binding-sourced zero reports both
   source ranges, preserves prior output, and runs deferred cleanup.
-  The checks in
+  The tests in
   `crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity/mixed_layout.rs`
-  use full JVM verification for division expressions with module-value reads,
-  expressions made of small chunks at the joint limits, and partially moved
-  expressions. The partial-layout case checks operand order, cleanup, and exact
-  source ranges for a zero divisor in either the moved code or the original method.
-  Direct-call-tree coverage includes both a caller whose moved code contains
-  no division and a caller whose division sites occur in the leaves of the
-  call tree. The latter distinguishes a zero reached in a moved part from one
-  in the caller by checking each site's divisor and operation ranges. The
-  wide-call coverage also includes negations inside the call arguments.
+  run emitted classes under full JVM verification. They cover module-value
+  reads, small division chunks, and direct-call trees with and without
+  division in the leaves. The partial-layout checks trigger zero divisors
+  at a moved site and at a retained site in separate runs. They verify
+  operand order, cleanup, and each site's divisor and operation ranges.
+  A separate wide-call case verifies successful execution when call arguments
+  contain integer negation.
 - The unit test in
   [`caller_space.rs`](../../crates/veln-backend-jvm/src/classfile/division_outlining/caller_space.rs)
   checks the planner's byte savings for overlapping short-branch intervals and
