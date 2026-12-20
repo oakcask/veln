@@ -1087,11 +1087,19 @@ verification: for example, checking the declared `max_stack` fits in the
 classfile does not establish that the instructions fit within that stack.
 
 The constant-pool capacity applies per class, not to the number of located
-division sites across the program. In a successfully generated program, the
-placement of division code does not change left-to-right operand evaluation,
-module initialization, the selected entry, or the cleanup and source ranges
-of a located division failure. The JVM stack limit still applies; Veln does
-not guarantee a particular maximum recursion depth.
+division sites across the program. The backend can relocate code to fit both
+method and constant-pool limits. For example, it can move part of a
+straight-line division expression, including module-value reads, into a
+separate method while keeping short calls for divisions left in the original
+method. The moved divisions can carry location tokens without using a
+constant-pool entry per site. This does not guarantee that every expression
+fits: the resulting methods and classes still have to fit their own limits.
+
+These layouts preserve left-to-right operand evaluation, including when an
+operand reads a module value. Splitting code does not change module
+initialization, entry selection, or the cleanup and source ranges of a located
+division failure. The JVM stack limit still applies; Veln does not guarantee
+a particular maximum recursion depth.
 
 When deploying generated classfiles directly, keep all emitted artifacts on
 the classpath under their emitted names, including supporting classes and
@@ -1695,10 +1703,12 @@ than degrading it to a generic rendered result value.
   division helper references would exhaust a shared constant pool. Execution
   continues with a nonzero divisor; a binding-sourced zero reports both
   source ranges, preserves prior output, and runs deferred cleanup.
-  The mixed-layout checks in `crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity/mixed_layout.rs`
-  cover trees with only one sufficiently large movable subexpression and
-  trees with module-value reads. They check JVM verification and, for the
-  first shape, operand order and precise locations on both failure paths.
+  The checks in
+  `crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity/mixed_layout.rs`
+  run both partially moved division expressions and expressions with module-value
+  reads under full JVM verification. The partial-layout case checks operand
+  order, cleanup, and exact source ranges for a zero divisor in either the
+  moved code or the original method.
 - `crates/veln-backend-jvm/src/tests/division_stack.rs` checks
   ordinary and contract arithmetic failures and worker join behavior
   in fresh interpreted JVMs on Linux x86-64. It also checks a located failure

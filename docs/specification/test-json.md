@@ -360,8 +360,8 @@ Read `selection` before `cases`: explicit targets may add companions or
 dependency-selected tests. Incomplete graph evidence widens selection with
 `confidence: "unknown"`. Static failures block execution. Runtime expectations
 apply only to doctests. Output matching and runtime expectations are
-independent. A backend representation failure is outside this envelope because
-report construction has not completed.
+independent. An error returned by classfile generation is outside this envelope
+because report construction has not completed.
 
 When `VELN_TEST_TIMINGS` is present, timing diagnostics are written to standard
 error after the report. They are not fields in the JSON envelope or case event

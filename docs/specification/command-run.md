@@ -243,8 +243,9 @@ arithmetic failure.
 The command does not execute unreachable code, acquire dependencies, or fall
 back to another cache root after a configuration failure. Static gates prevent
 artifact generation and Java launch, so no user output is produced before a
-static failure. Backend representation failures also prevent artifact
-publication and Java launch. Java versions older than 25 prevent cache-directory
+static failure. Errors returned by classfile generation also prevent artifact
+publication and Java launch. This gate does not cover JVM verification after
+launch. Java versions older than 25 prevent cache-directory
 creation and entry launch. A call-site-aware entry is a static failure
 even when its body does not read the built-in value.
 

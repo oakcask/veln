@@ -184,8 +184,9 @@ not match arbitrary panics, raw stderr, or process exit status. Output matching
 does not satisfy a runtime expectation, and satisfying an expectation does not
 satisfy an output fence.
 
-Backend representation failures are command errors rather than case failures.
-They do not start workers and cannot be matched by runtime expectations.
+Errors returned by classfile generation are command errors rather than case
+failures. They do not start workers and cannot be matched by runtime
+expectations. This gate does not cover JVM verification after launch.
 Java versions older than 25 are runner errors and do not start a case JVM.
 
 Timing stage durations are diagnostic measurements rather than stable
