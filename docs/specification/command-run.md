@@ -40,10 +40,11 @@ the import's full written path select the same target identity for reachability;
 the [name-resolution specification](name-resolution.md#explicit-import-aliases)
 defines their lookup boundary, including the importing package and module that
 own each binding. Imports in same-spelled modules from different packages do
-not cross-quarantine during reachable lowering. A reachable invalid dependency
-declaration blocks the run; unreachable declarations in an imported dependency
-and diagnostics in an unimported manifest dependency do not. An unreachable
-local function does not block the selected entry. Alias-qualified,
+not cross-quarantine during reachable lowering. After the whole-project source
+and variance gates, a reachable invalid dependency declaration blocks the run.
+The remaining semantic diagnostics for unreachable local functions,
+unreachable declarations in imported dependencies, or unimported manifest
+dependencies do not block the selected entry. Alias-qualified,
 full-written-path, and bare calls retain the selected module identity through
 JVM execution when distinct imported modules export the same function name.
 The selected entry also retains its declaring-module identity when a reachable

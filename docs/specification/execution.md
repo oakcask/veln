@@ -1092,6 +1092,15 @@ selected entry execution, or the cleanup and source ranges of a located
 division failure. The JVM stack limit still applies; Veln does not guarantee a
 particular maximum recursion depth.
 
+A method near the code-size limit can still be emitted when its distinct
+callees and per-division helper references would together exceed the constant
+pool. For eligible straight-line division expressions, the backend can move
+subexpressions into separate methods in the same class and encode their
+location tokens without a pool entry per division. The resulting layout
+preserves left-to-right operand evaluation, cleanup in the original scopes,
+and the divisor and operation ranges of a located failure. This does not
+remove the JVM limits on the emitted methods or their class.
+
 When deploying generated classfiles directly, keep all emitted artifacts on
 the classpath under their emitted names, including supporting classes and
 any division location metadata. If the location metadata is absent, an
@@ -1689,10 +1698,11 @@ than degrading it to a generic rendered result value.
   checks successful nonzero division in a long method with many distinct
   callees after more than 65,536 preceding division sites. A zero divisor
   late in that method still reports the exact divisor and operation ranges.
-- `crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity.rs`
-  verifies a division tree near the method code limit whose distinct calls
-  and division sites would exhaust a shared constant pool. A binding-sourced
-  zero in that tree preserves both source ranges, prior output, and cleanup.
+- [`joint_capacity.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity.rs)
+  checks a division tree near the method code limit whose distinct call and
+  division helper references would exhaust a shared constant pool. Execution
+  continues with a nonzero divisor; a binding-sourced zero reports both
+  source ranges, preserves prior output, and runs deferred cleanup.
 - `crates/veln-backend-jvm/src/tests/division_stack.rs` checks
   ordinary and contract arithmetic failures and worker join behavior
   in fresh interpreted JVMs on Linux x86-64. It also checks a located failure
