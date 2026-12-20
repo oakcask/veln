@@ -623,7 +623,7 @@ pub(crate) struct ClassfileEmitter<'a> {
     program: &'a TypedProgram,
     options: SanitizedOptions,
     function_symbols: BTreeMap<String, FunctionSymbol>,
-    split_program: bool,
+    program_class_groups: Vec<program_class::ProgramClassGroup>,
     has_located_division: OnceCell<bool>,
     module_value_names: BTreeMap<CoreModuleValueIdentity, String>,
     module_value_owners: BTreeMap<CoreModuleValueIdentity, String>,
@@ -659,7 +659,7 @@ impl<'a> ClassfileEmitter<'a> {
             program,
             options,
             function_symbols,
-            split_program: false,
+            program_class_groups: Vec::new(),
             has_located_division: OnceCell::new(),
             module_value_names,
             module_value_owners: BTreeMap::new(),
@@ -855,7 +855,7 @@ impl<'a> ClassfileEmitter<'a> {
             code.aload(2);
         }
         code.invokestatic(
-            &self.function_owner(&function.name),
+            self.function_owner(&function.name),
             &self.function_name(&function.name),
             &object_method_descriptor(function.params.len()),
         );
@@ -919,9 +919,9 @@ impl<'a> ClassfileEmitter<'a> {
         code.iload(3);
         code.aload(0);
         code.op(0xbe);
-        if self.split_program {
-            // The dispatch table also contains per-arm calls for module
-            // initialization. Its loop edges may exceed a short offset.
+        if self.has_split_program_classes() {
+            // The dispatch table also contains per-arm program preparation
+            // calls. Its loop edges may exceed a short offset.
             let in_range = code.branch(0xa1);
             code.branch_wide_to(loop_done);
             code.bind(in_range);
@@ -955,9 +955,9 @@ impl<'a> ClassfileEmitter<'a> {
             code.ldc_string(entry_function);
             code.invokevirtual("java/lang/String", "equals", "(Ljava/lang/Object;)Z");
             let next = code.branch(0x99);
-            self.emit_module_initialization_anchor(code);
+            self.emit_program_preparation(code);
             code.invokestatic(
-                &self.function_owner(entry_function),
+                self.function_owner(entry_function),
                 &self.function_name(entry_function),
                 &object_method_descriptor(0),
             );
@@ -975,7 +975,7 @@ impl<'a> ClassfileEmitter<'a> {
     }
 
     fn emit_test_dispatch_jump(&self, code: &mut MethodCode, target: usize) {
-        if self.split_program {
+        if self.has_split_program_classes() {
             code.branch_wide_to(target);
         } else {
             code.branch_to(0xa7, target);
@@ -1090,9 +1090,9 @@ impl<'a> ClassfileEmitter<'a> {
         entry_function: &str,
         entry_arg_types: &[EntryArgType],
     ) {
-        self.emit_module_initialization_anchor(code);
+        self.emit_program_preparation(code);
         code.invokestatic(
-            &self.function_owner(entry_function),
+            self.function_owner(entry_function),
             &self.function_name(entry_function),
             &object_method_descriptor(entry_arg_types.len()),
         );

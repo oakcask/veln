@@ -1069,34 +1069,27 @@ exhaustion does not guarantee completion of task cleanup.
 The JVM backend emits classfile artifacts and invokes the selected entry. Java
 source generation and Java source compilation are outside the command contract.
 
-For an ordinary `Int` division that remains after folding, the generated
-classfiles store the source ranges separately from the function bodies.
-The direct call passes a site identifier in one extra operand stack slot.
-If that encoding exceeds the method code or short branch limit, the backend
-uses a two-operand helper call instead. The helpers and references still
-consume entries in the caller class's constant pool, but adding them does
-not widen constant loads in the emitted bodies. Each helper stays in the
-caller class, so invoking it does not load a separate generated class.
+The JVM imposes per-class constant-pool limits and per-method code and branch
+limits. If source locations for ordinary `Int` division put a shared class
+layout over one of these limits, the backend can retry with groups of function
+bodies in separate classes. A retry can also occur if a shared pool widens
+constant loads enough to exceed a code or branch limit before the first
+located division. Each function body and any helpers for its divisions still
+have to fit in one class. The choice of layout does not change the divisor
+and operation ranges reported on failure.
 
-If an executable program contains a located `Int` division and the shared
-function class would exceed the constant-pool, method code, or short branch
-limit, the backend retries with a separate class for each function body. This
-applies even if the limit is reached before the first division is emitted.
-For example, a shared pool can widen constant loads enough to exceed a code
-or branch limit before it runs out of entries. Splitting does not make a
-body's filename depend on the length of its source function name. Both run
-and test entries still initialize module values before executing the selected
-body. The runtime diagnostic preserves the divisor and operation locations
-across both layouts.
+Run and test entries prepare any additional program body classes without
+executing user functions. Module values are still initialized before the
+selected function runs. This preparation keeps class loading and verification
+introduced by partitioning out of a deep first call. The JVM's stack limit
+still applies; Veln does not guarantee a particular maximum recursion depth.
 
-Each function body and its division helpers must still fit in one class.
-A short branch that is still out of range after the retry is a backend
-failure, not a reason to emit an invalid branch.
 Classfile generation returns a bounded backend failure instead of writing an
 invalid or truncated classfile if any generated class still exceeds its
 constant-pool limit, contains a constant-pool string longer than 65,535 bytes
 in JVM modified UTF-8, or contains a method with more than 65,535 bytes of
-code or more than 65,535 operand stack slots.
+code or more than 65,535 operand stack slots. If a short branch is still out of
+range after retrying a located division layout, backend generation fails.
 
 Runtime contract predicate source is split across valid constant-pool strings
 and reconstructed without changing the diagnostic text. A predicate is
@@ -1680,9 +1673,11 @@ than degrading it to a generic rendered result value.
   constant loads in a body already near the short branch limit. They also
   check that a program can run when earlier bodies exhaust a shared pool or
   cause wider loads to exceed a branch or code limit before the first located
-  division. Split programs preserve run and reusable test dispatch, module
-  initialization, and both source ranges on division failure, including on
-  a first call to a later method in a fresh JVM. The join regression in
+  division. A generated program checks that a method with many callees can
+  still run when a division-heavy group has to be split. Split programs
+  preserve run and reusable test dispatch, module initialization, and both
+  source ranges on division failure, including on a first call across groups
+  in a fresh JVM with a bounded stack. The join regression in
   [`constant_folding.rs`](../../crates/veln-backend-jvm/src/tests/constant_folding.rs)
   checks that a worker's division failure returns a non-cancelled join error
   and the caller continues.

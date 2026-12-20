@@ -434,20 +434,17 @@ fn assert_cold_split_division(program: &JvmProgram, source: &str, last: usize) {
     // The later method is called for the first time at depth in a fresh
     // JVM. The divisor and note must not depend on throwable stack traces.
     let mut options = vec!["-Xverify:all", "-XX:-StackTraceInThrowable"];
-    if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        // The success control must have room to load and verify a cold
-        // split body. The unsplit regressions exercise the tighter stack.
-        options.extend(["-Xint", "-Xss384k"]);
-    }
+    let (depth, result) = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        options.extend(["-Xint", "-Xss256k"]);
+        ("1085", "1086\n")
+    } else {
+        ("1050", "1051\n")
+    };
     let trace_root = temp_dir("division-many-methods-trace");
     let trace_path = trace_root.join("runtime-errors.tsv");
     for (name, args, expected) in [
-        ("late-nonzero", ["1050", "1"], (0, "1051\n", "")),
-        (
-            "late-zero",
-            ["1050", "0"],
-            (1, "", located_failure.as_str()),
-        ),
+        ("late-nonzero", [depth, "1"], (0, result, "")),
+        ("late-zero", [depth, "0"], (1, "", located_failure.as_str())),
     ] {
         let name = format!("division-many-methods-{name}");
         let output = run_jvm_program_with_env_and_java_args_when_java_is_available(
@@ -535,7 +532,10 @@ fn division_fallback_fits_across_many_long_methods() {
         let mut ir = lower_to_ir(&source);
         // Hold the branch and dispatch payload fixed. Only the five-method
         // row exhausts the pool when the branch uses narrow loads.
-        move_branch_before_first_quotient(&mut ir);
+        move_before_first_quotient(&mut ir, "near_branch_limit");
+        // The recursion belongs to the first group in the split row. Its
+        // leaf calls a quotient in a later group that user code has not run.
+        move_before_first_quotient(&mut ir, "recurse");
         let name = format!("division-many-methods-{count}");
         let program =
             try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int; 2])
@@ -563,19 +563,19 @@ fn division_fallback_fits_across_many_long_methods() {
     }
 }
 
-fn move_branch_before_first_quotient(ir: &mut TypedProgram) {
-    let branch = ir
+fn move_before_first_quotient(ir: &mut TypedProgram, name: &str) {
+    let index = ir
         .functions
         .iter()
-        .position(|function| function.name == "near_branch_limit")
-        .expect("branch probe should lower");
-    let branch = ir.functions.remove(branch);
+        .position(|function| function.name == name)
+        .unwrap_or_else(|| panic!("{name} should lower"));
+    let function = ir.functions.remove(index);
     let position = ir
         .functions
         .iter()
         .position(|function| function.name == "q0")
         .expect("quotient should lower");
-    ir.functions.insert(position, branch);
+    ir.functions.insert(position, function);
 }
 
 fn assert_layout_division(name: &str, source: &str, divisor: &str) {
@@ -668,4 +668,34 @@ fn division_layout_retries_limits_reached_before_the_first_site() {
         );
         assert_layout_division(name, &source, "d");
     }
+}
+
+#[test]
+fn division_layout_preserves_a_caller_with_many_distinct_callees() {
+    use std::fmt::Write;
+
+    // The unsplit program fit before locating divisions. Giving every
+    // function its own class overflows the pool of main (which has no
+    // division) with thousands of otherwise unnecessary class constants.
+    let divisions = "    let _ = 7 / d\n".repeat(2_400);
+    let mut source = String::new();
+    for i in 0..4 {
+        writeln!(
+            source,
+            "fn block{i}(d: Int) -> ()\n  if d >= 0\n{divisions}    ()\n  end\nend"
+        )
+        .unwrap();
+    }
+    for i in 0..13_200 {
+        writeln!(source, "fn f{i}() -> ()\n  ()\nend").unwrap();
+    }
+    source.push_str("pub fn main(d: Int) -> ()\n");
+    for i in 0..4 {
+        writeln!(source, "  block{i}(d)").unwrap();
+    }
+    for i in 0..13_200 {
+        writeln!(source, "  f{i}()").unwrap();
+    }
+    source.push_str("  ()\nend\n");
+    assert_layout_division("division-many-callees", &source, "d");
 }
