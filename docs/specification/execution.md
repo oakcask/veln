@@ -1067,11 +1067,11 @@ exhaustion does not guarantee completion of task cleanup.
 The JVM backend emits classfile artifacts and invokes the selected entry. Java
 source generation and Java source compilation are outside the command contract.
 A program with located `Int` divisions does not have to fit all function
-bodies and their division helpers into one shared class constant pool. If that
-pool overflows, the backend retries with separate classes for the function
-bodies. Both run and test entries still initialize module values before
-executing the selected body. The split preserves the divisor and operation
-locations reported on failure.
+bodies and their division helpers into one shared class constant pool. The
+backend retries with separate classes for the function bodies if the shared
+layout exceeds the pool, method code, or short branch limit. Both run and test
+entries still initialize module values before executing the selected body. The
+split preserves the divisor and operation locations reported on failure.
 
 Each function body and its division helpers must still fit in one class.
 Classfile generation returns a bounded backend failure instead of writing an
@@ -1658,8 +1658,9 @@ than degrading it to a generic rendered result value.
   disabled. A generated program with several long methods exercises both
   sides of the shared constant-pool limit. On the split path, the regression
   verifies successful execution through run and reusable test entries, a
-  module value read from a split body, and a located failure on the first call
-  to a later method in a fresh JVM.
+  module value read from a split body, and both source ranges on the first
+  failing call to a later method in a fresh JVM. It also exercises the retry
+  when literal loads widen a branch before the shared pool is full.
 - Host stack exhaustion with a waiting child task is checked for both run and
   reusable test entries in `crates/veln-backend-jvm/src/tests/concurrency.rs`.
 

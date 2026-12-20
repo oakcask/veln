@@ -1,6 +1,9 @@
 use super::division_sites::DivisionSites;
 use super::*;
 
+const SHORT_BRANCH_LIMIT: JvmBackendError =
+    JvmBackendError::new("JVM method branch exceeds the short branch limit");
+
 const INITIALIZE_MODULES: &str = "initializeModules";
 
 impl ClassfileEmitter<'_> {
@@ -11,9 +14,12 @@ impl ClassfileEmitter<'_> {
         self.split_program = false;
         let mut divisions = DivisionSites::default();
         match self.emit_combined_program_class(&mut divisions, classes) {
-            Err(CONSTANT_POOL_LIMIT) if divisions.len != 0 => {
-                // Site-specific calls share the body's pool. Fix the new
-                // owners before re-emitting calls, without forwarding frames.
+            Err(CONSTANT_POOL_LIMIT | METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT)
+                if divisions.len != 0 =>
+            {
+                // Site-specific calls fill the shared pool and can widen
+                // literal loads in later methods even before it is full.
+                // Fix owners before re-emitting calls, without forwarders.
                 self.split_program = true;
                 divisions = DivisionSites::default();
                 self.emit_split_program_classes(&mut divisions, classes)?;
@@ -75,15 +81,12 @@ impl ClassfileEmitter<'_> {
             class.constant_pool.borrow_mut().rollback(checkpoint);
             method = self.emit_program_method(class, function, divisions.len, true);
         }
-        let has_divisions = !method.division_sites.is_empty();
         divisions.extend(method.division_sites, use_helpers);
         if let Some(error) = class.constant_pool.borrow().error() {
             return Err(error);
         }
-        if (has_divisions || self.split_program) && method.short_branch_overflow {
-            return Err(JvmBackendError::new(
-                "JVM method branch exceeds the short branch limit",
-            ));
+        if (divisions.len != 0 || self.split_program) && method.short_branch_overflow {
+            return Err(SHORT_BRANCH_LIMIT);
         }
         class.add_method(MethodInfo {
             access_flags: 0x0008,

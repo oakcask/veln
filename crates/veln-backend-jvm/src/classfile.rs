@@ -615,10 +615,15 @@ pub(crate) fn module_value_dependency_order_builds(
     emitter.module_value_dependency_order_builds
 }
 
+struct FunctionSymbol {
+    method: String,
+    index: usize,
+}
+
 pub(crate) struct ClassfileEmitter<'a> {
     program: &'a TypedProgram,
     options: SanitizedOptions,
-    function_names: BTreeMap<String, String>,
+    function_symbols: BTreeMap<String, FunctionSymbol>,
     split_program: bool,
     module_value_names: BTreeMap<CoreModuleValueIdentity, String>,
     module_value_owners: BTreeMap<CoreModuleValueIdentity, String>,
@@ -631,12 +636,12 @@ pub(crate) struct ClassfileEmitter<'a> {
 
 impl<'a> ClassfileEmitter<'a> {
     pub(crate) fn new(program: &'a TypedProgram, options: SanitizedOptions) -> Self {
-        let mut function_names = BTreeMap::new();
+        let mut function_symbols = BTreeMap::new();
         let mut identifier_allocator = JavaIdentifierAllocator::new();
-        for function in &program.functions {
-            let name = identifier_allocator
+        for (index, function) in program.functions.iter().enumerate() {
+            let method = identifier_allocator
                 .allocate(&format!("fn_{}", sanitize_identifier_text(&function.name)));
-            function_names.insert(function.name.clone(), name);
+            function_symbols.insert(function.name.clone(), FunctionSymbol { method, index });
         }
         let mut module_value_names = BTreeMap::new();
         for declaration in &program.module_values {
@@ -653,7 +658,7 @@ impl<'a> ClassfileEmitter<'a> {
         let mut emitter = Self {
             program,
             options,
-            function_names,
+            function_symbols,
             split_program: false,
             module_value_names,
             module_value_owners: BTreeMap::new(),
@@ -1243,21 +1248,23 @@ impl<'a> ClassfileEmitter<'a> {
     }
 
     fn function_owner(&self, name: &str) -> Cow<'_, str> {
-        if self.split_program {
-            Cow::Owned(format!(
+        if self.split_program
+            && let Some(symbol) = self.function_symbols.get(name)
+        {
+            // The owner filename has a bounded suffix independent of
+            // the source identifier, which may already be long.
+            return Cow::Owned(format!(
                 "{}$Body${}",
-                self.options.program_class,
-                self.function_name(name)
-            ))
-        } else {
-            Cow::Borrowed(&self.options.program_class)
+                self.options.program_class, symbol.index
+            ));
         }
+        Cow::Borrowed(&self.options.program_class)
     }
 
     fn function_name(&self, name: &str) -> String {
-        self.function_names
+        self.function_symbols
             .get(name)
-            .cloned()
+            .map(|symbol| symbol.method.clone())
             .unwrap_or_else(|| format!("fn_{}", sanitize_identifier_text(name)))
     }
 

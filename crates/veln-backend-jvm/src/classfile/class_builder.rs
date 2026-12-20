@@ -1,5 +1,8 @@
 use super::*;
 
+pub(super) const METHOD_CODE_LIMIT: JvmBackendError =
+    JvmBackendError::new("JVM method code exceeds 65535 bytes");
+
 pub(super) struct ClassBuilder {
     pub(super) name: String,
     pub(super) access_flags: u16,
@@ -68,7 +71,7 @@ fn validate_method_limits(methods: &[MethodInfo]) -> Result<(), JvmBackendError>
         .iter()
         .any(|method| method.code.len() > usize::from(u16::MAX))
     {
-        return Err(JvmBackendError::new("JVM method code exceeds 65535 bytes"));
+        return Err(METHOD_CODE_LIMIT);
     }
     if methods
         .iter()

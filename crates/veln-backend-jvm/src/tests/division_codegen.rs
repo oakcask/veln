@@ -316,6 +316,16 @@ fn long_method_keeps_its_first_division_located_on_a_small_stack() {
 
 const DIVISIONS_PER_LONG_METHOD: usize = 4_800;
 
+fn quotient_name(index: usize) -> String {
+    if index == 4 {
+        // The adapter filename still fits on filesystems with a 255-byte
+        // component limit. A body filename must not extend that name.
+        format!("q{}", "x".repeat(229))
+    } else {
+        format!("q{index}")
+    }
+}
+
 fn long_quotient_methods(count: usize) -> String {
     use std::fmt::Write;
 
@@ -326,7 +336,8 @@ fn long_quotient_methods(count: usize) -> String {
         let result = if index == 0 { "one" } else { "1" };
         writeln!(
             source,
-            "fn q{index}(d: Int) -> Int{callsite}\n{body}  {result}\nend"
+            "fn {}(d: Int) -> Int{callsite}\n{body}  {result}\nend",
+            quotient_name(index)
         )
         .unwrap();
     }
@@ -348,19 +359,21 @@ fn append_split_dispatch_probes(source: &mut String) -> Vec<String> {
     for name in test_entries.iter().take(60) {
         writeln!(source, "  {name}()").unwrap();
     }
-    source.push_str("  if n == 0\n");
+    // A helper for this site cannot shorten the branch. Only a fresh
+    // constant pool lets the string loads in the branch stay narrow.
+    source.push_str("  let _ = 7 / (n + 1)\n  if n == 0\n");
     source.push_str(&"    \"x\"\n".repeat(9_000));
     source.push_str("    ()\n  end\nend\n");
     test_entries.push("verify".to_string());
     test_entries
 }
 
-fn append_long_quotient_entry_points(source: &mut String, count: usize, split: bool) {
+fn append_long_quotient_entry_points(source: &mut String, count: usize) {
     use std::fmt::Write;
 
-    let last = count - 1;
+    let last = quotient_name(count - 1);
     let total = std::iter::once("invoke(q0, d)".to_string())
-        .chain((1..count).map(|index| format!("q{index}(d)")))
+        .chain((1..count).map(|index| format!("{}(d)", quotient_name(index))))
         .collect::<Vec<_>>()
         .join(" + ");
     write!(
@@ -369,15 +382,14 @@ fn append_long_quotient_entry_points(source: &mut String, count: usize, split: b
             "let one: Int = 1\n",
             "fn invoke(q: fn(Int) -> Int, d: Int) -> Int\n  q(d)\nend\n",
             "fn valid_depth(n: Int) -> Bool\n  n >= 0\nend\n",
-            "fn recurse(n: Int, d: Int) -> Int\n  if n == 0\n    q{last}(d)\n  else\n    1 + recurse(n - 1, d)\n  end\nend\n",
+            "fn recurse(n: Int, d: Int) -> Int\n  if n == 0\n    {last}(d)\n  else\n    1 + recurse(n - 1, d)\n  end\nend\n",
             "pub fn main(n: Int, d: Int) -> () effects [stdio]\n",
-            "require valid_depth(n)\n{observe_branch}  if n > 0\n    stdio::println(int_to_string(recurse(n, d)))\n",
-            "  else\n    stdio::println(int_to_string({total}))\n  end\nend\n",
+            "require valid_depth(n)\n  if n > 0\n    stdio::println(int_to_string(recurse(n, d)))\n",
+            "  else\n    near_branch_limit(n)\n    stdio::println(int_to_string({total}))\n  end\nend\n",
             "pub fn verify() -> () effects [stdio]\n  main(0, 1)\nend\n",
         ),
         last = last,
         total = total,
-        observe_branch = if split { "  near_branch_limit(n)\n" } else { "" },
     )
     .unwrap();
 }
@@ -392,6 +404,14 @@ fn assert_long_quotient_run(
     let output =
         run_jvm_program_with_java_args_when_java_is_available(name, program, options, args)
             .expect("the Java 25 test runtime should be available");
+    assert_long_quotient_result(name, &output, (status, stdout, stderr));
+}
+
+fn assert_long_quotient_result(
+    name: &str,
+    output: &std::process::Output,
+    (status, stdout, stderr): (i32, &str, &str),
+) {
     let actual_stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(
         output.status.code(),
@@ -402,8 +422,12 @@ fn assert_long_quotient_run(
     assert_eq!(String::from_utf8_lossy(&output.stdout), stdout, "{name}");
 }
 
-fn assert_cold_split_division(program: &JvmProgram, last: usize) {
-    let line = last * (DIVISIONS_PER_LONG_METHOD + 3) + 2;
+fn assert_cold_split_division(program: &JvmProgram, source: &str, last: usize) {
+    let name = quotient_name(last);
+    let method = source.find(&format!("fn {name}(")).expect("later method");
+    let operation = "7 / d";
+    let start = method + source[method..].find(operation).expect("later division");
+    let line = source[..start].lines().count();
     let located_failure = format!(
         "main.veln:{line}:15: error[runtime.division_by_zero]: division divisor is zero\n  note: main.veln:{line}:11: Operator `/` is here.\n"
     );
@@ -411,10 +435,10 @@ fn assert_cold_split_division(program: &JvmProgram, last: usize) {
     // JVM. The divisor and note must not depend on throwable stack traces.
     let mut options = vec!["-Xverify:all", "-XX:-StackTraceInThrowable"];
     if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        // The nonzero control also needs stack for cold class loading and
-        // verification. Keep the tighter stack budget in the unsplit tests.
-        options.extend(["-Xint", "-Xss384k"]);
+        options.extend(["-Xint", "-Xss256k"]);
     }
+    let trace_root = temp_dir("division-many-methods-trace");
+    let trace_path = trace_root.join("runtime-errors.tsv");
     for (name, args, expected) in [
         ("late-nonzero", ["1050", "1"], (0, "1051\n", "")),
         (
@@ -423,23 +447,40 @@ fn assert_cold_split_division(program: &JvmProgram, last: usize) {
             (1, "", located_failure.as_str()),
         ),
     ] {
-        assert_long_quotient_run(
-            &format!("division-many-methods-{name}"),
+        let name = format!("division-many-methods-{name}");
+        let output = run_jvm_program_with_env_and_java_args_when_java_is_available(
+            &name,
             program,
+            &[("VELN_RUNTIME_ERRORS", trace_path.to_str().unwrap())],
             &options,
             &args,
-            expected,
-        );
+        )
+        .expect("the Java 25 test runtime should be available");
+        assert_long_quotient_result(&name, &output, expected);
     }
+    let trace = fs::read_to_string(&trace_path).expect("division runtime trace");
+    let end = start + operation.len();
+    let divisor = end - 1;
+    let ranges = format!(
+        "\t{line}\t15\t{divisor}\t{line}\t16\t{end}\t{line}\t11\t{start}\t{line}\t16\t{end}"
+    );
+    assert!(
+        trace.trim_end().ends_with(&ranges),
+        "expected ranges {ranges:?}, got {trace:?}"
+    );
+    let _ = fs::remove_dir_all(trace_root);
 }
 
 #[test]
 fn division_fallback_fits_across_many_long_methods() {
     for (count, split) in [(4, false), (5, true)] {
         let mut source = long_quotient_methods(count);
-        let test_entries = split.then(|| append_split_dispatch_probes(&mut source));
-        append_long_quotient_entry_points(&mut source, count, split);
-        let ir = lower_to_ir(&source);
+        let test_entries = append_split_dispatch_probes(&mut source);
+        append_long_quotient_entry_points(&mut source, count);
+        let mut ir = lower_to_ir(&source);
+        // Hold the branch and dispatch payload fixed. Only the five-method
+        // row exhausts the pool when the branch uses narrow loads.
+        move_branch_before_quotient(&mut ir, 0);
         let name = format!("division-many-methods-{count}");
         let program =
             try_generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int; 2])
@@ -452,8 +493,11 @@ fn division_fallback_fits_across_many_long_methods() {
             &["0", "1"],
             (0, &total, ""),
         );
-        if let Some(test_entries) = test_entries {
-            assert_cold_split_division(&program, count - 1);
+        if split {
+            assert_cold_split_division(&program, &source, count - 1);
+            // The branch now exceeds its limit before the fifth quotient
+            // fills the shared pool. Reusable test dispatch must still work.
+            move_branch_before_quotient(&mut ir, count - 1);
             let program = generate_classfiles_with_test_entries(&ir, &test_entries);
             assert_long_quotient_run(
                 "division-many-methods-test-entry",
@@ -464,4 +508,20 @@ fn division_fallback_fits_across_many_long_methods() {
             );
         }
     }
+}
+
+fn move_branch_before_quotient(ir: &mut TypedProgram, index: usize) {
+    let branch = ir
+        .functions
+        .iter()
+        .position(|function| function.name == "near_branch_limit")
+        .expect("branch probe should lower");
+    let branch = ir.functions.remove(branch);
+    let quotient = quotient_name(index);
+    let position = ir
+        .functions
+        .iter()
+        .position(|function| function.name == quotient)
+        .expect("quotient should lower");
+    ir.functions.insert(position, branch);
 }
