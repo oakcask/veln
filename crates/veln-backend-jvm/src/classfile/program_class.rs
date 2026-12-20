@@ -10,12 +10,6 @@ const SHORT_BRANCH_LIMIT: JvmBackendError =
 const PREPARE_PROGRAM: &str = "prepareProgram";
 const LINK_BODY_CLASS: &str = "linkBodyClass";
 
-enum DivisionLayout {
-    Inline,
-    Helpers,
-    Outlined,
-}
-
 pub(super) struct ProgramClassGroup {
     functions: Range<usize>,
     owner: String,
@@ -261,11 +255,7 @@ impl ClassfileEmitter<'_> {
         let mut can_outline = false;
         for (index, function) in functions.iter().enumerate() {
             let first_site = divisions.next_site();
-            let method = if outline_divisions {
-                self.emit_program_method(class, function, first_site, DivisionLayout::Outlined)
-            } else {
-                self.layout_program_method(class, function, first_site)
-            };
+            let method = self.layout_program_method(class, function, first_site, outline_divisions);
             let pool_error = class.constant_pool.borrow().error();
             let pool_failed = pool_error.is_some();
             let limit = pool_error.or_else(|| {
@@ -321,7 +311,7 @@ impl ClassfileEmitter<'_> {
             }
             // Reuse the emitter's load order, but don't lay out helpers or
             // allocate site IDs in code that cannot be published.
-            self.emit_program_method(class, function, 0, DivisionLayout::Inline);
+            self.emit_program_method(class, function, 0, DivisionEncoding::Inline, false);
         }
     }
 
@@ -339,18 +329,33 @@ impl ClassfileEmitter<'_> {
         class: &ClassBuilder,
         function: &IrFunction,
         first_site: usize,
+        outline_divisions: bool,
     ) -> MethodCode {
         let checkpoint = class.constant_pool.borrow().checkpoint();
-        let method = self.emit_program_method(class, function, first_site, DivisionLayout::Inline);
+        let encoding = if outline_divisions {
+            DivisionEncoding::Immediate
+        } else {
+            DivisionEncoding::Inline
+        };
+        let method =
+            self.emit_program_method(class, function, first_site, encoding, outline_divisions);
         let use_helpers = !method.division_sites.is_empty()
             && class.constant_pool.borrow().allocates_entries()
             && (method.code.len() > usize::from(u16::MAX) || method.short_branch_overflow);
         if use_helpers {
             // Use two-operand calls where even a compact location operand
-            // would push this method past its code or branch limits.
+            // would push this method past its code or branch limits. On the
+            // outlining retry, keep the cuts but use helpers in the caller
+            // only; the moved sites have room for inline tokens.
             drop(method);
             class.constant_pool.borrow_mut().rollback(checkpoint);
-            self.emit_program_method(class, function, first_site, DivisionLayout::Helpers)
+            self.emit_program_method(
+                class,
+                function,
+                first_site,
+                DivisionEncoding::Helper,
+                outline_divisions,
+            )
         } else {
             method
         }
@@ -381,18 +386,15 @@ impl ClassfileEmitter<'_> {
         class: &ClassBuilder,
         function: &IrFunction,
         first_division_site: usize,
-        division_layout: DivisionLayout,
+        division_encoding: DivisionEncoding,
+        outline_divisions: bool,
     ) -> MethodCode {
         let mut method = MethodCode::new(Rc::clone(&class.constant_pool));
         method.first_division_site = first_division_site;
         let mut emitter = FunctionBytecodeEmitter::new(self, function);
-        match division_layout {
-            DivisionLayout::Inline => {}
-            DivisionLayout::Helpers => emitter.use_division_helpers = true,
-            DivisionLayout::Outlined => {
-                emitter.division_outliner = Some(DivisionOutliner::new(&class.name));
-                method.assemble_high_division_sites = true;
-            }
+        method.division_encoding = division_encoding;
+        if outline_divisions {
+            emitter.division_outliner = Some(DivisionOutliner::new(&class.name));
         }
         emitter.emit(&mut method);
         method

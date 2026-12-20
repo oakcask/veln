@@ -65,7 +65,7 @@ impl FunctionBytecodeEmitter<'_, '_> {
         let outliner = self.division_outliner.take().expect("outline layout");
         let mut code = caller.fragment(shape.stack);
         code.first_division_site = first_site;
-        code.assemble_high_division_sites = true;
+        code.division_encoding = DivisionEncoding::Immediate;
         let mut locals = BTreeMap::new();
         for (slot, name) in captures.into_iter().enumerate() {
             caller.aload(self.local_slot(name));
@@ -126,6 +126,8 @@ fn measure(expr: &IrExpr, shapes: &mut HashMap<*const IrExpr, Option<Shape>>) ->
             }
             shape
         }
+        // Keep the field read at its original point in operand evaluation.
+        IrExprKind::ModuleValue(_) => Some(Shape { bytes: 3, stack: 1 }),
         IrExprKind::Local(_) => Some(Shape { bytes: 2, stack: 1 }),
         IrExprKind::IntLiteral(_) | IrExprKind::IntConstant(_) => {
             Some(Shape { bytes: 6, stack: 2 })

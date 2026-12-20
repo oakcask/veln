@@ -1,3 +1,4 @@
+use super::division_sites::DivisionHelperCall;
 use super::*;
 
 pub(super) struct MethodCode {
@@ -22,10 +23,10 @@ pub(super) struct MethodCode {
     pub(super) short_branch_overflow: bool,
     pub(super) first_division_site: usize,
     pub(super) division_sites: Vec<DivisionSite>,
-    pub(super) division_helper_calls: Vec<usize>,
+    pub(super) division_helper_calls: Vec<DivisionHelperCall>,
     pub(super) division_outlines: Vec<MethodInfo>,
     pub(super) has_division_outline_candidate: bool,
-    pub(super) assemble_high_division_sites: bool,
+    pub(super) division_encoding: DivisionEncoding,
 }
 
 impl MethodCode {
@@ -62,7 +63,7 @@ impl MethodCode {
             division_helper_calls: Vec::new(),
             division_outlines: Vec::new(),
             has_division_outline_candidate: false,
-            assemble_high_division_sites: false,
+            division_encoding: DivisionEncoding::Inline,
         }
     }
 

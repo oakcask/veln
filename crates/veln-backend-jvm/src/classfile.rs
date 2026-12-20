@@ -48,7 +48,7 @@ use contract_value::{
 };
 pub(crate) use contracts_and_tail_recursion::classify_tail_recursion;
 use contracts_and_tail_recursion::{ValueRef, object_method_descriptor, runtime_classes};
-use division_sites::DivisionSite;
+use division_sites::{DivisionEncoding, DivisionSite};
 pub(crate) use function_flow::TailRecursionEligibility;
 use function_flow::{ContractCheckPosition, FunctionBytecodeEmitter};
 use method_code::*;

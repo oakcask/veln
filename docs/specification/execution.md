@@ -459,12 +459,11 @@ Text in a release component, a modern underscore component such as `25_0`, or
 any compiler-banner suffix is malformed. Runtime banners can retain text after
 the closing version quote, as produced by Java launchers.
 
-Generated Java 25 classes exercised through the backend and command runtime are
-loadable by the supported Java runtime. If class construction cannot represent
-a compatible generated class, it returns a bounded backend failure instead of
-writing an invalid classfile. This includes methods whose unreachable control
-flow converges after paths carry different local verification types: the
-emitted stack-map frames pass Java 25 full verification.
+Generated classes remain subject to JVM verification. For example, the
+backend emits stack-map frames that pass Java 25 full verification for methods
+whose unreachable control flow converges after paths carry different local
+verification types. The [JVM classfile limits](#jvm-classfile-limits) section
+identifies the representation checks that can fail before Java starts.
 
 Explicit import aliases affect source lookup only. Lowering and reachability
 use the selected target module and declaration identity for calls,
@@ -1077,29 +1076,22 @@ exhaustion does not guarantee completion of task cleanup.
 The JVM backend emits classfile artifacts and invokes the selected entry. Java
 source generation and Java source compilation are outside the command contract.
 
-Each emitted classfile must fit the JVM representation limits. These include
-its constant-pool capacity, the 65,535-byte modified UTF-8 limit for a single
-constant-pool string, the per-method limits of 65,535 code bytes and 65,535
-operand stack slots, and the displacement range of each branch instruction.
-Passing source analysis does not guarantee that the backend can generate valid
-classfiles within these limits. If it cannot, it reports a generation error
-rather than emitting an invalid program or launching Java.
+The backend checks the constant-pool capacity of each class and the
+65,535-byte modified UTF-8 limit of each constant-pool string. It checks each
+method's code length (at most 65,535 bytes) and declared `max_stack` (at most
+65,535 slots). It also checks short-branch displacements in program methods.
+When generation returns an error for one of these limits, the command reports
+a generation error without launching Java. Passing source analysis does not
+guarantee successful generation. The generation checks do not replace JVM
+verification: for example, checking the declared `max_stack` fits in the
+classfile does not establish that the instructions fit within that stack.
 
-The constant-pool limit applies per class, not to the number of located
-division sites across the program. If the backend emits program bodies in
-separate classes, that placement does not change module initialization,
-selected entry execution, or the cleanup and source ranges of a located
-division failure. The JVM stack limit still applies; Veln does not guarantee a
-particular maximum recursion depth.
-
-A method near the code-size limit can still be emitted when its distinct
-callees and per-division helper references would together exceed the constant
-pool. For eligible straight-line division expressions, the backend can move
-subexpressions into separate methods in the same class and encode their
-location tokens without a pool entry per division. The resulting layout
-preserves left-to-right operand evaluation, cleanup in the original scopes,
-and the divisor and operation ranges of a located failure. This does not
-remove the JVM limits on the emitted methods or their class.
+The constant-pool capacity applies per class, not to the number of located
+division sites across the program. In a successfully generated program, the
+placement of division code does not change left-to-right operand evaluation,
+module initialization, the selected entry, or the cleanup and source ranges
+of a located division failure. The JVM stack limit still applies; Veln does
+not guarantee a particular maximum recursion depth.
 
 When deploying generated classfiles directly, keep all emitted artifacts on
 the classpath under their emitted names, including supporting classes and
@@ -1703,6 +1695,10 @@ than degrading it to a generic rendered result value.
   division helper references would exhaust a shared constant pool. Execution
   continues with a nonzero divisor; a binding-sourced zero reports both
   source ranges, preserves prior output, and runs deferred cleanup.
+  The mixed-layout checks in `crates/veln-backend-jvm/src/tests/division_codegen/joint_capacity/mixed_layout.rs`
+  cover trees with only one sufficiently large movable subexpression and
+  trees with module-value reads. They check JVM verification and, for the
+  first shape, operand order and precise locations on both failure paths.
 - `crates/veln-backend-jvm/src/tests/division_stack.rs` checks
   ordinary and contract arithmetic failures and worker join behavior
   in fresh interpreted JVMs on Linux x86-64. It also checks a located failure

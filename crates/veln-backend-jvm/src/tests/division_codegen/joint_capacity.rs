@@ -1,5 +1,7 @@
 use super::*;
 
+mod mixed_layout;
+
 const LEAVES: usize = 10_920;
 const OPERATION: &str = "f0() / last(d)";
 const DIVISOR: &str = "last(d)";
@@ -30,7 +32,7 @@ fn division_tree_fits_when_site_helpers_and_callees_would_exhaust_one_pool() {
         ("0", (1, "before|cleanup|", human.as_str())),
     ] {
         let name = format!("division-joint-capacity-{arg}");
-        let output = run_joint_capacity_case(&root, &trace, &name, arg);
+        let output = run_joint_capacity_case(&root, &trace, &name, &[arg]);
         assert_long_quotient_result(&name, &output, expected);
     }
     location.assert_trace(&trace);
@@ -41,12 +43,13 @@ fn run_joint_capacity_case(
     root: &std::path::Path,
     trace: &std::path::Path,
     name: &str,
-    arg: &str,
+    args: &[&str],
 ) -> std::process::Output {
     let child = Command::new("java")
         .args(["-Xverify:all", "-cp"])
         .arg(root)
-        .args(["VelnEntry", arg])
+        .arg("VelnEntry")
+        .args(args)
         .env("VELN_RUNTIME_ERRORS", trace)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

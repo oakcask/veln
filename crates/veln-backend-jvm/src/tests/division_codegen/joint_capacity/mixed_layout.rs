@@ -1,0 +1,223 @@
+use super::*;
+
+#[test]
+fn partly_outlined_quotient_preserves_order_and_both_kinds_of_location() {
+    // Only the 256-leaf chunk is large enough to move: the leading negation
+    // prevents cutting the whole left spine, and each later tree is smaller.
+    // Inlining location operands in the remainder overflows the caller.
+    let source = concat!(
+        "fn f0() -> Int\n  1\nend\n",
+        "fn start() -> Int effects [stdio]\n  stdio::print(\"left|\")\n  1\nend\n",
+        "fn inside(d: Int) -> Int effects [stdio]\n  stdio::print(\"inside|\")\n  d\nend\n",
+        "fn outside(d: Int) -> Int effects [stdio]\n  stdio::print(\"outside|\")\n  d\nend\n",
+        "fn wide(a: Int, b: Int) -> Int effects [stdio]\n",
+        "  f0() / f0()\n  f0() / inside(a)\n  f0() / outside(b)\n  -f0()\nend\n",
+        "pub fn main(a: Int, b: Int) -> () effects [stdio]\n",
+        "  defer stdio::print(\"cleanup|\")\n  stdio::print(\"before|\")\n",
+        "  let _ = wide(a, b)\n  stdio::print(\"after|\")\nend\n",
+    );
+    let ir = partly_outlinable_tree(source);
+    let program = generate_classfiles_with_entry_arg_types(
+        &ir,
+        "main",
+        &[EntryArgType::Int, EntryArgType::Int],
+    );
+    let root = temp_dir("partial-division-outline");
+    write_jvm_program(&root, &program);
+    let run = |name: &str, args: &[&str]| {
+        let trace = root.join(format!("{name}.tsv"));
+        (run_joint_capacity_case(&root, &trace, name, args), trace)
+    };
+    let (output, _) = run("nonzero", &["1", "1"]);
+    assert_long_quotient_result(
+        "nonzero",
+        &output,
+        (0, "before|left|inside|outside|after|cleanup|", ""),
+    );
+    for (name, args, divisor, stdout) in [
+        (
+            "outlined",
+            ["0", "0"],
+            "inside(a)",
+            "before|left|inside|cleanup|",
+        ),
+        (
+            "caller",
+            ["1", "0"],
+            "outside(b)",
+            "before|left|inside|outside|cleanup|",
+        ),
+    ] {
+        let operation = format!("f0() / {divisor}");
+        let location = DivisionLocation::new(
+            source,
+            source.find(&operation).unwrap(),
+            &operation,
+            divisor,
+        );
+        let (output, trace) = run(name, &args);
+        assert_long_quotient_result(name, &output, (1, stdout, &location.human()));
+        location.assert_trace(&trace);
+    }
+    let _ = fs::remove_dir_all(root);
+}
+
+fn partly_outlinable_tree(source: &str) -> TypedProgram {
+    let mut ir = lower_to_ir(source);
+    let entry = ir.functions.pop().unwrap();
+    let mut wide = ir.functions.pop().unwrap();
+    let [padding, moved, retained, start] = wide.body.statements.as_mut_slice() else {
+        panic!("expected division and negation seeds");
+    };
+    let (
+        IrStmtKind::Expr { value: padding },
+        IrStmtKind::Expr { value: moved },
+        IrStmtKind::Expr { value: retained },
+        IrStmtKind::Return { value: start },
+    ) = (&padding.kind, &moved.kind, &retained.kind, &mut start.kind)
+    else {
+        panic!("expected division expressions and a return");
+    };
+    let mut next = 1;
+    let mut tree = start.clone();
+    for (count, witness) in std::iter::once((256, Some(moved)))
+        .chain(std::iter::repeat_n((192, None), 55))
+        .chain(std::iter::once((104, Some(retained))))
+    {
+        let mut chunk = quotient_tree(padding, next, next + count, &|index, leaf| {
+            let name = if index == 1 {
+                "start".to_string()
+            } else {
+                format!("f{index}")
+            };
+            leaf.kind = direct_call(name);
+        });
+        if let Some(witness) = witness {
+            set_last_quotient_span_and_divisor(&mut chunk, witness);
+        }
+        tree = quotient(padding, tree, chunk);
+        next += count;
+    }
+    *start = tree;
+    wide.body.statements.drain(..3);
+    let seed = ir.functions[0].clone();
+    ir.functions.extend((2..next).map(|index| {
+        let mut function = seed.clone();
+        function.name = format!("f{index}");
+        function
+    }));
+    ir.functions.extend([wide, entry]);
+    ir
+}
+
+#[test]
+fn quotient_with_module_reads_fits_at_the_joint_classfile_limits() {
+    // The baseline method is 65,535 bytes. Treating getstatic as a barrier
+    // leaves no sufficiently large relocatable subtree between reads.
+    let ir = module_read_tree();
+    let program = generate_classfiles_with_entry(&ir, "main");
+    assert_long_quotient_run(
+        "division-tree-with-module-reads",
+        &program,
+        &["-Xverify:all"],
+        &[],
+        (0, "", ""),
+    );
+}
+
+fn module_read_tree() -> TypedProgram {
+    let mut ir = lower_to_ir(
+        "let v0: Int = 1\nfn f0() -> Int\n  1\nend\npub fn main() -> Int\n  f0() / v0\nend\n",
+    );
+    let mut entry = ir.functions.pop().unwrap();
+    let seed_function = ir.functions.pop().unwrap();
+    let seed_value = ir.module_values.pop().unwrap();
+    let is_value = |index: usize| index.is_multiple_of(64);
+    const LEAVES: usize = 10_922;
+    let IrStmtKind::Return { value } = &mut entry.body.statements[0].kind else {
+        panic!("expected a quotient return");
+    };
+    *value = quotient_tree(value, 0, LEAVES, &|index, leaf| {
+        leaf.kind = if is_value(index) {
+            let mut identity = seed_value.identity.clone();
+            identity.name = format!("v{index}");
+            IrExprKind::ModuleValue(identity)
+        } else {
+            direct_call(format!("f{index}"))
+        };
+    });
+    for index in 0..LEAVES {
+        if is_value(index) {
+            let mut decl = seed_value.clone();
+            decl.identity.name = format!("v{index}");
+            ir.module_values.push(decl);
+        } else {
+            let mut function = seed_function.clone();
+            function.name = format!("f{index}");
+            ir.functions.push(function);
+        }
+    }
+    ir.functions.push(entry);
+    ir
+}
+
+fn set_last_quotient_span_and_divisor(tree: &mut IrExpr, witness: &IrExpr) {
+    let IrExprKind::Binary { left, right, .. } = &mut tree.kind else {
+        panic!("expected a generated division");
+    };
+    if matches!(right.kind, IrExprKind::Binary { .. }) {
+        set_last_quotient_span_and_divisor(right, witness);
+    } else {
+        let IrExprKind::Binary {
+            left: start,
+            right: divisor,
+            ..
+        } = &witness.kind
+        else {
+            panic!("expected witness division");
+        };
+        left.span = start.span.clone();
+        *right = divisor.clone();
+        tree.span = witness.span.clone();
+    }
+}
+
+fn quotient_tree(
+    seed: &IrExpr,
+    lo: usize,
+    hi: usize,
+    leaf: &impl Fn(usize, &mut IrExpr),
+) -> IrExpr {
+    if hi == lo + 1 {
+        let IrExprKind::Binary { left, .. } = &seed.kind else {
+            panic!("expected a division seed");
+        };
+        let mut value = (**left).clone();
+        leaf(lo, &mut value);
+        return value;
+    }
+    let mid = (lo + hi) / 2;
+    quotient(
+        seed,
+        quotient_tree(seed, lo, mid, leaf),
+        quotient_tree(seed, mid, hi, leaf),
+    )
+}
+
+fn quotient(seed: &IrExpr, left: IrExpr, right: IrExpr) -> IrExpr {
+    IrExpr {
+        kind: IrExprKind::Binary {
+            op: veln_ast::BinaryOp::Divide,
+            left: Box::new(left),
+            right: Box::new(right),
+        },
+        ..seed.clone()
+    }
+}
+
+fn direct_call(name: String) -> IrExprKind {
+    IrExprKind::Call {
+        target: IrCallTarget::Function(name),
+        args: Vec::new(),
+    }
+}

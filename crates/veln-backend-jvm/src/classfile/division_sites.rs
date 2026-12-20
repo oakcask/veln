@@ -2,6 +2,13 @@ use super::*;
 
 const MAX_IMMEDIATE_SITE: usize = u16::MAX as usize;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DivisionEncoding {
+    Inline,
+    Immediate,
+    Helper,
+}
+
 pub(super) struct DivisionSite {
     file: String,
     coordinates: [[u32; 3]; 3],
@@ -36,8 +43,13 @@ pub(super) struct ClassDivisionSites {
 
 struct DivisionHelperCalls {
     method_index: usize,
-    first_site: usize,
-    operands: Vec<usize>,
+    calls: Vec<DivisionHelperCall>,
+}
+
+pub(super) struct DivisionHelperCall {
+    // Outlined sites have IDs but no helper operands in the caller.
+    site: usize,
+    operand: usize,
 }
 
 impl DivisionSites {
@@ -102,14 +114,12 @@ impl ClassDivisionSites {
         &mut self,
         sites: Vec<DivisionSite>,
         method_index: usize,
-        helper_operands: Vec<usize>,
+        calls: Vec<DivisionHelperCall>,
     ) {
-        if !helper_operands.is_empty() {
-            debug_assert_eq!(helper_operands.len(), sites.len());
+        if !calls.is_empty() {
             self.helper_methods.push(DivisionHelperCalls {
                 method_index,
-                first_site: self.next_site(),
-                operands: helper_operands,
+                calls,
             });
         }
         self.sites.extend(sites);
@@ -122,8 +132,7 @@ impl ClassDivisionSites {
     ) -> Result<Vec<DivisionSite>, JvmBackendError> {
         let descriptor = object_method_descriptor(2);
         for calls in self.helper_methods {
-            for (index, operand) in calls.operands.into_iter().enumerate() {
-                let site = calls.first_site + index;
+            for DivisionHelperCall { site, operand } in calls.calls {
                 let name = format!("$divide{site}");
                 // The body layout is fixed. Intern the whole reference now so
                 // its entries cannot widen ldc instructions in any body.
@@ -163,7 +172,7 @@ impl ClassDivisionSites {
 pub(super) fn emit_located_divide(code: &mut MethodCode, runtime: &str, site: usize) {
     // Use the full signed immediate range before using pool entries. The
     // runtime decodes negative tokens as unsigned 16-bit site IDs.
-    if site <= MAX_IMMEDIATE_SITE || code.assemble_high_division_sites {
+    if site <= MAX_IMMEDIATE_SITE || code.division_encoding == DivisionEncoding::Immediate {
         emit_immediate_site_token(code, site);
     } else {
         code.ldc_division_site(site as i32);
@@ -194,9 +203,12 @@ fn invoke_divide_at(code: &mut MethodCode, runtime: &str) {
     );
 }
 
-pub(super) fn emit_divide_helper_call(code: &mut MethodCode) {
+pub(super) fn emit_divide_helper_call(code: &mut MethodCode, site: usize) {
     code.op(0xb8); // invokestatic, with a fixed-width reference resolved at class finish
-    code.division_helper_calls.push(code.code.len());
+    code.division_helper_calls.push(DivisionHelperCall {
+        site,
+        operand: code.code.len(),
+    });
     write_u16(&mut code.code, 0);
 }
 

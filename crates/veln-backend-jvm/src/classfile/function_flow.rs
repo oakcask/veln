@@ -8,7 +8,6 @@ use cleanup::{RegisteredCleanup, UnwindNode};
 pub(super) struct FunctionBytecodeEmitter<'a, 'program> {
     pub(super) program: &'a ClassfileEmitter<'program>,
     pub(super) function: &'a IrFunction,
-    pub(super) use_division_helpers: bool,
     pub(super) division_outliner: Option<DivisionOutliner>,
     pub(super) locals: LocalBindings,
     pub(super) next_local: u16,
@@ -48,7 +47,6 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         Self {
             program,
             function,
-            use_division_helpers: false,
             division_outliner: None,
             locals: LocalBindings::new(locals),
             next_local: unwind_result + 1,
@@ -93,12 +91,12 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             code.op(0xb0);
         }
         self.emit_unwind_blocks(code);
-        if !self.use_division_helpers && !code.division_sites.is_empty() {
+        if !code.division_sites.is_empty() {
             // The site ID is pushed after evaluating both operands.
-            code.max_stack += if code.assemble_high_division_sites {
-                2
-            } else {
-                1
+            code.max_stack += match code.division_encoding {
+                DivisionEncoding::Inline => 1,
+                DivisionEncoding::Immediate => 2,
+                DivisionEncoding::Helper => 0,
             };
         }
         code.max_locals = self.max_local.max(1);

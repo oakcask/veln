@@ -41,8 +41,8 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             }
             let site = code.first_division_site + code.division_sites.len();
             code.division_sites.push(DivisionSite::new(left, right));
-            if self.use_division_helpers {
-                division_sites::emit_divide_helper_call(code);
+            if code.division_encoding == DivisionEncoding::Helper {
+                division_sites::emit_divide_helper_call(code, site);
                 code.has_division_outline_candidate |=
                     code.mark() - start >= division_outlining::MIN_OUTLINE_BYTES;
             } else {
