@@ -437,7 +437,9 @@ fn assert_cold_split_division(program: &JvmProgram, source: &str, last: usize) {
     // JVM. The divisor and note must not depend on throwable stack traces.
     let mut options = vec!["-Xverify:all", "-XX:-StackTraceInThrowable"];
     if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        options.extend(["-Xint", "-Xss256k"]);
+        // The success control must have room to load and verify a cold
+        // split body. The unsplit regressions exercise the tighter stack.
+        options.extend(["-Xint", "-Xss384k"]);
     }
     let trace_root = temp_dir("division-many-methods-trace");
     let trace_path = trace_root.join("runtime-errors.tsv");
