@@ -1,0 +1,13 @@
+command = ["package", "lock"]
+exit = 1
+
+[stdout]
+format = "empty"
+
+[stderr]
+format = "text"
+contains = ["veln.toml:8:9: error[package.dependency_missing_manifest]: dependency `missing` has no veln.toml at `deps/missing`"]
+
+[[file_assert]]
+path = "veln.lock"
+equals_file = "case-text/original-lock.txt"

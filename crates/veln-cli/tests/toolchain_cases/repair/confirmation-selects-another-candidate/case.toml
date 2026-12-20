@@ -1,0 +1,36 @@
+command = ["repair", "--json", "--apply", "--candidate", "repair-1", "--confirm", "repair-2", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "refused"
+
+[[json_assert]]
+path = "summary.refusal_reason"
+equals = "confirmed candidate does not match selected candidate"
+
+[[json_assert]]
+path = "applied_edits"
+length = 0
+
+[[json_assert]]
+path = "verification.status"
+equals = "not_run"
+
+[[json_assert]]
+path = "confirmation"
+equals = null
+
+[[json_assert]]
+path = "override"
+equals = null
+
+[[file_assert]]
+path = "main.veln"
+equals_file = "main.veln"

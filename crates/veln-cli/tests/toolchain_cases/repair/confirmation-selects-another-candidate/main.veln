@@ -1,0 +1,5 @@
+# Both candidates exist, but only one was selected for application.
+fn select(fallback: Int, spare: Int) -> Int
+	require fallback >= 0
+	_choice satisfy candidate => candidate == candidate
+end
