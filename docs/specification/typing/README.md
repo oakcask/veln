@@ -2295,8 +2295,11 @@ established `Int` types on both operands as well as the zero value. It derives
 types from source shapes and declaration inputs, not contextual expectations,
 operator recovery types or the reported diagnostic. The comparison can
 follow a written type or a binding initializer, a projection of a record
-field, or the results of branches and block tails. At a selected field, a
-proved ill-typed arm supplies no competing type. A conflict in an operator's
+field, or the results of branches and block tails. To prove equality of
+record literals via `op_equality` and `equality_record`, the comparison
+needs independently established types for all fields. A field projection
+still needs only the selected field. At a selected field, a proved ill-typed
+arm supplies no competing type. A conflict in an operator's
 input is not a conflict at its result: that operator supplies no type.
 A well-typed operator retains its type evidence even if its evaluation was
 refused. Thus a Boolean result can contradict an `Int` field even when it
@@ -2306,11 +2309,15 @@ evaluation, a call, or a private-signature constraint.
 If the model proves refusal but the observation is missing, or if the
 observation contradicts the independent proof, the comparison fails. It
 also rejects observations attached to the wrong operand or operator. A missing
-source token or an unsupported type-evidence path leaves a comparison gap,
-not a certified refusal. The [generated comparisons](generated-programs.pl)
-check the value and type-evidence boundaries and mutate the branch refusal
-observations in both directions. The [wire tests](typing-facts-tests.pl)
-additionally mutate the token and diagnostic target.
+source token or an unsupported type-evidence path leaves a comparison gap.
+When independent operand evidence rules out the diagnostic at a constant
+zero, the operator check reports `blocked`. This verifies the absence of
+that diagnostic, not the result type or the absence of other diagnostics.
+The [generated comparisons](generated-programs.pl) check the value and
+type-evidence boundaries, including a record comparison followed by a field
+projection. They test both a missing inner refusal and a forged outer
+refusal. The [wire tests](typing-facts-tests.pl) additionally mutate the
+token and diagnostic target.
 
 ### Pipeline invocations
 

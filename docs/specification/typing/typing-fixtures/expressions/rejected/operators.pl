@@ -35,3 +35,4 @@ operator(binary('NotEqual'),[int,string],ordinary,bool).
 operator(binary('Equal'),[int,float],ordinary,bool).
 operator(binary('NotEqual'),[adt(owner(p,a),'State',[]),adt(owner(p,b),'State',[])],ordinary,bool).
 operator(binary('Equal'),[fn([int],none,int,row([],[])),fn([int],none,int,row([],[]))],ordinary,bool).
+operator(binary('Equal'),[record([field-int]),record([field-bool])],ordinary,bool).

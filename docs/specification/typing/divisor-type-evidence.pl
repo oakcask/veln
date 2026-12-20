@@ -82,6 +82,12 @@ shape_type(call,_,I,_,_,Id,Fields,Evidence) :- !,
     trie_lookup(I,signature(D),signature(_,_,Wire,_)), written_type(Wire,Fields,Evidence).
 shape_type(field(Label),Rules,I,Path,F,Id,Fields,Evidence) :- !,
     trie_lookup(I,field_base(Id),Base), type_evidence(Rules,I,Path,F,Base,[Label|Fields],Evidence).
+% Whole-record evidence is for consumers such as equality. Projecting one
+% field below does not require any evidence for the other fields. The empty
+% brace form is not an independently typed record literal.
+shape_type(record([Label|Labels]),Rules,I,Path,F,Id,[],known(record(Fields))) :- !,
+    maplist(record_field_type(Rules,I,Path,F,Id),[Label|Labels],Pairs),
+    keysort(Pairs,Fields).
 shape_type(record(_),Rules,I,Path,F,Id,[Label|Rest],Evidence) :- !,
     trie_lookup(I,divisor_field(Id,Label),child(Child)),
     type_evidence(Rules,I,Path,F,Child,Rest,Evidence).
@@ -107,6 +113,11 @@ shape_type(Op,Rules,I,Path,F,Id,Fields,Evidence) :-
         ( once(derive_scoped(Rules,I,operator(Op,Types,ordinary,T),_)) -> selected_type(T,Fields,Evidence)
         ; Evidence = no_result )
     ; Evidence = unknown ).
+
+record_field_type(Rules,I,Path,F,Id,Label,Label-T) :-
+    trie_lookup(I,divisor_field(Id,Label),child(Child)),
+    type_evidence(Rules,I,Path,F,Child,[],Evidence),
+    known(Evidence,T).
 
 binding_root(root(F,Id,Written),F,Id,Written,[]).
 binding_root(local(Id,Written,Path),_,Id,Written,Path).

@@ -1,0 +1,26 @@
+# Equality must not turn the rejected collection element into a Bool bound
+# for relay. Its independent Int call must not report a type mismatch.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 1
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 6, "column": 23, "offset": 74}, "end": {"line": 6, "column": 24, "offset": 75}}
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 6, "column": 19, "offset": 70}, "end": {"line": 6, "column": 24, "offset": 75}}}]

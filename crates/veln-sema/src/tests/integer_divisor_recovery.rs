@@ -115,6 +115,109 @@ fn rejected_divisor_values_do_not_constrain_omitted_private_parameters() {
 }
 
 #[test]
+fn collection_equality_preserves_required_value_refusals() {
+    for (case, initializer, calls, expected, admitted, refused) in [
+        (
+            "vector, refused call first",
+            "[x / 0] == [1]",
+            ["relay(bad)", "relay(1)"],
+            Type::int(),
+            [false, true],
+            true,
+        ),
+        (
+            "vector, refused call last",
+            "[x / 0] == [1]",
+            ["relay(1)", "relay(bad)"],
+            Type::int(),
+            [true, false],
+            true,
+        ),
+        (
+            "independent call in a clean vector member",
+            "[x / 0, relay(1)] == [1]",
+            ["relay(bad)", "relay(bad)"],
+            Type::int(),
+            [false, false],
+            true,
+        ),
+        (
+            "clean vector",
+            "[x] == [1]",
+            ["relay(bad)", "relay(true)"],
+            Type::bool(),
+            [true, true],
+            false,
+        ),
+        (
+            "dictionary key",
+            "{(x / 0): 1} == {1: 1}",
+            ["relay(bad)", "relay(1)"],
+            Type::int(),
+            [false, true],
+            true,
+        ),
+        (
+            "dictionary value alongside a clean entry",
+            "{1: 1, 2: x / 0} == {1: 1, 2: 2}",
+            ["relay(bad)", "relay(1)"],
+            Type::int(),
+            [false, true],
+            true,
+        ),
+        (
+            "selected sibling of a rejected vector",
+            "{failed: [x / 0], kept: true}.kept",
+            ["relay(bad)", "relay(true)"],
+            Type::bool(),
+            [true, true],
+            true,
+        ),
+    ] {
+        let [first, second] = calls;
+        let source = format!(
+            "fn relay(value)\n value\nend\n\
+             fn caller(x: Int) -> ()\n let bad: Bool = {initializer}\n {first}\n {second}\n ()\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        let relay = fixture.environment.function("relay").unwrap();
+        assert_eq!(
+            relay.params.as_slice(),
+            std::slice::from_ref(&expected),
+            "{case}: {diagnostics:#?}"
+        );
+        assert_eq!(relay.return_type, expected, "{case}: {diagnostics:#?}");
+        let expected_diagnostics: &[_] = if refused {
+            &["type.division_by_zero"]
+        } else {
+            &[]
+        };
+        assert_eq!(
+            diagnostics
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>(),
+            expected_diagnostics,
+            "{case}: {diagnostics:#?}"
+        );
+        #[cfg(feature = "typing-oracle")]
+        {
+            let (_, bodies) = crate::typing_oracle::observations::observe_module(&fixture);
+            let caller = &fixture.functions[1];
+            let observed = caller.body.iter().filter_map(|line| {
+                let veln_ast::BodyLineKind::Expr { expr } = &line.kind else {
+                    return None;
+                };
+                bodies[1].decisions.get(&expr.node_id).map(|d| d.admitted)
+            });
+            assert_eq!(observed.collect::<Vec<_>>(), admitted, "{case}: {calls:?}");
+        }
+        #[cfg(not(feature = "typing-oracle"))]
+        let _ = admitted;
+    }
+}
+
+#[test]
 fn static_divisor_rejection_follows_private_tail_values_not_body_admission() {
     for (case, body, expected) in [
         ("direct", "x / (1 - 1)", Type::Unknown),

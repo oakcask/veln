@@ -9,3 +9,5 @@ examples/specification/check/integer-zero-divisor-required-inputs/main.veln text
 examples/specification/check/integer-zero-divisor-value-recovery/main.veln text eol=lf
 examples/specification/check/integer-zero-divisors-json/main.veln text eol=lf
 examples/specification/run/integer-remainder-zero-json/main.veln text eol=lf
+examples/specification/check/integer-zero-divisor-aggregate-recovery/main.veln text eol=lf
+examples/specification/check/integer-zero-divisor-record-evidence/main.veln text eol=lf

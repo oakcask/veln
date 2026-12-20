@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 use super::*;
 use crate::operator_rules::ConstantIntegers;
@@ -18,7 +18,14 @@ enum Evidence {
     Missing,
     Conflict,
     Typed(Type),
-    Record(Arc<BTreeMap<String, Evidence>>),
+    Record(Arc<RecordEvidence>),
+}
+
+struct RecordEvidence {
+    fields: BTreeMap<String, Evidence>,
+    // Projection can survive differences in record shape. Whole-record
+    // equality still requires one established label set.
+    consistent_labels: bool,
 }
 
 impl Evidence {
@@ -31,18 +38,26 @@ impl Evidence {
     }
 
     fn from_record_type(fields: &[(String, Type)]) -> Self {
-        Self::Record(Arc::new(
+        Self::record(
             fields
                 .iter()
-                .map(|(name, ty)| (name.clone(), Self::from_type(ty)))
-                .collect(),
-        ))
+                .map(|(name, ty)| (name.clone(), Self::from_type(ty))),
+        )
+    }
+
+    fn record(fields: impl ExactSizeIterator<Item = (String, Self)>) -> Self {
+        let count = fields.len();
+        let fields: BTreeMap<_, _> = fields.collect();
+        Self::Record(Arc::new(RecordEvidence {
+            consistent_labels: fields.len() == count,
+            fields,
+        }))
     }
 
     fn field(&self, name: &str) -> Self {
         match self {
             Self::Typed(ty) => ty.record_field(name).map_or(Self::Missing, Self::from_type),
-            Self::Record(fields) => fields.get(name).cloned().unwrap_or_default(),
+            Self::Record(record) => record.fields.get(name).cloned().unwrap_or_default(),
             Self::Conflict => Self::Conflict,
             Self::Missing => Self::Missing,
         }
@@ -55,6 +70,22 @@ impl Evidence {
         }
     }
 
+    fn equality_operand_type(&self) -> Option<Cow<'_, Type>> {
+        match self {
+            Self::Record(record) if record.consistent_labels => {
+                let fields = record
+                    .fields
+                    .iter()
+                    .map(|(name, evidence)| {
+                        Some((name.clone(), evidence.equality_operand_type()?.into_owned()))
+                    })
+                    .collect::<Option<_>>()?;
+                Some(Cow::Owned(Type::Record(fields)))
+            }
+            _ => self.ty().map(Cow::Borrowed),
+        }
+    }
+
     fn join(self, other: Self) -> Self {
         match (self, other) {
             (Self::Missing, known) | (known, Self::Missing) => known,
@@ -62,16 +93,25 @@ impl Evidence {
             (Self::Record(left), Self::Record(right)) if Arc::ptr_eq(&left, &right) => {
                 Self::Record(left)
             }
-            (Self::Record(left), Self::Record(right)) => Self::Record(Arc::new(
-                left.keys()
+            (Self::Record(left), Self::Record(right)) => {
+                let consistent_labels = left.consistent_labels
+                    && right.consistent_labels
+                    && left.fields.keys().eq(right.fields.keys());
+                let (left, right) = (&left.fields, &right.fields);
+                let fields = left
+                    .keys()
                     .chain(right.keys().filter(|name| !left.contains_key(*name)))
                     .map(|name| {
                         let lhs = left.get(name).cloned().unwrap_or_default();
                         let rhs = right.get(name).cloned().unwrap_or_default();
                         (name.clone(), lhs.join(rhs))
                     })
-                    .collect(),
-            )),
+                    .collect();
+                Self::Record(Arc::new(RecordEvidence {
+                    fields,
+                    consistent_labels,
+                }))
+            }
             (Self::Typed(Type::Record(left)), Self::Typed(Type::Record(right))) => {
                 Self::from_record_type(&left).join(Self::from_record_type(&right))
             }
@@ -221,14 +261,11 @@ impl DivisorTypeEvidence {
                 .and_then(|index| self.bindings.get(&index))
                 .cloned()
                 .unwrap_or_else(inferred),
-            ExprKind::Record(fields) if matches!(ty, Type::Record(_)) => {
-                Evidence::Record(Arc::new(
-                    fields
-                        .iter()
-                        .map(|field| (field.name.clone(), self.get(&field.expr)))
-                        .collect(),
-                ))
-            }
+            ExprKind::Record(fields) if matches!(ty, Type::Record(_)) => Evidence::record(
+                fields
+                    .iter()
+                    .map(|field| (field.name.clone(), self.get(&field.expr))),
+            ),
             ExprKind::FieldAccess { base, field, .. } => self
                 .expressions
                 .get(&base.node_id)
@@ -293,16 +330,25 @@ impl DivisorTypeEvidence {
     ) -> Evidence {
         let left = self.get(left);
         let right = self.get(right);
+        if matches!(op, BinaryOp::Equal | BinaryOp::NotEqual) {
+            let (Some(lhs), Some(rhs)) =
+                (left.equality_operand_type(), right.equality_operand_type())
+            else {
+                return Evidence::Missing;
+            };
+            return if crate::semantic_model::types_are_ground([lhs.as_ref(), rhs.as_ref()])
+                && crate::type_relations::equality_operands_compatible(&lhs, &rhs, adts)
+            {
+                Evidence::from_type(&Type::bool())
+            } else {
+                Evidence::Missing
+            };
+        }
         let (Some(lhs), Some(rhs)) = (left.ty(), right.ty()) else {
             // Neither a missing input nor an input conflict is a result conflict.
             return Evidence::Missing;
         };
         let satisfied = match op {
-            BinaryOp::Equal | BinaryOp::NotEqual => {
-                !matches!(lhs, Type::Function { .. })
-                    && !matches!(rhs, Type::Function { .. })
-                    && crate::type_relations::equality_operands_compatible(lhs, rhs, adts)
-            }
             BinaryOp::And | BinaryOp::Or => *lhs == Type::bool() && lhs == rhs,
             BinaryOp::Less | BinaryOp::LessEqual | BinaryOp::Greater | BinaryOp::GreaterEqual => {
                 (*lhs == Type::int() || *lhs == Type::float()) && lhs == rhs

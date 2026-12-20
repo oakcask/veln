@@ -1,0 +1,10 @@
+fn relay(value)
+	value
+end
+
+fn caller(x: Int) -> ()
+	let bad: Bool = [x / 0] == [1]
+	relay(bad)
+	relay(1)
+	()
+end

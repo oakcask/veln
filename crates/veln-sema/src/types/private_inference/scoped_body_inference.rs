@@ -181,14 +181,15 @@ pub(crate) fn infer_private_function_tail_type(
         adts,
         &mut failures,
     );
-    // A selected rejected value cannot determine the private return either.
-    // Do not substitute body-wide admission here: independent clean tails can
-    // still contribute despite a rejected statement elsewhere in the body.
-    if !outcome.recovery_only.has_recovery()
-        && outcome
-            .selected_constraints
-            .as_ref()
-            .is_none_or(|fact| !fact.has_recovery())
+    // A selected rejected value cannot determine the private return. An
+    // aggregate can still have an independent type bound from clean members
+    // even though evaluating the whole aggregate is refused. In the absence
+    // of explicit selection evidence, ignore unrelated errors in the body.
+    if !outcome
+        .selected_constraints
+        .as_ref()
+        .unwrap_or(&outcome.recovery_only)
+        .has_recovery()
     {
         outcome.ty
     } else {

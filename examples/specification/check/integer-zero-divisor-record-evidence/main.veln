@@ -1,0 +1,23 @@
+fn record_equality(flag: Bool, x: Int) -> Int
+	if flag
+		{ item: x }
+	else
+		{ item: { field: x / 0 } == { field: 1 } }
+	end.item % 0
+end
+
+fn clean_record_equality(flag: Bool, x: Int) -> Int
+	if flag
+		{ item: x }
+	else
+		{ item: { field: x } == { field: 1 } }
+	end.item % 0
+end
+
+fn incompatible_record_equality(flag: Bool, x: Int) -> Int
+	if flag
+		{ item: x }
+	else
+		{ item: { field: x } == { field: false } }
+	end.item % 0
+end

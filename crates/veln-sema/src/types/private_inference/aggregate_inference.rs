@@ -16,6 +16,7 @@ pub(super) fn infer_private_list_type(
     let partial_context = take_partial_aggregate_context(&mut item_type);
     let mut joined_items = None;
     let mut has_independent_item = false;
+    let mut rejected_value = false;
     for item in items {
         has_independent_item |= infer_private_aggregate_component(
             item,
@@ -23,19 +24,14 @@ pub(super) fn infer_private_list_type(
             &mut item_type,
             &mut joined_items,
             partial_context.as_ref(),
+            &mut rejected_value,
             context,
         );
     }
     if let Some(joined) = joined_items {
         let Some(resolved) = joined.resolved_result_type() else {
-            return PrivateExprInference {
-                ty: Type::Unknown,
-                may_contribute: false,
-                accepted: false,
-                recovery_only: Default::default(),
-                selected_constraints: None,
-                needs_constructor_context: false,
-            };
+            return PrivateExprInference::rejected(Type::Unknown)
+                .with_rejected_result(rejected_value);
         };
         item_type = resolved;
     }
@@ -52,6 +48,7 @@ pub(super) fn infer_private_list_type(
         selected_constraints: has_independent_item.then(Default::default),
         needs_constructor_context: false,
     }
+    .with_rejected_result(rejected_value)
 }
 
 pub(super) fn infer_private_dict_type(
@@ -72,6 +69,7 @@ pub(super) fn infer_private_dict_type(
     let partial_key_context = take_partial_aggregate_context(&mut key_type);
     let partial_value_context = take_partial_aggregate_context(&mut value_type);
     let mut has_independent_component = false;
+    let mut rejected_value = false;
     for entry in entries {
         has_independent_component |= infer_private_aggregate_component(
             &entry.key,
@@ -79,6 +77,7 @@ pub(super) fn infer_private_dict_type(
             &mut key_type,
             &mut joined_keys,
             partial_key_context.as_ref(),
+            &mut rejected_value,
             context,
         );
         has_independent_component |= infer_private_aggregate_component(
@@ -87,32 +86,21 @@ pub(super) fn infer_private_dict_type(
             &mut value_type,
             &mut joined_values,
             partial_value_context.as_ref(),
+            &mut rejected_value,
             context,
         );
     }
     if let Some(joined) = joined_keys {
         let Some(resolved) = joined.resolved_result_type() else {
-            return PrivateExprInference {
-                ty: Type::Unknown,
-                may_contribute: false,
-                accepted: false,
-                recovery_only: Default::default(),
-                selected_constraints: None,
-                needs_constructor_context: false,
-            };
+            return PrivateExprInference::rejected(Type::Unknown)
+                .with_rejected_result(rejected_value);
         };
         key_type = resolved;
     }
     if let Some(joined) = joined_values {
         let Some(resolved) = joined.resolved_result_type() else {
-            return PrivateExprInference {
-                ty: Type::Unknown,
-                may_contribute: false,
-                accepted: false,
-                recovery_only: Default::default(),
-                selected_constraints: None,
-                needs_constructor_context: false,
-            };
+            return PrivateExprInference::rejected(Type::Unknown)
+                .with_rejected_result(rejected_value);
         };
         value_type = resolved;
     }
@@ -132,6 +120,7 @@ pub(super) fn infer_private_dict_type(
         selected_constraints: has_independent_component.then(Default::default),
         needs_constructor_context: false,
     }
+    .with_rejected_result(rejected_value)
 }
 
 // Partial expectations are checking/selection context, not evidence for the
@@ -151,6 +140,7 @@ fn infer_private_aggregate_component(
     component_type: &mut Type,
     joined_components: &mut Option<crate::aggregate_type_join::AggregateTypeJoin>,
     partial_context: Option<&Type>,
+    rejected_value: &mut bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> bool {
     context.bindings.begin_inference_transaction();
@@ -169,6 +159,10 @@ fn infer_private_aggregate_component(
     } else {
         context.infer_outcome(expr, item_type_unknown_as_none(&inferred_context))
     };
+    // A collection has no independently selectable member paths. Keep the
+    // failure of a required value even when we omit it from the type join;
+    // otherwise a consumer such as equality can publish a clean scalar.
+    *rejected_value |= actual.has_rejected_value();
     if !actual.may_contribute || actual.recovery_only.has_recovery() {
         context.bindings.rollback_inference_transaction();
         return false;

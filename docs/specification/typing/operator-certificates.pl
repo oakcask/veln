@@ -95,7 +95,9 @@ operator_status(refused,_,_,_,_,true,_,_,refused) :- !.
 operator_status(refused,Path,N,Op,_,false,_,_,_) :- !,
     mismatch(Path,N,operator_value_refusal_in_checked_body(Op)).
 operator_status(gap,_,_,_,_,_,_,_,unsupported) :- !.
-operator_status(blocked,_,_,_,_,_,_,_,unsupported) :- !.
+% This certifies the absence of a zero-divisor diagnostic, not the
+% operator's result or any other error at the site.
+operator_status(blocked,_,_,_,_,_,_,_,blocked) :- !.
 operator_status(invalid(Value),Path,N,Op,_,false,_,_,_) :- !,
     mismatch(Path,N,literal_operator_admission(Op,Value)).
 operator_status(invalid(_),_,_,_,_,true,_,_,unsupported) :- !.

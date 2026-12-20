@@ -4693,10 +4693,18 @@ type. An operator with valid operand types can establish a result type even
 if its evaluation is refused. For example, `(x / 0) == 1` with `x: Int`
 has type evidence for `Bool`, so it conflicts with an `Int` at the same
 selected record field in another branch. Selecting that field does not
-establish an `Int` operand. An ill-typed computation such as `1.0 + 1`
-provides no competing result type. A conflict in one of its inputs does not
-create a conflict in the result. Diagnostic type evidence does not admit a
-failed evaluation as a call argument or a private-signature constraint.
+establish an `Int` operand. Structural equality follows the same rule:
+`{field: x / 0} == {field: 1}` establishes `Bool` from the matching field
+labels and independently established `Int` field types. Comparing with
+`{field: false}` instead does not establish `Bool`. An ill-typed computation
+such as `1.0 + 1` provides no competing result type. A conflict in one of its
+inputs does not create a conflict in the result.
+
+Diagnostic type evidence does not admit a failed evaluation as a call
+argument or a private-signature constraint. For example, `[x / 0] == [1]`
+cannot supply a call argument, even after saving it in a binding annotated
+`Bool`. Selecting a record field whose value is independent of a refused
+sibling does not inherit that sibling's refusal.
 
 The rule does not apply to `Float` division, predicates in contracts or
 `satisfy`, schema expressions, or immutable module initializers. A divisor
@@ -4704,10 +4712,12 @@ that reads zero from a binding or obtains it from a call can still fail at
 [runtime](execution.md#runtime-readiness-and-host-boundaries). The
 executable rules [`divisor_zero`, `divisor_nonzero`, and
 `divisor_no_value`](typing/README.md#integer-operator-admission) verify the static boundary independently. The checked examples
-`examples/specification/check/integer-zero-divisors-json/case.toml` and
-`examples/specification/check/integer-zero-divisor-branch-evidence/case.toml`
-verify the diagnostic ranges and the difference between missing and conflicting
-type evidence.
+`examples/specification/check/integer-zero-divisors-json/` and
+`examples/specification/check/integer-zero-divisor-branch-evidence/` verify
+the diagnostic ranges and the difference between missing and conflicting
+type evidence. The `integer-zero-divisor-record-evidence` and
+`integer-zero-divisor-aggregate-recovery` checker examples distinguish
+diagnostic type evidence from call admission.
 
 ### Closed scalar expression folding
 
