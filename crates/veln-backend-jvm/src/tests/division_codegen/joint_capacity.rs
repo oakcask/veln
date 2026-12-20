@@ -30,20 +30,29 @@ fn division_tree_fits_when_site_helpers_and_callees_would_exhaust_one_pool() {
         ("0", (1, "before|cleanup|", human.as_str())),
     ] {
         let name = format!("division-joint-capacity-{arg}");
-        let child = Command::new("java")
-            .args(["-Xverify:all", "-cp"])
-            .arg(&root)
-            .args(["VelnEntry", arg])
-            .env("VELN_RUNTIME_ERRORS", &trace)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("Java 25 should run");
-        let output = wait_for_test_child(child, &name, Duration::from_secs(30));
+        let output = run_joint_capacity_case(&root, &trace, &name, arg);
         assert_long_quotient_result(&name, &output, expected);
     }
     location.assert_trace(&trace);
     let _ = fs::remove_dir_all(root);
+}
+
+fn run_joint_capacity_case(
+    root: &std::path::Path,
+    trace: &std::path::Path,
+    name: &str,
+    arg: &str,
+) -> std::process::Output {
+    let child = Command::new("java")
+        .args(["-Xverify:all", "-cp"])
+        .arg(root)
+        .args(["VelnEntry", arg])
+        .env("VELN_RUNTIME_ERRORS", trace)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|error| panic!("{name}: failed to start Java 25: {error}"));
+    wait_for_test_child(child, name, Duration::from_secs(30))
 }
 
 fn grow_division_tree(source: &str) -> TypedProgram {
