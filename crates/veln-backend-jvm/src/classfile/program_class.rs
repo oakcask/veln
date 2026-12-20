@@ -77,13 +77,14 @@ impl ClassfileEmitter<'_> {
         classes: &mut Vec<JvmClassFile>,
     ) -> Result<(), JvmBackendError> {
         let mut class_sites = divisions.for_class();
-        let can_outline =
+        let can_pack_divisions =
             self.add_program_methods(&mut class, &mut class_sites, &self.program.functions, None)?;
+        let has_helpers = class_sites.has_helpers();
         match self.finish_program_class(class, class_sites, divisions, classes) {
-            Err(CONSTANT_POOL_LIMIT) if can_outline => {
+            Err(CONSTANT_POOL_LIMIT) if has_helpers => {
                 // Try the tighter encoding in place before bisecting every
                 // group along the path to an isolated large caller.
-                let result = try_division_outlines(|policy| {
+                let result = try_division_outlines(can_pack_divisions, |policy| {
                     let mut class = self.program_class();
                     let mut class_sites = divisions.for_class();
                     self.add_program_methods(
@@ -202,7 +203,7 @@ impl ClassfileEmitter<'_> {
         match result {
             Err(CONSTANT_POOL_LIMIT) if group.functions.len() == 1 => {
                 // Another class partition cannot reduce this caller's pool.
-                try_division_outlines(|policy| {
+                try_division_outlines(true, |policy| {
                     let class = if needs_seed {
                         new_seeded_class()
                     } else {
@@ -250,7 +251,7 @@ impl ClassfileEmitter<'_> {
         functions: &[IrFunction],
         outline_divisions: Option<OutlinePolicy>,
     ) -> Result<bool, JvmBackendError> {
-        let mut can_outline = false;
+        let mut can_pack_divisions = false;
         for (index, function) in functions.iter().enumerate() {
             let first_site = divisions.next_site();
             let method = self.layout_program_method(class, function, first_site, outline_divisions);
@@ -279,7 +280,7 @@ impl ClassfileEmitter<'_> {
                     return Err(error);
                 }
             }
-            can_outline |= method.has_division_outline_candidate;
+            can_pack_divisions |= method.has_division_outline_candidate;
             let caller = class.methods.len();
             divisions.extend(method.division_sites, caller, method.division_helper_calls);
             class.add_method(MethodInfo {
@@ -293,7 +294,7 @@ impl ClassfileEmitter<'_> {
             });
             divisions.add_outlines(class, caller, method.division_outlines);
         }
-        Ok(can_outline)
+        Ok(can_pack_divisions)
     }
 
     fn probe_later_loads(&self, class: &ClassBuilder, functions: &[IrFunction]) {
@@ -328,9 +329,13 @@ impl ClassfileEmitter<'_> {
     ) -> MethodCode {
         let outline_divisions = match outline_divisions {
             Some(OutlinePolicy::RecoverCallerSpace) => {
-                if division_sites::region_has_located_division(&function.body) {
-                    return self.layout_with_call_trees(class, function, first_site);
+                if division_sites::region_has_located_division(&function.body)
+                    && let Some(method) = self.layout_with_caller_space(class, function, first_site)
+                {
+                    return method;
                 }
+                // Other methods in the class can still share the pool with
+                // this method's site helpers if the recovered layouts fit.
                 None
             }
             policy => policy,
@@ -370,43 +375,42 @@ impl ClassfileEmitter<'_> {
         }
     }
 
-    fn layout_with_call_trees(
+    fn layout_with_caller_space(
         &self,
         class: &ClassBuilder,
         function: &IrFunction,
         first_site: usize,
-    ) -> MethodCode {
+    ) -> Option<MethodCode> {
         let checkpoint = class.constant_pool.borrow().checkpoint();
         let mut probe = self.emit_program_method(
             class,
             function,
             first_site,
             DivisionEncoding::Immediate,
-            Some(DivisionOutliner::measure_calls()),
+            Some(DivisionOutliner::measure_regions()),
         );
         let room = probe.caller_space.take().expect("caller space probe");
-        if probe.division_sites.is_empty()
-            || class.constant_pool.borrow().error().is_some()
-            || (!probe.short_branch_overflow && probe.code.len() <= usize::from(u16::MAX))
-        {
-            return probe;
+        if class.constant_pool.borrow().error().is_some() {
+            class.constant_pool.borrow_mut().rollback(checkpoint);
+            return None;
         }
-        let Some(selected) = room.select(probe.code.len()) else {
-            return probe;
-        };
+        if !probe.short_branch_overflow && probe.code.len() <= usize::from(u16::MAX) {
+            return Some(probe);
+        }
+        let selected = room.select(probe.code.len());
         drop(probe);
         class.constant_pool.borrow_mut().rollback(checkpoint);
-        // A moved call tree still references the same callees. It pays a few
-        // pool entries to make room for inline tokens, not for a layout that
-        // still needs site helpers. Verify the method and finish the pool as
-        // usual; the measured cuts do not authorize publishing a class.
-        self.emit_program_method(
+        // A moved region still references the same callees. It pays a few
+        // pool entries to make room for immediate tokens, not for a layout
+        // that still needs site helpers. Verify the method and finish the pool
+        // as usual; the measured cuts do not authorize publishing a class.
+        Some(self.emit_program_method(
             class,
             function,
             first_site,
             DivisionEncoding::Immediate,
-            Some(DivisionOutliner::move_calls(selected)),
-        )
+            Some(DivisionOutliner::move_regions(selected?)),
+        ))
     }
 
     fn finish_program_class(
@@ -443,7 +447,7 @@ impl ClassfileEmitter<'_> {
         method.division_encoding = division_encoding;
         if outliner
             .as_ref()
-            .is_some_and(DivisionOutliner::measures_calls)
+            .is_some_and(DivisionOutliner::measures_regions)
         {
             method.caller_space = Some(CallerSpace::default());
         }
@@ -493,11 +497,15 @@ impl ClassfileEmitter<'_> {
 }
 
 fn try_division_outlines(
+    can_pack_divisions: bool,
     mut emit: impl FnMut(OutlinePolicy) -> Result<(), JvmBackendError>,
 ) -> Result<(), JvmBackendError> {
     // Prefer large cuts to limit the number of new calls. If they do not
     // fit, consider smaller cuts that save helper references. Finally, move
-    // straight-line call trees to let the caller dispense with helpers.
+    // straight-line regions to let the caller dispense with helpers.
+    if !can_pack_divisions {
+        return emit(OutlinePolicy::RecoverCallerSpace);
+    }
     let result = match emit(OutlinePolicy::LargeRegions) {
         Err(CONSTANT_POOL_LIMIT | METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT) => {
             emit(OutlinePolicy::SavePoolSlots)

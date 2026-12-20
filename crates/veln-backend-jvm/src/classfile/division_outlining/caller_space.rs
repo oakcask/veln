@@ -3,19 +3,19 @@ use std::ops::Range;
 
 #[derive(Default)]
 pub(in crate::classfile) struct CallerSpace {
-    calls: Vec<CallTree>,
+    regions: Vec<Region>,
     branches: Vec<(Range<usize>, usize)>,
 }
 
-struct CallTree {
+struct Region {
     code: Range<usize>,
     saved: usize,
 }
 
 impl CallerSpace {
-    pub(super) fn record_call(&mut self, code: Range<usize>, replacement: usize) {
+    pub(super) fn record_region(&mut self, code: Range<usize>, replacement: usize) {
         let saved = code.len().saturating_sub(replacement);
-        self.calls.push(CallTree { code, saved });
+        self.regions.push(Region { code, saved });
     }
 
     pub(in crate::classfile) fn record_branch(&mut self, pos: usize, target: usize) {
@@ -26,21 +26,23 @@ impl CallerSpace {
     }
 
     pub(in crate::classfile) fn select(mut self, code_len: usize) -> Option<Vec<bool>> {
-        let mut selected = vec![false; self.calls.len()];
-        let mut savings = Savings::new(&self.calls);
+        let mut selected = vec![false; self.regions.len()];
+        let mut savings = Savings::new(&self.regions);
         // First make space where a short branch actually needs it. Straight-line
-        // call trees have no branches into or out of their interior, so a cut
+        // regions have no branches into or out of their interior, so a cut
         // shrinks precisely the intervals containing it.
         self.branches.sort_unstable_by_key(|(code, _)| code.end);
         for (code, excess) in self.branches {
             let lo = self
-                .calls
-                .partition_point(|call| call.code.start < code.start);
-            let hi = self.calls.partition_point(|call| call.code.end <= code.end);
+                .regions
+                .partition_point(|region| region.code.start < code.start);
+            let hi = self
+                .regions
+                .partition_point(|region| region.code.end <= code.end);
             savings.reclaim(lo..hi, excess, &mut selected)?;
         }
         savings.reclaim(
-            0..self.calls.len(),
+            0..self.regions.len(),
             code_len.saturating_sub(usize::from(u16::MAX)),
             &mut selected,
         )?;
@@ -72,11 +74,11 @@ struct Savings {
 }
 
 impl Savings {
-    fn new(calls: &[CallTree]) -> Self {
-        let leaves = calls.len().next_power_of_two();
+    fn new(regions: &[Region]) -> Self {
+        let leaves = regions.len().next_power_of_two();
         let mut rooms = vec![Room::default(); leaves * 2];
-        for (index, call) in calls.iter().enumerate() {
-            rooms[leaves + index].best = (call.saved, Reverse(index));
+        for (index, region) in regions.iter().enumerate() {
+            rooms[leaves + index].best = (region.saved, Reverse(index));
         }
         for node in (1..leaves).rev() {
             rooms[node] = rooms[node * 2].merge(rooms[node * 2 + 1]);
@@ -130,10 +132,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn call_tree_cuts_reclaim_code_inside_each_constrained_interval() {
+    fn region_cuts_reclaim_code_inside_each_constrained_interval() {
         let mut space = CallerSpace::default();
         for code in [0..20, 100..112, 32_762..32_775, 64_000..64_011] {
-            space.record_call(code, 3);
+            space.record_region(code, 3);
         }
         space.record_branch(60, 32_835); // Needs 8 bytes from this interval.
         space.record_branch(65_540, 32_758); // Needs 14, including the shared cut.

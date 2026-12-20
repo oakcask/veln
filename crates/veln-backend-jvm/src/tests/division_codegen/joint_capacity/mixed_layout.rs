@@ -7,30 +7,52 @@ fn partly_outlined_quotient_preserves_order_and_both_kinds_of_location() {
     // Only the 256-leaf chunk is large enough to move: the leading negation
     // prevents cutting the whole left spine, and each later tree is smaller.
     // Inlining location operands in the remainder overflows the caller.
-    let source = concat!(
-        "fn f0() -> Int\n  1\nend\n",
-        "fn start() -> Int effects [stdio]\n  stdio::print(\"left|\")\n  1\nend\n",
-        "fn inside(d: Int) -> Int effects [stdio]\n  stdio::print(\"inside|\")\n  d\nend\n",
-        "fn outside(d: Int) -> Int effects [stdio]\n  stdio::print(\"outside|\")\n  d\nend\n",
-        "fn wide(a: Int, b: Int) -> Int effects [stdio]\n",
-        "  f0() / f0()\n  f0() / inside(a)\n  f0() / outside(b)\n  -f0()\nend\n",
-        "pub fn main(a: Int, b: Int) -> () effects [stdio]\n",
-        "  defer stdio::print(\"cleanup|\")\n  stdio::print(\"before|\")\n",
-        "  let _ = wide(a, b)\n  stdio::print(\"after|\")\nend\n",
-    );
-    let ir = partly_outlinable_tree(source);
+    let source = partial_layout_source("f0() / inside(a)");
+    let ir = partly_outlinable_tree(&source);
+    assert_partial_layout(&source, &ir, ["1", "1"], "inside(a)");
+}
+
+#[test]
+fn division_leaves_inside_direct_calls_fit_at_the_joint_classfile_limits() {
+    // Distinct calls and one division per leaf put fn_wide within ten bytes
+    // of the original method limit. Neither per-leaf outlines nor splitting
+    // the owners can make room for all the site helper references.
+    let source = partial_layout_source("f0() / -inside(a)");
+    let ir = division_leaves_in_call_tree(&source);
+    assert_partial_layout(&source, &ir, ["-1", "1"], "-inside(a)");
+}
+
+fn partial_layout_source(moved: &str) -> String {
+    format!(
+        concat!(
+            "fn f0() -> Int\n  1\nend\n",
+            "fn first(a: Int, b: Int) -> Int\n  a\nend\n",
+            "fn start() -> Int effects [stdio]\n  stdio::print(\"left|\")\n  1\nend\n",
+            "fn inside(d: Int) -> Int effects [stdio]\n  stdio::print(\"inside|\")\n  d\nend\n",
+            "fn outside(d: Int) -> Int effects [stdio]\n  stdio::print(\"outside|\")\n  d\nend\n",
+            "fn wide(a: Int, b: Int) -> Int effects [stdio]\n",
+            "  f0() / f0()\n  {}\n  f0() / outside(b)\n  -f0()\nend\n",
+            "pub fn main(a: Int, b: Int) -> () effects [stdio]\n",
+            "  defer stdio::print(\"cleanup|\")\n  stdio::print(\"before|\")\n",
+            "  let _ = wide(a, b)\n  stdio::print(\"after|\")\nend\n",
+        ),
+        moved
+    )
+}
+
+fn assert_partial_layout(source: &str, ir: &TypedProgram, nonzero: [&str; 2], inside: &str) {
     let program = generate_classfiles_with_entry_arg_types(
-        &ir,
+        ir,
         "main",
         &[EntryArgType::Int, EntryArgType::Int],
     );
     let root = temp_dir("partial-division-outline");
-    write_jvm_program(&root, &program);
+    write_direct_call_program(&root, program);
     let run = |name: &str, args: &[&str]| {
         let trace = root.join(format!("{name}.tsv"));
         (run_joint_capacity_case(&root, &trace, name, args), trace)
     };
-    let (output, _) = run("nonzero", &["1", "1"]);
+    let (output, _) = run("nonzero", &nonzero);
     assert_long_quotient_result(
         "nonzero",
         &output,
@@ -40,12 +62,12 @@ fn partly_outlined_quotient_preserves_order_and_both_kinds_of_location() {
         (
             "outlined",
             ["0", "0"],
-            "inside(a)",
+            inside,
             "before|left|inside|cleanup|",
         ),
         (
             "caller",
-            ["1", "0"],
+            [nonzero[0], "0"],
             "outside(b)",
             "before|left|inside|outside|cleanup|",
         ),
@@ -64,7 +86,10 @@ fn partly_outlined_quotient_preserves_order_and_both_kinds_of_location() {
     let _ = fs::remove_dir_all(root);
 }
 
-fn partly_outlinable_tree(source: &str) -> TypedProgram {
+fn grow_partial_layout(
+    source: &str,
+    build: impl FnOnce(&[IrFunction], [&IrExpr; 4]) -> (IrExpr, Vec<IrFunction>),
+) -> TypedProgram {
     let mut ir = lower_to_ir(source);
     let entry = ir.functions.pop().unwrap();
     let mut wide = ir.functions.pop().unwrap();
@@ -80,17 +105,62 @@ fn partly_outlinable_tree(source: &str) -> TypedProgram {
     else {
         panic!("expected division expressions and a return");
     };
-    let (tree, next) = partial_layout_tree(padding, moved, retained, start);
+    let (tree, functions) = build(&ir.functions, [padding, moved, retained, start]);
     *start = tree;
     wide.body.statements.drain(..3);
-    let seed = ir.functions[0].clone();
-    ir.functions.extend((2..next).map(|index| {
-        let mut function = seed.clone();
-        function.name = format!("f{index}");
-        function
-    }));
+    ir.functions.extend(functions);
     ir.functions.extend([wide, entry]);
     ir
+}
+
+fn partly_outlinable_tree(source: &str) -> TypedProgram {
+    grow_partial_layout(source, |functions, [padding, moved, retained, start]| {
+        let (tree, next) = partial_layout_tree(padding, moved, retained, start);
+        let new_functions = (2..next)
+            .map(|index| IrFunction {
+                name: format!("f{index}"),
+                ..functions[0].clone()
+            })
+            .collect();
+        (tree, new_functions)
+    })
+}
+
+fn division_leaves_in_call_tree(source: &str) -> TypedProgram {
+    const MOVED: usize = 2_810;
+    const LEAVES: usize = 5_460;
+    grow_partial_layout(source, |functions, [padding, moved, retained, _]| {
+        let [leaf, first, left, ..] = functions else {
+            panic!("expected callee templates");
+        };
+        let mut calls = CallTreeFixture {
+            functions: Vec::new(),
+            leaf,
+            first,
+        };
+        let mut quotient_leaf = |calls: &mut CallTreeFixture<'_>, index| {
+            if index == MOVED - 1 {
+                return moved.clone();
+            }
+            if index == LEAVES - 1 {
+                return retained.clone();
+            }
+            let lhs = if index == 0 {
+                IrExpr {
+                    kind: direct_call(left.name.clone()),
+                    ..padding.clone()
+                }
+            } else {
+                calls.call(padding, calls.leaf, Vec::new())
+            };
+            let rhs = calls.call(padding, calls.leaf, Vec::new());
+            quotient(padding, lhs, rhs)
+        };
+        let lhs = calls.tree(padding, 0, MOVED, &mut quotient_leaf);
+        let rhs = calls.tree(padding, MOVED, LEAVES, &mut quotient_leaf);
+        let tree = calls.call(padding, first, vec![lhs, rhs]);
+        (tree, calls.functions)
+    })
 }
 
 fn partial_layout_tree(
@@ -245,14 +315,9 @@ fn direct_call_trees_make_room_for_inline_division_at_the_joint_limits() {
         "  stdio::print(int_to_string(wide(1, 1, 1, 1, d)))\n  stdio::print(\"|after|\")\nend\n",
     );
     let ir = quotient_of_call_trees(source);
-    let mut program = generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int]);
-    // This fixture only uses direct calls. Avoid writing thousands of
-    // unreferenced function-value adapter classes for each JVM run.
-    program
-        .classes
-        .retain(|class| !class.path.starts_with("VelnProgram$fn_"));
+    let program = generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int]);
     let root = temp_dir("division-with-call-trees");
-    write_jvm_program(&root, &program);
+    write_direct_call_program(&root, program);
     // Full verification reads the serialized constant pools and Code
     // attributes, including those linked during split-class preparation.
     let trace = root.join("runtime-errors.tsv");
@@ -315,11 +380,17 @@ fn quotient_of_call_trees(source: &str) -> TypedProgram {
             1..=16 => 219,
             _ => 218,
         };
-        let rhs = calls.tree(right, 0, leaves, &|leaf| match (chunk, leaf) {
-            (0, 0) => Some(right),
-            (0, last) if last + 1 == leaves => Some(finish),
-            (1, 0) => Some(later),
-            _ => None,
+        let rhs = calls.tree(right, 0, leaves, &mut |calls, leaf| {
+            let witness = match (chunk, leaf) {
+                (0, 0) => right,
+                (0, last) if last + 1 == leaves => finish,
+                (1, 0) => later,
+                _ => return calls.call(right, calls.leaf, Vec::new()),
+            };
+            IrExpr {
+                span: right.span.clone(),
+                ..witness.clone()
+            }
         });
         tree = quotient(seed, tree, rhs);
     }
@@ -332,6 +403,80 @@ fn quotient_of_call_trees(source: &str) -> TypedProgram {
     ir
 }
 
+#[test]
+fn negated_wide_call_trees_fit_at_the_joint_classfile_limits() {
+    // At the original 65,535-byte limit there is no room for tokens. There
+    // are nearly enough distinct callees to fill the pool without any site
+    // helpers. Each wide chain is rooted in a negation, so only examining
+    // direct calls that can be moved without it finds too little space.
+    let ir = quotient_of_negated_wide_calls();
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let root = temp_dir("division-with-negated-call-trees");
+    let trace = root.join("runtime-errors.tsv");
+    write_direct_call_program(&root, program);
+    let name = "division-with-negated-call-trees";
+    let output = run_joint_capacity_case(&root, &trace, name, &[]);
+    assert_long_quotient_result(name, &output, (0, "-1", ""));
+    let _ = fs::remove_dir_all(root);
+}
+
+fn quotient_of_negated_wide_calls() -> TypedProgram {
+    let mut source = String::from("fn one() -> Int\n  1\nend\n");
+    for arity in [60, 28, 27] {
+        let params = (0..arity)
+            .map(|index| format!("p{index}: Int"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        source.push_str(&format!("fn pick{arity}({params}) -> Int\n  p1\nend\n"));
+    }
+    source.push_str(concat!(
+        "fn wide() -> Int\n  -one() / one()\nend\n",
+        "pub fn main() -> () effects [stdio]\n  stdio::print(int_to_string(wide()))\nend\n",
+    ));
+    let mut ir = lower_to_ir(&source);
+    let entry = ir.functions.pop().unwrap();
+    let mut wide = ir.functions.pop().unwrap();
+    let IrStmtKind::Return { value } = &mut wide.body.statements[0].kind else {
+        panic!("expected a quotient return");
+    };
+    let IrExprKind::Binary { left, right, .. } = &value.kind else {
+        panic!("expected a quotient seed");
+    };
+    let [one, pick60, pick28, pick27] = ir.functions.as_slice() else {
+        panic!("expected callee templates");
+    };
+    let mut functions = Vec::new();
+    let negated_call = |functions: &mut Vec<_>| IrExpr {
+        kind: IrExprKind::Prefix {
+            op: veln_ast::PrefixOp::Negate,
+            expr: Box::new(distinct_call(right, functions, one, Vec::new())),
+        },
+        ..(**left).clone()
+    };
+    let mut tree = negated_call(&mut functions);
+    for last in [pick28, pick27, pick27, pick27, pick27] {
+        let mut rhs = negated_call(&mut functions);
+        for pick in std::iter::repeat_n(pick60, 72).chain([last]) {
+            let args = std::iter::once(rhs)
+                .chain(
+                    (1..pick.params.len())
+                        .map(|_| distinct_call(right, &mut functions, one, Vec::new())),
+                )
+                .collect();
+            rhs = distinct_call(right, &mut functions, pick, args);
+        }
+        tree = quotient(value, tree, rhs);
+    }
+    for _ in 0..45 {
+        let rhs = distinct_call(right, &mut functions, one, Vec::new());
+        tree = quotient(value, tree, rhs);
+    }
+    *value = tree;
+    ir.functions.extend(functions);
+    ir.functions.extend([wide, entry]);
+    ir
+}
+
 struct CallTreeFixture<'a> {
     functions: Vec<IrFunction>,
     leaf: &'a IrFunction,
@@ -339,39 +484,53 @@ struct CallTreeFixture<'a> {
 }
 
 impl CallTreeFixture<'_> {
-    fn tree<'a>(
+    fn tree(
         &mut self,
         seed: &IrExpr,
         lo: usize,
         hi: usize,
-        witness: &impl Fn(usize) -> Option<&'a IrExpr>,
+        leaf: &mut impl FnMut(&mut Self, usize) -> IrExpr,
     ) -> IrExpr {
-        let (function, args) = if lo + 1 == hi {
-            if let Some(value) = witness(lo) {
-                let mut value = value.clone();
-                value.span = seed.span.clone();
-                return value;
-            }
-            (self.leaf, Vec::new())
-        } else {
-            let mid = (lo + hi) / 2;
-            let left = self.tree(seed, lo, mid, witness);
-            let right = self.tree(seed, mid, hi, witness);
-            (self.first, vec![left, right])
-        };
-        let name = format!("call{}", self.functions.len());
-        self.functions.push(IrFunction {
-            name: name.clone(),
-            ..function.clone()
-        });
-        IrExpr {
-            kind: IrExprKind::Call {
-                target: IrCallTarget::Function(name),
-                args,
-            },
-            ..seed.clone()
+        if hi == lo + 1 {
+            return leaf(self, lo);
         }
+        let mid = (lo + hi) / 2;
+        let left = self.tree(seed, lo, mid, leaf);
+        let right = self.tree(seed, mid, hi, leaf);
+        self.call(seed, self.first, vec![left, right])
     }
+
+    fn call(&mut self, seed: &IrExpr, function: &IrFunction, args: Vec<IrExpr>) -> IrExpr {
+        distinct_call(seed, &mut self.functions, function, args)
+    }
+}
+
+fn distinct_call(
+    seed: &IrExpr,
+    functions: &mut Vec<IrFunction>,
+    function: &IrFunction,
+    args: Vec<IrExpr>,
+) -> IrExpr {
+    let name = format!("call{}", functions.len());
+    functions.push(IrFunction {
+        name: name.clone(),
+        ..function.clone()
+    });
+    IrExpr {
+        kind: IrExprKind::Call {
+            target: IrCallTarget::Function(name),
+            args,
+        },
+        ..seed.clone()
+    }
+}
+
+fn write_direct_call_program(root: &Path, mut program: JvmProgram) {
+    // These fixtures only use direct calls; none can load a function adapter.
+    program
+        .classes
+        .retain(|class| !class.path.starts_with("VelnProgram$fn_"));
+    write_jvm_program(root, &program);
 }
 
 fn set_last_quotient_span_and_divisor(tree: &mut IrExpr, witness: &IrExpr) {

@@ -1099,11 +1099,13 @@ module-value reads, into separate methods. The moved divisions can use inline
 location tokens without using a constant-pool entry per site. If moving only
 large parts does not produce a valid layout, the backend can also move smaller
 parts that reduce the number of helper references. When inline tokens make the
-caller too large or a short branch too long, the backend can instead move
-straight-line trees of direct calls that contain no division. This can make
-room for inline tokens without another helper reference per site. Every
-emitted layout still has to satisfy the method, branch, and class limits; not
-every division expression fits.
+caller too large or a short branch too long, the backend can instead move a
+straight-line part of a larger expression into a separate method. That part
+can contain direct calls, ordinary `Int` divisions, and integer negations.
+This makes room for inline tokens without a helper reference for each site.
+The caller and the moved code must fit their respective method limits, and
+the class must fit its constant pool after the new calls are linked. Not every
+division expression fits.
 
 These layouts preserve left-to-right operand evaluation, including when an
 operand reads a module value. Splitting code does not change module
@@ -1719,11 +1721,11 @@ than degrading it to a generic rendered result value.
   expressions made of small chunks at the joint limits, and partially moved
   expressions. The partial-layout case checks operand order, cleanup, and exact
   source ranges for a zero divisor in either the moved code or the original method.
-  The direct-call-tree case checks a straight-line caller at the joint limits
-  where the movable code contains no division. It checks the result for a
-  nonzero input and the evaluation order, cleanup, and reported ranges for a
-  zero input. That case uses shared source ranges for its generated divisions;
-  it does not distinguish their site identities.
+  Direct-call-tree coverage includes both a caller whose moved code contains
+  no division and a caller whose division sites occur in the leaves of the
+  call tree. The latter distinguishes a zero reached in a moved part from one
+  in the caller by checking each site's divisor and operation ranges. The
+  wide-call coverage also includes negations inside the call arguments.
 - The unit test in
   [`caller_space.rs`](../../crates/veln-backend-jvm/src/classfile/division_outlining/caller_space.rs)
   checks the planner's byte savings for overlapping short-branch intervals and

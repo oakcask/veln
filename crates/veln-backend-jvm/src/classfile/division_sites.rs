@@ -115,6 +115,10 @@ impl DivisionSites {
 }
 
 impl ClassDivisionSites {
+    pub(super) fn has_helpers(&self) -> bool {
+        !self.helper_methods.is_empty()
+    }
+
     pub(super) fn next_site(&self) -> usize {
         self.first_site + self.sites.len()
     }
