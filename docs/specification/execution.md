@@ -1076,81 +1076,26 @@ exhaustion does not guarantee completion of task cleanup.
 The JVM backend emits classfile artifacts and invokes the selected entry. Java
 source generation and Java source compilation are outside the command contract.
 
-The JVM imposes per-class constant-pool limits and per-method code and branch
-limits. If passing a site identifier to an ordinary `Int` division call
-would exceed the method code or short branch limit, the backend uses a helper
-in the same class to keep the call at two operands. The helper still uses
-space in the class's constant pool.
+Each emitted classfile must fit the JVM representation limits. These include
+its constant-pool capacity, the 65,535-byte modified UTF-8 limit for a single
+constant-pool string, the per-method limits of 65,535 code bytes and 65,535
+operand stack slots, and the displacement range of each branch instruction.
+Passing source analysis does not guarantee that the backend can generate valid
+classfiles within these limits. If it cannot, it reports a generation error
+rather than emitting an invalid program or launching Java.
 
-If a program contains a located division and the shared layout exceeds the
-constant-pool, method code, or short branch limit, the backend retries the
-layout. The retry applies even if a body without division exhausts the
-shared pool or if wider constant loads exceed a method limit before the first
-division is emitted. A program with multiple function bodies can split into
-separate classes. Bodies can still share a class, so a caller does not need a
-distinct class reference for each callee.
-
-The backend can retry a rejected group with narrow loads (one-byte
-constant-pool indexes), even if the group contains only one body and cannot
-be split further. This can recover a method near its code or branch limit
-even if diagnostics widened a load or an earlier group first loaded the
-constant.
-
-The shared layout considers string and JVM `Integer` constants in order of
-first program load. The narrow index budget includes the slots for those
-constants and their supporting UTF-8 string entries, but excludes unrelated
-entries such as method references and integers loaded only as division site
-IDs. If a site ID and a program integer use the same pool entry, that entry
-becomes eligible to reserve a narrow slot only on its first program load.
-If the backend replaces a direct division call layout with a helper-based
-method layout, the discarded attempt does not count as a first program load,
-even for an entry that was already in the pool.
-
-A program load can contribute a candidate even if the rejected layout cannot
-allocate its pool index. This applies in the rejecting method and in later
-methods. The shared layout keeps the longest prefix of distinct candidates
-that fits in the narrow index budget. It stops at the first candidate that
-does not fit rather than taking a smaller later candidate. On retry, a split
-group reserves slots only for candidates from that prefix that the group
-loads. The retry can therefore recover more than one method that needs narrow
-loads without copying unused constants between classes.
-
-Each body and its division helpers must still fit in one class, and the final
-layout must accommodate cross-class references. Rejected helper calls and
-provisional source locations are discarded on retry. A successful layout
-preserves the original divisor and operation ranges on failure.
-
-For a split layout, both run and reusable test entries link the additional
-body classes before initializing module values and invoking the selected
-function. Linking does not invoke the additional user functions. This keeps
-the initial loading and verification of those classes out of a deep first
-call. The JVM's stack limit still applies; Veln does not guarantee a particular
+Classfile placement does not change module initialization, selected entry
+execution, or the cleanup and source ranges of a located division failure.
+The JVM stack limit still applies; Veln does not guarantee a particular
 maximum recursion depth.
 
-Classfile generation returns a bounded backend failure instead of writing an
-invalid or truncated classfile if any generated class still exceeds its
-constant-pool limit, contains a constant-pool string longer than 65,535 bytes
-in JVM modified UTF-8, or contains a method with more than 65,535 bytes of
-code or more than 65,535 operand stack slots. If a short branch is still out of
-range after retrying a located division layout, backend generation fails.
-
-Division location lookup runs in the failure reporter, outside the entry
-method. In `run`, split-class preparation also leaves the argument-conversion
-budget unchanged for the same entry signature. In a reusable `test` entry,
-split-class preparation and wider branches use space in the dispatch method.
-The 65,535-byte method limit still applies to both entries.
-
 When deploying generated classfiles directly, keep all emitted artifacts on
-the classpath under their emitted names. This includes the additional body
-classes in a split layout and the division location metadata, which the runtime
-reads as a classfile resource after unwinding. If the metadata resource is
-absent, an uncaught division by zero still fails with status 1. The JVM reports
-the arithmetic failure without a Veln diagnostic ID or source ranges.
-
-A custom program class name does not lengthen the filenames of additional body
-classes. The division metadata filename is shorter than the function adapter
-filenames. Neither splitting nor emitting division metadata therefore reduces
-the filename space available to the custom program class name. All generated
+the classpath under their emitted names, including supporting classes and
+any division location metadata. If the location metadata is absent, an
+uncaught division by zero still exits with status 1, but the JVM reports the
+arithmetic failure without a Veln diagnostic ID or source ranges. Additional
+artifacts for a split layout or for division locations do not reduce the
+filename space available to the custom program class name. All generated
 filenames remain subject to the filesystem's limits.
 
 Runtime contract predicate source is split across valid constant-pool strings

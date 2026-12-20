@@ -47,8 +47,9 @@ and status 1 otherwise, independent of the numeric status in the envelope.
 A normal runtime failure preserves the program output captured
 before and during the failure. When a structured runtime failure record exists,
 its message is primary instead of application text written to stderr. When no
-valid record exists, the first nonempty captured stderr line is primary. If
-stderr is also empty, the process exit status supplies the message. A transport
+structured failure record is selected, the fallback uses a runtime message from
+the execution trace if available. Otherwise, it uses the first nonempty captured
+stderr line, or the process exit status if no such line exists. A transport
 failure replaces the captured stderr with its stable transport message followed
 by a newline; raw Java stderr is discarded.
 
@@ -69,7 +70,9 @@ captured output. The
 [JVM classfile limits](execution.md#jvm-classfile-limits)
 section defines the materialization and classfile-limit boundary.
 A nonzero Java exit without a more specific failure record has
-`error.kind: "runtime"` and `details.phase: "runtime"`.
+`error.kind: "runtime"` and `details.phase: "runtime"`. The runtime
+fallback can add `runtime.invalid_shift_count` details when the primary
+message matches the invalid-shift message format.
 
 Every structured `error` includes a `related` array. A zero-divisor remainder
 failure and a located division or shift failure include an `operation` note
@@ -234,14 +237,17 @@ identify the second division on the line, after the first succeeds. The
 checked [`folded-divisor case`](../../examples/specification/run/literal-constant-folding-division-failure-json/)
 retains the original source ranges after folding.
 
-If an `Int` division written directly in a
-[runtime-required contract predicate](contracts.md#runtime-obligations) has a
-zero divisor and the arithmetic failure reaches the entry boundary as the
-uncaught primary failure, the report uses the generic `error.kind: "runtime"`
-shape, without a division diagnostic ID or a contract failure record. If
-[`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)` for that
-failure and the caller completes normally, the report has no arithmetic
-error.
+A zero divisor in an `Int` division written directly in a
+[runtime-required contract predicate](contracts.md#runtime-obligations) causes
+an arithmetic failure, not a failed contract check. The division itself emits
+neither a structured division diagnostic nor a contract failure record. If it
+is the uncaught primary failure and no structured failure record is selected,
+`error.kind` is `"runtime"` and `error.details` follows the [runtime
+fallback](#envelope). Division in an ordinary function body still uses the
+located rule when the predicate calls that function. If
+[`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)` for the
+arithmetic failure and the caller completes normally, the report has no
+arithmetic error.
 
 A computed zero remainder divisor uses
 `details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric

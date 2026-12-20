@@ -1,5 +1,7 @@
 use super::*;
 
+const MAX_IMMEDIATE_SITE: usize = u16::MAX as usize;
+
 pub(super) struct DivisionSite {
     file: String,
     coordinates: [[u32; 3]; 3],
@@ -132,10 +134,13 @@ impl ClassDivisionSites {
                         .methodref(&class.name, &name, &descriptor);
                 class.methods[calls.method_index].code[operand..operand + 2]
                     .copy_from_slice(&method_ref.to_be_bytes());
-                let mut code = MethodCode::with_max_stack(Rc::clone(&class.constant_pool), 3);
+                let max_stack = if site <= MAX_IMMEDIATE_SITE { 3 } else { 4 };
+                let mut code =
+                    MethodCode::with_max_stack(Rc::clone(&class.constant_pool), max_stack);
                 code.aload(0);
                 code.aload(1);
-                emit_located_divide(&mut code, runtime, site);
+                emit_helper_site_token(&mut code, site);
+                invoke_divide_at(&mut code, runtime);
                 if let Some(error) = class.constant_pool.borrow().error() {
                     return Err(error);
                 }
@@ -158,11 +163,31 @@ impl ClassDivisionSites {
 pub(super) fn emit_located_divide(code: &mut MethodCode, runtime: &str, site: usize) {
     // Use the full signed immediate range before using pool entries. The
     // runtime decodes negative tokens as unsigned 16-bit site IDs.
-    if site <= usize::from(u16::MAX) {
+    if site <= MAX_IMMEDIATE_SITE {
         code.push_i32(i32::from(site as i16));
     } else {
         code.ldc_division_site(site as i32);
     }
+    invoke_divide_at(code, runtime);
+}
+
+fn emit_helper_site_token(code: &mut MethodCode, site: usize) {
+    if site <= MAX_IMMEDIATE_SITE {
+        code.push_i32(i32::from(site as i16));
+        return;
+    }
+    // Only the helper has room to assemble the token from immediates.
+    // A pool entry per high site can exhaust a long caller's pool even
+    // when it fits the fixed-width calls to these helpers.
+    code.push_i32(i32::from((site >> 16) as i16));
+    code.push_i32(16);
+    code.op(0x78); // ishl
+    code.push_i32(i32::from(site as i16));
+    code.op(0x92); // i2c: zero-extend the low half
+    code.op(0x80); // ior
+}
+
+fn invoke_divide_at(code: &mut MethodCode, runtime: &str) {
     code.invokestatic(
         runtime,
         "divideAt",
