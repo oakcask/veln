@@ -416,43 +416,49 @@ fn computed_division_and_shift_failures_retain_source_context() {
 
 #[test]
 fn division_failure_retains_task_join_error_boundary() {
-    for (name, expression) in [("folded", "7 / (1 - 1)"), ("binding", "7 / divisor")] {
-        let ir = lower_to_ir(&format!(
-            concat!(
-                "fn divide(divisor: Int) -> Int\n",
-                "  {}\n",
-                "end\n",
-                "pub fn main(divisor: Int) -> () effects [concurrency, stdio]\n",
-                "  let worker = task::spawn_with(divide, divisor)\n",
-                "  match task::join(worker)\n",
-                "    Ok(_) => stdio::println(\"unexpected success\")\n",
-                "    Err(error) => if task::join_error_is_cancelled(error)\n",
-                "      stdio::println(\"unexpected cancellation\")\n",
-                "    else\n",
-                "      stdio::println(\"join error\")\n",
-                "    end\n",
-                "  end\n",
-                "  stdio::println(\"after\")\n",
-                "end\n",
-            ),
-            expression,
-        ));
-        let program = generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int]);
-        let Some(output) = run_jvm_program_when_java_is_available(
-            &format!("division-task-{name}"),
-            &program,
-            &["0"],
-        ) else {
-            return;
-        };
+    assert_division_join_error("folded", "  7 / (1 - 1)");
+    assert_division_join_error("binding", "  7 / divisor");
+}
 
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{name}: {stderr}");
-        assert!(stderr.is_empty(), "{name}: {stderr}");
-        assert_eq!(
-            String::from_utf8_lossy(&output.stdout),
-            "join error\nafter\n",
-            "{name}",
-        );
-    }
+#[test]
+fn contract_predicate_division_failure_retains_task_join_error_boundary() {
+    assert_division_join_error("contract", "require 7 / divisor > 0\n  1");
+}
+
+fn assert_division_join_error(name: &str, body: &str) {
+    let ir = lower_to_ir(&format!(
+        concat!(
+            "fn divide(divisor: Int) -> Int\n",
+            "{}\n",
+            "end\n",
+            "pub fn main(divisor: Int) -> () effects [concurrency, stdio]\n",
+            "  let worker = task::spawn_with(divide, divisor)\n",
+            "  match task::join(worker)\n",
+            "    Ok(_) => stdio::print(\"unexpected success|\")\n",
+            "    Err(error) => if task::join_error_is_cancelled(error)\n",
+            "      stdio::print(\"unexpected cancellation|\")\n",
+            "    else\n",
+            "      stdio::print(\"join error|\")\n",
+            "    end\n",
+            "  end\n",
+            "  stdio::print(\"after|\")\n",
+            "end\n",
+        ),
+        body,
+    ));
+    let program = generate_classfiles_with_entry_arg_types(&ir, "main", &[EntryArgType::Int]);
+    let Some(output) =
+        run_jvm_program_when_java_is_available(&format!("division-task-{name}"), &program, &["0"])
+    else {
+        return;
+    };
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{name}: {stderr}");
+    assert!(stderr.is_empty(), "{name}: {stderr}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "join error|after|",
+        "{name}",
+    );
 }

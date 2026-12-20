@@ -1086,12 +1086,13 @@ share a class in the new layout, so a caller does not need a distinct class
 reference for each callee.
 
 Before splitting a rejected group further, the backend can retry that group
-with narrow loads for early shared constants that the group used with wide
-loads. This retry can recover a method near its code or branch limit when the
-function that first used a constant moves to another class. It can also
-recover when a division diagnostic reference already widened the load in the
-shared layout. The retry reserves space only for eligible constants used in
-the rejected class, not for unused constants from the shared pool.
+with narrow loads for early shared constants used by the group. This can
+recover a method near its code or branch limit when its constant was first
+used in a different group or when a division diagnostic reference widened the
+load in the shared layout. When an earlier method exceeds its code or branch
+limit, the backend can still discover eligible loads in later methods. The
+retry reserves space only for eligible constants used in the group, not for
+unused constants from the shared pool.
 
 Each body and its division helpers must still fit in one class, and the final
 layout must accommodate cross-class references. Rejected helper calls and
@@ -1699,9 +1700,10 @@ than degrading it to a generic rendered result value.
   division. The shared-load regressions compare four- and five-method
   workloads at both limits. The fifth division-heavy method exhausts the
   shared pool, but the program still verifies and runs with a nonzero divisor
-  when the constant's first user moves to another class. A separate regression
-  checks nonzero execution when the located call reference itself widens a
-  load in the shared layout. A generated program checks that a method with
+  when the constant's first user moves to another class. Separate regressions
+  check nonzero execution when the located call reference widens shared loads,
+  including when an earlier method goes over the code limit before a later
+  method's constant is discovered. A generated program checks that a method with
   many callees can still run when a division-heavy group has to be split.
   The retry regression checks JVM verification and normal execution after
   a group with pending division helpers exceeds the short branch limit. It also
@@ -1716,8 +1718,9 @@ than degrading it to a generic rendered result value.
   [`program_class.rs`](../../crates/veln-backend-jvm/src/classfile/program_class.rs).
   The join regression in
   [`constant_folding.rs`](../../crates/veln-backend-jvm/src/tests/constant_folding.rs)
-  checks that a worker's division failure returns a non-cancelled join error
-  and the caller continues.
+  checks that a worker's division failure in an ordinary expression or a
+  directly written contract predicate returns a non-cancelled join error and
+  the caller continues.
 - Host stack exhaustion with a waiting child task is checked for both run and
   reusable test entries in `crates/veln-backend-jvm/src/tests/concurrency.rs`.
 

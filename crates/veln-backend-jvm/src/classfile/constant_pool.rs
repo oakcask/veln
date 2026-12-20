@@ -44,18 +44,32 @@ impl ConstantPool {
         // shared attempt, and must not disqualify that load from the retry.
         let mut slots = 0;
         let mut loads = Vec::new();
-        for key in self.keys.iter().flatten() {
-            slots += match key {
-                CpKey::String(_) => 2, // Includes the underlying UTF-8 entry.
-                CpKey::Integer(_) => 1,
-                _ => continue,
-            };
+        for (key, cost) in self.load_keys_from(0) {
+            slots += cost;
             if slots > usize::from(u8::MAX) {
                 break;
             }
             loads.push(key.clone());
         }
         loads
+    }
+
+    pub(super) fn load_keys_from(
+        &self,
+        first_slot: usize,
+    ) -> impl Iterator<Item = (&CpKey, usize)> {
+        self.keys[first_slot..].iter().flatten().filter_map(|key| {
+            let cost = match key {
+                CpKey::String(_) => 2, // Includes the underlying UTF-8 entry.
+                CpKey::Integer(_) => 1,
+                _ => return None,
+            };
+            Some((key, cost))
+        })
+    }
+
+    pub(super) fn has_load_key(&self, key: &CpKey) -> bool {
+        self.indexes.contains_key(key)
     }
 
     pub(super) fn reused_widened_loads(&self, shared: &[CpKey]) -> bool {

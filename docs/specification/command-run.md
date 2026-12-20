@@ -219,10 +219,14 @@ produced before the failure is retained, registered cleanup runs, and later
 statements do not execute. [Run JSON](run-json.md#runtime-failures) defines
 the structured fields.
 
-For a zero divisor in an `Int` division written directly in a
-[runtime-required contract predicate](contracts.md#runtime-obligations),
-human mode forwards the JVM arithmetic error instead. It does not print a
-located division diagnostic or report a violated contract.
+If an `Int` division written directly in a
+[runtime-required contract predicate](contracts.md#runtime-obligations) has a
+zero divisor and the arithmetic failure reaches the entry boundary as the
+uncaught primary failure, human mode forwards the JVM arithmetic error instead
+of a located division diagnostic or a violated-contract report. If
+[`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)` for that
+failure and the caller completes normally, the command does not report the
+arithmetic failure.
 
 ## Limits
 

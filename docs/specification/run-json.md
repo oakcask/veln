@@ -228,10 +228,16 @@ forward those lines to its own stderr in JSON mode. The checked
 passes zero as the second of two divisor arguments. The reported ranges
 identify the second division on the line, after the first succeeds. The
 checked [`folded-divisor case`](../../examples/specification/run/literal-constant-folding-division-failure-json/)
-retains the original source ranges after folding. If an `Int` division written
-in a [runtime contract predicate](contracts.md#runtime-obligations) evaluates
-a zero divisor, the JSON report uses the generic runtime error shape, not the
-located division details or a contract failure record.
+retains the original source ranges after folding.
+
+If an `Int` division written directly in a
+[runtime-required contract predicate](contracts.md#runtime-obligations) has a
+zero divisor and the arithmetic failure reaches the entry boundary as the
+uncaught primary failure, the report uses the generic `error.kind: "runtime"`
+shape, without a division diagnostic ID or a contract failure record. If
+[`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)` for that
+failure and the caller completes normally, the report has no arithmetic
+error.
 
 A computed zero remainder divisor uses
 `details.id: "runtime.remainder_by_zero"`, `operator: "%"`, and numeric

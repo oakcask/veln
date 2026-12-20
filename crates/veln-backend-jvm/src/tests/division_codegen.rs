@@ -543,6 +543,39 @@ fn division_layout_recovers_loads_widened_by_the_diagnostic_reference() {
     assert_successful_nonzero_execution("division-shared-diagnostic-reference", &source);
 }
 
+#[test]
+fn division_layout_recovers_shared_loads_after_the_first_method_limit() {
+    assert_layout_recovers_later_shared_load("both-methods-need-narrow-loads", 17_000);
+}
+
+#[test]
+fn division_layout_recovers_later_shared_load_when_the_first_method_fits() {
+    assert_layout_recovers_later_shared_load("first-method-fits", 15_000);
+}
+
+fn assert_layout_recovers_later_shared_load(name: &str, repeats: usize) {
+    // The old divide reference made both "x" and "divide" narrow. At
+    // 17,000 loads, the widened "x" exceeds the code limit before the
+    // shared attempt reaches the first use of "divide". The later witness
+    // needs that shared load to fit after moving to its own class.
+    let mut source =
+        String::from("fn seed_x(d: Int) -> Int\nrequire 7 / d > 0\n  let _ = 7 / d\n  ()\n");
+    append_literal_prefix(&mut source, "prefix", 101);
+    source.push_str("  \"x\"\n  1\nend\nfn witness_x() -> ()\n");
+    source.push_str(&"  \"x\"\n".repeat(repeats));
+    source
+        .push_str("  ()\nend\nfn seed_y() -> ()\n  \"divide\"\n  ()\nend\nfn witness_y() -> ()\n");
+    append_literal_prefix(&mut source, "unique", 130);
+    source.push_str(&"  \"divide\"\n".repeat(17_000));
+    source.push_str(concat!(
+        "  ()\nend\nfn extra() -> ()\n  ()\nend\n",
+        "pub fn main(d: Int) -> () effects [stdio]\n",
+        "  let _ = seed_x(d)\n  witness_x()\n  seed_y()\n  witness_y()\n  extra()\n",
+        "  stdio::println(\"after\")\nend\n",
+    ));
+    assert_successful_nonzero_execution(name, &source);
+}
+
 fn append_literal_prefix(source: &mut String, prefix: &str, count: usize) {
     use std::fmt::Write;
 

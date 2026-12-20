@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use super::division_sites::{ClassDivisionSites, DivisionSites};
@@ -12,6 +13,12 @@ const LINK_BODY_CLASS: &str = "linkBodyClass";
 pub(super) struct ProgramClassGroup {
     functions: Range<usize>,
     owner: String,
+}
+
+enum LoadProbe<'a> {
+    Shared,
+    Split(&'a [CpKey]),
+    Disabled,
 }
 
 impl ClassfileEmitter<'_> {
@@ -76,7 +83,12 @@ impl ClassfileEmitter<'_> {
         classes: &mut Vec<JvmClassFile>,
     ) -> Result<(), JvmBackendError> {
         let mut class_sites = divisions.for_class();
-        self.add_program_methods(&mut class, &mut class_sites, &self.program.functions)?;
+        self.add_program_methods(
+            &mut class,
+            &mut class_sites,
+            &self.program.functions,
+            LoadProbe::Shared,
+        )?;
         self.finish_program_class(class, class_sites, divisions, classes)
     }
 
@@ -155,7 +167,13 @@ impl ClassfileEmitter<'_> {
     ) -> Result<(), JvmBackendError> {
         let class = ClassBuilder::new(&group.owner);
         let unseeded_pool = Rc::clone(&class.constant_pool);
-        match self.emit_split_program_class(class, group, divisions, classes) {
+        match self.emit_split_program_class(
+            class,
+            group,
+            LoadProbe::Split(shared_loads),
+            divisions,
+            classes,
+        ) {
             Err(CONSTANT_POOL_LIMIT | METHOD_CODE_LIMIT | SHORT_BRANCH_LIMIT)
                 if unseeded_pool.borrow().reused_widened_loads(shared_loads) =>
             {
@@ -168,7 +186,13 @@ impl ClassfileEmitter<'_> {
                     .borrow_mut()
                     .seed_shared_loads(shared_loads, &unseeded_pool.borrow());
                 drop(unseeded_pool);
-                self.emit_split_program_class(seeded, group, divisions, classes)
+                self.emit_split_program_class(
+                    seeded,
+                    group,
+                    LoadProbe::Disabled,
+                    divisions,
+                    classes,
+                )
             }
             result => result,
         }
@@ -178,6 +202,7 @@ impl ClassfileEmitter<'_> {
         &self,
         mut class: ClassBuilder,
         group: &ProgramClassGroup,
+        probe: LoadProbe<'_>,
         divisions: &mut DivisionSites,
         classes: &mut Vec<JvmClassFile>,
     ) -> Result<(), JvmBackendError> {
@@ -191,6 +216,7 @@ impl ClassfileEmitter<'_> {
             &mut class,
             &mut class_sites,
             &self.program.functions[group.functions.clone()],
+            probe,
         )?;
         if group.functions.start == 0 {
             self.add_program_initialization(&mut class);
@@ -205,11 +231,110 @@ impl ClassfileEmitter<'_> {
         class: &mut ClassBuilder,
         divisions: &mut ClassDivisionSites,
         functions: &[IrFunction],
+        probe: LoadProbe<'_>,
     ) -> Result<(), JvmBackendError> {
-        for function in functions {
-            self.add_program_method(class, divisions, function)?;
+        for (index, function) in functions.iter().enumerate() {
+            let first_site = divisions.next_site();
+            let method = self.layout_program_method(class, function, first_site);
+            if let Some(error) = class.constant_pool.borrow().error() {
+                return Err(error);
+            }
+            let limit = if method.short_branch_overflow {
+                Some(SHORT_BRANCH_LIMIT)
+            } else if method.code.len() > usize::from(u16::MAX) {
+                Some(METHOD_CODE_LIMIT)
+            } else {
+                None
+            };
+            if let Some(error) = limit
+                && self.has_located_division()
+            {
+                let next_site = first_site + method.division_sites.len();
+                drop(method);
+                self.probe_later_loads(class, &functions[index + 1..], next_site, probe);
+                return Err(error);
+            }
+            divisions.extend(
+                method.division_sites,
+                class.methods.len(),
+                method.division_helper_calls,
+            );
+            class.add_method(MethodInfo {
+                access_flags: 0x0008,
+                name: self.function_name(&function.name),
+                descriptor: object_method_descriptor(function.params.len()),
+                max_stack: method.max_stack,
+                max_locals: method.max_locals,
+                code: method.code,
+                exceptions: method.exceptions,
+            });
         }
         Ok(())
+    }
+
+    fn probe_later_loads(
+        &self,
+        class: &ClassBuilder,
+        functions: &[IrFunction],
+        mut first_site: usize,
+        probe: LoadProbe<'_>,
+    ) {
+        if functions.is_empty() {
+            return;
+        }
+        let mut first_slot = 0;
+        let mut load_slots = 0;
+        let mut missing = match probe {
+            LoadProbe::Shared => None,
+            LoadProbe::Split(shared) => {
+                let pool = class.constant_pool.borrow();
+                if !pool.reused_widened_loads(shared) {
+                    // Without a widened candidate in the rejecting prefix,
+                    // seeding cannot make this layout fit.
+                    return;
+                }
+                first_slot = pool.slot_count();
+                Some(
+                    shared
+                        .iter()
+                        .filter(|key| !pool.has_load_key(key))
+                        .collect::<BTreeSet<_>>(),
+                )
+            }
+            LoadProbe::Disabled => return,
+        };
+        for function in functions {
+            {
+                let pool = class.constant_pool.borrow();
+                if pool.error().is_some() {
+                    break;
+                }
+                let new_loads = pool.load_keys_from(first_slot);
+                if let Some(missing) = &mut missing {
+                    for (key, _) in new_loads {
+                        missing.remove(key);
+                    }
+                    if missing.is_empty() {
+                        break;
+                    }
+                } else {
+                    // Once the narrow prefix is full, a new key cannot
+                    // displace an earlier candidate.
+                    load_slots += new_loads.map(|(_, cost)| cost).sum::<usize>();
+                    if load_slots >= usize::from(u8::MAX) {
+                        break;
+                    }
+                }
+                first_slot = pool.slot_count();
+            }
+            // The attempt has already failed. Retain the pool's encounter
+            // order, but discard this bytecode and its provisional sites and
+            // patches. Only the subsequent layout can publish these methods.
+            first_site += self
+                .layout_program_method(class, function, first_site)
+                .division_sites
+                .len();
+        }
     }
 
     fn program_class(&self) -> ClassBuilder {
@@ -220,46 +345,25 @@ impl ClassfileEmitter<'_> {
         class
     }
 
-    fn add_program_method(
+    fn layout_program_method(
         &self,
-        class: &mut ClassBuilder,
-        divisions: &mut ClassDivisionSites,
+        class: &ClassBuilder,
         function: &IrFunction,
-    ) -> Result<(), JvmBackendError> {
+        first_site: usize,
+    ) -> MethodCode {
         let checkpoint = class.constant_pool.borrow().checkpoint();
-        let mut method = self.emit_program_method(class, function, divisions.next_site(), false);
+        let method = self.emit_program_method(class, function, first_site, false);
         let use_helpers = !method.division_sites.is_empty()
             && (method.code.len() > usize::from(u16::MAX) || method.short_branch_overflow);
         if use_helpers {
             // Use two-operand calls where even a compact location operand
             // would push this method past its code or branch limits.
+            drop(method);
             class.constant_pool.borrow_mut().rollback(checkpoint);
-            method = self.emit_program_method(class, function, divisions.next_site(), true);
+            self.emit_program_method(class, function, first_site, true)
+        } else {
+            method
         }
-        if let Some(error) = class.constant_pool.borrow().error() {
-            return Err(error);
-        }
-        if method.short_branch_overflow && self.has_located_division() {
-            return Err(SHORT_BRANCH_LIMIT);
-        }
-        if method.code.len() > usize::from(u16::MAX) && self.has_located_division() {
-            return Err(METHOD_CODE_LIMIT);
-        }
-        divisions.extend(
-            method.division_sites,
-            class.methods.len(),
-            method.division_helper_calls,
-        );
-        class.add_method(MethodInfo {
-            access_flags: 0x0008,
-            name: self.function_name(&function.name),
-            descriptor: object_method_descriptor(function.params.len()),
-            max_stack: method.max_stack,
-            max_locals: method.max_locals,
-            code: method.code,
-            exceptions: method.exceptions,
-        });
-        Ok(())
     }
 
     fn finish_program_class(
