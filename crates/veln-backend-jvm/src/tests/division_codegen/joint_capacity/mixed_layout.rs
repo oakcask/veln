@@ -420,7 +420,7 @@ fn negated_wide_call_trees_fit_at_the_joint_classfile_limits() {
     let _ = fs::remove_dir_all(root);
 }
 
-fn quotient_of_negated_wide_calls() -> TypedProgram {
+fn negated_wide_call_source() -> String {
     let mut source = String::from("fn one() -> Int\n  1\nend\n");
     for arity in [60, 28, 27] {
         let params = (0..arity)
@@ -433,7 +433,11 @@ fn quotient_of_negated_wide_calls() -> TypedProgram {
         "fn wide() -> Int\n  -one() / one()\nend\n",
         "pub fn main() -> () effects [stdio]\n  stdio::print(int_to_string(wide()))\nend\n",
     ));
-    let mut ir = lower_to_ir(&source);
+    source
+}
+
+fn quotient_of_negated_wide_calls() -> TypedProgram {
+    let mut ir = lower_to_ir(&negated_wide_call_source());
     let entry = ir.functions.pop().unwrap();
     let mut wide = ir.functions.pop().unwrap();
     let IrStmtKind::Return { value } = &mut wide.body.statements[0].kind else {
@@ -455,16 +459,8 @@ fn quotient_of_negated_wide_calls() -> TypedProgram {
     };
     let mut tree = negated_call(&mut functions);
     for last in [pick28, pick27, pick27, pick27, pick27] {
-        let mut rhs = negated_call(&mut functions);
-        for pick in std::iter::repeat_n(pick60, 72).chain([last]) {
-            let args = std::iter::once(rhs)
-                .chain(
-                    (1..pick.params.len())
-                        .map(|_| distinct_call(right, &mut functions, one, Vec::new())),
-                )
-                .collect();
-            rhs = distinct_call(right, &mut functions, pick, args);
-        }
+        let head = negated_call(&mut functions);
+        let rhs = wide_call_chain(right, &mut functions, one, [pick60, last], head);
         tree = quotient(value, tree, rhs);
     }
     for _ in 0..45 {
@@ -475,6 +471,22 @@ fn quotient_of_negated_wide_calls() -> TypedProgram {
     ir.functions.extend(functions);
     ir.functions.extend([wide, entry]);
     ir
+}
+
+fn wide_call_chain(
+    seed: &IrExpr,
+    functions: &mut Vec<IrFunction>,
+    leaf: &IrFunction,
+    [repeated, last]: [&IrFunction; 2],
+    mut head: IrExpr,
+) -> IrExpr {
+    for pick in std::iter::repeat_n(repeated, 72).chain([last]) {
+        let args = std::iter::once(head)
+            .chain((1..pick.params.len()).map(|_| distinct_call(seed, functions, leaf, Vec::new())))
+            .collect();
+        head = distinct_call(seed, functions, pick, args);
+    }
+    head
 }
 
 struct CallTreeFixture<'a> {

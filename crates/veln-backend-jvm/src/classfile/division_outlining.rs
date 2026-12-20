@@ -271,19 +271,7 @@ fn measure(
         IrExprKind::Call {
             target: IrCallTarget::Function(_),
             args,
-        } => {
-            let mut shape = Some(Shape {
-                calls_with_args: !args.is_empty(),
-                ..Shape::leaf(3, 1)
-            });
-            for (index, arg) in args.iter().enumerate() {
-                let arg = measure(arg, recovers_caller_space, shapes);
-                shape = shape
-                    .zip(arg)
-                    .and_then(|(call, arg)| call.include(arg, index));
-            }
-            shape
-        }
+        } => measure_call(args, recovers_caller_space, shapes),
         IrExprKind::Prefix {
             op: PrefixOp::Negate,
             expr,
@@ -304,5 +292,24 @@ fn measure(
         _ => None,
     };
     shapes.insert(std::ptr::from_ref(expr), shape.clone());
+    shape
+}
+
+fn measure_call(
+    args: &[IrExpr],
+    recovers_caller_space: bool,
+    shapes: &mut HashMap<*const IrExpr, Option<Shape>>,
+) -> Option<Shape> {
+    let mut shape = Some(Shape {
+        calls_with_args: !args.is_empty(),
+        ..Shape::leaf(3, 1)
+    });
+    for (index, arg) in args.iter().enumerate() {
+        // Measure every argument even if the call cannot be moved as a whole.
+        let arg = measure(arg, recovers_caller_space, shapes);
+        shape = shape
+            .zip(arg)
+            .and_then(|(call, arg)| call.include(arg, index));
+    }
     shape
 }
