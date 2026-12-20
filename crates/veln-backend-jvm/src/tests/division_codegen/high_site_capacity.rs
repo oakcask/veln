@@ -22,26 +22,7 @@ fn high_division_sites_fit_in_a_long_caller_with_many_distinct_callees() {
 }
 
 fn high_site_fixture() -> (String, TypedProgram) {
-    let mut source = String::new();
-    for index in 0..PREFIX_METHODS {
-        writeln!(
-            source,
-            "fn prefix{index}(d: Int) -> ()\n  d / d\n  d / d\n  ()\nend"
-        )
-        .unwrap();
-    }
-    source.push_str("fn one() -> Int\n  1\nend\nfn last(d: Int) -> Int\n  d\nend\n");
-    writeln!(
-        source,
-        "fn wide(d: Int) -> ()\n  d{}",
-        " / one()".repeat(CHAIN_LENGTH)
-    )
-    .unwrap();
-    source.push_str("  7 / last(d)\n  ()\nend\npub fn main(d: Int) -> () effects [stdio]\n");
-    for index in 0..PREFIX_METHODS {
-        writeln!(source, "  prefix{index}(1)").unwrap();
-    }
-    source.push_str("  if d == 0\n    stdio::print(\"before|\")\n  end\n  wide(d)\n  stdio::print(\"after\")\nend\n");
+    let source = high_site_source();
     let mut ir = lower_to_ir(&source);
     for function in &mut ir.functions[..PREFIX_METHODS] {
         pad_divisions(function, DIVISIONS_PER_PREFIX);
@@ -77,4 +58,28 @@ fn high_site_fixture() -> (String, TypedProgram) {
     wide.body.statements.splice(..0, chains);
     ir.functions.extend([wide, entry]);
     (source, ir)
+}
+
+fn high_site_source() -> String {
+    let mut source = String::new();
+    for index in 0..PREFIX_METHODS {
+        writeln!(
+            source,
+            "fn prefix{index}(d: Int) -> ()\n  d / d\n  d / d\n  ()\nend"
+        )
+        .unwrap();
+    }
+    source.push_str("fn one() -> Int\n  1\nend\nfn last(d: Int) -> Int\n  d\nend\n");
+    writeln!(
+        source,
+        "fn wide(d: Int) -> ()\n  d{}",
+        " / one()".repeat(CHAIN_LENGTH)
+    )
+    .unwrap();
+    source.push_str("  7 / last(d)\n  ()\nend\npub fn main(d: Int) -> () effects [stdio]\n");
+    for index in 0..PREFIX_METHODS {
+        writeln!(source, "  prefix{index}(1)").unwrap();
+    }
+    source.push_str("  if d == 0\n    stdio::print(\"before|\")\n  end\n  wide(d)\n  stdio::print(\"after\")\nend\n");
+    source
 }
