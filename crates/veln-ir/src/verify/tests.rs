@@ -377,6 +377,48 @@ fn contextual_callsite_expressions_are_visited() {
     );
 }
 #[test]
+fn contextual_call_reports_callee_then_arguments_then_callsite() {
+    let source = SourceFile::new(
+        "markers.veln",
+        "fn target() -> ()\n  ()\nend\nfn arg_one() -> ()\n  ()\nend\nfn arg_two() -> ()\n  ()\nend\nfn site() -> ()\n  ()\nend\n",
+    );
+    let syntax = veln_syntax::parse(&source);
+    let module = lower_surface_ast(&syntax.tree);
+    let [target, one, two, site] = module.functions.as_slice() else {
+        panic!("expected four source-local node IDs");
+    };
+    let missing = |node_id, name| IrExpr {
+        node_id,
+        ..local(name)
+    };
+    let value = IrExpr {
+        node_id: target.node_id,
+        kind: IrExprKind::Call {
+            target: IrCallTarget::CallsiteValue {
+                name: "target".into(),
+                callsite: Box::new(missing(site.node_id, "site")),
+            },
+            args: vec![
+                missing(one.node_id, "arg_one"),
+                missing(two.node_id, "arg_two"),
+            ],
+        },
+        ..unit()
+    };
+    let expected = [
+        (target.node_id, "target"),
+        (one.node_id, "arg_one"),
+        (two.node_id, "arg_two"),
+        (site.node_id, "site"),
+    ]
+    .map(|(node_id, name)| IrViolation {
+        node_id: Some(node_id),
+        kind: IrViolationKind::UnboundLocal(name.into()),
+    });
+    assert_eq!(verify(&program(value)).unwrap_err(), expected);
+}
+
+#[test]
 fn schema_plan_roots_and_edges_are_checked_in_nested_decoder_metadata() {
     let mut p = program(unit());
     let mut field = IrSchemaDecodeField::new("field".into());
