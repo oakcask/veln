@@ -756,9 +756,10 @@ or JVM throwable stack traces are disabled. See
 [JVM classfile limits](#jvm-classfile-limits) for the requirements when
 running the generated artifacts directly.
 
-This located failure does not apply to `Float` division or to division
-operators written in [contract predicates](contracts.md#runtime-obligations),
-`satisfy` constraints, or schema predicates. The
+Division operators written directly in [contract predicates](contracts.md#runtime-obligations)
+or [schema predicates](#schema-execution) use their respective evaluation
+boundaries, not this located failure. The located failure does not apply to
+`Float` division or to `satisfy` constraints. The
 [run command](command-run.md#human-output-and-errors) and
 [run JSON](run-json.md#runtime-failures) specify how the failure is reported.
 [Test JSON](test-json.md#cases) specifies the separate test runner record and
@@ -1084,10 +1085,12 @@ Passing source analysis does not guarantee that the backend can generate valid
 classfiles within these limits. If it cannot, it reports a generation error
 rather than emitting an invalid program or launching Java.
 
-Classfile placement does not change module initialization, selected entry
-execution, or the cleanup and source ranges of a located division failure.
-The JVM stack limit still applies; Veln does not guarantee a particular
-maximum recursion depth.
+The constant-pool limit applies per class, not to the number of located
+division sites across the program. If the backend emits program bodies in
+separate classes, that placement does not change module initialization,
+selected entry execution, or the cleanup and source ranges of a located
+division failure. The JVM stack limit still applies; Veln does not guarantee a
+particular maximum recursion depth.
 
 When deploying generated classfiles directly, keep all emitted artifacts on
 the classpath under their emitted names, including supporting classes and
@@ -1672,52 +1675,28 @@ than degrading it to a generic rendered result value.
   `-Xverify:all`, or to return the expected bounded backend failure for an
   oversized method, in
   [`class_builder.rs`](../../crates/veln-backend-jvm/src/classfile/class_builder.rs).
-- JVM division tests in
-  [`division_codegen.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen.rs)
-  check bytecode verification for wide calls, long branches, and long methods.
-  A division written directly in a contract predicate stays unlocated even
-  when the same method contains a located division. The separate
-  [`division_stack.rs`](../../crates/veln-backend-jvm/src/tests/division_stack.rs)
-  tests use fresh interpreted Java processes with a bounded stack on Linux
-  x86-64. They check that deep recursion preserves these distinct arithmetic
-  failures, including with JVM stack traces disabled in the long-method case,
-  and that a child task's zero divisor does not exhaust its stack. Generated
-  layout cases in
-  [`narrow_loads.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen/narrow_loads.rs)
-  verify that division helpers do not widen constant loads in a body already
-  near the short branch limit. They also check that a program can run when
-  earlier bodies exhaust a shared pool or
-  cause wider loads to exceed a branch or code limit before the first located
-  division. The shared-load regressions compare four- and five-method
-  workloads at both limits. The fifth division-heavy method exhausts the
-  shared pool, but the program still verifies and runs with a nonzero divisor
-  when the constant's first user moves to another class. Separate regressions
-  check nonzero execution when the located call reference widens shared loads,
-  including when two methods need narrow loads and the first exceeds the
-  code limit before the second method's constant is discovered. The control
-  checks the later method with the first already within the code limit. A
-  division-heavy prefix beyond the 16-bit immediate site range exhausts the
-  shared pool before two string loads first occur. The regression checks that
-  a later method that needs both narrow loads verifies and runs with a nonzero
-  divisor, and that a late zero divisor still reports both exact ranges.
-  A generated program checks that a method with many callees can still run
-  when a division-heavy group has to be split.
-  The retry regression checks JVM verification and normal execution after
-  a group with pending division helpers exceeds the short branch limit. It also
-  checks the exact divisor and operation ranges when the retried program
-  divides by zero.
-  The split-layout tests check normal dispatch and module value access through
-  both run and reusable test entries. The run case also checks both source
-  ranges when a deep first call crosses groups and divides by zero in a fresh
-  JVM. Linking order for both entry kinds and rejection when a single body
-  cannot fit its short branches follow from the entry preparation and
-  single-group error paths in
-  [`program_class.rs`](../../crates/veln-backend-jvm/src/classfile/program_class.rs).
-  The join regression in
-  [`constant_folding.rs`](../../crates/veln-backend-jvm/src/tests/constant_folding.rs)
-  checks that a worker's division failure in an ordinary expression or a
-  directly written contract predicate returns a non-cancelled join error and
-  the caller continues.
+- `crates/veln-backend-jvm/src/tests/division_codegen.rs`
+  checks verification and exact source ranges near method and branch limits,
+  including in split programs with a caller that has many distinct callees.
+  It checks normal run and reusable test dispatch across classes, including
+  module value access, and distinguishes ordinary division from unlocated
+  contract arithmetic in the same method.
+- `crates/veln-backend-jvm/src/tests/division_codegen/narrow_loads.rs`
+  checks successful generation and execution when shared constant-pool
+  pressure would otherwise cause a branch or method to exceed its size limit.
+  It checks exact failure ranges after a division-heavy prefix.
+- `crates/veln-backend-jvm/src/tests/division_codegen/high_site_capacity.rs`
+  checks successful nonzero division in a long method with many distinct
+  callees after more than 65,536 preceding division sites. A zero divisor
+  late in that method still reports the exact divisor and operation ranges.
+- `crates/veln-backend-jvm/src/tests/division_stack.rs` checks
+  ordinary and contract arithmetic failures and worker join behavior
+  in fresh interpreted JVMs on Linux x86-64. It also checks a located failure
+  with throwable stack traces disabled.
+- `crates/veln-backend-jvm/src/tests/constant_folding.rs` checks that
+  the caller can continue with a non-cancelled join error whether
+  the worker divided in an ordinary expression or directly in a contract
+  predicate.
 - The variadic run entry tests in
   [`entry_execution.rs`](../../crates/veln-backend-jvm/src/tests/basic_backend/entry_execution.rs)
   verify the exact method code limit on split and unsplit layouts. Both fail
@@ -1726,11 +1705,6 @@ than degrading it to a generic rendered result value.
   [`division_codegen.rs`](../../crates/veln-backend-jvm/src/tests/division_codegen.rs)
   check that both layouts can write all classfiles and report the located
   failure when the required adapter filenames are near the filesystem limit.
-- The constant-pool test in
-  `crates/veln-backend-jvm/src/classfile/constant_pool.rs` checks that a
-  diagnostic-only integer becomes a narrow-load candidate on program use
-  without duplicating its pool entry. Rolling back that use removes its
-  eligibility without removing the earlier entry.
 - Host stack exhaustion with a waiting child task is checked for both run and
   reusable test entries in `crates/veln-backend-jvm/src/tests/concurrency.rs`.
 

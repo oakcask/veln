@@ -1,7 +1,7 @@
 ---
 role: specification
 authority: normative
-update-when: The `veln test --json` output schema, selection behavior, static gate behavior, case records, runtime failure details, expected-output details, stdio event fields, or executable test JSON evidence changes.
+update-when: The `veln test --json` output schema, selection behavior, static gate behavior, case records, runtime failure details, expected-output details, stdio trace selection or event fields, or executable test JSON evidence changes.
 specification-coverage: usage=#test-json; behavior=#selection; limits=#usage-and-limits
 ---
 

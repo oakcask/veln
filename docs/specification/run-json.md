@@ -79,9 +79,11 @@ failure and a located division or shift failure include an `operation` note
 with the complete operator-expression span.
 Each recorded cleanup failure contributes one object with
 `kind: "cleanup_failure"` and its runtime `message`. Objects retain cleanup
-execution order. Suppressed cleanup failures printed only by the JVM stay in
-captured `stderr`; they do not add objects to `related`. The array is empty
-when the failure contributes no related note.
+execution order. If the entry returns an `Err(JoinError)` that carries
+cleanup failures, the report keeps `error.kind: "result"` and lists those
+failures in `related`. Suppressed cleanup failures printed only by the JVM
+stay in captured `stderr`; they do not add objects to `related`. The array is
+empty when the failure contributes no related note.
 
 ## Static diagnostic gate
 
@@ -115,19 +117,21 @@ diagnostic identifiers and stable details are specified by
 [Check JSON And Diagnostics](diagnostics-json.md#diagnostic-families).
 
 Checked-core readiness can stop a diagnostic-free run for unsupported lowered
-behavior. Reachable `begin` and `defer` forms are executable and do not create
-such a blocker. Their runtime behavior is specified by the
-[execution boundary](execution.md#runtime-readiness-and-host-boundaries).
+behavior. In that case, stdout contains the shared diagnostic envelope with
+no error diagnostic, and stderr reports that the checked program is not
+executable. No run envelope is produced. Reachable `begin` and `defer` forms
+are executable and do not create such a blocker. Their runtime behavior is
+specified by the [execution boundary](execution.md#runtime-readiness-and-host-boundaries).
 
-The gate examines the selected entry closure. It includes reachable
-declarations, aliases, type and constructor paths, handler bindings and
-clauses, written imports, source-path-derived module identities, and loaded
-direct dependencies. An invalid path or declaration outside that closure, an
+After the [whole-project source and variance gates](command-run.md#analysis-and-execution-gates),
+the remaining semantic and lowering gates examine the selected entry closure.
+It includes reachable declarations, aliases, type and constructor paths,
+handler bindings and clauses, written imports, source-path-derived module
+identities, and loaded direct dependencies. An invalid path or declaration outside that closure, an
 unused import path, an unselected source path, or an unloaded manifest
 dependency does not block an otherwise valid selected entry. Recovery
 ambiguity remains a diagnostic error and is not converted into a recovered
-name. The whole-project named-generic and function variance gate above is the
-exception to this reachability rule.
+name.
 
 ## Runtime failures
 

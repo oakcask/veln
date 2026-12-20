@@ -31,8 +31,11 @@ even when `--json` is present; they do not produce a run JSON envelope.
 
 Parse, selected source-path module identity, entry resolution, argument
 conversion, selected semantic diagnostics, reachable holes, checked-core
-readiness, and typed-IR readiness all gate backend launch. Reachability follows
-qualified calls through selected-file imports. An explicit alias qualifier and
+readiness, and typed-IR readiness all gate backend launch. Source errors in
+loaded code, including parse errors, and invalid module-header casing block
+entry selection even when the selected entry would not reach that code.
+Reachability for the remaining semantic diagnostics follows qualified calls
+through selected-file imports. An explicit alias qualifier and
 the import's full written path select the same target identity for reachability;
 the [name-resolution specification](name-resolution.md#explicit-import-aliases)
 defines their lookup boundary, including the importing package and module that
@@ -161,12 +164,17 @@ coordination produces a bounded pre-launch error; remnants are never executed.
 ## Human output and errors
 
 Human mode forwards process stdout and stderr and returns the Java status for
-ordinary runtime failures. Contract failures identify the failed clause at its
-source span and place blame and related facts in diagnostic details. Decode,
-schema, byte-write, and protocol failures use the diagnostic shapes routed by
-[run JSON](run-json.md). When the JVM renders a Veln diagnostic, it prints
-related cleanup failures after the primary diagnostic in cleanup execution
-order. Runtime trace files remain isolated to this invocation.
+ordinary runtime failures. For a violated contract, the JVM prints the
+clause, predicate, function, blame, source path, and node identifier. The
+structured clause span is available in
+[run JSON](run-json.md#runtime-failures). Decode, schema, byte-write, and
+protocol failures use the diagnostic shapes routed by [run JSON](run-json.md).
+
+When the JVM renders a Veln diagnostic, it prints related cleanup failures
+after the primary diagnostic in cleanup execution order. If the entry returns
+an `Err(JoinError)` that carries cleanup failures, the CLI appends those
+failures to the human result report in the same order. Runtime trace files
+remain isolated to this invocation.
 
 An excluded constructor returned by explicit schema runtime validation reports
 `schema.variant_refinement_mismatch` at the exact supplied byte offset. A
