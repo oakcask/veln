@@ -1,6 +1,10 @@
 use std::{borrow::Cow, sync::Arc};
 
 use super::*;
+use crate::adt::{
+    descriptors::AdtConstructor,
+    registry::{AdtRegistry, VariantLookup},
+};
 use crate::operator_rules::ConstantIntegers;
 
 /// The checker's recovery type and the independently established shape can
@@ -10,6 +14,8 @@ use crate::operator_rules::ConstantIntegers;
 pub(super) struct DivisorTypeEvidence {
     expressions: HashMap<NodeId, Evidence>,
     bindings: HashMap<usize, Evidence>,
+    constructor_results: HashMap<NodeId, Evidence>,
+    constructor_patterns: HashMap<NodeId, ConstructorSelection>,
 }
 
 #[derive(Clone, Default)]
@@ -19,6 +25,7 @@ enum Evidence {
     Conflict,
     Typed(Type),
     Record(Arc<RecordEvidence>),
+    Constructor(Arc<ConstructorEvidence>),
 }
 
 struct RecordEvidence {
@@ -26,6 +33,28 @@ struct RecordEvidence {
     // Projection can survive differences in record shape. Whole-record
     // equality still requires one established label set.
     consistent_labels: bool,
+}
+
+struct ConstructorSelection {
+    identity: String,
+    variant: String,
+}
+
+impl From<AdtConstructor<'_>> for ConstructorSelection {
+    fn from(constructor: AdtConstructor<'_>) -> Self {
+        Self {
+            identity: constructor.descriptor.identity(),
+            variant: constructor.variant.name.clone(),
+        }
+    }
+}
+
+struct ConstructorEvidence {
+    identity: String,
+    variants: BTreeMap<String, Vec<Evidence>>,
+    // A checked whole type may be used by equality, but never to fill a
+    // missing or conflicting payload of a constructed value.
+    whole_type: Option<Type>,
 }
 
 impl Evidence {
@@ -59,7 +88,45 @@ impl Evidence {
             Self::Typed(ty) => ty.record_field(name).map_or(Self::Missing, Self::from_type),
             Self::Record(record) => record.fields.get(name).cloned().unwrap_or_default(),
             Self::Conflict => Self::Conflict,
-            Self::Missing => Self::Missing,
+            Self::Constructor(_) | Self::Missing => Self::Missing,
+        }
+    }
+
+    fn payload(&self, selected: &ConstructorSelection, index: usize, adts: &AdtRegistry) -> Self {
+        match self {
+            Self::Constructor(constructed) if constructed.identity == selected.identity => {
+                constructed
+                    .variants
+                    .get(&selected.variant)
+                    .and_then(|fields| fields.get(index))
+                    .cloned()
+                    .unwrap_or_default()
+            }
+            Self::Typed(ty) => {
+                let Some(descriptor) = adts
+                    .descriptor_for_type(ty)
+                    .filter(|descriptor| descriptor.identity() == selected.identity)
+                    .filter(|_| admits_variant(ty, &selected.variant))
+                else {
+                    return Self::Missing;
+                };
+                let VariantLookup::Found(variant) =
+                    adts.variant_for_descriptor(descriptor, &selected.variant)
+                else {
+                    return Self::Missing;
+                };
+                adt::payload_type(
+                    ty,
+                    AdtConstructor {
+                        descriptor,
+                        variant,
+                    },
+                    index,
+                )
+                .map_or(Self::Missing, |ty| Self::from_type(&ty))
+            }
+            Self::Conflict => Self::Conflict,
+            _ => Self::Missing,
         }
     }
 
@@ -82,21 +149,34 @@ impl Evidence {
                     .collect::<Option<_>>()?;
                 Some(Cow::Owned(Type::Record(fields)))
             }
+            Self::Constructor(value) => value.whole_type.as_ref().map(Cow::Borrowed),
             _ => self.ty().map(Cow::Borrowed),
         }
     }
 
-    fn join(self, other: Self) -> Self {
+    fn join(self, other: Self, adts: &AdtRegistry) -> Self {
         match (self, other) {
             (Self::Missing, known) | (known, Self::Missing) => known,
             (Self::Typed(left), Self::Typed(right)) if left == right => Self::Typed(left),
-            (Self::Record(left), Self::Record(right)) => Self::Record(left.join(right)),
+            (Self::Record(left), Self::Record(right)) => Self::Record(left.join(right, adts)),
             (Self::Typed(Type::Record(left)), Self::Typed(Type::Record(right))) => {
-                Self::from_record_type(&left).join(Self::from_record_type(&right))
+                Self::from_record_type(&left).join(Self::from_record_type(&right), adts)
             }
             (Self::Record(fields), Self::Typed(Type::Record(typed)))
             | (Self::Typed(Type::Record(typed)), Self::Record(fields)) => {
-                Self::Record(fields).join(Self::from_record_type(&typed))
+                Self::Record(fields).join(Self::from_record_type(&typed), adts)
+            }
+            (Self::Constructor(left), Self::Constructor(right))
+                if left.identity == right.identity =>
+            {
+                Self::Constructor(left.join(right, adts))
+            }
+            (Self::Constructor(value), Self::Typed(ty))
+            | (Self::Typed(ty), Self::Constructor(value)) => {
+                ConstructorEvidence::from_type(ty, &value.identity, adts)
+                    .map_or(Self::Conflict, |other| {
+                        Self::Constructor(value.join(Arc::new(other), adts))
+                    })
             }
             _ => Self::Conflict,
         }
@@ -104,7 +184,7 @@ impl Evidence {
 }
 
 impl RecordEvidence {
-    fn join(self: Arc<Self>, other: Arc<Self>) -> Arc<Self> {
+    fn join(self: Arc<Self>, other: Arc<Self>, adts: &AdtRegistry) -> Arc<Self> {
         if Arc::ptr_eq(&self, &other) {
             return self;
         }
@@ -118,12 +198,79 @@ impl RecordEvidence {
             .map(|name| {
                 let lhs = left.get(name).cloned().unwrap_or_default();
                 let rhs = right.get(name).cloned().unwrap_or_default();
-                (name.clone(), lhs.join(rhs))
+                (name.clone(), lhs.join(rhs, adts))
             })
             .collect();
         Arc::new(Self {
             fields,
             consistent_labels,
+        })
+    }
+}
+
+fn admits_variant(ty: &Type, variant: &str) -> bool {
+    match ty {
+        Type::VariantRefinement { variants, .. } => variants.iter().any(|case| case == variant),
+        _ => true,
+    }
+}
+
+impl ConstructorEvidence {
+    fn from_type(ty: Type, identity: &str, adts: &AdtRegistry) -> Option<Self> {
+        let descriptor = adts.descriptor_for_type(&ty)?;
+        if descriptor.identity() != identity {
+            return None;
+        }
+        let variants = descriptor
+            .variants
+            .iter()
+            .filter(|variant| admits_variant(&ty, &variant.name))
+            .map(|variant| {
+                let payloads = (0..variant.payload_fields.len())
+                    .map(|index| {
+                        adt::payload_type(
+                            &ty,
+                            AdtConstructor {
+                                descriptor,
+                                variant,
+                            },
+                            index,
+                        )
+                        .map_or(Evidence::Missing, |ty| Evidence::from_type(&ty))
+                    })
+                    .collect();
+                (variant.name.clone(), payloads)
+            })
+            .collect();
+        Some(Self {
+            identity: identity.to_owned(),
+            variants,
+            whole_type: Some(ty),
+        })
+    }
+
+    fn join(self: Arc<Self>, other: Arc<Self>, adts: &AdtRegistry) -> Arc<Self> {
+        if Arc::ptr_eq(&self, &other) {
+            return self;
+        }
+        let mut variants = self.variants.clone();
+        for (variant, right) in &other.variants {
+            variants
+                .entry(variant.clone())
+                .and_modify(|left| {
+                    debug_assert_eq!(left.len(), right.len(), "resolved variant changed arity");
+                    for (lhs, rhs) in left.iter_mut().zip(right) {
+                        *lhs = std::mem::take(lhs).join(rhs.clone(), adts);
+                    }
+                })
+                .or_insert_with(|| right.clone());
+        }
+        Arc::new(Self {
+            identity: self.identity.clone(),
+            variants,
+            whole_type: (self.whole_type == other.whole_type)
+                .then(|| self.whole_type.clone())
+                .flatten(),
         })
     }
 }
@@ -149,7 +296,49 @@ impl FunctionChecker<'_> {
                 let (_, declared_span) = self.local_names.get(name)?;
                 (index >= start && declared_span == span).then_some(index)
             };
-            evidence.bind_pattern(evidence.get(value), pattern, &admitted_position);
+            evidence.bind_pattern(
+                evidence.get(value),
+                pattern,
+                &admitted_position,
+                &self.environment.adts,
+            );
+        }
+    }
+
+    pub(super) fn observe_divisor_constructor_pattern(
+        &mut self,
+        pattern: &Pattern,
+        selected: Option<AdtConstructor<'_>>,
+    ) {
+        if let Some(facts) = &mut self.divisor_type_evidence {
+            if let Some(constructor) = selected {
+                facts
+                    .constructor_patterns
+                    .insert(pattern.node_id, constructor.into());
+            } else {
+                facts.constructor_patterns.remove(&pattern.node_id);
+            }
+        }
+    }
+
+    pub(super) fn observe_divisor_constructor_result(
+        &mut self,
+        expr: &Expr,
+        args: &[Expr],
+        selected: AdtConstructor<'_>,
+        ty: Option<&Type>,
+    ) {
+        if let Some(facts) = &mut self.divisor_type_evidence {
+            let ConstructorSelection { identity, variant } = selected.into();
+            let payloads = args.iter().map(|arg| facts.get(arg)).collect();
+            facts.constructor_results.insert(
+                expr.node_id,
+                Evidence::Constructor(Arc::new(ConstructorEvidence {
+                    identity,
+                    variants: BTreeMap::from([(variant, payloads)]),
+                    whole_type: ty.cloned(),
+                })),
+            );
         }
     }
 
@@ -229,6 +418,7 @@ impl DivisorTypeEvidence {
         value: Evidence,
         pattern: &Pattern,
         admitted_position: &impl Fn(&str, &SourceSpan) -> Option<usize>,
+        adts: &AdtRegistry,
     ) {
         match &pattern.kind {
             PatternKind::Binding(name) => {
@@ -238,7 +428,23 @@ impl DivisorTypeEvidence {
             }
             PatternKind::Record(fields) => {
                 for field in fields {
-                    self.bind_pattern(value.field(&field.name), &field.pattern, admitted_position);
+                    self.bind_pattern(
+                        value.field(&field.name),
+                        &field.pattern,
+                        admitted_position,
+                        adts,
+                    );
+                }
+            }
+            PatternKind::Constructor { args, .. } => {
+                for (index, arg) in args.iter().enumerate() {
+                    let payload = self
+                        .constructor_patterns
+                        .get(&pattern.node_id)
+                        .map_or(Evidence::Missing, |selected| {
+                            value.payload(selected, index, adts)
+                        });
+                    self.bind_pattern(payload, arg, admitted_position, adts);
                 }
             }
             _ => {}
@@ -251,7 +457,7 @@ impl DivisorTypeEvidence {
         ty: &Type,
         local: Option<usize>,
         refused: bool,
-        adts: &crate::adt::registry::AdtRegistry,
+        adts: &AdtRegistry,
     ) {
         let inferred = || {
             if refused {
@@ -278,18 +484,24 @@ impl DivisorTypeEvidence {
                 else_branch: Some(_),
                 ..
             }
-            | ExprKind::Match { .. } => self.control_flow_result(expr),
+            | ExprKind::Match { .. } => self.control_flow_result(expr, adts),
             ExprKind::Prefix { expr, .. } if self.get(expr).ty() == Some(ty) => {
                 Evidence::from_type(ty)
             }
             ExprKind::Prefix { .. } => Evidence::Missing,
             ExprKind::Binary {
                 op: BinaryOp::PipeGreater,
+                right,
                 ..
-            } => inferred(),
-            ExprKind::Binary { op, left, right } => {
-                self.operator_result(*op, left, right, ty, adts)
-            }
+            } => self
+                .constructor_results
+                .remove(&right.node_id)
+                .unwrap_or_else(inferred),
+            ExprKind::Call { .. } => self
+                .constructor_results
+                .remove(&expr.node_id)
+                .unwrap_or_else(inferred),
+            ExprKind::Binary { op, left, right } => self.operator_result(*op, left, right, adts),
             _ => inferred(),
         };
         self.expressions.insert(expr.node_id, evidence);
@@ -303,16 +515,12 @@ impl DivisorTypeEvidence {
         )
     }
 
-    fn vector_result(&self, items: &[Expr], adts: &crate::adt::registry::AdtRegistry) -> Evidence {
+    fn vector_result(&self, items: &[Expr], adts: &AdtRegistry) -> Evidence {
         self.collection_member_type(items.iter(), adts)
             .map_or(Evidence::Missing, |item| Evidence::Typed(Type::vec(item)))
     }
 
-    fn dictionary_result(
-        &self,
-        entries: &[veln_ast::DictEntry],
-        adts: &crate::adt::registry::AdtRegistry,
-    ) -> Evidence {
+    fn dictionary_result(&self, entries: &[veln_ast::DictEntry], adts: &AdtRegistry) -> Evidence {
         let keys = self.collection_member_type(entries.iter().map(|entry| &entry.key), adts);
         let values = self.collection_member_type(entries.iter().map(|entry| &entry.value), adts);
         keys.zip(values).map_or(Evidence::Missing, |(key, value)| {
@@ -323,7 +531,7 @@ impl DivisorTypeEvidence {
     fn collection_member_type<'a>(
         &self,
         members: impl IntoIterator<Item = &'a Expr>,
-        adts: &crate::adt::registry::AdtRegistry,
+        adts: &AdtRegistry,
     ) -> Option<Type> {
         // The checker's ordinary collection inference discards refused members.
         // For type evidence, use every member whose type is established even
@@ -357,7 +565,7 @@ impl DivisorTypeEvidence {
         }
     }
 
-    fn control_flow_result(&self, expr: &Expr) -> Evidence {
+    fn control_flow_result(&self, expr: &Expr, adts: &AdtRegistry) -> Evidence {
         match &expr.kind {
             ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => match body.last() {
                 Some(BodyLine {
@@ -375,11 +583,11 @@ impl DivisorTypeEvidence {
                 .chain(else_if_branches.iter().map(|branch| &branch.expr))
                 .chain(std::iter::once(alternative.as_ref()))
                 .map(|branch| self.get(branch))
-                .fold(Evidence::Missing, Evidence::join),
+                .fold(Evidence::Missing, |left, right| left.join(right, adts)),
             ExprKind::Match { arms, .. } => arms
                 .iter()
                 .map(|arm| self.get(&arm.expr))
-                .fold(Evidence::Missing, Evidence::join),
+                .fold(Evidence::Missing, |left, right| left.join(right, adts)),
             _ => unreachable!("expected a block or branches with a result"),
         }
     }
@@ -389,8 +597,7 @@ impl DivisorTypeEvidence {
         op: BinaryOp,
         left: &Expr,
         right: &Expr,
-        result: &Type,
-        adts: &crate::adt::registry::AdtRegistry,
+        adts: &AdtRegistry,
     ) -> Evidence {
         let left = self.get(left);
         let right = self.get(right);
@@ -412,17 +619,34 @@ impl DivisorTypeEvidence {
             // Neither a missing input nor an input conflict is a result conflict.
             return Evidence::Missing;
         };
-        let satisfied = match op {
-            BinaryOp::And | BinaryOp::Or => *lhs == Type::bool() && lhs == rhs,
-            BinaryOp::Less | BinaryOp::LessEqual | BinaryOp::Greater | BinaryOp::GreaterEqual => {
-                (*lhs == Type::int() || *lhs == Type::float()) && lhs == rhs
-            }
-            _ => lhs == result && rhs == result,
-        };
-        if satisfied {
-            Evidence::from_type(result)
-        } else {
-            Evidence::Missing
+        if lhs != rhs {
+            return Evidence::Missing;
         }
+        let result = match op {
+            BinaryOp::And | BinaryOp::Or if *lhs == Type::bool() => Type::bool(),
+            BinaryOp::Less | BinaryOp::LessEqual | BinaryOp::Greater | BinaryOp::GreaterEqual
+                if *lhs == Type::int() || *lhs == Type::float() =>
+            {
+                Type::bool()
+            }
+            BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide
+                if *lhs == Type::int() || *lhs == Type::float() =>
+            {
+                lhs.clone()
+            }
+            BinaryOp::Remainder
+            | BinaryOp::BitwiseOr
+            | BinaryOp::BitwiseXor
+            | BinaryOp::BitwiseAnd
+            | BinaryOp::ShiftLeft
+            | BinaryOp::ShiftRight
+            | BinaryOp::ShiftRightLogical
+                if *lhs == Type::int() =>
+            {
+                Type::int()
+            }
+            _ => return Evidence::Missing,
+        };
+        Evidence::Typed(result)
     }
 }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::types::TypeParameterIdentityContext;
+use veln_ast::BinaryOp;
 
 pub(crate) struct PrivateCallSiteConstraintContext<'a> {
     pub(crate) uses: &'a [UseDecl],
@@ -331,7 +332,14 @@ pub(crate) fn collect_private_call_site_expr_constraints(
 ) {
     match &expr.kind {
         ExprKind::Call { callee, args } => {
-            collect_private_call_site_call_constraints(callee, args, expected, context);
+            collect_private_call_site_call_constraints(callee, None, args, expected, context);
+        }
+        ExprKind::Binary {
+            op: BinaryOp::PipeGreater,
+            left,
+            right,
+        } if let ExprKind::Call { callee, args } = &right.kind => {
+            collect_private_call_site_call_constraints(callee, Some(left), args, expected, context);
         }
         ExprKind::List(_)
         | ExprKind::Dict(_)
@@ -453,8 +461,9 @@ pub(crate) fn collect_private_parameter_constraints(
     }
 }
 
-pub(crate) fn collect_private_call_site_call_constraints(
+fn collect_private_call_site_call_constraints(
     callee: &Expr,
+    piped: Option<&Expr>,
     args: &[Expr],
     expected: Option<&Type>,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
@@ -465,31 +474,32 @@ pub(crate) fn collect_private_call_site_call_constraints(
         context.current_package,
         context.constraints.function_by_path,
     ) else {
+        if let Some(piped) = piped {
+            collect_private_call_site_expr_constraints(piped, expected, context);
+        }
         collect_private_call_site_non_target_call_args(callee, args, expected, context);
         return;
     };
 
-    let is_recursive_edge = context.caller_key == Some(&target_key);
-    if !is_recursive_edge
-        && let Some((omitted_params, omitted_return)) =
-            context.constraints.omitted_private_slots.get(&target_key)
+    if let Some((omitted_params, omitted_return)) =
+        context.constraints.omitted_private_slots.get(&target_key)
     {
-        collect_private_omitted_call_constraints(
-            &target_key,
-            args,
-            expected,
-            omitted_params,
-            *omitted_return,
-            context,
-        );
-    }
-
-    if context
-        .constraints
-        .omitted_private_slots
-        .contains_key(&target_key)
-    {
+        if context.caller_key != Some(&target_key) {
+            collect_private_omitted_call_constraints(
+                &target_key,
+                piped.into_iter().chain(args),
+                expected,
+                omitted_params,
+                *omitted_return,
+                context,
+            );
+        } else if let Some(piped) = piped {
+            collect_private_call_site_expr_constraints(piped, expected, context);
+        }
         return;
+    }
+    if let Some(piped) = piped {
+        collect_private_call_site_expr_constraints(piped, expected, context);
     }
     let Some(target_params) = context
         .constraints
@@ -507,64 +517,58 @@ pub(crate) fn collect_private_call_site_call_constraints(
     }
 }
 
-fn collect_private_omitted_call_constraints(
+fn collect_private_omitted_call_constraints<'a>(
     target_key: &FunctionKey,
-    args: &[Expr],
+    args: impl Iterator<Item = &'a Expr>,
     expected: Option<&Type>,
     omitted_params: &[bool],
     omitted_return: bool,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
 ) {
-    if let Some(target_params) = context
-        .constraints
-        .signatures_by_path
-        .get(target_key)
-        .map(|signature| signature.params.to_vec())
-    {
-        for (index, arg) in args.iter().enumerate() {
-            if omitted_params.get(index).copied().unwrap_or(false) {
-                let mut failures = 0;
-                let actual = infer_private_signature_expr_type_with_failures(
-                    arg,
-                    None,
-                    context.current_module,
-                    context.current_package,
-                    context.constraints.uses,
-                    context.bindings,
-                    Some(context.constraints.signatures_by_path),
-                    context.constraints.returns_by_path,
-                    context.constraints.adts,
-                    &mut failures,
-                );
-                // Recovery shapes support independent diagnostics, not an
-                // omitted signature slot. In particular, an unresolved unused
-                // explicit binder can leave a concrete but rejected result.
-                // Whole-expression refusal still rejects invocation evidence.
-                // Only an independently eligible selected value may constrain
-                // this omitted slot despite a rejected sibling computation.
-                if !actual.signature_constraint_recovery().has_recovery()
-                    && !actual.ty.contains_unknown()
-                {
-                    update_private_signature_param(
-                        context.constraints.functions,
-                        target_key,
-                        index,
-                        actual.ty,
-                        context.constraints.changed,
-                    );
-                }
+    let Some(signature) = context.constraints.signatures_by_path.get(target_key) else {
+        return;
+    };
+    let target_params = signature.params.to_vec();
+    let variadic = signature.variadic.clone();
+    let mut return_bound = expected.filter(|ty| omitted_return && !ty.contains_unknown());
+    for (index, arg) in args.enumerate() {
+        let arg_expected = target_params
+            .get(index)
+            .or(variadic.as_ref())
+            .filter(|ty| private_expected_can_constrain(ty));
+        // A complete expected result is not a contribution from a refused
+        // application. Inspect possible refusal under the parameter context,
+        // including written parameters, without committing scratch inference.
+        // Keep walking children: independent calls have their own witnesses.
+        if return_bound.is_some() && initializer_may_carry_recovery(arg, context.bindings) {
+            #[cfg(test)]
+            private_inference_counters::record_omitted_return_argument_recheck();
+            context.bindings.begin_inference_transaction();
+            let actual = infer_private_call_site_argument(arg, arg_expected, context);
+            context.bindings.rollback_inference_transaction();
+            if actual.has_rejected_value() || !actual.accepted {
+                return_bound = None;
             }
-            let arg_expected = target_params
-                .get(index)
-                .filter(|ty| private_expected_can_constrain(ty));
-            collect_private_call_site_expr_constraints(arg, arg_expected, context);
         }
+        if omitted_params.get(index).copied().unwrap_or(false) {
+            let actual = infer_private_call_site_argument(arg, None, context);
+            // Only independently eligible selected values may constrain an
+            // omitted parameter despite a refused sibling computation.
+            if !actual.signature_constraint_recovery().has_recovery()
+                && !actual.ty.contains_unknown()
+            {
+                update_private_signature_param(
+                    context.constraints.functions,
+                    target_key,
+                    index,
+                    actual.ty,
+                    context.constraints.changed,
+                );
+            }
+        }
+        collect_private_call_site_expr_constraints(arg, arg_expected, context);
     }
-
-    if omitted_return
-        && let Some(expected) = expected
-        && !expected.contains_unknown()
-    {
+    if let Some(expected) = return_bound {
         update_private_signature_return(
             context.constraints.functions,
             target_key,
@@ -572,6 +576,25 @@ fn collect_private_omitted_call_constraints(
             context.constraints.changed,
         );
     }
+}
+
+fn infer_private_call_site_argument(
+    arg: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateCallSiteExprContext<'_, '_>,
+) -> expression_outcome::PrivateExprInference {
+    infer_private_signature_expr_type_with_failures(
+        arg,
+        expected,
+        context.current_module,
+        context.current_package,
+        context.constraints.uses,
+        context.bindings,
+        Some(context.constraints.signatures_by_path),
+        context.constraints.returns_by_path,
+        context.constraints.adts,
+        &mut 0,
+    )
 }
 
 pub(crate) fn collect_private_call_site_non_target_call_args(

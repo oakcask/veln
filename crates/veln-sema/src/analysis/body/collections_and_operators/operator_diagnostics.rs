@@ -53,10 +53,10 @@ impl<'a> FunctionChecker<'a> {
         if self.module_initializer || !self.constant_integers.is_zero_divisor(op, right) {
             return;
         }
-        if self
+        if !self
             .divisor_type_evidence
             .as_ref()
-            .is_some_and(|facts| !facts.has_int(left) || !facts.has_int(right))
+            .is_some_and(|facts| facts.has_int(left) && facts.has_int(right))
         {
             return;
         }

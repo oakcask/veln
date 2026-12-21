@@ -60,7 +60,16 @@ pub(super) fn visit_effect_initializer(
         bindings,
     );
     if let Some(result_facts) = result_facts {
-        result_facts.apply_to_pattern(pattern, &mut bindings[binding_count..]);
+        result_facts.apply_to_pattern(
+            pattern,
+            &ty,
+            &mut bindings[binding_count..],
+            PatternResultContext {
+                current_module,
+                uses: context.uses,
+                adts: context.adts,
+            },
+        );
     }
     if matches!(pattern.kind, PatternKind::Binding(_))
         && let Some(binding) = bindings.get_mut(binding_count)

@@ -19,10 +19,23 @@ impl FunctionChecker<'_> {
     // comparison against that shape would report a second failure. Partial
     // aggregate recovery does not erase independent shape checks.
     pub(super) fn expression_value_is_wholly_rejected(&self, expr: &Expr, expected: &Type) -> bool {
-        self.expression_has_negative_input(expr)
-            && self
-                .expression_result_facts(expr, Some(expected), true)
-                .rejects_whole_value()
+        self.call_refused_by_divisor(expr)
+            || (self.expression_has_negative_input(expr)
+                && self
+                    .expression_result_facts(expr, Some(expected), true)
+                    .rejects_whole_value())
+    }
+
+    fn call_refused_by_divisor(&self, expr: &Expr) -> bool {
+        let node = match &expr.kind {
+            ExprKind::Binary {
+                op: BinaryOp::PipeGreater,
+                right,
+                ..
+            } => right.node_id,
+            _ => expr.node_id,
+        };
+        self.rejected_divisor_call_results.contains(&node)
     }
 
     #[inline(never)]
@@ -51,6 +64,9 @@ impl FunctionChecker<'_> {
         expected: Option<&Type>,
         failed_producer: bool,
     ) -> EffectExpressionResultFacts {
+        if self.call_refused_by_divisor(expr) {
+            return EffectExpressionResultFacts::refused();
+        }
         // Admitted expressions without refused lexical inputs have no negative
         // paths to transport. Do not recheck a clean numeric/call tree merely
         // because an unrelated source prefix failed.

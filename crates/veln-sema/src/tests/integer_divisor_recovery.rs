@@ -1,3 +1,5 @@
+mod joined_payloads;
+
 use super::analysis_fixture::{analyze, facts};
 use crate::semantic_model::Type;
 
@@ -631,4 +633,130 @@ fn assert_divisor_without_mismatch(diagnostics: &[super::Diagnostic], case: &str
         diagnostics.iter().all(|d| d.id != "type.mismatch"),
         "{case}: {diagnostics:#?}"
     );
+}
+
+#[test]
+fn refused_application_cannot_supply_a_private_result_expectation() {
+    for (case, setup, application, independent, result, admitted) in [
+        (
+            "refused direct",
+            "",
+            "make(x / 0)",
+            true,
+            Type::bool(),
+            false,
+        ),
+        (
+            "refused saved argument",
+            "let bad: Int = x / 0",
+            "make(bad)",
+            true,
+            Type::bool(),
+            false,
+        ),
+        (
+            "refused prefix with an independent nested call",
+            "",
+            "make(begin\n x / 0\n let checked_nested: Vec<Bool> = nested(1)\n 1\n end)",
+            true,
+            Type::bool(),
+            false,
+        ),
+        (
+            "refused pipeline",
+            "",
+            "(x / 0) |> make()",
+            true,
+            Type::bool(),
+            false,
+        ),
+        ("independent only", "", "", true, Type::bool(), false),
+        ("clean direct", "", "make(x)", false, Type::int(), true),
+        (
+            "clean pipeline",
+            "",
+            "x |> make()",
+            false,
+            Type::int(),
+            true,
+        ),
+    ] {
+        let caller = if application.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "fn caller(x: Int) -> ()\n {setup}\n let result: Vec<Int> = {application}\n ()\nend\n"
+            )
+        };
+        let independent = if independent {
+            "fn independent() -> Vec<Bool>\n make(1)\nend\n"
+        } else {
+            ""
+        };
+        let nested = if application.contains("nested(1)") {
+            "fn nested(value: Int)\n []\nend\n"
+        } else {
+            ""
+        };
+        let source = format!("fn make(value: Int)\n []\nend\n{nested}{caller}{independent}");
+        let (fixture, diagnostics) = analyze(&source);
+        assert_eq!(
+            diagnostics
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>(),
+            if !application.is_empty() && !admitted {
+                vec!["type.division_by_zero"]
+            } else {
+                vec![]
+            },
+            "{case}: {diagnostics:#?}",
+        );
+        assert_eq!(
+            fixture.environment.function("make").unwrap().return_type,
+            Type::vec(result),
+            "{case}"
+        );
+        if !nested.is_empty() {
+            assert_eq!(
+                fixture.environment.function("nested").unwrap().return_type,
+                Type::vec(Type::bool()),
+                "{case}"
+            );
+        }
+        #[cfg(feature = "typing-oracle")]
+        {
+            let (_, bodies) = crate::typing_oracle::observations::observe_module(&fixture);
+            for (index, function) in fixture.functions.iter().enumerate() {
+                let (initializer, expected) = match function.name.as_deref() {
+                    Some("caller") => (true, admitted),
+                    Some("independent") => (false, true),
+                    _ => continue,
+                };
+                let (veln_ast::BodyLineKind::Let { expr, .. }
+                | veln_ast::BodyLineKind::Expr { expr }) =
+                    &function.body[function.body.len() - 1 - usize::from(initializer)].kind
+                else {
+                    panic!("{case}: expected a call line");
+                };
+                let call = match &expr.kind {
+                    veln_ast::ExprKind::Binary {
+                        op: veln_ast::BinaryOp::PipeGreater,
+                        right,
+                        ..
+                    } => right,
+                    _ => expr,
+                };
+                assert_eq!(
+                    bodies[index]
+                        .decisions
+                        .get(&call.node_id)
+                        .map(|d| d.admitted),
+                    Some(expected),
+                    "{case}: {:?}",
+                    function.name
+                );
+            }
+        }
+    }
 }

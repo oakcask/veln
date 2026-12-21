@@ -133,23 +133,34 @@ pub(super) fn annotated_payload_carrier(
             })
 }
 
-// Constructor selectors use decimal ordinals in the same sparse path tree as
-// record selectors. Source record identifiers cannot be decimal ordinals, so
-// nested record/payload paths remain distinct without changing shared facts.
+// Resolved owner and tag distinguish equal ordinals in different constructors.
+// The separator cannot occur in source record field names.
+fn private_payload_key(owner: &str, variant: &str, index: usize) -> String {
+    format!("{owner}::{variant}#{index}")
+}
+
 pub(super) fn private_constructor_constraints(
+    constructor: AdtConstructor<'_>,
     payloads: Vec<(usize, crate::semantic_model::ResultRecovery)>,
 ) -> crate::semantic_model::ResultRecovery {
+    let owner = constructor.descriptor.identity();
+    let variant = &constructor.variant.name;
     crate::semantic_model::ResultRecovery::record(
         payloads
             .into_iter()
-            .map(|(index, fact)| (index.to_string(), fact))
+            .map(|(index, fact)| (private_payload_key(&owner, variant, index), fact))
             .collect(),
     )
 }
 
 pub(super) fn private_payload_constraints(
     fact: &crate::semantic_model::ResultRecovery,
+    owner: &str,
+    variant: &str,
     index: usize,
 ) -> crate::semantic_model::ResultRecovery {
-    fact.field(&index.to_string())
+    if !fact.has_recovery() || fact.is_whole() {
+        return fact.clone();
+    }
+    fact.field(&private_payload_key(owner, variant, index))
 }

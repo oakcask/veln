@@ -228,9 +228,16 @@ impl<'a> FunctionChecker<'a> {
         let (pattern_bindings_admitted, arm_plan) =
             self.prepare_match_arm_pattern(domain, arm, refined_coverage);
         self.bind_divisor_evidence(domain.scrutinee, &arm.pattern, scope.saved_bindings);
-        domain
-            .result_facts
-            .apply_to_pattern(&arm.pattern, &mut self.bindings[scope.saved_bindings..]);
+        domain.result_facts.apply_to_pattern(
+            &arm.pattern,
+            domain.ty,
+            &mut self.bindings[scope.saved_bindings..],
+            crate::types::PatternResultContext {
+                current_module: self.function.module_name.as_deref(),
+                uses: &self.resolution_uses,
+                adts: &self.environment.adts,
+            },
+        );
         self.push_match_arm_binding_refinement(
             domain.stable_place,
             &arm.pattern,

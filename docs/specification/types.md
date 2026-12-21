@@ -4717,10 +4717,14 @@ selected record field in another branch. Selecting that field directly or
 with an unannotated `let` pattern does not establish an `Int` operand.
 
 A plain binding pattern in a `match` arm takes its type evidence from the
-scrutinee. A binding in a record pattern takes it from that field of the
-scrutinee. Conflicting field types do not establish an `Int` operand in the
-arm, even if error recovery gives the binding type `Int`. A rejected duplicate
-binding does not replace the evidence for the admitted binding.
+scrutinee. A binding in a record pattern takes it from the selected field. A
+binding in a constructor pattern takes it from the selected argument of the
+resolved variant, not from the recovered type of the binding. These selections
+compose: `Box({item: chosen})` takes its evidence from `item` in the first
+argument to `Box`. Conflicting field types do not establish an `Int` operand
+in the arm. A branch that establishes no result type does not contribute a
+conflicting type. A rejected duplicate binding does not replace the evidence
+for the admitted binding.
 
 Structural equality follows the same distinction between an established type
 and a recovery type:
@@ -4750,8 +4754,15 @@ if both branches produce valid `Int` values. In a `match`, a literal pattern
 requires the value it compares, including a selected field or constructor
 argument. A wildcard does not read that component for selection. A binding
 pattern can carry the refusal to a later use of the bound value without
-requiring the value for selection. A binding annotation does not make a
-refused result admissible.
+requiring the value for selection. Joining and saving constructor values
+preserve refusal at the selected variant and argument position. A binding
+annotation does not make a refused result admissible.
+
+An application with a refused argument does not constrain the callee’s
+omitted private return type, even if the call has a complete expected type
+and the parameter type is written. This also applies to the argument supplied
+by a pipeline. An independently accepted call can still constrain the same
+return type.
 
 The rule does not apply to `Float` division, predicates in contracts or
 `satisfy`, schema expressions, or immutable module initializers. A divisor
@@ -4767,9 +4778,10 @@ type evidence. The case in
 conflicting and independently typed fields as well as rejected duplicate
 bindings. The `integer-zero-divisor-record-evidence` example checks whether
 structural equality supplies competing type evidence. The
-`integer-zero-divisor-aggregate-recovery` and
-`integer-zero-divisor-required-inputs` examples check that refused results
-do not constrain private signatures.
+`integer-zero-divisor-constructor-evidence` example checks both operators
+through constructor payloads. The `integer-zero-divisor-aggregate-recovery`,
+`integer-zero-divisor-required-inputs`, and `integer-zero-divisor-private-context`
+examples check that refused results do not constrain private signatures.
 
 ### Closed scalar expression folding
 

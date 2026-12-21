@@ -388,11 +388,17 @@ fn infer_private_let_line(
         // in the enclosing query, independently of all recovered local types.
         collect_pattern_bindings(pattern, &ty, context.bindings);
     }
-    apply_result_recovery_to_pattern(pattern, &recovery_only, &mut context.bindings[count..]);
-    apply_selected_constraints_to_pattern(
+    apply_pattern_result_facts(
         pattern,
+        &ty,
+        Some(&recovery_only),
         selected_constraints.as_ref(),
         &mut context.bindings[count..],
+        Some(PatternResultContext {
+            current_module: context.current_module,
+            uses: context.uses,
+            adts: context.adts,
+        }),
     );
     if context.bindings.len() > count {
         context.bindings.link_monotype_alias(count, alias_source);

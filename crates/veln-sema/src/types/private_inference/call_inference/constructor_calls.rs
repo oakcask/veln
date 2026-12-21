@@ -37,7 +37,10 @@ pub(super) fn infer_private_constructor_call(
     let ty = adt::refined_constructed_type_from_args(constructor, &inferred_type_args);
     let mut outcome = PrivateExprInference::successful(ty);
     if !rejected_payloads.is_empty() {
-        outcome.selected_constraints = Some(private_constructor_constraints(rejected_payloads));
+        outcome.selected_constraints = Some(private_constructor_constraints(
+            constructor,
+            rejected_payloads,
+        ));
     }
     outcome
 }

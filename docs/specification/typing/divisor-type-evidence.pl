@@ -18,6 +18,8 @@ index_divisor_evidence(I,node(F,Match,match,[Subject|Arms],_,_,_)) :- !,
     maplist(index_arm_subject(I,F,Match,Subject),Arms).
 index_divisor_evidence(I,arm(Match,Arm,Pattern)) :- !,
     index_binding(I,arm(Match,Arm),false,Pattern,[]).
+index_divisor_evidence(I,node(_,Id,call,[_|Args],_,_,_)) :- !,
+    trie_update(I,divisor_call_arguments(Id),Args).
 index_divisor_evidence(I,node(_,Id,record(Labels),Children,_,_,_)) :- !,
     ( same_length(Labels,Children) -> maplist(index_field(I,Id),Labels,Children) ; true ).
 index_divisor_evidence(I,node(_,Id,K,Children,_,_,_)) :-
@@ -33,7 +35,11 @@ index_parameters(I,F,Params) :-
 index_binding(I,Id,Written,binding(K,_),Steps) :- !,
     reverse(Steps,Path), trie_insert(I,divisor_binding(K),local(Id,Written,Path)).
 index_binding(I,Id,Written,fields(Fields),Steps) :- !,
-    forall(member(Label-Pattern,Fields),index_binding(I,Id,Written,Pattern,[Label|Steps])).
+    forall(member(Label-Pattern,Fields),index_binding(I,Id,Written,Pattern,[field(Label)|Steps])).
+index_binding(I,arm(Match,Arm),false,variant(Names,Args),Steps) :- !,
+    length(Args,Arity),
+    forall(nth0(N,Args,Pattern),
+        index_binding(I,arm(Match,Arm),false,Pattern,[payload(Names,Arity,N)|Steps])).
 index_binding(_,_,_,_,_).
 
 % Match facts and arm facts are indexed separately, so a binding path can
@@ -80,13 +86,23 @@ shape_type(local(Key,_),Rules,I,Path,F,_,Selection,Evidence) :- !,
     ( trie_lookup(I,divisor_parameter(F,Key),Wire), \+ trie_lookup(I,omitted_parameter(F,Key),true) ->
         written_type(Wire,Selection,Evidence)
     ; trie_lookup(I,divisor_binding(Key),Binding),
-      binding_root(I,Binding,F,Id,Written,Prefix), select_path(Prefix,Selection,Selected),
+      binding_root(I,Binding,F,Id,Written,Scope,Prefix),
+      select_path(Prefix,I,Scope,[],Selection,Selected),
       ( Written == true ->
           trie_lookup(I,resolved_local_annotation(Id),Wire), written_type(Wire,Selected,Evidence)
       ; type_evidence(Rules,I,Path,F,Id,Selected,Evidence) ) ).
 shape_type(name(_),_,I,_,_,Id,Selection,Evidence) :- !,
     trie_lookup(I,module_value_reference(Id),Key), trie_lookup(I,published_module_value(Key),Wire),
     written_type(Wire,Selection,Evidence).
+% A selected constructor supplies the owner, tag and positions, not the
+% payload's type. Keep a resultless payload separate from a missing selection.
+shape_type(call,Rules,I,_,F,Id,constructor_selection,known(Constructor)) :- !,
+    source_constructor(Rules,I,F,Id,Constructor).
+shape_type(call,Rules,I,Path,F,Id,payload(Pattern,Arity,N,Rest),Evidence) :- !,
+    type_evidence(Rules,I,Path,F,Id,constructor_selection,known(Constructor)),
+    matches_pattern(Pattern,Arity,Constructor),
+    trie_lookup(I,divisor_call_arguments(Id),Args), nth0(N,Args,Arg),
+    type_evidence(Rules,I,Path,F,Arg,Rest,Evidence).
 shape_type(call,_,I,_,_,Id,Selection,Evidence) :- !,
     trie_lookup(I,decision(Id),decision(_,some(D),true,true,_)),
     \+ trie_lookup(I,local_target(Id),_), \+ trie_lookup(I,pipeline_rhs(Id),true),
@@ -169,10 +185,10 @@ complete_record(Pairs,Evidence) :-
 
 known_field(Label-known(T),Label-T).
 
-binding_root(_,root(F,Id,Written),F,Id,Written,[]).
-binding_root(I,local(arm(Match,Arm),false,Path),F,Id,false,Path) :- !,
+binding_root(_,root(F,Id,Written),F,Id,Written,local,[]).
+binding_root(I,local(arm(Match,Arm),false,Path),F,Id,false,arm(Match,Arm),Path) :- !,
     trie_lookup(I,divisor_arm_subject(Match,Arm),subject(F,Id)).
-binding_root(_,local(Id,Written,Path),_,Id,Written,Path).
+binding_root(_,local(Id,Written,Path),_,Id,Written,local,Path).
 
 written_type(Wire,Selection,Evidence) :- once(observed_type(Wire,T)), selected_type(T,Selection,Evidence).
 selected_type(T,whole,known(T)).
@@ -182,8 +198,30 @@ selected_type(record(Fields),field(Name,Rest),Evidence) :- !,
     memberchk(Name-T,Fields), selected_type(T,Rest,Evidence).
 selected_type(_,field(_,_),conflict).
 
-select_path([],Selection,Selection).
-select_path([Label|Rest],Selection,field(Label,Field)) :- select_path(Rest,Selection,Field).
+select_path([],_,_,_,Selection,Selection).
+select_path([field(Label)|Rest],I,Scope,Before,Selection,field(Label,Field)) :-
+    select_path(Rest,I,Scope,[field(Label)|Before],Selection,Field).
+select_path([payload(Names,Arity,N)|Rest],I,arm(M,A),Before,Selection,payload(Pattern,Arity,N,Payload)) :-
+    ( trie_lookup(I,selected_pattern(M,A,Before),selected(Owner,Tag)) -> Pattern = nominal(Owner,Tag)
+    ; Names = [Tag], Pattern = bare(Tag) ),
+    select_path(Rest,I,arm(M,A),[payload(N)|Before],Selection,Payload).
+
+source_constructor(Rules,I,F,Id,constructor(Owner,Name,Tag,Arity)) :-
+    trie_lookup(I,selected_constructor(Id),selected(Owner,Name,Tag)),
+    trie_lookup(I,call_callee(Id),C), trie_lookup(I,node(C),value(F,name(_),_,_)),
+    \+ trie_lookup(I,pipeline_rhs(Id),true),
+    trie_lookup(I,divisor_call_arguments(Id),Args), length(Args,Arity),
+    constructor_arity(Rules,I,Owner,Name,Tag,Arity).
+
+constructor_arity(Rules,_,builtin,Name,Tag,Arity) :-
+    length(Payloads,Arity), once(derive(Rules,constructor_payloads(adt(builtin,Name,_),Tag,Payloads),_)).
+constructor_arity(_,I,resolved(Owner),_,Tag,Arity) :-
+    trie_lookup(I,payloads(Owner,Tag),descriptor(_,_,_,_,Payloads)), length(Payloads,Arity).
+
+% Only bare tags resolve relative to the known scrutinee constructor. A
+% qualified pattern needs its own resolution fact, including the full owner.
+matches_pattern(bare(Tag),Arity,constructor(_,_,Tag,Arity)).
+matches_pattern(nominal(Owner,Tag),Arity,constructor(resolved(Owner),_,Tag,Arity)).
 
 if_arms([], [implicit_unit]).
 if_arms([Else],[Else]).
@@ -200,6 +238,11 @@ branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence) :-
             complete_record(Pairs,Evidence)
         ; Shape == conflict -> Evidence = conflict
         ; arms_type(Arms,Rules,I,Path,F,whole,Evidence) )
+    ; Selection = payload(Pattern,Arity,_,_) ->
+        % A bare tag alone cannot join payloads of different owners.
+        type_evidence(Rules,I,Path,F,Id,constructor_selection,known(Constructor)),
+        matches_pattern(Pattern,Arity,Constructor),
+        arms_type(Arms,Rules,I,Path,F,Selection,Evidence)
     ; arms_type(Arms,Rules,I,Path,F,Selection,Evidence) ).
 
 arms_type(Arms,Rules,I,Path,F,Selection,Evidence) :-

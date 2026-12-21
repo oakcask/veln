@@ -51,6 +51,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_constant_divisors(Observer,Rules),
     check_divisor_field_evidence(Observer,Rules),
     check_divisor_match_bindings(Observer,Rules),
+    check_divisor_constructor_patterns(Observer,Rules),
     check_divisor_record_equality(Observer,Rules),
     check_divisor_structural_equality(Observer,Rules),
     check_operator_argument_blocks(Observer,Rules),
@@ -1012,26 +1013,45 @@ check_edited_field_divisor(Rules,Facts,Node,Right,Gate) :-
     ; Edited = [refused_divisor(Right,'Divide')|Facts], Error = divisor_operand_evidence('Divide',conflict,known(int),'Divide') ),
     check_edited_divisor(Rules,Edited,Node,Right,Error).
 
-% Check the same source as the CLI range assertions. The arm local must
-% get its type from the selected scrutinee field, not its observed type.
+% Check the same source as the CLI range assertions. A blocked site must
+% be independently explained; accepting a gap would miss the regression.
 check_divisor_match_bindings(Observer,Rules) :-
     read_file_to_string('examples/specification/check/integer-zero-divisor-match-evidence/main.veln',Source,[]),
-    observe(Observer,Source,true,Facts),
-    forall(divisor_match_binding_probe(Name,Gate,Inner),
-        ( ( memberchk(signature(F,Name,_,int,_,true),Facts),
-            memberchk(root(F,expr,M),Facts), memberchk(arm(M,A,fields(_)),Facts),
-            Outer = node(F,A,binary('Remainder'),[_,Right],_,_,_), memberchk(Outer,Facts),
-            check_divisor_match_binding(Rules,Facts,F,Gate,Inner,Outer,Right) -> true
-          ; throw(error(generated_divisor_match_binding_mismatch(Name,Gate,Inner),_)) ) )).
+    % The example's only remainders are the outer operations. Keep the
+    % CLI's exact source for remainder and vary those operators for division.
+    split_string(Source,"%","",Parts), atomics_to_string(Parts,"/",Division),
+    forall(member(Op-Program,['Remainder'-Source,'Divide'-Division]),
+        ( observe(Observer,Program,true,Facts),
+          forall(divisor_match_binding_probe(Name,Gate,Inner),
+              check_divisor_match_binding(Rules,Facts,Name,fields(_),Op,Gate,conflict,Inner)) )).
 
 divisor_match_binding_probe(conflicting_field,blocked,['Divide']).
 divisor_match_binding_probe(matching_field,refused,[]).
 divisor_match_binding_probe(resultless_field,refused,[]).
 divisor_match_binding_probe(duplicate_binding,refused,[]).
 
-check_divisor_match_binding(Rules,Facts,F,Gate,Inner,Outer,Right) :-
-    check_generated_divisor(Rules,Facts,F,'Remainder',Right,Gate,Inner,Outer,true,Gate),
-    check_remainder_divisor_edits(Rules,Facts,F,Outer,Right,Gate,Inner).
+check_divisor_match_binding(Rules,Facts,Name,Pattern,Op,Gate,Blocked,Inner) :-
+    ( memberchk(signature(F,Name,_,int,_,true),Facts),
+      memberchk(root(F,expr,M),Facts), memberchk(arm(M,A,Pattern),Facts),
+      Outer = node(F,A,binary(Op),[_,Right],_,_,_), memberchk(Outer,Facts),
+      check_generated_divisor(Rules,Facts,F,Op,Right,Gate,Inner,Outer,true,Gate),
+      check_divisor_edits(Rules,Facts,F,Outer,Right,Gate,Blocked,Inner) -> true
+    ; throw(error(generated_divisor_match_binding_mismatch(Name,Op,Gate,Inner),_)) ).
+
+% Use the CLI range example for both operators. The constructor probes
+% differ from the record controls only in the path to the type evidence.
+check_divisor_constructor_patterns(Observer,Rules) :-
+    read_file_to_string('examples/specification/check/integer-zero-divisor-constructor-evidence/main.veln',Source,[]),
+    observe(Observer,Source,true,Facts),
+    forall((member(Op-Suffix,['Divide'-division,'Remainder'-remainder]),
+            divisor_constructor_probe(Prefix,Pattern,Gate,Blocked,Inner)),
+        ( atomic_list_concat([Prefix,Suffix],'_',Name),
+          check_divisor_match_binding(Rules,Facts,Name,Pattern,Op,Gate,Blocked,Inner) )).
+
+divisor_constructor_probe(resultless_payload,variant(['Some'],_),blocked,no_result,[]).
+divisor_constructor_probe(conflicting_field,variant(['Box'],_),blocked,conflict,['Divide']).
+divisor_constructor_probe(matching_field,variant(['Box'],_),refused,none,[]).
+divisor_constructor_probe(resultless_field,variant(['Box'],_),refused,none,[]).
 
 % Compare the original branch projection and both controls before attempting
 % any fact edits. The whole-record operand proofs must come from source fields.
@@ -1087,7 +1107,7 @@ check_divisor_structural_equality(Observer,Rules) :-
                   ( Status == blocked -> trie_lookup(Seen,op_equality,true)
                   ; \+ trie_lookup(Seen,op_equality,true) ) ),
                 (trie_destroy(Seen),trie_destroy(I))),
-            check_remainder_divisor_edits(Rules,Facts,F,Outer,Right,Status,Inner) -> true
+            check_divisor_edits(Rules,Facts,F,Outer,Right,Status,conflict,Inner) -> true
           ; throw(error(generated_structural_equality_divisor_mismatch(Comparison,Status,Inner),_)) ) )).
 
 structural_equality_probe("[x / 0] == [1]",blocked,['Divide'],synth_vector).
@@ -1109,15 +1129,17 @@ structural_equality_probe("if flag\n\t\t\t{ left: x, right: 1.0 + 1 }\n\t\telse\
 structural_equality_probe("if flag\n\t\t\t{ field: x }\n\t\telse\n\t\t\t{ other: 1.0 + 1 }\n\t\tend == { field: 1 }",
                           refused,[],none).
 
-check_remainder_divisor_edits(Rules,Facts,F,Outer,Right,Status,Inner) :-
+check_divisor_edits(Rules,Facts,F,Outer,Right,Status,Blocked,Inner) :-
+    Outer = node(F,_,binary(Op),_,_,_,_),
     ( Status == blocked ->
-        Forged = [refused_divisor(Right,'Remainder')|Facts],
+        Forged = [refused_divisor(Right,Op)|Facts],
         check_edited_divisor(Rules,Forged,Outer,Right,
-                             divisor_operand_evidence('Remainder',conflict,known(int),'Remainder'))
-    ; check_missing_divisor(Rules,Facts,Outer,Right,'Remainder') ),
-    forall(member(Op,Inner),
-        ( Sub = node(F,_,binary(Op),[_,At],_,_,_), memberchk(Sub,Facts),
-          check_missing_divisor(Rules,Facts,Sub,At,Op) )).
+                             divisor_operand_evidence(Op,Blocked,known(int),Op))
+    ; check_missing_divisor(Rules,Facts,Outer,Right,Op) ),
+    forall(member(InnerOp,Inner),
+        ( Sub = node(F,_,binary(InnerOp),[_,At],_,_,_),
+          once((member(Sub,Facts), At \== Right, memberchk(refused_divisor(At,InnerOp),Facts))),
+          check_missing_divisor(Rules,Facts,Sub,At,InnerOp) )).
 
 check_missing_divisor(Rules,Facts,Node,At,Op) :-
     selectchk(refused_divisor(At,Op),Facts,Edited),

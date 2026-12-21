@@ -84,7 +84,7 @@ impl<'a> FunctionChecker<'a> {
             veln_ast::PrefixOp::Not => Type::bool(),
             veln_ast::PrefixOp::Negate => {
                 let Some(ty) = self.numeric_operand_type(expected_result, &[expr]) else {
-                    let (ty, _) = self.infer_uncontextualized_numeric_operands(&[expr]);
+                    let ty = self.infer_uncontextualized_numeric_operands(&[expr]);
                     self.retain_float_operator(node_id, &ty);
                     return ty;
                 };
@@ -135,32 +135,42 @@ impl<'a> FunctionChecker<'a> {
         }
         self.report_invalid_literal_shift_count(op, right);
 
-        let numeric_type = self.binary_numeric_operand_type(op, left, right, expected_result);
-        let numeric_type = match numeric_type {
-            Some(ty) => ty,
+        let result = match self.binary_numeric_operand_type(op, left, right, expected_result) {
+            Some(ty) => self.infer_contextualized_binary(node_id, op, left, right, ty),
             None if is_ordering_op(op) || float_arithmetic_prelude_name(op).is_some() => {
-                let (ty, both_int) = self.infer_uncontextualized_numeric_operands(&[left, right]);
-                if both_int {
-                    self.check_constant_divisor(node_id, op, left, right);
-                }
+                let ty = self.infer_uncontextualized_numeric_operands(&[left, right]);
                 self.retain_float_operator(node_id, &ty);
-                return binary_operator_types(op, ty).1;
+                binary_operator_types(op, ty).1
             }
-            None => Type::int(),
+            None => self.check_binary_operands(op, left, right, Type::int()),
         };
+        // Numeric context can choose a recovery type; it is not an admission
+        // witness. Check both divisor operators after observing their operands.
+        self.check_constant_divisor(node_id, op, left, right);
+        result
+    }
+
+    fn infer_contextualized_binary(
+        &mut self,
+        node_id: NodeId,
+        op: BinaryOp,
+        left: &Expr,
+        right: &Expr,
+        numeric_type: Type,
+    ) -> Type {
         if numeric_type == Type::float()
             && let Some(name) =
                 float_comparison_prelude_name(op).or_else(|| float_arithmetic_prelude_name(op))
         {
             self.retain_float_operator(node_id, &numeric_type);
-            return self.infer_builtin_binary_call(name, left, right);
+            self.infer_builtin_binary_call(name, left, right)
+        } else {
+            self.check_binary_operands(op, left, right, numeric_type)
         }
-        self.check_binary_operands(node_id, op, left, right, numeric_type)
     }
 
     fn check_binary_operands(
         &mut self,
-        node_id: NodeId,
         op: BinaryOp,
         left: &Expr,
         right: &Expr,
@@ -191,9 +201,6 @@ impl<'a> FunctionChecker<'a> {
             &expected,
             "operator_operand",
         );
-        if actual_left == Type::int() && actual_right == Type::int() {
-            self.check_constant_divisor(node_id, op, left, right);
-        }
         result_type
     }
 
@@ -330,7 +337,7 @@ impl<'a> FunctionChecker<'a> {
         }
     }
 
-    fn infer_uncontextualized_numeric_operands(&mut self, operands: &[&Expr]) -> (Type, bool) {
+    fn infer_uncontextualized_numeric_operands(&mut self, operands: &[&Expr]) -> Type {
         let actuals = operands
             .iter()
             .map(|expr| self.infer_expr(expr, None))
@@ -340,7 +347,6 @@ impl<'a> FunctionChecker<'a> {
         } else {
             Type::int()
         };
-        let mut all_int = true;
         for (expr, actual) in operands.iter().zip(actuals) {
             let expected = ExpectedType {
                 ty: ty.clone(),
@@ -362,9 +368,8 @@ impl<'a> FunctionChecker<'a> {
                 actual
             };
             self.check_assignable(expr, &ty, &actual, &expected, "operator_operand");
-            all_int &= actual == Type::int();
         }
-        (ty, all_int)
+        ty
     }
 
     pub(in crate::analysis::body) fn infer_pipeline(

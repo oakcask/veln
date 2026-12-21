@@ -149,6 +149,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     module_initializer: bool,
     divisor_type_evidence: Option<Box<divisor_type_evidence::DivisorTypeEvidence>>,
     rejected_divisor_results: BTreeSet<NodeId>,
+    rejected_divisor_call_results: BTreeSet<NodeId>,
     // Name resolution may already have reported an invalid explicit type, or
     // checked lowering may own an arity diagnostic. Such calls still reject
     // enclosing arguments without emitting another diagnostic here.
@@ -560,6 +561,7 @@ impl<'a> FunctionChecker<'a> {
             module_initializer: false,
             divisor_type_evidence,
             rejected_divisor_results: Default::default(),
+            rejected_divisor_call_results: Default::default(),
             rejected_call_applications: 0,
             value_provenance_required: false,
             cyclic_argument_replay: None,

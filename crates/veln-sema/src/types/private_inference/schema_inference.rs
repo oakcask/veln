@@ -109,6 +109,10 @@ fn infer_private_try(
     let inner_outcome = context.infer_outcome(inner, Some(&inner_expected));
     let inner_type = inner_outcome.ty;
     context.accepted &= !context.in_defer;
+    // Propagation reads only the successful payload of the resolved compiler Result.
+    let success_payload = |fact: &crate::semantic_model::ResultRecovery| {
+        private_payload_constraints(fact, Type::COMPILER_RESULT_IDENTITY, "Ok", 0)
+    };
     match adt::propagation_result_parts(&inner_type) {
         Some((value, error)) => PrivateExprInference {
             ty: value.clone(),
@@ -120,11 +124,11 @@ fn infer_private_try(
                     context.adts,
                 )
             }),
-            recovery_only: inner_outcome.recovery_only,
+            recovery_only: success_payload(&inner_outcome.recovery_only),
             selected_constraints: inner_outcome
                 .selected_constraints
                 .as_ref()
-                .map(|constraints| private_payload_constraints(constraints, 0)),
+                .map(success_payload),
             needs_constructor_context: false,
         },
         None if inner_type == Type::Unknown => PrivateExprInference::successful(Type::Unknown),

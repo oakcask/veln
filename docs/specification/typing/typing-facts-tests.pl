@@ -2523,6 +2523,54 @@ end
               assertion(Status == Expected) ),
             trie_destroy(I))).
 
+% The nested qualified pattern must match the source constructor's full
+% identity at payload(0) of Some, then read the second Pair argument only.
+divisor_pattern_operator('Divide', "/").
+divisor_pattern_operator('Remainder', "%").
+
+nested_divisor_pattern_facts(Infix,Facts,site(Match,Arm,Left,Right),Selections) :-
+    format(string(Source), 'type Pair<A, B>~n Pair(left: A, right: B)~nend~nfn inspect() -> Int~n match Some(Pair(false, 42))~n  Some(Pair::Pair(_, chosen)) => chosen ~s 0~n  None => 0~n end~nend~n', [Infix]),
+    module_facts(Source,Facts),
+    memberchk(root(F,expr,Match),Facts),
+    memberchk(arm(Match,Arm,variant(['Some'],_)),Facts),
+    memberchk(node(F,Arm,binary(_),[Left,Right],_,_,_),Facts),
+    Selections = selections(Selected,Pattern),
+    Selected = selected_constructor(_,resolved('Pair'),'Pair','Pair'),
+    Pattern = selected_pattern(Match,Arm,[payload(0)],'Pair','Pair'),
+    memberchk(Selected,Facts), memberchk(Pattern,Facts).
+
+nested_divisor_status(Facts,Arm,Status) :-
+    Node = node(_,Arm,binary(_),_,_,_,_), memberchk(Node,Facts),
+    rules(Rules), index_rules(Rules,Index),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,test,Facts), check_operator(Index,I,test,Node,true,Status) ),
+        trie_destroy(I)).
+
+test(divisor_pattern_selection,
+     [forall(divisor_pattern_operator(_,Infix))]) :-
+    nested_divisor_pattern_facts(Infix,Facts,site(M,Arm,Left,_),selections(Constructor,Pattern)),
+    nested_divisor_status(Facts,Arm,Status), assertion(Status == refused),
+    % Even a different observed operand type must not change the proof.
+    selectchk(node(F,Left,K,C,E,int,X),Facts,node(F,Left,K,C,E,bool,X),RecoveryChanged),
+    nested_divisor_status(RecoveryChanged,Arm,Still), assertion(Still == refused),
+    selectchk(Constructor,Facts,NoConstructor),
+    selectchk(Pattern,Facts,NoPattern),
+    selectchk(Pattern,Facts,selected_pattern(M,Arm,[payload(0)],'other::Pair','Pair'),WrongOwner),
+    forall(member(Edited,[NoConstructor,NoPattern,WrongOwner]),
+        ( nested_divisor_status(Edited,Arm,Gap), assertion(Gap == unsupported) )).
+
+test(divisor_pattern_corrupted_observation,
+     [forall((divisor_pattern_operator(Op,Infix), member(Change,[missing,wrong_position]))),
+      throws(error(invalid_certificate(test,Right,Error),_))]) :-
+    nested_divisor_pattern_facts(Infix,Facts,site(M,Arm,_,Right),_),
+    ( Change == missing ->
+        selectchk(refused_divisor(Right,Op),Facts,Edited), Error = missing_divisor_refusal(Op)
+    ; % Leave the recorded refusal in place, but select the non-Int payload.
+      selectchk(arm(M,Arm,variant(['Some'],[variant(Q,[wildcard,Binding])])),Facts,
+                arm(M,Arm,variant(['Some'],[variant(Q,[Binding,wildcard])])),Edited),
+      Error = divisor_operand_evidence(Op,known(bool),known(int),Op) ),
+    nested_divisor_status(Edited,Arm,_).
+
 test(corrupt_literal_in_clean_body,
      [throws(error(invalid_certificate(test,_,literal_operator_admission(binary('ShiftLeft'),64)),_))]) :-
     literal_operator_facts(Facts),

@@ -456,6 +456,10 @@ fn prelude_callback_return_inference_has_zero_scan_when_helper_return_is_fixed()
 fn fixed_calls_do_not_increase_initializer_revalidation_along_a_private_chain() {
     for helpers in [8, 24] {
         let plain = private_chain_work(helpers, "plain", "value");
+        assert_eq!(
+            plain.omitted_return_argument_rechecks, 0,
+            "{helpers}: {plain:?}"
+        );
         for (case, expression) in [
             ("qualified call", "fixed::pass(value)"),
             ("qualified pipeline", "value |> fixed::pass()"),
@@ -463,6 +467,10 @@ fn fixed_calls_do_not_increase_initializer_revalidation_along_a_private_chain() 
             let work = private_chain_work(helpers, case, expression);
             assert_eq!(
                 work.annotated_initializer_rechecks, 0,
+                "{helpers} {case}: {work:?}"
+            );
+            assert_eq!(
+                work.omitted_return_argument_rechecks, 0,
                 "{helpers} {case}: {work:?}"
             );
             assert_eq!(
@@ -476,7 +484,8 @@ fn fixed_calls_do_not_increase_initializer_revalidation_along_a_private_chain() 
         }
         let refused = private_chain_work(helpers, "refused", "value / (1 - 1)");
         assert!(
-            refused.annotated_initializer_rechecks >= helpers,
+            refused.annotated_initializer_rechecks >= helpers
+                && refused.omitted_return_argument_rechecks >= helpers,
             "{helpers}: {refused:?}"
         );
     }
@@ -487,7 +496,9 @@ fn private_chain_work(
     case: &str,
     expression: &str,
 ) -> private_inference_counters::Snapshot {
-    let mut chain = String::from("use fixed\nfn identity(value)\n  value\nend\n");
+    let mut chain = String::from(
+        "use fixed\nfn identity(value)\n  value\nend\nfn consume(value: Int) -> ()\n  ()\nend\n",
+    );
     for index in 0..helpers {
         let preceding = if index == 0 {
             "value".to_owned()
@@ -495,7 +506,7 @@ fn private_chain_work(
             format!("helper_{}(value)", index - 1)
         };
         chain.push_str(&format!(
-            "fn helper_{index}(value: Int)\n  let checked: Int = {expression}\n  identity(checked)\n  {preceding}\nend\n",
+            "fn helper_{index}(value: Int)\n  let checked: Int = {expression}\n  consume(identity(checked))\n  {preceding}\nend\n",
         ));
     }
     // A clean source-ordered contribution remains; a refusal cannot replace or
@@ -541,10 +552,11 @@ fn private_chain_work(
         );
     }
     eprintln!(
-        "{helpers} {case}: {} return scans, {} call-site scans, {} initializer rechecks",
+        "{helpers} {case}: {} return scans, {} call-site scans, {} initializer rechecks, {} omitted-return argument rechecks",
         counters.body_return_scans,
         counters.call_site_scans,
-        counters.annotated_initializer_rechecks
+        counters.annotated_initializer_rechecks,
+        counters.omitted_return_argument_rechecks
     );
     counters
 }

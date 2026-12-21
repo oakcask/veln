@@ -1,0 +1,31 @@
+type Box
+	Box(Int)
+end
+
+fn relay(value)
+	value
+end
+
+fn make(value: Int)
+	[]
+end
+
+fn refused(flag: Bool, x: Int) -> ()
+	let box: Box = if flag
+		Box(x / 0)
+	else
+		Box(x)
+	end
+	let selected: Bool = match box
+		Box(0) => false
+		_ => true
+	end
+	relay(selected)
+	let bad: Vec<Int> = make(x / 0)
+	()
+end
+
+fn independent() -> Vec<Bool>
+	relay(1)
+	make(1)
+end

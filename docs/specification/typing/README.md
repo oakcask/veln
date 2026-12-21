@@ -2303,11 +2303,18 @@ established `Int` types on both operands as well as the zero value. It derives
 types from source shapes and declaration inputs, not contextual expectations,
 operator recovery types or the reported diagnostic. The comparison can
 follow a written type or a binding initializer, a projection of a record
-field, or the results of branches and block tails. For a plain binding or a
-binding nested in a record pattern in a `match` arm, it follows the pattern's
-path into the scrutinee. It uses the resolved binding identity, not the
-observed binding type or the spelling of a rejected duplicate. This
-comparison does not follow constructor payload paths for divisor type evidence.
+field, or the results of branches and block tails. In a `match` arm, it uses
+the resolved binding identity to follow the pattern's path into the scrutinee,
+not the observed binding type or the spelling of a rejected duplicate.
+A constructor pattern selects a payload by position in a source constructor
+call with a matching variant and arity. A bare tag is relative to the call's
+resolved owner; a qualified pattern needs its own matching owner and variant
+selection. The selected argument supplies type evidence, not the constructor's
+synthesized type. For example, `Some(true + 1)` supplies no result evidence
+for the binding in `Some(chosen)`. When `Box({ item: chosen })` selects a
+field from a payload, the comparison uses the field's own evidence. A missing
+constructor selection or a payload without a traceable source argument leaves
+a gap.
 
 For equality under `op_equality`, a nonempty vector or dictionary needs
 independently typed members and a compatible element type or key and value
@@ -2343,9 +2350,10 @@ zero, the operator check reports `blocked`. This verifies the absence of
 that diagnostic, not the result type or the absence of other diagnostics.
 The [generated comparisons](generated-programs.pl) check the value and
 type-evidence boundaries, including projections after structural equality
-and bindings in `match` arms. They test both a missing required refusal and
-a forged outer refusal. The [wire tests](typing-facts-tests.pl) additionally
-mutate the token and diagnostic target.
+and constructor and record bindings in `match` arms. For both `/` and `%`,
+they test a missing required refusal and a forged outer refusal. The
+[wire tests](typing-facts-tests.pl) also vary the selected payload position,
+owner, token and diagnostic target.
 
 ### Pipeline invocations
 

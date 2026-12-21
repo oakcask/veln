@@ -156,6 +156,14 @@ impl EffectExpressionResultFacts {
         }
     }
 
+    pub(crate) fn refused() -> Self {
+        Self {
+            ty: Type::Unknown,
+            recovery: crate::semantic_model::ResultRecovery::whole(true),
+            selected_constraints: None,
+        }
+    }
+
     pub(crate) fn leaf(expr: &Expr) -> Option<Self> {
         super::expression_inference::infer_private_leaf_type(expr).map(|ty| Self {
             ty,
@@ -188,12 +196,20 @@ impl EffectExpressionResultFacts {
                 .is_some_and(|fact| fact.is_whole())
     }
 
-    pub(crate) fn apply_to_pattern(&self, pattern: &Pattern, bindings: &mut [Binding]) {
-        apply_result_recovery_to_pattern(pattern, &self.recovery, bindings);
-        apply_selected_constraints_to_pattern(
+    pub(crate) fn apply_to_pattern(
+        &self,
+        pattern: &Pattern,
+        ty: &Type,
+        bindings: &mut [Binding],
+        context: PatternResultContext<'_>,
+    ) {
+        apply_pattern_result_facts(
             pattern,
+            ty,
+            Some(&self.recovery),
             self.selected_constraints.as_ref(),
             bindings,
+            Some(context),
         );
     }
 

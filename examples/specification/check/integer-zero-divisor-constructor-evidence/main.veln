@@ -1,0 +1,77 @@
+type Box<T>
+	Box(T)
+end
+
+fn resultless_payload_division() -> Int
+	match Some(true + 1)
+		Some(chosen) => chosen / (1 - 1)
+		None => 0
+	end
+end
+
+fn conflicting_field_division(flag: Bool, x: Int) -> Int
+	match Box(if flag
+		{ item: x }
+	else
+		{ item: x / 0 == 1 }
+	end)
+		Box({ item: chosen }) => chosen / 0
+	end
+end
+
+fn matching_field_division(flag: Bool, x: Int) -> Int
+	match Box(if flag
+		{ item: x }
+	else
+		{ item: x }
+	end)
+		Box({ item: chosen }) => chosen / 0
+	end
+end
+
+fn resultless_field_division(flag: Bool, x: Int) -> Int
+	match Box(if flag
+		{ item: x }
+	else
+		{ item: 1.0 + 1 }
+	end)
+		Box({ item: chosen }) => chosen / 0
+	end
+end
+
+fn resultless_payload_remainder() -> Int
+	match Some(true + 1)
+		Some(chosen) => chosen % (1 - 1)
+		None => 0
+	end
+end
+
+fn conflicting_field_remainder(flag: Bool, x: Int) -> Int
+	match Box(if flag
+		{ item: x }
+	else
+		{ item: x / 0 == 1 }
+	end)
+		Box({ item: chosen }) => chosen % 0
+	end
+end
+
+fn matching_field_remainder(flag: Bool, x: Int) -> Int
+	match Box(if flag
+		{ item: x }
+	else
+		{ item: x }
+	end)
+		Box({ item: chosen }) => chosen % 0
+	end
+end
+
+fn resultless_field_remainder(flag: Bool, x: Int) -> Int
+	match Box(if flag
+		{ item: x }
+	else
+		{ item: 1.0 + 1 }
+	end)
+		Box({ item: chosen }) => chosen % 0
+	end
+end

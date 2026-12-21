@@ -325,6 +325,7 @@ impl<'a> FunctionChecker<'a> {
                 direct_refined_match_validation,
             ),
             PatternKind::Constructor { name, args, .. } => {
+                self.observe_divisor_constructor_pattern(pattern, None);
                 if invalid_qualified_constructor_pattern(name) {
                     self.report_invalid_qualified_constructor_pattern_mismatch(
                         pattern,
@@ -478,6 +479,15 @@ impl<'a> FunctionChecker<'a> {
                 )
         }) {
             let expected_payload_count = constructor.variant.payload_fields.len();
+            if self.divisor_type_evidence.is_some()
+                && args.len() == expected_payload_count
+                && !self
+                    .environment
+                    .adts
+                    .descriptor_is_quarantined(constructor.descriptor)
+            {
+                self.observe_divisor_constructor_pattern(pattern, resolved);
+            }
             // Recovery may still project known payloads. Do not publish selections
             // within that subtree as resolved match inputs.
             #[cfg(feature = "typing-oracle")]

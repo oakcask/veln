@@ -187,11 +187,12 @@ fn collect_private_pattern_bindings(
 ) {
     match &pattern.kind {
         PatternKind::Constructor { name, args, .. } => {
-            let constructor = adts
-                .descriptor_for_type_prefer_module(ty, current_module)
-                .and_then(|descriptor| {
-                    adts.constructor_for_descriptor(name, descriptor, current_module, uses)
-                });
+            let constructor = PatternResultContext {
+                current_module,
+                uses,
+                adts,
+            }
+            .constructor(name, ty);
             for (index, pattern) in args.iter().enumerate() {
                 let payload = constructor
                     .and_then(|constructor| {
@@ -230,11 +231,30 @@ fn collect_private_pattern_bindings(
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct PatternResultContext<'a> {
+    pub(crate) current_module: Option<&'a str>,
+    pub(crate) uses: &'a [UseDecl],
+    pub(crate) adts: &'a AdtRegistry,
+}
+
+impl<'a> PatternResultContext<'a> {
+    fn constructor(self, name: &[String], ty: &Type) -> Option<AdtConstructor<'a>> {
+        let descriptor = self
+            .adts
+            .descriptor_for_type_prefer_module(ty, self.current_module)?;
+        self.adts
+            .constructor_for_descriptor(name, descriptor, self.current_module, self.uses)
+    }
+}
+
 // Binding and wildcard subpatterns do not test their inputs. Structural
 // patterns need the carrier, then only the child values their subpatterns test.
 pub(super) fn pattern_selection_is_refused(
     pattern: &Pattern,
+    ty: &Type,
     fact: &crate::semantic_model::ResultRecovery,
+    context: PatternResultContext<'_>,
 ) -> bool {
     if !fact.has_recovery() {
         return false;
@@ -242,28 +262,49 @@ pub(super) fn pattern_selection_is_refused(
     match &pattern.kind {
         PatternKind::Binding(_) | PatternKind::Wildcard => false,
         _ if fact.is_whole() => true,
-        PatternKind::Record(fields) => fields
-            .iter()
-            .any(|field| pattern_selection_is_refused(&field.pattern, &fact.field(&field.name))),
-        PatternKind::Constructor { args, .. } => args.iter().enumerate().any(|(index, arg)| {
-            pattern_selection_is_refused(arg, &private_payload_constraints(fact, index))
+        PatternKind::Record(fields) => fields.iter().any(|field| {
+            pattern_selection_is_refused(
+                &field.pattern,
+                ty.record_field(&field.name).unwrap_or(&Type::Unknown),
+                &fact.field(&field.name),
+                context,
+            )
         }),
+        PatternKind::Constructor { name, args, .. } => {
+            let Some(constructor) = context.constructor(name, ty) else {
+                return false;
+            };
+            let owner = constructor.descriptor.identity();
+            let variant = &constructor.variant.name;
+            args.iter().enumerate().any(|(index, arg)| {
+                let fact = private_payload_constraints(fact, &owner, variant, index);
+                fact.has_recovery()
+                    && pattern_selection_is_refused(
+                        arg,
+                        &adt::payload_type(ty, constructor, index).unwrap_or(Type::Unknown),
+                        &fact,
+                        context,
+                    )
+            })
+        }
         _ => true,
     }
 }
 
-// Typed pattern collection can omit invalid names. Match by the newly created
-// binding name, not by assuming a one-to-one ordinal mapping with the pattern.
+// The untyped callback traversal collects only record and name bindings.
 pub(super) fn apply_result_recovery_to_pattern(
     pattern: &Pattern,
     recovery: &crate::semantic_model::ResultRecovery,
     bindings: &mut [Binding],
 ) {
-    if recovery.has_recovery() {
-        apply_private_result_fact_to_pattern(pattern, recovery, bindings, |binding, fact| {
-            binding.private_recovery_only = fact.clone();
-        });
-    }
+    apply_pattern_result_facts(
+        pattern,
+        &Type::Unknown,
+        Some(recovery),
+        None,
+        bindings,
+        None,
+    );
 }
 
 pub(super) fn apply_selected_constraints_to_pattern(
@@ -271,54 +312,84 @@ pub(super) fn apply_selected_constraints_to_pattern(
     constraints: Option<&crate::semantic_model::ResultRecovery>,
     bindings: &mut [Binding],
 ) {
-    if let Some(constraints) = constraints
-        && constraints.has_recovery()
-    {
-        apply_private_result_fact_to_pattern(pattern, constraints, bindings, |binding, fact| {
-            binding.private_selected_constraints = Some(fact.clone());
-        });
-    }
+    apply_pattern_result_facts(pattern, &Type::Unknown, None, constraints, bindings, None);
 }
 
-fn apply_private_result_fact_to_pattern(
+// Typed pattern collection can omit invalid names. Match by the newly created
+// binding name, not by assuming a one-to-one ordinal mapping with the pattern.
+pub(super) fn apply_pattern_result_facts(
     pattern: &Pattern,
-    fact: &crate::semantic_model::ResultRecovery,
+    ty: &Type,
+    recovery: Option<&crate::semantic_model::ResultRecovery>,
+    constraints: Option<&crate::semantic_model::ResultRecovery>,
     bindings: &mut [Binding],
-    store: impl Fn(&mut Binding, &crate::semantic_model::ResultRecovery),
+    context: Option<PatternResultContext<'_>>,
 ) {
+    use crate::semantic_model::ResultRecovery;
+
+    let recovery = recovery.filter(|fact| fact.has_recovery());
+    let constraints = constraints.filter(|fact| fact.has_recovery());
+    if bindings.is_empty() || (recovery.is_none() && constraints.is_none()) {
+        return;
+    }
     let mut by_name = bindings
         .iter_mut()
         .map(|binding| (binding.name.clone(), binding))
         .collect::<HashMap<_, _>>();
     fn apply(
         pattern: &Pattern,
-        fact: &crate::semantic_model::ResultRecovery,
+        ty: &Type,
+        recovery: Option<&ResultRecovery>,
+        constraints: Option<&ResultRecovery>,
         by_name: &mut HashMap<String, &mut Binding>,
-        store: &impl Fn(&mut Binding, &crate::semantic_model::ResultRecovery),
+        context: Option<PatternResultContext<'_>>,
     ) {
         match &pattern.kind {
             PatternKind::Binding(name) => {
                 if let Some(binding) = by_name.get_mut(name) {
-                    store(binding, fact);
+                    if let Some(recovery) = recovery {
+                        binding.private_recovery_only = recovery.clone();
+                    }
+                    if let Some(constraints) = constraints {
+                        binding.private_selected_constraints = Some(constraints.clone());
+                    }
                 }
             }
             PatternKind::Record(fields) => {
                 for field in fields {
-                    apply(&field.pattern, &fact.field(&field.name), by_name, store);
+                    apply(
+                        &field.pattern,
+                        ty.record_field(&field.name).unwrap_or(&Type::Unknown),
+                        recovery.map(|fact| fact.field(&field.name)).as_ref(),
+                        constraints.map(|fact| fact.field(&field.name)).as_ref(),
+                        by_name,
+                        context,
+                    );
                 }
             }
-            PatternKind::Constructor { args, .. } => {
+            PatternKind::Constructor { name, args, .. } => {
+                let Some(constructor) = context.and_then(|context| context.constructor(name, ty))
+                else {
+                    return;
+                };
+                let owner = constructor.descriptor.identity();
+                let variant = &constructor.variant.name;
                 for (index, arg) in args.iter().enumerate() {
+                    let payload_fact = |fact: &ResultRecovery| {
+                        private_payload_constraints(fact, &owner, variant, index)
+                    };
                     apply(
                         arg,
-                        &private_payload_constraints(fact, index),
+                        &adt::payload_type(ty, constructor, index).unwrap_or(Type::Unknown),
+                        recovery.map(payload_fact).as_ref(),
+                        constraints.map(payload_fact).as_ref(),
                         by_name,
-                        store,
+                        context,
                     );
                 }
             }
             _ => {}
         }
     }
-    apply(pattern, fact, &mut by_name, &store);
+    apply(pattern, ty, recovery, constraints, &mut by_name, context);
 }

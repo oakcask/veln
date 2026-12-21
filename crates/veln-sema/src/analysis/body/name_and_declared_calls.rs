@@ -433,6 +433,19 @@ impl<'a> FunctionChecker<'a> {
         if !annotations_accepted {
             self.rollback_binding_inference_transaction();
         }
+        if self.diagnostics[diagnostic_start..]
+            .iter()
+            .any(|diagnostic| {
+                matches!(
+                    diagnostic.id.as_str(),
+                    "type.division_by_zero" | "type.remainder_by_zero"
+                )
+            })
+        {
+            // A fixed result type still has no value to compare with the
+            // caller's context after argument evaluation was refused.
+            self.rejected_divisor_call_results.insert(expr.node_id);
+        }
         Some(if call_bound_row.is_some() {
             Type::Unknown
         } else {

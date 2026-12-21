@@ -62,6 +62,22 @@ impl<'a> FunctionChecker<'a> {
             );
         }
         let inferred = adt::refined_constructed_type_from_args(constructor, type_args);
+        if self.divisor_type_evidence.is_some()
+            && args.len() == constructor.variant.payload_fields.len()
+            && !self
+                .environment
+                .adts
+                .descriptor_is_quarantined(constructor.descriptor)
+        {
+            let admitted = diagnostic_count == self.diagnostics.len()
+                && rejected_before == self.rejected_call_applications;
+            self.observe_divisor_constructor_result(
+                expr,
+                args,
+                constructor,
+                admitted.then_some(&inferred),
+            );
+        }
         self.retain_expression_type(expr, &inferred, diagnostic_count, rejected_before);
         inferred
     }
