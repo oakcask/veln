@@ -143,7 +143,6 @@ pub(crate) fn infer_checked_effect_argument_type(
 // it publishes neither tentative bindings nor invocation admission.
 pub(crate) struct EffectExpressionResultFacts {
     pub(crate) ty: Type,
-    pub(crate) divisor_statement_refused: bool,
     recovery: crate::semantic_model::ResultRecovery,
     selected_constraints: Option<crate::semantic_model::ResultRecovery>,
 }
@@ -152,7 +151,6 @@ impl EffectExpressionResultFacts {
     pub(crate) fn clean() -> Self {
         Self {
             ty: Type::Unknown,
-            divisor_statement_refused: false,
             recovery: Default::default(),
             selected_constraints: None,
         }
@@ -161,7 +159,6 @@ impl EffectExpressionResultFacts {
     pub(crate) fn refused_by_divisor() -> Self {
         Self {
             ty: Type::Unknown,
-            divisor_statement_refused: false,
             recovery: crate::semantic_model::ResultRecovery::divisor(),
             selected_constraints: None,
         }
@@ -170,7 +167,6 @@ impl EffectExpressionResultFacts {
     pub(crate) fn leaf(expr: &Expr) -> Option<Self> {
         super::expression_inference::infer_private_leaf_type(expr).map(|ty| Self {
             ty,
-            divisor_statement_refused: false,
             recovery: Default::default(),
             selected_constraints: None,
         })
@@ -179,7 +175,6 @@ impl EffectExpressionResultFacts {
     pub(crate) fn for_local(ty: Type, binding: &Binding) -> Self {
         Self {
             ty,
-            divisor_statement_refused: false,
             recovery: binding.private_recovery_only.clone(),
             selected_constraints: binding.private_selected_constraints.clone(),
         }
@@ -249,7 +244,6 @@ pub(crate) fn infer_effect_expression_result_facts(
     if let Some(ty) = super::expression_inference::infer_private_leaf_type(expr) {
         return EffectExpressionResultFacts {
             ty,
-            divisor_statement_refused: false,
             recovery: Default::default(),
             selected_constraints: None,
         };
@@ -271,7 +265,6 @@ pub(crate) fn infer_effect_expression_result_facts(
         );
         return EffectExpressionResultFacts {
             ty,
-            divisor_statement_refused: false,
             recovery: binding.private_recovery_only.clone(),
             selected_constraints: binding
                 .private_selected_constraints
@@ -293,7 +286,6 @@ pub(crate) fn infer_effect_expression_result_facts(
     );
     EffectExpressionResultFacts {
         ty: outcome.ty,
-        divisor_statement_refused: outcome.divisor_refusals.statement,
         recovery: outcome.recovery_only,
         selected_constraints: outcome.selected_constraints,
     }

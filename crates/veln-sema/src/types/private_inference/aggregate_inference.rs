@@ -201,7 +201,7 @@ fn independent_aggregate_member(
 ) -> Option<(Type, bool)> {
     // Collections have no independently selectable member paths. Record
     // required-value failures before deciding which types the join can use.
-    if actual.required_value_has_divisor_refusal() {
+    if actual.value_has_divisor_refusal() {
         *recovery = ResultRecovery::divisor();
     } else if actual.has_rejected_value() && !recovery.has_recovery() {
         *recovery = ResultRecovery::whole(true);

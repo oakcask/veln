@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 
 pub(super) fn infer_private_prefix_outcome(
     op: veln_ast::PrefixOp,
@@ -64,11 +65,10 @@ pub(super) fn infer_private_binary_outcome(
         }
         // Equality always produces Bool, so it cannot establish an Int
         // operand type for the constant divisor rule.
-        return PrivateExprInference::successful(Type::bool())
-            .with_required_input_refusal(left.has_rejected_value() || right.has_rejected_value())
-            .with_divisor_refusal(
-                left.value_has_divisor_refusal() || right.value_has_divisor_refusal(),
-            );
+        return PrivateExprInference::successful(Type::bool()).with_required_input_refusal(
+            left.required_input_refusal()
+                .union(&right.required_input_refusal()),
+        );
     }
 
     context.accepted &= crate::operator_rules::invalid_literal_shift_count(op, right).is_none();
@@ -223,9 +223,12 @@ fn private_scalar_operator_outcome(
     divisor_refused: bool,
     established: bool,
 ) -> PrivateExprInference {
-    let mut outcome = PrivateExprInference::successful(ty)
-        .with_required_input_refusal(rejected_value || divisor_refused)
-        .with_divisor_refusal(divisor_refused);
+    let mut outcome =
+        PrivateExprInference::successful(ty).with_required_input_refusal(if divisor_refused {
+            ResultRecovery::divisor()
+        } else {
+            ResultRecovery::whole(rejected_value)
+        });
     outcome.operator_type_evidence = Some(established);
     outcome
 }

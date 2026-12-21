@@ -139,14 +139,14 @@ impl Evidence {
         }
     }
 
-    fn equality_operand_type(&self) -> Option<Cow<'_, Type>> {
+    fn established_type(&self) -> Option<Cow<'_, Type>> {
         match self {
             Self::Record(record) if record.consistent_labels => {
                 let fields = record
                     .fields
                     .iter()
                     .map(|(name, evidence)| {
-                        Some((name.clone(), evidence.equality_operand_type()?.into_owned()))
+                        Some((name.clone(), evidence.established_type()?.into_owned()))
                     })
                     .collect::<Option<_>>()?;
                 Some(Cow::Owned(Type::Record(fields)))
@@ -180,9 +180,30 @@ impl Evidence {
                         Self::Constructor(value.join(Arc::new(other), adts))
                     })
             }
+            (Self::Typed(left), Self::Typed(right)) => {
+                join_established_adts(&left, &right, adts).map_or(Self::Conflict, Self::Typed)
+            }
             _ => Self::Conflict,
         }
     }
+}
+
+// Reuse the ordinary nominal contribution join, but never seed it with an
+// expected or recovered type. Structural evidence is joined field by field.
+fn join_established_adts(left: &Type, right: &Type, adts: &AdtRegistry) -> Option<Type> {
+    if left == right {
+        return Some(left.clone());
+    }
+    if !matches!(left, Type::Named { .. } | Type::VariantRefinement { .. })
+        || !crate::semantic_model::types_are_ground([left, right])
+    {
+        return None;
+    }
+    let mut join = AggregateTypeJoin::new_resolved_refinement(adts, left)?;
+    if !join.try_join_resolved(adts, right) {
+        return None;
+    }
+    join.resolved_result_type()
 }
 
 impl RecordEvidence {
@@ -270,9 +291,11 @@ impl ConstructorEvidence {
         Arc::new(Self {
             identity: self.identity.clone(),
             variants,
-            whole_type: (self.whole_type == other.whole_type)
-                .then(|| self.whole_type.clone())
-                .flatten(),
+            whole_type: self
+                .whole_type
+                .as_ref()
+                .zip(other.whole_type.as_ref())
+                .and_then(|(left, right)| join_established_adts(left, right, adts)),
         })
     }
 }
@@ -577,10 +600,7 @@ impl DivisorTypeEvidence {
         // when its evaluation is refused. Unlike a branch, a collection needs
         // a compatible type for *each* member.
         let mut types = members.into_iter().map(|member| {
-            let ty = self
-                .expressions
-                .get(&member.node_id)?
-                .equality_operand_type()?;
+            let ty = self.expressions.get(&member.node_id)?.established_type()?;
             crate::semantic_model::type_is_ground(&ty).then_some(ty)
         });
         let first = types.next()??;
@@ -614,9 +634,7 @@ impl DivisorTypeEvidence {
         let left = self.get(left);
         let right = self.get(right);
         if matches!(op, BinaryOp::Equal | BinaryOp::NotEqual) {
-            let (Some(lhs), Some(rhs)) =
-                (left.equality_operand_type(), right.equality_operand_type())
-            else {
+            let (Some(lhs), Some(rhs)) = (left.established_type(), right.established_type()) else {
                 return Evidence::Missing;
             };
             return if crate::semantic_model::types_are_ground([lhs.as_ref(), rhs.as_ref()])

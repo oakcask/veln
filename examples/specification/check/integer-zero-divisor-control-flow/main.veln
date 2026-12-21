@@ -1,0 +1,39 @@
+fn typed_match(x: Int) -> Int
+	let y = match x
+		_ => 1
+	end
+	let _ = y / 0
+	y % 0
+end
+
+fn refused_match_input(x: Int) -> Int
+	let y = match x / 0
+		_ => 1
+	end
+	let _ = y / 0
+	y % 0
+end
+
+fn ill_typed_match_input(x: Int) -> Int
+	let y = match x + true
+		_ => x % 0
+	end
+	let _ = y / 0
+	y % 0
+end
+
+fn joined_guard(flag: Bool, a: Option<Int>::Some, b: Option<Int>::None, peer: Option<Int>) -> Int
+	let y = if if flag
+		a
+	else
+		b
+	end == peer
+		1
+	else
+		2
+	end
+	let _ = y / 1
+	let _ = y % 1
+	let _ = y / 0
+	y % 0
+end

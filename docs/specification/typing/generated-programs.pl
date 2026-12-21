@@ -53,6 +53,8 @@ generate_programs(Observer,Depth,Seed) :-
     check_divisor_unit_variadic_evidence(Observer,Rules),
     check_divisor_conditional_guards(Observer,Rules),
     check_divisor_match_bindings(Observer,Rules),
+    check_divisor_match_scrutinees(Observer,Rules),
+    check_divisor_joined_guards(Observer,Rules),
     check_divisor_constructor_patterns(Observer,Rules),
     check_divisor_propagation(Observer,Rules),
     check_divisor_record_equality(Observer,Rules),
@@ -1106,6 +1108,39 @@ check_divisor_match_binding(Rules,Facts,Name,Pattern,Op,Gate,Blocked,Inner) :-
       check_generated_divisor(Rules,Facts,F,Op,Right,Gate,Inner,Outer,true,Gate),
       check_divisor_edits(Rules,Facts,F,Outer,Right,Gate,Blocked,Inner) -> true
     ; throw(error(generated_divisor_match_binding_mismatch(Name,Op,Gate,Inner),_)) ).
+
+% The arm still has its own check when the subject has no type. Conversely,
+% a typed but refused subject does not turn the match result into recovery.
+check_divisor_match_scrutinees(Observer,Rules) :-
+    forall((member(Op-Infix,['Divide'-"/",'Remainder'-"%"]),
+            match_scrutinee_probe(Subject,Arm,Gate,Inner)),
+        ( format(string(Source), 'fn sample(x: Int) -> Int~n	let y = match ~s~n		_ => ~s~n	end~n	y ~s 0~nend~n',
+                 [Subject,Arm,Infix]),
+          ( observe(Observer,Source,true,Facts),
+            generated_divisor_tail(Facts,F,Op,Outer,Right,true),
+            check_generated_divisor(Rules,Facts,F,Op,Right,Gate,Inner,Outer,true,Gate),
+            check_divisor_edits(Rules,Facts,F,Outer,Right,Gate,no_result,Inner) -> true
+          ; throw(error(generated_match_scrutinee_divisor_mismatch(Op,Subject,Gate,Inner),_)) ) )).
+
+match_scrutinee_probe("x","1",refused,[]).
+match_scrutinee_probe("x / 0","1",refused,['Divide']).
+match_scrutinee_probe("x + true","1",blocked,[]).
+match_scrutinee_probe("x + true","x % 0",blocked,['Remainder']).
+
+check_divisor_joined_guards(Observer,Rules) :-
+    forall((member(Op-Infix,['Divide'-"/",'Remainder'-"%"]),
+            member(Divisor-Rejected-Gate-Status,[0-true-refused-refused,1-false-admitted-synthesized])),
+        ( format(string(Source), 'fn sample(flag: Bool, a: Option<Int>::Some, b: Option<Int>::None, peer: Option<Int>) -> Int~n	let y = if if flag~n		a~n	else~n		b~n	end == peer~n		1~n	else~n		2~n	end~n	y ~s ~d~nend~n',
+                 [Infix,Divisor]),
+          ( observe(Observer,Source,Rejected,Facts),
+            generated_divisor_tail(Facts,F,Op,Outer,Right,Rejected),
+            check_generated_divisor(Rules,Facts,F,Op,Right,Gate,[],Outer,Rejected,Status),
+            ( Gate == refused -> check_missing_divisor(Rules,Facts,Outer,Right,Op) ; true ) -> true
+          ; throw(error(generated_joined_guard_divisor_mismatch(Op,Divisor,Gate),_)) ) )).
+
+generated_divisor_tail(Facts,F,Op,Outer,Right,Failed) :-
+    memberchk(signature(F,sample,_,int,[],Failed),Facts), memberchk(root(F,expr,N),Facts),
+    Outer = node(F,N,binary(Op),[_,Right],_,_,_), memberchk(Outer,Facts).
 
 % Use the CLI range example for both operators. The constructor probes
 % differ from the record controls only in the path to the type evidence.

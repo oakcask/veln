@@ -23,7 +23,7 @@ pub(super) fn infer_private_match_type(
         | MatchScrutineePatternInference::Ambiguous(_) => None,
     };
     let scrutinee_outcome = context.infer_outcome(scrutinee, scrutinee_expected.as_ref());
-    let rejected_selection = match_selection_is_refused(
+    let selection_refusal = match_selection_refusal(
         arms,
         &scrutinee_outcome,
         PatternResultContext {
@@ -58,36 +58,51 @@ pub(super) fn infer_private_match_type(
         expected,
         context,
     )
-    .with_required_input_refusal(rejected_selection)
+    .with_required_input_refusal(selection_refusal)
 }
 
 // Only arms before the first catch-all can test the scrutinee to select a
 // result. The bindings installed by those patterns carry their own read facts.
-fn match_selection_is_refused(
+fn match_selection_refusal(
     arms: &[MatchArm],
     scrutinee: &PrivateExprInference,
     context: PatternResultContext<'_>,
-) -> bool {
-    scrutinee.has_rejected_value()
-        && arms
-            .iter()
-            .map(|arm| &arm.pattern)
-            .take_while(|pattern| {
-                !matches!(
-                    pattern.kind,
-                    PatternKind::Wildcard | PatternKind::Binding(_)
-                )
-            })
-            .any(|pattern| {
-                pattern_selection_is_refused(
-                    pattern,
-                    &scrutinee.ty,
-                    &scrutinee.recovery_only,
-                    context,
-                ) || scrutinee.selected_constraints.as_ref().is_some_and(|fact| {
-                    pattern_selection_is_refused(pattern, &scrutinee.ty, fact, context)
-                })
-            })
+) -> ResultRecovery {
+    // A catch-all does not read a payload. It cannot skip the statements
+    // that precede production of the scrutinee itself.
+    if scrutinee.recovery_only.is_divisor_statement()
+        || scrutinee
+            .selected_constraints
+            .as_ref()
+            .is_some_and(ResultRecovery::is_divisor_statement)
+    {
+        return ResultRecovery::divisor_statement();
+    }
+    if !scrutinee.has_rejected_value() {
+        return ResultRecovery::default();
+    }
+    let mut refusal = ResultRecovery::default();
+    for pattern in arms.iter().map(|arm| &arm.pattern).take_while(|pattern| {
+        !matches!(
+            pattern.kind,
+            PatternKind::Wildcard | PatternKind::Binding(_)
+        )
+    }) {
+        for fact in
+            std::iter::once(&scrutinee.recovery_only).chain(scrutinee.selected_constraints.as_ref())
+        {
+            refusal = refusal.union(&pattern_selection_refusal(
+                pattern,
+                &scrutinee.ty,
+                fact,
+                context,
+            ));
+            if refusal.has_divisor_refusal() {
+                return refusal;
+            }
+        }
+    }
+    refusal
 }
 
 pub(super) fn infer_private_if_result_type(
@@ -104,13 +119,12 @@ pub(super) fn infer_private_if_result_type(
     } else {
         expected.filter(|expected| !is_incomplete_compiler_covariant(expected))
     };
-    let mut rejected_condition = false;
+    let mut condition_refusal = ResultRecovery::default();
     for guard in
         std::iter::once(condition).chain(else_if_branches.iter().map(|branch| &branch.condition))
     {
-        rejected_condition |= context
-            .infer_expected_outcome(guard, &Type::bool())
-            .has_rejected_value();
+        let guard = context.infer_expected_outcome(guard, &Type::bool());
+        condition_refusal = condition_refusal.union(&guard.required_input_refusal());
     }
     infer_private_control_flow_results(
         std::iter::once(then_branch)
@@ -121,7 +135,7 @@ pub(super) fn infer_private_if_result_type(
         expected,
         context,
     )
-    .with_required_input_refusal(rejected_condition)
+    .with_required_input_refusal(condition_refusal)
 }
 
 fn infer_private_control_flow_results<'a>(
@@ -281,7 +295,7 @@ fn retain_branch_refusals(
     has_usable_shape: bool,
 ) -> PrivateExprInference {
     if refusals.is_whole() {
-        return outcome.with_required_input_refusal(true);
+        return outcome.with_required_input_refusal(refusals);
     }
     if refusals.has_recovery() {
         if has_usable_shape {

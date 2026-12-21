@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 
 #[derive(Clone, Debug)]
 pub(super) struct PrivateExprInference {
@@ -28,12 +29,9 @@ pub(super) struct PrivateExprInference {
     pub(super) needs_constructor_context: bool,
 }
 
-// Rejection of a statement is distinct from an unselected payload's value
-// provenance. It prevents the application from using even a clean block tail.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct DivisorEvaluationRefusals {
     pub(super) present: bool,
-    pub(super) statement: bool,
     pub(super) pending_operand: bool,
 }
 
@@ -60,22 +58,12 @@ impl PrivateExprInference {
                 .is_some_and(|fact| fact.has_divisor_refusal())
     }
 
-    // A consumer of the entire result requires all selected parts, as well as
-    // statements evaluated before that result. Do not use a refusal from a
-    // sibling that was discarded by projection to classify a clean value.
-    pub(super) fn required_value_has_divisor_refusal(&self) -> bool {
-        self.value_has_divisor_refusal() || (!self.accepted && self.divisor_refusals.statement)
-    }
-
     pub(super) fn whole_value_has_divisor_refusal(&self) -> bool {
-        let whole_divisor = |fact: &crate::semantic_model::ResultRecovery| {
-            fact.is_whole() && fact.has_divisor_refusal()
-        };
-        whole_divisor(&self.recovery_only)
+        self.recovery_only.is_divisor_whole()
             || self
                 .selected_constraints
                 .as_ref()
-                .is_some_and(whole_divisor)
+                .is_some_and(ResultRecovery::is_divisor_whole)
     }
 
     pub(super) fn with_divisor_refusal(mut self, refused: bool) -> Self {
@@ -87,11 +75,22 @@ impl PrivateExprInference {
 
     // A rejected prerequisite leaves a diagnostic shape, but no usable result
     // paths, even if the body or branches independently supplied clean fields.
-    pub(super) fn with_required_input_refusal(self, refused: bool) -> Self {
-        if refused {
-            Self::rejected(self.ty).with_rejected_result(true)
+    pub(super) fn with_required_input_refusal(self, refusal: ResultRecovery) -> Self {
+        if refusal.has_recovery() {
+            let mut outcome = Self::rejected(self.ty);
+            outcome.recovery_only = refusal.required();
+            outcome
         } else {
             self
+        }
+    }
+
+    pub(super) fn required_input_refusal(&self) -> ResultRecovery {
+        let value = self.recovery_only.required();
+        if let Some(selected) = &self.selected_constraints {
+            value.union(&selected.required())
+        } else {
+            value
         }
     }
 

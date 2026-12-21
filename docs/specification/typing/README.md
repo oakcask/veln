@@ -2337,6 +2337,12 @@ Incomplete evidence for the operand or its error compatibility leaves a gap.
 A block whose tail is a read of `r: Result<Int, Int>` can therefore establish
 `Int` after `?`, even if evaluating an earlier line in the block is refused.
 
+When proving the result of `match`, the comparison first needs the
+scrutinee's independently established type. A proved ill-typed scrutinee
+blocks result evidence. An unsupported scrutinee leaves a gap. A typed
+scrutinee still supplies evidence when its evaluation is refused, and a
+refusal inside an arm is checked independently of the enclosing `match`.
+
 In a `match` arm, the comparison uses the resolved binding identity to
 follow the pattern's path into the scrutinee, not the observed binding type
 or the spelling of a rejected duplicate.
@@ -2357,7 +2363,13 @@ independently typed members and a compatible element type or key and value
 types. `equality_record` needs a matching label set and independently established
 types for all fields. When branches supply the same record labels, the
 comparison joins the evidence field by field. A projection needs only its
-selected field. A proved ill-typed arm supplies no competing type, but an
+selected field. The comparison uses ordinary nominal contribution rules to
+join the independently typed results of branches of the same ADT, such as
+`Option<Int>::Some` and `Option<Int>::None` in an equality guard. A shared
+nominal type with different arguments can require a join outside the model;
+if no rule proves the join, the comparison leaves a gap rather than certifying
+a conflict.
+A proved ill-typed arm supplies no competing type, but an
 unsupported arm does not establish that its result is absent. A conflict in
 an operator's input is not a conflict at its result: that operator supplies
 no type.
@@ -2383,7 +2395,8 @@ including when the argument comes from a `match` pattern binding. The tests in
 check both directions of omitted parameter inference: a refused application
 cannot constrain its callee through a sibling argument, or its caller through
 written parameter types, even though mismatches against those written types
-are still reported. The tests in
+are still reported. The tests check both direct arguments and saved values
+that need refused guards, literal pattern tests, or block statements. The tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/joined_payloads.rs` check
 which payload refusals block constraints after pattern selection or `?`.
 These tests are separate from the independent divisor certificate.

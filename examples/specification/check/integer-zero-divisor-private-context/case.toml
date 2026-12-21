@@ -11,7 +11,7 @@ format = "empty"
 # the refused payload read nor the refused call's result context can conflict.
 [[json_assert]]
 path = "diagnostics"
-length = 17
+length = 21
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -155,4 +155,36 @@ message = "expected `Bool`, but found `Int`"
 [diagnostics.span]
 file = "main.veln"
 line = 194
+column = 8
+
+# A refused guard or non-tail statement still blocks a fixed call through a
+# saved argument. The two mismatches belong to the fixed call, not its caller.
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 215
+column = 31
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 221
+column = 15
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 224
+column = 8
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 225
 column = 8

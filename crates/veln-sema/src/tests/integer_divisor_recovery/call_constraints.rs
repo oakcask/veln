@@ -269,6 +269,11 @@ fn application_refusal_preserves_only_independent_signature_constraints() {
     const SHADOWED: &str =
         "fn relay(value) -> ()\n  ()\nend\nfn local(flag: Bool, other: ()) -> ()\n  ()\nend\n";
     const GENERIC: &str = "fn generic<T>(value: T, other: Int) -> Int\n  other\nend\nfn fixed(flag: Bool, x: Int) -> ()\n  ()\nend\n";
+    const HANDLER: &str = concat!(
+        "effect Ask\n  value() -> Int\nend\n",
+        "handler ask(offset: Int) for Ask\n  value() => offset\nend\n",
+        "fn fixed(flag: Bool, x: Int) -> ()\n  ()\nend\n",
+    );
     let cases = [
         (
             "direct zero",
@@ -545,10 +550,152 @@ fn application_refusal_preserves_only_independent_signature_constraints() {
             false,
             &[ZERO, MISMATCH],
         ),
+        (
+            "an independent field does not inherit a sibling block statement refusal",
+            FIXED,
+            "relay(value, x: Int)",
+            "let saved = {bad: begin\n    let _ = x / «0»\n    1\n  end, good: 1}\n  fixed(value, saved.good)",
+            "relay(«1», 1)",
+            Type::bool(),
+            &[("fixed", true)],
+            false,
+            &[ZERO, MISMATCH],
+        ),
+        (
+            "a projection of the block itself requires its preceding statements",
+            FIXED,
+            "relay(value, x: Int)",
+            "let saved = begin\n    let _ = x / «0»\n    {good: 1}\n  end\n  fixed(«value», saved.good)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("fixed", false)],
+            true,
+            &[ZERO, MISMATCH],
+        ),
+        (
+            "discarding a scrutinee does not skip its preceding statements",
+            FIXED,
+            "relay(value, x: Int)",
+            "let saved = match begin\n    let _ = x / «0»\n    1\n  end\n    _ => 1\n  end\n  fixed(«value», saved)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("fixed", false)],
+            true,
+            &[ZERO, MISMATCH],
+        ),
+        (
+            "discarding a record as a statement needs all of its fields",
+            FIXED,
+            "relay(value, x: Int)",
+            "let saved = begin\n    let _ = {bad: begin\n      let _ = x / «0»\n      1\n    end, good: 1}\n    1\n  end\n  fixed(«value», saved)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("fixed", false)],
+            true,
+            &[ZERO, MISMATCH],
+        ),
+        (
+            "a saved result still requires handler construction arguments",
+            HANDLER,
+            "relay(value, x: Int)",
+            "let saved: Int = handle perform Ask::value() with ask(x / «0»)\n  fixed(«value», saved)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("fixed", false)],
+            true,
+            &[ZERO, MISMATCH],
+        ),
+        (
+            "a saved result with admitted handler arguments can constrain the caller",
+            HANDLER,
+            "relay(value, x: Int)",
+            "let saved: Int = handle perform Ask::value() with ask(x / 1)\n  fixed(value, saved)",
+            "relay(«1», 1)",
+            Type::bool(),
+            &[("fixed", true)],
+            false,
+            &[MISMATCH],
+        ),
     ];
     let mut failures = Vec::new();
     for row in cases {
         check_application_case(row, INNER, &mut failures);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn saving_an_argument_preserves_required_evaluation_refusal() {
+    // Signature publication, the two application decisions, and the written
+    // Bool mismatch must agree across storage and direct argument evaluation.
+    const INNER: &str = "fn inner(value) -> ()\n  ()\nend\n";
+    let mut failures = Vec::new();
+    for (kind, template) in [
+        (
+            "if guard",
+            "if x {op} {divisor} == 0\n  1\n else\n  2\n end",
+        ),
+        (
+            "match literal",
+            "match x {op} {divisor}\n  0 => 1\n  _ => 2\n end",
+        ),
+        (
+            "block statement",
+            "begin\n  inner(\"independent\")\n  let _ = x {op} {divisor}\n  1\n end",
+        ),
+    ] {
+        for (op, zero_id) in [
+            ("/", "type.division_by_zero"),
+            ("%", "type.remainder_by_zero"),
+        ] {
+            for (storage, annotation) in [("direct", ""), ("inferred", ""), ("annotated", ": Int")]
+            {
+                for zero in [false, true] {
+                    let divisor = if zero { "«0»" } else { "1" };
+                    let value = if zero { "«value»" } else { "value" };
+                    let expr = template.replace("{op}", op).replace("{divisor}", divisor);
+                    let (body, ids) = if storage == "direct" {
+                        (
+                            format!("fixed({value}, {expr})"),
+                            ["type.mismatch", zero_id],
+                        )
+                    } else {
+                        (
+                            format!("let saved{annotation} = {expr}\n  fixed({value}, saved)"),
+                            [zero_id, "type.mismatch"],
+                        )
+                    };
+                    let case = format!("{kind}, {storage}, {op}, zero={zero}");
+                    let mut calls = vec![("fixed", !zero)];
+                    if kind == "block statement" {
+                        if storage == "direct" {
+                            calls.push(("inner", true));
+                        } else {
+                            calls.insert(0, ("inner", true));
+                        }
+                    }
+                    check_application_case(
+                        (
+                            &case,
+                            FIXED,
+                            "relay(value, x: Int)",
+                            &body,
+                            if zero {
+                                "relay(1, 1)"
+                            } else {
+                                "relay(«1», 1)"
+                            },
+                            if zero { Type::int() } else { Type::bool() },
+                            &calls,
+                            zero,
+                            if zero { &ids } else { &["type.mismatch"] },
+                        ),
+                        INNER,
+                        &mut failures,
+                    );
+                }
+            }
+        }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }

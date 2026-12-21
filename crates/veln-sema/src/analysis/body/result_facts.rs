@@ -67,8 +67,7 @@ impl FunctionChecker<'_> {
             return (false, false);
         }
         let facts = self.expression_result_facts(expr, Some(expected), true);
-        let divisor_refused = !self.module_initializer
-            && (facts.divisor_statement_refused || facts.value_has_divisor_refusal());
+        let divisor_refused = !self.module_initializer && facts.value_has_divisor_refusal();
         (facts.rejects_value() || divisor_refused, divisor_refused)
     }
 

@@ -2556,6 +2556,55 @@ test(implicit_conditional_missing_source_evidence,
     forall(member(Edited,[Incomplete,[refused_divisor(4,Op)|Incomplete]]),
         ( test_divisor_status(Edited,2,Status), assertion(Status == unsupported) )).
 
+test(match_result_without_scrutinee_evidence_is_not_certified,
+     [forall(divisor_operator_infix(Op,_))]) :-
+    Facts = [signature(1,sample,[],int,[],true),root(1,expr,2),
+        node(1,2,binary(Op),[3,4],int,int,[]), node(1,4,int,[],int,int,[]),
+        operator_integer_token(4,0), node(1,3,match,[5,6],int,int,[]),
+        node(1,5,local(missing,subject),[],none,int,[]), arm(3,6,wildcard),
+        node(1,6,int,[],int,int,[])],
+    forall(member(Edited,[Facts,[refused_divisor(4,Op)|Facts]]),
+        ( test_divisor_status(Edited,2,Status), assertion(Status == unsupported) )).
+
+% The wire result at the match and the selected field stays Int in each
+% case. Only the type rule at the scrutinee changes.
+test(match_field_divisor_depends_on_scrutinee_type,
+     [forall((divisor_operator_infix(Op,_), member(Rhs-Gate,[int-refused,bool-blocked])))]) :-
+    Facts = [signature(1,sample,[],int,[],true),root(1,expr,2),
+        node(1,2,binary(Op),[3,4],int,int,[]), node(1,4,int,[],int,int,[]),
+        operator_integer_token(4,0), node(1,3,field(item),[5],int,int,[]),
+        node(1,5,match,[6,7],none,record([item-int]),[]), arm(5,7,wildcard),
+        node(1,6,binary('Add'),[8,9],none,int,[]),
+        node(1,8,int,[],int,int,[]), node(1,9,Rhs,[],int,Rhs,[]),
+        node(1,7,record([item]),[10],none,record([item-int]),[]), node(1,10,int,[],none,int,[])],
+    check_test_divisor_observations(Facts,Op,Gate,no_result).
+
+% Check the exact join, not just compatibility with equality, which can
+% succeed even when an incorrect refinement loses one of the variants.
+test(divisor_branch_join_uses_declared_variant_universe,
+     [forall((member(Inputs-Wire,[
+        ['Blue','Red']-finite_set(adt(resolved('Color'),'Color',[]),['Blue','Red']),
+        ['Blue','Red','Green']-adt(resolved('Color'),'Color',[])]),
+        member(Order,[forward,reverse])))]) :-
+    Base = adt(resolved('Color'),'Color',[]),
+    ( Order == reverse -> reverse(Inputs,Tags) ; Tags = Inputs ),
+    length(Tags,N), Last is 3+N, numlist(4,Last,Ids),
+    divisor_join_arms(Base,Tags,Ids,Params,Nodes,Patterns),
+    append([[signature(1,sample,Params,int,[],true),
+             node(1,2,match,[3|Ids],none,int,[]), node(1,3,int,[],none,int,[]),
+             source_adt('Color',[],[variant('Red',[]),variant('Green',[]),variant('Blue',[])])],Nodes,Patterns],Facts),
+    rules(Rules), index_rules(Rules,Index), observed_types:observed_type(Wire,Expected),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,test,Facts),
+          divisor_type_evidence:type_evidence(Index,I,test,1,2,whole,Evidence),
+          assertion(Evidence == known(Expected)) ),
+        trie_destroy(I)).
+
+divisor_join_arms(_,[],[],[],[],[]).
+divisor_join_arms(Base,[Tag|Tags],[Id|Ids],[param(Tag,Tag,false,singleton(Base,Tag))|Params],
+                  [node(1,Id,local(Tag,Tag),[],none,int,[])|Nodes],[arm(2,Id,wildcard)|Patterns]) :-
+    divisor_join_arms(Base,Tags,Ids,Params,Nodes,Patterns).
+
 test(implicit_conditional_checks_later_arms,
      [forall(implicit_conditional_divisor_case(Guard,Branch,Gate,Blocked))]) :-
     Op = 'Divide', implicit_conditional_divisor_facts(Op,bool,unit,Single),

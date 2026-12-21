@@ -210,3 +210,21 @@ fn contextual_local_pipeline() -> Vec<Int>
 	let local = pass_vec
 	empty_vec() |> local()
 end
+
+fn saved_guard_or_statement(guarded, blocked, x: Int) -> ()
+	let from_guard: Int = if x / 0 == 0
+		1
+	else
+		2
+	end
+	let from_block = begin
+		let _ = x % 0
+		1
+	end
+	fixed(guarded, from_guard)
+	fixed(blocked, from_block)
+end
+
+fn independently_constrain_saved() -> ()
+	saved_guard_or_statement(1, 1, 1)
+end

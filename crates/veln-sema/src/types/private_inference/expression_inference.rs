@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 use crate::types::TypeParameterIdentityContext;
 
 mod function_values;
@@ -237,7 +238,7 @@ fn infer_private_value_type(
             ..
         } => infer_private_effect_operation(effect, operation, args, context),
         ExprKind::Handle { body, entries } => {
-            let mut rejected_argument = false;
+            let mut refusal = ResultRecovery::default();
             for entry in entries {
                 if let Some(declarations) = context.effect_declarations {
                     let handler = crate::types::expression_effects::handler_for_path_in_owner(
@@ -253,16 +254,17 @@ fn infer_private_value_type(
                         &entry.args,
                         context,
                     );
-                    rejected_argument |= rejected;
+                    refusal = refusal.union(&rejected);
                 } else {
                     for arg in &entry.args {
-                        rejected_argument |= context.infer_outcome(arg, None).has_rejected_value();
+                        refusal = refusal
+                            .union(&context.infer_outcome(arg, None).required_input_refusal());
                     }
                 }
             }
             context
                 .infer_outcome(body, expected)
-                .with_required_input_refusal(rejected_argument)
+                .with_required_input_refusal(refusal)
         }
         _ => unreachable!("expression dispatched to its inference family"),
     }
@@ -278,12 +280,13 @@ fn infer_private_effect_operation(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let Some(operations) = context.effect_declarations else {
-        let mut rejected_argument_value = false;
+        let mut outcome = PrivateExprInference::successful(Type::Unknown);
         for arg in args {
-            rejected_argument_value |= context.infer_outcome(arg, None).has_rejected_value();
+            outcome.recovery_only = outcome
+                .recovery_only
+                .union(&context.infer_outcome(arg, None).required_input_refusal());
         }
-        return PrivateExprInference::successful(Type::Unknown)
-            .with_rejected_result(rejected_argument_value);
+        return outcome;
     };
     let signature = crate::types::effect_inference::user_effect_signature_for_path(
         effect,
@@ -299,7 +302,7 @@ fn infer_private_effect_operation(
             .iter()
             .find(|candidate| candidate.name == operation)
     });
-    let (accepted, rejected_argument_value) =
+    let (accepted, refusal) =
         infer_private_declared_arguments(signature.map(|s| s.params.as_slice()), args, context);
     PrivateExprInference {
         ty: if accepted {
@@ -311,11 +314,10 @@ fn infer_private_effect_operation(
         accepted,
         operator_type_evidence: None,
         divisor_refusals: Default::default(),
-        recovery_only: Default::default(),
+        recovery_only: refusal,
         selected_constraints: None,
         needs_constructor_context: false,
     }
-    .with_rejected_result(rejected_argument_value)
 }
 
 // Known operation and handler parameters share argument admission and the same
@@ -324,10 +326,10 @@ fn infer_private_declared_arguments(
     params: Option<&[Type]>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> (bool, bool) {
+) -> (bool, ResultRecovery) {
     context.bindings.begin_inference_transaction();
     let mut accepted = params.is_some_and(|params| params.len() == args.len());
-    let mut rejected_argument_value = false;
+    let mut refusal = ResultRecovery::default();
     for (index, arg) in args.iter().enumerate() {
         let param = params.and_then(|params| params.get(index));
         let outcome = if let Some(param) = param {
@@ -335,7 +337,7 @@ fn infer_private_declared_arguments(
         } else {
             context.infer_outcome(arg, None)
         };
-        rejected_argument_value |= outcome.has_rejected_value();
+        refusal = refusal.union(&outcome.required_input_refusal());
         accepted &= outcome.accepted && outcome.may_contribute && !outcome.ty.contains_unknown();
     }
     if accepted {
@@ -345,7 +347,7 @@ fn infer_private_declared_arguments(
         *context.failures += 1;
         context.accepted = false;
     }
-    (accepted, rejected_argument_value)
+    (accepted, refusal)
 }
 
 pub(crate) fn item_type_unknown_as_none(ty: &Type) -> Option<&Type> {
@@ -355,23 +357,19 @@ pub(crate) fn item_type_unknown_as_none(ty: &Type) -> Option<&Type> {
 #[derive(Clone, Copy, Default)]
 pub(super) struct DivisorRefusalCounts {
     pub(super) operations: usize,
-    pub(super) statements: usize,
     pub(super) pending_operands: usize,
 }
 
 impl DivisorRefusalCounts {
     fn since(self, before: Self) -> expression_outcome::DivisorEvaluationRefusals {
-        let statement = self.statements != before.statements;
         expression_outcome::DivisorEvaluationRefusals {
-            present: statement || self.operations != before.operations,
-            statement,
+            present: self.operations != before.operations,
             pending_operand: self.pending_operands != before.pending_operands,
         }
     }
 
     fn record_cached(&mut self, refusal: expression_outcome::DivisorEvaluationRefusals) {
         self.operations += usize::from(refusal.present);
-        self.statements += usize::from(refusal.statement);
         self.pending_operands += usize::from(refusal.pending_operand);
     }
 }
@@ -648,10 +646,6 @@ impl PrivateSignatureInferContext<'_, '_> {
         outcome
     }
 
-    pub(super) fn infer_body(&mut self, body: &[BodyLine], expected: Option<&Type>) -> Type {
-        self.infer_body_outcome(body, expected).ty
-    }
-
     pub(super) fn infer_body_outcome(
         &mut self,
         body: &[BodyLine],
@@ -659,7 +653,7 @@ impl PrivateSignatureInferContext<'_, '_> {
     ) -> PrivateExprInference {
         let binding_count = self.bindings.len();
         record_scoped_binding_count(self.bindings);
-        let outcome = infer_private_body_lines(body, expected, self);
+        let outcome = infer_private_body_lines(body, expected, self).into_block_value();
         self.bindings.truncate(binding_count);
         self.accepted &= outcome.accepted;
         outcome

@@ -4761,6 +4761,12 @@ evaluation is refused, but its type rule holds. Without a final `else`, each
 written branch must also establish `()` before the conditional can supply
 unit evidence. The implicit fallback alone does not supply that evidence.
 
+A `match` result supplies type evidence only if the scrutinee has an
+independently established type. `match x + true` with `x: Int` does not
+supply result evidence even when all arms return `Int`. In contrast,
+`match x / 0` can supply it because the division establishes `Int`.
+The checker still checks each arm's own operations in both cases.
+
 A plain binding pattern in a `match` arm takes its type evidence from the
 scrutinee. A binding in a record pattern takes it from the selected field. A
 binding in a constructor pattern takes it from the selected argument of the
@@ -4770,6 +4776,12 @@ argument to `Box`. Conflicting field types do not establish an `Int` operand
 in the arm. A branch that establishes no result type does not contribute a
 conflicting type. A rejected duplicate binding does not replace the evidence
 for the admitted binding.
+
+Branches whose independently established types refine the same ADT can join
+according to the [ordinary join rules](#bounded-joins-and-meets). For example,
+branches with `Option<Int>::Some` and `Option<Int>::None` join to `Option<Int>`.
+Equality with another `Option<Int>` therefore establishes a `Bool` guard.
+This does not resolve a selected field's incompatible `Int` and `Bool` types.
 
 Structural equality follows the same distinction between an established type
 and a recovery type:
@@ -4797,7 +4809,8 @@ supplying a call argument or a private-signature constraint. For example,
 an `if` with condition `x / 0 == 0` cannot supply an admissible result even
 if both branches produce valid `Int` values. In a `match`, a literal pattern
 requires the value it compares, including a selected field or constructor
-argument. A wildcard does not read that component for selection. A binding
+argument. A wildcard does not read that component for selection, but it does
+not skip a required statement of the scrutinee block. A binding
 pattern can carry the refusal to a later use of the bound value without
 requiring the value for selection. Joining and saving constructor values
 preserve refusal at the selected variant and argument position. A binding
@@ -4821,8 +4834,12 @@ x: Int)` calls `fixed(value, x / 0)`, where `fixed` has written parameters
 `flag: Bool, other: Int`. An admitted `relay(1, 1)` can establish `value`
 as `Int`. The refused call cannot force `value` to be `Bool`, but checking
 it still reports the mismatch against `fixed`'s written `Bool` parameter,
-alongside the divisor error. With `x / 1` instead, the call to `fixed` can
-constrain `value` to `Bool` and `relay(1, 1)` reports a mismatch.
+alongside the divisor error. The same holds if `fixed` reads a binding whose
+initializer needed a refused guard, pattern test, or non-tail statement.
+For example, `begin … end` with a refused statement and an `Int` tail has
+`Int` type evidence but no value to pass to `fixed`, even after saving the
+block result. With `x / 1` instead, the call to `fixed` can constrain `value`
+to `Bool` and `relay(1, 1)` reports a mismatch.
 
 A refused argument also prevents the expected result type from constraining
 an omitted private return, even if the parameter type is written. Suppose
@@ -4874,7 +4891,9 @@ the diagnostic ranges and the difference between missing and conflicting
 type evidence. The case in
 `examples/specification/check/integer-zero-divisor-match-evidence/` checks
 conflicting and independently typed fields as well as rejected duplicate
-bindings. The `integer-zero-divisor-record-evidence` example checks whether
+bindings. The example in `examples/specification/check/integer-zero-divisor-control-flow/`
+checks scrutinee evidence and same-ADT joins in equality guards.
+The `integer-zero-divisor-record-evidence` example checks whether
 structural equality supplies competing type evidence. The
 `integer-zero-divisor-constructor-evidence` example checks both operators
 through constructor payloads. The `integer-zero-divisor-aggregate-recovery`,

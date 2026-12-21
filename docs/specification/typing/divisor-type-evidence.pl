@@ -2,6 +2,7 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
+:- use_module('source-joins.pl',[source_inference/4]).
 :- use_module('collection-certificates.pl',[columns/3]).
 
 % These facts describe written types and source paths, not the compiler's
@@ -144,8 +145,13 @@ shape_type(if,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     conditional_guards(Rules,I,Path,F,Id,Conditions,Status),
     conditional_result(Status,Fallback,Branches,Rules,I,Path,F,Id,Selection,Evidence).
 shape_type(match,Rules,I,Path,F,Id,Selection,Evidence) :- !,
-    trie_lookup(I,numeric_shape_children(Id),[_|Arms]), Arms = [_|_],
-    branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence).
+    trie_lookup(I,numeric_shape_children(Id),[Subject|Arms]), Arms = [_|_],
+    % The result depends on a typed scrutinee, not its successful evaluation.
+    % Apply the gate to every result selection, including fields and payloads.
+    type_evidence(Rules,I,Path,F,Subject,whole,Input),
+    ( Input = known(_) -> branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence)
+    ; Input == unknown -> Evidence = unknown
+    ; Evidence = no_result ).
 shape_type(try,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     ( trie_lookup(I,deferred(Id),true) -> Scope = deferred ; Scope = ordinary ),
     once(derive(Rules,propagation_scope(Scope,Permission),_)),
@@ -322,10 +328,32 @@ arms_type(Arms,Rules,I,Path,F,Selection,Evidence) :-
     maplist(arm_type(Rules,I,Path,F,Selection),Arms,Alternatives),
     ( memberchk(conflict,Alternatives) -> Evidence = conflict
     ; findall(T,member(known(T),Alternatives),Types),
-      ( Types = [First|Rest], \+ maplist(==(First),Rest) -> Evidence = conflict
+      ( Types = [] -> Join = no_result
+      ; joined_branch_types(Rules,I,Types,T) -> Join = known(T)
+      ; unsupported_nominal_join(Types) -> Join = unknown
+      ; Join = conflict ),
+      ( Join == conflict -> Evidence = conflict
       ; memberchk(unknown,Alternatives) -> Evidence = unknown
-      ; Types = [Type|_] -> Evidence = known(Type)
-      ; Evidence = no_result ) ).
+      ; Evidence = Join ) ).
+
+% Equal witnesses include non-type shape selections (labels and constructor
+% identities). Different type witnesses can join, but only by the ordinary
+% nominal contribution rules, not by filling holes from compiler recovery.
+joined_branch_types(_,_,[T|Rest],T) :- maplist(==(T),Rest), !.
+joined_branch_types(Rules,I,Types,T) :-
+    Types = [First|Rest], variant_base(First,_),
+    ( source_inference(I,arms(Types),Goal,T) -> once(derive(Rules,Goal,_))
+    ; once(derive(Rules,contributions(Rest,First,T),_)) ).
+
+% The comparison has no complete rule for structural joins of different
+% nominal instantiations. A shared owner with different arguments may still
+% join in the compiler; failure to derive a join is not conflict evidence.
+unsupported_nominal_join([First|Rest]) :-
+    variant_base(First,adt(Owner,Id,Args)),
+    maplist(variant_of_owner(Owner,Id),Rest,OtherArgs),
+    member(Other,OtherArgs), Other \== Args.
+
+variant_of_owner(Owner,Id,T,Args) :- variant_base(T,adt(Owner,Id,Args)).
 
 arm_type(Rules,I,Path,F,Selection,Arm,Evidence) :- type_evidence(Rules,I,Path,F,Arm,Selection,Evidence).
 

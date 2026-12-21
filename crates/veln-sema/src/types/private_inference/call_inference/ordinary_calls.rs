@@ -167,7 +167,7 @@ fn infer_private_instance_argument(
             .selected_constraints
             .as_ref()
             .is_some_and(|fact| fact.is_whole());
-    let recovery = if outcome.required_value_has_divisor_refusal() {
+    let recovery = if outcome.value_has_divisor_refusal() {
         ResultRecovery::divisor()
     } else {
         ResultRecovery::whole(rejected_value)

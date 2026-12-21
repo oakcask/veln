@@ -95,9 +95,7 @@ impl CallSiteTarget {
             }
             Self::Omitted { has_return_bound } => {
                 actual.has_rejected_value()
-                    || ((actual.divisor_refusals.statement
-                        || (*has_return_bound && actual.divisor_refusals.present))
-                        && !actual.accepted)
+                    || (*has_return_bound && actual.divisor_refusals.present && !actual.accepted)
             }
         }
     }

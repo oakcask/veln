@@ -251,45 +251,58 @@ impl<'a> PatternResultContext<'a> {
 
 // Binding and wildcard subpatterns do not test their inputs. Structural
 // patterns need the carrier, then only the child values their subpatterns test.
-pub(super) fn pattern_selection_is_refused(
+pub(super) fn pattern_selection_refusal(
     pattern: &Pattern,
     ty: &Type,
-    fact: &crate::semantic_model::ResultRecovery,
+    fact: &ResultRecovery,
     context: PatternResultContext<'_>,
-) -> bool {
+) -> ResultRecovery {
     if !fact.has_recovery() {
-        return false;
+        return ResultRecovery::default();
     }
     match &pattern.kind {
-        PatternKind::Binding(_) | PatternKind::Wildcard => false,
-        _ if fact.is_whole() => true,
-        PatternKind::Record(fields) => fields.iter().any(|field| {
-            pattern_selection_is_refused(
+        PatternKind::Binding(_) | PatternKind::Wildcard => ResultRecovery::default(),
+        _ if fact.is_whole() => fact.clone(),
+        PatternKind::Record(fields) => required_pattern_inputs(fields.iter().map(|field| {
+            pattern_selection_refusal(
                 &field.pattern,
                 ty.record_field(&field.name).unwrap_or(&Type::Unknown),
                 &fact.field(&field.name),
                 context,
             )
-        }),
+        })),
         PatternKind::Constructor { name, args, .. } => {
             let Some(constructor) = context.constructor(name, ty) else {
-                return false;
+                return ResultRecovery::default();
             };
             let owner = constructor.descriptor.identity();
             let variant = &constructor.variant.name;
-            args.iter().enumerate().any(|(index, arg)| {
+            required_pattern_inputs(args.iter().enumerate().map(|(index, arg)| {
                 let fact = private_payload_constraints(fact, &owner, variant, index);
-                fact.has_recovery()
-                    && pattern_selection_is_refused(
-                        arg,
-                        &adt::payload_type(ty, constructor, index).unwrap_or(Type::Unknown),
-                        &fact,
-                        context,
-                    )
-            })
+                if !fact.has_recovery() {
+                    return fact;
+                }
+                pattern_selection_refusal(
+                    arg,
+                    &adt::payload_type(ty, constructor, index).unwrap_or(Type::Unknown),
+                    &fact,
+                    context,
+                )
+            }))
         }
-        _ => true,
+        _ => fact.required(),
     }
+}
+
+fn required_pattern_inputs(inputs: impl Iterator<Item = ResultRecovery>) -> ResultRecovery {
+    let mut refusal = ResultRecovery::default();
+    for input in inputs {
+        if input.has_divisor_refusal() {
+            return input;
+        }
+        refusal = refusal.union(&input);
+    }
+    refusal
 }
 
 // The untyped callback traversal collects only record and name bindings.

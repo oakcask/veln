@@ -23,7 +23,18 @@ impl DivisorTypeEvidence {
                 else_branch.as_deref(),
                 adts,
             ),
-            ExprKind::Match { arms, .. } => {
+            ExprKind::Match {
+                scrutinee, arms, ..
+            } => {
+                // Arm results do not certify the scrutinee's type rule. A
+                // typed but refused dividend is different from a recovery type.
+                if !self
+                    .get(scrutinee)
+                    .established_type()
+                    .is_some_and(|ty| crate::semantic_model::type_is_ground(&ty))
+                {
+                    return Evidence::Missing;
+                }
                 self.join_branch_results(arms.iter().map(|arm| &arm.expr), adts)
             }
             _ => unreachable!("expected a block or branches with a result"),
