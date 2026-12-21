@@ -1,3 +1,4 @@
+use super::fixed_arguments::{check_fixed_private_arguments, private_arity_matches};
 use super::*;
 use crate::effect_rows::{instantiate_effect_rows_in_type, solve_call_bound_effect_row};
 

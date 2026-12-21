@@ -93,18 +93,8 @@ impl<'a> FunctionChecker<'a> {
         callee: &Expr,
         args: &[Expr],
     ) -> Option<Type> {
-        let ExprKind::NamePath { segments, .. } = &callee.kind else {
-            return None;
-        };
-        let [name] = segments.as_slice() else {
-            return None;
-        };
-        let binding_index = self.visible_binding_index(name)?;
-        self.record_defer_capture(binding_index, name, callee.span.start.offset);
+        let (binding_index, name) = self.local_callable_binding(callee)?;
         let binding = &self.bindings[binding_index];
-        if binding.generic_scheme.is_some() {
-            return None;
-        }
         let type_origin = binding.type_origin.clone();
         let call_bound_effect_row = binding.call_bound_effect_row.clone();
         let Type::Function {
@@ -116,34 +106,8 @@ impl<'a> FunctionChecker<'a> {
         else {
             return None;
         };
-        #[cfg(feature = "typing-oracle")]
-        if let Some(body) = &mut self.observations
-            && let Some(declaration) = self.bindings[binding_index]
-                .handler_parameter
-                .as_ref()
-                .or_else(|| self.local_names.get(name).map(|(key, _)| key))
-        {
-            body.local_targets
-                .insert(callee.node_id, declaration.clone());
-        }
-        let origin = CallOrigin {
-            #[cfg(feature = "typing-oracle")]
-            runtime_declaration: false,
-            #[cfg(feature = "typing-oracle")]
-            declaration_package: None,
-            #[cfg(feature = "typing-oracle")]
-            fixed_alias: None,
-            #[cfg(feature = "typing-oracle")]
-            schema_callable: None,
-            node_id: callee.node_id,
-            span: callee.span.clone(),
-            declaration_span: None,
-            symbol: name.clone(),
-            effects,
-            schema_encode: binding.schema_encode_callable,
-        };
-        let callee_facts =
-            crate::types::EffectExpressionResultFacts::for_local(Type::Unknown, binding);
+        let (origin, callee_facts) =
+            self.local_callable_evidence(binding_index, name, effects, callee);
         if !self.module_initializer && callee_facts.value_has_divisor_refusal() {
             // The written function type supplies argument context, not a
             // successful invocation of a value its initializer never produced.
@@ -195,6 +159,52 @@ impl<'a> FunctionChecker<'a> {
         } else {
             *return_type
         })
+    }
+
+    fn local_callable_binding<'expr>(
+        &mut self,
+        callee: &'expr Expr,
+    ) -> Option<(usize, &'expr str)> {
+        let ExprKind::NamePath { segments, .. } = &callee.kind else {
+            return None;
+        };
+        let [name] = segments.as_slice() else {
+            return None;
+        };
+        let binding_index = self.visible_binding_index(name)?;
+        self.record_defer_capture(binding_index, name, callee.span.start.offset);
+        self.bindings[binding_index]
+            .generic_scheme
+            .is_none()
+            .then_some((binding_index, name))
+    }
+
+    fn local_callable_evidence(
+        &mut self,
+        binding_index: usize,
+        name: &str,
+        effects: Vec<String>,
+        callee: &Expr,
+    ) -> (CallOrigin, crate::types::EffectExpressionResultFacts) {
+        #[cfg(feature = "typing-oracle")]
+        self.observe_local_call_target(binding_index, name, callee);
+        let binding = &self.bindings[binding_index];
+        let origin = local_callable_origin(name, effects, binding.schema_encode_callable, callee);
+        let facts = crate::types::EffectExpressionResultFacts::for_local(Type::Unknown, binding);
+        (origin, facts)
+    }
+
+    #[cfg(feature = "typing-oracle")]
+    fn observe_local_call_target(&mut self, binding_index: usize, name: &str, callee: &Expr) {
+        if let Some(body) = &mut self.observations
+            && let Some(declaration) = self.bindings[binding_index]
+                .handler_parameter
+                .as_ref()
+                .or_else(|| self.local_names.get(name).map(|(key, _)| key))
+        {
+            body.local_targets
+                .insert(callee.node_id, declaration.clone());
+        }
     }
 
     fn check_recovery_local_arguments(
@@ -629,5 +639,29 @@ impl<'a> FunctionChecker<'a> {
             function.module_name.as_deref() == Some("std::prelude")
                 && crate::prelude::prelude_signature(&function.name, None).is_some()
         })
+    }
+}
+
+fn local_callable_origin(
+    name: &str,
+    effects: Vec<String>,
+    schema_encode: bool,
+    callee: &Expr,
+) -> CallOrigin {
+    CallOrigin {
+        #[cfg(feature = "typing-oracle")]
+        runtime_declaration: false,
+        #[cfg(feature = "typing-oracle")]
+        declaration_package: None,
+        #[cfg(feature = "typing-oracle")]
+        fixed_alias: None,
+        #[cfg(feature = "typing-oracle")]
+        schema_callable: None,
+        node_id: callee.node_id,
+        span: callee.span.clone(),
+        declaration_span: None,
+        symbol: name.to_owned(),
+        effects,
+        schema_encode,
     }
 }

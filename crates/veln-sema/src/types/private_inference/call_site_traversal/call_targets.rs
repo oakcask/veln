@@ -14,36 +14,7 @@ pub(super) fn collect_private_call_site_call_constraints(
     if let Some([name]) = callee.callee_name_path()
         && let Some(index) = context.bindings.visible_index(name)
     {
-        let binding = &context.bindings[index];
-        let callee_refused = binding.private_recovery_only.has_recovery()
-            || binding
-                .private_selected_constraints
-                .as_ref()
-                .is_some_and(|fact| fact.has_recovery());
-        // Use the selected monomorphic value, not an unrelated declaration
-        // shadowed by this name. A retained generic scheme has no fixed bounds.
-        let arity = args.len() + usize::from(piped.is_some());
-        let (params, variadic) = match &binding.ty {
-            Type::Function {
-                params, variadic, ..
-            } if binding.generic_scheme.is_none()
-                && matches!(callee.kind, ExprKind::NamePath { .. })
-                && (arity == params.len() || (variadic.is_some() && arity >= params.len())) =>
-            {
-                (params.to_vec(), variadic.as_deref().cloned())
-            }
-            _ => (Vec::new(), None),
-        };
-        let has_context = !params.is_empty() || (piped.is_some() && expected.is_some());
-        let refused = callee_refused
-            || (has_context
-                && call_site_arguments_refused(
-                    piped.into_iter().chain(args),
-                    |index| params.get(index).or(variadic.as_ref()),
-                    CallSiteTarget::Fixed,
-                    context,
-                ));
-        collect_fixed_call_argument_constraints(piped, args, expected, &params, refused, context);
+        collect_lexical_call_argument_constraints(index, callee, piped, args, expected, context);
         return;
     }
     let Some(target_key) = private_same_module_call_target(
@@ -73,7 +44,67 @@ pub(super) fn collect_private_call_site_call_constraints(
         }
         return;
     }
-    let Some(signature) = context.constraints.signatures_by_path.get(&target_key) else {
+    collect_declared_fixed_call_constraints(&target_key, piped, args, expected, context);
+}
+
+// A shadowing binding, even a non-callable one, excludes the declaration.
+// Only a selected monomorphic callable supplies fixed parameter context.
+fn collect_lexical_call_argument_constraints(
+    index: usize,
+    callee: &Expr,
+    piped: Option<&Expr>,
+    args: &[Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateCallSiteExprContext<'_, '_>,
+) {
+    let binding = &context.bindings[index];
+    let callee_refused = binding.private_recovery_only.has_recovery()
+        || binding
+            .private_selected_constraints
+            .as_ref()
+            .is_some_and(|fact| fact.has_recovery());
+    let arity = args.len() + usize::from(piped.is_some());
+    let (params, variadic) = lexical_call_parameter_context(index, callee, arity, context);
+    let has_context = !params.is_empty() || (piped.is_some() && expected.is_some());
+    let refused = callee_refused
+        || (has_context
+            && call_site_arguments_refused(
+                piped.into_iter().chain(args),
+                |index| params.get(index).or(variadic.as_ref()),
+                CallSiteTarget::Fixed,
+                context,
+            ));
+    collect_fixed_call_argument_constraints(piped, args, expected, &params, refused, context);
+}
+
+fn lexical_call_parameter_context(
+    index: usize,
+    callee: &Expr,
+    arity: usize,
+    context: &PrivateCallSiteExprContext<'_, '_>,
+) -> (Vec<Type>, Option<Type>) {
+    let binding = &context.bindings[index];
+    match &binding.ty {
+        Type::Function {
+            params, variadic, ..
+        } if binding.generic_scheme.is_none()
+            && matches!(callee.kind, ExprKind::NamePath { .. })
+            && (arity == params.len() || (variadic.is_some() && arity >= params.len())) =>
+        {
+            (params.to_vec(), variadic.as_deref().cloned())
+        }
+        _ => (Vec::new(), None),
+    }
+}
+
+fn collect_declared_fixed_call_constraints(
+    target_key: &FunctionKey,
+    piped: Option<&Expr>,
+    args: &[Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateCallSiteExprContext<'_, '_>,
+) {
+    let Some(signature) = context.constraints.signatures_by_path.get(target_key) else {
         if let Some(piped) = piped {
             collect_private_call_site_expr_constraints(piped, expected, context);
         }

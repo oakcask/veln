@@ -1,6 +1,7 @@
 use super::super::analyze;
 use crate::semantic_model::Type;
 use crate::tests::analysis_fixture::Fixture;
+use veln_diagnostics::Diagnostic;
 
 #[test]
 fn pending_divisor_argument_cannot_reserve_a_fixed_call_bound() {
@@ -11,23 +12,8 @@ fn pending_divisor_argument_cannot_reserve_a_fixed_call_bound() {
                     for divisor in [0, 1] {
                         let case = (op, saved, written, independent_first, divisor);
                         let expr = format!("x {op} {divisor}");
-                        let body = if saved {
-                            format!("let saved: Int = {expr}\n fixed(flag, saved)")
-                        } else {
-                            format!("fixed(flag, {expr})")
-                        };
-                        let annotation = if written { ": Int" } else { "" };
-                        let wrapper =
-                            format!("fn wrapper(flag, x{annotation}) -> ()\n {body}\nend\n");
-                        let independent = "fn independent() -> ()\n wrapper(1, 1)\nend\n";
-                        let mut source = String::from(super::FIXED);
-                        for function in if independent_first {
-                            [independent, &wrapper]
-                        } else {
-                            [&wrapper, independent]
-                        } {
-                            source.push_str(function);
-                        }
+                        let source =
+                            fixed_call_bound_source(&expr, saved, written, independent_first);
                         let (fixture, diagnostics) = analyze(&source);
                         let zero = divisor == 0;
                         // Declaration order decides the first *admitted* bound.
@@ -52,13 +38,12 @@ fn pending_divisor_argument_cannot_reserve_a_fixed_call_bound() {
                             expected_diagnostics
                                 .push((diagnostic, source.find(&expr).unwrap() + "x / ".len()));
                         }
-                        let mut actual: Vec<_> = diagnostics
-                            .iter()
-                            .map(|d| (d.id.as_str(), d.span.as_ref().unwrap().start.offset))
-                            .collect();
-                        actual.sort_unstable();
                         expected_diagnostics.sort_unstable();
-                        assert_eq!(actual, expected_diagnostics, "{case:?}: {diagnostics:?}");
+                        assert_eq!(
+                            sorted_diagnostic_offsets(&diagnostics),
+                            expected_diagnostics,
+                            "{case:?}: {diagnostics:?}"
+                        );
                         check_call(&fixture, "wrapper", "fixed", !wrapper_is_int, case);
                         check_call(&fixture, "independent", "wrapper", wrapper_is_int, case);
                     }
@@ -66,6 +51,37 @@ fn pending_divisor_argument_cannot_reserve_a_fixed_call_bound() {
             }
         }
     }
+}
+
+fn fixed_call_bound_source(
+    expr: &str,
+    saved: bool,
+    written: bool,
+    independent_first: bool,
+) -> String {
+    let body = if saved {
+        format!("let saved: Int = {expr}\n fixed(flag, saved)")
+    } else {
+        format!("fixed(flag, {expr})")
+    };
+    let annotation = if written { ": Int" } else { "" };
+    let wrapper = format!("fn wrapper(flag, x{annotation}) -> ()\n {body}\nend\n");
+    let independent = "fn independent() -> ()\n wrapper(1, 1)\nend\n";
+    let (first, second) = if independent_first {
+        (independent, wrapper.as_str())
+    } else {
+        (wrapper.as_str(), independent)
+    };
+    format!("{}{first}{second}", super::FIXED)
+}
+
+fn sorted_diagnostic_offsets(diagnostics: &[Diagnostic]) -> Vec<(&str, usize)> {
+    let mut offsets: Vec<_> = diagnostics
+        .iter()
+        .map(|d| (d.id.as_str(), d.span.as_ref().unwrap().start.offset))
+        .collect();
+    offsets.sort_unstable();
+    offsets
 }
 
 #[test]

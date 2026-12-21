@@ -6,6 +6,9 @@ pub(super) use row_calls::replay_private_row_comparisons;
 mod constructor_calls;
 use constructor_calls::infer_private_constructor_call;
 
+mod fixed_arguments;
+use fixed_arguments::{infer_private_fixed_call, infer_private_monomorphic_arguments};
+
 mod ordinary_calls;
 use ordinary_calls::infer_private_ordinary_call;
 pub(super) use ordinary_calls::infer_private_ordinary_instance;
@@ -46,10 +49,10 @@ pub(super) fn infer_private_signature_call_outcome(
         .and_then(|binding| binding.private_selected_constraints.as_ref())
         .is_some_and(|fact| fact.has_recovery());
     let divisor_callee = lexical.and_then(|binding| {
-        std::iter::once(&binding.private_recovery_only)
-            .chain(binding.private_selected_constraints.as_ref())
-            .find(|fact| fact.has_divisor_refusal())
-            .map(|fact| fact.required())
+        required_callee_divisor_refusal(
+            &binding.private_recovery_only,
+            binding.private_selected_constraints.as_ref(),
+        )
     });
     if let Some(refusal) = divisor_callee {
         // Check independent operands, but invoking a value that was never
@@ -72,6 +75,18 @@ pub(super) fn infer_private_signature_call_outcome(
         outcome.selected_constraints = Some(crate::semantic_model::ResultRecovery::whole(true));
     }
     outcome
+}
+
+// Both recovery channels describe the selected callable value; invoking it
+// requires producing that value even if its function type is already known.
+fn required_callee_divisor_refusal(
+    recovery: &crate::semantic_model::ResultRecovery,
+    selection: Option<&crate::semantic_model::ResultRecovery>,
+) -> Option<crate::semantic_model::ResultRecovery> {
+    std::iter::once(recovery)
+        .chain(selection)
+        .find(|fact| fact.has_divisor_refusal())
+        .map(|fact| fact.required())
 }
 
 fn infer_private_non_constructor_call(
@@ -588,124 +603,4 @@ fn private_explicit_call_type<'a>(
             .get(callee, context.current_module, context.current_package)
             .map(std::borrow::Cow::Borrowed)
     }
-}
-
-// A fixed result type is useful for diagnostics, but the value depends on
-// its argument computations. Retain refusal separately from the result shape.
-fn infer_private_fixed_call(
-    params: &[Type],
-    variadic: Option<&Type>,
-    return_type: Type,
-    args: &[Expr],
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> PrivateExprInference {
-    let refusals = infer_private_monomorphic_arguments(params, variadic, args, context);
-    PrivateExprInference {
-        recovery_only: refusals,
-        ..PrivateExprInference::successful(return_type)
-    }
-}
-
-// Argument admission owns the transaction independently of fixed-result shape
-// discovery. A rejected argument must not complete a preceding scratch local.
-fn infer_private_monomorphic_arguments(
-    params: &[Type],
-    variadic: Option<&Type>,
-    args: &[Expr],
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> crate::semantic_model::ResultRecovery {
-    let failures = *context.failures;
-    context.bindings.begin_inference_transaction();
-    let arity_matches = private_arity_matches(params, variadic, args);
-    if !arity_matches {
-        *context.failures += 1;
-    }
-    let arguments = check_fixed_private_arguments(params, variadic, None, args, context);
-    let accepted = arity_matches && arguments.complete && *context.failures == failures;
-    // A refusal already diagnosed by name/type-application validation may not
-    // increment this query's failure counter. It still rejects the whole call
-    // and cannot complete a preceding operand's scratch monotype.
-    let admission = crate::types::admission::admit(
-        arity_matches,
-        accepted,
-        arguments.types(),
-        &Default::default(),
-        context.adts,
-    );
-    #[cfg(test)]
-    crate::types::admission::assert_agreement("private monomorphic", accepted, &admission);
-    if admission.is_some() {
-        context.bindings.commit_inference_transaction();
-    } else {
-        context.bindings.rollback_inference_transaction();
-        context.accepted = false;
-    }
-    arguments.result_refusal()
-}
-
-fn private_arity_matches(params: &[Type], variadic: Option<&Type>, args: &[Expr]) -> bool {
-    args.len() >= params.len() && (variadic.is_some() || args.len() == params.len())
-}
-
-struct FixedPrivateArguments<'a> {
-    comparisons: Vec<(&'a Type, Type)>,
-    complete: bool,
-    rejected_value: bool,
-    divisor_refused: bool,
-}
-
-impl FixedPrivateArguments<'_> {
-    fn note_refusal(&mut self, actual: &PrivateExprInference) {
-        self.rejected_value |= actual.has_rejected_value();
-        self.divisor_refused |= actual.value_has_divisor_refusal()
-            || (!actual.accepted && actual.divisor_refusals.present);
-    }
-
-    fn result_refusal(&self) -> crate::semantic_model::ResultRecovery {
-        if self.divisor_refused {
-            crate::semantic_model::ResultRecovery::divisor()
-        } else {
-            crate::semantic_model::ResultRecovery::whole(self.rejected_value)
-        }
-    }
-
-    fn types(&self) -> impl Iterator<Item = (&Type, &Type)> {
-        self.comparisons
-            .iter()
-            .map(|(param, actual)| (*param, actual))
-    }
-}
-
-// Monomorphic and row-bound calls both retain value rejection independently
-// of whether argument types fully establish admission. Keep the original
-// parameter for comparison after any call-bound row has been substituted.
-fn check_fixed_private_arguments<'a>(
-    params: &'a [Type],
-    variadic: Option<&'a Type>,
-    row: Option<&str>,
-    args: &[Expr],
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> FixedPrivateArguments<'a> {
-    let mut checked = FixedPrivateArguments {
-        comparisons: Vec::with_capacity(args.len()),
-        complete: true,
-        rejected_value: false,
-        divisor_refused: false,
-    };
-    for (index, arg) in args.iter().enumerate() {
-        let Some(param) = params.get(index).or(variadic) else {
-            checked.note_refusal(&context.infer_outcome(arg, None));
-            continue;
-        };
-        let outcome = if let Some(row) = row {
-            let masked = crate::effect_rows::mask_call_bound_effect_row(param, row);
-            context.infer_expected_outcome(arg, &masked)
-        } else {
-            context.infer_expected_outcome(arg, param)
-        };
-        checked.note_refusal(&outcome);
-        checked.complete &= outcome.is_complete_argument();
-        checked.comparisons.push((param, outcome.ty));
-    }
-    checked
 }
