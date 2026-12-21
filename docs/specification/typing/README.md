@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#running-the-check; behavior=#assignment-rules; limits=#scope-and-failures
-update-when: The executable typing rules, resolved term shapes, rule IDs, fixture outcomes, projection format or local verification commands change.
+update-when: The executable typing rules, resolved term shapes, rule IDs, fixture outcomes, fact wire schema, certificate coverage, rule projection format, or local verification commands change.
 ---
 
 # Executable typing model
@@ -2312,9 +2312,11 @@ resolved owner; a qualified pattern needs its own matching owner and variant
 selection. The selected argument supplies type evidence, not the constructor's
 synthesized type. For example, `Some(true + 1)` supplies no result evidence
 for the binding in `Some(chosen)`. When `Box({ item: chosen })` selects a
-field from a payload, the comparison uses the field's own evidence. A missing
-constructor selection or a payload without a traceable source argument leaves
-a gap.
+field from a payload, the comparison uses the field's own evidence. To
+combine payload evidence from branches, the comparison needs a common
+constructor identity, tag, and arity; matching bare tag spellings alone are
+not enough. A missing constructor selection or a payload without a traceable
+source argument leaves a gap.
 
 For equality under `op_equality`, a nonempty vector or dictionary needs
 independently typed members and a compatible element type or key and value
@@ -2333,12 +2335,16 @@ evaluation, a call, or a private-signature constraint.
 
 A divisor certificate checks the operator site. The model also checks a
 [direct refusal in an argument block](#refusal-in-an-argument-block), but
-neither check proves that a refusal carried through a saved call result or
-collection excludes later private-signature constraints. The
-[private scalar comparison](#private-scalar-evidence) takes local call
+neither check proves which private-signature constraints survive a refusal.
+The [private scalar comparison](#private-scalar-evidence) takes local call
 admission as input. The compiler tests in
-`crates/veln-sema/src/tests/integer_divisor_recovery.rs` cover those carried
-refusals separately.
+`crates/veln-sema/src/tests/integer_divisor_recovery.rs` check refusals carried
+through saved call results and collections. They also check that a refused
+argument prevents the application's expected type from constraining an
+omitted private return. The tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/joined_payloads.rs` check
+which payload refusals block constraints after pattern selection or `?`.
+These tests are separate from the independent divisor certificate.
 
 If the model proves refusal but the observation is missing, or if the
 observation contradicts the independent proof, the comparison fails. It

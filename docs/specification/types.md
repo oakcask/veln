@@ -3104,6 +3104,16 @@ an omitted private parameter in `relay(r?)`. An independent `relay("valid")`
 can still determine `String` in either order. A clean `Ok(42)` can supply
 `Int`; an error payload never supplies success evidence.
 
+This distinction survives a branch join and a binding annotation. Suppose
+`r: Result<Int, Int>` is initialized by an `if` with branches `Ok(x / 0)` and
+`Ok(x)`, where `x: Int`. The clean branch supplies the result type but does
+not make `r?` an admissible argument to `relay`. Replacing the refused branch
+with `Err(x / 0)` leaves the success payload admissible. It can constrain
+`relay` through `r?`. The original [divisor diagnostic](#constant-integer-divisors)
+is still reported in either case. The compiler regression in
+`crates/veln-sema/src/tests/integer_divisor_recovery/joined_payloads.rs` checks
+both outcomes.
+
 The operator accepts the base `Result<T, E>`, either singleton refinement
 `Result<T, E>::Ok` or `Result<T, E>::Err`, and the complete refinement union.
 Every form uses the same context and error-compatibility checks. The expression
@@ -4760,9 +4770,18 @@ annotation does not make a refused result admissible.
 
 An application with a refused argument does not constrain the callee’s
 omitted private return type, even if the call has a complete expected type
-and the parameter type is written. This also applies to the argument supplied
-by a pipeline. An independently accepted call can still constrain the same
-return type.
+and the parameter type is written. Suppose `make(value: Int)` returns `[]`
+without a return annotation. With `x: Int`, the following binding does not
+constrain `make` to return `Vec<Int>`:
+
+```veln
+let bad: Vec<Int> = make(x / 0)
+```
+
+`(x / 0) |> make()` in the same context also supplies no constraint. An
+independently accepted `make(1)` in a `Vec<Bool>` context can still determine
+the return type. A valid nested call in the argument block keeps its own
+constraints even when a different line rejects the enclosing application.
 
 The rule does not apply to `Float` division, predicates in contracts or
 `satisfy`, schema expressions, or immutable module initializers. A divisor
