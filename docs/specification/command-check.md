@@ -55,9 +55,11 @@ define scope and rigid checking, while the
 human and JSON failures.
 
 An ordinary `Int` division or remainder with a
-[constant-zero divisor](types.md#constant-integer-divisors) fails the
-semantic gate, even in a branch that would not execute. The command reports
-an error at the divisor with the complete operation as related context.
+[constant-zero divisor](types.md#constant-integer-divisors) produces a
+semantic error, even in a branch that would not execute. Outside an
+[expected-failure doctest](command-test.md#executable-doctests), `check` fails its semantic
+gate and reports the divisor with the complete operation as related context.
+Inside a `veln fail` fence, the error satisfies the expected failure instead.
 
 A parse-clean module immutable value declaration passes `check` when analysis
 validates its initializer against the written annotation, resolves acyclic same-module

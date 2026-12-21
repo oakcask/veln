@@ -110,6 +110,9 @@ arguments with a corresponding parameter receive that context. Independently
 resolved explicit substitutions remain usable even when another written type
 argument, or a nested part of one, is unresolved. This preserves known parameter
 structure, not an accepted outer instance or tentative argument-local completion.
+For an application with a refused zero divisor, known parameter structure can
+still guide argument checking but does not supply
+[private-signature constraints](types.md#constant-integer-divisors).
 Unresolved ordinary binders, rejected inferred ordinary solutions, unsolved
 call-bound rows, and rejected row solutions do not supply known context. If the
 result constraint rejects the nested joint call, neither its invocation effects
@@ -271,7 +274,10 @@ and [`human`](../../examples/specification/check/generic-joint-public-admission-
 examples use remainder. They check the failure, retained argument effects,
 and later independent local completion. The independent
 comparison for [`refuse_argument_statement` and `refuse_argument_prefix`](typing/README.md#refusal-in-an-argument-block)
-checks both division and remainder with an effectful callee.
+checks both division and remainder with an effectful callee. A call through a
+local function binding whose initializer was refused for a zero divisor also
+adds no invocation effects. Its written function type can still guide argument
+checking, and independently admitted argument evaluations retain their effects.
 
 A valid local function-type annotation preserves nominal effect identity in its
 module, package, import, and companion-access context. Adding that annotation to

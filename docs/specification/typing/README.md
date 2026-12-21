@@ -2315,9 +2315,13 @@ For a direct monomorphic function call with a written signature, the
 certificate takes the result type from the selected declaration only after
 independently checking the application. The check uses the written parameters
 and the source types of scalar literals and written scalar parameter reads.
-It compares the arity and argument decisions without using the observed
-call result. A missing or refused call decision, or an argument outside
-this proof, does not establish the operand type.
+It verifies reported admission against the arity and argument rules without
+using the observed call result or observed argument types. The
+[wire tests](typing-facts-tests.pl) reject a forged admission of `fixed(false)`
+when `fixed` takes `Int`, and derive the divisor refusal for `fixed(1) / 0`
+even without an observed call result. A missing or refused call decision, a
+call through a local binding, or an argument outside this proof does not
+establish the operand type through this certificate.
 
 Each guard in an `if` must independently establish `Bool`, with or without
 an `else`. A proved non-Boolean guard supplies no conditional result. A guard
@@ -2369,7 +2373,10 @@ types for all fields. When branches supply the same record labels, the
 comparison joins the evidence field by field. A projection needs only its
 selected field. The comparison uses ordinary nominal contribution rules to
 join the independently typed results of branches of the same ADT, such as
-`Option<Int>::Some` and `Option<Int>::None` in an equality guard. A shared
+`Option<Int>::Some` and `Option<Int>::None` in an equality guard. A resolved
+bare `None` arm can take its element type from an independently typed
+`Option` sibling, such as `Some(1)`, in either arm order. Without that
+sibling evidence, the `None` arm remains unknown for this comparison. A shared
 nominal type with different arguments can require a join outside the model;
 if no rule proves the join, the comparison leaves a gap rather than certifying
 a conflict.
@@ -2427,9 +2434,11 @@ operators are also compared through `?` using the source in
 specifies CLI diagnostic ranges. For both `/` and `%`, the generated
 comparisons test a missing required refusal and a forged outer
 refusal. The generated cases also distinguish a scrutinee whose evaluation
-is refused from an ill-typed scrutinee, and check equality guards with a
-joined `Option<Int>` result. The joined guard supplies evidence for a refused
-zero and an accepted nonzero divisor. The [wire tests](typing-facts-tests.pl)
+is refused from an ill-typed scrutinee. The comparison uses
+`examples/specification/check/integer-zero-divisor-option-join/main.veln`
+to prove the operand evidence for a zero divisor with either `None`/`Some(1)`
+arm order. The nonzero controls check constant admission and compare synthesis
+using the observed operand types. The [wire tests](typing-facts-tests.pl)
 also vary the selected payload position, owner, token and diagnostic target.
 They check missing guard, branch and scrutinee evidence, and check that the
 variadic binding proof does not use the observed operand type.

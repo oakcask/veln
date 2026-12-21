@@ -118,7 +118,8 @@ is specified by
 
 An ordinary `Int` division or remainder with a
 [constant-zero divisor](types.md#constant-integer-divisors) in the selected
-analysis fails the static gate before any test worker starts.
+analysis fails the static gate before any test worker starts, unless it
+satisfies an expected failure in a `veln fail` doctest.
 
 A violated contract uses contract failure details; a returned `Err(value)`
 uses result failure details. An `Int` division or remainder by zero in a

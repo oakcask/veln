@@ -312,7 +312,9 @@ the suite before JVM classfile generation or Java launch. The top-level
 status is `blocked`, and the run-level `diagnostics` array contains the
 diagnostics. This includes errors for ordinary
 [constant-zero `Int` divisors](types.md#constant-integer-divisors), which
-produce no runtime case failure record. Hints alone do not block the suite.
+produce no runtime case failure record. A diagnostic that satisfies a
+[negative doctest](command-test.md#executable-doctests) does not block the
+suite. Hints alone do not block the suite.
 Source identifier casing diagnostics outside the selected test analysis set
 are not reported by that invocation and do not block the selected suite.
 Source-path-derived module identity casing follows the same gate; a blocking

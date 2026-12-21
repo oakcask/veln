@@ -307,11 +307,12 @@ contribute and check that reordering the calls does not turn the refused one
 into a constraint source. The local divisor certificate checks the operator
 diagnostic; these inference outcomes still need an independent comparison.
 
-When a divisor operand is a direct monomorphic call, independently check
-admission of the call before using its written result type. Compare a valid
-call with one that fails an argument check. Change the reported call admission
-and divisor refusal separately to check that neither observation supplies the
-judgment it is meant to verify.
+Extend the [divisor call prerequisite](../specification/typing/README.md#integer-operator-admission)
+beyond fixed written signatures applied to scalar literals and written scalar
+parameter reads. Independently check refused applications as well as admitted
+ones. Distinguish an argument whose evaluation is refused from an argument
+with an incompatible type or missing independent evidence. Compare mutations
+of the reported call decision and outer divisor diagnostic independently.
 
 Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
 to check independent argument provenance beyond closed identity calls. Account for

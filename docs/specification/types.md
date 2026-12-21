@@ -1724,9 +1724,9 @@ report parsing, lowering, and analysis times for investigation.
 A separate work check in
 `crates/veln-sema/src/tests/declarations_and_names/private_inference_performance.rs`
 uses chains of 8 and 24 dependent private helpers. Replacing a parameter read
-in a typed initializer with a fixed qualified call or pipeline preserves the
-inferred signatures and does not increase body return or call-site scans.
-The fixed call and pipeline variants need neither annotated-initializer nor
+in a typed initializer with a fixed bare call, qualified call, or pipeline
+preserves the inferred signatures and does not increase body return or call-site
+scans. These variants need neither annotated-initializer nor
 call-argument rechecks. A constant-zero divisor in the same initializer is
 the refusal control; each of those two recheck counts is at least the chain
 length. These are logical work counts for the named workloads, not wall-clock
@@ -2186,8 +2186,10 @@ does not constrain a same-named private declaration. This applies to both
 `helper(value)` and `value |> helper()` when `helper` is local. For example,
 a local alias of a `Bool` consumer can accept `false` without constraining
 the omitted parameter of an outer `helper`. A separate `helper(1)` outside
-that scope can still infer `Int`. Independently admitted calls in the piped
-input or explicit arguments can contribute their own constraints. In
+that scope can still infer `Int`. An admitted call to a selected monomorphic
+local can constrain an omitted parameter of the caller from the local's
+function type, not from the shadowed declaration. Independently admitted calls
+in the piped input or explicit arguments can contribute their own constraints. In
 particular, an admitted `empty_vec() |> local()` in a `Vec<Int>` result
 context can use that context to infer the omitted return of `empty_vec`,
 even though `local` is a function binding rather than a declaration.
@@ -4804,8 +4806,10 @@ argument when it is read from a binding. A type annotation on the binding does
 not change this. For example:
 
 - A refused `if` or `else if` guard, such as `x / 0 == 0`, blocks use of the
-  result even if every branch produces an `Int`. A clean branch also does not
-  make a refused branch result admissible.
+  result even if every branch produces an `Int`. Matching that conditional
+  with a wildcard still requires the guard. A clean branch does not erase a
+  divisor refusal in another branch, but it can still contribute a type
+  when another branch fails for an ordinary argument mismatch instead.
 - A literal `match` pattern requires the value it compares, including a
   selected field or constructor argument. A binding or wildcard pattern does
   not test that component. A binding can still carry the refusal to a later
@@ -4838,6 +4842,13 @@ arguments are inferred or written. Using that saved result in a later call
 blocks that call's private-signature constraints too. Written parameter types
 still apply when checking the arguments.
 
+If an operand's type is still unresolved, an application that needs `x / 0`
+or `x % 0` cannot supply a private-signature constraint while the divisor
+check is pending. A type annotation on the saved result cannot bypass that
+check. An independent use can establish `x` as `Int`, after which the checker
+reports the divisor error. A corresponding call with `x / 1` or `x % 1` can
+contribute once its inputs are admitted.
+
 Even a fully annotated callee cannot constrain an omitted parameter of its
 caller through a refused application. Suppose a private function `relay(value,
 x: Int)` calls `fixed(value, x / 0)`, where `fixed` has written parameters
@@ -4846,6 +4857,15 @@ as `Int`. The refused call cannot force `value` to be `Bool`, but checking
 it still reports the mismatch against `fixed`'s written `Bool` parameter,
 alongside the divisor error. With `x / 1` instead, the call to `fixed` can
 constrain `value` to `Bool` and `relay(1, 1)` reports a mismatch.
+
+Calling a local function binding also requires the callable value. If
+`give(x / 0)` is refused, saving its result in a local `f` annotated with
+`fn() -> Int` does not make `f()` supply an admitted `Int` to another call.
+Likewise, an application such as `vec_map([x / 0], produce)` cannot use its
+expected vector result to infer `produce`'s omitted return. This also holds
+if evaluating the callback expression itself requires a refused computation,
+such as a block with `let _ = x / 0` before its `produce` tail. An independent,
+admitted call can still establish the callback's return type.
 
 A refused argument also prevents the expected result type from constraining
 an omitted private return, even if the parameter type is written. Suppose
@@ -4983,6 +5003,10 @@ case covers that boundary. Schema predicates do not accept `%`.
   check in `examples/specification/check/integer-zero-divisor-private-context/`
   and the semantic regressions in
   `crates/veln-sema/src/tests/integer_divisor_recovery/call_constraints.rs`.
+  The publication-path and callback regressions in
+  `crates/veln-sema/src/tests/integer_divisor_recovery/call_constraints/publication_paths.rs`
+  and `crates/veln-sema/src/types/private_inference/callback_constraints/tests.rs`
+  cover pending operands, local callables, and callback return constraints.
 - Type inference and compatibility: `crates/veln-sema/src/types.rs` and
   `crates/veln-sema/src/type_annotation_parser.rs`.
 - Effect-row typing: `crates/veln-sema/src/effect_rows.rs`.

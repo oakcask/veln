@@ -232,11 +232,12 @@ composition with an unresolved nonliteral remainder remain `runtime_required`
 unless another bounded rule proves the complete predicate.
 
 Each independent flat remainder chain follows its source left associativity
-during classification. A literal-only chain folds each operation from left to
-right before the surrounding comparison and Boolean expression are classified.
-If any chain contains a nonliteral operand, the complete obligation remains
-`runtime_required`; classification does not use a partially folded predicate
-to prove it.
+during classification. A literal-only chain folds from left to right while
+all operations have a value. A computed zero divisor prevents folding the
+remainder. For example, `require 1 % (1 - 1) == 0` remains `runtime_required`
+and fails during evaluation. If any chain contains a nonliteral operand, the
+complete obligation remains `runtime_required`; classification does not use a
+partially folded predicate to prove it.
 
 Representative proven predicates include:
 

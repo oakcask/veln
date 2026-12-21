@@ -89,8 +89,9 @@ empty when the failure contributes no related note.
 
 ## Static diagnostic gate
 
-An error diagnostic from parsing, source analysis, semantic analysis,
-lowering, or the run-entry effect check stops the run before artifact
+An error diagnostic that fails one of the
+[analysis and execution gates](command-run.md#analysis-and-execution-gates)
+stops the run before artifact
 generation or Java launch. The command emits the
 [shared diagnostic envelope](diagnostics-json.md#envelope-and-common-fields)
 on stdout with `schema_version: 1` and `status: "error"`. This envelope has
@@ -104,7 +105,8 @@ and the rejected run creates no backend artifact or Java process.
 
 An ordinary [constant-zero `Int` divisor](types.md#constant-integer-divisors)
 in a reachable declaration also uses the static diagnostic envelope, not a
-runtime failure record. The checked
+runtime failure record. A divisor error confined to an unreachable function
+does not fail this gate. The checked
 examples in `examples/specification/run/integer-division-static-zero-json/`
 and `examples/specification/run/integer-remainder-static-zero-json/`
 exercise this gate with no Java launcher available.
