@@ -100,6 +100,29 @@ impl FunctionChecker<'_> {
         type_origin: Option<&TypeOrigin>,
         call_bound_row: Option<&str>,
     ) -> Option<crate::types::admission::Admission> {
+        self.check_call_arguments_with_provenance(
+            args,
+            params,
+            variadic,
+            origin,
+            type_origin,
+            call_bound_row,
+            false,
+        )
+        .0
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn check_call_arguments_with_provenance(
+        &mut self,
+        args: &[Expr],
+        params: &[Type],
+        variadic: Option<&Type>,
+        origin: &CallOrigin,
+        type_origin: Option<&TypeOrigin>,
+        call_bound_row: Option<&str>,
+        callee_refused: bool,
+    ) -> (Option<crate::types::admission::Admission>, bool) {
         let checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
         let valid_arity = variadic.is_some_and(|_| args.len() >= params.len())
@@ -107,7 +130,7 @@ impl FunctionChecker<'_> {
         if !valid_arity {
             self.rejected_call_applications += 1;
         }
-        let inferred =
+        let (inferred, divisor_refused) =
             self.infer_call_arguments(args, params, variadic, origin, type_origin, call_bound_row);
         let row_substitutions = solve_call_bound_effect_row(
             call_bound_row,
@@ -115,17 +138,16 @@ impl FunctionChecker<'_> {
                 .iter()
                 .map(|(_, expected, actual, _)| (&expected.ty, actual)),
         );
-        // Retain the actual lower-bound sources for joint-call diagnostics. This
-        // is failure-only work; successful calls need just the single shared solve.
-        let diagnostic_start = self.diagnostics.len();
-        let valid_arguments =
-            self.check_inferred_call_arguments(&inferred, origin, &row_substitutions);
-        if !valid_arguments {
-            self.annotate_explicit_row_conflict(diagnostic_start, &inferred, call_bound_row);
-        }
+        let diagnostics_admit = self.check_call_argument_diagnostics(
+            &inferred,
+            origin,
+            &row_substitutions,
+            call_bound_row,
+            divisor_refused,
+        );
         let admission = crate::types::admission::admit(
             valid_arity,
-            inferred.iter().all(|(_, _, _, valid)| *valid),
+            !callee_refused && inferred.iter().all(|(_, _, _, valid)| *valid),
             inferred
                 .iter()
                 .map(|(_, expected, actual, _)| (&expected.ty, actual)),
@@ -135,9 +157,11 @@ impl FunctionChecker<'_> {
         #[cfg(test)]
         crate::types::admission::assert_agreement(
             "body",
-            valid_arity && valid_arguments,
+            valid_arity && !callee_refused && diagnostics_admit,
             &admission,
         );
+        #[cfg(not(test))]
+        let _ = diagnostics_admit;
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {
             body.decision(
@@ -149,7 +173,15 @@ impl FunctionChecker<'_> {
                     .map(|(arg, _, actual, valid)| (*arg, actual, *valid)),
             );
         }
-        let accepted = admission.is_some();
+        self.finish_call_argument_transaction(checked_before, admission.is_some());
+        (admission, divisor_refused)
+    }
+
+    fn finish_call_argument_transaction(
+        &mut self,
+        checked_before: crate::semantic_model::FunctionCallTypes,
+        accepted: bool,
+    ) {
         if accepted {
             self.commit_binding_inference_transaction();
         } else {
@@ -157,7 +189,40 @@ impl FunctionChecker<'_> {
             self.rollback_binding_inference_transaction();
         }
         self.finish_ordinary_checked_calls(checked_before, accepted);
-        admission
+    }
+
+    fn check_call_argument_diagnostics(
+        &mut self,
+        inferred: &[InferredCallArgument<'_>],
+        origin: &CallOrigin,
+        row_substitutions: &EffectRowSubstitutions,
+        call_bound_row: Option<&str>,
+        divisor_refused: bool,
+    ) -> bool {
+        // Retain the actual lower-bound sources for joint-call diagnostics. This
+        // is failure-only work; successful calls need just the single shared solve.
+        let diagnostic_start = self.diagnostics.len();
+        // A refused application did not contribute to inferred private
+        // parameters. Do not compare its siblings with those bounds from
+        // other calls. Written parameter checks are independent and remain.
+        let skip_inferred_parameters = divisor_refused
+            .then(|| {
+                origin
+                    .declaration_span
+                    .as_ref()
+                    .and_then(|span| self.environment.omitted_private_parameters(span))
+            })
+            .flatten();
+        let valid_arguments = self.check_inferred_call_arguments(
+            inferred,
+            origin,
+            row_substitutions,
+            skip_inferred_parameters,
+        );
+        if !valid_arguments {
+            self.annotate_explicit_row_conflict(diagnostic_start, inferred, call_bound_row);
+        }
+        valid_arguments
     }
 
     // Only failed joint calls need provenance beyond the shared row solution.
@@ -204,8 +269,9 @@ impl FunctionChecker<'_> {
         origin: &CallOrigin,
         type_origin: Option<&TypeOrigin>,
         call_bound_row: Option<&str>,
-    ) -> Vec<InferredCallArgument<'b>> {
+    ) -> (Vec<InferredCallArgument<'b>>, bool) {
         let mut inferred = Vec::new();
+        let mut divisor_refused = false;
         for (index, arg) in args.iter().enumerate() {
             let param_type = params.get(index).or(variadic);
             let Some(param_type) = param_type else {
@@ -216,17 +282,26 @@ impl FunctionChecker<'_> {
             let inference_expected = inference_expected_type(&expected, call_bound_row);
             let diagnostics_before = self.diagnostics.len();
             let rejected_before = self.rejected_call_applications;
+            let refusals_before = self.divisor_refusals.evaluations;
             let enclosing_annotations_accepted = self.begin_annotation_query();
             let actual = self.infer_expr(arg, Some(&inference_expected));
             let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
-            let argument_valid = self.diagnostics.len() == diagnostics_before
+            let computation_valid = self.diagnostics.len() == diagnostics_before
                 && self.rejected_call_applications == rejected_before
-                && annotations_accepted
-                && !self.expression_value_is_rejected(arg, Some(&inference_expected.ty));
+                && annotations_accepted;
+            let checked_divisor_refused = self.divisor_refusals.evaluations != refusals_before;
+            let (value_refused, lexical_divisor_refused) =
+                if computation_valid || (!divisor_refused && !checked_divisor_refused) {
+                    self.lexical_argument_refusal(arg, &inference_expected.ty)
+                } else {
+                    (false, false)
+                };
+            divisor_refused |= lexical_divisor_refused || checked_divisor_refused;
+            let argument_valid = computation_valid && !checked_divisor_refused && !value_refused;
             inferred.push((arg, expected, actual, argument_valid));
         }
         self.replay_row_call_arguments(args, call_bound_row, &mut inferred);
-        inferred
+        (inferred, divisor_refused)
     }
 
     // Keep row-witness buffers off the recursive argument-inference frame.
@@ -264,12 +339,22 @@ impl FunctionChecker<'_> {
         inferred: &[InferredCallArgument<'_>],
         origin: &CallOrigin,
         row_substitutions: &EffectRowSubstitutions,
+        skip_inferred_parameters: Option<&[bool]>,
     ) -> bool {
         let mut valid = true;
-        for (arg, expected, actual, argument_valid) in inferred {
+        for (index, (arg, expected, actual, argument_valid)) in inferred.iter().enumerate() {
             let ty = instantiate_effect_rows_in_type(&expected.ty, row_substitutions);
             valid &=
                 *argument_valid && is_assignable_with_registry(&ty, actual, &self.environment.adts);
+            if skip_inferred_parameters.is_some_and(|omitted| {
+                omitted
+                    .get(index)
+                    .or_else(|| omitted.last())
+                    .copied()
+                    .unwrap_or(false)
+            }) {
+                continue;
+            }
             if origin.schema_encode {
                 self.check_schema_encode_assignable(arg, &ty, actual, expected, "call_argument");
             } else {

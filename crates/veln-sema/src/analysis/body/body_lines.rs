@@ -140,8 +140,20 @@ impl<'a> FunctionChecker<'a> {
         for binding in pattern_bindings {
             self.bind_let_pattern(binding, &binding_context);
         }
+        if annotation.is_none() {
+            self.bind_divisor_evidence(expr, pattern, binding_start);
+        }
         if let Some(result_facts) = result_facts {
-            result_facts.apply_to_pattern(pattern, &mut self.bindings[binding_start..]);
+            result_facts.apply_to_pattern(
+                pattern,
+                &binding_type,
+                &mut self.bindings[binding_start..],
+                crate::types::PatternResultContext {
+                    current_module: self.function.module_name.as_deref(),
+                    uses: &self.resolution_uses,
+                    adts: &self.environment.adts,
+                },
+            );
         }
     }
 

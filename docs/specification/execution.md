@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#runtime-readiness-and-host-boundaries; behavior=#runtime-readiness-and-host-boundaries; limits=#cleanup-limits
-update-when: The checked-core readiness, typed-IR readiness, module immutable-value execution, source-visible runtime or binary-schema codec behavior, JVM backend, or execution evidence contract changes.
+update-when: The source-checking boundary for ordinary Int division or remainder, checked-core readiness, typed-IR readiness, module immutable-value execution, source-visible runtime or binary-schema codec behavior, JVM backend, or execution evidence contract changes.
 ---
 
 # Execution Boundary
@@ -743,8 +743,14 @@ to choose where rounding or checked truncation takes place. On the JVM, these
 calls need no effect handler, and a failed conversion to `Int` returns `None`
 rather than raising a runtime error.
 
-An ordinary `Int` division fails when its divisor evaluates to zero, whether
-it reads a binding or folds to zero. Earlier output remains observable,
+Ordinary `Int` division and remainder with a
+[constant-zero divisor](types.md#constant-integer-divisors) fail source
+checking before execution. [Run JSON](run-json.md#static-diagnostic-gate)
+describes the launch gate and its checked evidence.
+
+If an executable `Int` division receives zero at runtime, the operation
+fails. For example, the divisor can read a binding containing zero.
+Earlier output remains observable,
 registered `defer` computations run once as their scopes unwind, and later
 statements on the failing path do not execute. When division by zero is the
 uncaught primary failure, the JVM entry boundary resolves its source location
@@ -788,15 +794,17 @@ admitting them again as source literals. Focused IR and emitted-method evidence 
 and
 [`constant_folding.rs`](../../crates/veln-backend-jvm/src/tests/constant_folding.rs).
 
-If a computed zero divisor or invalid computed shift count prevents folding,
-the residual operation executes after any earlier output and unwinds registered
-cleanup on failure. Run JSON retains the computed operand span and complete
-operation span, and reports the operation as related context. The checked
-[`division`](../../examples/specification/run/literal-constant-folding-division-failure-json/),
-[`remainder`](../../examples/specification/run/literal-constant-folding-remainder-failure-json/),
-and
-[`shift`](../../examples/specification/run/literal-constant-folding-shift-failure-json/)
-cases cover these projections and preserved output and cleanup.
+If an invalid computed shift count prevents folding, the residual operation
+executes after any earlier output and unwinds registered cleanup on failure.
+[Run JSON](run-json.md#runtime-failures) retains the original count and
+operation spans. The checked
+`examples/specification/run/literal-constant-folding-shift-failure-json/case.toml`
+covers this projection. The JVM also keeps the located failure and cleanup
+when a zero divisor is already immediate in residual typed IR; source
+admission does not replace this backend behavior. JVM regressions check this
+path separately from source admission for both division and remainder:
+`crates/veln-backend-jvm/src/tests/residual_division.rs` and
+`crates/veln-backend-jvm/src/tests/constant_folding.rs`, respectively.
 
 An accepted module immutable value declaration reaches checked core and typed
 IR. Both representations retain its package, module, and name identity, its
@@ -1047,8 +1055,8 @@ identifies the complete operation in a related note. Earlier output remains
 observable. The [operator specification](types.md#operators-and-diagnostics)
 defines the signed result, and [run JSON](run-json.md) defines the structured
 failure projection. The same runtime behavior applies when `%` is evaluated
-inside a runtime-required `require`, `ensure`, or `invariant` predicate. A
-literal zero divisor is rejected during analysis instead, as specified by
+inside a runtime-required `require`, `ensure`, or `invariant` predicate. In
+those predicates a literal zero divisor is rejected during analysis, as specified by
 [contracts](contracts.md#predicate-usage-and-validation).
 
 ## Cleanup limits
@@ -1374,15 +1382,20 @@ install that production client boundary.
   predicate. Schema predicates evaluate integer bitwise operations with
   signed 64-bit two's-complement behavior. A dynamic shift count outside
   `0..63` stops execution with `runtime.invalid_shift_count`; it does not
-  return a schema validation `Err`. Integer predicate division by a dynamic
-  zero stays inside the schema-validation boundary. It returns
-  `schema.validation_failed` with the same offset and path rules and a reason
-  that identifies predicate evaluation failure. No host arithmetic exception
-  escapes. Predicate references retain decoded `Int` or
-  `Bool` values. A `Bool` reference can be the predicate or an operand of
-  Boolean equality and Boolean operators. Other decoded value types, including
-  `String`, `Float`, and source ADTs, are rejected during schema analysis
-  rather than being converted or failing during runtime predicate evaluation.
+  return a schema validation `Err`. Schema predicates are outside the
+  [ordinary constant-divisor check](types.md#constant-integer-divisors):
+  `value / (1 - 1) > 0` is admitted when `value` decodes as `Int`. If a
+  divisor evaluates to zero, explicit validation returns `schema.validation_failed`
+  with the same offset and path rules and a reason that identifies predicate
+  evaluation failure. No host arithmetic exception escapes. The predicate
+  boundary check in
+  `examples/specification/check/integer-zero-divisor-predicate-boundaries/`
+  verifies admission of the computed divisor. Predicate references retain
+  decoded `Int` or `Bool` values. A `Bool` reference can be the predicate or
+  an operand of Boolean equality and Boolean operators. Other decoded value
+  types, including `String`, `Float`, and source ADTs, are rejected during
+  schema analysis rather than being converted or failing during runtime
+  predicate evaluation.
   The checked
   [`schema-runtime-refinement-predicate-order`](../../examples/specification/run/schema-runtime-refinement-predicate-order/)
   case covers refinement precedence, predicate order, integer and Boolean

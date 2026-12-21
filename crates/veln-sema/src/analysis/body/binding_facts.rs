@@ -89,6 +89,9 @@ impl FunctionChecker<'_> {
                 record_alias_member_released();
             }
         }
+        if let Some(evidence) = &mut self.divisor_type_evidence {
+            evidence.truncate_bindings(len..self.bindings.len());
+        }
         self.bindings.truncate(len);
         while self
             .transparent_alias_groups

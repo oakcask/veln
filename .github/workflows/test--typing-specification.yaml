@@ -13,6 +13,8 @@ on:
       - crates/veln-analysis/**
       - crates/veln-ast/**
       - crates/veln-cli/tests/toolchain_cases/**
+      - crates/veln-core/**
+      - crates/veln-literals/**
       - crates/veln-project/**
       - crates/veln-sema/**
       - crates/veln-source/**
@@ -37,7 +39,8 @@ permissions:
 jobs:
   test-typing-specification:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Allow for package setup and both corpus exports, including the deeper scheduled comparison.
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install SWI-Prolog for executable typing checks

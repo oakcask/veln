@@ -1,10 +1,13 @@
 use super::*;
+use crate::call_resolution::generic::ExplicitCallTypes;
 use crate::types::TypeParameterIdentityContext;
+use std::sync::Arc;
 
 pub(crate) fn infer_private_prelude_callback_return_types(
     module: &SurfaceModule,
     functions: &mut [FunctionSignature],
     adts: &AdtRegistry,
+    explicit_calls: &Arc<ExplicitCallTypes>,
 ) {
     if omitted_private_return_functions(module).next().is_none() {
         return;
@@ -44,6 +47,7 @@ pub(crate) fn infer_private_prelude_callback_return_types(
         &private_references,
         &uses,
         adts,
+        &CallbackDivisorDeclarations::new(functions, explicit_calls),
     );
     if contributors.is_empty() {
         return;
@@ -58,6 +62,7 @@ pub(crate) fn infer_private_prelude_callback_return_types(
         &initial_omitted_private_returns,
         &contributors,
         &mut returns_by_path,
+        explicit_calls,
     );
 }
 
@@ -71,6 +76,7 @@ fn apply_private_prelude_callback_constraints(
     omitted_private_returns: &BTreeSet<FunctionKey>,
     contributors: &BTreeSet<FunctionKey>,
     returns_by_path: &mut FunctionReturnMap,
+    explicit_calls: &Arc<ExplicitCallTypes>,
 ) {
     // Select one monomorphic return constraint per callback. Later incompatible
     // uses are ordinary type mismatches rather than fixed-point updates.
@@ -78,6 +84,7 @@ fn apply_private_prelude_callback_constraints(
     let mut changed = true;
     while changed {
         changed = false;
+        let declarations = CallbackDivisorDeclarations::new(functions, explicit_calls);
         for function in module.functions.iter().filter(|function| {
             function_key(function).is_some_and(|key| contributors.contains(&key))
         }) {
@@ -90,6 +97,7 @@ fn apply_private_prelude_callback_constraints(
                 &mut selected_callback_returns,
                 adts,
                 &mut changed,
+                &declarations,
             );
         }
         for function in functions.iter_mut() {
@@ -115,7 +123,7 @@ fn apply_private_prelude_callback_constraints(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn collect_private_prelude_callback_return_constraints(
+fn collect_private_prelude_callback_return_constraints(
     function: &Function,
     uses: &[UseDecl],
     function_by_path: &BTreeMap<FunctionKey, &Function>,
@@ -124,6 +132,7 @@ pub(crate) fn collect_private_prelude_callback_return_constraints(
     selected_callback_returns: &mut BTreeSet<FunctionKey>,
     adts: &AdtRegistry,
     changed: &mut bool,
+    declarations: &CallbackDivisorDeclarations<'_>,
 ) {
     #[cfg(test)]
     private_inference_counters::record_prelude_callback_scan();
@@ -171,11 +180,12 @@ pub(crate) fn collect_private_prelude_callback_return_constraints(
         adts,
         changed,
         &mut bindings,
+        &PreludeCallbackDivisorProbe::new(&function.body, Some(declarations)),
     );
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn collect_private_prelude_callback_body_constraints(
+pub(super) fn collect_private_prelude_callback_body_constraints(
     body: &[BodyLine],
     tail_expected: Option<&Type>,
     current_module: Option<&str>,
@@ -189,6 +199,7 @@ pub(crate) fn collect_private_prelude_callback_body_constraints(
     adts: &AdtRegistry,
     changed: &mut bool,
     bindings: &mut PrivateBindings,
+    divisor_probe: &PreludeCallbackDivisorProbe<'_>,
 ) {
     for (index, line) in body.iter().enumerate() {
         match &line.kind {
@@ -228,9 +239,10 @@ pub(crate) fn collect_private_prelude_callback_body_constraints(
                         selected_callback_returns,
                         adts,
                         changed,
+                        divisor_probe,
                     },
                 );
-                collect_private_callback_let_bindings(
+                collect_prelude_callback_let_bindings(
                     pattern,
                     expr,
                     annotation_type,
@@ -244,6 +256,7 @@ pub(crate) fn collect_private_prelude_callback_body_constraints(
                         adts,
                     },
                     bindings,
+                    divisor_probe,
                 );
             }
             BodyLineKind::Expr { expr } => {
@@ -263,6 +276,7 @@ pub(crate) fn collect_private_prelude_callback_body_constraints(
                         selected_callback_returns,
                         adts,
                         changed,
+                        divisor_probe,
                     },
                 );
             }
@@ -283,6 +297,7 @@ pub(crate) fn collect_private_prelude_callback_body_constraints(
                     adts,
                     changed,
                     bindings,
+                    divisor_probe,
                 );
                 bindings.truncate(binding_count);
             }
@@ -290,7 +305,8 @@ pub(crate) fn collect_private_prelude_callback_body_constraints(
     }
 }
 
-pub(crate) fn private_prelude_callback_constraint_contributors(
+#[allow(clippy::too_many_arguments)]
+fn private_prelude_callback_constraint_contributors(
     module: &SurfaceModule,
     omitted_private_returns: &BTreeSet<FunctionKey>,
     returns_by_path: &FunctionReturnMap,
@@ -298,6 +314,7 @@ pub(crate) fn private_prelude_callback_constraint_contributors(
     private_references: &PrivateReferenceMap,
     uses: &[UseDecl],
     adts: &AdtRegistry,
+    declarations: &CallbackDivisorDeclarations<'_>,
 ) -> BTreeSet<FunctionKey> {
     let modules_with_omitted_returns = omitted_private_returns
         .iter()
@@ -329,13 +346,15 @@ pub(crate) fn private_prelude_callback_constraint_contributors(
                 function_by_path,
                 uses,
                 adts,
+                Some(declarations),
             )
             .then_some(key)
         })
         .collect()
 }
 
-pub(crate) fn private_prelude_callback_function_can_constrain(
+#[allow(clippy::too_many_arguments)]
+pub(super) fn private_prelude_callback_function_can_constrain(
     function: &Function,
     key: &FunctionKey,
     omitted_private_returns: &BTreeSet<FunctionKey>,
@@ -343,6 +362,7 @@ pub(crate) fn private_prelude_callback_function_can_constrain(
     function_by_path: &FunctionAstMap<'_>,
     uses: &[UseDecl],
     adts: &AdtRegistry,
+    declarations: Option<&CallbackDivisorDeclarations<'_>>,
 ) -> bool {
     if omitted_private_returns.contains(key)
         && returns_by_path.get(key).is_some_and(|return_type| {
@@ -368,6 +388,7 @@ pub(crate) fn private_prelude_callback_function_can_constrain(
         returns_by_path,
         function_by_path,
         adts,
+        divisor_probe: &PreludeCallbackDivisorProbe::new(&function.body, declarations),
     };
     private_prelude_callback_body_references_slot(
         &function.body,
@@ -385,6 +406,7 @@ struct PrivatePreludeCallbackDiscoveryContext<'a, 'function> {
     returns_by_path: &'a FunctionReturnMap,
     function_by_path: &'a FunctionAstMap<'function>,
     adts: &'a AdtRegistry,
+    divisor_probe: &'a PreludeCallbackDivisorProbe<'a>,
 }
 
 fn private_prelude_callback_body_references_slot(
@@ -413,6 +435,7 @@ fn private_prelude_callback_body_references_slot(
                     returns_by_path: context.returns_by_path,
                     function_by_path: context.function_by_path,
                     adts: context.adts,
+                    divisor_probe: context.divisor_probe,
                 };
                 if private_prelude_callback_expr_references_slot(
                     expr,
@@ -421,7 +444,7 @@ fn private_prelude_callback_body_references_slot(
                 ) {
                     return true;
                 }
-                collect_private_callback_let_bindings(
+                collect_prelude_callback_let_bindings(
                     pattern,
                     expr,
                     annotation_type,
@@ -435,6 +458,7 @@ fn private_prelude_callback_body_references_slot(
                         adts: context.adts,
                     },
                     bindings,
+                    context.divisor_probe,
                 );
             }
             BodyLineKind::Expr { expr } => {
@@ -448,6 +472,7 @@ fn private_prelude_callback_body_references_slot(
                     returns_by_path: context.returns_by_path,
                     function_by_path: context.function_by_path,
                     adts: context.adts,
+                    divisor_probe: context.divisor_probe,
                 };
                 if private_prelude_callback_expr_references_slot(
                     expr,
@@ -517,10 +542,43 @@ pub(crate) fn private_prelude_callback_expr_references_slot(
             })
         }
         ExprKind::Match { scrutinee, arms } => {
-            private_prelude_callback_expr_references_slot(scrutinee, None, context)
-                || arms.iter().any(|arm| {
-                    private_prelude_callback_expr_references_slot(&arm.expr, expected, context)
-                })
+            if private_prelude_callback_expr_references_slot(scrutinee, None, context) {
+                return true;
+            }
+            let mut scope = context.divisor_probe.match_scope(
+                scrutinee,
+                arms,
+                PatternResultContext {
+                    current_module: context.current_module,
+                    uses: context.uses,
+                    adts: context.adts,
+                },
+                context.current_package,
+                context.returns_by_path,
+                context.bindings,
+            );
+            let binding_count = context.bindings.len();
+            let refinement_frames = context.bindings.match_refinements.frame_count();
+            for arm in arms {
+                scope.bind_arm(
+                    &arm.pattern,
+                    context.bindings,
+                    context.current_module,
+                    context.uses,
+                    context.adts,
+                );
+                let references_slot =
+                    private_prelude_callback_expr_references_slot(&arm.expr, expected, context);
+                context
+                    .bindings
+                    .match_refinements
+                    .restore(refinement_frames);
+                context.bindings.truncate(binding_count);
+                if references_slot {
+                    return true;
+                }
+            }
+            false
         }
         ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             let binding_count = context.bindings.len();
@@ -533,6 +591,7 @@ pub(crate) fn private_prelude_callback_expr_references_slot(
                 returns_by_path: context.returns_by_path,
                 function_by_path: context.function_by_path,
                 adts: context.adts,
+                divisor_probe: context.divisor_probe,
             };
             let references_slot = private_prelude_callback_body_references_slot(
                 body,
@@ -562,7 +621,7 @@ pub(crate) fn private_prelude_callback_call_references_slot(
     context: &mut PrivatePreludeCallbackReferenceContext<'_>,
 ) -> bool {
     let mut failures = 0;
-    let Some(params) = private_prelude_callback_call_params(
+    let Some(PreludeCallbackCall::Context(params)) = private_prelude_callback_call_context(
         callee,
         args,
         expected,
@@ -580,12 +639,14 @@ pub(crate) fn private_prelude_callback_call_references_slot(
             retry_generic_arguments: true,
             independent_shapes: None,
             numeric_shapes: Default::default(),
+            divisor_refusals: Default::default(),
             numeric_shape_only: false,
             effect_declarations: None,
             accepted: true,
             in_defer: false,
         },
         context.function_by_path,
+        context.divisor_probe,
     ) else {
         return false;
     };
@@ -603,6 +664,7 @@ pub(crate) struct PrivatePreludeCallbackReferenceContext<'a> {
     pub(crate) returns_by_path: &'a FunctionReturnMap,
     pub(crate) function_by_path: &'a FunctionAstMap<'a>,
     pub(crate) adts: &'a AdtRegistry,
+    pub(super) divisor_probe: &'a PreludeCallbackDivisorProbe<'a>,
 }
 
 pub(crate) fn private_prelude_callback_arg_references_slot(

@@ -1,3 +1,5 @@
+# A zero read from a binding keeps the exact JVM locations, prior output,
+# and caller cleanup in run JSON without forwarding the diagnostic to stderr.
 command = ["run", "--json", "main", "main.veln", "--", "0"]
 exit = 1
 
@@ -6,7 +8,6 @@ jdk = true
 
 [stdout]
 format = "json"
-contains = ["\"id\":\"runtime.remainder_by_zero\"", "\"operator\":\"%\"", "\"divisor\":0", "\"divisor_span\"", "\"operation_span\""]
 
 [stderr]
 format = "empty"
@@ -16,13 +17,69 @@ path = "status"
 equals = "failed"
 
 [[json_assert]]
-path = "error.message"
-equals = "remainder divisor is zero"
-
-[[json_assert]]
-path = "error.related.0.kind"
-equals = "operation"
+path = "exit_code"
+equals = 1
 
 [[json_assert]]
 path = "stdout"
 equals_file = "case-text/stdout.txt"
+
+[[json_assert]]
+path = "stderr"
+contains = "main.veln:4:14: error[runtime.remainder_by_zero]: remainder divisor is zero"
+
+[[json_assert]]
+path = "stderr"
+contains = "note: main.veln:4:10: Remainder operation is here."
+
+[[json_assert]]
+path = "error.kind"
+equals = "runtime"
+
+[[json_assert]]
+path = "error.message"
+equals = "remainder divisor is zero"
+
+[[json_assert]]
+path = "error.details.phase"
+equals = "runtime"
+
+[[json_assert]]
+path = "error.details.id"
+equals = "runtime.remainder_by_zero"
+
+[[json_assert]]
+path = "error.details.operator"
+equals = "%"
+
+[[json_assert]]
+path = "error.details.divisor"
+equals = 0
+
+[[json_assert]]
+path = "error.details.divisor_span"
+equals = {
+  "file": "main.veln",
+  "start": {"line": 4, "column": 14, "offset": 120},
+  "end": {"line": 4, "column": 21, "offset": 127}
+}
+
+[[json_assert]]
+path = "error.details.operation_span"
+equals = {
+  "file": "main.veln",
+  "start": {"line": 4, "column": 10, "offset": 116},
+  "end": {"line": 4, "column": 21, "offset": 127}
+}
+
+[[json_assert]]
+path = "error.related"
+equals = [{
+  "kind": "operation",
+  "message": "Remainder operation is here.",
+  "span": {
+    "file": "main.veln",
+    "start": {"line": 4, "column": 10, "offset": 116},
+    "end": {"line": 4, "column": 21, "offset": 127}
+  }
+}]

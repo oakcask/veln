@@ -30,7 +30,12 @@ For each new family derive the result from resolved inputs and child facts.
 Check compatible and incompatible contexts, including corrupt observations.
 Require independent evidence of the rejected judgement before reporting a
 false rejection: a failed body can contain unrelated errors. Compare ground
-types and admission rather than diagnostic codes.
+types and admission. A versioned refusal fact can identify the rejected
+judgment at a source node. For example, the [divisor certificate](../specification/typing/README.md#integer-operator-admission)
+compares an independently derived refusal with a fact exported from the
+matching diagnostic ID and operand span. The model checks the fact, not the
+raw diagnostic payload or the complete diagnostic list. CLI cases check
+messages, ranges, related notes, and unexpected diagnostics.
 
 Close each unmodeled expression category and each unsupported private signature
 slot category. A category is closed when every observation in it is independently
@@ -195,9 +200,11 @@ beyond a flat compiler-owned type argument list to independently resolvable
 nominal annotations and initializer incompatibility.
 
 Other remaining families include generic applications with written arguments outside the closed immutable fragment or no committed instance beyond [recovered primitive contexts](../specification/typing/README.md#recovered-parameter-context)
-and [direct literal and lookup refusals in a non-tail argument-block line](../specification/typing/README.md#refusal-in-an-argument-block),
+and [direct operator and lookup refusals in a non-tail argument-block line](../specification/typing/README.md#refusal-in-an-argument-block),
 residual and nested refined field paths beyond a single anchored catch-all, and module-root field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
-empty vector completion after refused invocations beyond [certified argument-block refusal with a written subsequent context](../specification/typing/README.md#vector-elements),
+empty vector completion after refused invocations beyond
+[argument-block refusal with a written subsequent context](../specification/typing/README.md#vector-elements)
+and [fixed-call completion and rollback for divisor operand evidence](../specification/typing/README.md#integer-operator-admission),
 function value selections with unavailable declaration types or provisional effects, nested monomorphic references in failed bodies when context can be separated from a rejected enclosing invocation, generic source constructors with partial or inferred arguments and payloads requiring source variance, propagation with an incomplete operand or independent recovery evidence still missing, inferred branch joins beyond same-base builtin and local source variant unions, contextual branches beyond the scoped assignment domain or in failed bodies without independent admission evidence, and remaining imported source pattern projections.
 Keep unobserved and unsupported cases visible, including handlers, schema operations without resolved eligible shapes or with
 operands outside the comparison domain, recovery and unresolved external definitions.
@@ -279,6 +286,40 @@ publication environment. When a dependency is unavailable, report the lack of
 an independent initializer type without treating recovery as a passing check.
 
 ## Remaining private evidence
+
+Extend the private comparison beyond the
+[local divisor certificate](../specification/typing/README.md#integer-operator-admission).
+Prove that a constant-zero divisor refusal carried through a saved call
+result or a whole-collection comparison cannot constrain a later private
+call, even after an explicit binding annotation. Include a refused block
+operand of `?` whose success type is independently established. Compare
+passing a result directly with reading it from a binding after a refused
+guard, literal pattern test, non-tail statement, or handler construction
+argument. Include a wildcard that does not test a refused payload, with a
+control in which the wildcard still requires the scrutinee block's statements.
+Distinguish a clean field beside a refused field from a projection of a block
+whose own required statement was refused. Check that a refused argument
+prevents the whole application from contributing omitted
+parameter or result constraints, including from a sibling argument, without
+losing constraints from independent nested calls. Cover the other direction
+as well: a refused application of a fully annotated callee does not constrain
+the caller's omitted parameters, but a mismatch against a written callee
+parameter can still be reported. Compare with a clean call that does
+contribute and check that reordering the calls does not turn the refused one
+into a constraint source. The local divisor certificate checks the operator
+diagnostic; these inference outcomes still need an independent comparison.
+For callback results, derive whether a match arm's selected binding carries
+a refusal and whether the call can constrain the callback's omitted return.
+Compare with a clean selected field beside a refused one, and check that
+arm-local shadowing does not affect another arm or the enclosing scope.
+
+Extend the [divisor call prerequisite](../specification/typing/README.md#integer-operator-admission)
+beyond fixed written signatures applied to scalar literals and written scalar
+parameter reads. Cover calls through monomorphic local bindings and compare
+direct and piped argument order. For arguments with nested evaluations,
+distinguish a refused evaluation from an incompatible argument type or
+missing independent evidence. Compare mutations of the reported call decision
+and outer divisor diagnostic independently for these new cases.
 
 Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
 to check independent argument provenance beyond closed identity calls. Account for

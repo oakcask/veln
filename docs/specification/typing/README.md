@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#running-the-check; behavior=#assignment-rules; limits=#scope-and-failures
-update-when: The executable typing rules, resolved term shapes, rule IDs, fixture outcomes, projection format or local verification commands change.
+update-when: The executable typing rules, resolved term shapes, rule IDs, fixture outcomes, fact wire schema, certificate coverage, rule projection format, or local verification commands change.
 ---
 
 # Executable typing model
@@ -14,13 +14,16 @@ the rules, not independent evidence.
 
 ## Running the check
 
-With Rust and SWI-Prolog installed, run the same check as `test--typing-specification`
-from the repository root. It checks the fixtures, tests the projection and
-prints the rule view. The second command compares compiler decisions:
+With Rust and SWI-Prolog installed, run these baseline checks from the
+repository root. The first checks the fixtures and the rule projection and
+prints the rule view. The second compares compiler decisions and checks
+relation laws. CI also runs the [generated comparisons](#generated-comparisons),
+tests the [versioned fact reader](#versioned-typing-facts), and checks the
+[corpus](#rule-coverage):
 
 ```sh
 node workflow-scripts/check-typing-executable.mjs
-cargo run --locked -p veln-repo-typing-oracle
+cargo run --locked --profile test -p veln-repo-typing-oracle
 ```
 
 For a single operation use:
@@ -111,10 +114,18 @@ the theorems establish compiler equivalence or runtime safety.
 
 ## Rule coverage
 
-After building the oracle, run the same combined check as the CI summary:
+After building the oracle, export the corpus before checking it, as CI does.
+The coverage check has its own time limit; exporting first keeps compiler
+analysis outside that limit.
 
 ```sh
-target/debug/veln-repo-typing-oracle --corpus | swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage
+(
+  set -e
+  facts=$(mktemp)
+  trap 'rm -f "$facts"' EXIT
+  target/debug/veln-repo-typing-oracle --corpus > "$facts"
+  swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage < "$facts"
+)
 ```
 
 This checks the fixtures and the [expression certificates](#local-expression-certificates)
@@ -170,7 +181,7 @@ check need not infer which headings are normative.
 | types | Representative usage | The example combines multiple judgments, not a separate rule. |
 | types | Ordinary-only selection and pending results | No pending inference state is exported. |
 | types | Nested inference work | Work accounting is not a typing judgment. |
-| types | Executable integer evaluation | The model retains literal types, not evaluated integers. |
+| types | Executable integer evaluation | The model evaluates closed `Int` operands for admission, not execution of programs. See [operator admission](#integer-operator-admission). |
 | types | Closed scalar expression folding | Constant folding needs values and operation semantics. |
 | types | Schema predicate operators | The model does not evaluate schema predicates. |
 | types | References | Evidence routes are not judgments. |
@@ -580,7 +591,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 55 reader](typing-facts-v55.pl) reads `typing_facts(55).` followed
+The [version 56 reader](typing-facts-v56.pl) reads `typing_facts(56).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -629,12 +640,13 @@ no spelling, proposed declaration, argument types, or admission result.
 mismatch attributable to an operator. It carries no diagnostic text, span,
 expected type, or whole-body outcome. Errors in an operand's own computation
 and operator-specific literal restrictions do not supply this fact.
-`operator_integer_token(Node,Magnitude)` instead records the parsed
-nonnegative integer token in a shift count or remainder divisor. Unary
-negations remain separate nodes. `refused_literal_operand(Node,Reason)`
-records a matching final diagnostic at the right operand, with reason
-`shift_out_of_range` or `zero_divisor`. It does not encode the token or
-replace an operand type refusal.
+`operator_integer_token(Node,Magnitude)` records a parsed nonnegative
+integer literal. Unary operators and their inputs remain separate nodes.
+`refused_literal_operand(Node,shift_out_of_range)` records a final shift count
+diagnostic at the right operand. `refused_divisor(Node,Operator)` records a
+final integer zero-divisor diagnostic at that operand, with `Operator` either
+`'Divide'` or `'Remainder'`. These observations encode neither the evaluated
+constant nor evidence that the operands have the required types.
 
 A `decision` or `pipeline_decision` has declaration origin `runtime` if the
 compiler selected a qualified source-less standard symbol. Its target is the
@@ -1948,11 +1960,14 @@ lists against the same callback signature.
 For a selected fixed-arity generic call with a complete written ordinary
 list in the compact immutable fragment, a rejected direct non-tail line of
 an ordinary `begin` argument rules out admission. The line may be a statement
-or an initializer. For example, `let value = 2 % 0` rejects the argument even
-if the block's last expression is `1` and the parameter is `Int`. A positive
-or negative integer literal on the right is checked against the operator's
-literal domain; the left operand must be an integer literal. A computed
-right operand does not establish this refusal.
+or an initializer. For example, `let value = 2 % (1 - 1)` rejects the
+argument even if the block's last expression is `1` and the parameter is
+`Int`. For `/` and `%`, the comparison uses the
+[integer operator admission guard](#integer-operator-admission): both operands must be independently typed as `Int`,
+and the divisor must evaluate to zero. For a shift, the left operand must
+be an integer literal, and the count must be an out-of-range integer literal
+with at most one negation. A computed shift count does not establish this
+refusal.
 
 An unresolved or ambiguous name used directly as a value or ordinary call
 also establishes refusal if name resolution records the failure at that exact
@@ -2263,18 +2278,205 @@ effects, and the call's `Float` expectation. It counts a refusal at the
 operator without checking its recovered result type. Peers that require local
 completion or an inferred generic instance still need independent witnesses.
 
-For a typed `Int` shift count or remainder divisor, the literal-only
-comparison also checks the independently observed integer token. The rules
-`op_shift_left_literal`, `op_shift_right_literal` and
-`op_shift_right_logical_literal` admit counts in `0..63`;
-`op_remainder_literal` admits a nonzero divisor. The checker interprets
-one negation of a shift count and nested negations of a remainder divisor.
-A computed expression stays in the type-only comparison: `2 % (1 - 1)`
-does not receive a compile-time refusal certificate. An invalid literal
-needs its specific diagnostic at the right operand to count as refused;
-a recovered `Int` or an unrelated failure does not establish refusal.
-Missing token evidence does not certify literal admission. These rules do
-not model evaluation or admit operators with incomplete operands.
+### Integer operator admission
+
+The literal shift guard remains separate from integer constant evaluation.
+`op_shift_left_literal`, `op_shift_right_literal`, and
+`op_shift_right_logical_literal` admit counts in `0..63`. The guard interprets
+one negation of an integer literal; it does not evaluate computed counts.
+For a refusal certificate, an invalid literal count must have the matching
+diagnostic. Missing token evidence does not establish admission or refusal.
+
+For ordinary `Int` division and remainder, `constant_int` interprets integer
+literals and the supported prefix and binary operations in the
+[executable integer rules](../types.md#executable-integer-evaluation).
+Parentheses do not add a node. Each computation uses signed 64-bit wrapping;
+invalid shift counts and zero divisors produce no constant value. A binding
+read or a call is not evaluated, even if its result is known to be `Int`.
+`divisor_nonzero` and `divisor_no_value` admit a nonzero constant and a divisor
+with no constant value, respectively, **for this check only**. In particular,
+failed evaluation of a nested divisor cannot supply an outer zero.
+`divisor_zero` establishes that the divisor is a constant zero; the
+certificate checks whether the operator is independently typed. These rules
+do not change `Float` division or the separate admission of
+module immutable value initializers, contracts, `satisfy`, or schemas.
+
+To certify zero-divisor refusal, the comparison requires independently
+established `Int` types on both operands as well as the zero value. It derives
+types from source shapes and declaration inputs, not contextual expectations,
+operator recovery types or the reported diagnostic. The comparison can
+follow a written type or a binding initializer, a projection of a record
+field, or the results of branches and block tails. A variadic read uses
+`synth_variadic`: `xs: ...Int` supplies `List<Int>` in the body, so it
+blocks refusal at `xs / 0` just as `xs: List<Int>` does. An `xs: Int`
+parameter instead establishes the operand types needed for refusal.
+
+For a direct monomorphic function call with a written signature, the
+certificate takes the result type from the selected declaration only after
+independently checking the application. The check uses the written parameters
+and the source types of scalar literals and written scalar parameter reads.
+It derives applicability before comparing the reported decision, without
+using the observed call result or observed argument types. The
+[wire tests](typing-facts-tests.pl) reject both a forged admission of
+`fixed(false)` and a forged refusal of `fixed(1)` when `fixed` takes `Int`,
+even without an observed call result. If the call is applicable, the selected
+return type still requires the divisor refusal for `fixed(1) / 0`. A proved
+inapplicable call supplies no result. Thus `fixed(false) / 0` is `blocked`,
+while a resultless field containing `fixed(false)` does not compete with a
+typed field from another arm. The comparison rejects an added diagnostic at
+the first site and a removed diagnostic at the second. A missing decision or
+unproved applicability instead leaves a gap. Calls through local bindings,
+pipelines, and arguments requiring a refusal check are outside this proof.
+
+Each guard in an `if` must independently establish `Bool`, with or without
+an `else`. A proved non-Boolean guard supplies no conditional result. A guard
+such as `x / 0 == 0` retains its `Bool` evidence and the inner refusal. For
+an `if` without `else`, each written branch must also establish `()` before
+the conditional can supply unit evidence. Missing independent evidence leaves
+the result unknown unless a guard or branch already disproves a premise.
+The comparison uses the same sources as the checker example under
+`examples/specification/check/integer-zero-divisor-conditional-guards/`. It
+rejects forged refusals for ill-typed guards and missing refusals when the
+guards establish `Bool`.
+
+For postfix `?`, the
+comparison uses the independently typed `Result` operand and the
+[postfix rules](#postfix-projection). When the enclosing declaration has a
+written `Result` return type, including a handler clause return, `try_error`
+must establish error compatibility. Without a written `Result` return type,
+`synth_try` checks only the operand type for this comparison. An incompatible
+error type or a deferred scope supplies no success type.
+Incomplete evidence for the operand or its error compatibility leaves a gap.
+A block whose tail is a read of `r: Result<Int, Int>` can therefore establish
+`Int` after `?`, even if evaluating an earlier line in the block is refused.
+
+When proving the result of `match`, the comparison first needs the
+scrutinee's independently established type. A proved ill-typed scrutinee
+blocks result evidence. An unsupported scrutinee leaves a gap. A typed
+scrutinee still supplies evidence when its evaluation is refused. For a
+selected constructor in scope, the comparison derives the variant type from
+the declaration and independently typed arguments. Thus `Some(x / 0)` with
+`x: Int` supplies `Option<Int>::Some`, and a selected `Boxed(Int)` likewise
+retains its type even if the payload evaluation is refused. The check does not
+admit either application or consult its recovery type. A refusal inside an
+arm is checked independently of the enclosing `match`.
+
+In an arm, the resolved binding identifies a path into the scrutinee. A
+constructor pattern follows the matching variant's declared payload type by
+position, once the independently typed arguments satisfy the constructor
+rule. For example, a call `Flagged(1)` for `Flagged(Bool)` cannot establish
+`Int` evidence at the selected position. `Some(true + 1)` supplies no typed
+payload either. A nested field pattern follows the field in the selected
+payload type. A bare tag is relative to the resolved owner; a qualified
+pattern needs its own matching owner and variant selection. To join payload
+evidence across branches, the comparison needs the same owner, tag, and
+arity. Matching tag spellings alone are not sufficient.
+
+For equality under `op_equality`, a nonempty vector or dictionary needs
+independently typed members and a compatible element type or key and value
+types. `equality_record` needs a matching label set and independently established
+types for all fields. When branches supply the same record labels, the
+comparison joins the evidence field by field. With different label sets,
+`contributed_bound` requires a unique contributed record type that accepts
+every arm; it does not construct a record by intersecting fields. A
+projection needs only its selected field, where a resultless arm still differs
+from one providing a competing type. The comparison uses ordinary nominal
+contribution rules to join independently typed branches of the same ADT, such as
+`Option<Int>::Some` and `Option<Int>::None` in an equality guard. A resolved
+bare `None` can take its element type from an independently typed `Option`
+sibling, such as `Some(1)`, in a branch or a vector. An independently typed
+vector can similarly complete an empty vector in another branch, a sibling
+element, or the other operand of equality. Either order works. Without a
+typed peer the comparison does not borrow an expected or recovery type.
+
+A read of `let a = []` needs a separate completion proof. For a standalone
+fixed call with one direct vector read and otherwise independently typed
+scalar arguments, the written vector parameter supplies a candidate type.
+Only proved applicability completes the binding for subsequent reads. A
+proved rejection leaves it incomplete, and a later admitted call does not
+retype earlier reads. Other completion paths can leave a gap in this proof.
+
+A shared nominal type with different arguments can require a join outside the
+model. If no rule proves the join, the comparison leaves a gap rather than
+certifying a conflict.
+A proved ill-typed arm supplies no competing type, but an
+unsupported arm does not establish that its result is absent. A conflict in
+an operator's input is not a conflict at its result: that operator supplies
+no type.
+
+A well-typed operator retains its type evidence even if its evaluation was
+refused. Thus a Boolean result can contradict an `Int` field even when it
+contains a refused integer division. The same evidence passes through a
+`handle` with resolved handlers that take no construction arguments. A
+resolved `perform` with no parameters or arguments supplies the selected
+operation's declared result type. An ill-typed handled body does not gain a
+result type from the handler. This evidence does not establish evaluation
+success, handler admission, effect rows, or a private-signature constraint.
+
+A divisor certificate checks the operator site. The model also checks a
+[direct refusal in an argument block](#refusal-in-an-argument-block), but
+neither check proves which private-signature constraints survive a refusal.
+The [private scalar comparison](#private-scalar-evidence) takes local call
+admission as input. The compiler tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery.rs` check refusals carried
+through saved call results and collections. This includes an annotated
+binding of a generic call result, with either inferred or explicit type
+arguments, and vector elements or dictionary keys or values refused in
+non-tail initializers. The tests also check that a refused argument prevents
+the application's expected type from constraining an omitted private return,
+including when the argument comes from a `match` pattern binding. The tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/call_constraints.rs`
+check both directions of omitted parameter inference: a refused application
+cannot constrain its callee through a sibling argument, or its caller through
+written parameter types, even though mismatches against those written types
+are still reported. The tests check both direct arguments and saved values
+that need refused guards, literal pattern tests, or block statements. The tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/joined_payloads.rs` check
+which payload refusals block constraints after pattern selection or `?`.
+The callback inference tests in
+`crates/veln-sema/src/types/private_inference/callback_constraints/tests.rs`
+check that a selected refused match binding cannot constrain a callback's
+omitted return. They contrast a clean selected field and check that an arm
+binding cannot shadow the callback outside its arm. These are compiler
+regressions, not independent certificates for private inference.
+
+If the model proves refusal but the observation is missing, or if the
+observation contradicts the independent proof, the comparison fails. It
+also rejects observations attached to the wrong operand or operator. If a
+missing source token or an unsupported type-evidence path prevents a decision,
+the comparison leaves a gap, even if a divisor diagnostic was observed.
+When independent operand evidence rules out the diagnostic at a constant
+zero, the operator check reports `blocked`. This verifies the absence of
+that diagnostic, not the result type or the absence of other diagnostics.
+The [generated comparisons](generated-programs.pl) check the value and
+type-evidence boundaries, including projections after structural equality
+and constructor and record bindings in `match` arms. The selected-field
+comparison uses `examples/specification/check/integer-zero-divisor-branch-evidence/main.veln`
+and requires a `refused` or `blocked` result at each target site, including the
+nested division. It rejects missing refusals even when their tokens are also
+missing, as well as forged refusals and forged blocks. The generated
+comparisons and the CLI both use the conditional and variadic source in
+`examples/specification/check/integer-zero-divisor-unit-variadic/`. Both
+operators are also compared through `?` using the source in
+`examples/specification/check/integer-zero-divisor-try-evidence/`, which also
+specifies CLI diagnostic ranges. For both `/` and `%`, the generated
+comparisons test a missing required refusal and a forged outer
+refusal. The comparison also requires a decision at each divisor in
+`examples/specification/check/integer-zero-divisor-contextual-evidence/main.veln`
+and `examples/specification/check/integer-zero-divisor-constructor-match/main.veln`.
+These sources distinguish independently completed vector types from invalid
+comparisons, a refused but typed handler body from an ill-typed body, and a
+refused but typed `Some` payload from an ill-typed payload. The comparison uses
+`examples/specification/check/integer-zero-divisor-option-join/main.veln`
+to prove the operand evidence for a zero divisor with either `None`/`Some(1)`
+arm order. The nonzero controls check constant admission and compare synthesis
+using the observed operand types. The [wire tests](typing-facts-tests.pl)
+also vary the selected payload position, owner, token and diagnostic target.
+For both operators, they clear observed node types and check typed and
+incompatible constructor payloads, contributed record widths, and vector
+completion, including rollback and reads before and after a later completion.
+They check missing guard, branch and scrutinee evidence, and check that the
+variadic binding proof does not use the observed operand type.
 
 ### Pipeline invocations
 
@@ -2696,8 +2898,9 @@ is a mismatch even when the caller expects a different result.
 
 ## Generated comparisons
 
-Build `veln-repo-typing-oracle` in the default debug profile. From the
-repository root, run the pull request sample with:
+Build `veln-repo-typing-oracle` with the `cargo run --profile test` command
+under [Running the check](#running-the-check). From the repository root, run
+the pull request sample with:
 
 ```sh
 bash scripts/agent-run swipl -q --on-error=halt -f none -l docs/specification/typing/generated-programs.pl -g 'generate(2,73)' -t halt

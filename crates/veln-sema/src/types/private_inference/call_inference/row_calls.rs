@@ -1,7 +1,6 @@
+use super::fixed_arguments::{check_fixed_private_arguments, private_arity_matches};
 use super::*;
-use crate::effect_rows::{
-    instantiate_effect_rows_in_type, mask_call_bound_effect_row, solve_call_bound_effect_row,
-};
+use crate::effect_rows::{instantiate_effect_rows_in_type, solve_call_bound_effect_row};
 
 // A row-bearing callable uses the same admission order as body checking and
 // the read-only effect query. Mask only the call-bound row while gathering real
@@ -14,45 +13,42 @@ pub(super) fn infer_private_row_call(
     row: &str,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     let before = *context.failures;
     context.bindings.begin_inference_transaction();
-    let mut accepted =
-        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
-    let mut comparisons = Vec::with_capacity(args.len());
-    for (index, arg) in args.iter().enumerate() {
-        let Some(param) = params.get(index).or(variadic) else {
-            context.infer_outcome(arg, None);
-            continue;
-        };
-        let masked = mask_call_bound_effect_row(param, row);
-        let outcome = context.infer_expected_outcome(arg, &masked);
-        accepted &= outcome.is_complete_argument();
-        comparisons.push((param, outcome.ty));
-    }
+    let mut arguments = check_fixed_private_arguments(params, variadic, Some(row), args, context);
     if let Some(first) = args.first() {
-        replay_private_row_comparisons(first, Some(row), &mut comparisons, context);
+        replay_private_row_comparisons(first, Some(row), &mut arguments.comparisons, context);
     }
-    let substitutions = solve_call_bound_effect_row(
-        Some(row),
-        comparisons.iter().map(|(param, actual)| (*param, actual)),
-    );
+    let arity_matches = private_arity_matches(params, variadic, args);
+    let arguments_complete = arguments.complete && *context.failures == before;
+    let substitutions = solve_call_bound_effect_row(Some(row), arguments.types());
     let admission = crate::types::admission::admit(
-        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len()),
-        accepted && *context.failures == before,
-        comparisons
-            .iter()
-            .map(|(expected, actual)| (*expected, actual)),
+        arity_matches,
+        arity_matches && arguments_complete,
+        arguments.types(),
         &substitutions,
         context.adts,
     );
     #[cfg(test)]
     {
-        accepted &= *context.failures == before
-            && substituted_arguments_are_assignable(&comparisons, &substitutions, context.adts);
+        let accepted = arity_matches
+            && arguments_complete
+            && substituted_arguments_are_assignable(
+                &arguments.comparisons,
+                &substitutions,
+                context.adts,
+            );
         crate::types::admission::assert_agreement("private row query", accepted, &admission);
     }
-    finish_row_call_inference(return_type, admission.as_ref(), context)
+    PrivateExprInference {
+        recovery_only: arguments.result_refusal(),
+        ..PrivateExprInference::successful(finish_row_call_inference(
+            return_type,
+            admission.as_ref(),
+            context,
+        ))
+    }
 }
 
 // Commit completion and the instantiated result together, or roll both back.

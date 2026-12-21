@@ -156,6 +156,14 @@ impl EffectExpressionResultFacts {
         }
     }
 
+    pub(crate) fn refused_by_divisor() -> Self {
+        Self {
+            ty: Type::Unknown,
+            recovery: crate::semantic_model::ResultRecovery::divisor(),
+            selected_constraints: None,
+        }
+    }
+
     pub(crate) fn leaf(expr: &Expr) -> Option<Self> {
         super::expression_inference::infer_private_leaf_type(expr).map(|ty| Self {
             ty,
@@ -180,12 +188,36 @@ impl EffectExpressionResultFacts {
                 .is_some_and(|fact| fact.has_recovery())
     }
 
-    pub(crate) fn apply_to_pattern(&self, pattern: &Pattern, bindings: &mut [Binding]) {
-        apply_result_recovery_to_pattern(pattern, &self.recovery, bindings);
-        apply_selected_constraints_to_pattern(
+    pub(crate) fn value_has_divisor_refusal(&self) -> bool {
+        self.recovery.has_divisor_refusal()
+            || self
+                .selected_constraints
+                .as_ref()
+                .is_some_and(|fact| fact.has_divisor_refusal())
+    }
+
+    pub(crate) fn rejects_whole_value(&self) -> bool {
+        self.recovery.is_whole()
+            || self
+                .selected_constraints
+                .as_ref()
+                .is_some_and(|fact| fact.is_whole())
+    }
+
+    pub(crate) fn apply_to_pattern(
+        &self,
+        pattern: &Pattern,
+        ty: &Type,
+        bindings: &mut [Binding],
+        context: PatternResultContext<'_>,
+    ) {
+        apply_pattern_result_facts(
             pattern,
+            ty,
+            Some(&self.recovery),
             self.selected_constraints.as_ref(),
             bindings,
+            Some(context),
         );
     }
 
@@ -347,6 +379,7 @@ pub(crate) fn infer_numeric_operand_shape(
             .as_mut()
             .map(|cache| std::mem::take(&mut cache.numeric))
             .unwrap_or_default(),
+        divisor_refusals: Default::default(),
         numeric_shape_only: true,
         effect_declarations: effect_declarations.as_ref(),
         accepted: true,
@@ -452,12 +485,13 @@ pub(crate) fn infer_checked_effect_call_instance(
         retry_generic_arguments,
         independent_shapes: None,
         numeric_shapes: Default::default(),
+        divisor_refusals: Default::default(),
         numeric_shape_only: false,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
         in_defer: effect_declarations.in_defer,
     };
-    call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context)
+    call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context).0
 }
 
 // Known ordinary parameters share the same lexical monotypes across siblings
@@ -494,6 +528,7 @@ pub(crate) fn infer_checked_effect_call_arguments(
         retry_generic_arguments,
         independent_shapes: None,
         numeric_shapes: Default::default(),
+        divisor_refusals: Default::default(),
         numeric_shape_only: false,
         effect_declarations: Some(&effect_declarations),
         accepted: true,

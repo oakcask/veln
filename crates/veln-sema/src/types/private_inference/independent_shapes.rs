@@ -311,6 +311,7 @@ pub(super) struct NumericShapes {
     captures: std::cell::RefCell<
         BTreeMap<crate::semantic_model::BindingIdentity, std::rc::Rc<NumericCapture>>,
     >,
+    pub(super) constant_integers: crate::operator_rules::ConstantIntegers,
     pub(super) syntax: crate::operator_rules::NumericSyntaxShapes,
     pub(super) lexical: crate::operator_rules::LexicalNumericShapes,
 }

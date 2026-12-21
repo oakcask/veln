@@ -1,6 +1,6 @@
 ---
 role: proposal
-update-when: The proposed task failure propagation, ownership cleanup, cancellation distinction, or verification boundary changes, or the current Int division-by-zero diagnostic or its preservation evidence changes.
+update-when: The proposed task failure propagation, ownership cleanup, cancellation distinction, or verification boundary changes, or the current Int zero-divisor admission, runtime diagnostics, or preservation evidence changes.
 ---
 
 # Propagate Task Failures Through Join
@@ -8,11 +8,12 @@ update-when: The proposed task failure propagation, ownership cleanup, cancellat
 The [current join boundary](../specification/effects.md#concurrency-calls)
 returns `Err(JoinError)` for `Int` division by zero and propagates remainder
 by zero as a runtime failure. Propagate both failures under the same rule for
-non-cancellation failures. This work adds no public panic operation. Static
-admission belongs to the separate
-[constant divisor proposal](constant-integer-divisor-admission.md). Do not
-change `Float` division or arithmetic admission inside contracts, `satisfy`,
-or schemas.
+non-cancellation failures. This work adds no public panic operation. Ordinary
+`Int` expressions already reject
+[constant-zero divisors](../specification/types.md#constant-integer-divisors)
+before execution. Zero from a binding can still reach either runtime operation.
+Do not change `Float` division or arithmetic admission inside contracts,
+`satisfy`, or schemas.
 
 ## Task failure boundary
 
@@ -75,7 +76,7 @@ controls, and cleanup preservation. Update existing task companions that
 currently expect a contract failure to become a join error. Companion coverage
 does not replace the independently identified host-boundary cases above.
 Use a binding-sourced zero for the JVM division-through-join regression so
-it reaches the runtime boundary regardless of the separate static target.
+it passes the current static divisor check and reaches the runtime boundary.
 Audit other standard-library joins for cleanup that previously depended on
 receiving a result. Update the current execution, effect, HTTP/2, and
 diagnostic specifications with the implemented runtime boundary.
@@ -86,9 +87,7 @@ The join outcome rules and caller cleanup are Ready. Verify that the
 [existing located diagnostic](../specification/run-json.md#runtime-failures)
 survives a join with a binding-sourced divisor, independently of static
 admission. Passing the runtime acceptance checks and updating the current
-specifications are completion conditions. If the static proposal is still
-open at that point, update its runtime preservation baseline and replace its
-links to this proposal with current specifications.
+specifications are completion conditions.
 
 ## Related work
 
@@ -98,7 +97,4 @@ executable. That is evidence that changing join behavior is a contract change,
 not just an emitter correction. Preserve the original failure category and
 available locations regardless of whether the backend receives an immediate
 or a binding-sourced zero. Converting every failure to a join error is rejected
-because it would make panic-like failures recoverable task outcomes. A static
-admission change alone would still leave division and remainder failures with
-different outcomes at `task::join`, even though both already carry source
-locations.
+because it would make panic-like failures recoverable task outcomes.

@@ -113,7 +113,7 @@ fn infer_private_types(
     infer_private_function_body_return_types(module, functions, adts, explicit_calls);
     infer_private_function_call_site_signature_types(module, functions, adts, explicit_calls);
     infer_private_function_body_return_types(module, functions, adts, explicit_calls);
-    infer_private_prelude_callback_return_types(module, functions, adts);
+    infer_private_prelude_callback_return_types(module, functions, adts, explicit_calls);
     functions.truncate(declaration_count);
 }
 

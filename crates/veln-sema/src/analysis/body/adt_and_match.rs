@@ -443,6 +443,7 @@ mod refined_arms;
 mod stable_places;
 
 struct RefinedMatchDomain<'a> {
+    scrutinee: &'a Expr,
     result_facts: &'a crate::types::EffectExpressionResultFacts,
     ty: &'a Type,
     stable_place: Option<StableMatchPlace>,

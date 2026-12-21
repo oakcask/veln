@@ -75,6 +75,9 @@ concrete results participate in existing private monomorphic inference, and thei
 concrete effects remain required through private wrappers. Omitted ordinary
 arguments also resolve within one expression under the current
 [inference rules](../specification/types.md#inferred-generic-direct-calls).
+Those rules discard every bound contributed by an argument whose required
+evaluation is refused, while independently admitted sibling arguments can
+still constrain the instance. A refused call publishes no inferred instance.
 Direct ordinary-type initializers can also complete from later local contexts
 under those rules. Complete expected monotypes also select independent ordinary
 function values from source-loaded declarations, including imported owners.

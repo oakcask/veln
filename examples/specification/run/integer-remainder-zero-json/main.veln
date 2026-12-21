@@ -1,5 +1,6 @@
 pub fn main(divisor: Int) -> () effects [stdio]
+	defer stdio::println("cleanup")
 	stdio::println("before")
-	stdio::println(int_to_string(7 % divisor))
+	let _ = 7 % divisor
 	stdio::println("after")
 end

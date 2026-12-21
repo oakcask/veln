@@ -1,0 +1,99 @@
+# A well-typed structural comparison supplies Bool evidence even after an
+# element is refused or a branch field has no type. An incompatible comparison
+# supplies no Bool evidence, so the outer Int remainder is still refused.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 23
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 5, "column": 24, "offset": 98}, "end": {"line": 5, "column": 25, "offset": 99}}
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 5, "column": 20, "offset": 94}, "end": {"line": 5, "column": 25, "offset": 99}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 5
+column = 11
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 13
+column = 11
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "incompatible equality operand of type `{field: Bool}`"
+[diagnostics.span]
+file = "main.veln"
+line = 21
+column = 27
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `Bool`"
+[diagnostics.span]
+file = "main.veln"
+line = 21
+column = 11
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 22
+column = 13
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 29
+column = 16
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 38
+column = 13
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 45
+column = 20
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 54
+column = 13
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 78
+column = 13

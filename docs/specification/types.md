@@ -547,15 +547,16 @@ compatible result type. It uses the existing
 constructor payload bindings and legal replacement of a captured binding.
 Static checks still apply when an initializer's value is discarded; a wildcard
 does not turn an invalid annotation or ambiguous constructor into an accepted
-statement. Correct operand types alone do not admit a literal zero remainder
-divisor or a literal shift count outside `0..=63`. The
+statement. Correct operand types alone do not admit an
+[integer constant-zero divisor](#constant-integer-divisors) or a literal shift
+count outside `0..=63`. The
 [`refuse_argument_statement` and `refuse_argument_prefix` checks](typing/README.md#refusal-in-an-argument-block)
-compare propagation of literal-operator refusals, exact unresolved or
+compare propagation of operator admission refusals, exact unresolved or
 ambiguous lookups, and wrong compiler-owned annotation arity from a non-tail
 argument line.
 Result propagation must also satisfy the enclosing `Result` return's error type, when present; recovering the
-success type does not admit incompatible error propagation. Computed divisors
-and shift counts retain their existing runtime behavior.
+success type does not admit incompatible error propagation. Integer divisors
+that do not yield a constant and computed shift counts are checked at runtime.
 The [deferred-computation restrictions](#inference-rules)
 apply through nested blocks and branches. A normal Unit result does not permit
 nested registration or result propagation from a deferred computation. A new
@@ -1240,6 +1241,16 @@ The complete set of independently available contributions constrains one
 instance, including contributions that arrive after an initially unresolved
 prefix. Reordering independent contributions does not change the selected type.
 
+An argument refused by the [constant-divisor rule](#constant-integer-divisors)
+does not contribute a bound, even if an initial probe obtained a type from
+it. Other arguments can still supply context. For example, for
+`take<T>(a: T, b: T, c: Vec<T>)`, `take(1 / (1 / 0), true, [])` is rejected,
+but the `Bool` argument still gives `[]` its `Vec<Bool>` context. The
+refused argument does not introduce a conflicting `Int` bound, and the
+call publishes no instance. The
+checker example in `examples/specification/check/integer-zero-divisor-probe-recovery/`
+uses an effectful expression of type `Bool` to check this distinction.
+
 | Available information for a binder | Selection and validation |
 | --- | --- |
 | Explicit type argument | Fix that type; inferred widening cannot replace it. |
@@ -1710,6 +1721,17 @@ wall-clock latency. The
 check all forms for both declaration references and local scheme aliases and
 report parsing, lowering, and analysis times for investigation.
 
+A separate work check in
+`crates/veln-sema/src/tests/declarations_and_names/private_inference_performance.rs`
+uses chains of 8 and 24 dependent private helpers. Replacing a parameter read
+in a typed initializer with a fixed bare call, qualified call, or pipeline
+preserves the inferred signatures and does not increase body return or call-site
+scans. These variants need neither annotated-initializer nor
+call-argument rechecks. A constant-zero divisor in the same initializer is
+the refusal control; each of those two recheck counts is at least the chain
+length. These are logical work counts for the named workloads, not wall-clock
+targets or bounds for arbitrary programs.
+
 ## Inference rules
 
 The [literal and local read rules such as `synth_int` and `synth_local`](typing/README.md#local-expression-certificates)
@@ -2157,9 +2179,39 @@ helper's single monomorphic signature. Concrete argument expressions constrain
 omitted parameters. A concrete expected result type at a helper call constrains
 an omitted return type, and body tail facts are checked against the inferred
 return type. Body facts and call-site facts must agree; a later incompatible
-call reports `type.mismatch` at the failed argument or expected-result use. When the body
-tail is a resolved constructor, an omitted return retains the constructor
-singleton and its resolved generic arguments. It can therefore satisfy a
+call reports `type.mismatch` at the failed argument or expected-result use.
+
+A bare call that [selects a local binding](name-resolution.md#value-calls-and-shadowing)
+does not constrain a same-named private declaration. This applies to both
+`helper(value)` and `value |> helper()` when `helper` is local. For example,
+a local alias of a `Bool` consumer can accept `false` without constraining
+the omitted parameter of an outer `helper`. A separate `helper(1)` outside
+that scope can still infer `Int`. An admitted call to a selected monomorphic
+local can constrain an omitted parameter of the caller from the local's
+function type, not from the shadowed declaration. The local context is a
+fallback for an unresolved caller parameter. If admitted calls establish its
+type, including through another private caller, the local call checks
+assignability without replacing that type. For example, a local requiring
+`{key: Int}` accepts a parameter inferred as `{key: Int, extra: Int}` without
+removing `extra`. An argument without `key` is not assignable to the local
+parameter. For `seed |> local(flag)`,
+`seed` uses the first parameter and `flag` the second, just as in
+`local(seed, flag)`. This argument order applies both when deciding whether the
+call can contribute constraints and when using its parameter types to constrain
+the caller. After the fixed parameters, each remaining argument uses the
+variadic element type, if any. Independently admitted calls in the piped input
+or explicit arguments can contribute their own constraints. In particular, an
+admitted `empty_vec() |> local()` in a `Vec<Int>` result
+context can use that context to infer the omitted return of `empty_vec`,
+even though `local` is a function binding rather than a declaration.
+
+A [constant-zero divisor refusal](#constant-integer-divisors) in argument
+evaluation excludes that application from both kinds of call-site constraints.
+The exclusion applies to [caller-side constraints from written parameter types](#constant-integer-divisors)
+as well. It does not prevent sibling arguments from supplying
+[local context for a generic call](#inferred-generic-direct-calls).
+When the body tail is a resolved constructor, an omitted return retains the
+constructor singleton and its resolved generic arguments. It can therefore satisfy a
 refined call parameter without an annotation. A compatible function-value
 context can instead fix that omitted result to the base ADT before function
 compatibility is checked. An ordinary direct call widens the singleton at the
@@ -3081,6 +3133,22 @@ and `r?` has type `Int`. It does not make the refused payload a constraint on
 an omitted private parameter in `relay(r?)`. An independent `relay("valid")`
 can still determine `String` in either order. A clean `Ok(42)` can supply
 `Int`; an error payload never supplies success evidence.
+
+This distinction survives a branch join and a binding annotation. Suppose
+`r: Result<Int, Int>` is initialized by an `if` with branches `Ok(x / 0)` and
+`Ok(x)`, where `x: Int`. The clean branch supplies the result type but does
+not make `r?` an admissible argument to `relay`. Replacing the refused branch
+with `Err(x / 0)` leaves the success payload admissible. It can constrain
+`relay` through `r?`. The original [divisor diagnostic](#constant-integer-divisors)
+is still reported in either case. The compiler regression in
+`crates/veln-sema/src/tests/integer_divisor_recovery/joined_payloads.rs` checks
+both outcomes.
+
+An earlier refused statement within the operand block is different from a
+refused payload of an already bound `Result`. A well-typed block tail can
+still establish the success type for a
+[divisor diagnostic](#constant-integer-divisors), but `?` does not make the
+block's evaluation admissible.
 
 The operator accepts the base `Result<T, E>`, either singleton refinement
 `Result<T, E>::Ok` or `Result<T, E>::Err`, and the complete refinement union.
@@ -4631,19 +4699,14 @@ equal itself, even when both operands refer to the same value. For example,
 containers. The checked `examples/specification/run/structural-equality/`
 case exercises these rules through the JVM backend.
 
-An integer remainder whose divisor is written as an integer zero literal
-reports `type.remainder_by_zero` at the divisor with the operation as related
-context (see [`op_remainder_literal`](typing/README.md#operator-results)).
-A non-`Int` zero such as `0.0` reports only `type.mismatch` for the
-operand. In an ordinary executable expression or a runtime-required contract
-obligation, a computed zero divisor fails at runtime after both operands have
-evaluated once from left to right. The failure preserves completed output and
-registered cleanup, and expressions after the failed operation do not run.
-Contract and `satisfy` predicates share the `Int`-only typing and literal-zero
-diagnostic. A hole blocks execution, so a nonliteral remainder in `satisfy`
-stays an unresolved repair constraint and cannot produce a runtime remainder
-failure. Schema count, length, and validation expressions and compound
-assignment do not accept `%`.
+Remainder requires two `Int` operands and produces `Int`. A non-`Int`
+operand such as `0.0` fails the operand type check. Ordinary division and
+remainder also require [constant-divisor admission](#constant-integer-divisors).
+[Contract](contracts.md) and [`satisfy`](holes.md) predicates retain their own
+literal-zero remainder diagnostic. A hole blocks execution, so a nonliteral
+remainder in `satisfy` cannot produce a runtime remainder failure. Schema
+count, length, and validation expressions and compound assignment do not
+accept `%`.
 
 Integer bitwise operations use signed 64-bit two's-complement patterns on
 every backend. Their precedence from highest to lowest is prefix, multiply,
@@ -4671,13 +4734,255 @@ operators use these rules on every backend:
 | `<`, `<=`, `>`, `>=` | Compare the signed values. |
 | `==`, `!=` | Compare the operand values and produce the corresponding Boolean value. |
 
-An ordinary `/` operation with a zero `Int` divisor fails at runtime, whether
-the divisor comes from a binding or a closed expression. The
-[execution specification](execution.md#runtime-readiness-and-host-boundaries)
-defines when the failure is reported at the divisor and how cleanup runs.
-A computed zero remainder divisor remains a runtime remainder failure, and a
-computed shift count outside `0..63` remains a runtime invalid-shift failure. The operator-specific source
-diagnostics described above run before execution.
+A computed shift count outside `0..63` remains a runtime invalid-shift failure.
+A literal count outside that range is rejected before execution.
+
+### Constant integer divisors
+
+In ordinary executable expressions, `/` and `%` require that a divisor
+in the integer constant-expression domain not evaluate to zero. The domain
+contains integer literals, parentheses, unary `-` and `~`, and binary `+`,
+`-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, and `>>>` on constant operands.
+The [integer evaluation rules](#executable-integer-evaluation) apply, including
+wrapping to zero. A binding read, a call, or a failed evaluation does not
+supply a constant. For example, a computed out-of-range shift cannot certify
+a zero divisor. Whether an optimizer folds an expression does not affect
+source admission.
+
+When both operands have independently established type `Int`, the checker
+reports `type.division_by_zero` or `type.remainder_by_zero` at the constant
+zero divisor, with the entire operation as related context. The dividend
+need not be constant. The checker also visits branches that will not execute.
+In `x / (1 / (1 - 1))` it reports the inner refusal, not an outer zero.
+
+A result type used only for error recovery does not establish an operand's
+type. A variadic parameter `xs: ...Int` has type `List<Int>` when read in
+the body. `xs / 0` therefore reports an operand mismatch, not a zero-divisor
+diagnostic. If `fixed` takes and returns `Int`, `fixed(1) / 0` reports a
+zero-divisor diagnostic. `fixed(false) / 0` does not: the rejected call
+supplies no result type for this check.
+
+An operator with valid operand types can establish a result type even if
+its evaluation is refused. For example, `(x / 0) == 1` with `x: Int`
+has type evidence for `Bool`, so it conflicts with an `Int` at the same
+selected record field in another branch. Selecting that field directly or
+with an unannotated `let` pattern does not establish an `Int` operand.
+
+A conditional supplies evidence for its result only when each written guard,
+including each `else if` guard, establishes `Bool`. For example, `if x` with
+`x: Int` supplies no result type for this check, even if both branches
+return `Int`. A guard such as `x / 0 == 0` still establishes `Bool`: its
+evaluation is refused, but its type rule holds. Without a final `else`, each
+written branch must also establish `()` before the conditional can supply
+unit evidence. The implicit fallback alone does not supply that evidence.
+
+A `match` result supplies type evidence only if the scrutinee has an
+independently established, complete type. With `x: Int`, `match x + true`
+does not supply result evidence even when all arms return `Int`. In contrast,
+`match x / 0` can supply it because the division establishes `Int`.
+A selected constructor can likewise establish its whole type when its
+payload types satisfy the resolved declaration, even if evaluating a payload
+is refused. For example, both `Some(x / 0)` and `Boxed(x / 0)` with a declared
+`Boxed(Int)` can establish scrutinee types for a wildcard arm. This does not
+admit the constructor application. A payload such as `x + true` supplies no
+type for this purpose. The checker still checks each arm's own operations.
+
+A plain binding pattern in a `match` arm takes its type evidence from the
+scrutinee. A binding in a record pattern takes it from the selected field. A
+binding in a constructor pattern takes it from the selected argument of the
+resolved variant. An independently typed argument compatible with a fixed
+payload type supplies the declared type, not a narrower actual type. For
+example, `Flagged(true)` with a declared `Flagged(Bool)` establishes `Bool`;
+`Flagged(1)` cannot establish an `Int` payload for a pattern binding. These
+selections compose: `Box({item: chosen})` follows the first payload of `Box`
+and then selects `item`. Conflicting field types do not establish an `Int` operand
+in the arm. A branch that establishes no result type does not contribute a
+conflicting type. A rejected duplicate binding does not replace the evidence
+for the admitted binding.
+
+Branches whose independently established types refine the same ADT can join
+according to the [ordinary join rules](#bounded-joins-and-meets). For example,
+branches with `Option<Int>::Some` and `Option<Int>::None` join to `Option<Int>`.
+A bare `None` arm can take its element type from a sibling such as `Some(1)`
+regardless of arm order. Equality of the joined `Option<Int>` with another
+`Option<Int>` therefore establishes a `Bool` guard. A conditional with `[]`
+and `[1]` also establishes `Vec<Int>` when the vector type is completed by the
+nonempty branch. With `{item: 1}` and `{item: 2, extra: false}` as branches,
+the [width join](#bounded-joins-and-meets) establishes `{item: Int}` in either
+order. With `{item: 1, left: true}` and `{item: 2, right: false}`, it does not
+invent a result with only `item`: neither branch contributes that width.
+Whole-result evidence is distinct from conflicting types for a selected field.
+
+Structural equality follows the same distinction between an established type
+and a recovery type:
+`{field: x / 0} == {field: 1}` establishes `Bool` from the matching field
+labels and independently established `Int` field types. For vectors and
+dictionaries, the types of the elements, or the keys and values, establish
+whether equality supplies `Bool` evidence. `[x / 0] == [1]` does so, but
+`[x] == [false]` does not. In `[None, Some(1)]`, the established element type
+from `Some(1)` completes the `None` element. In `[[], [1]]`, the sibling `[1]`
+completes the empty member. Comparing a literal `[]` with `[1]` also establishes
+`Bool`. A read of `let a = []` can instead use a binding type completed by a
+prior admitted use, such as passing `a` to a `Vec<Int>` parameter. If the
+call is rejected because a different argument has the wrong type, the call
+does not complete the binding. A later admitted use can still complete it;
+it does not change the evidence at earlier reads. Neither a recovered member nor a
+type-incompatible equality establishes `Bool`. An ill-typed computation
+such as `1.0 + 1` provides no competing result type. A conflict in one of its
+inputs does not create a conflict in the result. When branches provide records
+with the same labels, evidence for each field can come from a branch that
+establishes its type even if another branch provides no evidence for that field.
+
+If the [handler entries](effects.md#effect-labels) resolve and their
+construction arguments are admitted, `handle` preserves the body's
+independently established result type for this check. A refused but typed
+`Bool` body still conflicts with a competing `Int` field; an ill-typed body
+does not gain a type from the handler. If handler setup itself is rejected,
+the handled expression does not supply this evidence.
+
+Diagnostic type evidence does not admit a failed evaluation as a call
+argument or a private-signature constraint. A refused input that is required
+to produce a result still prevents that result from supplying an admitted
+argument when it is read from a binding. A type annotation on the binding does
+not change this. For example:
+
+- A refused `if` or `else if` guard, such as `x / 0 == 0`, blocks use of the
+  result even if every branch produces an `Int`. Matching that conditional
+  with a wildcard still requires the guard. A clean branch does not erase a
+  divisor refusal in another branch, but it can still contribute a type
+  when another branch fails for an ordinary argument mismatch instead.
+- A literal `match` pattern requires the value it compares, including a
+  selected field or constructor argument. A binding or wildcard pattern does
+  not test that component. A binding can still carry the refusal to a later
+  use of the bound value. Saving or joining constructor results preserves
+  this distinction for each variant and argument position.
+- A `begin` block with a refused statement and an `Int` tail has `Int`
+  evidence, but a call cannot use that block result as an argument. This
+  also applies to a field projected from the block result, or to a `match`
+  with the block as scrutinee and a wildcard arm. Neither skips the block's
+  required statements.
+- A comparison that consumes a whole collection needs all of its members.
+  For example, `[x / 0] == [1]` cannot supply a call argument, even through a
+  binding annotated `Bool`. Discarding a record with `let _ = ...` also
+  requires every field. In contrast, a selected record field does not
+  inherit a refusal from a sibling field, even if the sibling was a block
+  with a refused statement.
+- A handled expression still needs the handler's construction arguments.
+  Saving the expression result does not hide a refusal in one of those
+  arguments.
+
+An application with a refused argument does not constrain the callee’s
+omitted private parameters, including parameters for other arguments. For
+example, `relay(false, x / 0)` cannot constrain `value` in `relay(value,
+other: Int)`. An independent `relay(1, 1)` can constrain `value` to `Int`;
+the rejected application does not report `false` as conflicting with that
+inferred bound. The same rule applies if an argument reads a saved refused
+value. Saving a generic call's result in an explicitly typed binding does
+not clear the refusal of one of its arguments, whether the call's type
+arguments are inferred or written. Using that saved result in a later call
+blocks that call's private-signature constraints too. Written parameter types
+still apply when checking the arguments.
+
+If an operand's type is still unresolved, an application that needs `x / 0`
+or `x % 0` cannot supply a private-signature constraint while the divisor
+check is pending. A type annotation on the saved result cannot bypass that
+check. An independent use can establish `x` as `Int`, after which the checker
+reports the divisor error. A corresponding call with `x / 1` or `x % 1` can
+contribute once its inputs are admitted.
+
+Even a fully annotated callee cannot constrain an omitted parameter of its
+caller through a refused application. Suppose a private function `relay(value,
+x: Int)` calls `fixed(value, x / 0)`, where `fixed` has written parameters
+`flag: Bool, other: Int`. An admitted `relay(1, 1)` can establish `value`
+as `Int`. The refused call cannot force `value` to be `Bool`, but checking
+it still reports the mismatch against `fixed`'s written `Bool` parameter,
+alongside the divisor error. With `x / 1` instead, the call to `fixed` can
+constrain `value` to `Bool` and `relay(1, 1)` reports a mismatch.
+
+Calling a local function binding also requires the callable value. If
+`give(x / 0)` is refused, saving its result in a local `f` annotated with
+`fn() -> Int` does not make `f()` supply an admitted `Int` to another call.
+Likewise, an application such as `vec_map([x / 0], produce)` cannot use its
+expected vector result to infer `produce`'s omitted return. This also holds
+if evaluating the callback expression itself requires a refused computation,
+such as a block with `let _ = x / 0` before its `produce` tail. An independent,
+admitted call can still establish the callback's return type.
+
+A refused argument also prevents the expected result type from constraining
+an omitted private return, even if the parameter type is written. Suppose
+`make(value: Int)` returns `[]`
+without a return annotation. With `x: Int`, the following binding does not
+constrain `make` to return `Vec<Int>`:
+
+```veln
+let bad: Vec<Int> = make(x / 0)
+```
+
+`(x / 0) |> make()` in the same context also supplies no constraint. An
+independently accepted `make(1)` in a `Vec<Bool>` context can still determine
+the return type. A refused statement in an argument block rejects the
+application even when the tail independently establishes the expected type.
+This includes an initializer with a refused vector element, dictionary key,
+or dictionary value. A valid nested call keeps its own constraints, including
+when it is in a different member of that collection.
+A call in a `match` arm can likewise contribute independently if it does
+not use a refused binding from the pattern. For example, after matching
+`{data: [x / 0]}` with `{data: items}`, `vec_map(items, produce)` in that arm
+cannot use the expected vector result to infer `produce`'s omitted return.
+If the refusal instead occurs in a sibling field and `data` contains `[1]`,
+the otherwise admitted call can contribute. An arm binding can shadow a
+function used as a callback in that arm, but not in a later arm or after
+`match`.
+
+A [valid `?` projection](#result-propagation) can establish the success type
+for a divisor diagnostic without admitting the evaluation. Given `x: Int`
+and `r: Result<Int, Int>` in a function returning `Result<Int, Int>`,
+consider this expression:
+
+```veln
+begin
+    let _ = x / 0
+    r
+end? % 0
+```
+
+The checker reports the inner division and the outer remainder. The block
+tail establishes `Int` after `?` despite the earlier refused statement. If
+the enclosing error type is incompatible or the projection occurs inside a
+deferred computation, the checker still reports the inner division but does
+not report a zero divisor at the outer `%`.
+
+The rule does not apply to `Float` division, predicates in contracts or
+`satisfy`, schema expressions, or immutable module initializers. A divisor
+that reads zero from a binding or obtains it from a call can still fail at
+[runtime](execution.md#runtime-readiness-and-host-boundaries). The
+executable rules [`divisor_zero`, `divisor_nonzero`, and
+`divisor_no_value`](typing/README.md#integer-operator-admission) verify the static boundary independently. The checked examples
+`examples/specification/check/integer-zero-divisors-json/` and
+`examples/specification/check/integer-zero-divisor-branch-evidence/` verify
+the diagnostic ranges and the difference between missing and conflicting
+type evidence. The case in
+`examples/specification/check/integer-zero-divisor-match-evidence/` checks
+conflicting and independently typed fields as well as rejected duplicate
+bindings. The `integer-zero-divisor-contextual-evidence` and
+`integer-zero-divisor-constructor-match` examples check these diagnostic
+boundaries for contextual vectors, handled bodies, and `Some` scrutinees.
+The example in `examples/specification/check/integer-zero-divisor-admitted-context/`
+checks vector completion and record width. The example in
+`examples/specification/check/integer-zero-divisor-declared-payload/`
+distinguishes compatible, incompatible, and refused-but-typed payloads.
+The example in `examples/specification/check/integer-zero-divisor-control-flow/`
+checks scrutinee evidence and same-ADT joins in equality guards.
+The `integer-zero-divisor-record-evidence` example checks whether
+structural equality supplies competing type evidence. The
+`integer-zero-divisor-constructor-evidence` example checks both operators
+through constructor payloads. The `integer-zero-divisor-aggregate-recovery`,
+`integer-zero-divisor-required-inputs`, and `integer-zero-divisor-private-context`
+examples check that refused results do not constrain private signatures.
+The semantic tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/call_constraints.rs`
+compare a clean sibling field with a projection of a refused block. They
+also check a discarded record and a saved handler result.
 
 ### Closed scalar expression folding
 
@@ -4703,11 +5008,12 @@ Module immutable-value initializers, schema expressions, and textual contract
 predicates do not use this executable folding pass. Their existing lowering or
 static reasoning remains independent.
 
-A division or remainder by a computed zero and a shift by a computed count
-outside `0..63` remain runtime operations. Their successful children can fold,
-but the failing operation retains its operand and operation spans. Literal
-source errors are diagnosed before folding, and all source in either branch of
-a closed condition is still checked. The checked
+Source checking rejects [constant-zero `Int` divisors](#constant-integer-divisors)
+before folding. A divisor outside that constant domain can still evaluate to
+zero at runtime. If a computed shift count folds to a value outside `0..63`,
+the shift remains executable and retains its original count and operation
+spans. All source in either branch of a closed condition is still checked.
+The checked
 [`literal-constant-folding-source-checking`](../../examples/specification/check/literal-constant-folding-source-checking/)
 case exercises that source-checking boundary.
 
@@ -4728,6 +5034,8 @@ case covers that boundary. Schema predicates do not accept `%`.
 
 ## References
 
+- Record-width preservation for direct and piped local calls:
+  `examples/specification/check/private-local-call-record-width/`.
 - Callback-dependent private signature and caller-local inference:
   [`private-publication tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/private_effect_publication.rs)
   inspect omitted results and transitive call-site parameter constraints for
@@ -4747,6 +5055,14 @@ case covers that boundary. Schema predicates do not accept `%`.
   [`typed-call annotation tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/typed_call_annotations.rs)
   compare diagnostics with invocation admission, caller ownership, evaluation
   effects, and local rollback.
+- Private constraints through lexical calls and divisor refusal: the
+  check in `examples/specification/check/integer-zero-divisor-private-context/`
+  and the semantic regressions in
+  `crates/veln-sema/src/tests/integer_divisor_recovery/call_constraints.rs`.
+  The publication-path and callback regressions in
+  `crates/veln-sema/src/tests/integer_divisor_recovery/call_constraints/publication_paths.rs`
+  and `crates/veln-sema/src/types/private_inference/callback_constraints/tests.rs`
+  cover pending operands, local callables, and callback return constraints.
 - Type inference and compatibility: `crates/veln-sema/src/types.rs` and
   `crates/veln-sema/src/type_annotation_parser.rs`.
 - Effect-row typing: `crates/veln-sema/src/effect_rows.rs`.

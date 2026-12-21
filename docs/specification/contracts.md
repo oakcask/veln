@@ -100,16 +100,20 @@ never becomes a contract obligation. The shared source admission and
 diagnostic boundary is specified under
 [Float literals](source-surface.md#float-literals).
 
-Integer remainder uses the same operator contract in predicates as in ordinary
-expressions: `%` has multiply-level precedence and left associativity, and both
-operands and the result are `Int`. A `Float` context does not widen either
-operand or the result. A non-`Int` operand reports `type.mismatch`. A literal
-integer zero divisor reports `type.remainder_by_zero` at the divisor, with the
-operation as related context, and the invalid predicate does not become a
-runtime obligation. A non-`Int` zero such as `0.0` reports only the operand
-`type.mismatch`; it does not also report `type.remainder_by_zero`. The complete
-operator contract is specified in
-[Operators and diagnostics](types.md#operators-and-diagnostics).
+Integer remainder has the same typing and precedence in predicates as in
+[ordinary expressions](types.md#operators-and-diagnostics): `%` has
+multiply-level precedence and left associativity, and both operands and the
+result are `Int`. A `Float` context does not widen either operand or the
+result. A non-`Int` operand reports `type.mismatch`. A literal integer zero
+divisor reports `type.remainder_by_zero` at the divisor, with the operation
+as related context, and the invalid predicate does not become a runtime
+obligation. A non-`Int` zero such as `0.0` reports only the operand
+`type.mismatch`; it does not also report `type.remainder_by_zero`.
+The [ordinary constant-divisor rule](types.md#constant-integer-divisors) does
+not apply to predicate expressions. For example, `value / 0` and
+`value % (1 - 1)` with `value: Int` pass the divisor admission check in a
+predicate. If reached in a runtime obligation, they can fail during
+[predicate evaluation](#runtime-obligations).
 
 Grouping, numeric prefix operators, comparisons, Boolean composition, and pure
 call arguments preserve this typing. They do not reassociate or reject an
@@ -228,11 +232,12 @@ composition with an unresolved nonliteral remainder remain `runtime_required`
 unless another bounded rule proves the complete predicate.
 
 Each independent flat remainder chain follows its source left associativity
-during classification. A literal-only chain folds each operation from left to
-right before the surrounding comparison and Boolean expression are classified.
-If any chain contains a nonliteral operand, the complete obligation remains
-`runtime_required`; classification does not use a partially folded predicate
-to prove it.
+during classification. A literal-only chain folds from left to right while
+all operations have a value. A computed zero divisor prevents folding the
+remainder. For example, `require 1 % (1 - 1) == 0` remains `runtime_required`
+and fails during evaluation. If any chain contains a nonliteral operand, the
+complete obligation remains `runtime_required`; classification does not use a
+partially folded predicate to prove it.
 
 Representative proven predicates include:
 

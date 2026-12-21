@@ -23,15 +23,18 @@ without adding declaration-site variance syntax.
 
 [Ordinary generic direct calls](../../../specification/types.md#inferred-generic-direct-calls)
 also use this polarity model and the same representable bounded joins and
-meets. They collect argument and available result-context bounds for an
-independent instance instead of specializing the rigid declaration. The type
-specification owns contextual projection, equality bounds, and the boundary
-between immediate ambiguity and pending-local completion. A pending initializer
-retains its argument bounds; a later concrete context must satisfy them before
-completing that one monomorphic instance. A rejected context leaves those bounds
-unchanged so a later valid context can complete it. This reuses the same bounded
-selection rather than adding defaults or a second polarity model. Joint
-type/effect inference remains outside this boundary.
+meets. They collect bounds from admitted arguments and the available result
+context for an independent instance instead of specializing the rigid
+declaration. If an argument's required evaluation is refused, its provisional
+bounds are discarded before selection. This admission filter does not reverse
+or otherwise change the polarity of bounds that remain. The type specification
+owns contextual projection, equality bounds, and the boundary between immediate
+ambiguity and pending-local completion. A pending initializer retains its
+admitted argument bounds; a later concrete context must satisfy them before
+completing that one monomorphic instance. A rejected completion context leaves
+those retained bounds unchanged so a later valid context can complete it. This
+reuses the same bounded selection rather than adding defaults or a second
+polarity model. Joint type/effect inference remains outside this boundary.
 
 [Generic monotype function-value selection](../../../specification/types.md#generic-declarations-as-monomorphic-function-values)
 uses the same model for a complete expected callable type. Contravariant inputs

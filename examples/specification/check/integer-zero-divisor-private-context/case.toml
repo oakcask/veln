@@ -1,0 +1,190 @@
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+# The normal calls are the only witnesses for the private signatures. Neither
+# the refused payload read nor the refused call's result context can conflict.
+[[json_assert]]
+path = "diagnostics"
+length = 21
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 15
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 24
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 38
+
+[[json_assert]]
+path = "diagnostics.2.span.start.column"
+equals = 18
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 50
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 65
+
+# A non-tail refusal excludes the whole application from inference. In the
+# nonzero control the first call still sets the omitted parameter to Bool.
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 82
+column = 15
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 103
+column = 21
+
+# A written parameter is still checked, but its context in a refused
+# application cannot constrain the caller. Only the nonzero control fails
+# at the downstream call.
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 111
+column = 8
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 111
+column = 19
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 123
+column = 16
+
+# The saved refusal reports at the divisor, not the sibling false. The
+# independent written argument still fails at the supplied Int.
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 127
+column = 21
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 136
+column = 21
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 137
+column = 33
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 154
+column = 21
+
+# The clean lexical pipeline cannot constrain its same-named declaration.
+# The collection block and the saved inferred call cannot publish bounds
+# either. Their independent calls are admitted; the written Bool is checked.
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 179
+column = 16
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 193
+column = 34
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 194
+column = 8
+
+# A refused guard or non-tail statement still blocks a fixed call through a
+# saved argument. The two mismatches belong to the fixed call, not its caller.
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 215
+column = 31
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 221
+column = 15
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 224
+column = 8
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 225
+column = 8

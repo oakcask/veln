@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v55.pl').
+:- use_module('typing-facts-v56.pl').
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
@@ -10,11 +10,12 @@
 :- use_module('delayed-vector-certificates.pl').
 :- use_module('constructor-certificates.pl').
 :- use_module('conditional-certificates.pl').
-:- use_module('propagation-certificates.pl').
+:- use_module('propagation-certificates.pl',[check_try/7]).
 :- use_module('type-terms.pl').
 :- use_module('pattern-certificates.pl').
 :- use_module('observed-types.pl').
 :- use_module('operator-certificates.pl').
+:- use_module('divisor-type-evidence.pl',[index_divisor_vector_reads/4]).
 :- use_module('hole-certificates.pl').
 :- use_module('arm-read-certificates.pl').
 :- use_module('perform-certificates.pl').
@@ -44,6 +45,8 @@ leaf(local(T),bound(key,T),local(key)) :- modeled_feature(literal(T)).
 check_source(Rules,Model,source(Path,Facts),Counts,Counts) :-
     setup_call_cleanup(trie_new(Index),
         ( index_calls(Index,Path,Facts),
+          index_divisor_vector_reads(Rules,Index,Path,Facts),
+          check_divisor_observations(Rules,Index,Path,Facts),
           index_hole_roots(Index,Facts),
           index_delayed_vectors(Index,Facts),
           index_vector_rollbacks(Rules,Index,Path,Facts),
@@ -74,10 +77,8 @@ step(Path, Rules, Index, Model, Counts, Fact, state(Sig,Pending), state(S,R)) :-
     ; Fact = root(F,_,Id) ->
         ( Sig = body(F,_,_,_) -> true ; mismatch(Path,Id,missing_signature) ),
         S = Sig, R = Fact
-    ; Fact = deferred(_) ->
-        mark_scope(Index,Fact), S = Sig, R = none
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
-        R = none, mark_scope(Index,Fact),
+        R = none,
         mark_standalone_call(Index,Pending,Fact),
         mark_arm_reads(Index,Fact),
         mark_handler_body_scope(Index,Fact),
@@ -429,15 +430,16 @@ total_kind(Pairs,Status,Kind,N) :- findall(V,member((Status-Kind)-V,Pairs),Vs), 
 report(totals(Cases,Sources,Nodes),Counts) :-
     findall(Key-Count,trie_gen(Counts,Key,Count),Entries), keysort(Entries,Pairs),
     maplist(total(Pairs),[synthesized,compatible,incompatible,missing,unsupported,
-                          no_declaration,no_binding_type,admitted,refused,absent_field,contextual,invalid_record,incompatible_collection,incompatible_conditional,incompatible_propagation,forbidden_propagation,incompatible_payload,delayed_context],
-            [S,A,R,M,U,D,B,Y,N,H,I,J,K,L,P,Q,W,Z]),
+                          no_declaration,no_binding_type,admitted,refused,absent_field,contextual,invalid_record,incompatible_collection,incompatible_conditional,incompatible_propagation,forbidden_propagation,incompatible_payload,delayed_context,blocked],
+            [S,A,R,M,U,D,B,Y,N,H,I,J,K,L,P,Q,W,Z,Blocked]),
     total(Pairs,target,Targets),
-    Typed is S+A+R+Y+N+H+I+J+K+L+P+Q+W+Z, Checked is Typed+Targets, Percent is 100*Checked/Nodes,
+    Typed is S+A+R+Y+N+H+I+J+K+L+P+Q+W+Z+Blocked, Checked is Typed+Targets, Percent is 100*Checked/Nodes,
     format('### Local typing certificates~n~n~d cases, ~d sources; ~d/~d expressions checked (~2f%).~n~n',
            [Cases,Sources,Checked,Nodes,Percent]),
     format('Of these, ~d value, context or invocation checks and ~d resolved target roles (no standalone type).~n~n',[Typed,Targets]),
     format('Synthesis only: ~d; compatible roots: ~d; incompatible roots in failed bodies: ~d.~n~n',[S,A,R]),
     format('Invocations and operations (including pipelines): ~d admitted, ~d refused.~n~n',[Y,N]),
+    format('Integer zero-divisor diagnostics ruled out by independent operand evidence: ~d.~n~n',[Blocked]),
     format('Unmodeled: ~d unsupported, ~d without a synthesized type, ~d without a declaration, ~d without a binding type.~n~n',[U,M,D,B]),
     total(Pairs,private,Slots),
     format('Private signature slots: ~d total (separate from expression counts).~n~n',[Slots]),

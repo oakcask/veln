@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 
 pub(super) fn infer_private_list_type(
     items: &[Expr],
@@ -6,49 +7,25 @@ pub(super) fn infer_private_list_type(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let failure_count = *context.failures;
-    let mut item_type = expected
-        .and_then(Type::vec_part)
-        .cloned()
-        .unwrap_or(Type::Unknown);
-    // Admitted context completes holes; it must not fix the type of
-    // independently inferred members or suppress their aggregate join.
-    let has_context = !context.expected_is_admitted && !item_type.contains_unknown();
-    let partial_context = take_partial_aggregate_context(&mut item_type);
-    let mut joined_items = None;
+    let mut member = AggregateComponent::new(expected.and_then(Type::vec_part), context);
     let mut has_independent_item = false;
+    let mut recovery = ResultRecovery::default();
     for item in items {
-        has_independent_item |= infer_private_aggregate_component(
-            item,
-            has_context,
-            &mut item_type,
-            &mut joined_items,
-            partial_context.as_ref(),
-            context,
-        );
+        has_independent_item |= member.infer(item, &mut recovery, context);
     }
-    if let Some(joined) = joined_items {
-        let Some(resolved) = joined.resolved_result_type() else {
-            return PrivateExprInference {
-                ty: Type::Unknown,
-                may_contribute: false,
-                accepted: false,
-                recovery_only: Default::default(),
-                selected_constraints: None,
-                needs_constructor_context: false,
-            };
+    let Some(item_type) = member.resolve(items.is_empty()) else {
+        return PrivateExprInference {
+            recovery_only: recovery,
+            ..PrivateExprInference::rejected(Type::Unknown)
         };
-        item_type = resolved;
-    }
-    if items.is_empty()
-        && let Some(expected) = partial_context
-    {
-        item_type = expected;
-    }
+    };
     PrivateExprInference {
         ty: Type::vec(item_type),
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
-        recovery_only: Default::default(),
+        operator_type_evidence: None,
+        divisor_refusals: Default::default(),
+        recovery_only: recovery,
         selected_constraints: has_independent_item.then(Default::default),
         needs_constructor_context: false,
     }
@@ -60,77 +37,83 @@ pub(super) fn infer_private_dict_type(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let failure_count = *context.failures;
-    let (mut key_type, mut value_type) = expected
+    let (expected_key, expected_value) = expected
         .and_then(Type::dict_parts)
-        .map_or((Type::Unknown, Type::Unknown), |(key, value)| {
-            (key.clone(), value.clone())
-        });
-    let mut joined_keys = None;
-    let mut joined_values = None;
-    let has_key_context = !context.expected_is_admitted && !key_type.contains_unknown();
-    let has_value_context = !context.expected_is_admitted && !value_type.contains_unknown();
-    let partial_key_context = take_partial_aggregate_context(&mut key_type);
-    let partial_value_context = take_partial_aggregate_context(&mut value_type);
+        .map_or((None, None), |(key, value)| (Some(key), Some(value)));
+    let mut keys = AggregateComponent::new(expected_key, context);
+    let mut values = AggregateComponent::new(expected_value, context);
     let mut has_independent_component = false;
+    let mut recovery = ResultRecovery::default();
     for entry in entries {
-        has_independent_component |= infer_private_aggregate_component(
-            &entry.key,
-            has_key_context,
-            &mut key_type,
-            &mut joined_keys,
-            partial_key_context.as_ref(),
-            context,
-        );
-        has_independent_component |= infer_private_aggregate_component(
-            &entry.value,
-            has_value_context,
-            &mut value_type,
-            &mut joined_values,
-            partial_value_context.as_ref(),
-            context,
-        );
+        has_independent_component |= keys.infer(&entry.key, &mut recovery, context);
+        has_independent_component |= values.infer(&entry.value, &mut recovery, context);
     }
-    if let Some(joined) = joined_keys {
-        let Some(resolved) = joined.resolved_result_type() else {
-            return PrivateExprInference {
-                ty: Type::Unknown,
-                may_contribute: false,
-                accepted: false,
-                recovery_only: Default::default(),
-                selected_constraints: None,
-                needs_constructor_context: false,
-            };
+    let (Some(key_type), Some(value_type)) = (
+        keys.resolve(entries.is_empty()),
+        values.resolve(entries.is_empty()),
+    ) else {
+        return PrivateExprInference {
+            recovery_only: recovery,
+            ..PrivateExprInference::rejected(Type::Unknown)
         };
-        key_type = resolved;
-    }
-    if let Some(joined) = joined_values {
-        let Some(resolved) = joined.resolved_result_type() else {
-            return PrivateExprInference {
-                ty: Type::Unknown,
-                may_contribute: false,
-                accepted: false,
-                recovery_only: Default::default(),
-                selected_constraints: None,
-                needs_constructor_context: false,
-            };
-        };
-        value_type = resolved;
-    }
-    if entries.is_empty() {
-        if let Some(expected) = partial_key_context {
-            key_type = expected;
-        }
-        if let Some(expected) = partial_value_context {
-            value_type = expected;
-        }
-    }
+    };
     PrivateExprInference {
         ty: Type::dict(key_type, value_type),
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
-        recovery_only: Default::default(),
+        operator_type_evidence: None,
+        divisor_refusals: Default::default(),
+        recovery_only: recovery,
         selected_constraints: has_independent_component.then(Default::default),
         needs_constructor_context: false,
+    }
+}
+
+struct AggregateComponent {
+    ty: Type,
+    has_context: bool,
+    partial_context: Option<Type>,
+    joined: Option<crate::aggregate_type_join::AggregateTypeJoin>,
+}
+
+impl AggregateComponent {
+    fn new(expected: Option<&Type>, context: &PrivateSignatureInferContext<'_, '_>) -> Self {
+        let mut ty = expected.cloned().unwrap_or(Type::Unknown);
+        // Admitted context completes holes; it must not fix the type of
+        // independently inferred members or suppress their aggregate join.
+        let has_context = !context.expected_is_admitted && !ty.contains_unknown();
+        let partial_context = take_partial_aggregate_context(&mut ty);
+        Self {
+            ty,
+            has_context,
+            partial_context,
+            joined: None,
+        }
+    }
+
+    fn infer(
+        &mut self,
+        expr: &Expr,
+        recovery: &mut ResultRecovery,
+        context: &mut PrivateSignatureInferContext<'_, '_>,
+    ) -> bool {
+        infer_private_aggregate_component(
+            expr,
+            self.has_context,
+            &mut self.ty,
+            &mut self.joined,
+            self.partial_context.as_ref(),
+            recovery,
+            context,
+        )
+    }
+
+    fn resolve(self, empty: bool) -> Option<Type> {
+        let inferred = match self.joined {
+            Some(joined) => joined.resolved_result_type()?,
+            None => self.ty,
+        };
+        Some(self.partial_context.filter(|_| empty).unwrap_or(inferred))
     }
 }
 
@@ -151,6 +134,7 @@ fn infer_private_aggregate_component(
     component_type: &mut Type,
     joined_components: &mut Option<crate::aggregate_type_join::AggregateTypeJoin>,
     partial_context: Option<&Type>,
+    recovery: &mut ResultRecovery,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> bool {
     context.bindings.begin_inference_transaction();
@@ -169,23 +153,15 @@ fn infer_private_aggregate_component(
     } else {
         context.infer_outcome(expr, item_type_unknown_as_none(&inferred_context))
     };
-    if !actual.may_contribute || actual.recovery_only.has_recovery() {
+    let Some(actual) = independent_aggregate_member(actual, recovery).map(|(ty, recovered)| {
+        if has_context && !recovered {
+            inferred_private_aggregate_member_type(ty, component_type, context.adts)
+        } else {
+            ty
+        }
+    }) else {
         context.bindings.rollback_inference_transaction();
         return false;
-    }
-    // A selected rejected leaf is not an independent join bound. Preserve
-    // clean record siblings, but remove the refused shapes before the
-    // Type-only join can publish them through a collection result.
-    let constraints = actual.signature_constraint_recovery();
-    let actual = independent_selected_field_type(&actual.ty, &constraints);
-    if actual == Type::Unknown {
-        context.bindings.rollback_inference_transaction();
-        return false;
-    }
-    let actual = if has_context && !constraints.has_recovery() {
-        inferred_private_aggregate_member_type(actual, component_type, context.adts)
-    } else {
-        actual
     };
     initialize_private_aggregate_join(has_context, component_type, joined_components, context.adts);
     let joined = !has_context
@@ -217,6 +193,27 @@ fn infer_private_aggregate_component(
     // This certifies only the joined value's independent type evidence. The
     // enclosing computation can still be rejected, and cannot admit a call.
     true
+}
+
+fn independent_aggregate_member(
+    actual: PrivateExprInference,
+    recovery: &mut ResultRecovery,
+) -> Option<(Type, bool)> {
+    // Collections have no independently selectable member paths. Record
+    // required-value failures before deciding which types the join can use.
+    if actual.value_has_divisor_refusal() {
+        *recovery = ResultRecovery::divisor();
+    } else if actual.has_rejected_value() && !recovery.has_recovery() {
+        *recovery = ResultRecovery::whole(true);
+    }
+    if !actual.may_contribute || actual.recovery_only.has_recovery() {
+        return None;
+    }
+    // Keep clean record siblings, but remove refused fields before the
+    // type-only join can publish them as independent bounds.
+    let constraints = actual.signature_constraint_recovery();
+    let ty = independent_selected_field_type(&actual.ty, &constraints);
+    (ty != Type::Unknown).then(|| (ty, constraints.has_recovery()))
 }
 
 fn private_aggregate_component_context(

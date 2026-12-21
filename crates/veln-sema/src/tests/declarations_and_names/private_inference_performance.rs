@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::Type;
 
 fn invalid_callsite_binding_presence_work(binding_pairs: usize) -> usize {
     let mut text = String::from("fn subject() callsite\n");
@@ -449,4 +450,175 @@ fn prelude_callback_return_inference_has_zero_scan_when_helper_return_is_fixed()
         .expect("fixed callback should be present");
     assert_eq!(fixed.params[0], crate::semantic_model::Type::int());
     assert_eq!(fixed.return_type, crate::semantic_model::Type::string());
+}
+
+#[test]
+fn fixed_calls_do_not_increase_initializer_revalidation_along_a_private_chain() {
+    for helpers in [8, 24] {
+        let plain = private_chain_work(helpers, "plain", "value");
+        assert_eq!(plain.call_argument_rechecks, 0, "{helpers}: {plain:?}");
+        for (case, expression) in [
+            ("fixed call", "pass(value)"),
+            ("lexical call", "local(value)"),
+            ("lexical pipeline", "value |> local()"),
+            ("qualified call", "fixed::pass(value)"),
+            ("qualified pipeline", "value |> fixed::pass()"),
+        ] {
+            let work = private_chain_work(helpers, case, expression);
+            assert_eq!(
+                work.annotated_initializer_rechecks, 0,
+                "{helpers} {case}: {work:?}"
+            );
+            assert_eq!(work.call_argument_rechecks, 0, "{helpers} {case}: {work:?}");
+            assert_eq!(
+                work.body_return_scans, plain.body_return_scans,
+                "{helpers} {case}"
+            );
+            assert_eq!(
+                work.call_site_scans, plain.call_site_scans,
+                "{helpers} {case}"
+            );
+        }
+        let refused = private_chain_work(helpers, "refused", "value / (1 - 1)");
+        assert!(
+            refused.annotated_initializer_rechecks >= helpers
+                && refused.call_argument_rechecks >= helpers,
+            "{helpers}: {refused:?}"
+        );
+    }
+}
+
+fn private_chain_work(
+    helpers: usize,
+    case: &str,
+    expression: &str,
+) -> private_inference_counters::Snapshot {
+    let mut chain = String::from(
+        "use fixed\nfn identity(value)\n  value\nend\nfn consume(value: Int) -> ()\n  ()\nend\n\
+         fn pass(value: Int) -> Int\n  value\nend\n",
+    );
+    for index in 0..helpers {
+        let preceding = if index == 0 {
+            "value".to_owned()
+        } else {
+            format!("helper_{}(value)", index - 1)
+        };
+        let binding = if case.starts_with("lexical") {
+            "  let local = pass\n"
+        } else {
+            ""
+        };
+        chain.push_str(&format!(
+            "fn helper_{index}(value: Int)\n{binding}  let checked: Int = {expression}\n  consume(identity(checked))\n  {preceding}\nend\n",
+        ));
+    }
+    // A clean source-ordered contribution remains; a refusal cannot replace or
+    // conflict with it just because `checked` has a written Int annotation.
+    chain.push_str("fn clean() -> Int\n  identity(2)\nend\n");
+    let module = merged_modules_with_identities(vec![
+        (
+            "fixed",
+            SourceFile::new(
+                "fixed.veln",
+                "pub fn pass(value: Int) -> Int\n  value\nend\n",
+            ),
+        ),
+        ("chain", SourceFile::new("chain.veln", chain)),
+    ]);
+    private_inference_counters::reset();
+    let (fixture, diagnostics) = crate::tests::analysis_fixture::from_module(module);
+    let counters = private_inference_counters::snapshot();
+    if case == "refused" {
+        assert_eq!(
+            diagnostics
+                .iter()
+                .filter(|d| d.id == "type.division_by_zero")
+                .count(),
+            helpers,
+            "{case}: {diagnostics:#?}"
+        );
+    } else {
+        assert!(diagnostics.is_empty(), "{helpers} {case}: {diagnostics:#?}");
+    }
+    let identity = fixture.environment.function("identity").unwrap();
+    assert_eq!(identity.params, [Type::int()], "{helpers} {case}");
+    assert_eq!(identity.return_type, Type::int(), "{helpers} {case}");
+    for index in 0..helpers {
+        let helper = fixture
+            .environment
+            .function(&format!("helper_{index}"))
+            .unwrap();
+        assert_eq!(
+            helper.return_type,
+            Type::int(),
+            "{helpers} {case} helper_{index}"
+        );
+    }
+    eprintln!(
+        "{helpers} {case}: {} return scans, {} call-site scans, {} initializer rechecks, {} call argument rechecks",
+        counters.body_return_scans,
+        counters.call_site_scans,
+        counters.annotated_initializer_rechecks,
+        counters.call_argument_rechecks
+    );
+    counters
+}
+
+#[test]
+fn fixed_calls_preserve_the_first_independent_private_bound() {
+    for (form, boolean, integer) in [
+        ("plain", "true", "1"),
+        ("lexical", "pass_bool(true)", "pass_int(1)"),
+        ("lexical pipeline", "true |> pass_bool()", "1 |> pass_int()"),
+        ("qualified", "fixed::pass_bool(true)", "fixed::pass_int(1)"),
+        (
+            "piped",
+            "true |> fixed::pass_bool()",
+            "1 |> fixed::pass_int()",
+        ),
+    ] {
+        for (first, second, ty) in [
+            (boolean, integer, Type::bool()),
+            (integer, boolean, Type::int()),
+        ] {
+            let bindings = if form.starts_with("lexical") {
+                "  let pass_bool = fixed::pass_bool\n  let pass_int = fixed::pass_int\n"
+            } else {
+                ""
+            };
+            let source = format!(
+                "use fixed\nfn relay(value, divisor: Int) -> ()\n ()\nend\n\
+                 fn caller(x: Int) -> ()\n{bindings} relay(\"not a bound\", x / 0)\n\
+                 relay({first}, 1)\n relay({second}, 1)\n ()\nend\n"
+            );
+            let module = merged_modules_with_identities(vec![
+                (
+                    "fixed",
+                    SourceFile::new(
+                        "fixed.veln",
+                        "pub fn pass_bool(value: Bool) -> Bool\n value\nend\npub fn pass_int(value: Int) -> Int\n value\nend\n",
+                    ),
+                ),
+                ("chain", SourceFile::new("chain.veln", source)),
+            ]);
+            private_inference_counters::reset();
+            let (fixture, diagnostics) = crate::tests::analysis_fixture::from_module(module);
+            let work = private_inference_counters::snapshot();
+            let label = format!("{form}, first argument {first}");
+            assert_eq!(
+                fixture.environment.function("relay").unwrap().params,
+                [ty, Type::int()],
+                "{label}: {diagnostics:?}"
+            );
+            assert_eq!(work.call_argument_rechecks, 1, "{label}: {work:?}");
+            assert_eq!(
+                diagnostics
+                    .iter()
+                    .map(|d| d.id.as_str())
+                    .collect::<Vec<_>>(),
+                ["type.division_by_zero", "type.mismatch"],
+                "{label}: {diagnostics:?}"
+            );
+        }
+    }
 }

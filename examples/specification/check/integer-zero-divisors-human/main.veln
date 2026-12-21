@@ -1,0 +1,15 @@
+fn computed_division(value: Int) -> Int
+	value / (1 - 1)
+end
+
+fn nested_remainder(value: Int) -> Int
+	value / (1 % (1 - 1))
+end
+
+fn refused_propagation(x: Int, r: Result<Int, Int>) -> Result<Int, Int>
+	let _ = begin
+		let _ = x / 0
+		r
+	end? % 0
+	r
+end

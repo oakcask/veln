@@ -282,3 +282,89 @@ fn private_helper_parameter_remains_incomplete_for_non_concrete_call_site() {
             && diagnostic.message == "private parameter `items` has no inferred type"
     }));
 }
+
+#[test]
+fn selected_monomorphic_local_does_not_narrow_an_independent_argument() {
+    use crate::tests::analysis_fixture::analyze;
+    use crate::type_syntax::parse_type_or_unknown;
+
+    let mut failures = Vec::new();
+    for (form, call, forward) in [
+        ("direct", "local(rec)", "wrapper"),
+        ("piped", "rec |> local()", "wrapper"),
+        ("forwarded", "local(begin\n    rec\n  end)", "forward"),
+    ] {
+        for (actual, expected, rejected) in [
+            ("{key: 1, extra: 2}", "{key: Int, extra: Int}", false),
+            ("{extra: 2}", "{extra: Int}", true),
+        ] {
+            let relay = if forward == "forward" {
+                "fn forward(rec) -> Int\n  wrapper(rec)\nend\n"
+            } else {
+                ""
+            };
+            let source = format!(
+                "fn base_use(rec: {{key: Int}}) -> ()\n  ()\nend\n\
+                 fn wrapper(rec) -> Int\n  let local = base_use\n  {call}\n  rec.extra\nend\n\
+                 {relay}pub fn main() -> Int\n  {forward}({actual})\nend\n"
+            );
+            eprintln!("{form}: {actual}");
+            let (fixture, diagnostics) = analyze(&source);
+            let wrapper = fixture.environment.function("wrapper").unwrap();
+            let expected = [parse_type_or_unknown(Some(expected))];
+            let expected_ids: &[_] = if rejected { &["type.mismatch"] } else { &[] };
+            let actual_ids: Vec<_> = diagnostics.iter().map(|d| d.id.as_str()).collect();
+            if wrapper.params != expected || actual_ids != expected_ids {
+                failures.push(format!(
+                    "{form}: expected {expected:?} and {expected_ids:?}; got {:?} and {diagnostics:#?}\n{source}",
+                    wrapper.params
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn refused_divisor_withholds_local_parameter_fallback() {
+    use crate::semantic_model::Type;
+    use crate::tests::analysis_fixture::analyze;
+    use crate::type_syntax::parse_type_or_unknown;
+
+    let mut failures = Vec::new();
+    for (form, call) in [
+        ("direct", "local(rec, value)"),
+        ("piped", "rec |> local(value)"),
+    ] {
+        for (divisor, expected, expected_ids) in [
+            (1, parse_type_or_unknown(Some("{key: Int}")), &[][..]),
+            (
+                0,
+                Type::Unknown,
+                &["type.division_by_zero", "type.private_inference_incomplete"][..],
+            ),
+        ] {
+            // The shadowed declaration accepts different inputs. Neither it nor
+            // an application with a refused sibling can supply the fallback.
+            let source = format!(
+                "fn local(rec: Bool, value: Bool) -> ()\n  ()\nend\n\
+                 fn base_use(rec: {{key: Int}}, value: Int) -> ()\n  ()\nend\n\
+                 fn wrapper(rec, seed: Int) -> ()\n  let local = base_use\n\
+                   let value = seed / {divisor}\n  {call}\nend\n"
+            );
+            eprintln!("{form}: divisor {divisor}");
+            let (fixture, diagnostics) = analyze(&source);
+            let wrapper = fixture.environment.function("wrapper").unwrap();
+            let expected = [expected, Type::int()];
+            let mut actual_ids: Vec<_> = diagnostics.iter().map(|d| d.id.as_str()).collect();
+            actual_ids.sort_unstable();
+            if wrapper.params != expected || actual_ids != expected_ids {
+                failures.push(format!(
+                    "{form}: expected {expected:?} and {expected_ids:?}; got {:?} and {diagnostics:#?}\n{source}",
+                    wrapper.params
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

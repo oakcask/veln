@@ -82,7 +82,7 @@ veln --help
 | `veln test path/to/project` | Run tests. |
 | `veln doc path/to/project` | Generate documentation. |
 | `veln repair --dry-run --json hello.veln` | Preview repair candidates. |
-| `veln explain --list` | List known diagnostics. |
+| `veln explain --list` | List diagnostic IDs and titles from the explanation catalog. |
 | `veln metrics --json path/to/project` | Report source dependency metrics. |
 | `veln package lock` | Write the package lockfile. |
 | `veln lsp` | Start the language server on stdio. |

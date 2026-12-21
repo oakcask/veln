@@ -1,0 +1,53 @@
+# Only the independent Bool call may constrain relay. The three refused
+# inputs must report their own divisor without a secondary type mismatch.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 3
+
+# Later condition.
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 16, "column": 14, "offset": 203}, "end": {"line": 16, "column": 15, "offset": 204}}
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 16, "column": 10, "offset": 199}, "end": {"line": 16, "column": 15, "offset": 204}}}]
+
+# Scalar scrutinee.
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file": "main.veln", "start": {"line": 26, "column": 32, "offset": 322}, "end": {"line": 26, "column": 33, "offset": 323}}
+
+[[json_assert]]
+path = "diagnostics.1.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 26, "column": 28, "offset": 318}, "end": {"line": 26, "column": 33, "offset": 323}}}]
+
+# Handler argument.
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file": "main.veln", "start": {"line": 35, "column": 62, "offset": 474}, "end": {"line": 35, "column": 63, "offset": 475}}
+
+[[json_assert]]
+path = "diagnostics.2.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 35, "column": 58, "offset": 470}, "end": {"line": 35, "column": 63, "offset": 475}}}]

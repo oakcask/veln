@@ -77,6 +77,13 @@ span, and related notes from the same diagnostic. Entry resolution and argument
 validation gate reachable lowering, so an invalid invocation reports its entry
 or argument failure before a reachable refinement error.
 
+An ordinary `Int` division or remainder with a
+[constant-zero divisor](types.md#constant-integer-divisors) is also a semantic
+error. After validating the entry and its arguments, `run` reports this error
+in reachable declarations before Java launch. A branch that would not execute
+still counts if its enclosing declaration is reachable. A zero-divisor error
+confined to an unreachable function does not by itself block the selected entry.
+
 A reachable `begin` expression or `defer` statement proceeds through
 checked-core and typed-IR readiness and executes through the JVM backend. Its
 cleanup ordering, failure precedence, and cancellation behavior are specified
@@ -189,11 +196,12 @@ context. Direct and mutual recursive source-ADT values retain the constructor
 and payload segments for every visited value occurrence, including repeated
 uses of the same validation shape.
 
-A dynamic integer zero divisor inside a schema predicate stays inside the
-[schema result boundary](execution.md#schema-execution). If the entry returns
-an error from explicit `validate`, human mode reports `schema.validation_failed`
-with the supplied offset and predicate path. If the entry returns the plain
-error from a generated binary decoder, human mode renders that error value.
+If an `Int` divisor inside a schema predicate evaluates to zero, the failure
+stays inside the [schema result boundary](execution.md#schema-execution).
+If the entry returns an error from explicit `validate`, human mode reports
+`schema.validation_failed` with the supplied offset and predicate path. If the
+entry returns the plain error from a generated binary decoder, human mode
+renders that error value.
 Neither path exposes a JVM arithmetic exception. Handling the error within the
 program does not by itself fail the run. See
 [run JSON result projections](run-json.md#returned-result-values) for machine output.
@@ -206,7 +214,8 @@ known local or peer endpoint, the lifecycle phase, false input, output, and
 ownership commit facts, and the platform cause. A plain `Err` without carried
 diagnostic provenance keeps the ordinary rendered-result behavior.
 
-A computed zero remainder divisor fails with `runtime.remainder_by_zero` and
+A remainder divisor that evaluates to zero at runtime fails with
+`runtime.remainder_by_zero` and
 the message `remainder divisor is zero` at the divisor location. A related note
 identifies the complete remainder operation. Output produced before the
 failure is retained, and later statements do not execute. The JSON projection
@@ -216,10 +225,10 @@ contract-violation diagnostic.
 
 If ordinary `Int` division by zero is the uncaught primary failure, `run`
 exits with status 1 and writes `runtime.division_by_zero` and the message
-`division divisor is zero` to stderr at the divisor expression. This applies
-whether the divisor is read from a binding or folds to zero. A related note
-identifies the complete failing division, not another division on the same
-line. The located diagnostic replaces the JVM arithmetic stack trace.
+`division divisor is zero` to stderr at the divisor expression. A divisor
+read from a binding can fail at runtime. A related note identifies the
+complete failing division, not another division on the same line. The located
+diagnostic replaces the JVM arithmetic stack trace.
 
 If constant folding reduces a shift count outside `0..63`, execution fails
 with `runtime.invalid_shift_count` at the original count expression. A
@@ -267,6 +276,8 @@ The
 [`generic-function-variance-command-rejected-json`](../../examples/specification/run/generic-function-variance-command-rejected-json/)
 case checks that all whole-project variance blockers stop artifact generation,
 Java launch, and user output before reachability can exclude the declaration.
+The case in `examples/specification/run/selected-reachability/` checks that
+an unreachable function with a semantic error does not block the entry.
 The command-boundary examples cover
 reachable acceptance under
 `examples/specification/run/adt-variant-refinement-command-reachability/`

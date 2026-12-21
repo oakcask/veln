@@ -135,19 +135,19 @@ impl PrivateMatchScope {
         }
         let binding_count = bindings.len();
         record_scoped_binding_count(bindings);
-        collect_typed_pattern_bindings(
+        let pattern_ty = arm_type.as_ref().unwrap_or(&self.ty);
+        collect_typed_pattern_bindings(pattern, pattern_ty, current_module, uses, adts, bindings);
+        apply_pattern_result_facts(
             pattern,
-            arm_type.as_ref().unwrap_or(&self.ty),
-            current_module,
-            uses,
-            adts,
-            bindings,
-        );
-        apply_result_recovery_to_pattern(pattern, &self.recovery, &mut bindings[binding_count..]);
-        apply_selected_constraints_to_pattern(
-            pattern,
+            pattern_ty,
+            Some(&self.recovery),
             self.selected_constraints.as_ref(),
             &mut bindings[binding_count..],
+            Some(PatternResultContext {
+                current_module,
+                uses,
+                adts,
+            }),
         );
         if accepted {
             self.link_arm_refinements(pattern, arm_type, binding_count, bindings);

@@ -1,6 +1,8 @@
+mod source_facts;
 mod terms;
+use source_facts::write_observations;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
@@ -12,11 +14,19 @@ use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind, Pattern, PatternKind};
 use veln_project::Project;
 use veln_repo_toolchain_case::{CaseManifest, fixture_effect_sources};
 use veln_sema::typing_oracle::observations::{
-    Body, Declaration, DeclaredNominalRow, EffectSignatureGap, Evidence, HandlerEntryObservation,
+    Body, Declaration, EffectSignatureGap, Evidence, HandlerEntryObservation,
     HandlerSelectionFailure, ModuleValueRead, ObservedType, OwnedSource, Payload, SchemaCallable,
-    SchemaDirection, SchemaShape, SchemeAliasSource, SourceObservation, observe_prelude_scheme,
-    observe_project_sources, observe_source,
+    SchemaDirection, SchemaShape, SchemeAliasSource, SourceObservation, observe_project_sources,
+    observe_source,
 };
+
+fn payload_list(fields: &[Payload]) -> String {
+    list(fields.iter().map(|field| match field {
+        Payload::Parameter(index) => format!("parameter({index})"),
+        Payload::Recursive => "self_type".into(),
+        Payload::Concrete(t) => ty(t),
+    }))
+}
 
 fn signature_gap(gap: &EffectSignatureGap) -> &'static str {
     match gap {
@@ -183,411 +193,510 @@ fn selected_patterns<'a>(
     Ok(())
 }
 
-// Export lexical magnitudes, not a checked count or the compiler's
-// decision about the divisor. The model interprets the prefix nodes.
-fn integer_operand(out: &mut impl Write, e: &Expr, body: &Body) -> io::Result<()> {
-    use veln_ast::{BinaryOp, PrefixOp};
-    let ExprKind::Binary { op, right, .. } = &e.kind else {
-        return Ok(());
-    };
-    let reason = match op {
-        BinaryOp::Remainder => "zero_divisor",
-        BinaryOp::ShiftLeft | BinaryOp::ShiftRight | BinaryOp::ShiftRightLogical => {
-            "shift_out_of_range"
+// Group final diagnostics once per body. Offsets narrow the lookup; exact
+// span equality also distinguishes files and generated origins.
+struct IntegerRefusals<'a> {
+    by_offsets: HashMap<(&'static str, usize, usize), Vec<&'a veln_source::SourceSpan>>,
+}
+
+impl<'a> IntegerRefusals<'a> {
+    fn new(body: &'a Body) -> Self {
+        let mut by_offsets = HashMap::<_, Vec<_>>::new();
+        for (tag, span) in &body.refused_integer_operands {
+            by_offsets
+                .entry((*tag, span.start.offset, span.end.offset))
+                .or_default()
+                .push(span);
         }
-        _ => return Ok(()),
-    };
-    let mut token = right.as_ref();
-    let mut negations = 0;
-    while let ExprKind::Prefix {
-        op: PrefixOp::Negate,
-        expr,
-    } = &token.kind
-    {
-        token = expr;
-        negations += 1;
-        if *op != BinaryOp::Remainder && negations > 1 {
-            return Ok(());
-        }
+        Self { by_offsets }
     }
-    if let ExprKind::IntLiteral(text) = &token.kind
-        && let Ok(integer) = veln_literals::parse_integer_literal(text)
-    {
-        writeln!(
-            out,
-            "fact(operator_integer_token({},{})).",
-            token.node_id.as_u32(),
-            integer.value
-        )?;
-        if body
-            .refused_literal_operands
-            .iter()
-            .any(|(tag, span)| *tag == reason && *span == right.span)
+
+    fn contains(&self, tag: &'static str, span: &veln_source::SourceSpan) -> bool {
+        self.by_offsets
+            .get(&(tag, span.start.offset, span.end.offset))
+            .is_some_and(|candidates| candidates.contains(&span))
+    }
+
+    fn write(&self, out: &mut impl Write, expr: &Expr) -> io::Result<()> {
+        use veln_ast::BinaryOp;
+        // Lexical magnitudes are inputs; prefix and binary shapes are separate
+        // nodes. Do not serialize the compiler's evaluated constant.
+        if let ExprKind::IntLiteral(text) = &expr.kind
+            && let Ok(integer) = veln_literals::parse_integer_literal(text)
         {
             writeln!(
                 out,
-                "fact(refused_literal_operand({},{})).",
-                right.node_id.as_u32(),
-                reason
+                "fact(operator_integer_token({},{})).",
+                expr.node_id.as_u32(),
+                integer.value
+            )?;
+        }
+        if let ExprKind::Binary { op, right, .. } = &expr.kind {
+            let id = right.node_id.as_u32();
+            match op {
+                BinaryOp::Divide if self.contains("type.division_by_zero", &right.span) => {
+                    writeln!(out, "fact(refused_divisor({id},'Divide')).")?;
+                }
+                BinaryOp::Remainder if self.contains("type.remainder_by_zero", &right.span) => {
+                    writeln!(out, "fact(refused_divisor({id},'Remainder')).")?;
+                }
+                BinaryOp::ShiftLeft | BinaryOp::ShiftRight | BinaryOp::ShiftRightLogical
+                    if self.contains("type.invalid_shift_count", &right.span) =>
+                {
+                    writeln!(
+                        out,
+                        "fact(refused_literal_operand({id},shift_out_of_range))."
+                    )?;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+fn tree(
+    out: &mut impl Write,
+    owner: u32,
+    root: &Expr,
+    b: &Body,
+    refusals: &IntegerRefusals<'_>,
+) -> io::Result<()> {
+    let mut stack = vec![(root, false)];
+    while let Some((e, piped)) = stack.pop() {
+        let children = schedule_children(e, &mut stack);
+        write_node_typing(out, owner, e, b, &children)?;
+        write_node_admission(out, e, b, refusals)?;
+        write_nested_scopes(out, e, b)?;
+        write_name_resolution(out, e, b)?;
+        write_constructor(out, e, b)?;
+        write_schema_facts(out, e, b)?;
+        write_operation_resolution(out, e, b)?;
+        write_call_resolution(out, e, b, piped)?;
+    }
+    Ok(())
+}
+
+fn schedule_children<'a>(e: &'a Expr, stack: &mut Vec<(&'a Expr, bool)>) -> String {
+    let start = stack.len();
+    let injected = match &e.kind {
+        ExprKind::Binary {
+            op: veln_ast::BinaryOp::PipeGreater,
+            right,
+            ..
+        } if matches!(&right.kind,
+            ExprKind::Call { callee, .. } if matches!(callee.kind, ExprKind::NamePath { .. })) =>
+        {
+            Some(right.node_id)
+        }
+        _ => None,
+    };
+    e.for_each_child(&mut |child| stack.push((child, injected == Some(child.node_id))));
+    let children = list(
+        stack[start..]
+            .iter()
+            .map(|(c, _)| c.node_id.as_u32().to_string()),
+    );
+    stack[start..].reverse();
+    children
+}
+
+fn write_node_typing(
+    out: &mut impl Write,
+    owner: u32,
+    e: &Expr,
+    b: &Body,
+    children: &str,
+) -> io::Result<()> {
+    let key = e.node_id;
+    let id = key.as_u32();
+    let data = b.expressions.get(&key);
+    let expected = opt(data.and_then(|x| x.expected.as_ref()));
+    let actual = opt(data.and_then(|x| x.synthesized.as_ref()));
+    let effects = b
+        .effects
+        .get(&key)
+        .map_or_else(|| "[]".into(), |xs| atoms(xs));
+    writeln!(
+        out,
+        "fact(node({owner},{id},{},{children},{expected},{actual},{effects})).",
+        form(e, b)
+    )
+}
+
+fn write_node_admission(
+    out: &mut impl Write,
+    e: &Expr,
+    b: &Body,
+    refusals: &IntegerRefusals<'_>,
+) -> io::Result<()> {
+    let key = e.node_id;
+    let id = key.as_u32();
+    if let Some(annotation) = b.resolved_local_annotations.get(&key) {
+        writeln!(
+            out,
+            "fact(resolved_local_annotation({id},{})).",
+            ty(annotation)
+        )?;
+    }
+    refusals.write(out, e)?;
+    if b.refused_operator_operands.contains(&id) {
+        writeln!(out, "fact(refused_operator_operand({id})).")?;
+    }
+    if b.refused_pipeline_targets.contains(&id) {
+        writeln!(out, "fact(refused_pipeline_target({id})).")?;
+    }
+    if let Some(blocked) = b.blocked_selections.get(&id) {
+        for (namespace, reason) in blocked {
+            writeln!(out, "fact(blocked_selection({id},{namespace},{reason})).")?;
+        }
+    }
+    Ok(())
+}
+
+fn write_nested_scopes(out: &mut impl Write, e: &Expr, b: &Body) -> io::Result<()> {
+    match &e.kind {
+        ExprKind::Match { arms, .. } => write_match_arms(out, e.node_id.as_u32(), arms, b),
+        ExprKind::Handle { entries, .. } => write_handler_entries(out, e.node_id, entries, b),
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => nested_lets(out, body),
+        _ => Ok(()),
+    }
+}
+
+fn write_match_arms(
+    out: &mut impl Write,
+    id: u32,
+    arms: &[veln_ast::MatchArm],
+    b: &Body,
+) -> io::Result<()> {
+    for arm in arms {
+        let arm_id = arm.expr.node_id.as_u32();
+        writeln!(
+            out,
+            "fact(arm({id},{arm_id},{})).",
+            pattern_term(&arm.pattern)
+        )?;
+        if !b.selected_patterns.is_empty() {
+            selected_patterns(out, id, arm_id, &arm.pattern, &mut Vec::new(), b)?;
+        }
+    }
+    Ok(())
+}
+
+fn write_handler_entries(
+    out: &mut impl Write,
+    key: veln_ast::NodeId,
+    entries: &[veln_ast::HandlerApplication],
+    b: &Body,
+) -> io::Result<()> {
+    let id = key.as_u32();
+    for (index, entry) in entries.iter().enumerate() {
+        let Some(observation) = b.handler_entries.get(&(key, index)) else {
+            continue;
+        };
+        let selected = match observation {
+            HandlerEntryObservation::Selected(selected) => selected,
+            HandlerEntryObservation::UnavailableSignature(gap) => {
+                let reason = signature_gap(gap);
+                writeln!(out, "fact(handler_signature_gap({id},{index},{reason})).")?;
+                continue;
+            }
+            HandlerEntryObservation::Unselected(failure) => {
+                let reason = match failure {
+                    HandlerSelectionFailure::Unresolved => "unresolved",
+                    HandlerSelectionFailure::PrivateCompanionTarget => "private_companion_target",
+                    HandlerSelectionFailure::QuarantinedImportTarget => "quarantined_import",
+                };
+                writeln!(
+                    out,
+                    "fact(handler_selection_failure({id},{index},{reason}))."
+                )?;
+                continue;
+            }
+        };
+        writeln!(
+            out,
+            "fact(handler_entry({id},{index},{},{},{},{},{},{})).",
+            atom(&selected.target),
+            atom(&selected.effect),
+            list(selected.parameters.iter().map(ty)),
+            atoms(&selected.retained),
+            list(
+                entry
+                    .args
+                    .iter()
+                    .map(|arg| arg.node_id.as_u32().to_string())
+            ),
+            selected.admitted
+        )?;
+    }
+    Ok(())
+}
+
+fn write_name_resolution(out: &mut impl Write, e: &Expr, b: &Body) -> io::Result<()> {
+    let key = e.node_id;
+    let id = key.as_u32();
+    if let Some(binding) = b.local_targets.get(&key) {
+        writeln!(out, "fact(local_target({id},{})).", atom(binding))?;
+    }
+    for (fact, alias) in [
+        ("selected_scheme_alias", b.scheme_alias_targets.get(&key)),
+        (
+            "scheme_alias_initializer",
+            b.scheme_alias_initializers.get(&key),
+        ),
+    ] {
+        if let Some(alias) = alias
+            && let Some(declaration) = declaration_key(alias.declaration)
+        {
+            let (kind, source) = match &alias.source {
+                SchemeAliasSource::Local(binding) => ("local", binding),
+                SchemeAliasSource::Public(name) => ("public_alias", name),
+            };
+            writeln!(
+                out,
+                "fact({fact}({id},{declaration},{kind}({}))).",
+                atom(source)
+            )?;
+        }
+    }
+    if let Some(types) = b.resolved_type_arguments.get(&key) {
+        writeln!(
+            out,
+            "fact(resolved_type_arguments({id},{})).",
+            list(types.iter().map(ty))
+        )?;
+    }
+    if let Some(helper) = b.prelude_helpers.get(&key) {
+        writeln!(out, "fact(helper({id},{})).", atom(helper))?;
+    }
+    if let Some(key) = b
+        .function_references
+        .get(&key)
+        .and_then(|d| declaration_key(*d))
+    {
+        writeln!(out, "fact(reference({id},{key})).")?;
+    }
+    if let Some(value) = b.module_value_reads.get(&key) {
+        writeln!(
+            out,
+            "fact(module_value_reference({id},{})).",
+            module_value_key(value)
+        )?;
+    }
+    if let Some((arguments, callable)) = b.value_instances.get(&key) {
+        writeln!(
+            out,
+            "fact(value_instance({id},{},{})).",
+            list(arguments.iter().map(ty)),
+            ty(callable)
+        )?;
+    }
+    Ok(())
+}
+
+fn write_constructor(out: &mut impl Write, e: &Expr, b: &Body) -> io::Result<()> {
+    let key = e.node_id;
+    let id = key.as_u32();
+    if let Some(constructor) = b.constructors.get(&key) {
+        let owner = nominal_owner(&constructor.identity);
+        writeln!(
+            out,
+            "fact(selected_constructor({id},{owner},{},{})).",
+            atom(&constructor.type_name),
+            atom(&constructor.variant)
+        )?;
+        if let Some(payloads) = &constructor.runtime_payloads {
+            writeln!(
+                out,
+                "fact(runtime_constructor({id},{})).",
+                list(payloads.iter().map(ty))
+            )?;
+        }
+        if let Some(template) = &constructor.runtime_template {
+            writeln!(
+                out,
+                "fact(runtime_constructor_template({id},{},{})).",
+                template.arity,
+                payload_list(&template.payloads)
+            )?;
+        }
+        if let Some(terminal) = &constructor.alias_terminal {
+            writeln!(
+                out,
+                "fact(selected_constructor_alias({id},{})).",
+                atom(terminal)
+            )?;
+        }
+        if let Some(payloads) = &constructor.exposed_payloads {
+            writeln!(
+                out,
+                "fact(exposed_constructor_payloads({id},{})).",
+                list(payloads.iter().map(ty))
+            )?;
+        }
+        if constructor.projected {
+            writeln!(
+                out,
+                "fact(projected_constructor({id},{})).",
+                constructor.committed
             )?;
         }
     }
     Ok(())
 }
 
-fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<()> {
-    let mut stack = vec![(root, false)];
-    while let Some((e, piped)) = stack.pop() {
-        let key = e.node_id;
-        let id = key.as_u32();
-        let start = stack.len();
-        let injected = match &e.kind {
-            ExprKind::Binary {
-                op: veln_ast::BinaryOp::PipeGreater,
-                right,
-                ..
-            } if matches!(&right.kind,
-                ExprKind::Call { callee, .. } if matches!(callee.kind, ExprKind::NamePath { .. })) =>
-            {
-                Some(right.node_id)
-            }
-            _ => None,
-        };
-        e.for_each_child(&mut |child| stack.push((child, injected == Some(child.node_id))));
-        let children = list(
-            stack[start..]
-                .iter()
-                .map(|(c, _)| c.node_id.as_u32().to_string()),
-        );
-        stack[start..].reverse();
-        let data = b.expressions.get(&key);
-        let expected = opt(data.and_then(|x| x.expected.as_ref()));
-        let actual = opt(data.and_then(|x| x.synthesized.as_ref()));
-        let effects = b
-            .effects
-            .get(&key)
-            .map_or_else(|| "[]".into(), |xs| atoms(xs));
-        writeln!(
-            out,
-            "fact(node({owner},{id},{},{children},{expected},{actual},{effects})).",
-            form(e, b)
-        )?;
-        if let Some(annotation) = b.resolved_local_annotations.get(&key) {
-            writeln!(
-                out,
-                "fact(resolved_local_annotation({id},{})).",
-                ty(annotation)
-            )?;
-        }
-        integer_operand(out, e, b)?;
-        if b.refused_operator_operands.contains(&id) {
-            writeln!(out, "fact(refused_operator_operand({id})).")?;
-        }
-        if b.refused_pipeline_targets.contains(&id) {
-            writeln!(out, "fact(refused_pipeline_target({id})).")?;
-        }
-        if let Some(blocked) = b.blocked_selections.get(&id) {
-            for (namespace, reason) in blocked {
-                writeln!(out, "fact(blocked_selection({id},{namespace},{reason})).")?;
-            }
-        }
-        match &e.kind {
-            ExprKind::Match { arms, .. } => {
-                for arm in arms {
-                    let arm_id = arm.expr.node_id.as_u32();
-                    writeln!(
-                        out,
-                        "fact(arm({id},{arm_id},{})).",
-                        pattern_term(&arm.pattern)
-                    )?;
-                    if !b.selected_patterns.is_empty() {
-                        selected_patterns(out, id, arm_id, &arm.pattern, &mut Vec::new(), b)?;
-                    }
-                }
-            }
-            ExprKind::Handle { entries, .. } => {
-                for (index, entry) in entries.iter().enumerate() {
-                    let Some(observation) = b.handler_entries.get(&(key, index)) else {
-                        continue;
-                    };
-                    let selected = match observation {
-                        HandlerEntryObservation::Selected(selected) => selected,
-                        HandlerEntryObservation::UnavailableSignature(gap) => {
-                            let reason = signature_gap(gap);
-                            writeln!(out, "fact(handler_signature_gap({id},{index},{reason})).")?;
-                            continue;
-                        }
-                        HandlerEntryObservation::Unselected(failure) => {
-                            let reason = match failure {
-                                HandlerSelectionFailure::Unresolved => "unresolved",
-                                HandlerSelectionFailure::PrivateCompanionTarget => {
-                                    "private_companion_target"
-                                }
-                                HandlerSelectionFailure::QuarantinedImportTarget => {
-                                    "quarantined_import"
-                                }
-                            };
-                            writeln!(
-                                out,
-                                "fact(handler_selection_failure({id},{index},{reason}))."
-                            )?;
-                            continue;
-                        }
-                    };
-                    writeln!(
-                        out,
-                        "fact(handler_entry({id},{index},{},{},{},{},{},{})).",
-                        atom(&selected.target),
-                        atom(&selected.effect),
-                        list(selected.parameters.iter().map(ty)),
-                        atoms(&selected.retained),
-                        list(
-                            entry
-                                .args
-                                .iter()
-                                .map(|arg| arg.node_id.as_u32().to_string())
-                        ),
-                        selected.admitted
-                    )?;
-                }
-            }
-            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
-                nested_lets(out, body)?
-            }
-            _ => {}
-        }
-        if let Some(binding) = b.local_targets.get(&key) {
-            writeln!(out, "fact(local_target({id},{})).", atom(binding))?;
-        }
-        for (fact, alias) in [
-            ("selected_scheme_alias", b.scheme_alias_targets.get(&key)),
-            (
-                "scheme_alias_initializer",
-                b.scheme_alias_initializers.get(&key),
-            ),
-        ] {
-            if let Some(alias) = alias
-                && let Some(declaration) = declaration_key(alias.declaration)
-            {
-                let (kind, source) = match &alias.source {
-                    SchemeAliasSource::Local(binding) => ("local", binding),
-                    SchemeAliasSource::Public(name) => ("public_alias", name),
+fn write_schema_facts(out: &mut impl Write, e: &Expr, b: &Body) -> io::Result<()> {
+    let key = e.node_id;
+    let id = key.as_u32();
+    if let Some(callable) = b.schema_callables.get(&key) {
+        match callable {
+            SchemaCallable::Codec {
+                identity,
+                direction,
+                binary,
+                record,
+            } => {
+                let format = if *binary { "binary" } else { "neutral" };
+                let direction = match direction {
+                    SchemaDirection::Decode => "decode",
+                    SchemaDirection::DecodeStep => "step",
+                    SchemaDirection::Encode => "encode",
                 };
                 writeln!(
                     out,
-                    "fact({fact}({id},{declaration},{kind}({}))).",
-                    atom(source)
-                )?;
-            }
-        }
-        if let Some(types) = b.resolved_type_arguments.get(&key) {
-            writeln!(
-                out,
-                "fact(resolved_type_arguments({id},{})).",
-                list(types.iter().map(ty))
-            )?;
-        }
-        if let Some(helper) = b.prelude_helpers.get(&key) {
-            writeln!(out, "fact(helper({id},{})).", atom(helper))?;
-        }
-        if let Some(key) = b
-            .function_references
-            .get(&key)
-            .and_then(|d| declaration_key(*d))
-        {
-            writeln!(out, "fact(reference({id},{key})).")?;
-        }
-        if let Some(value) = b.module_value_reads.get(&key) {
-            writeln!(
-                out,
-                "fact(module_value_reference({id},{})).",
-                module_value_key(value)
-            )?;
-        }
-        if let Some((arguments, callable)) = b.value_instances.get(&key) {
-            writeln!(
-                out,
-                "fact(value_instance({id},{},{})).",
-                list(arguments.iter().map(ty)),
-                ty(callable)
-            )?;
-        }
-        if let Some(constructor) = b.constructors.get(&key) {
-            let owner = nominal_owner(&constructor.identity);
-            writeln!(
-                out,
-                "fact(selected_constructor({id},{owner},{},{})).",
-                atom(&constructor.type_name),
-                atom(&constructor.variant)
-            )?;
-            if let Some(payloads) = &constructor.runtime_payloads {
-                writeln!(
-                    out,
-                    "fact(runtime_constructor({id},{})).",
-                    list(payloads.iter().map(ty))
-                )?;
-            }
-            if let Some(template) = &constructor.runtime_template {
-                writeln!(
-                    out,
-                    "fact(runtime_constructor_template({id},{},{})).",
-                    template.arity,
-                    payload_list(&template.payloads)
-                )?;
-            }
-            if let Some(terminal) = &constructor.alias_terminal {
-                writeln!(
-                    out,
-                    "fact(selected_constructor_alias({id},{})).",
-                    atom(terminal)
-                )?;
-            }
-            if let Some(payloads) = &constructor.exposed_payloads {
-                writeln!(
-                    out,
-                    "fact(exposed_constructor_payloads({id},{})).",
-                    list(payloads.iter().map(ty))
-                )?;
-            }
-            if constructor.projected {
-                writeln!(
-                    out,
-                    "fact(projected_constructor({id},{})).",
-                    constructor.committed
-                )?;
-            }
-        }
-        if let Some(callable) = b.schema_callables.get(&key) {
-            match callable {
-                SchemaCallable::Codec {
-                    identity,
-                    direction,
-                    binary,
-                    record,
-                } => {
-                    let format = if *binary { "binary" } else { "neutral" };
-                    let direction = match direction {
-                        SchemaDirection::Decode => "decode",
-                        SchemaDirection::DecodeStep => "step",
-                        SchemaDirection::Encode => "encode",
-                    };
-                    writeln!(
-                        out,
-                        "fact(schema_callable({id},{},{direction},{format},{})).",
-                        atom(identity),
-                        ty(record)
-                    )?;
-                }
-                SchemaCallable::RefinementValidator {
-                    identity,
-                    erased,
-                    refined,
-                } => writeln!(
-                    out,
-                    "fact(schema_callable({id},{},validate,neutral,refined_validate({},{}))).",
+                    "fact(schema_callable({id},{},{direction},{format},{})).",
                     atom(identity),
-                    ty(erased),
-                    ty(refined)
-                )?,
-            }
-        }
-        if let Some(reason) = b.schema_selection_failures.get(&id) {
-            writeln!(out, "fact(schema_selection_failure({id},{reason})).")?;
-        }
-        if let Some(operation) = b.schema_operations.get(&key) {
-            let shape = match &operation.shape {
-                SchemaShape::BinaryDecode(record) => format!("binary_decode({})", ty(record)),
-                SchemaShape::BinaryEncode(record) => format!("binary_encode({})", ty(record)),
-                SchemaShape::NeutralEncode(record) => format!("neutral_encode({})", ty(record)),
-                SchemaShape::Validate { erased, refined } => {
-                    format!("refined_validate({},{})", ty(erased), ty(refined))
-                }
-            };
-            writeln!(
-                out,
-                "fact(schema_operation({id},{},{shape},{})).",
-                atom(&operation.identity),
-                operation.admitted
-            )?;
-        }
-        if let Some(operation) = b.performed.get(&key) {
-            writeln!(
-                out,
-                "fact(performed({id},{},{},{},{},{})).",
-                atom(&operation.effect),
-                atom(&operation.name),
-                list(operation.parameters.iter().map(ty)),
-                ty(&operation.result),
-                operation.admitted,
-            )?;
-        } else if let Some(gap) = b.operation_signature_gaps.get(&key) {
-            let reason = signature_gap(gap);
-            writeln!(out, "fact(operation_signature_gap({id},{reason})).")?;
-        } else if matches!(&e.kind, ExprKind::Perform { .. })
-            && let Some(reason) = b.operation_selection_failures.get(&id)
-        {
-            writeln!(out, "fact(operation_selection_failure({id},{reason})).")?;
-        }
-        if let Some(d) = b.decisions.get(&key) {
-            if let Some(alias) = &d.fixed_alias
-                && let Some(declaration) = d.declaration.and_then(declaration_key)
-                && let ExprKind::Call { callee, .. } = &e.kind
-            {
-                writeln!(
-                    out,
-                    "fact(selected_fixed_alias({},{declaration},{})).",
-                    callee.node_id.as_u32(),
-                    atom(alias)
+                    ty(record)
                 )?;
             }
-            let args = list(d.arguments.iter().map(|(a, status)| {
-                format!(
-                    "evidence({},{})",
-                    a.as_u32(),
-                    match status {
-                        Evidence::Accepted => "accepted",
-                        Evidence::Rejected => "rejected",
-                        Evidence::Recovery => "recovery",
-                    }
-                )
-            }));
-            let decision = if piped {
-                "pipeline_decision"
-            } else {
-                "decision"
-            };
-            writeln!(
+            SchemaCallable::RefinementValidator {
+                identity,
+                erased,
+                refined,
+            } => writeln!(
                 out,
-                "fact({decision}({id},{},{},{},{},{args})).",
-                atom(&d.target),
-                match d.declaration {
-                    Some(Declaration::Prelude) => "prelude".into(),
-                    Some(Declaration::Runtime) => "runtime".into(),
-                    Some(origin) =>
-                        format!("some({})", declaration_key(origin).expect("source key")),
-                    None => "none".into(),
-                },
-                d.arity_matches,
-                d.admitted
-            )?;
+                "fact(schema_callable({id},{},validate,neutral,refined_validate({},{}))).",
+                atom(identity),
+                ty(erased),
+                ty(refined)
+            )?,
         }
-        if let Some(i) = b.instances.get(&key) {
-            let rows = list(
-                i.rows
-                    .iter()
-                    .map(|(v, xs)| format!("bind({},{})", atom(v), atoms(xs))),
-            );
-            writeln!(
-                out,
-                "fact(instance({id},{},{rows},{})).",
-                list(i.types.iter().map(ty)),
-                ty(&i.result)
-            )?;
-        }
+    }
+    if let Some(reason) = b.schema_selection_failures.get(&id) {
+        writeln!(out, "fact(schema_selection_failure({id},{reason})).")?;
+    }
+    if let Some(operation) = b.schema_operations.get(&key) {
+        let shape = match &operation.shape {
+            SchemaShape::BinaryDecode(record) => format!("binary_decode({})", ty(record)),
+            SchemaShape::BinaryEncode(record) => format!("binary_encode({})", ty(record)),
+            SchemaShape::NeutralEncode(record) => format!("neutral_encode({})", ty(record)),
+            SchemaShape::Validate { erased, refined } => {
+                format!("refined_validate({},{})", ty(erased), ty(refined))
+            }
+        };
+        writeln!(
+            out,
+            "fact(schema_operation({id},{},{shape},{})).",
+            atom(&operation.identity),
+            operation.admitted
+        )?;
     }
     Ok(())
 }
-fn lines(out: &mut impl Write, owner: u32, body: &[BodyLine], b: &Body) -> io::Result<()> {
+
+fn write_operation_resolution(out: &mut impl Write, e: &Expr, b: &Body) -> io::Result<()> {
+    let key = e.node_id;
+    let id = key.as_u32();
+    if let Some(operation) = b.performed.get(&key) {
+        writeln!(
+            out,
+            "fact(performed({id},{},{},{},{},{})).",
+            atom(&operation.effect),
+            atom(&operation.name),
+            list(operation.parameters.iter().map(ty)),
+            ty(&operation.result),
+            operation.admitted,
+        )?;
+    } else if let Some(gap) = b.operation_signature_gaps.get(&key) {
+        let reason = signature_gap(gap);
+        writeln!(out, "fact(operation_signature_gap({id},{reason})).")?;
+    } else if matches!(&e.kind, ExprKind::Perform { .. })
+        && let Some(reason) = b.operation_selection_failures.get(&id)
+    {
+        writeln!(out, "fact(operation_selection_failure({id},{reason})).")?;
+    }
+    Ok(())
+}
+
+fn write_call_resolution(out: &mut impl Write, e: &Expr, b: &Body, piped: bool) -> io::Result<()> {
+    let key = e.node_id;
+    let id = key.as_u32();
+    if let Some(d) = b.decisions.get(&key) {
+        if let Some(alias) = &d.fixed_alias
+            && let Some(declaration) = d.declaration.and_then(declaration_key)
+            && let ExprKind::Call { callee, .. } = &e.kind
+        {
+            writeln!(
+                out,
+                "fact(selected_fixed_alias({},{declaration},{})).",
+                callee.node_id.as_u32(),
+                atom(alias)
+            )?;
+        }
+        let args = list(d.arguments.iter().map(|(a, status)| {
+            format!(
+                "evidence({},{})",
+                a.as_u32(),
+                match status {
+                    Evidence::Accepted => "accepted",
+                    Evidence::Rejected => "rejected",
+                    Evidence::Recovery => "recovery",
+                }
+            )
+        }));
+        let decision = if piped {
+            "pipeline_decision"
+        } else {
+            "decision"
+        };
+        writeln!(
+            out,
+            "fact({decision}({id},{},{},{},{},{args})).",
+            atom(&d.target),
+            match d.declaration {
+                Some(Declaration::Prelude) => "prelude".into(),
+                Some(Declaration::Runtime) => "runtime".into(),
+                Some(origin) => format!("some({})", declaration_key(origin).expect("source key")),
+                None => "none".into(),
+            },
+            d.arity_matches,
+            d.admitted
+        )?;
+    }
+    if let Some(i) = b.instances.get(&key) {
+        let rows = list(
+            i.rows
+                .iter()
+                .map(|(v, xs)| format!("bind({},{})", atom(v), atoms(xs))),
+        );
+        writeln!(
+            out,
+            "fact(instance({id},{},{rows},{})).",
+            list(i.types.iter().map(ty)),
+            ty(&i.result)
+        )?;
+    }
+    Ok(())
+}
+
+fn lines(
+    out: &mut impl Write,
+    owner: u32,
+    body: &[BodyLine],
+    b: &Body,
+    refusals: &IntegerRefusals<'_>,
+) -> io::Result<()> {
     for line in body {
         let (form, expr) = match &line.kind {
             BodyLineKind::Let {
@@ -635,12 +744,12 @@ fn lines(out: &mut impl Write, owner: u32, body: &[BodyLine], b: &Body) -> io::R
             BodyLineKind::Expr { expr } => ("expr".into(), expr),
             BodyLineKind::Defer { body, .. } => {
                 deferred_roots(out, body)?;
-                lines(out, owner, body, b)?;
+                lines(out, owner, body, b, refusals)?;
                 continue;
             }
         };
         writeln!(out, "fact(root({owner},{form},{})).", expr.node_id.as_u32())?;
-        tree(out, owner, expr, b)?;
+        tree(out, owner, expr, b, refusals)?;
     }
     Ok(())
 }
@@ -655,260 +764,6 @@ fn module(out: &mut impl Write, path: &str, text: &str) -> io::Result<()> {
     )?;
     let module = veln_ast::lower_surface_ast(&parsed.tree);
     write_observations(out, &module, None, observe_source(&module))
-}
-
-fn params(f: &veln_ast::Function, parameters: &[Option<ObservedType>]) -> String {
-    list(f.params.iter().enumerate().map(|(i, p)| {
-        format!(
-            "param({},{},{},{})",
-            atom(&p.node_id.display("param")),
-            atom(&p.name),
-            p.is_variadic,
-            opt(parameters.get(i).and_then(Option::as_ref))
-        )
-    }))
-}
-
-fn binders(out: &mut impl Write, id: u64, f: &veln_ast::Function) -> io::Result<()> {
-    if !f.type_binders.is_empty() || f.effect_binder.is_some() {
-        let names = list(f.type_binders.iter().map(|binder| atom(&binder.name)));
-        let effect = f.effect_binder.as_ref().map_or_else(
-            || "none".into(),
-            |binder| format!("some({})", atom(&binder.name)),
-        );
-        writeln!(out, "fact(binders({id},{names},{effect})).")?;
-    }
-    Ok(())
-}
-
-fn declaration_owner(out: &mut impl Write, id: u64, f: &veln_ast::Function) -> io::Result<()> {
-    if let (Some(package), Some(module)) = (&f.package_name, &f.module_name) {
-        writeln!(
-            out,
-            "fact(declaration_owner({id},{},{})).",
-            atom(package),
-            atom(module)
-        )?;
-    }
-    Ok(())
-}
-
-fn nominal_row(out: &mut impl Write, id: u64, row: Option<&DeclaredNominalRow>) -> io::Result<()> {
-    if let Some(row) = row {
-        writeln!(
-            out,
-            "fact(declared_nominal_row({id},{},{})).",
-            atoms(&row.builtin),
-            atoms(&row.nominal),
-        )?;
-    }
-    Ok(())
-}
-
-fn binding_declarations(out: &mut impl Write, id: u32, b: &Body) -> io::Result<()> {
-    for (kind, declarations) in [
-        ("match_binding", &b.match_bindings),
-        ("completed_local", &b.completed_locals),
-    ] {
-        let mut bindings = declarations.iter().collect::<Vec<_>>();
-        bindings.sort_unstable_by_key(|(pattern, _)| pattern.as_u32());
-        for (pattern, value) in bindings {
-            writeln!(
-                out,
-                "fact({kind}({id},{},{})).",
-                atom(&pattern.display("pattern")),
-                ty(value)
-            )?;
-        }
-    }
-    Ok(())
-}
-
-fn payload_list(fields: &[Payload]) -> String {
-    list(fields.iter().map(|field| match field {
-        Payload::Parameter(index) => format!("parameter({index})"),
-        Payload::Recursive => "self_type".into(),
-        Payload::Concrete(t) => ty(t),
-    }))
-}
-
-fn write_observations(
-    out: &mut impl Write,
-    m: &veln_ast::SurfaceModule,
-    file: Option<OwnedSource<'_>>,
-    observed: SourceObservation,
-) -> io::Result<()> {
-    let declarations = observed.types;
-    let bodies = observed.bodies;
-    for declaration in declarations {
-        let variants = list(declaration.variants.iter().map(|(name, fields)| {
-            let payloads = payload_list(fields);
-            format!("variant({},{payloads})", atom(name))
-        }));
-        writeln!(
-            out,
-            "fact(source_adt({},{},{variants})).",
-            atom(&declaration.identity),
-            atoms(&declaration.parameters)
-        )?;
-    }
-    let prelude = bodies
-        .iter()
-        .map(|(_, b)| b)
-        .chain(observed.clauses.values().map(|clause| &clause.body))
-        .flat_map(|b| b.decisions.values())
-        .filter(|d| d.declaration == Some(Declaration::Prelude))
-        .map(|d| d.target.as_str())
-        .collect::<BTreeSet<_>>();
-    for symbol in prelude {
-        if let Some(scheme) = observe_prelude_scheme(symbol) {
-            let effect = scheme
-                .effect_binder
-                .map_or_else(|| "none".into(), |name| format!("some({})", atom(name)));
-            writeln!(
-                out,
-                "fact(prelude_scheme({},{},{effect},{})).",
-                atom(symbol),
-                atoms(&scheme.binders),
-                ty(&scheme.callable)
-            )?;
-        }
-    }
-    let mut module_values = BTreeMap::new();
-    for value in bodies
-        .iter()
-        .map(|(_, body)| body)
-        .chain(observed.clauses.values().map(|clause| &clause.body))
-        .chain(
-            observed
-                .initializers
-                .values()
-                .map(|initializer| &initializer.body),
-        )
-        .flat_map(|body| body.module_value_reads.values())
-    {
-        let key = &value.identity;
-        if let Some(previous) = module_values.insert(key, value)
-            && ty(&previous.annotation) != ty(&value.annotation)
-        {
-            return Err(io::Error::other(
-                "Selected module value has inconsistent published annotations",
-            ));
-        }
-    }
-    for value in module_values.into_values() {
-        writeln!(
-            out,
-            "fact(published_module_value({},{})).",
-            module_value_key(value),
-            ty(&value.annotation)
-        )?;
-    }
-    for external in observed.external {
-        let f = &m.functions[external.index];
-        let id = external_key(external.index);
-        writeln!(
-            out,
-            "fact(external_signature({id},{},{},{},{},{})).",
-            atom(f.span.file.as_str()),
-            atom(f.name.as_deref().unwrap_or_default()),
-            params(f, &external.parameters),
-            ty(&external.result),
-            atoms(&external.effects),
-        )?;
-        nominal_row(out, id, external.declared_nominal_row.as_ref())?;
-        declaration_owner(out, id, f)?;
-        binders(out, id, f)?;
-    }
-    for (index, b) in bodies {
-        let f = &m.functions[index];
-        let id = f.node_id.as_u32();
-        writeln!(
-            out,
-            "fact(signature({id},{},{},{},{},{})).",
-            atom(f.name.as_deref().unwrap_or_default()),
-            params(f, &b.parameters),
-            opt(b.result.as_ref()),
-            atoms(&b.signature_effects),
-            b.failed
-        )?;
-        nominal_row(out, id.into(), b.declared_nominal_row.as_ref())?;
-        declaration_owner(out, id.into(), f)?;
-        binders(out, id.into(), f)?;
-        if matches!(f.kind, veln_ast::FunctionKind::Function)
-            && matches!(f.visibility, veln_ast::Visibility::Private)
-        {
-            let omitted = f
-                .params
-                .iter()
-                .filter(|p| p.ty.is_none())
-                .map(|p| atom(&p.node_id.display("param")))
-                .collect::<Vec<_>>();
-            let result = f.return_type.is_none();
-            if result || !omitted.is_empty() {
-                writeln!(
-                    out,
-                    "fact(omitted({id},{},{result})).",
-                    list(omitted.into_iter())
-                )?;
-            }
-        }
-        binding_declarations(out, id, &b)?;
-        lines(out, id, &f.body, &b)?;
-    }
-    let absent = Body::default();
-    for value in &m.module_values {
-        if file.is_none_or(|source| source == (&value.span.file, value.package_name.as_deref())) {
-            let id = value.node_id.as_u32();
-            if let Some(found) = observed.initializers.get(&value.node_id) {
-                writeln!(
-                    out,
-                    "fact(module_initializer({id},{},{})).",
-                    ty(&found.result),
-                    found.body.failed
-                )?;
-                writeln!(
-                    out,
-                    "fact(root({id},expr,{})).",
-                    value.initializer.node_id.as_u32()
-                )?;
-                tree(out, id, &value.initializer, &found.body)?;
-            } else {
-                tree(out, id, &value.initializer, &absent)?;
-            }
-        }
-    }
-    for clause in m
-        .handlers
-        .iter()
-        .filter(|h| file.is_none_or(|source| source == (&h.span.file, h.package_name.as_deref())))
-        .flat_map(|h| &h.operation_clauses)
-    {
-        let id = clause.node_id.as_u32();
-        if let Some(found) = observed.clauses.get(&clause.node_id) {
-            let params = list(found.parameters().map(|(key, name, ty)| {
-                format!("param({},{},false,{})", atom(key), atom(name), opt(ty))
-            }));
-            writeln!(
-                out,
-                "fact(handler_clause({id},{},{},{params},{},{})).",
-                atom(&found.effect),
-                atom(&found.operation),
-                ty(&found.result),
-                found.body.failed
-            )?;
-            binding_declarations(out, id, &found.body)?;
-            writeln!(
-                out,
-                "fact(root({id},expr,{})).",
-                clause.body.node_id.as_u32()
-            )?;
-            tree(out, id, &clause.body, &found.body)?;
-        } else {
-            tree(out, id, &clause.body, &absent)?;
-        }
-    }
-    writeln!(out, "fact(end_source).")
 }
 
 // These cases invoke `check .` or `run main .`; each fixture's own files
@@ -1335,8 +1190,12 @@ fn workspace_batches<'a>(
     Ok(batches)
 }
 
-// Each command has an independent declaration environment. Observe eligible
-// inputs on at most four workers; the writer still emits batches in Git order.
+struct SingleFileProject<'a> {
+    path: &'a str,
+    prefix: &'a str,
+    project: Project,
+}
+
 fn single_file_batches<'a>(
     paths: impl Iterator<Item = &'a str>,
     case_paths: &BTreeMap<&str, &str>,
@@ -1344,41 +1203,68 @@ fn single_file_batches<'a>(
 ) -> io::Result<BTreeMap<&'a str, Vec<u8>>> {
     let mut projects = Vec::new();
     for path in paths {
-        let Some(prefix) = path.strip_suffix("main.veln").filter(|p| p.ends_with('/')) else {
-            continue;
-        };
-        let check = prefix.starts_with("examples/specification/check/");
-        if (!check && !prefix.starts_with("examples/specification/run/"))
-            || corpus_project(path, fixtures).is_some()
-        {
-            continue;
-        }
-        let Some(case) = case_paths.get(prefix) else {
-            continue;
-        };
-        let bytes = fs::read(path)?;
-        let Ok(text) = std::str::from_utf8(&bytes) else {
-            continue;
-        };
-        let source = veln_source::SourceFile::new(path, text);
-        let parsed = veln_syntax::parse(&source);
-        if parsed
-            .diagnostics
-            .iter()
-            .any(|d| !d.allows_semantic_analysis())
-        {
-            continue;
-        }
-        let module = veln_ast::lower_surface_ast(&parsed.tree);
-        if module.uses.iter().any(|import| {
-            !import.recovered
-                && import.package.as_deref() == Some("std")
-                && (check || import.name.split("::").next() == Some("http2"))
-        }) && let Some(project) = single_main_project(case, prefix.trim_end_matches('/'), check)?
-        {
-            projects.push((path, prefix, project));
+        if let Some(project) = single_file_project(path, case_paths, fixtures)? {
+            projects.push(project);
         }
     }
+    observe_single_file_projects(&projects)
+}
+
+fn single_file_project<'a>(
+    path: &'a str,
+    case_paths: &BTreeMap<&str, &str>,
+    fixtures: &BTreeSet<&'a str>,
+) -> io::Result<Option<SingleFileProject<'a>>> {
+    let Some(prefix) = path.strip_suffix("main.veln").filter(|p| p.ends_with('/')) else {
+        return Ok(None);
+    };
+    let check = prefix.starts_with("examples/specification/check/");
+    if (!check && !prefix.starts_with("examples/specification/run/"))
+        || corpus_project(path, fixtures).is_some()
+    {
+        return Ok(None);
+    }
+    let Some(case) = case_paths.get(prefix) else {
+        return Ok(None);
+    };
+    if !uses_standard_case_import(path, check)? {
+        return Ok(None);
+    }
+    let project = single_main_project(case, prefix.trim_end_matches('/'), check)?;
+    Ok(project.map(|project| SingleFileProject {
+        path,
+        prefix,
+        project,
+    }))
+}
+
+fn uses_standard_case_import(path: &str, check: bool) -> io::Result<bool> {
+    let bytes = fs::read(path)?;
+    let Ok(text) = std::str::from_utf8(&bytes) else {
+        return Ok(false);
+    };
+    let source = veln_source::SourceFile::new(path, text);
+    let parsed = veln_syntax::parse(&source);
+    if parsed
+        .diagnostics
+        .iter()
+        .any(|d| !d.allows_semantic_analysis())
+    {
+        return Ok(false);
+    }
+    let module = veln_ast::lower_surface_ast(&parsed.tree);
+    Ok(module.uses.iter().any(|import| {
+        !import.recovered
+            && import.package.as_deref() == Some("std")
+            && (check || import.name.split("::").next() == Some("http2"))
+    }))
+}
+
+// Each command has an independent declaration environment. Observe eligible
+// inputs on at most four workers; the writer still emits batches in Git order.
+fn observe_single_file_projects<'a>(
+    projects: &[SingleFileProject<'a>],
+) -> io::Result<BTreeMap<&'a str, Vec<u8>>> {
     let workers = thread::available_parallelism().map_or(1, |count| count.get().min(4));
     let chunk_size = projects.len().div_ceil(workers).max(1);
     thread::scope(|scope| {
@@ -1388,16 +1274,16 @@ fn single_file_batches<'a>(
                 scope.spawn(move || {
                     chunk
                         .iter()
-                        .map(|(path, prefix, project)| {
+                        .map(|input| {
                             let mut batch = Vec::new();
                             write_project_sources(
                                 &mut batch,
-                                project,
+                                &input.project,
                                 &["main.veln"],
-                                prefix,
+                                input.prefix,
                                 None,
                             )?;
-                            Ok((*path, batch))
+                            Ok((input.path, batch))
                         })
                         .collect::<io::Result<Vec<_>>>()
                 })
@@ -1412,6 +1298,8 @@ fn single_file_batches<'a>(
         Ok(batches)
     })
 }
+
+mod corpus_stream;
 
 fn corpus(out: &mut impl Write) -> io::Result<()> {
     let files = Command::new("git")
@@ -1430,101 +1318,9 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
         ));
     }
     let files = String::from_utf8(files.stdout).map_err(io::Error::other)?;
-    let fixtures: BTreeSet<_> = files
-        .split('\0')
-        .filter_map(effect_fixture_project)
-        .collect();
-    let mut projects: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    let mut case_paths = BTreeMap::new();
-    for path in files.split('\0') {
-        if let Some(prefix) = path.strip_suffix("case.toml").filter(|p| p.ends_with('/')) {
-            case_paths.insert(prefix, path);
-        } else if path.ends_with(".veln")
-            && let Some((prefix, relative)) = corpus_project(path, &fixtures)
-        {
-            projects.entry(prefix).or_default().push(relative);
-        }
-    }
-    let mut observed = single_file_batches(files.split('\0'), &case_paths, &fixtures)?;
-    // Nested roots and case markers may sort between sources in a workspace.
-    // Keep those positions while observing the root package just once.
-    let tracked = files
-        .split('\0')
-        .filter(|path| path.ends_with(".veln"))
-        .collect();
-    observed.extend(workspace_batches(Path::new("."), &tracked)?);
-    let mut count = 0;
-    let mut cases = 0;
-    let mut emitted_case = None;
-    for path in files.split('\0') {
-        if path.ends_with("/case.toml") {
-            cases += 1;
-            if emitted_case != Some(path) {
-                write_case(out, path)?;
-            }
-        }
-        if !path.ends_with(".veln") {
-            continue;
-        }
-        if let Some((prefix, _)) = corpus_project(path, &fixtures) {
-            // Each subtree is contiguous in Git's path order. Its source
-            // batches keep that order but share one resolved project.
-            if let Some(paths) = projects.remove(prefix) {
-                // The root case marker can sort between two root sources.
-                // Emit it during the shared pass, not after the last batch.
-                let case = case_paths.get(prefix).copied();
-                let root = prefix.trim_end_matches('/');
-                let fixture = fixtures.contains(prefix);
-                let explicit = fixture
-                    || CORPUS_EXPLICIT_PROJECTS.contains(&prefix)
-                    || CORPUS_EXPLICIT_PACKAGE_PROJECTS.contains(&prefix);
-                let directory_check = CORPUS_DIRECTORY_CHECKS.contains(&prefix);
-                let project = if directory_check {
-                    let case = case.ok_or_else(|| {
-                        io::Error::other("Corpus directory check requires a case manifest")
-                    })?;
-                    directory_check_project(case, root, &paths)?
-                } else if explicit {
-                    let case = case.ok_or_else(|| {
-                        io::Error::other("Explicit corpus project requires a case manifest")
-                    })?;
-                    if prefix == COMPANION_SCHEMA_PROJECT {
-                        companion_schema_project(Path::new("."), case, root, &paths)?
-                    } else {
-                        explicit_corpus_project(Path::new("."), case, root, &paths, fixture)?
-                    }
-                } else {
-                    Project::discover(root, &[])?
-                };
-                let case = case.filter(|_| {
-                    (CORPUS_MANIFEST_PROJECTS.contains(&prefix) || explicit || directory_check)
-                        && paths.first().is_some_and(|p| *p < "case.toml")
-                        && paths.last().is_some_and(|p| *p > "case.toml")
-                });
-                write_project_sources(out, &project, &paths, prefix, case)?;
-                emitted_case = case;
-                count += paths.len();
-            }
-            continue;
-        }
-        count += 1;
-        if let Some(batch) = observed.remove(path) {
-            out.write_all(&batch)?;
-            continue;
-        }
-        let bytes = fs::read(path)?;
-        match std::str::from_utf8(&bytes) {
-            Ok(text) => module(out, path, text)?,
-            Err(_) => writeln!(out, "fact(invalid_utf8({})).", atom(path))?,
-        }
-    }
-    if count == 0 || cases == 0 {
-        return Err(io::Error::other(
-            "No corpus inputs: run the oracle from the repository root",
-        ));
-    }
-    writeln!(out, "fact(end_corpus({cases},{count})).")
+    corpus_stream::write_tracked_corpus(out, &files)
 }
+
 fn write_case(out: &mut impl Write, path: &str) -> io::Result<()> {
     writeln!(out, "fact(case({})).", atom(path))
 }
@@ -1553,7 +1349,7 @@ fn generated(mut input: impl BufRead, out: &mut impl Write) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(55).")?;
+        writeln!(out, "typing_facts(56).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         write_observations(out, &module, None, observe_source(&module))?;
         out.flush()?;
@@ -1567,7 +1363,7 @@ pub fn run(mode: &str) -> io::Result<()> {
     if mode == "--generated-batch" {
         return generated(io::stdin().lock(), &mut out);
     }
-    writeln!(out, "typing_facts(55).")?;
+    writeln!(out, "typing_facts(56).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -1583,7 +1379,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(55).")?;
+    writeln!(out, "typing_facts(56).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, &Project::discover(root, &[])?, &paths, "", None)?;
     out.flush()

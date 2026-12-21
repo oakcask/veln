@@ -1,0 +1,81 @@
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 8
+
+# The inner division and field mismatch survive. The selected field
+# has conflicting type evidence, so there is no outer remainder diagnostic.
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 5, "column": 15, "offset": 97}, "end": {"line": 5, "column": 16, "offset": 98}}
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 5, "column": 11, "offset": 93}, "end": {"line": 5, "column": 16, "offset": 98}}}]
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.mismatch"
+
+# Matching field types establish the dividend as Int.
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file": "main.veln", "start": {"line": 17, "column": 32, "offset": 284}, "end": {"line": 17, "column": 33, "offset": 285}}
+
+[[json_assert]]
+path = "diagnostics.2.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 17, "column": 23, "offset": 275}, "end": {"line": 17, "column": 33, "offset": 285}}}]
+
+# An ill-typed expression does not supply a competing field type.
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.5.span"
+equals = {"file": "main.veln", "start": {"line": 27, "column": 32, "offset": 434}, "end": {"line": 27, "column": 33, "offset": 435}}
+
+[[json_assert]]
+path = "diagnostics.5.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 27, "column": 23, "offset": 425}, "end": {"line": 27, "column": 33, "offset": 435}}}]
+
+# A rejected duplicate does not overwrite the admitted binding.
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "name.duplicate"
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.7.span"
+equals = {"file": "main.veln", "start": {"line": 33, "column": 47, "offset": 561}, "end": {"line": 33, "column": 48, "offset": 562}}
+
+[[json_assert]]
+path = "diagnostics.7.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 33, "column": 38, "offset": 552}, "end": {"line": 33, "column": 48, "offset": 562}}}]

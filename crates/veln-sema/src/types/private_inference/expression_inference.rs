@@ -1,12 +1,12 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 use crate::types::TypeParameterIdentityContext;
 
 mod function_values;
 mod operators;
 
 use function_values::infer_private_signature_name_type;
-pub(crate) use operators::infer_private_binary_type;
-use operators::infer_private_prefix_type;
+use operators::{infer_private_binary_outcome, infer_private_prefix_outcome};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn infer_private_signature_expr_type(
@@ -99,6 +99,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         retry_generic_arguments,
         independent_shapes: None,
         numeric_shapes: Default::default(),
+        divisor_refusals: Default::default(),
         accepted: true,
         in_defer: effect_declarations.is_some_and(|declarations| declarations.in_defer),
         numeric_shape_only,
@@ -112,6 +113,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
     let mut outcome = infer_private_expr_with_context(expr, expected, &mut context);
     outcome.accepted &=
         context.accepted && *context.failures == before && !outcome.needs_constructor_context;
+    outcome.divisor_refusals = context.divisor_refusals.since(Default::default());
     outcome.retain_selected_constraints(expr);
     outcome
 }
@@ -148,17 +150,15 @@ fn infer_private_expr_with_context(
         | ExprKind::FieldAccess { .. }
         | ExprKind::Try { .. } => infer_private_schema_type(expr, expected, context)
             .expect("schema expression dispatch must match its inference family"),
-        ExprKind::Prefix { op, expr } => PrivateExprInference::successful(
-            infer_private_prefix_type(*op, expr, expected, context),
-        ),
+        ExprKind::Prefix { op, expr } => infer_private_prefix_outcome(*op, expr, expected, context),
         ExprKind::Binary {
             op: veln_ast::BinaryOp::PipeGreater,
             left,
             right,
         } => operators::infer_private_pipeline_outcome(left, right, expected, context),
-        ExprKind::Binary { op, left, right } => PrivateExprInference::successful(
-            infer_private_binary_type(*op, left, right, expected, context),
-        ),
+        ExprKind::Binary { op, left, right } => {
+            infer_private_binary_outcome(*op, left, right, expected, context)
+        }
         _ => unreachable!("leaf expressions return before delegated inference"),
     }
 }
@@ -238,6 +238,7 @@ fn infer_private_value_type(
             ..
         } => infer_private_effect_operation(effect, operation, args, context),
         ExprKind::Handle { body, entries } => {
+            let mut refusal = ResultRecovery::default();
             for entry in entries {
                 if let Some(declarations) = context.effect_declarations {
                     let handler = crate::types::expression_effects::handler_for_path_in_owner(
@@ -248,18 +249,22 @@ fn infer_private_value_type(
                         declarations.handlers,
                         declarations.companion_access_targets,
                     );
-                    infer_private_declared_arguments(
+                    let (_, rejected) = infer_private_declared_arguments(
                         handler.map(|h| h.params.as_slice()),
                         &entry.args,
                         context,
                     );
+                    refusal = refusal.union(&rejected);
                 } else {
                     for arg in &entry.args {
-                        context.infer(arg, None);
+                        refusal = refusal
+                            .union(&context.infer_outcome(arg, None).required_input_refusal());
                     }
                 }
             }
-            context.infer_outcome(body, expected)
+            context
+                .infer_outcome(body, expected)
+                .with_required_input_refusal(refusal)
         }
         _ => unreachable!("expression dispatched to its inference family"),
     }
@@ -275,10 +280,13 @@ fn infer_private_effect_operation(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let Some(operations) = context.effect_declarations else {
+        let mut outcome = PrivateExprInference::successful(Type::Unknown);
         for arg in args {
-            context.infer(arg, None);
+            outcome.recovery_only = outcome
+                .recovery_only
+                .union(&context.infer_outcome(arg, None).required_input_refusal());
         }
-        return PrivateExprInference::successful(Type::Unknown);
+        return outcome;
     };
     let signature = crate::types::effect_inference::user_effect_signature_for_path(
         effect,
@@ -294,7 +302,7 @@ fn infer_private_effect_operation(
             .iter()
             .find(|candidate| candidate.name == operation)
     });
-    let accepted =
+    let (accepted, refusal) =
         infer_private_declared_arguments(signature.map(|s| s.params.as_slice()), args, context);
     PrivateExprInference {
         ty: if accepted {
@@ -304,7 +312,9 @@ fn infer_private_effect_operation(
         },
         may_contribute: accepted,
         accepted,
-        recovery_only: Default::default(),
+        operator_type_evidence: None,
+        divisor_refusals: Default::default(),
+        recovery_only: refusal,
         selected_constraints: None,
         needs_constructor_context: false,
     }
@@ -316,9 +326,10 @@ fn infer_private_declared_arguments(
     params: Option<&[Type]>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> bool {
+) -> (bool, ResultRecovery) {
     context.bindings.begin_inference_transaction();
     let mut accepted = params.is_some_and(|params| params.len() == args.len());
+    let mut refusal = ResultRecovery::default();
     for (index, arg) in args.iter().enumerate() {
         let param = params.and_then(|params| params.get(index));
         let outcome = if let Some(param) = param {
@@ -326,21 +337,41 @@ fn infer_private_declared_arguments(
         } else {
             context.infer_outcome(arg, None)
         };
+        refusal = refusal.union(&outcome.required_input_refusal());
         accepted &= outcome.accepted && outcome.may_contribute && !outcome.ty.contains_unknown();
     }
     if accepted {
         context.bindings.commit_inference_transaction();
-        true
     } else {
         context.bindings.rollback_inference_transaction();
         *context.failures += 1;
         context.accepted = false;
-        false
     }
+    (accepted, refusal)
 }
 
 pub(crate) fn item_type_unknown_as_none(ty: &Type) -> Option<&Type> {
     (ty != &Type::Unknown).then_some(ty)
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct DivisorRefusalCounts {
+    pub(super) operations: usize,
+    pub(super) pending_operands: usize,
+}
+
+impl DivisorRefusalCounts {
+    fn since(self, before: Self) -> expression_outcome::DivisorEvaluationRefusals {
+        expression_outcome::DivisorEvaluationRefusals {
+            present: self.operations != before.operations,
+            pending_operand: self.pending_operands != before.pending_operands,
+        }
+    }
+
+    fn record_cached(&mut self, refusal: expression_outcome::DivisorEvaluationRefusals) {
+        self.operations += usize::from(refusal.present);
+        self.pending_operands += usize::from(refusal.pending_operand);
+    }
 }
 
 pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
@@ -359,6 +390,7 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(super) numeric_shapes: independent_shapes::NumericShapes,
     pub(crate) effect_declarations: Option<&'a EffectArgumentDeclarations<'a>>,
     pub(super) accepted: bool,
+    pub(super) divisor_refusals: DivisorRefusalCounts,
     pub(super) in_defer: bool,
     pub(super) numeric_shape_only: bool,
 }
@@ -480,6 +512,7 @@ impl PrivateSignatureInferContext<'_, '_> {
     ) -> PrivateExprInference {
         let previous_lexical = self.enter_lexical_numeric_region(expr);
         let failure_count = *self.failures;
+        let divisor_refusals = self.divisor_refusals;
         let previous_admitted = std::mem::replace(&mut self.expected_is_admitted, admitted);
         let previous_accepted = std::mem::replace(&mut self.accepted, true);
         // Nested expressions stay in the caller's rigid binder scope. Clearing
@@ -491,7 +524,11 @@ impl PrivateSignatureInferContext<'_, '_> {
             .then(|| independent_shapes::prepare(expr, expected, self))
             .flatten();
         let mut outcome = match shape.as_ref().and_then(|shape| shape.cached()) {
-            Some(outcome) => outcome,
+            Some(outcome) => {
+                self.divisor_refusals
+                    .record_cached(outcome.divisor_refusals);
+                outcome
+            }
             None => infer_private_expr_with_context(expr, expected, self),
         };
         self.apply_cyclic_effect_argument(expr, expected, &mut outcome);
@@ -499,6 +536,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             && *self.failures == failure_count
             && (defer_constructor || !outcome.needs_constructor_context);
         outcome.may_contribute &= *self.failures == failure_count;
+        outcome.divisor_refusals = self.divisor_refusals.since(divisor_refusals);
         outcome.retain_selected_constraints(expr);
         if *self.failures == failure_count
             && let Some(shape) = shape
@@ -608,10 +646,6 @@ impl PrivateSignatureInferContext<'_, '_> {
         outcome
     }
 
-    pub(super) fn infer_body(&mut self, body: &[BodyLine], expected: Option<&Type>) -> Type {
-        self.infer_body_outcome(body, expected).ty
-    }
-
     pub(super) fn infer_body_outcome(
         &mut self,
         body: &[BodyLine],
@@ -619,7 +653,7 @@ impl PrivateSignatureInferContext<'_, '_> {
     ) -> PrivateExprInference {
         let binding_count = self.bindings.len();
         record_scoped_binding_count(self.bindings);
-        let outcome = infer_private_body_lines(body, expected, self);
+        let outcome = infer_private_body_lines(body, expected, self).into_block_value();
         self.bindings.truncate(binding_count);
         self.accepted &= outcome.accepted;
         outcome

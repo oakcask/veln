@@ -1,0 +1,47 @@
+fn ill_typed_alternate(flag: Bool, value: Int) -> Int
+	(if flag
+		{item: value}
+	else
+		{item: 1.0 + 1}
+	end).item / 0
+end
+
+fn selected_conflict_as_operator_input(flag: Bool, value: Int) -> Int
+	(if flag
+		{item: value}
+	else
+		{item: (if flag
+			value
+		else
+			1.0
+		end) + 1}
+	end).item / 0
+end
+
+fn selected_conflict(flag: Bool, value: Int) -> Int
+	(if flag
+		{item: value}
+	else
+		{item: false}
+	end).item / 0
+end
+
+fn refused_but_typed(flag: Bool, value: Int) -> Int
+	(if flag
+		{item: (value / 0) == 1}
+	else
+		{item: value}
+	end).item % 0
+end
+
+fn recovery_only(value: Int) -> Int
+	(value + false) / 0
+end
+
+fn unrelated_conflict(flag: Bool, first: {item: Int, other: Bool}, second: {item: Int, other: Int}) -> Int
+	(if flag
+		first
+	else
+		second
+	end).item / 0
+end

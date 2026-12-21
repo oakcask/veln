@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 
 mod match_refinement;
 pub(crate) use match_refinement::PrivateMatchScope;
@@ -22,6 +23,15 @@ pub(super) fn infer_private_match_type(
         | MatchScrutineePatternInference::Ambiguous(_) => None,
     };
     let scrutinee_outcome = context.infer_outcome(scrutinee, scrutinee_expected.as_ref());
+    let selection_refusal = match_selection_refusal(
+        arms,
+        &scrutinee_outcome,
+        PatternResultContext {
+            current_module: context.current_module,
+            uses: context.uses,
+            adts: context.adts,
+        },
+    );
     let scrutinee_type = scrutinee_outcome.ty;
     context.bindings.match_refinements.prepare_module_root(
         scrutinee,
@@ -48,6 +58,51 @@ pub(super) fn infer_private_match_type(
         expected,
         context,
     )
+    .with_required_input_refusal(selection_refusal)
+}
+
+// Only arms before the first catch-all can test the scrutinee to select a
+// result. The bindings installed by those patterns carry their own read facts.
+fn match_selection_refusal(
+    arms: &[MatchArm],
+    scrutinee: &PrivateExprInference,
+    context: PatternResultContext<'_>,
+) -> ResultRecovery {
+    // A catch-all does not read a payload. It cannot skip the statements
+    // that precede production of the scrutinee itself.
+    if scrutinee.recovery_only.is_divisor_statement()
+        || scrutinee
+            .selected_constraints
+            .as_ref()
+            .is_some_and(ResultRecovery::is_divisor_statement)
+    {
+        return ResultRecovery::divisor_statement();
+    }
+    if !scrutinee.has_rejected_value() {
+        return ResultRecovery::default();
+    }
+    let mut refusal = ResultRecovery::default();
+    for pattern in arms.iter().map(|arm| &arm.pattern).take_while(|pattern| {
+        !matches!(
+            pattern.kind,
+            PatternKind::Wildcard | PatternKind::Binding(_)
+        )
+    }) {
+        for fact in
+            std::iter::once(&scrutinee.recovery_only).chain(scrutinee.selected_constraints.as_ref())
+        {
+            refusal = refusal.union(&pattern_selection_refusal(
+                pattern,
+                &scrutinee.ty,
+                fact,
+                context,
+            ));
+            if refusal.has_divisor_refusal() {
+                return refusal;
+            }
+        }
+    }
+    refusal
 }
 
 pub(super) fn infer_private_if_result_type(
@@ -64,9 +119,16 @@ pub(super) fn infer_private_if_result_type(
     } else {
         expected.filter(|expected| !is_incomplete_compiler_covariant(expected))
     };
-    context.infer_expected_outcome(condition, &Type::bool());
-    for branch in else_if_branches {
-        context.infer_expected_outcome(&branch.condition, &Type::bool());
+    let mut condition_refusal = ResultRecovery::default();
+    for guard in
+        std::iter::once(condition).chain(else_if_branches.iter().map(|branch| &branch.condition))
+    {
+        let guard = context.infer_expected_outcome(guard, &Type::bool());
+        if guard.value_has_divisor_refusal() {
+            // The guard is evaluated before any result is selected; unlike a
+            // payload path it cannot be ignored by a catch-all or projection.
+            condition_refusal = ResultRecovery::divisor_statement();
+        }
     }
     infer_private_control_flow_results(
         std::iter::once(then_branch)
@@ -77,6 +139,7 @@ pub(super) fn infer_private_if_result_type(
         expected,
         context,
     )
+    .with_required_input_refusal(condition_refusal)
 }
 
 fn infer_private_control_flow_results<'a>(
@@ -113,7 +176,7 @@ fn infer_private_control_flow_results<'a>(
         *context.failures += 1;
         context.accepted = false;
     }
-    results.outcome()
+    results.outcome(context.current_module, context.adts)
 }
 
 struct ControlFlowResults {
@@ -125,6 +188,7 @@ struct ControlFlowResults {
     has_selected_evidence: bool,
     has_rejected_value: bool,
     selected_fields: SelectedFieldResults,
+    branch_refusals: ResultRecovery,
 }
 
 impl ControlFlowResults {
@@ -144,6 +208,7 @@ impl ControlFlowResults {
             has_selected_evidence: false,
             has_rejected_value: false,
             selected_fields: SelectedFieldResults::default(),
+            branch_refusals: ResultRecovery::default(),
         }
     }
 
@@ -165,13 +230,19 @@ impl ControlFlowResults {
             .as_ref()
             .is_some_and(|fact| !fact.has_recovery());
         self.has_rejected_value |= selected_rejected || outcome.recovery_only.has_recovery();
+        // An independently typed alternative can supply the joined type, but
+        // it does not undo a refused evaluation on another result path.
+        if pattern_accepted && outcome.recovery_only.has_divisor_refusal() {
+            self.branch_refusals = self.branch_refusals.union(&outcome.recovery_only);
+        }
         if !pattern_accepted
             || (!outcome.may_contribute && !selected_clean)
             || outcome.recovery_only.has_recovery()
             || selected_rejected
         {
             if pattern_accepted && selected_rejected {
-                self.selected_fields.consider(&outcome, context.adts);
+                self.selected_fields
+                    .consider(&outcome, context.current_module, context.adts);
             }
             return false;
         }
@@ -192,11 +263,11 @@ impl ControlFlowResults {
         branch_accepted
     }
 
-    fn outcome(self) -> PrivateExprInference {
+    fn outcome(self, current_module: Option<&str>, adts: &AdtRegistry) -> PrivateExprInference {
         if !self.has_branch_value
-            && let Some(outcome) = self.selected_fields.outcome()
+            && let Some(outcome) = self.selected_fields.fallback_outcome(current_module, adts)
         {
-            return outcome;
+            return retain_branch_refusals(outcome, self.branch_refusals, true);
         }
         let mut outcome =
             PrivateExprInference::successful(materialize_private_control_flow_result(
@@ -208,13 +279,40 @@ impl ControlFlowResults {
         // particular an all-rejected join must not become successful evidence.
         outcome.selected_constraints = if !self.has_branch_value && self.has_rejected_value {
             Some(crate::semantic_model::ResultRecovery::whole(true))
-        } else if self.has_selected_evidence && !self.join_failed {
-            Some(crate::semantic_model::ResultRecovery::default())
+        } else if !self.join_failed {
+            // A clean branch supplies the type, not a certificate that every
+            // other branch's payloads can be read. Keep only paths belonging
+            // to the joined carrier, without joining in any refused types.
+            self.selected_fields
+                .constraints_for(&outcome.ty, current_module, adts)
+                .or_else(|| self.has_selected_evidence.then(ResultRecovery::default))
         } else {
             None
         };
-        outcome
+        retain_branch_refusals(outcome, self.branch_refusals, !self.join_failed)
     }
+}
+
+fn retain_branch_refusals(
+    mut outcome: PrivateExprInference,
+    refusals: ResultRecovery,
+    has_usable_shape: bool,
+) -> PrivateExprInference {
+    if refusals.is_whole() {
+        return outcome.with_required_input_refusal(refusals);
+    }
+    if refusals.has_recovery() {
+        if has_usable_shape {
+            // Withhold the refused paths without poisoning a different field.
+            let selected = outcome
+                .selected_constraints
+                .get_or_insert_with(Default::default);
+            *selected = selected.union(&refusals);
+        }
+        outcome.recovery_only = refusals;
+        outcome.accepted = false;
+    }
+    outcome
 }
 
 // Pattern admission is independent of the recovered branch result. A rejected
@@ -379,22 +477,34 @@ struct SelectedFieldResults {
     result: Option<Type>,
     joined: Option<crate::aggregate_type_join::AggregateTypeJoin>,
     failed: bool,
-    constraints: crate::semantic_model::ResultRecovery,
+    record_constraints: ResultRecovery,
+    nominal_constraints: BTreeMap<String, ResultRecovery>,
 }
 
 impl SelectedFieldResults {
-    fn consider(&mut self, outcome: &PrivateExprInference, adts: &AdtRegistry) {
+    fn consider(
+        &mut self,
+        outcome: &PrivateExprInference,
+        current_module: Option<&str>,
+        adts: &AdtRegistry,
+    ) {
         let Some(constraints) = outcome.selected_constraints.as_ref() else {
             return;
         };
         let candidate = independent_selected_payload_type(&outcome.ty, constraints);
-        if !matches!(
-            candidate,
-            Type::Record(_) | Type::Named { .. } | Type::VariantRefinement { .. }
-        ) {
-            return;
-        }
-        self.constraints = self.constraints.union(constraints);
+        let paths = match &candidate {
+            Type::Record(_) => &mut self.record_constraints,
+            Type::Named { name, identity, .. } | Type::VariantRefinement { name, identity, .. } => {
+                self.nominal_constraints
+                    .entry(
+                        selected_carrier_key(&candidate, name, identity, current_module, adts)
+                            .into_owned(),
+                    )
+                    .or_default()
+            }
+            _ => return,
+        };
+        *paths = paths.union(constraints);
         if self.result.as_ref() == Some(&candidate) {
             return;
         }
@@ -416,15 +526,60 @@ impl SelectedFieldResults {
         );
     }
 
-    fn outcome(self) -> Option<PrivateExprInference> {
+    fn constraints_for(
+        &self,
+        ty: &Type,
+        current_module: Option<&str>,
+        adts: &AdtRegistry,
+    ) -> Option<ResultRecovery> {
+        match ty {
+            Type::Record(_) if self.record_constraints.has_recovery() => {
+                Some(self.record_constraints.clone())
+            }
+            Type::Named { name, identity, .. } | Type::VariantRefinement { name, identity, .. }
+                if !self.nominal_constraints.is_empty() =>
+            {
+                let key = selected_carrier_key(ty, name, identity, current_module, adts);
+                self.nominal_constraints.get(key.as_ref()).cloned()
+            }
+            _ => None,
+        }
+    }
+
+    fn fallback_outcome(
+        &self,
+        current_module: Option<&str>,
+        adts: &AdtRegistry,
+    ) -> Option<PrivateExprInference> {
         if self.failed {
             return None;
         }
-        let ty = materialize_private_control_flow_result(self.result?, self.joined, false);
+        let ty = self
+            .joined
+            .as_ref()
+            .map_or_else(|| self.result.clone(), |joined| Some(joined.result_type()))?;
+        let constraints = self.constraints_for(&ty, current_module, adts);
         let mut outcome = PrivateExprInference::successful(ty);
-        outcome.selected_constraints = Some(self.constraints);
+        outcome.selected_constraints = constraints;
         Some(outcome)
     }
+}
+
+// Constructors carry descriptor identities. A complete annotation can survive
+// a join as a lexical name; resolve it in scope without conflating declarations.
+fn selected_carrier_key<'a>(
+    ty: &Type,
+    name: &str,
+    identity: &'a str,
+    current_module: Option<&str>,
+    adts: &AdtRegistry,
+) -> std::borrow::Cow<'a, str> {
+    if identity == name
+        && let Some(descriptor) = adts.descriptor_for_type_prefer_module(ty, current_module)
+    {
+        return std::borrow::Cow::Owned(descriptor.identity());
+    }
+    std::borrow::Cow::Borrowed(identity)
 }
 
 pub(super) fn independent_selected_field_type(

@@ -1,0 +1,124 @@
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 14
+
+# A well-typed implicit unit still conflicts with Int even when its
+# condition is refused. Neither outer divisor is diagnosed in any of
+# the three well-typed inner conditionals.
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 5
+column = 10
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 17
+column = 10
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `()`"
+[diagnostics.span]
+file = "main.veln"
+line = 18
+column = 4
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `()`"
+[diagnostics.span]
+file = "main.veln"
+line = 20
+column = 4
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `()`"
+[diagnostics.span]
+file = "main.veln"
+line = 31
+column = 3
+
+# An invalid written branch or guard cannot supply unit evidence; both
+# outer operators then report zero divisors, alongside the local mismatch.
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `()`, but found `Bool`"
+[diagnostics.span]
+file = "main.veln"
+line = 44
+column = 4
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 47
+column = 14
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 48
+column = 14
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 55
+column = 6
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 59
+column = 14
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 60
+column = 14
+
+# A variadic parameter reads as List<Int> in the body, so only the
+# scalar control reaches divisor admission.
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `List<Int>`"
+[diagnostics.span]
+file = "main.veln"
+line = 64
+column = 2
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `List<Int>`"
+[diagnostics.span]
+file = "main.veln"
+line = 68
+column = 2
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 72
+column = 7

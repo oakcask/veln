@@ -87,8 +87,10 @@ The `types-inference-constructors` topic includes the complete generated
 to inspect the same Markdown. The entry preserves the output bytes including
 the final LF. Each heading identifies a rule; the premises appear above
 the line and the conclusion below it. The view describes only the modeled
-judgments. An unsupported input is not a rejection, and agreement on bounded
-inputs does not prove compiler equivalence. A failed or empty projection
+judgments, including the rules for
+[ordinary `Int` divisor admission](typing/README.md#integer-operator-admission).
+An unsupported input is not a rejection, and agreement on bounded inputs does
+not prove compiler equivalence. A failed or empty projection
 stops generation. Changes to the rules affect both catalog and resource digests.
 
 The `types-inference-constructors` topic publishes source-loaded cross-module

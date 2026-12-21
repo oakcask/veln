@@ -77,20 +77,6 @@ fn json_string_field_is(value: &JsonValue, field: &str, expected: &str) -> bool 
     )
 }
 
-#[cfg(feature = "typing-oracle")]
-fn observed_diagnostic_node(diagnostic: &Diagnostic, prefix: &str) -> Option<u32> {
-    diagnostic
-        .details
-        .as_object()?
-        .iter()
-        .find(|(field, _)| field == "node_id")?
-        .1
-        .as_text()?
-        .strip_prefix(prefix)?
-        .parse()
-        .ok()
-}
-
 fn valid_value_binding_name(name: &str) -> bool {
     name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
 }
@@ -159,6 +145,10 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     // Collect incomplete argument contexts once before nested completion.
     retry_generic_arguments: bool,
     lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
+    constant_integers: crate::operator_rules::ConstantIntegers,
+    module_initializer: bool,
+    divisor_type_evidence: Option<Box<divisor_type_evidence::DivisorTypeEvidence>>,
+    divisor_refusals: result_facts::DivisorRefusals,
     // Name resolution may already have reported an invalid explicit type, or
     // checked lowering may own an arity diagnostic. Such calls still reject
     // enclosing arguments without emitting another diagnostic here.
@@ -202,128 +192,6 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     defer_blocks: Vec<SourceSpan>,
     refined_match_domains: adt_and_match::RefinedMatchDomainCache,
     variant_diagnostics: &'a mut VariantDiagnosticInterner,
-}
-
-#[cfg(feature = "typing-oracle")]
-impl FunctionChecker<'_> {
-    pub(super) fn start_observation(
-        &mut self,
-        observations: crate::typing_oracle::observations::Body,
-    ) {
-        self.observations = Some(Box::new(observations));
-    }
-
-    pub(super) fn finish_observation(&mut self) -> crate::typing_oracle::observations::Body {
-        let mut body = self.observations.take().expect("started observation");
-        body.finish(&self.checked_call_types);
-        for effect in &self.inferred_effects {
-            body.effects
-                .entry(effect.node_id)
-                .or_default()
-                .push(effect.effect.clone());
-        }
-        // Schema lookup distinguishes a selected declaration without a helper
-        // from a missing target even when both share a diagnostic reason.
-        // Retain it only for a final diagnostic at the same operation.
-        let mut schema_failures = std::mem::take(&mut body.schema_selection_failures);
-        // Keep the final refusal at its subject rather than inferring one
-        // from an enclosing error or from a numeric value restriction.
-        for diagnostic in &self.diagnostics {
-            if !schema_failures.is_empty()
-                && matches!(
-                    diagnostic.id.as_str(),
-                    "schema.decode_expression"
-                        | "schema.encode_expression"
-                        | "schema.validate_expression"
-                )
-                && diagnostic.severity == Severity::Error
-                && let Some(id) = observed_diagnostic_node(diagnostic, "expr-")
-                && let Some(reason) = schema_failures.remove(&id)
-            {
-                body.schema_selection_failures.insert(id, reason);
-            }
-            if let Some((id, namespace, reason)) = observed_blocked_selection(diagnostic) {
-                body.blocked_selections
-                    .entry(id)
-                    .or_default()
-                    .insert((namespace, reason));
-            }
-            if let Some((id, reason)) = observed_operation_selection_failure(diagnostic) {
-                body.operation_selection_failures.insert(id, reason);
-            }
-            let literal_reason = match diagnostic.id.as_str() {
-                "type.invalid_shift_count" => Some("shift_out_of_range"),
-                "type.remainder_by_zero" => Some("zero_divisor"),
-                _ => None,
-            };
-            if let Some(reason) = literal_reason
-                && diagnostic.severity == Severity::Error
-                && let Some(span) = &diagnostic.span
-            {
-                body.refused_literal_operands.push((reason, span.clone()));
-            }
-            let (constraint, subjects) = match diagnostic.id.as_str() {
-                "type.mismatch" | "type.equality_function_operand" => {
-                    ("operator_operand", &mut body.refused_operator_operands)
-                }
-                "type.pipeline_target" => ("pipeline_target", &mut body.refused_pipeline_targets),
-                _ => continue,
-            };
-            if json_string_field_is(&diagnostic.details, "constraint", constraint)
-                && let Some(id) = observed_diagnostic_node(diagnostic, "expr-")
-            {
-                subjects.insert(id);
-            }
-        }
-        body.failed = self
-            .diagnostics
-            .iter()
-            .any(|d| d.severity == Severity::Error);
-        *body
-    }
-}
-
-#[cfg(feature = "typing-oracle")]
-fn observed_blocked_selection(
-    diagnostic: &Diagnostic,
-) -> Option<(u32, &'static str, &'static str)> {
-    let reason = match diagnostic.id.as_str() {
-        "name.unresolved" => "unresolved",
-        "name.ambiguous" => "ambiguous",
-        _ => return None,
-    };
-    let details = &diagnostic.details;
-    if diagnostic.severity != Severity::Error
-        || !json_string_field_is(details, "phase", "name")
-        || !json_string_field_is(details, "resolution_status", reason)
-    {
-        return None;
-    }
-    let namespace = ["value", "call_target"]
-        .into_iter()
-        .find(|namespace| json_string_field_is(details, "namespace", namespace))?;
-    Some((
-        observed_diagnostic_node(diagnostic, "name-")?,
-        namespace,
-        reason,
-    ))
-}
-
-#[cfg(feature = "typing-oracle")]
-fn observed_operation_selection_failure(diagnostic: &Diagnostic) -> Option<(u32, &'static str)> {
-    let reason = match diagnostic.id.as_str() {
-        "effect.unknown" => "unknown_effect",
-        "effect.unknown_operation" => "unknown_operation",
-        "effect.private_companion_target" => "private_companion_target",
-        _ => return None,
-    };
-    if diagnostic.severity != Severity::Error
-        || !json_string_field_is(&diagnostic.details, "phase", "effect")
-        || !json_string_field_is(&diagnostic.details, "boundary", "perform_expression")
-    {
-        return None;
-    }
-    Some((observed_diagnostic_node(diagnostic, "expr-")?, reason))
 }
 
 struct TransparentAliasGroup {
@@ -646,6 +514,18 @@ impl<'a> FunctionChecker<'a> {
         )
     }
 
+    pub(super) fn for_module_initializer(
+        function: &'a Function,
+        environment: &'a TypeEnvironment,
+        variant_diagnostics: &'a mut VariantDiagnosticInterner,
+    ) -> Self {
+        let mut checker =
+            Self::for_synthetic_declaration(function, environment, variant_diagnostics);
+        checker.module_initializer = true;
+        checker.divisor_type_evidence = None;
+        checker
+    }
+
     fn new(
         function: &'a Function,
         environment: &'a TypeEnvironment,
@@ -662,6 +542,8 @@ impl<'a> FunctionChecker<'a> {
             &type_parameter_context,
         );
         let resolution_uses = resolution_uses_for_function(function, environment);
+        let (constant_integers, divisor_type_evidence) =
+            divisor_type_evidence::DivisorTypeEvidence::for_body(&function.body);
         Self {
             function,
             environment,
@@ -674,6 +556,10 @@ impl<'a> FunctionChecker<'a> {
             binding_inference_transactions: Vec::new(),
             retry_generic_arguments: true,
             lexical_numeric_shapes: Default::default(),
+            constant_integers,
+            module_initializer: false,
+            divisor_type_evidence,
+            divisor_refusals: Default::default(),
             rejected_call_applications: 0,
             value_provenance_required: false,
             cyclic_argument_replay: None,
@@ -787,6 +673,7 @@ pub(crate) use work_counters::{
 
 use binding_facts::transparent_alias_presented_type;
 
+mod divisor_type_evidence;
 mod numeric_shapes;
 mod result_facts;
 
@@ -796,5 +683,7 @@ mod private_effect_locals;
 
 #[cfg(test)]
 mod call_observations;
+#[cfg(feature = "typing-oracle")]
+mod diagnostic_observations;
 #[cfg(test)]
 pub(crate) use call_observations::with_call_type_observations;

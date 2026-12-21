@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v55.pl').
+:- use_module('typing-facts-v56.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -121,7 +121,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(blocked_selection(-1,value,unresolved)).",
         "fact(blocked_selection(1,pattern,unresolved)).",
         "fact(blocked_selection(1,call_target,failed)).",
-        "fact(refused_operator_operand(-1)).", "fact(operator_integer_token(1,-1)).", "fact(operator_integer_token(1,9223372036854775808)).", "fact(refused_literal_operand(1,unspecified)).", "fact(refused_pipeline_target(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
+        "fact(refused_operator_operand(-1)).", "fact(operator_integer_token(1,-1)).", "fact(operator_integer_token(1,9223372036854775808)).", "fact(refused_literal_operand(1,unspecified)).", "fact(refused_literal_operand(1,zero_divisor)).", "fact(refused_divisor(1,'ShiftLeft')).", "fact(refused_divisor(-1,'Divide')).", "fact(refused_pipeline_target(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
         "fact(handler_entry(1,0,h,'',[],[],[],true)).", "fact(handler_entry(1,0,h,e,[none],[],[],true)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
         "fact(handler_selection_failure(-1,0,unresolved)).",
         "fact(handler_selection_failure(1,-1,unresolved)).",
@@ -149,7 +149,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v55,_),_))]) :-
+        throws(error(domain_error(typing_facts_v56,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -190,7 +190,7 @@ test(resolved_handler_clause_observations) :-
     assertion(\+ member(signature(_,_,_,_,_,_),Facts)).
 
 test(nested_annotation_is_corpus_source_data) :-
-    Wire = "typing_facts(55).
+    Wire = "typing_facts(56).
         fact(case(sample)).
         fact(source(test,0)).
         fact(decompose(2,true,wildcard)).
@@ -221,7 +221,7 @@ fn local(value: Int) -> Local<Int>
 end
 ",Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(55).'),
+    with_output_to(string(Wire),(writeln('typing_facts(56).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_source,none,Facts,totals(1,1,_)),close(S)),
@@ -237,7 +237,7 @@ end
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(55).'),
+    with_output_to(string(Wire),(writeln('typing_facts(56).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_source,none,Facts,totals(1,1,_)),close(S)),
@@ -505,6 +505,7 @@ test(module_round_trip) :-
             decision(C,id,some(F),true,true,[evidence(I,accepted)]),
             node(G,A,apply(['Int']),[D],none,none,[]), resolved_type_arguments(A,[int]), instance(A,[int],[],int),
             node(G,D,name([id]),[],none,none,[]), node(G,I,int,[],int,int,[]),
+            operator_integer_token(I,1),
             root(G,expr,N), node(G,N,local(L,n),[],int,int,[]),
             signature(H,invalid,[],string,[],true), root(H,expr,R),
             node(H,R,call,[B,J],string,int,[]), decision(R,id,some(F),true,false,[evidence(J,accepted)]),
@@ -525,7 +526,7 @@ test(variadic_recovery_positions) :-
         signature(F,early,[param(_,xs,true,int),param(P,y,false,string)],string,[],true),
         root(F,expr,X), node(F,X,local(P,y),[],string,string,[]),
         signature(G,duplicate,[param(_,a,true,none),param(_,b,true,string)],int,[],true),
-        root(G,expr,Y), node(G,Y,int,[],int,int,[])]).
+        root(G,expr,Y), node(G,Y,int,[],int,int,[]), operator_integer_token(Y,1)]).
 
 :- end_tests(typing_facts).
 
@@ -533,6 +534,9 @@ test(variadic_recovery_positions) :-
 :- use_module('typing-model.pl').
 :- use_module('typing-rules-export.pl').
 :- use_module('source-variance.pl').
+:- use_module('direct-calls.pl',[index_calls/3]).
+:- use_module('operator-certificates.pl',[check_operator/6]).
+:- use_module('divisor-type-evidence.pl',[index_divisor_vector_reads/4,divisor_operand_evidence/7]).
 :- begin_tests(certificates).
 
 rules(Rules) :-
@@ -1187,7 +1191,7 @@ certificate_sources(Sources,Summary) :-
     maplist(certificate_source, Sources, Batches),
     append([[case(sample)]|Batches], Flattened),
     append(Flattened,[end_corpus(1,Count)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(55).'),
+    with_output_to(string(Text), (writeln('typing_facts(56).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -2433,17 +2437,17 @@ test(corrupt_operator_refusal,
     certificate([refused_operator_operand(A)|Facts],_).
 
 literal_operator_facts(Facts) :-
-    module_facts("fn small() -> Int\n  2 << 0\nend\nfn large() -> Int\n  2 >>> 64\nend\nfn negative() -> Int\n  2 >> -1\nend\nfn zero() -> Int\n  2 % -0\nend\nfn computed() -> Int\n  2 % (1 - 1)\nend\nfn other_error() -> Bool\n  2 % -1\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+    module_facts("fn small() -> Int\n  2 << 0\nend\nfn large() -> Int\n  2 >>> 64\nend\nfn negative() -> Int\n  2 >> -1\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
 
 test(literal_admission_from_source) :-
     literal_operator_facts(Facts), certificate(Facts,Summary),
-    assertion(sub_string(Summary,_,_,_,"refused binary: 3")),
-    assertion(sub_string(Summary,_,_,_,"synthesized binary: 4")).
+    assertion(sub_string(Summary,_,_,_,"refused binary: 2")),
+    assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")).
 
 test(no_literal_refusal_without_matching_event) :-
     literal_operator_facts(Facts),
     exclude(is_literal_refusal,Facts,Edited), certificate(Edited,Summary),
-    assertion(sub_string(Summary,_,_,_,"unsupported binary: 3")).
+    assertion(sub_string(Summary,_,_,_,"unsupported binary: 2")).
 
 is_literal_refusal(refused_literal_operand(_,_)).
 
@@ -2453,12 +2457,538 @@ test(literal_shift_rejects_forged_count,
     select(operator_integer_token(R,64),Facts,Rest),
     certificate([operator_integer_token(R,63)|Rest],_).
 
-test(literal_remainder_rejects_forged_diagnostic,
-     [throws(error(invalid_certificate(test,_,literal_operator_refusal('Remainder',integer(-1),zero_divisor)),_))]) :-
-    literal_operator_facts(Facts),
-    memberchk(signature(F,other_error,_,bool,[],true),Facts),
-    memberchk(node(F,_,binary('Remainder'),[_,R],_,_,_),Facts),
-    certificate([refused_literal_operand(R,zero_divisor)|Facts],_).
+% An invalid computed divisor is not an observed zero. A diagnostic on the
+% wrong expression is also checked, including when no operator can visit it.
+computed_divisor_facts([signature(1,f,[],int,[],true),root(1,expr,2),
+    node(1,2,binary('Divide'),[3,4],int,int,[]),
+    node(1,3,int,[],none,int,[]), operator_integer_token(3,8),
+    node(1,4,binary('Subtract'),[5,6],none,int,[]),
+    node(1,5,int,[],none,int,[]), operator_integer_token(5,1),
+    node(1,6,int,[],none,int,[]), operator_integer_token(6,1),
+    refused_divisor(4,'Divide'),
+    signature(10,good,[],int,[],false),root(10,expr,11),node(10,11,int,[],int,int,[]),
+    signature(12,bad,[],int,[],true),root(12,expr,13),node(12,13,bool,[],int,bool,[])]).
+
+test(computed_divisor_refusal) :-
+    computed_divisor_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")).
+
+test(computed_divisor_observation_mutation,
+     [forall(member(Change-At-Error,[
+           missing-4-missing_divisor_refusal('Divide'),
+           wrong_value-4-divisor_refusal('Divide',value(-1),some('Divide')),
+           wrong_operator-4-divisor_operator_mismatch('Divide','Remainder'),
+           wrong_operand-3-divisor_not_right_operand('Divide')])),
+      throws(error(invalid_certificate(test,At,Error),_))]) :-
+    computed_divisor_facts(Facts), edit_divisor_fact(Change,Facts,Edited), certificate(Edited,_).
+
+edit_divisor_fact(missing,Facts,Edited) :- select(refused_divisor(4,'Divide'),Facts,Edited).
+edit_divisor_fact(wrong_value,Facts,Edited) :-
+    select(operator_integer_token(6,1),Facts,operator_integer_token(6,2),Edited).
+edit_divisor_fact(wrong_operator,Facts,Edited) :-
+    select(refused_divisor(4,'Divide'),Facts,refused_divisor(4,'Remainder'),Edited).
+edit_divisor_fact(wrong_operand,Facts,Edited) :-
+    select(refused_divisor(4,'Divide'),Facts,refused_divisor(3,'Divide'),Edited).
+
+% This missing token is a gap, not a proof that the expression is dynamic.
+test(computed_divisor_without_token_is_not_certified) :-
+    computed_divisor_facts(Facts), selectchk(operator_integer_token(6,1),Facts,Edited),
+    certificate(Edited,Summary),
+    assertion(sub_string(Summary,_,_,_,"unsupported binary: 1")),
+    assertion(\+ sub_string(Summary,_,_,_,"refused binary:")).
+
+% A missing field input is not evidence of an ill-typed result, even if the
+% recorded type of the containing expression is available for recovery.
+test(branch_record_divisor_requires_field_evidence) :-
+    module_facts("fn sample(flag: Bool, x: Int) -> Int
+ if flag
+  { item: x }
+ else
+  { item: if flag
+   { field: x }
+  else
+   { field: 1.0 + 1 }
+  end == { field: 1 } }
+ end.item % 0
+end
+",Facts),
+    memberchk(root(F,expr,N),Facts),
+    Node = node(F,N,binary('Remainder'),[_,_],_,_,_), memberchk(Node,Facts),
+    memberchk(node(F,_,binary('Add'),[_,Int],_,_,_),Facts),
+    selectchk(node(F,Int,int,[],_,_,_),Facts,Incomplete),
+    rules(Rules), index_rules(Rules,Index),
+    forall(member(Input-Expected,[Facts-blocked,Incomplete-unsupported]),
+        setup_call_cleanup(trie_new(I),
+            ( index_calls(I,test,Input), check_operator(Index,I,test,Node,true,Status),
+              assertion(Status == Expected) ),
+            trie_destroy(I))).
+
+divisor_operator_infix('Divide', "/").
+divisor_operator_infix('Remainder', "%").
+
+call_divisor_facts(Infix,Argument,Facts,site(Outer,Call,Args,Right)) :-
+    format(string(Source), 'fn fixed(x: Int) -> Int~n x~nend~nfn sample() -> Int~n fixed(~s) ~s 0~nend~nfn incompatible() -> Int~n false~nend~n',
+           [Argument,Infix]),
+    module_facts(Source,Facts),
+    memberchk(signature(F,sample,_,int,[],_),Facts),
+    memberchk(root(F,expr,Outer),Facts),
+    memberchk(node(F,Outer,binary(_),[Call,Right],_,_,_),Facts),
+    memberchk(node(F,Call,call,[_|Args],_,_,_),Facts).
+
+with_call_result(Facts,Call,Observed,Changed) :-
+    selectchk(node(F,Call,call,Ids,Hint,int,Effects),Facts,
+              node(F,Call,call,Ids,Hint,Observed,Effects),Changed).
+
+forge_divisor_application(Facts,Op,Call,Arg,Right,Result,Forged) :-
+    selectchk(decision(Call,fixed,some(D),true,false,[evidence(Arg,accepted)]),Facts,
+              decision(Call,fixed,some(D),true,true,[evidence(Arg,accepted)]),Changed),
+    with_call_result(Changed,Call,Result,WithResult),
+    Forged = [refused_divisor(Right,Op)|WithResult].
+
+% The divisor observation is visited before the ordinary call certificate.
+% An absent call result must not let a forged admission pass this first check.
+test(divisor_rejects_forged_call_application,
+     [forall((divisor_operator_infix(Op,Infix), member(Observed,[none,int]), member(ArgResult,[bool,int]))),
+      throws(error(invalid_certificate(test,Call,source_call_application(fixed,[int],[arg(bool,accepted)])),_))]) :-
+    call_divisor_facts(Infix,"false",Facts,site(_,Call,[Arg],Right)),
+    forge_divisor_application(Facts,Op,Call,Arg,Right,Observed,Forged),
+    selectchk(node(F,Arg,bool,[],Hint,bool,[]),Forged,
+              node(F,Arg,bool,[],Hint,ArgResult,[]),WithArgument),
+    certificate(WithArgument,_).
+
+% A missing divisor diagnostic and call result must not hide a false refusal.
+test(divisor_rejects_forged_call_refusal_and_missing_diagnostic,
+     [forall((divisor_operator_infix(Op,Infix), member(Observed,[none,int]))),
+      throws(error(invalid_certificate(test,Call,source_call_application(fixed,[int],[arg(int,accepted)])),_))]) :-
+    call_divisor_facts(Infix,"1",Facts,site(_,Call,[Arg],Right)),
+    selectchk(refused_divisor(Right,Op),Facts,WithoutDiagnostic),
+    selectchk(decision(Call,fixed,some(D),true,true,[evidence(Arg,accepted)]),WithoutDiagnostic,
+              decision(Call,fixed,some(D),true,false,[evidence(Arg,accepted)]),Refused),
+    with_call_result(Refused,Call,Observed,Changed),
+    certificate(Changed,_).
+
+test(divisor_call_application_does_not_need_observed_result,
+     [forall((divisor_operator_infix(_,Infix),
+              member(Observed-CallStatus,[int-"admitted call: 1",none-"missing call: 1"])))]) :-
+    call_divisor_facts(Infix,"1",Facts,site(_,Call,_,_)),
+    with_call_result(Facts,Call,Observed,Changed),
+    certificate(Changed,Summary),
+    assertion(sub_string(Summary,_,_,_,CallStatus)),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 1")).
+
+test(divisor_call_requires_diagnostic_without_observed_result,
+     [forall(divisor_operator_infix(Op,Infix)),
+      throws(error(invalid_certificate(test,Right,missing_divisor_refusal(Op)),_))]) :-
+    call_divisor_facts(Infix,"1",Facts,site(_,Call,_,Right)),
+    selectchk(refused_divisor(Right,Op),Facts,WithoutDiagnostic),
+    with_call_result(WithoutDiagnostic,Call,none,Changed),
+    certificate(Changed,_).
+
+test(divisor_refused_call_does_not_supply_result_evidence,
+     [forall((divisor_operator_infix(_,Infix), member(Arguments,["false","","1, 2"]),
+              member(Observed-CallStatus,[int-"refused call: 1",none-"missing call: 1"])))]) :-
+    call_divisor_facts(Infix,Arguments,Facts,site(Outer,Call,_,_)),
+    with_call_result(Facts,Call,Observed,Changed),
+    certificate(Changed,Summary),
+    assertion(sub_string(Summary,_,_,_,CallStatus)),
+    test_divisor_status(Changed,Outer,Status), assertion(Status == blocked).
+
+test(divisor_without_independent_call_argument_is_not_certified,
+     [forall(divisor_operator_infix(Op,Infix))]) :-
+    call_divisor_facts(Infix,"false",Facts,site(Outer,Call,[Arg],Right)),
+    forge_divisor_application(Facts,Op,Call,Arg,Right,none,Forged),
+    selectchk(node(_,Arg,bool,[],_,_,_),Forged,Unproved),
+    test_divisor_status(Unproved,Outer,Status), assertion(Status == unsupported).
+
+% Mutate only the divisor observation. The retained fixed-call decision is
+% identical before and after the mutation for both result selections.
+fixed_divisor_observation_facts(direct,Infix,Facts,Outer,Right) :-
+    call_divisor_facts(Infix,"false",Facts,site(Outer,_,_,Right)).
+fixed_divisor_observation_facts(field,Infix,Facts,Outer,Right) :-
+    format(string(Source), 'fn fixed(x: Int) -> Int~n x~nend~nfn sample(flag: Bool) -> Int~n if flag~n  {item: 1}~n else~n  {item: fixed(false)}~n end.item ~s 0~nend~nfn incompatible() -> Int~n false~nend~n', [Infix]),
+    module_facts(Source,Facts),
+    memberchk(signature(F,sample,_,int,[],_),Facts),
+    memberchk(root(F,expr,Outer),Facts),
+    memberchk(node(F,Outer,binary(_),[_,Right],_,_,_),Facts).
+
+test(fixed_divisor_observation_mutation,
+     [forall((divisor_operator_infix(Op,Infix), member(Form-Gate,[direct-blocked,field-refused])))]) :-
+    fixed_divisor_observation_facts(Form,Infix,Facts,Outer,Right),
+    test_divisor_status(Facts,Outer,Status), assertion(Status == Gate),
+    certificate(Facts,_),
+    ( Form == direct ->
+        Edited = [refused_divisor(Right,Op)|Facts], Error = divisor_operand_evidence(Op,no_result,known(int),Op)
+    ; selectchk(refused_divisor(Right,Op),Facts,Edited), Error = missing_divisor_refusal(Op) ),
+    catch((certificate(Edited,_), Actual = no_error), error(invalid_certificate(test,Right,Reason),_), Actual = Reason),
+    assertion(Actual == Error).
+
+% Named rows check the very same source sites in both the compiler facts and
+% the model. Clearing all node types leaves the type proof unchanged. Even
+% nonzero rows require independent Int inputs, not merely an absent diagnostic.
+test(divisor_completed_source_results,
+     [forall((divisor_operator_infix(Op,Infix), completed_source_cases(Family,Infix,Source,Rows)))]) :-
+    module_facts(Source,Facts),
+    maplist(hide_aggregate_observation,Facts,NoObservation),
+    rules(Rules), index_rules(Rules,Model),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,test,NoObservation), index_divisor_vector_reads(Model,I,test,NoObservation),
+          forall(member(Name-Expected,Rows),
+              ( memberchk(signature(F,Name,_,_,_,Failed),Facts),
+                findall(Node,(Node = node(F,_,binary(Op),_,_,_,_), member(Node,Facts)),Nodes),
+                ( maplist(=(synthesized-int_operands),Expected) -> assertion(Name-Failed == Name-false)
+                ; assertion(Name-Failed == Name-true) ),
+                assertion(same_length(Nodes,Expected)),
+                maplist(check_completed_divisor_site(Family,Name,Model,I,Facts),Nodes,Expected) )) ),
+        trie_destroy(I)).
+
+check_completed_divisor_site(Family,Name,Rules,I,Facts,Node,Expected) :-
+    Expected = Gate-Evidence,
+    Node = node(F,N,_,[L,R],_,_,_),
+    divisor_operand_evidence(Rules,I,test,F,L,R,Proved),
+    assertion(Family-Name-N-Proved == Family-Name-N-Evidence),
+    test_divisor_status(Facts,N,Status), assertion(Family-Name-N-Status == Family-Name-N-Gate).
+
+completed_source_cases(vectors,Infix,Source,Rows) :-
+    Header = "fn fit(xs: Vec<Int>) -> ()\n ()\nend\nfn bad_fit(xs: Vec<Bool>, flag: Bool) -> ()\n ()\nend\n",
+    Vector = "Vec<Int>", Nested = "Vec<Vec<Int>>", Blocked = blocked(no_result,known(int)),
+    Rows0 = [row(nested,Nested,"","[[], [1]] == peer",0,refused-int_operands),
+             row(nested_nonzero,Nested,"","[[], [1]] == peer",1,synthesized-int_operands),
+             row(nested_incompatible,"Vec<Vec<Bool>>","","[[], [1]] == peer",0,blocked-Blocked),
+             row(direct,Vector,"","[] == [1]",0,refused-int_operands),
+             row(direct_nonzero,Vector,"","[1] != []",1,synthesized-int_operands),
+             row(direct_incompatible,Vector,"","[] == false",0,blocked-Blocked),
+             row(fitted,Vector," fit(a)\n","a == peer",0,refused-int_operands),
+             row(fitted_nonzero,Vector," fit(a)\n","a == peer",1,synthesized-int_operands),
+             row(fitted_incompatible,"Vec<Bool>"," fit(a)\n","a == peer",0,blocked-Blocked),
+             row(rolled_back,"Vec<Bool>"," bad_fit(a, 1)\n","a == peer",0,blocked-Blocked),
+             row(refitted,Vector," bad_fit(a, 1)\n fit(a)\n","a == peer",0,refused-int_operands)],
+    maplist(vector_source_row(Infix),Rows0,Parts,VectorRows),
+    format(string(Ordered), 'fn ordered(peer: Vec<Int>, wrong: Vec<Bool>) -> Int~n let a = []~n bad_fit(a, 1)~n let before = if a == wrong~n  1~n else~n  2~n end~n let ignored = before ~s 0~n fit(a)~n let after = if a == peer~n  1~n else~n  2~n end~n after ~s 0~nend~n', [Infix,Infix]),
+    append(VectorRows,[ordered-[blocked-Blocked,refused-int_operands]],Rows),
+    atomics_to_string([Header,Ordered|Parts],Source).
+
+completed_source_cases(records,Infix,Source,Rows) :-
+    Narrow = "{item: 1}", Wide = "{item: 2, extra: false}", Blocked = blocked(no_result,known(int)),
+    Rows0 = [row(narrow_first,Narrow,Wide,Narrow,0,refused-int_operands),
+             row(wide_first,Wide,Narrow,Narrow,0,refused-int_operands),
+             row(nonzero,Wide,Narrow,Narrow,1,synthesized-int_operands),
+             row(incompatible,Wide,Narrow,"{item: false}",0,blocked-Blocked),
+             row(no_candidate,Wide,"{item: 1, other: false}",Narrow,0,blocked-Blocked)],
+    maplist(record_source_row(Infix),Rows0,Parts,Rows),
+    atomics_to_string(Parts,Source).
+
+completed_source_cases(constructors,Infix,Source,Rows) :-
+    format(string(Source), 'type Flag~n Flagged(Bool)~nend~ntype Box~n Boxed(Int)~nend~nfn incompatible() -> Int~n match Flagged(1)~n  Flagged(value) => value ~s 0~n end~nend~nfn boolean() -> Int~n match Flagged(true)~n  Flagged(value) => value ~s 0~n end~nend~nfn integer() -> Int~n match Boxed(1)~n  Boxed(value) => value ~s 0~n end~nend~nfn refused_payload(x: Int) -> Int~n let y = match Boxed(x ~s 0)~n  _ => 1~n end~n y ~s 0~nend~nfn nonzero_payload(x: Int) -> Int~n let y = match Boxed(x ~s 1)~n  _ => 1~n end~n y ~s 0~nend~n',
+        [Infix,Infix,Infix,Infix,Infix,Infix,Infix]),
+    Rows = [incompatible-[blocked-blocked(no_result,known(int))],
+            boolean-[blocked-blocked(known(bool),known(int))],
+            integer-[refused-int_operands],
+            refused_payload-[refused-int_operands,refused-int_operands],
+            nonzero_payload-[synthesized-int_operands,refused-int_operands]].
+
+vector_source_row(Infix,row(Name,Peer,Calls,Guard,Divisor,Expected),Source,Name-[Expected]) :-
+    ( Calls == "" -> Prefix = "" ; Prefix = " let a = []\n" ),
+    format(string(Source), 'fn ~w(peer: ~s) -> Int~n~s~s let y = if ~s~n  1~n else~n  2~n end~n y ~s ~d~nend~n',
+        [Name,Peer,Prefix,Calls,Guard,Infix,Divisor]).
+
+record_source_row(Infix,row(Name,Then,Else,Peer,Divisor,Expected),Source,Name-[Expected]) :-
+    format(string(Source), 'fn ~w(flag: Bool) -> Int~n let rec = if flag~n  ~s~n else~n  ~s~n end~n let y = if rec == ~s~n  1~n else~n  2~n end~n y ~s ~d~nend~n',
+        [Name,Then,Else,Peer,Infix,Divisor]).
+
+% The outer conditional has an Int branch and an inner if without else.
+% The observed types are held fixed across changes to the source evidence.
+implicit_conditional_divisor_facts(Op,Guard,Branch,Facts) :-
+    Facts = [signature(1,sample,[param(flag,flag,false,bool),param(x,x,false,int)],int,[],true),
+        root(1,expr,2), node(1,2,binary(Op),[3,4],int,int,[]),
+        node(1,3,if,[5,6,7],int,int,[]), node(1,4,int,[],int,int,[]),
+        operator_integer_token(4,0), node(1,5,local(flag,flag),[],bool,bool,[]),
+        node(1,6,branch,[8],int,int,[]), node(1,8,local(x,x),[],int,int,[]),
+        node(1,7,branch,[9],int,unit,[]), node(1,9,if,[10,11],int,unit,[]),
+        node(1,10,Guard,[],bool,bool,[]), node(1,11,branch,[12],unit,unit,[]),
+        node(1,12,Branch,[],unit,unit,[])].
+
+implicit_conditional_divisor_case(bool,unit,blocked,conflict).
+implicit_conditional_divisor_case(int,unit,refused,none).
+implicit_conditional_divisor_case(bool,bool,refused,none).
+
+test(implicit_conditional_divisor_observations,
+     [forall((divisor_operator_infix(Op,_), implicit_conditional_divisor_case(Guard,Branch,Gate,Blocked)))]) :-
+    implicit_conditional_divisor_facts(Op,Guard,Branch,Facts),
+    check_test_divisor_observations(Facts,Op,Gate,Blocked).
+
+test(implicit_conditional_missing_source_evidence,
+     [forall((divisor_operator_infix(Op,_), member(Id,[10,12])))]) :-
+    implicit_conditional_divisor_facts(Op,bool,unit,Facts),
+    selectchk(node(1,Id,_,[],_,_,[]),Facts,Incomplete),
+    % The compiler's fallback and branch observations do not fill the gap.
+    % In particular the model cannot certify even a reported refusal here.
+    forall(member(Edited,[Incomplete,[refused_divisor(4,Op)|Incomplete]]),
+        ( test_divisor_status(Edited,2,Status), assertion(Status == unsupported) )).
+
+test(match_result_without_scrutinee_evidence_is_not_certified,
+     [forall(divisor_operator_infix(Op,_))]) :-
+    Facts = [signature(1,sample,[],int,[],true),root(1,expr,2),
+        node(1,2,binary(Op),[3,4],int,int,[]), node(1,4,int,[],int,int,[]),
+        operator_integer_token(4,0), node(1,3,match,[5,6],int,int,[]),
+        node(1,5,local(missing,subject),[],none,int,[]), arm(3,6,wildcard),
+        node(1,6,int,[],int,int,[])],
+    forall(member(Edited,[Facts,[refused_divisor(4,Op)|Facts]]),
+        ( test_divisor_status(Edited,2,Status), assertion(Status == unsupported) )).
+
+% The wire result at the match and the selected field stays Int in each
+% case. Only the type rule at the scrutinee changes.
+test(match_field_divisor_depends_on_scrutinee_type,
+     [forall((divisor_operator_infix(Op,_), member(Rhs-Gate,[int-refused,bool-blocked])))]) :-
+    Facts = [signature(1,sample,[],int,[],true),root(1,expr,2),
+        node(1,2,binary(Op),[3,4],int,int,[]), node(1,4,int,[],int,int,[]),
+        operator_integer_token(4,0), node(1,3,field(item),[5],int,int,[]),
+        node(1,5,match,[6,7],none,record([item-int]),[]), arm(5,7,wildcard),
+        node(1,6,binary('Add'),[8,9],none,int,[]),
+        node(1,8,int,[],int,int,[]), node(1,9,Rhs,[],int,Rhs,[]),
+        node(1,7,record([item]),[10],none,record([item-int]),[]), node(1,10,int,[],none,int,[])],
+    check_test_divisor_observations(Facts,Op,Gate,no_result).
+
+% Check the exact join, not just compatibility with equality, which can
+% succeed even when an incorrect refinement loses one of the variants.
+test(divisor_branch_join_uses_declared_variant_universe,
+     [forall((member(Inputs-Wire,[
+        ['Blue','Red']-finite_set(adt(resolved('Color'),'Color',[]),['Blue','Red']),
+        ['Blue','Red','Green']-adt(resolved('Color'),'Color',[])]),
+        member(Order,[forward,reverse])))]) :-
+    Base = adt(resolved('Color'),'Color',[]),
+    ( Order == reverse -> reverse(Inputs,Tags) ; Tags = Inputs ),
+    length(Tags,N), Last is 3+N, numlist(4,Last,Ids),
+    divisor_join_arms(Base,Tags,Ids,Params,Nodes,Patterns),
+    append([[signature(1,sample,Params,int,[],true),
+             node(1,2,match,[3|Ids],none,int,[]), node(1,3,int,[],none,int,[]),
+             source_adt('Color',[],[variant('Red',[]),variant('Green',[]),variant('Blue',[])])],Nodes,Patterns],Facts),
+    rules(Rules), index_rules(Rules,Index), observed_types:observed_type(Wire,Expected),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,test,Facts),
+          divisor_type_evidence:type_evidence(Index,I,test,1,2,whole,Evidence),
+          assertion(Evidence == known(Expected)) ),
+        trie_destroy(I)).
+
+divisor_join_arms(_,[],[],[],[],[]).
+divisor_join_arms(Base,[Tag|Tags],[Id|Ids],[param(Tag,Tag,false,singleton(Base,Tag))|Params],
+                  [node(1,Id,local(Tag,Tag),[],none,int,[])|Nodes],[arm(2,Id,wildcard)|Patterns]) :-
+    divisor_join_arms(Base,Tags,Ids,Params,Nodes,Patterns).
+
+% Both contextual forms need the source witness, even when the wire claims a
+% complete vector result. Keep the corrupt aggregate result unchanged when
+% removing the witness that could actually establish its element type.
+test(contextual_vector_divisor_evidence_needs_sibling,
+     [forall((member(Shape,[branch,members]), member(Order,[forward,reverse])))]) :-
+    contextual_vector_facts(Shape,Order,Facts,WithoutWitness,Expected),
+    check_contextual_vector_evidence(Facts,known(Expected)),
+    check_contextual_vector_evidence(WithoutWitness,unknown).
+
+contextual_vector_facts(branch,Order,Facts,WithoutWitness,adt(builtin,'Vec',[int])) :-
+    contextual_siblings(Order,4,5,First,Second),
+    Recovery = adt(builtin,'Vec',[bool]),
+    Common = [node(1,2,if,[3,First,Second],Recovery,Recovery,[]),
+              node(1,3,bool,[],none,bool,[]), node(1,4,vec,[],Recovery,Recovery,[]),
+              node(1,5,vec,[6],Recovery,Recovery,[])],
+    Facts = [node(1,6,int,[],none,int,[])|Common],
+    WithoutWitness = [node(1,6,missing,[],int,int,[])|Common].
+contextual_vector_facts(members,Order,Facts,WithoutWitness,adt(builtin,'Vec',[adt(builtin,'Option',[int])])) :-
+    contextual_siblings(Order,3,4,First,Second),
+    Recovery = adt(builtin,'Option',[bool]), Vector = adt(builtin,'Vec',[Recovery]),
+    WithoutWitness = [node(1,2,vec,[First,Second],Vector,Vector,[]),
+                      node(1,3,name(['None']),[],Recovery,Recovery,[]),
+                      selected_constructor(3,builtin,'Option','None'),
+                      node(1,4,call,[5,6],Recovery,Recovery,[]),
+                      node(1,5,name(['Some']),[],none,none,[]), node(1,6,int,[],none,int,[])],
+    Facts = [selected_constructor(4,builtin,'Option','Some')|WithoutWitness].
+
+contextual_siblings(forward,First,Second,First,Second).
+contextual_siblings(reverse,First,Second,Second,First).
+
+check_contextual_vector_evidence(Facts,Expected) :-
+    rules(Rules), index_rules(Rules,Index),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,test,Facts),
+          divisor_type_evidence:type_evidence(Index,I,test,1,2,whole,Evidence),
+          assertion(Evidence == Expected) ),
+        trie_destroy(I)).
+
+test(implicit_conditional_checks_later_arms,
+     [forall(implicit_conditional_divisor_case(Guard,Branch,Gate,Blocked))]) :-
+    Op = 'Divide', implicit_conditional_divisor_facts(Op,bool,unit,Single),
+    selectchk(node(1,9,if,[10,11],int,unit,[]),Single,
+              node(1,9,if,[10,11,13,14],int,unit,[]),Multiple),
+    append(Multiple,[node(1,13,Guard,[],bool,bool,[]), node(1,14,branch,[15],unit,unit,[]),
+                     node(1,15,Branch,[],unit,unit,[])],Facts),
+    check_test_divisor_observations(Facts,Op,Gate,Blocked).
+
+% The recovered Int result does not replace a missing guard witness. This
+% also holds when earlier guards were proved Boolean and only a later guard
+% is unknown, and regardless of the reported divisor observation.
+test(explicit_conditional_missing_guard_evidence,
+     [forall((divisor_operator_infix(Op,_), member(Guard,[5,7])))]) :-
+    Facts = [signature(1,sample,[],int,[],true),root(1,expr,2),
+        node(1,2,binary(Op),[3,4],int,int,[]), node(1,4,int,[],int,int,[]),
+        operator_integer_token(4,0), node(1,3,if,[5,6,7,8,9],int,int,[]),
+        node(1,5,bool,[],bool,bool,[]), node(1,7,bool,[],bool,bool,[]),
+        node(1,6,int,[],int,int,[]), node(1,8,int,[],int,int,[]), node(1,9,int,[],int,int,[])],
+    selectchk(node(1,Guard,bool,[],bool,bool,[]),Facts,Incomplete),
+    forall(member(Edited,[Incomplete,[refused_divisor(4,Op)|Incomplete]]),
+        ( test_divisor_status(Edited,2,Status), assertion(Status == unsupported) )).
+
+% The binder key and element type are unchanged across scalar and variadic
+% signatures. The recovery observation claims Int even for the List read.
+parameter_divisor_case(true,int,blocked,known(adt(builtin,'List',[int]))).
+parameter_divisor_case(false,adt(builtin,'List',[int]),blocked,known(adt(builtin,'List',[int]))).
+parameter_divisor_case(false,int,refused,none).
+
+test(parameter_divisor_observations,
+     [forall((divisor_operator_infix(Op,_), parameter_divisor_case(Rest,Written,Gate,Blocked)))]) :-
+    Facts = [signature(1,sample,[param(xs,xs,Rest,Written)],int,[],true),
+        root(1,expr,2), node(1,2,binary(Op),[3,4],int,int,[]),
+        node(1,3,local(xs,xs),[],int,int,[]), node(1,4,int,[],int,int,[]), operator_integer_token(4,0)],
+    check_test_divisor_observations(Facts,Op,Gate,Blocked).
+
+check_test_divisor_observations(Facts,Op,Gate,Blocked) :-
+    RefusedFacts = [refused_divisor(4,Op)|Facts],
+    ( Gate == blocked ->
+        Correct = Facts, Edited = RefusedFacts,
+        Error = divisor_operand_evidence(Op,Blocked,known(int),Op)
+    ; Correct = RefusedFacts, Edited = Facts, Error = missing_divisor_refusal(Op) ),
+    test_divisor_status(Correct,2,Status), assertion(Status == Gate),
+    catch((test_divisor_status(Edited,2,_), Actual = no_error),
+          error(invalid_certificate(test,4,Detail),_), Actual = Detail),
+    assertion(Actual == Error).
+
+% The nested qualified pattern must match the source constructor's full
+% identity at payload(0) of Some, then read the second Pair argument only.
+nested_divisor_pattern_facts(Infix,Facts,site(Match,Arm,Left,Right),Selections) :-
+    format(string(Source), 'type Pair<A, B>~n Pair(left: A, right: B)~nend~nfn inspect() -> Int~n match Some(Pair(false, 42))~n  Some(Pair::Pair(_, chosen)) => chosen ~s 0~n  None => 0~n end~nend~n', [Infix]),
+    module_facts(Source,Facts),
+    memberchk(root(F,expr,Match),Facts),
+    memberchk(arm(Match,Arm,variant(['Some'],_)),Facts),
+    memberchk(node(F,Arm,binary(_),[Left,Right],_,_,_),Facts),
+    Selections = selections(Selected,Pattern),
+    Selected = selected_constructor(_,resolved('Pair'),'Pair','Pair'),
+    Pattern = selected_pattern(Match,Arm,[payload(0)],'Pair','Pair'),
+    memberchk(Selected,Facts), memberchk(Pattern,Facts).
+
+test_divisor_status(Facts,Arm,Status) :-
+    Node = node(_,Arm,binary(_),_,_,_,_), memberchk(Node,Facts),
+    rules(Rules), index_rules(Rules,Index),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,test,Facts), index_divisor_vector_reads(Index,I,test,Facts),
+          check_operator(Index,I,test,Node,true,Status) ),
+        trie_destroy(I)).
+
+% Keep the recovery result and diagnostic intact when removing the source
+% witness. Neither can certify a previously decided divisor on its own.
+test(aggregate_divisor_requires_source_not_recovery_evidence,
+     [forall(aggregate_evidence_cases(Case,Probes))]) :-
+    directory_file_path('examples/specification/check',Case,Root),
+    project_sources(Root,['main.veln'],[Facts]),
+    maplist(hide_aggregate_observation,Facts,NoObservations),
+    forall((member(Prefix-Expected,Probes), member(Spelling,[divide,remainder])),
+        ( atomic_list_concat([Prefix,Spelling,zero],'_',Name),
+          memberchk(signature(F,Name,_,_,_,_),Facts),
+          memberchk(root(F,expr,Outer),Facts),
+          findall(W,aggregate_evidence_witness(Prefix,F,Facts,W),Witnesses), Witnesses = [_|_],
+          test_divisor_status(NoObservations,Outer,Status),
+          assertion(Name-Status == Name-Expected),
+          forall(member(Witness,Witnesses),
+              ( selectchk(Witness,Facts,Incomplete),
+                test_divisor_status(Incomplete,Outer,Gap),
+                assertion(Name-Witness-Gap == Name-Witness-unsupported) )) )).
+
+aggregate_evidence_cases('integer-zero-divisor-contextual-evidence',
+                         [branch-refused,members-refused,handled-blocked]).
+aggregate_evidence_cases('integer-zero-divisor-constructor-match',[some-refused]).
+
+hide_aggregate_observation(node(F,N,K,C,_,_,Effects),node(F,N,K,C,none,none,Effects)) :- !.
+hide_aggregate_observation(Fact,Fact).
+
+aggregate_evidence_witness(branch,F,Facts,Node) :-
+    Node = node(F,_,vec,[_],_,_,_), memberchk(Node,Facts).
+aggregate_evidence_witness(members,F,Facts,Selection) :-
+    memberchk(node(F,N,call,_,_,_,_),Facts),
+    Selection = selected_constructor(N,builtin,'Option','Some'), memberchk(Selection,Facts).
+aggregate_evidence_witness(handled,F,Facts,Entry) :-
+    memberchk(node(F,N,handle(1),_,_,_,_),Facts),
+    Entry = handler_entry(N,0,_,_,[],_,[],_), memberchk(Entry,Facts).
+aggregate_evidence_witness(handled,F,Facts,Operation) :-
+    memberchk(node(F,N,perform(_,_),[],_,_,_),Facts),
+    Operation = performed(N,_,_,[],int,_), memberchk(Operation,Facts).
+aggregate_evidence_witness(some,F,Facts,Selection) :-
+    aggregate_evidence_witness(members,F,Facts,Selection).
+
+test(divisor_pattern_selection,
+     [forall(divisor_operator_infix(_,Infix))]) :-
+    nested_divisor_pattern_facts(Infix,Facts,site(M,Arm,Left,_),selections(Constructor,Pattern)),
+    test_divisor_status(Facts,Arm,Status), assertion(Status == refused),
+    % Even a different observed operand type must not change the proof.
+    selectchk(node(F,Left,K,C,E,int,X),Facts,node(F,Left,K,C,E,bool,X),RecoveryChanged),
+    test_divisor_status(RecoveryChanged,Arm,Still), assertion(Still == refused),
+    selectchk(Constructor,Facts,NoConstructor),
+    selectchk(Pattern,Facts,NoPattern),
+    selectchk(Pattern,Facts,selected_pattern(M,Arm,[payload(0)],'other::Pair','Pair'),WrongOwner),
+    forall(member(Edited,[NoConstructor,NoPattern,WrongOwner]),
+        ( test_divisor_status(Edited,Arm,Gap), assertion(Gap == unsupported) )).
+
+test(divisor_pattern_corrupted_observation,
+     [forall((divisor_operator_infix(Op,Infix), member(Change,[missing,wrong_position]))),
+      throws(error(invalid_certificate(test,Right,Error),_))]) :-
+    nested_divisor_pattern_facts(Infix,Facts,site(M,Arm,_,Right),_),
+    ( Change == missing ->
+        selectchk(refused_divisor(Right,Op),Facts,Edited), Error = missing_divisor_refusal(Op)
+    ; % Leave the recorded refusal in place, but select the non-Int payload.
+      selectchk(arm(M,Arm,variant(['Some'],[variant(Q,[wildcard,Binding])])),Facts,
+                arm(M,Arm,variant(['Some'],[variant(Q,[Binding,wildcard])])),Edited),
+      Error = divisor_operand_evidence(Op,known(bool),known(int),Op) ),
+    test_divisor_status(Edited,Arm,_).
+
+% Independently exercise the Result operand and its written error target.
+% These are the only type inputs needed by the projection; neither its
+% recovered type nor the block's observation can supply or veto evidence.
+propagation_divisor_facts(Error,TryActual,BlockActual,Facts) :-
+    Result = adt(builtin,'Result',[int,Error]),
+    Return = adt(builtin,'Result',[int,int]),
+    Facts = [signature(1,sample,[param(x,x,false,int),param(r,r,false,Result)],Return,[],true),
+        root(1,let(pattern,none),2), node(1,2,binary('Remainder'),[3,4],none,int,[]),
+        node(1,3,try,[5],int,TryActual,[]), node(1,5,begin,[6,7],Return,BlockActual,[]),
+        decompose(6,false,wildcard), node(1,6,binary('Divide'),[8,9],none,int,[]),
+        node(1,8,local(x,x),[],int,int,[]), node(1,9,int,[],int,int,[]),
+        operator_integer_token(9,0), refused_divisor(9,'Divide'),
+        node(1,7,local(r,r),[],Return,Return,[]),
+        node(1,4,int,[],int,int,[]), operator_integer_token(4,0)].
+
+propagation_divisor_status(Rules,Facts,Status) :-
+    Node = node(1,2,binary('Remainder'),[3,4],none,int,[]),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,test,Facts), check_operator(Rules,I,test,Node,true,Status) ),
+        trie_destroy(I)).
+
+test(divisor_propagation_uses_source_types) :-
+    rules(Source), index_rules(Source,Rules),
+    propagation_divisor_facts(int,bool,bool,Valid),
+    propagation_divisor_status(Rules,[refused_divisor(4,'Remainder')|Valid],Refused),
+    assertion(Refused == refused),
+    propagation_divisor_facts(string,int,adt(builtin,'Result',[int,int]),Invalid),
+    propagation_divisor_status(Rules,Invalid,Blocked),
+    assertion(Blocked == blocked),
+    % Missing source-resolved operand type is a gap, even with the same
+    % recovery observations and a diagnostic at the expected position.
+    selectchk(node(1,7,local(r,r),[],Hint,Actual,[]),Valid,
+              node(1,7,local(absent,r),[],Hint,Actual,[]),Incomplete),
+    propagation_divisor_status(Rules,[refused_divisor(4,'Remainder')|Incomplete],Unsupported),
+    assertion(Unsupported == unsupported).
+
+test(divisor_propagation_in_deferred_scope) :-
+    rules(Source), index_rules(Source,Rules),
+    propagation_divisor_facts(int,int,adt(builtin,'Result',[int,int]),Valid),
+    % Scope must be indexed before checking the outer operator, which is
+    % visited before its own postfix child by the certificate traversal.
+    propagation_divisor_status(Rules,[deferred(2)|Valid],Blocked),
+    assertion(Blocked == blocked).
 
 test(corrupt_literal_in_clean_body,
      [throws(error(invalid_certificate(test,_,literal_operator_admission(binary('ShiftLeft'),64)),_))]) :-

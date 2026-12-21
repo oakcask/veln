@@ -21,7 +21,7 @@ discovery guidance; the linked subject pages own behavior and evidence.
   [call-site-declarations.md](call-site-declarations.md).
 - Type annotations, inference, assignment compatibility, and operators:
   [types.md](types.md).
-- Executable assignment rules, resolved typing terms and fixtures:
+- Executable typing rules, expression admission certificates, and checked fixtures:
   [typing/README.md](typing/README.md).
 - Source name resolution and source identifier casing:
   [name-resolution.md](name-resolution.md).

@@ -38,27 +38,24 @@ impl<'a> FunctionChecker<'a> {
         value_type
     }
 
-    fn try_inner_expected(
-        &self,
-        expr: &Expr,
-        expected: Option<&ExpectedType>,
-    ) -> (ExpectedType, Type, Type) {
-        let return_result = self
-            .function
+    pub(in crate::analysis::body) fn try_enclosing_result_error(&self) -> Option<Type> {
+        self.function
             .return_type
             .as_deref()
             .and_then(|return_type| parse_type_annotation(return_type).ok())
             .map(|ty| self.canonicalize_annotation(ty))
             .and_then(|return_type| {
-                adt::propagation_result_parts(&return_type)
-                    .map(|(value, error)| (value.clone(), error.clone()))
-            });
-        let (value_type, error_type) = match (expected, return_result) {
-            (Some(expected), Some((_, error_type))) => (expected.ty.clone(), error_type),
-            (Some(expected), None) => (expected.ty.clone(), Type::Unknown),
-            (None, Some((_, error_type))) => (Type::Unknown, error_type),
-            (None, None) => (Type::Unknown, Type::Unknown),
-        };
+                adt::propagation_result_parts(&return_type).map(|(_, error)| error.clone())
+            })
+    }
+
+    fn try_inner_expected(
+        &self,
+        expr: &Expr,
+        expected: Option<&ExpectedType>,
+    ) -> (ExpectedType, Type, Type) {
+        let value_type = expected.map_or(Type::Unknown, |expected| expected.ty.clone());
+        let error_type = self.try_enclosing_result_error().unwrap_or(Type::Unknown);
         let inner_expected = ExpectedType {
             ty: adt::result_type(value_type.clone(), error_type.clone()),
             source: ExpectedTypeSource::Inferred,
@@ -127,32 +124,55 @@ impl<'a> FunctionChecker<'a> {
             return self.infer_equality(left, right);
         }
 
-        if op == BinaryOp::Remainder {
-            self.report_literal_zero_remainder(left, right);
+        if self.module_initializer
+            && op == BinaryOp::Remainder
+            && crate::operator_rules::is_literal_zero(right)
+        {
+            self.report_zero_divisor(op, left, right);
         }
-
         self.report_invalid_literal_shift_count(op, right);
 
-        let numeric_type = self.binary_numeric_operand_type(op, left, right, expected_result);
-        let numeric_type = match numeric_type {
-            Some(ty) => ty,
+        let result = match self.binary_numeric_operand_type(op, left, right, expected_result) {
+            Some(ty) => self.infer_contextualized_binary(node_id, op, left, right, ty),
             None if is_ordering_op(op) || float_arithmetic_prelude_name(op).is_some() => {
                 let ty = self.infer_uncontextualized_numeric_operands(&[left, right]);
                 self.retain_float_operator(node_id, &ty);
-                return binary_operator_types(op, ty).1;
+                binary_operator_types(op, ty).1
             }
-            None => Type::int(),
+            None => self.check_binary_operands(op, left, right, Type::int()),
         };
-        if numeric_type == Type::float() {
-            if let Some(name) = float_comparison_prelude_name(op) {
-                self.retain_float_operator(node_id, &numeric_type);
-                return self.infer_builtin_binary_call(name, left, right);
-            }
-            if let Some(name) = float_arithmetic_prelude_name(op) {
-                self.retain_float_operator(node_id, &numeric_type);
-                return self.infer_builtin_binary_call(name, left, right);
-            }
+        // Numeric context can choose a recovery type; it is not an admission
+        // witness. Check both divisor operators after observing their operands.
+        self.check_constant_divisor(node_id, op, left, right);
+        result
+    }
+
+    fn infer_contextualized_binary(
+        &mut self,
+        node_id: NodeId,
+        op: BinaryOp,
+        left: &Expr,
+        right: &Expr,
+        numeric_type: Type,
+    ) -> Type {
+        if numeric_type == Type::float()
+            && let Some(name) =
+                float_comparison_prelude_name(op).or_else(|| float_arithmetic_prelude_name(op))
+        {
+            self.retain_float_operator(node_id, &numeric_type);
+            self.infer_builtin_binary_call(name, left, right)
+        } else {
+            self.check_binary_operands(op, left, right, numeric_type)
         }
+    }
+
+    fn check_binary_operands(
+        &mut self,
+        op: BinaryOp,
+        left: &Expr,
+        right: &Expr,
+        numeric_type: Type,
+    ) -> Type {
         let (operand_type, result_type) = binary_operator_types(op, numeric_type);
         let expected = ExpectedType {
             ty: operand_type,

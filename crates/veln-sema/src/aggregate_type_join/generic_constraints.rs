@@ -128,6 +128,18 @@ impl GenericTypeConstraints {
     pub(crate) fn solve(&self, adts: &AdtRegistry) -> Result<Vec<Type>, GenericConstraintFailure> {
         self.parameters.iter().map(|bounds| bounds.solve(adts)).collect()
     }
+
+    pub(crate) fn discard_argument_bounds(&mut self, arguments: &HashSet<usize>) {
+        if arguments.is_empty() {
+            return;
+        }
+        let retain_bound = |bound: &GenericBound| !arguments.contains(&bound.argument);
+        for parameter in &mut self.parameters {
+            parameter.lower.retain(retain_bound);
+            parameter.upper.retain(retain_bound);
+            parameter.equality.retain(retain_bound);
+        }
+    }
 }
 
 impl GenericParameterBounds {

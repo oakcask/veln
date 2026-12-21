@@ -149,9 +149,10 @@ runtime contract, the record has `kind: "contract"`. Its `details` use
 An `Int` division or remainder by zero in a runtime contract predicate
 aborts predicate evaluation without a Boolean result. If that failure reaches
 the test runner, the observed record describes a general runtime failure, not
-a violated contract. The same record kind applies to an uncaught ordinary
-`Int` division by zero, a remainder by zero, or a shift by a count outside
-`0..63`. If [`task::join`](effects.md#concurrency-calls) returns
+a violated contract. The same record kind applies when ordinary `Int`
+division or remainder receives zero at runtime, or when a shift receives a
+count outside `0..63`, and that failure reaches the runner. If
+[`task::join`](effects.md#concurrency-calls) returns
 `Err(JoinError)` for a worker's division by zero, that failure does not by
 itself fail the case.
 
@@ -309,17 +310,25 @@ defines the child-handler restoration and cancellation behavior.
 Parse and semantic error diagnostics in the selected test analysis set block
 the suite before JVM classfile generation or Java launch. The top-level
 status is `blocked`, and the run-level `diagnostics` array contains the
-diagnostics. Hints alone do not block the suite.
+diagnostics. This includes errors for ordinary
+[constant-zero `Int` divisors](types.md#constant-integer-divisors), which
+produce no runtime case failure record. A diagnostic that satisfies a
+[negative doctest](command-test.md#executable-doctests) does not block the
+suite. Hints alone do not block the suite.
 Source identifier casing diagnostics outside the selected test analysis set
 are not reported by that invocation and do not block the selected suite.
 Source-path-derived module identity casing follows the same gate; a blocking
 gate does not launch Java.
 
-Variant-refinement diagnostics remain blocking when recovery retains the
-referenced type or constructor identity. Each discovered selected case then
-has `status: "blocked"`, `reason: "static_gate"`, and no events. The diagnostic
-object preserves the id, details, primary span, and related notes rendered by
-human output.
+Each discovered selected case has `status: "blocked"`,
+`reason: "static_gate"`, and no events when the static diagnostic gate fails.
+The diagnostic object preserves the id, details, primary span, and related
+notes rendered by human output. A variant-refinement error still blocks the
+suite when recovery retains the referenced type or constructor identity.
+The case in `examples/specification/test/static-gate-blocked-json/` checks the
+blocked-case envelope. The
+[check diagnostic contract](diagnostics-json.md#diagnostic-families) defines
+the zero-divisor diagnostic objects used by this gate.
 
 A parse- and semantic-clean selected case is also blocked before Java execution
 when checked-core lowering cannot produce typed IR. Reachable `begin` and

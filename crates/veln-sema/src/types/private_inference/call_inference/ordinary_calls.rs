@@ -1,15 +1,16 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 
 pub(super) fn infer_private_ordinary_call(
     signature: &FunctionSignature,
     args: &[Expr],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     let arguments = args.iter().collect::<Vec<_>>();
-    if let Some(progress) =
-        infer_private_ordinary_instance(signature, &arguments, expected, context)
-    {
+    let (progress, recovery) =
+        infer_private_ordinary_instance(signature, &arguments, expected, context);
+    let ty = if let Some(progress) = progress {
         context.accepted &= progress.arguments_accepted();
         if context.retry_generic_arguments {
             progress.into_result_type()
@@ -18,6 +19,10 @@ pub(super) fn infer_private_ordinary_call(
         }
     } else {
         Type::Unknown
+    };
+    PrivateExprInference {
+        recovery_only: recovery,
+        ..PrivateExprInference::successful(ty)
     }
 }
 
@@ -29,7 +34,10 @@ pub(in super::super) fn infer_private_ordinary_instance(
     args: &[&Expr],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<crate::call_resolution::generic::InstanceProgress> {
+) -> (
+    Option<crate::call_resolution::generic::InstanceProgress>,
+    ResultRecovery,
+) {
     // Even a shape query must be able to complete a referenced lexical
     // monotype from sibling bounds. This permission belongs to this call,
     // not to independent argument subtrees (which retain the no-retry budget).
@@ -52,6 +60,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
     let before = *context.failures;
     context.bindings.begin_inference_transaction();
     let adts = context.adts;
+    let mut rejected_arguments = vec![ResultRecovery::default(); args.len()];
     let instance = (args.len() == signature.params.len())
         .then(|| {
             crate::call_resolution::generic::infer_instance_with_local_completion(
@@ -61,7 +70,10 @@ pub(in super::super) fn infer_private_ordinary_instance(
                 retry,
                 &local_completion,
                 |index, param, retry| {
-                    infer_private_instance_argument(args[index], param, retry, context)
+                    let (argument, recovery) =
+                        infer_private_instance_argument(args[index], param, retry, context);
+                    rejected_arguments[index] = recovery;
+                    argument
                 },
             )
         })
@@ -69,27 +81,47 @@ pub(in super::super) fn infer_private_ordinary_instance(
     if owns_shapes {
         context.independent_shapes = None;
     }
-    if let Some(mut progress) = instance
-        && *context.failures == before
-    {
-        if let Some(signatures) = context.signatures_by_path {
-            signatures.explicit_calls.restrict_recursive_progress(
-                context.bindings.caller(),
-                signature,
-                &mut progress,
-            );
-        }
-        if progress.is_complete() && (retry || local_completion.iter().any(|needed| *needed)) {
-            context.bindings.commit_inference_transaction();
-        } else {
-            context.bindings.rollback_inference_transaction();
-        }
-        Some(progress)
-    } else {
+    let progress = finish_private_ordinary_instance(
+        instance.filter(|_| *context.failures == before),
+        signature,
+        retry,
+        &local_completion,
+        context,
+    );
+    (
+        progress,
+        rejected_arguments
+            .into_iter()
+            .fold(ResultRecovery::default(), |result, arg| result.union(&arg)),
+    )
+}
+
+// Only the completed instance may publish local binding completions.
+fn finish_private_ordinary_instance(
+    instance: Option<crate::call_resolution::generic::InstanceProgress>,
+    signature: &FunctionSignature,
+    retry: bool,
+    local_completion: &[bool],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<crate::call_resolution::generic::InstanceProgress> {
+    let Some(mut progress) = instance else {
         context.bindings.rollback_inference_transaction();
         *context.failures += 1;
-        None
+        return None;
+    };
+    if let Some(signatures) = context.signatures_by_path {
+        signatures.explicit_calls.restrict_recursive_progress(
+            context.bindings.caller(),
+            signature,
+            &mut progress,
+        );
     }
+    if progress.is_complete() && (retry || local_completion.iter().any(|needed| *needed)) {
+        context.bindings.commit_inference_transaction();
+    } else {
+        context.bindings.rollback_inference_transaction();
+    }
+    Some(progress)
 }
 
 // A probe owns its tentative binding completion and failure state. Keep this
@@ -99,7 +131,10 @@ fn infer_private_instance_argument(
     param: &Type,
     retry: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<crate::call_resolution::generic::InstanceArgument> {
+) -> (
+    Option<crate::call_resolution::generic::InstanceArgument>,
+    ResultRecovery,
+) {
     // A local-completion retry may revisit this argument under a new bound,
     // but does not grant independent descendants a fresh contextual budget.
     // Nested calls decide their own local-completion needs from their captures.
@@ -124,10 +159,24 @@ fn infer_private_instance_argument(
     if !retry {
         *context.failures = before;
     }
-    outcome
-        .may_contribute
-        .then_some(crate::call_resolution::generic::InstanceArgument {
+    // A partial selection can also describe a contextual hole in a record:
+    // keep its independent fields available for the next query. Recovery-only
+    // evidence, or refusal of the whole selected value, is not a bound.
+    let rejected_value = outcome.recovery_only.has_recovery()
+        || outcome
+            .selected_constraints
+            .as_ref()
+            .is_some_and(|fact| fact.is_whole());
+    let recovery = if outcome.value_has_divisor_refusal() {
+        ResultRecovery::divisor()
+    } else {
+        ResultRecovery::whole(rejected_value)
+    };
+    let argument = (outcome.may_contribute && !rejected_value).then_some(
+        crate::call_resolution::generic::InstanceArgument {
             ty: outcome.ty,
             accepted: outcome.accepted,
-        })
+        },
+    );
+    (argument, recovery)
 }

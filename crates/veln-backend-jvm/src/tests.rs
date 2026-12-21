@@ -44,6 +44,7 @@ mod effect_injection;
 mod generic_explicit_direct_calls;
 mod harness_constants;
 mod java_helpers_and_mapping;
+mod residual_division;
 mod result_diagnostic_harness;
 mod runtime_integration;
 mod schema_metadata;
@@ -77,6 +78,16 @@ fn lower_source_to_ir(source: &SourceFile) -> TypedProgram {
         lowered.diagnostics
     );
     lowered.ir.expect("source should lower to typed IR")
+}
+
+fn inject_immediate_zero_divisor(operation: &mut IrExpr, expected: veln_ast::BinaryOp) {
+    let IrExprKind::Binary { op, right, .. } = &mut operation.kind else {
+        panic!("fixture should retain a binary operation: {operation:?}");
+    };
+    assert_eq!(*op, expected);
+    assert_eq!(right.kind, IrExprKind::IntConstant(1));
+    // Only change the lowered value, preserving its checked type and source span.
+    right.kind = IrExprKind::IntConstant(0);
 }
 
 fn lower_with_standard_modules_to_ir(text: &str) -> TypedProgram {

@@ -1,0 +1,165 @@
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 9
+
+# Literal division.
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.details"
+equals = {"operator": "/", "divisor": 0}
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 2, "column": 10, "offset": 48}, "end": {"line": 2, "column": 11, "offset": 49}}
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 2, "column": 2, "offset": 40}, "end": {"line": 2, "column": 11, "offset": 49}}}]
+
+# Literal remainder.
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.1.details"
+equals = {"operator": "%", "divisor": 0}
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file": "main.veln", "start": {"line": 6, "column": 10, "offset": 104}, "end": {"line": 6, "column": 11, "offset": 105}}
+
+[[json_assert]]
+path = "diagnostics.1.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 6, "column": 2, "offset": 96}, "end": {"line": 6, "column": 11, "offset": 105}}}]
+
+# Computed division.
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.details"
+equals = {"operator": "/", "divisor": 0}
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file": "main.veln", "start": {"line": 10, "column": 10, "offset": 160}, "end": {"line": 10, "column": 17, "offset": 167}}
+
+[[json_assert]]
+path = "diagnostics.2.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 10, "column": 2, "offset": 152}, "end": {"line": 10, "column": 17, "offset": 167}}}]
+
+# Computed remainder.
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.3.details"
+equals = {"operator": "%", "divisor": 0}
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file": "main.veln", "start": {"line": 14, "column": 10, "offset": 223}, "end": {"line": 14, "column": 17, "offset": 230}}
+
+[[json_assert]]
+path = "diagnostics.3.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 14, "column": 2, "offset": 215}, "end": {"line": 14, "column": 17, "offset": 230}}}]
+
+# Division in the untaken branch.
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.4.details"
+equals = {"operator": "/", "divisor": 0}
+
+[[json_assert]]
+path = "diagnostics.4.span"
+equals = {"file": "main.veln", "start": {"line": 19, "column": 11, "offset": 293}, "end": {"line": 19, "column": 18, "offset": 300}}
+
+[[json_assert]]
+path = "diagnostics.4.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 19, "column": 3, "offset": 285}, "end": {"line": 19, "column": 18, "offset": 300}}}]
+
+# The inner division only; the outer remainder has no computed divisor.
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.5.details"
+equals = {"operator": "/", "divisor": 0}
+
+[[json_assert]]
+path = "diagnostics.5.span"
+equals = {"file": "main.veln", "start": {"line": 26, "column": 15, "offset": 377}, "end": {"line": 26, "column": 22, "offset": 384}}
+
+[[json_assert]]
+path = "diagnostics.5.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 26, "column": 11, "offset": 373}, "end": {"line": 26, "column": 22, "offset": 384}}}]
+
+# The inner remainder only; the outer division has no computed divisor.
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.6.details"
+equals = {"operator": "%", "divisor": 0}
+
+[[json_assert]]
+path = "diagnostics.6.span"
+equals = {"file": "main.veln", "start": {"line": 30, "column": 15, "offset": 444}, "end": {"line": 30, "column": 22, "offset": 451}}
+
+[[json_assert]]
+path = "diagnostics.6.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 30, "column": 11, "offset": 440}, "end": {"line": 30, "column": 22, "offset": 451}}}]
+
+# Addition and multiplication wrap to zero.
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.7.details"
+equals = {"operator": "/", "divisor": 0}
+
+[[json_assert]]
+path = "diagnostics.7.span"
+equals = {"file": "main.veln", "start": {"line": 34, "column": 10, "offset": 507}, "end": {"line": 34, "column": 41, "offset": 538}}
+
+[[json_assert]]
+path = "diagnostics.7.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 34, "column": 2, "offset": 499}, "end": {"line": 34, "column": 41, "offset": 538}}}]
+
+# Shifting drops the last set bit.
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.8.details"
+equals = {"operator": "%", "divisor": 0}
+
+[[json_assert]]
+path = "diagnostics.8.span"
+equals = {"file": "main.veln", "start": {"line": 38, "column": 10, "offset": 594}, "end": {"line": 38, "column": 31, "offset": 615}}
+
+[[json_assert]]
+path = "diagnostics.8.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 38, "column": 2, "offset": 586}, "end": {"line": 38, "column": 31, "offset": 615}}}]

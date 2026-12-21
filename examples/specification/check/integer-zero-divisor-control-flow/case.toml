@@ -1,0 +1,91 @@
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 9
+
+# An independently typed scrutinee makes the match result evidence for both
+# outer operators, regardless of whether the scrutinee itself was refused.
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 5
+column = 14
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 6
+column = 6
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 10
+column = 20
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 13
+column = 14
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 14
+column = 6
+
+# An ill-typed scrutinee blocks both outer diagnostics, not the check of the
+# arm's independent expression.
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `Bool`"
+[diagnostics.span]
+file = "main.veln"
+line = 18
+column = 20
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 19
+column = 12
+
+# The distinct Option variants join to the base, so equality supplies Bool.
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.7.span"
+equals = {"file": "main.veln", "start": {"line": 37, "column": 14, "offset": 504}, "end": {"line": 37, "column": 15, "offset": 505}}
+
+[[json_assert]]
+path = "diagnostics.7.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 37, "column": 10, "offset": 500}, "end": {"line": 37, "column": 15, "offset": 505}}}]
+
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.8.span"
+equals = {"file": "main.veln", "start": {"line": 38, "column": 6, "offset": 511}, "end": {"line": 38, "column": 7, "offset": 512}}
+
+[[json_assert]]
+path = "diagnostics.8.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 38, "column": 2, "offset": 507}, "end": {"line": 38, "column": 7, "offset": 512}}}]

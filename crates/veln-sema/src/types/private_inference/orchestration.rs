@@ -137,6 +137,7 @@ pub(crate) fn infer_private_function_call_site_signature_types(
         }
         let signatures_by_path = signatures_by_path_with_aliases(module, functions, explicit_calls);
         let returns_by_path = returns_by_path(functions);
+        let mut lexical_parameter_bounds = Vec::new();
         for function in module.functions.iter().filter(|function| {
             function_key(function).is_some_and(|key| contributors.contains(&key))
         }) {
@@ -151,8 +152,20 @@ pub(crate) fn infer_private_function_call_site_signature_types(
                     functions,
                     adts,
                     changed: &mut changed,
+                    divisor_candidates: Default::default(),
+                    lexical_parameter_bounds: &mut lexical_parameter_bounds,
                 },
             );
+        }
+        // The local's parameter type is an input requirement, not the type
+        // of an independently supplied argument (which may be wider). Wait
+        // for ordinary constraints to settle, including those forwarded
+        // through another private caller, then use local context as fallback
+        // for still-omitted slots. Keep encounter order within each class.
+        if !changed {
+            for bound in lexical_parameter_bounds {
+                bound.publish(functions, &mut changed);
+            }
         }
     }
 }

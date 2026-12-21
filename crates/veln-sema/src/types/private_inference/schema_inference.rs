@@ -107,28 +107,63 @@ fn infer_private_try(
         expected_error.clone().unwrap_or(Type::Unknown),
     );
     let inner_outcome = context.infer_outcome(inner, Some(&inner_expected));
-    let inner_type = inner_outcome.ty;
     context.accepted &= !context.in_defer;
-    match adt::propagation_result_parts(&inner_type) {
-        Some((value, error)) => PrivateExprInference {
-            ty: value.clone(),
-            may_contribute: true,
-            accepted: expected_error.as_ref().is_none_or(|expected_error| {
-                crate::type_relations::is_assignable_with_registry(
-                    expected_error,
-                    error,
-                    context.adts,
-                )
-            }),
-            recovery_only: inner_outcome.recovery_only,
-            selected_constraints: inner_outcome
-                .selected_constraints
-                .as_ref()
-                .map(|constraints| private_payload_constraints(constraints, 0)),
-            needs_constructor_context: false,
-        },
-        None if inner_type == Type::Unknown => PrivateExprInference::successful(Type::Unknown),
-        None => PrivateExprInference::rejected(Type::Unknown),
+    let Some((value, error)) = adt::propagation_result_parts(&inner_outcome.ty) else {
+        return if inner_outcome.ty == Type::Unknown {
+            PrivateExprInference::successful(Type::Unknown)
+        } else {
+            PrivateExprInference::rejected(Type::Unknown)
+        };
+    };
+    let mut outcome = project_private_try_success(
+        &inner_outcome,
+        value,
+        error,
+        expected_error.as_ref(),
+        context,
+    );
+    // A block can establish a tail's type even when evaluating its prefix was
+    // refused. This is separate from payload facts: a refused Err payload does
+    // not, by itself, taint an independent Ok.
+    if matches!(
+        inner.kind,
+        ExprKind::Begin { .. } | ExprKind::BranchBody { .. }
+    ) && inner_outcome.divisor_refusals.present
+        && !inner_outcome.accepted
+        && !inner_outcome.has_rejected_value()
+    {
+        outcome.selected_constraints = None;
+        outcome = outcome.with_divisor_refusal(true);
+    }
+    outcome
+}
+
+fn project_private_try_success(
+    inner: &PrivateExprInference,
+    value: &Type,
+    error: &Type,
+    expected_error: Option<&Type>,
+    context: &PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    let compatible = expected_error.is_none_or(|expected_error| {
+        crate::type_relations::is_assignable_with_registry(expected_error, error, context.adts)
+    });
+    // Propagation reads only the successful payload of the resolved compiler Result.
+    let success_payload = |fact: &crate::semantic_model::ResultRecovery| {
+        private_payload_constraints(fact, Type::COMPILER_RESULT_IDENTITY, "Ok", 0)
+    };
+    PrivateExprInference {
+        ty: value.clone(),
+        accepted: compatible,
+        operator_type_evidence: Some(
+            compatible
+                && expected_error.is_none_or(|_| crate::semantic_model::type_is_ground(error))
+                && !context.in_defer
+                && inner.may_contribute,
+        ),
+        recovery_only: success_payload(&inner.recovery_only),
+        selected_constraints: inner.selected_constraints.as_ref().map(success_payload),
+        ..PrivateExprInference::successful(Type::Unknown)
     }
 }
 
@@ -169,6 +204,8 @@ fn infer_schema_call(
             ty: Type::Unknown,
             may_contribute: false,
             accepted: false,
+            operator_type_evidence: None,
+            divisor_refusals: Default::default(),
             recovery_only: Default::default(),
             selected_constraints: None,
             needs_constructor_context: false,

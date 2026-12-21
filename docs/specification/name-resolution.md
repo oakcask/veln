@@ -633,9 +633,12 @@ access in these positions; an unrelated companion gains no such access.
 A failed lookup does not use an inaccessible declaration's result type to
 admit the enclosing argument. An ambiguous bare name remains rejected even
 when it has a compiler prelude signature. The checker does not select that
-signature as a fallback to admit the enclosing argument. A visible non-callable
-local still shadows an imported function, even when that function's return
-type would fit.
+signature as a fallback to admit the enclosing argument. A visible local
+binding also wins over a same-spelled current-module or imported function as
+the target of a bare call, including after `|>`. If the local is not callable,
+the checker does not fall back to the function declaration. The selected
+binding's type, not the shadowed declaration's signature, supplies any
+[monomorphic call constraints](types.md#inference-rules).
 
 A later valid block tail cannot restore a missing, ambiguous, inaccessible,
 or unsupported call. In particular, calling a record field as

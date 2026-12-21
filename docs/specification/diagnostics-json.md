@@ -500,12 +500,16 @@ diagnostic without an additional type error from the recovery result.
 The producer-admission
 [`human`](../../examples/specification/check/generic-joint-public-admission-producers-human/)
 and [`JSON`](../../examples/specification/check/generic-joint-public-admission-producers-json/)
-examples also corroborate static failures whose recovery types could fit the
-argument:
+examples corroborate static failures whose recovery types could fit the
+argument, including remainder by zero. The argument-probe case in
+`examples/specification/check/integer-zero-divisor-probe-recovery/`
+checks division by zero. These failures include:
 
-- A literal zero remainder divisor reports `type.remainder_by_zero` at the divisor.
+- A constant-zero `Int` divisor reports `type.division_by_zero` or
+  `type.remainder_by_zero` at the divisor.
 - An out-of-range literal shift count reports `type.invalid_shift_count` at the count.
-- An incompatible enclosing `Result` error type reports `type.mismatch` at the `?` expression.
+- An incompatible enclosing `Result` error type reports `type.mismatch` at
+  the operand of `?`.
 - A malformed wildcard annotation reports `type.invalid_annotation` at the `let` statement.
 - A context-free discarded `None` reports `type.inference_ambiguous` at the constructor.
 
@@ -1768,19 +1772,38 @@ The checked
 [`Float literal range error JSON`](../../examples/specification/check/float-literal-range-errors-json/)
 case fixes the overflow and underflow details.
 
-A remainder divisor written as an integer zero literal reports one
-`type.remainder_by_zero` diagnostic with kind `type`, message
-`remainder divisor is zero`, and details `operator: "%"` and `divisor: 0`.
-Each such divisor in one predicate reports its own diagnostic. The primary span
-selects that divisor expression. One related entry has `kind: "operation"`,
-message `Remainder operation is here.`, and the span of the remainder operation
-that uses that divisor.
-Decimal-integer, binary, hexadecimal, parenthesized, and negated zero literals
-receive this diagnostic. Computed expressions such as `1 - 1` remain runtime
-checked. A non-`Int` zero such as `0.0` reports only its operand
-`type.mismatch`. The same diagnostic rules apply in function and test contract
-predicates and in hole `satisfy` predicates; schema validation predicates
-reject `%` as unsupported syntax.
+For ordinary `/` or `%`, the checker reports one error of kind `type` at
+the divisor expression when both operands are independently typed as `Int`
+and the divisor [evaluates to a constant zero](types.md#constant-integer-divisors).
+A type used only for error recovery does not establish an operand's type.
+For `/`, the ID is `type.division_by_zero` and the message is `division divisor
+is zero`.
+For `%`, the ID is `type.remainder_by_zero` and the message is `remainder
+divisor is zero`. The details contain `operator` (`"/"` or `"%"`) and
+numeric `divisor: 0`. One related entry selects the complete operation and
+has `kind: "operation"` and message `Division operation is here.` or
+`Remainder operation is here.`. The checked examples
+`examples/specification/check/integer-zero-divisors-human/case.toml` and
+`examples/specification/check/integer-zero-divisors-json/case.toml` verify
+these projections. A [valid `?` projection](types.md#constant-integer-divisors)
+can establish the dividend's type even when an earlier statement in its
+operand block has a zero-divisor diagnostic. Each offending operator then has
+its own diagnostic and related operation span. An incompatible enclosing
+`Result` error type or a deferred projection prevents the outer zero-divisor
+diagnostic, not the diagnostic from the earlier statement. The checked example
+in `examples/specification/check/integer-zero-divisor-try-evidence/` asserts
+these ranges and omissions.
+
+In [contract predicates](contracts.md) and
+hole `satisfy` predicates, each literal integer zero remainder divisor still
+reports `type.remainder_by_zero` with the same details and related span.
+Decimal, binary, and hexadecimal zero literals qualify even when grouped or
+negated, as in `(-0x0)`. A computed zero such as `1 - 1` does not qualify:
+those predicate rules do not use the ordinary constant-divisor test.
+An immutable module initializer with a literal integer zero remainder divisor
+reports `type.remainder_by_zero` alongside `value.module_initializer_unsupported`.
+The initializer gate does not add a zero-divisor diagnostic for a computed
+zero. Schema validation predicates reject `%` as unsupported syntax.
 
 An invalid remainder operand preserves the diagnostic for the operand itself.
 A missing field in a contract predicate uses `contract.field_missing`; the

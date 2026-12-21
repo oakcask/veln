@@ -1,0 +1,230 @@
+type Box
+	Box(Int)
+end
+
+fn relay(value)
+	value
+end
+
+fn make(value: Int)
+	[]
+end
+
+fn refused(flag: Bool, x: Int) -> ()
+	let box: Box = if flag
+		Box(x / 0)
+	else
+		Box(x)
+	end
+	let selected: Bool = match box
+		Box(0) => false
+		_ => true
+	end
+	relay(selected)
+	let bad: Vec<Int> = make(x / 0)
+	()
+end
+
+fn independent() -> Vec<Bool>
+	relay(1)
+	make(1)
+end
+
+fn pair(value, divisor: Int) -> ()
+	()
+end
+
+fn refused_pair(x: Int) -> ()
+	pair(false, x % 0)
+end
+
+fn admitted_pair() -> ()
+	pair(1, 1)
+end
+
+fn from_match(value: Int)
+	[]
+end
+
+fn refused_match(x: Int) -> Vec<Int>
+	match x % 0
+		payload => from_match(payload)
+	end
+end
+
+fn admitted_match() -> Vec<Bool>
+	from_match(1)
+end
+
+fn from_try(value) -> ()
+	()
+end
+
+fn refused_try(x: Int, r: Result<Int, Int>) -> Result<Int, Int>
+	let projected: Int = begin
+		let _ = x / 0
+		r
+	end? % 1
+	from_try(projected)
+	r
+end
+
+fn admitted_try() -> ()
+	from_try(false)
+end
+
+fn block_pair(value, other: Int) -> ()
+	()
+end
+
+fn refused_block(x: Int) -> ()
+	block_pair(false, begin
+		let _ = x / 0
+		1
+	end)
+end
+
+fn admitted_block() -> ()
+	block_pair(1, 1)
+end
+
+fn nonzero_block_pair(value, other: Int) -> ()
+	()
+end
+
+fn admitted_nonzero_block(x: Int) -> ()
+	nonzero_block_pair(false, begin
+		let _ = x / 1
+		1
+	end)
+end
+
+fn mismatched_nonzero_block() -> ()
+	nonzero_block_pair(1, 1)
+end
+
+fn fixed(value: Bool, other: Int) -> ()
+	()
+end
+
+fn refused_fixed(value, x: Int) -> ()
+	fixed(value, x / 0)
+end
+
+fn admitted_fixed() -> ()
+	refused_fixed(1, 1)
+end
+
+fn nonzero_fixed(value, x: Int) -> ()
+	fixed(value, x / 1)
+end
+
+fn mismatched_nonzero_fixed() -> ()
+	nonzero_fixed(1, 1)
+end
+
+fn refused_saved(x: Int) -> ()
+	let bad: Int = x / 0
+	pair(false, bad)
+end
+
+fn saved_with_written(value, other: Int, written: Bool) -> ()
+	()
+end
+
+fn refused_saved_with_written(x: Int) -> ()
+	let bad: Int = x / 0
+	saved_with_written(false, bad, 1)
+end
+
+fn admitted_saved_with_written() -> ()
+	saved_with_written(1, 1, false)
+end
+
+fn nonzero_saved_pair(value, other: Int) -> ()
+	()
+end
+
+fn admitted_nonzero_saved(x: Int) -> ()
+	let good: Int = x / 1
+	nonzero_saved_pair(false, good)
+end
+
+fn mismatched_nonzero_saved() -> ()
+	nonzero_saved_pair(1, 1)
+end
+
+fn shadowed(value) -> ()
+	()
+end
+
+fn accept_bool(value: Bool) -> ()
+	()
+end
+
+fn scoped_pipeline() -> ()
+	let _ = begin
+		let shadowed = accept_bool
+		false |> shadowed()
+	end
+	shadowed(1)
+end
+
+fn collection_argument(value) -> ()
+	()
+end
+
+fn refused_collection_block(x: Int) -> ()
+	collection_argument(begin
+		let _ = [x / 0]
+		false
+	end)
+end
+
+fn independent_collection_argument() -> ()
+	collection_argument(1)
+end
+
+fn generic<T>(value: T, other: Int) -> Int
+	other
+end
+
+fn saved_generic_argument(value, x: Int) -> ()
+	let saved: Int = generic(1, x / 0)
+	fixed(value, saved)
+end
+
+fn independent_generic_argument() -> ()
+	saved_generic_argument(1, 1)
+end
+
+fn pass_vec(xs: Vec<Int>) -> Vec<Int>
+	xs
+end
+
+fn empty_vec()
+	[]
+end
+
+fn contextual_local_pipeline() -> Vec<Int>
+	let local = pass_vec
+	empty_vec() |> local()
+end
+
+fn saved_guard_or_statement(guarded, blocked, x: Int) -> ()
+	let from_guard: Int = if x / 0 == 0
+		1
+	else
+		2
+	end
+	let from_block = begin
+		let _ = x % 0
+		1
+	end
+	fixed(guarded, from_guard)
+	fixed(blocked, from_block)
+end
+
+fn independently_constrain_saved() -> ()
+	saved_guard_or_statement(1, 1, 1)
+end

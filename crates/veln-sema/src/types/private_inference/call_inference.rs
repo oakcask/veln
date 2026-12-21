@@ -6,6 +6,9 @@ pub(super) use row_calls::replay_private_row_comparisons;
 mod constructor_calls;
 use constructor_calls::infer_private_constructor_call;
 
+mod fixed_arguments;
+use fixed_arguments::{infer_private_fixed_call, infer_private_monomorphic_arguments};
+
 mod ordinary_calls;
 use ordinary_calls::infer_private_ordinary_call;
 pub(super) use ordinary_calls::infer_private_ordinary_instance;
@@ -35,38 +38,74 @@ pub(super) fn infer_private_signature_call_outcome(
         context.bindings.record_defer_reference(callee);
         return infer_private_constructor_call(constructor, args, expected, context);
     }
-    let instance_result = matches!(callee.kind, ExprKind::TypeApply { .. })
-        || callee.callee_name_path().is_some_and(|path| {
-            matches!(path, [name] if context.bindings.visible_index(name)
-                .is_some_and(|index| context.bindings[index].private_recovery_only.has_recovery()))
-        });
-    let rejected_selection = callee.callee_name_path().is_some_and(|path| {
-        matches!(path, [name] if context.bindings.visible_index(name).is_some_and(|index| {
-            context.bindings[index].private_selected_constraints.as_ref().is_some_and(|fact| fact.has_recovery())
-        }))
+    let lexical = match callee.callee_name_path() {
+        Some([name]) => context.bindings.visible_index(name),
+        _ => None,
+    }
+    .map(|index| &context.bindings[index]);
+    let refused_callee =
+        lexical.is_some_and(|binding| binding.private_recovery_only.has_recovery());
+    let rejected_selection = lexical
+        .and_then(|binding| binding.private_selected_constraints.as_ref())
+        .is_some_and(|fact| fact.has_recovery());
+    let divisor_callee = lexical.and_then(|binding| {
+        required_callee_divisor_refusal(
+            &binding.private_recovery_only,
+            binding.private_selected_constraints.as_ref(),
+        )
     });
-    let ty = infer_private_signature_call_type(callee, args, expected, context);
-    let mut outcome = PrivateExprInference::successful(ty);
-    outcome.recovery_only =
-        crate::semantic_model::ResultRecovery::whole(instance_result && !context.accepted);
-    outcome.selected_constraints =
-        rejected_selection.then(|| crate::semantic_model::ResultRecovery::whole(true));
+    if let Some(refusal) = divisor_callee {
+        // Check independent operands, but invoking a value that was never
+        // produced cannot commit any argument completion or yield a value.
+        context.bindings.begin_inference_transaction();
+        let outcome = infer_private_non_constructor_call(callee, args, expected, context);
+        context.bindings.rollback_inference_transaction();
+        return outcome.with_required_input_refusal(refusal);
+    }
+    let mut outcome = infer_private_non_constructor_call(callee, args, expected, context);
+    if refused_callee && !context.accepted {
+        outcome = outcome.with_rejected_result(true);
+    }
+    // Failure to select an explicit instance withholds its type evidence. An
+    // independently typed alternative can still contribute unless a required
+    // input evaluation was itself refused.
+    if rejected_selection
+        || (matches!(callee.kind, ExprKind::TypeApply { .. }) && !context.accepted)
+    {
+        outcome.selected_constraints = Some(crate::semantic_model::ResultRecovery::whole(true));
+    }
     outcome
 }
 
-fn infer_private_signature_call_type(
+// Both recovery channels describe the selected callable value; invoking it
+// requires producing that value even if its function type is already known.
+fn required_callee_divisor_refusal(
+    recovery: &crate::semantic_model::ResultRecovery,
+    selection: Option<&crate::semantic_model::ResultRecovery>,
+) -> Option<crate::semantic_model::ResultRecovery> {
+    std::iter::once(recovery)
+        .chain(selection)
+        .find(|fact| fact.has_divisor_refusal())
+        .map(|fact| fact.required())
+}
+
+fn infer_private_non_constructor_call(
     callee: &Expr,
     args: &[Expr],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     context.bindings.record_defer_reference(callee);
     if matches!(callee.kind, ExprKind::TypeApply { .. }) {
         return infer_private_explicit_call(callee, args, context)
-            .or_else(|| infer_private_compiler_known_call(callee, args, expected, context))
+            .or_else(|| {
+                infer_private_compiler_known_call(callee, args, expected, context).map(|ty| {
+                    PrivateExprInference::successful(ty).with_rejected_result(!context.accepted)
+                })
+            })
             .unwrap_or_else(|| {
                 context.accepted = false;
-                Type::Unknown
+                PrivateExprInference::successful(Type::Unknown)
             });
     }
     let ExprKind::NamePath { segments, .. } = &callee.kind else {
@@ -80,7 +119,7 @@ fn infer_private_signature_call_type(
         }
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
-        return Type::Unknown;
+        return PrivateExprInference::successful(Type::Unknown);
     };
     // A lexical value shadows every declaration/prelude, even when it is not
     // callable. Read the callable's result (which may itself be a function),
@@ -99,13 +138,13 @@ fn infer_private_signature_call_type(
         return return_type;
     }
     if let Some(return_type) = private_declared_call_return(segments, context) {
-        return return_type.clone();
+        return PrivateExprInference::successful(return_type.clone());
     }
     infer_private_prelude_call(segments, args, expected, context).unwrap_or_else(|| {
         // A missing callee is not an incomplete lexical monotype. Retain an
         // unknown for recovery, but do not admit the containing argument.
         context.accepted = false;
-        Type::Unknown
+        PrivateExprInference::successful(Type::Unknown)
     })
 }
 
@@ -163,7 +202,7 @@ fn infer_private_binding_call(
     args: &[Expr],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     let binding = &context.bindings[index];
     context.accepted &= !binding.private_recovery_only.has_recovery()
         && binding
@@ -176,7 +215,7 @@ fn infer_private_binding_call(
             .is_some_and(|signatures| signatures.explicit_calls.supports_inference(&scheme))
         {
             context.accepted = false;
-            return Type::Unknown;
+            return PrivateExprInference::successful(Type::Unknown);
         }
         return infer_private_ordinary_call(&scheme, args, expected, context);
     }
@@ -193,7 +232,7 @@ fn infer_private_lexical_call(
     declared_row: Option<String>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     if let Type::Function {
         params,
         variadic,
@@ -214,8 +253,7 @@ fn infer_private_lexical_call(
                 context,
             );
         }
-        infer_private_monomorphic_arguments(&params, variadic.as_deref(), args, context);
-        *return_type
+        infer_private_fixed_call(&params, variadic.as_deref(), *return_type, args, context)
     } else {
         context.bindings.begin_inference_transaction();
         *context.failures += 1;
@@ -224,7 +262,7 @@ fn infer_private_lexical_call(
         }
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
-        Type::Unknown
+        PrivateExprInference::successful(Type::Unknown)
     }
 }
 
@@ -233,7 +271,7 @@ fn infer_private_declared_signature_call(
     args: &[Expr],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<Type> {
+) -> Option<PrivateExprInference> {
     let signature = private_declared_call_signature(segments, context)?.clone();
     if !signature.type_parameters.is_empty() {
         // Match omitted-call admission in the body checker and effect
@@ -245,7 +283,7 @@ fn infer_private_declared_signature_call(
             .supports_inference(&signature)
         {
             context.accepted = false;
-            return Some(Type::Unknown);
+            return Some(PrivateExprInference::successful(Type::Unknown));
         }
         return Some(infer_private_ordinary_call(
             &signature, args, expected, context,
@@ -258,7 +296,7 @@ fn infer_private_known_signature_call(
     signature: FunctionSignature,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     // Ordinary type inference deliberately excludes joint type/row binders.
     if signature.type_parameters.is_empty()
         && let Some(row) = call_bound_effect_row(
@@ -277,13 +315,13 @@ fn infer_private_known_signature_call(
             context,
         );
     }
-    infer_private_monomorphic_arguments(
+    infer_private_fixed_call(
         &signature.params,
         signature.variadic.as_ref(),
+        signature.return_type,
         args,
         context,
-    );
-    signature.return_type
+    )
 }
 
 fn infer_private_prelude_call(
@@ -291,7 +329,7 @@ fn infer_private_prelude_call(
     args: &[Expr],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<Type> {
+) -> Option<PrivateExprInference> {
     // Missing declarations may use compiler prelude signatures. An ambiguous
     // source name is instead a conclusive refusal, including in shape queries.
     if matches!(
@@ -299,7 +337,7 @@ fn infer_private_prelude_call(
         crate::types::signatures::FunctionLookup::Ambiguous
     ) {
         context.accepted = false;
-        return Some(Type::Unknown);
+        return Some(PrivateExprInference::successful(Type::Unknown));
     }
     if let Some(signature) = crate::prelude::source_less_scheme(segments, context.current_package) {
         return Some(infer_private_ordinary_call(
@@ -321,8 +359,13 @@ fn infer_private_prelude_call(
             (params, result)
         }
     };
-    infer_private_monomorphic_arguments(&params, None, args, context);
-    Some(return_type)
+    Some(infer_private_fixed_call(
+        &params,
+        None,
+        return_type,
+        args,
+        context,
+    ))
 }
 
 fn private_declared_call_signature<'a>(
@@ -388,9 +431,10 @@ fn infer_private_explicit_call(
     callee: &Expr,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<Type> {
+) -> Option<PrivateExprInference> {
     let Some(instance) = private_explicit_call_type(callee, context).map(|i| i.into_owned()) else {
-        return infer_private_explicit_recovery(callee, args, context);
+        return infer_private_explicit_recovery(callee, args, context)
+            .map(PrivateExprInference::successful);
     };
     // A shape query still advances valid argument completion in its scratch
     // lexical state: this call may precede another use in a block. Keep the
@@ -400,17 +444,25 @@ fn infer_private_explicit_call(
         .then(|| instance.result.as_type().clone());
     if !instance.recursive_instance_accepted {
         infer_rejected_explicit_arguments(args, None, context);
-        return Some(independent_result.unwrap_or(Type::Unknown));
+        return Some(PrivateExprInference::successful(
+            independent_result.unwrap_or(Type::Unknown),
+        ));
     }
-    let result = if let Some(row) = &instance.call_bound_row {
-        let result =
-            infer_private_row_call(&instance.params, None, &instance.result, row, args, context);
-        independent_result.unwrap_or(result)
+    let mut outcome = if let Some(row) = &instance.call_bound_row {
+        infer_private_row_call(&instance.params, None, &instance.result, row, args, context)
     } else {
-        infer_private_monomorphic_arguments(&instance.params, None, args, context);
-        instance.result.as_type().clone()
+        infer_private_fixed_call(
+            &instance.params,
+            None,
+            instance.result.as_type().clone(),
+            args,
+            context,
+        )
     };
-    Some(result)
+    if let Some(ty) = independent_result {
+        outcome.ty = ty;
+    }
+    Some(outcome)
 }
 
 fn infer_private_explicit_recovery(
@@ -550,58 +602,5 @@ fn private_explicit_call_type<'a>(
         explicit
             .get(callee, context.current_module, context.current_package)
             .map(std::borrow::Cow::Borrowed)
-    }
-}
-
-// Argument admission owns the transaction independently of fixed-result shape
-// discovery. A rejected argument must not complete a preceding scratch local.
-fn infer_private_monomorphic_arguments(
-    params: &[Type],
-    variadic: Option<&Type>,
-    args: &[Expr],
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) {
-    let failures = *context.failures;
-    context.bindings.begin_inference_transaction();
-    let mut accepted =
-        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
-    if !accepted {
-        *context.failures += 1;
-    }
-    let mut comparisons = Vec::with_capacity(args.len());
-    for (index, arg) in args.iter().enumerate() {
-        let outcome = if let Some(param) = params.get(index).or(variadic) {
-            context.infer_expected_outcome(arg, param)
-        } else {
-            context.infer_outcome(arg, None)
-        };
-        accepted &= outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown;
-        if let Some(param) = params.get(index).or(variadic) {
-            comparisons.push((param, outcome.ty));
-        }
-    }
-    // A refusal already diagnosed by name/type-application validation may not
-    // increment this query's failure counter. It still rejects the whole call
-    // and cannot complete a preceding operand's scratch monotype.
-    let admission = crate::types::admission::admit(
-        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len()),
-        accepted && *context.failures == failures,
-        comparisons
-            .iter()
-            .map(|(expected, actual)| (*expected, actual)),
-        &Default::default(),
-        context.adts,
-    );
-    #[cfg(test)]
-    crate::types::admission::assert_agreement(
-        "private monomorphic",
-        accepted && *context.failures == failures,
-        &admission,
-    );
-    if admission.is_some() {
-        context.bindings.commit_inference_transaction();
-    } else {
-        context.bindings.rollback_inference_transaction();
-        context.accepted = false;
     }
 }

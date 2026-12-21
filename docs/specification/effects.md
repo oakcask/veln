@@ -110,6 +110,9 @@ arguments with a corresponding parameter receive that context. Independently
 resolved explicit substitutions remain usable even when another written type
 argument, or a nested part of one, is unresolved. This preserves known parameter
 structure, not an accepted outer instance or tentative argument-local completion.
+For an application with a refused zero divisor, known parameter structure can
+still guide argument checking but does not supply
+[private-signature constraints](types.md#constant-integer-divisors).
 Unresolved ordinary binders, rejected inferred ordinary solutions, unsolved
 call-bound rows, and rejected row solutions do not supply known context. If the
 result constraint rejects the nested joint call, neither its invocation effects
@@ -255,20 +258,26 @@ argument-evaluation effects, but not the enclosing callee's invocation effects
 or tentative local completion. The
 [`refuse_argument_statement` and `refuse_argument_prefix` checks](typing/README.md#refusal-in-an-argument-block)
 compare the absence of invocation effects when a direct non-tail line has
-a literal-operator refusal or an exact unresolved or ambiguous lookup.
+an operator admission refusal or an exact unresolved or ambiguous lookup.
 Completing a block-local monotype before its scope ends or using a legal Unit
 deferred computation does not reject the argument; an otherwise valid call still
 contributes its invocation effects.
 
 Static rejection also applies when the expression has the expected type:
-literal zero remainder divisors, out-of-range literal shift counts, and `?`
-with an incompatible enclosing `Result` error type do not certify an argument.
-Discarding an initializer with a wildcard does not hide an invalid annotation
-or a constructor that needs type context. The producer-admission
+[constant-zero `Int` divisors](types.md#constant-integer-divisors),
+out-of-range literal shift counts, and `?` with an incompatible enclosing
+`Result` error type do not certify an argument. Discarding an initializer
+with a wildcard does not hide an invalid annotation or a constructor that
+needs type context. For zero divisors, the producer-admission
 [`JSON`](../../examples/specification/check/generic-joint-public-admission-producers-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-admission-producers-human/)
-examples corroborate the original failures, retained argument effects, and
-later independent local completion, alongside accepted controls.
+examples use remainder. They check the failure, retained argument effects,
+and later independent local completion. The independent
+comparison for [`refuse_argument_statement` and `refuse_argument_prefix`](typing/README.md#refusal-in-an-argument-block)
+checks both division and remainder with an effectful callee. A call through a
+local function binding whose initializer was refused for a zero divisor also
+adds no invocation effects. Its written function type can still guide argument
+checking, and independently admitted argument evaluations retain their effects.
 
 A valid local function-type annotation preserves nominal effect identity in its
 module, package, import, and companion-access context. Adding that annotation to
@@ -1287,6 +1296,12 @@ with the handler declaration in a related note. The argument-error
 [`human`](../../examples/specification/check/generic-handler-argument-errors-human/)
 and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-json/)
 examples check this rejection without exporting a contextual instance.
+
+A zero-divisor refusal in a construction argument can prevent the handled
+expression from supplying an argument to an enclosing call. That call does
+not contribute invocation effects. The
+[typing rule for refused inputs](types.md#constant-integer-divisors) governs
+this boundary; it is distinct from effect accounting for the handler itself.
 
 For a list, let entry `i` handle `E_i`, let `A_i` be its context-argument
 effects, let `D_i` be its handler declaration effects, and let `R_(n+1)` be

@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 use crate::types::TypeParameterIdentityContext;
 
 pub(crate) fn private_tail_can_use_expected(
@@ -181,14 +182,15 @@ pub(crate) fn infer_private_function_tail_type(
         adts,
         &mut failures,
     );
-    // A selected rejected value cannot determine the private return either.
-    // Do not substitute body-wide admission here: independent clean tails can
-    // still contribute despite a rejected statement elsewhere in the body.
-    if !outcome.recovery_only.has_recovery()
-        && outcome
-            .selected_constraints
-            .as_ref()
-            .is_none_or(|fact| !fact.has_recovery())
+    // A selected rejected value cannot determine the private return. An
+    // aggregate can still have an independent type bound from clean members
+    // even though evaluating the whole aggregate is refused. In the absence
+    // of explicit selection evidence, ignore unrelated errors in the body.
+    if !outcome
+        .selected_constraints
+        .as_ref()
+        .unwrap_or(&outcome.recovery_only)
+        .has_recovery()
     {
         outcome.ty
     } else {
@@ -224,22 +226,43 @@ pub(super) fn infer_private_body_type(
         retry_generic_arguments: true,
         independent_shapes: None,
         numeric_shapes: Default::default(),
+        divisor_refusals: Default::default(),
         numeric_shape_only: false,
         effect_declarations: None,
         accepted: true,
         in_defer: false,
     };
-    infer_private_body_lines(body, expected, &mut context)
+    infer_private_body_lines(body, expected, &mut context).tail
+}
+
+pub(super) struct PrivateBodyInference {
+    tail: PrivateExprInference,
+    statement_refused: bool,
+}
+
+impl PrivateBodyInference {
+    pub(super) fn into_block_value(self) -> PrivateExprInference {
+        let mut tail = self.tail;
+        // An independent tail can establish the body type, but a block
+        // produces no value when a required statement was refused. Attach
+        // the refusal to this result so aggregate siblings can stay clean.
+        if self.statement_refused {
+            tail.recovery_only = ResultRecovery::divisor_statement();
+            tail.selected_constraints = None;
+        }
+        tail
+    }
 }
 
 pub(super) fn infer_private_body_lines(
     body: &[BodyLine],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> PrivateExprInference {
+) -> PrivateBodyInference {
     let binding_count = context.bindings.len();
     let mut tail = PrivateExprInference::successful(Type::unit());
     let mut body_may_contribute = true;
+    let mut statement_refused = false;
     for (index, line) in body.iter().enumerate() {
         let line_expected = (index + 1 == body.len()).then_some(expected).flatten();
         let (line_tail, line_may_contribute) = if context.expected_is_admitted
@@ -266,8 +289,11 @@ pub(super) fn infer_private_body_lines(
             // complete queries still infer and complete block-local monotypes.
             (context.infer_outcome(expr, line_expected), true)
         } else {
-            infer_private_body_line(line, line_expected, context)
+            infer_private_body_line(line, line_expected, context, &mut statement_refused)
         };
+        if index + 1 != body.len() {
+            statement_refused |= line_tail.value_has_divisor_refusal();
+        }
         tail = line_tail;
         body_may_contribute &= line_may_contribute;
     }
@@ -277,21 +303,24 @@ pub(super) fn infer_private_body_lines(
     context.accepted &= context.bindings[binding_count..]
         .iter()
         .all(|binding| binding.generic_scheme.is_some() || !binding.ty.contains_unknown());
-    // Capture the tail value's own evidence before combining body admission.
-    // A rejected preceding statement neither certifies that computation nor
-    // poisons an independent clean tail; negative tail provenance also survives.
+    // Function return inference can use an independent tail even when a
+    // preceding statement was refused.
     if tail.selected_constraints.is_none() && tail.accepted && tail.may_contribute {
         tail.selected_constraints = Some(tail.recovery_only.clone());
     }
     tail.may_contribute &= body_may_contribute;
     tail.accepted &= context.accepted;
-    tail
+    PrivateBodyInference {
+        tail,
+        statement_refused,
+    }
 }
 
 fn infer_private_body_line(
     line: &BodyLine,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
+    statement_refused: &mut bool,
 ) -> (PrivateExprInference, bool) {
     match &line.kind {
         BodyLineKind::Let {
@@ -299,7 +328,14 @@ fn infer_private_body_line(
             annotation,
             expr,
             ..
-        } => infer_private_let_line(line, pattern, annotation.as_deref(), expr, context),
+        } => infer_private_let_line(
+            line,
+            pattern,
+            annotation.as_deref(),
+            expr,
+            context,
+            statement_refused,
+        ),
         BodyLineKind::Expr { expr } => (context.infer_outcome(expr, expected), true),
         BodyLineKind::Defer { body, .. } => {
             context.bindings.prepare_defer_body(body);
@@ -311,16 +347,17 @@ fn infer_private_body_line(
             // Like the body checker, infer the deferred result without an
             // expected type, then require Unit. Child rejection already lives
             // in the context and must survive the statement's recovery shape.
-            let actual = context.infer_body(body, None);
+            let actual = context.infer_body_outcome(body, None);
             context.bindings.end_defer_capture();
-            context.accepted &= actual == Type::Unknown
+            context.accepted &= actual.ty == Type::Unknown
                 || crate::type_relations::is_assignable_with_registry(
                     &Type::unit(),
-                    &actual,
+                    &actual.ty,
                     context.adts,
                 );
             context.expected_is_admitted = expected_is_admitted;
             context.in_defer = in_defer;
+            *statement_refused |= actual.whole_value_has_divisor_refusal();
             (PrivateExprInference::successful(Type::unit()), true)
         }
     }
@@ -332,6 +369,7 @@ fn infer_private_let_line(
     annotation: Option<&str>,
     expr: &Expr,
     context: &mut PrivateSignatureInferContext<'_, '_>,
+    statement_refused: &mut bool,
 ) -> (PrivateExprInference, bool) {
     let (alias_source, refinement_source) = private_let_alias_sources(pattern, expr, context);
     let failures_before = *context.failures;
@@ -362,36 +400,13 @@ fn infer_private_let_line(
                 context,
             )
         };
-    let pattern_accepted = private_let_pattern_accepted(
+    context.accepted &= initializer_accepted;
+    let count = register_private_let_bindings(
         pattern,
         &ty,
-        context.bindings,
-        context.current_module,
-        context.uses,
-        context.adts,
-    );
-    context.accepted &= initializer_accepted && pattern_accepted;
-    let count = context.bindings.len();
-    if pattern_accepted {
-        collect_typed_let_pattern_bindings(
-            pattern,
-            &ty,
-            context.current_module,
-            context.uses,
-            context.adts,
-            context.bindings,
-        );
-    } else {
-        // Keep the existing private-signature recovery shape for rejected
-        // declarations. This cannot certify an invocation: rejection remains
-        // in the enclosing query, independently of all recovered local types.
-        collect_pattern_bindings(pattern, &ty, context.bindings);
-    }
-    apply_result_recovery_to_pattern(pattern, &recovery_only, &mut context.bindings[count..]);
-    apply_selected_constraints_to_pattern(
-        pattern,
+        &recovery_only,
         selected_constraints.as_ref(),
-        &mut context.bindings[count..],
+        context,
     );
     if context.bindings.len() > count {
         context.bindings.link_monotype_alias(count, alias_source);
@@ -407,10 +422,72 @@ fn infer_private_let_line(
     if let Some(binding) = context.bindings.get_mut(count) {
         binding.generic_scheme = scheme;
     }
+    *statement_refused |=
+        let_initializer_refuses_statement(pattern, &recovery_only, selected_constraints.as_ref());
     (
         PrivateExprInference::successful(Type::unit()),
         may_contribute,
     )
+}
+
+fn let_initializer_refuses_statement(
+    pattern: &Pattern,
+    recovery_only: &ResultRecovery,
+    selected_constraints: Option<&ResultRecovery>,
+) -> bool {
+    // A discard requires the entire initializer. A named aggregate may still
+    // supply a clean selection even when one of its paths was refused.
+    let discarded = matches!(pattern.kind, PatternKind::Wildcard);
+    std::iter::once(recovery_only)
+        .chain(selected_constraints)
+        .any(|fact| fact.has_divisor_refusal() && (discarded || fact.is_whole()))
+}
+
+fn register_private_let_bindings(
+    pattern: &Pattern,
+    ty: &Type,
+    recovery_only: &ResultRecovery,
+    selected_constraints: Option<&ResultRecovery>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> usize {
+    let pattern_accepted = private_let_pattern_accepted(
+        pattern,
+        ty,
+        context.bindings,
+        context.current_module,
+        context.uses,
+        context.adts,
+    );
+    context.accepted &= pattern_accepted;
+    let count = context.bindings.len();
+    if pattern_accepted {
+        collect_typed_let_pattern_bindings(
+            pattern,
+            ty,
+            context.current_module,
+            context.uses,
+            context.adts,
+            context.bindings,
+        );
+    } else {
+        // Keep the existing private-signature recovery shape for rejected
+        // declarations. This cannot certify an invocation: rejection remains
+        // in the enclosing query, independently of all recovered local types.
+        collect_pattern_bindings(pattern, ty, context.bindings);
+    }
+    apply_pattern_result_facts(
+        pattern,
+        ty,
+        Some(recovery_only),
+        selected_constraints,
+        &mut context.bindings[count..],
+        Some(PatternResultContext {
+            current_module: context.current_module,
+            uses: context.uses,
+            adts: context.adts,
+        }),
+    );
+    count
 }
 
 fn infer_private_local_annotation(
@@ -494,9 +571,18 @@ fn infer_private_let_initializer(
             } else {
                 context.bindings.rollback_inference_transaction();
             }
-            // The written local type is independent signature evidence;
-            // initializer refusal still rejects the enclosing computation.
-            let selected = if expression_outcome::annotated_payload_carrier(&annotation_type) {
+            // Keep the written type separate from any value whose
+            // initializer was established to be recovery only.
+            let selected = if actual
+                .selected_constraints
+                .as_ref()
+                .is_some_and(|fact| fact.is_whole())
+                || (actual.selected_constraints.is_some()
+                    && expression_outcome::annotated_payload_carrier(
+                        &annotation_type,
+                        context.current_module,
+                        context.adts,
+                    )) {
                 actual.selected_constraints
             } else {
                 None
@@ -505,7 +591,7 @@ fn infer_private_let_initializer(
                 annotation_type,
                 may_contribute,
                 accepted,
-                Default::default(),
+                actual.recovery_only,
                 selected,
             )
         }

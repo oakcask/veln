@@ -1,0 +1,15 @@
+schema DividingPacket
+	format binary
+
+	value: UInt8 where value / (1 - 1) > 0
+end
+
+fn checked(value: Int) -> Int
+	require value / 0 == 0
+	require value % (1 - 1) == 0
+	value
+end
+
+fn constrained() -> Int
+	_value satisfy candidate => candidate / 0 == 0 and candidate % (1 - 1) == 0
+end

@@ -1,0 +1,39 @@
+# Contextual type completion must trigger source admission before preparing Java.
+command = ["run", "--json", "main", "main.veln"]
+exit = 1
+source_errors = "expected"
+
+[tools]
+java = "missing"
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "diagnostics"
+length = 2
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 12
+column = 14
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 13
+column = 6
+
+[[file_assert]]
+path = ".veln-harness-cache/jvm"
+missing = true

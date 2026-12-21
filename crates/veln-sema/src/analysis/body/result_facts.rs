@@ -1,6 +1,22 @@
 use super::*;
 use crate::types::EffectExpressionResultFacts;
 
+#[derive(Default)]
+pub(super) struct DivisorRefusals {
+    operators: BTreeSet<NodeId>,
+    calls: BTreeSet<NodeId>,
+    // Refusal events are counted separately from diagnostics and from the set
+    // of sites; a rechecked site is still a refusal in that argument query.
+    pub(super) evaluations: usize,
+}
+
+impl DivisorRefusals {
+    pub(super) fn record_operator(&mut self, node: NodeId) {
+        self.evaluations += 1;
+        self.operators.insert(node);
+    }
+}
+
 impl FunctionChecker<'_> {
     // Keep result-fact and scratch-binding payloads off recursive call frames.
     #[inline(never)]
@@ -13,6 +29,46 @@ impl FunctionChecker<'_> {
             && self
                 .expression_result_facts(expr, expected, true)
                 .rejects_value()
+    }
+
+    // A fully refused lexical value still has a diagnostic shape, but a
+    // comparison against that shape would report a second failure. Partial
+    // aggregate recovery does not erase independent shape checks.
+    pub(super) fn expression_value_is_wholly_rejected(&self, expr: &Expr, expected: &Type) -> bool {
+        self.call_refused_by_divisor(expr)
+            || (self.expression_has_negative_input(expr)
+                && self
+                    .expression_result_facts(expr, Some(expected), true)
+                    .rejects_whole_value())
+    }
+
+    fn call_refused_by_divisor(&self, expr: &Expr) -> bool {
+        let node = match &expr.kind {
+            ExprKind::Binary {
+                op: BinaryOp::PipeGreater,
+                right,
+                ..
+            } => right.node_id,
+            _ => expr.node_id,
+        };
+        self.divisor_refusals.calls.contains(&node)
+    }
+
+    pub(super) fn retain_call_divisor_refusal(&mut self, expr: &Expr) {
+        // A fixed result type still has no value to compare with the caller's
+        // context after argument evaluation was refused.
+        self.divisor_refusals.evaluations += 1;
+        self.divisor_refusals.calls.insert(expr.node_id);
+    }
+
+    #[inline(never)]
+    pub(super) fn lexical_argument_refusal(&self, expr: &Expr, expected: &Type) -> (bool, bool) {
+        if !self.expression_has_negative_input(expr) {
+            return (false, false);
+        }
+        let facts = self.expression_result_facts(expr, Some(expected), true);
+        let divisor_refused = !self.module_initializer && facts.value_has_divisor_refusal();
+        (facts.rejects_value() || divisor_refused, divisor_refused)
     }
 
     #[inline(never)]
@@ -41,11 +97,14 @@ impl FunctionChecker<'_> {
         expected: Option<&Type>,
         failed_producer: bool,
     ) -> EffectExpressionResultFacts {
+        if self.call_refused_by_divisor(expr) {
+            return EffectExpressionResultFacts::refused_by_divisor();
+        }
         // Admitted expressions without refused lexical inputs have no negative
         // paths to transport. Do not recheck a clean numeric/call tree merely
         // because an unrelated source prefix failed.
         if !self.expression_has_negative_input(expr)
-            && (!failed_producer || !self.expression_can_select_a_scheme(expr))
+            && (!failed_producer || !self.failed_producer_may_have_recovery(expr))
         {
             return EffectExpressionResultFacts::clean();
         }
@@ -78,12 +137,16 @@ impl FunctionChecker<'_> {
     }
 
     // Ordinary constructor/type recovery cannot invent a scheme selection.
-    // Query failed producers only when a real scheme value or written instance
-    // could have supplied negative paths. Invocation names are not value uses.
+    // Query failed producers only when there is a possible scheme selection
+    // or a checked zero divisor. The query tracks which result paths depend on
+    // that failure; an independent field or tail is not itself a rejected value.
     #[inline(never)]
-    fn expression_can_select_a_scheme(&self, expr: &Expr) -> bool {
+    fn failed_producer_may_have_recovery(&self, expr: &Expr) -> bool {
         let mut pending = vec![expr];
         while let Some(value) = pending.pop() {
+            if self.divisor_refusals.operators.contains(&value.node_id) {
+                return true;
+            }
             match &value.kind {
                 ExprKind::TypeApply { .. } => return true,
                 ExprKind::Call { callee, args } => {

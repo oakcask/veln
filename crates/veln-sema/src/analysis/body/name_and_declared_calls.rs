@@ -93,18 +93,8 @@ impl<'a> FunctionChecker<'a> {
         callee: &Expr,
         args: &[Expr],
     ) -> Option<Type> {
-        let ExprKind::NamePath { segments, .. } = &callee.kind else {
-            return None;
-        };
-        let [name] = segments.as_slice() else {
-            return None;
-        };
-        let binding_index = self.visible_binding_index(name)?;
-        self.record_defer_capture(binding_index, name, callee.span.start.offset);
+        let (binding_index, name) = self.local_callable_binding(callee)?;
         let binding = &self.bindings[binding_index];
-        if binding.generic_scheme.is_some() {
-            return None;
-        }
         let type_origin = binding.type_origin.clone();
         let call_bound_effect_row = binding.call_bound_effect_row.clone();
         let Type::Function {
@@ -116,35 +106,24 @@ impl<'a> FunctionChecker<'a> {
         else {
             return None;
         };
-        #[cfg(feature = "typing-oracle")]
-        if let Some(body) = &mut self.observations
-            && let Some(declaration) = self.bindings[binding_index]
-                .handler_parameter
-                .as_ref()
-                .or_else(|| self.local_names.get(name).map(|(key, _)| key))
-        {
-            body.local_targets
-                .insert(callee.node_id, declaration.clone());
+        let (origin, callee_facts) =
+            self.local_callable_evidence(binding_index, name, effects, callee);
+        if !self.module_initializer && callee_facts.value_has_divisor_refusal() {
+            // The written function type supplies argument context, not a
+            // successful invocation of a value its initializer never produced.
+            self.check_call_arguments_with_provenance(
+                args,
+                &params,
+                variadic.as_deref(),
+                &origin,
+                type_origin.as_ref(),
+                call_bound_effect_row.as_deref(),
+                true,
+            );
+            self.retain_call_divisor_refusal(expr);
+            return Some(*return_type);
         }
-        let origin = CallOrigin {
-            #[cfg(feature = "typing-oracle")]
-            runtime_declaration: false,
-            #[cfg(feature = "typing-oracle")]
-            declaration_package: None,
-            #[cfg(feature = "typing-oracle")]
-            fixed_alias: None,
-            #[cfg(feature = "typing-oracle")]
-            schema_callable: None,
-            node_id: callee.node_id,
-            span: callee.span.clone(),
-            declaration_span: None,
-            symbol: name.clone(),
-            effects,
-            schema_encode: binding.schema_encode_callable,
-        };
-        if crate::types::EffectExpressionResultFacts::for_local(Type::Unknown, binding)
-            .rejects_value()
-        {
+        if callee_facts.rejects_value() {
             // A saved recovery callback still supplies independently known
             // parameter context, but cannot certify invocation or completion.
             self.check_recovery_local_arguments(
@@ -180,6 +159,52 @@ impl<'a> FunctionChecker<'a> {
         } else {
             *return_type
         })
+    }
+
+    fn local_callable_binding<'expr>(
+        &mut self,
+        callee: &'expr Expr,
+    ) -> Option<(usize, &'expr str)> {
+        let ExprKind::NamePath { segments, .. } = &callee.kind else {
+            return None;
+        };
+        let [name] = segments.as_slice() else {
+            return None;
+        };
+        let binding_index = self.visible_binding_index(name)?;
+        self.record_defer_capture(binding_index, name, callee.span.start.offset);
+        self.bindings[binding_index]
+            .generic_scheme
+            .is_none()
+            .then_some((binding_index, name))
+    }
+
+    fn local_callable_evidence(
+        &mut self,
+        binding_index: usize,
+        name: &str,
+        effects: Vec<String>,
+        callee: &Expr,
+    ) -> (CallOrigin, crate::types::EffectExpressionResultFacts) {
+        #[cfg(feature = "typing-oracle")]
+        self.observe_local_call_target(binding_index, name, callee);
+        let binding = &self.bindings[binding_index];
+        let origin = local_callable_origin(name, effects, binding.schema_encode_callable, callee);
+        let facts = crate::types::EffectExpressionResultFacts::for_local(Type::Unknown, binding);
+        (origin, facts)
+    }
+
+    #[cfg(feature = "typing-oracle")]
+    fn observe_local_call_target(&mut self, binding_index: usize, name: &str, callee: &Expr) {
+        if let Some(body) = &mut self.observations
+            && let Some(declaration) = self.bindings[binding_index]
+                .handler_parameter
+                .as_ref()
+                .or_else(|| self.local_names.get(name).map(|(key, _)| key))
+        {
+            body.local_targets
+                .insert(callee.node_id, declaration.clone());
+        }
     }
 
     fn check_recovery_local_arguments(
@@ -348,46 +373,130 @@ impl<'a> FunctionChecker<'a> {
             },
         )?;
 
-        // Like a generic signature, an independently inferred result may
-        // satisfy a wider context. Only an incompatible contextual item is
-        // reported as a bound failure on the receiver argument.
         let conflict = expected.and_then(|expected| {
-            let segments = callee.callee_name_path()?;
-            let [module, name] = segments else {
-                return None;
-            };
-            if origin.declaration_span.is_some()
-                || module != "channel"
-                || !crate::effects::is_receive_or_selection(name)
-                || is_assignable_with_registry(&expected.ty, &return_type, &self.environment.adts)
-            {
-                return None;
-            }
-            let (contextual_params, contextual_result) = crate::effects::concurrency_signature(
-                segments,
-                Some(&expected.ty),
-                None,
-                None,
-                None,
-            )?;
-            (!contextual_result.contains_unknown()
-                && contextual_params.as_slice() != params.as_slice()
-                && is_assignable_with_registry(
-                    &expected.ty,
-                    &contextual_result,
-                    &self.environment.adts,
-                ))
-            .then_some((contextual_params, contextual_result))
+            self.receive_context_conflict(callee, expected, &params, &return_type, &origin)
         });
         let conflicting_context = conflict.is_some();
-        let (params, return_type) = conflict.map_or((params, return_type), |(params, result)| {
-            (TypeArgs::from(params), result)
-        });
+        let (params, return_type) = conflict.unwrap_or((params, return_type));
+        self.check_ordinary_declared_call_arguments(
+            expr,
+            callee,
+            args,
+            expected.filter(|_| conflicting_context),
+            params,
+            variadic,
+            return_type,
+            origin,
+        )
+    }
+
+    // Like a generic signature, an independently inferred result may
+    // satisfy a wider context. Only an incompatible contextual item is
+    // reported as a bound failure on the receiver argument.
+    fn receive_context_conflict(
+        &self,
+        callee: &Expr,
+        expected: &ExpectedType,
+        params: &[Type],
+        return_type: &Type,
+        origin: &CallOrigin,
+    ) -> Option<(TypeArgs, Type)> {
+        let segments = callee.callee_name_path()?;
+        let [module, name] = segments else {
+            return None;
+        };
+        if origin.declaration_span.is_some()
+            || module != "channel"
+            || !crate::effects::is_receive_or_selection(name)
+            || is_assignable_with_registry(&expected.ty, return_type, &self.environment.adts)
+        {
+            return None;
+        }
+        let (contextual_params, contextual_result) =
+            crate::effects::concurrency_signature(segments, Some(&expected.ty), None, None, None)?;
+        (!contextual_result.contains_unknown()
+            && contextual_params.as_slice() != params
+            && is_assignable_with_registry(
+                &expected.ty,
+                &contextual_result,
+                &self.environment.adts,
+            ))
+        .then(|| (TypeArgs::from(contextual_params), contextual_result))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn check_ordinary_declared_call_arguments(
+        &mut self,
+        expr: &Expr,
+        callee: &Expr,
+        args: &[Expr],
+        conflicting_context: Option<&ExpectedType>,
+        params: TypeArgs,
+        variadic: Option<Type>,
+        return_type: Type,
+        origin: CallOrigin,
+    ) -> Option<Type> {
+        let annotations_accepted = self.check_ordinary_call_type_arguments(callee, &origin);
+        if !annotations_accepted {
+            self.rejected_call_applications += 1;
+            self.begin_binding_inference_transaction();
+        }
+        let call_bound_row =
+            call_bound_effect_row(&params, variadic.as_ref(), &return_type, &origin.effects);
+        let diagnostic_start = self.diagnostics.len();
+        let (admission, divisor_refused) = self.check_call_arguments_with_provenance(
+            args,
+            &params,
+            variadic.as_ref(),
+            &origin,
+            None,
+            call_bound_row.as_deref(),
+            false,
+        );
+        match admission {
+            Some(instantiated_effects) => {
+                self.record_call_effects(expr, &origin, &instantiated_effects);
+                if !annotations_accepted {
+                    self.rollback_binding_inference_transaction();
+                    return Some(return_type);
+                }
+                Some(self.instantiate_checked_row_call(
+                    callee,
+                    &params,
+                    variadic.as_ref(),
+                    &return_type,
+                    &instantiated_effects,
+                ))
+            }
+            None => {
+                if conflicting_context.is_some() {
+                    self.annotate_contextual_call_diagnostics(
+                        diagnostic_start,
+                        &[],
+                        args,
+                        conflicting_context,
+                    );
+                }
+                if !annotations_accepted {
+                    self.rollback_binding_inference_transaction();
+                }
+                if divisor_refused {
+                    self.retain_call_divisor_refusal(expr);
+                }
+                Some(if call_bound_row.is_some() {
+                    Type::Unknown
+                } else {
+                    return_type
+                })
+            }
+        }
+    }
+
+    fn check_ordinary_call_type_arguments(&mut self, callee: &Expr, _origin: &CallOrigin) -> bool {
         let written_arguments = self.declared_call_type_arguments(callee);
-        let annotations_accepted = written_arguments.is_ok();
         #[cfg(feature = "typing-oracle")]
-        if origin.runtime_declaration
-            && origin.symbol == "channel::bounded"
+        if _origin.runtime_declaration
+            && _origin.symbol == "channel::bounded"
             && let Some(body) = &mut self.observations
         {
             body.observe_type_arguments(
@@ -398,46 +507,7 @@ impl<'a> FunctionChecker<'a> {
                     .and_then(|resolved| resolved.as_deref()),
             );
         }
-        if !annotations_accepted {
-            self.rejected_call_applications += 1;
-            self.begin_binding_inference_transaction();
-        }
-        let call_bound_row =
-            call_bound_effect_row(&params, variadic.as_ref(), &return_type, &origin.effects);
-        let diagnostic_start = self.diagnostics.len();
-        let admission = self.check_call_arguments_with_origin(
-            args,
-            &params,
-            variadic.as_ref(),
-            &origin,
-            None,
-            call_bound_row.as_deref(),
-        );
-        if conflicting_context && admission.is_none() {
-            self.annotate_contextual_call_diagnostics(diagnostic_start, &[], args, expected);
-        }
-        if let Some(instantiated_effects) = admission {
-            self.record_call_effects(expr, &origin, &instantiated_effects);
-            if !annotations_accepted {
-                self.rollback_binding_inference_transaction();
-                return Some(return_type);
-            }
-            return Some(self.instantiate_checked_row_call(
-                callee,
-                &params,
-                variadic.as_ref(),
-                &return_type,
-                &instantiated_effects,
-            ));
-        }
-        if !annotations_accepted {
-            self.rollback_binding_inference_transaction();
-        }
-        Some(if call_bound_row.is_some() {
-            Type::Unknown
-        } else {
-            return_type
-        })
+        written_arguments.is_ok()
     }
 
     fn declared_call_type_arguments(&mut self, callee: &Expr) -> Result<Option<Vec<Type>>, ()> {
@@ -495,7 +565,7 @@ impl<'a> FunctionChecker<'a> {
                 .map(|(_, expected, actual, _)| (&expected.ty, actual)),
         );
         let valid_arguments =
-            self.check_inferred_call_arguments(&inferred, &origin, &row_substitutions);
+            self.check_inferred_call_arguments(&inferred, &origin, &row_substitutions, None);
         let admission = crate::types::admission::admit(
             valid_arity,
             inferred.iter().all(|(_, _, _, valid)| *valid),
@@ -569,5 +639,29 @@ impl<'a> FunctionChecker<'a> {
             function.module_name.as_deref() == Some("std::prelude")
                 && crate::prelude::prelude_signature(&function.name, None).is_some()
         })
+    }
+}
+
+fn local_callable_origin(
+    name: &str,
+    effects: Vec<String>,
+    schema_encode: bool,
+    callee: &Expr,
+) -> CallOrigin {
+    CallOrigin {
+        #[cfg(feature = "typing-oracle")]
+        runtime_declaration: false,
+        #[cfg(feature = "typing-oracle")]
+        declaration_package: None,
+        #[cfg(feature = "typing-oracle")]
+        fixed_alias: None,
+        #[cfg(feature = "typing-oracle")]
+        schema_callable: None,
+        node_id: callee.node_id,
+        span: callee.span.clone(),
+        declaration_span: None,
+        symbol: name.to_owned(),
+        effects,
+        schema_encode,
     }
 }

@@ -1,0 +1,27 @@
+# Neither the clean branch nor the Bool annotation can make the refused
+# equality constrain relay. The independent Int call must not report a
+# type mismatch.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 1
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 7, "column": 8, "offset": 96}, "end": {"line": 7, "column": 9, "offset": 97}}
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 7, "column": 4, "offset": 92}, "end": {"line": 7, "column": 9, "offset": 97}}}]

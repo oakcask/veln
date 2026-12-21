@@ -1,11 +1,12 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 
-pub(super) fn infer_private_prefix_type(
+pub(super) fn infer_private_prefix_outcome(
     op: veln_ast::PrefixOp,
     expr: &Expr,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     let operand_context = match op {
         veln_ast::PrefixOp::Not => Some(Type::bool()),
         veln_ast::PrefixOp::BitwiseNot => Some(Type::int()),
@@ -25,21 +26,22 @@ pub(super) fn infer_private_prefix_type(
         }
         veln_ast::PrefixOp::BitwiseNot => Type::int(),
     };
-    reject_private_operator_operand(&outcome, &operand_type, context);
-    operand_type
+    let established = check_private_operator_operand(&outcome, &operand_type, context);
+    private_scalar_operator_outcome(
+        operand_type,
+        outcome.has_rejected_value(),
+        outcome.value_has_divisor_refusal(),
+        established,
+    )
 }
 
-pub(crate) fn infer_private_binary_type(
+pub(super) fn infer_private_binary_outcome(
     op: veln_ast::BinaryOp,
     left: &Expr,
     right: &Expr,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
-    if op == veln_ast::BinaryOp::PipeGreater {
-        return infer_private_pipeline_outcome(left, right, expected, context).ty;
-    }
-
+) -> PrivateExprInference {
     if matches!(op, veln_ast::BinaryOp::Equal | veln_ast::BinaryOp::NotEqual) {
         let (first, peer) = if private_nullary_equality_candidate(left, context) {
             (right, left)
@@ -61,12 +63,15 @@ pub(crate) fn infer_private_binary_type(
         {
             *context.failures += 1;
         }
-        return Type::bool();
+        // Equality always produces Bool, so it cannot establish an Int
+        // operand type for the constant divisor rule.
+        return PrivateExprInference::successful(Type::bool()).with_required_input_refusal(
+            left.required_input_refusal()
+                .union(&right.required_input_refusal()),
+        );
     }
 
-    context.accepted &= !(op == veln_ast::BinaryOp::Remainder
-        && crate::operator_rules::is_literal_zero(right))
-        && crate::operator_rules::invalid_literal_shift_count(op, right).is_none();
+    context.accepted &= crate::operator_rules::invalid_literal_shift_count(op, right).is_none();
     let operand_context = private_binary_operand_context(op, left, right, expected, context);
     if let Some(operand) = operand_context {
         infer_private_contextual_binary(op, left, right, &operand, context)
@@ -127,13 +132,29 @@ fn infer_private_contextual_binary(
     right: &Expr,
     operand: &Type,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
+    let mut established = true;
+    let mut rejected_value = false;
+    let mut divisor_refused = false;
+    let can_refuse =
+        *operand == Type::int() && crate::operator_rules::divisor_operator_text(op).is_some();
+    let mut pending_operand = false;
     for expr in [left, right] {
         let expected = crate::operator_rules::operand_expected_type(expr, Some(operand));
         let outcome = context.infer_outcome(expr, expected);
-        reject_private_operator_operand(&outcome, operand, context);
+        established &= check_private_operator_operand(&outcome, operand, context);
+        rejected_value |= outcome.has_rejected_value();
+        divisor_refused |= outcome.value_has_divisor_refusal();
+        pending_operand |= can_refuse && unresolved_divisor_operand(&outcome);
     }
-    private_binary_result_type(op, operand)
+    divisor_refused |=
+        can_refuse && divisor_blocks_value(op, right, established, pending_operand, context);
+    private_scalar_operator_outcome(
+        private_binary_result_type(op, operand),
+        rejected_value,
+        divisor_refused,
+        established,
+    )
 }
 
 fn infer_private_uncontextualized_binary(
@@ -141,17 +162,76 @@ fn infer_private_uncontextualized_binary(
     left: &Expr,
     right: &Expr,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
-    let left = context.infer_outcome(left, None);
-    let right = context.infer_outcome(right, None);
-    let operand = if left.ty == Type::float() || right.ty == Type::float() {
+) -> PrivateExprInference {
+    let lhs = context.infer_outcome(left, None);
+    let rhs = context.infer_outcome(right, None);
+    let operand = if lhs.ty == Type::float() || rhs.ty == Type::float() {
         Type::float()
     } else {
         Type::int()
     };
-    reject_private_operator_operand(&left, &operand, context);
-    reject_private_operator_operand(&right, &operand, context);
-    private_binary_result_type(op, &operand)
+    let established = check_private_operator_operand(&lhs, &operand, context)
+        & check_private_operator_operand(&rhs, &operand, context);
+    let zero_divisor = operand == Type::int()
+        && divisor_blocks_value(
+            op,
+            right,
+            established,
+            unresolved_divisor_operand(&lhs),
+            context,
+        );
+    private_scalar_operator_outcome(
+        private_binary_result_type(op, &operand),
+        lhs.has_rejected_value() || rhs.has_rejected_value(),
+        zero_divisor || lhs.value_has_divisor_refusal() || rhs.value_has_divisor_refusal(),
+        established,
+    )
+}
+
+fn unresolved_divisor_operand(outcome: &PrivateExprInference) -> bool {
+    outcome.accepted && outcome.may_contribute && outcome.ty.contains_unknown()
+}
+
+fn divisor_blocks_value(
+    op: veln_ast::BinaryOp,
+    right: &Expr,
+    established: bool,
+    pending_operand: bool,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> bool {
+    if !(established || pending_operand)
+        || !context
+            .numeric_shapes
+            .constant_integers
+            .is_zero_divisor(op, right)
+    {
+        return false;
+    }
+    if established {
+        context.divisor_refusals.operations += 1;
+    } else {
+        // This is not a diagnostic or established type evidence. Withhold
+        // the value (including a later binding read) until an independent
+        // constraint decides the operand type on a subsequent inference pass.
+        context.divisor_refusals.pending_operands += 1;
+    }
+    true
+}
+
+fn private_scalar_operator_outcome(
+    ty: Type,
+    rejected_value: bool,
+    divisor_refused: bool,
+    established: bool,
+) -> PrivateExprInference {
+    let mut outcome =
+        PrivateExprInference::successful(ty).with_required_input_refusal(if divisor_refused {
+            ResultRecovery::divisor()
+        } else {
+            ResultRecovery::whole(rejected_value)
+        });
+    outcome.operator_type_evidence = Some(established);
+    outcome
 }
 
 fn private_binary_result_type(op: veln_ast::BinaryOp, operand: &Type) -> Type {
@@ -192,16 +272,24 @@ pub(super) fn infer_private_pipeline_outcome(
     infer_private_signature_call_outcome(callee, &piped_args, expected, context)
 }
 
-fn reject_private_operator_operand(
+fn operator_type_is_established(outcome: &PrivateExprInference) -> bool {
+    !outcome.ty.contains_unknown()
+        && outcome
+            .operator_type_evidence
+            .unwrap_or(outcome.may_contribute)
+}
+
+fn check_private_operator_operand(
     outcome: &PrivateExprInference,
     expected: &Type,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) {
-    if outcome.may_contribute
-        && !crate::type_relations::is_assignable_with_registry(expected, &outcome.ty, context.adts)
-    {
+) -> bool {
+    let compatible =
+        crate::type_relations::is_assignable_with_registry(expected, &outcome.ty, context.adts);
+    if outcome.may_contribute && !compatible {
         *context.failures += 1;
     }
+    compatible && operator_type_is_established(outcome)
 }
 
 impl PrivateSignatureInferContext<'_, '_> {
@@ -246,6 +334,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             retry_generic_arguments: self.retry_generic_arguments,
             independent_shapes: Some(Default::default()),
             numeric_shapes: Default::default(),
+            divisor_refusals: Default::default(),
             effect_declarations: self.effect_declarations,
             accepted: true,
             in_defer: self.in_defer,
@@ -345,28 +434,34 @@ impl PrivateSignatureInferContext<'_, '_> {
             {
                 return Some(ty);
             }
-            #[cfg(test)]
-            crate::operator_rules::record_numeric_shape_work();
-            let query = independent_shapes::prepare_numeric(expr, self);
-            if let Some(ty) = query.cached() {
-                return Some(ty);
-            }
-            let failures = *self.failures;
-            let accepted = self.accepted;
-            let shapes = (!self.numeric_shape_only)
-                .then(|| self.independent_shapes.replace(Default::default()));
-            let numeric_shape_only = std::mem::replace(&mut self.numeric_shape_only, true);
-            self.bindings.begin_inference_transaction();
-            let outcome = self.infer_outcome(expr, None);
-            self.bindings.rollback_inference_transaction();
-            self.numeric_shape_only = numeric_shape_only;
-            if let Some(shapes) = shapes {
-                self.independent_shapes = shapes;
-            }
-            *self.failures = failures;
-            self.accepted = accepted;
-            query.retain(expr, self, &outcome.ty);
-            Some(outcome.ty)
+            self.probe_numeric_operand_type(expr)
         })
+    }
+
+    fn probe_numeric_operand_type(&mut self, expr: &Expr) -> Option<Type> {
+        #[cfg(test)]
+        crate::operator_rules::record_numeric_shape_work();
+        let query = independent_shapes::prepare_numeric(expr, self);
+        if let Some(ty) = query.cached() {
+            return Some(ty);
+        }
+        let failures = *self.failures;
+        let accepted = self.accepted;
+        let divisor_refusals = self.divisor_refusals;
+        let shapes =
+            (!self.numeric_shape_only).then(|| self.independent_shapes.replace(Default::default()));
+        let numeric_shape_only = std::mem::replace(&mut self.numeric_shape_only, true);
+        self.bindings.begin_inference_transaction();
+        let outcome = self.infer_outcome(expr, None);
+        self.bindings.rollback_inference_transaction();
+        self.numeric_shape_only = numeric_shape_only;
+        if let Some(shapes) = shapes {
+            self.independent_shapes = shapes;
+        }
+        *self.failures = failures;
+        self.accepted = accepted;
+        self.divisor_refusals = divisor_refusals;
+        query.retain(expr, self, &outcome.ty);
+        Some(outcome.ty)
     }
 }

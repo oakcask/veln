@@ -1,0 +1,159 @@
+fn fit_int(items: Vec<Int>, valid: Bool) -> ()
+	()
+end
+
+fn fit_bool(items: Vec<Bool>) -> ()
+	()
+end
+
+fn nested_members(peer: Vec<Vec<Int>>) -> Int
+	let y = if [[], [1]] == peer
+		1
+	else
+		2
+	end
+	let _ = y / 1
+	let _ = y % 1
+	let _ = y / 0
+	y % 0
+end
+
+fn nested_member_mismatch(peer: Vec<Vec<Bool>>) -> Int
+	let y = if [[], [1]] == peer
+		1
+	else
+		2
+	end
+	let _ = y / 0
+	y % 0
+end
+
+fn direct_peer() -> Int
+	let y = if [] == [1] and [1] == []
+		1
+	else
+		2
+	end
+	let _ = y / 1
+	let _ = y % 1
+	let _ = y / 0
+	y % 0
+end
+
+fn direct_peer_mismatch() -> Int
+	let y = if [] == false
+		1
+	else
+		2
+	end
+	let _ = y / 0
+	y % 0
+end
+
+fn completed_local(peer: Vec<Int>) -> Int
+	let a = []
+	fit_int(a, true)
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	let _ = y / 1
+	let _ = y % 1
+	let _ = y / 0
+	y % 0
+end
+
+fn completed_local_mismatch(peer: Vec<Bool>) -> Int
+	let a = []
+	fit_int(a, true)
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	let _ = y / 0
+	y % 0
+end
+
+fn rolled_back_local(ints: Vec<Int>, bools: Vec<Bool>) -> Int
+	let a = []
+	fit_int(a, 1)
+	let pending = if a == ints
+		1
+	else
+		2
+	end
+	let _ = pending / 0
+	let _ = pending % 0
+	fit_bool(a)
+	let completed = if a == bools
+		1
+	else
+		2
+	end
+	let _ = completed / 0
+	completed % 0
+end
+
+fn narrow_first(flag: Bool) -> Int
+	let rec = if flag
+		{ item: 1 }
+	else
+		{ item: 2, extra: false }
+	end
+	let y = if rec == { item: 1 }
+		1
+	else
+		2
+	end
+	let _ = y / 1
+	let _ = y % 1
+	let _ = y / 0
+	y % 0
+end
+
+fn wide_first(flag: Bool) -> Int
+	let rec = if flag
+		{ item: 2, extra: false }
+	else
+		{ item: 1 }
+	end
+	let y = if rec == { item: 1 }
+		1
+	else
+		2
+	end
+	let _ = y / 0
+	y % 0
+end
+
+fn comparison_mismatch(flag: Bool) -> Int
+	let rec = if flag
+		{ item: 1 }
+	else
+		{ item: 2, extra: false }
+	end
+	let y = if rec == { item: false }
+		1
+	else
+		2
+	end
+	let _ = y / 0
+	y % 0
+end
+
+fn no_contributed_common_width(flag: Bool) -> Int
+	let rec = if flag
+		{ item: 1, left: true }
+	else
+		{ item: 2, right: false }
+	end
+	let y = if rec == { item: 1 }
+		1
+	else
+		2
+	end
+	let _ = y / 0
+	y % 0
+end

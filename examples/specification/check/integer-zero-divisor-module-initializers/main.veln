@@ -1,0 +1,3 @@
+let division: Int = 1 / (2 - 2)
+let remainder: Int = 1 % (2 - 2)
+let legacy: Int = 1 % 0

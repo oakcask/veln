@@ -50,22 +50,7 @@ pub(super) fn infer_private_signature_name_type(
         uses,
         adts,
     ) {
-        let args = expected
-            .and_then(|expected| {
-                unification::adt_args(expected, constructor.descriptor).map(<[Type]>::to_vec)
-            })
-            .unwrap_or_else(|| vec![Type::Unknown; constructor.descriptor.type_parameters.len()]);
-        let ty = adt::refined_constructed_type_from_args(constructor, &args);
-        let needs_constructor_context =
-            adt::nullary_constructor_needs_context(&ty, expected.is_some(), constructor);
-        return PrivateExprInference {
-            ty,
-            may_contribute: true,
-            accepted: true,
-            recovery_only: Default::default(),
-            selected_constraints: None,
-            needs_constructor_context,
-        };
+        return private_nullary_constructor_value_type(constructor, expected);
     }
     private_name_value_type(
         segments,
@@ -79,6 +64,24 @@ pub(super) fn infer_private_signature_name_type(
         signatures,
         adts,
     )
+}
+
+fn private_nullary_constructor_value_type(
+    constructor: AdtConstructor<'_>,
+    expected: Option<&Type>,
+) -> PrivateExprInference {
+    let args = expected
+        .and_then(|expected| {
+            unification::adt_args(expected, constructor.descriptor).map(<[Type]>::to_vec)
+        })
+        .unwrap_or_else(|| vec![Type::Unknown; constructor.descriptor.type_parameters.len()]);
+    let ty = adt::refined_constructed_type_from_args(constructor, &args);
+    let needs_constructor_context =
+        adt::nullary_constructor_needs_context(&ty, expected.is_some(), constructor);
+    PrivateExprInference {
+        needs_constructor_context,
+        ..PrivateExprInference::successful(ty)
+    }
 }
 
 fn private_local_value_type(
@@ -209,6 +212,8 @@ fn private_function_value_type(
             ty: evidence.ty,
             may_contribute: true,
             accepted: evidence.selected,
+            operator_type_evidence: None,
+            divisor_refusals: Default::default(),
             recovery_only: Default::default(),
             selected_constraints: None,
             needs_constructor_context: false,
@@ -233,6 +238,8 @@ fn private_function_value_type(
         ty,
         may_contribute: accepted,
         accepted,
+        operator_type_evidence: None,
+        divisor_refusals: Default::default(),
         recovery_only: Default::default(),
         selected_constraints: (!accepted)
             .then(|| crate::semantic_model::ResultRecovery::whole(true)),

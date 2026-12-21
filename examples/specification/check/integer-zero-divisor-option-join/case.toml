@@ -1,0 +1,62 @@
+# Verify the diagnostic ranges after ordinary Option completion, independent
+# of which arm supplies the element type. Nonzero controls add no diagnostics.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 4
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file":"main.veln","start":{"line":12,"column":14,"offset":151},"end":{"line":12,"column":15,"offset":152}}
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind":"operation","message":"Division operation is here.","span":{"file":"main.veln","start":{"line":12,"column":10,"offset":147},"end":{"line":12,"column":15,"offset":152}}}]
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file":"main.veln","start":{"line":13,"column":6,"offset":158},"end":{"line":13,"column":7,"offset":159}}
+
+[[json_assert]]
+path = "diagnostics.1.related"
+equals = [{"kind":"operation","message":"Remainder operation is here.","span":{"file":"main.veln","start":{"line":13,"column":2,"offset":154},"end":{"line":13,"column":7,"offset":159}}}]
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file":"main.veln","start":{"line":27,"column":14,"offset":316},"end":{"line":27,"column":15,"offset":317}}
+
+[[json_assert]]
+path = "diagnostics.2.related"
+equals = [{"kind":"operation","message":"Division operation is here.","span":{"file":"main.veln","start":{"line":27,"column":10,"offset":312},"end":{"line":27,"column":15,"offset":317}}}]
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file":"main.veln","start":{"line":28,"column":6,"offset":323},"end":{"line":28,"column":7,"offset":324}}
+
+[[json_assert]]
+path = "diagnostics.3.related"
+equals = [{"kind":"operation","message":"Remainder operation is here.","span":{"file":"main.veln","start":{"line":28,"column":2,"offset":319},"end":{"line":28,"column":7,"offset":324}}}]

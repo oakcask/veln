@@ -1,4 +1,4 @@
-:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, check_recovery/4, check_argument_block_refusal/6, explicit/2]).
+:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, check_recovery/4, check_argument_block_refusal/6, source_fixed_call_result/6, source_fixed_vector_application/8, explicit/2]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -7,8 +7,10 @@
 :- use_module('handler-certificates.pl').
 :- use_module('fixed-helpers.pl', [check_selected_query/9]).
 :- use_module('schema-certificates.pl',[schema_comparable/3]).
-:- use_module('operator-certificates.pl',[static_literal_refusal/4]).
+:- use_module('operator-certificates.pl',[static_value_refusal/5]).
 :- use_module('selection-boundary.pl').
+:- use_module('divisor-type-evidence.pl',[index_divisor_evidence/2]).
+:- use_module('propagation-certificates.pl',[mark_scope/2]).
 :- use_module(library(dcg/basics),[blanks//0]).
 
 % A local callable can shadow a same-named function. Use the selected
@@ -17,8 +19,10 @@ index_calls(Index,Path,Facts) :-
     maplist(index(Index,Path),Facts), index_source_classes(Index,Facts).
 
 index(Index,Path,Fact) :-
-    ( Fact = signature(Id,Name,Params,T,Effects,_) ->
-        store(Index,Path,signature(Id),signature(Name,Params,T,Effects))
+    index_divisor_evidence(Index,Fact),
+    ( Fact = signature(Id,Name,Params,T,Effects,Failed) ->
+        store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
+        store(Index,Path,body_failure(Id),Failed)
     ; Fact = external_signature(Id,_,Name,Params,T,Effects) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects)),
         store(Index,Path,external_declaration(Id),true)
@@ -35,12 +39,18 @@ index(Index,Path,Fact) :-
         forall(member(Key,Keys),store(Index,Path,omitted_parameter(Id,Key),true))
     ; Fact = binders(Id,Ns,E) -> store(Index,Path,binders(Id),binders(Ns,E))
     ; Fact = node(F,Id,K,Children,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
+        mark_scope(Index,Fact),
         index_handler_node(Index,Fact),
         ( Fact = node(_,_,binary('PipeGreater'),[_,Right],_,_,_) ->
             store(Index,Path,pipeline_rhs(Right),true)
-        ; Fact = node(_,_,prefix('Negate'),[Child],_,_,_) -> store(Index,Path,negated_operand(Id),Child)
-        ; ( K = binary(_) ; memberchk(K,[begin,branch,if]) ) ->
-            store(Index,Path,numeric_shape_children(Id),Children)
+        ; K = prefix(Op), Children = [Child] ->
+            store(Index,Path,prefix_operand(Id),Child),
+            ( Op == 'Negate' -> store(Index,Path,negated_operand(Id),Child) ; true )
+        ; ( K = binary(_) ; memberchk(K,[begin,branch,if,match]) ) ->
+            store(Index,Path,numeric_shape_children(Id),Children),
+            ( K = binary(Op), Children = [Left,Right], modeled_feature(divisor(Op,dynamic)) ->
+                store(Index,Path,divisor_parent(Right),parent(F,Op,Left)) ; true )
+        ; K == try, Children = [Operand] -> store(Index,Path,try_operand(Id),Operand)
         ; Fact = node(_,_,field(_),[Base],_,_,_) -> store(Index,Path,field_base(Id),Base)
         ; Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child), trie_update(Index,applied_by(Child),Id)
         ; Fact = node(_,_,call,[C|Args],_,_,Labels) ->
@@ -60,6 +70,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,operator_integer_token(Id),Value)
     ; Fact = refused_literal_operand(Id,Reason) ->
         store(Index,Path,refused_literal_operand(Id),Reason)
+    ; Fact = refused_divisor(Id,Op) ->
+        store(Index,Path,refused_divisor(Id),Op)
     ; Fact = blocked_selection(Id,Namespace,Reason) ->
         store(Index,Path,blocked_selection(Id,Namespace,Reason),true)
     ; Fact = selected_constructor(Id,Owner,Type,Variant) ->
@@ -101,7 +113,7 @@ index(Index,Path,Fact) :-
         reverse(Steps,Reversed), store(Index,Path,selected_pattern(Id,Arm,Reversed),selected(Owner,Tag))
     ; Fact = match_binding(F,Key,T) -> store(Index,Path,match_binding(F,Key),T)
     ; Fact = completed_local(F,Key,T) -> store(Index,Path,completed_local(F,Key),T)
-    ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true)
+    ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true), mark_scope(Index,Fact)
     ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P))
     ; Fact = written_local_annotation(Id,Text) -> store(Index,Path,written_local_annotation(Id),Text)
     ; Fact = resolved_local_annotation(Id,Type) -> store(Index,Path,resolved_local_annotation(Id),Type)
@@ -113,6 +125,7 @@ index(Index,Path,Fact) :-
     ; Fact = selected_fixed_alias(Id,D,Name) -> store(Index,Path,selected_fixed_alias(Id),alias(D,Name))
     ; Fact = selected_scheme_alias(Id,D,Source) -> store(Index,Path,selected_scheme_alias(Id),alias(D,Source))
     ; Fact = scheme_alias_initializer(Id,D,Source) -> store(Index,Path,scheme_alias_initializer(Id),alias(D,Source))
+    ; Fact = handler_clause(F,_,_,_,_,Failed) -> store(Index,Path,body_failure(F),Failed)
     ; Fact = module_initializer(F,_,_) -> store(Index,Path,module_initializer(F),true)
     ; Fact = published_module_value(Key,T) -> store(Index,Path,published_module_value(Key),T)
     ; Fact = module_value_reference(Id,Key) -> store(Index,Path,module_value_reference(Id),Key)
@@ -155,6 +168,62 @@ check_call(Rules,Index,Path,Body,Fact,Status) :-
     ( trie_lookup(Index,decision(Id),Decision) ->
         check_invocation(Rules,Index,Path,Body,Decision,Fact,Status)
     ; Status = unsupported ).
+
+% Reuse one applicability proof for divisor results and transactional vector
+% completion. Neither proof uses the synthesized result or argument types.
+% Except for direct delayed-vector reads, the inputs are closed literals or
+% written scalar parameters, so a typed but refused evaluation cannot commit.
+source_fixed_call_result(Rules,I,Path,F,N,Result) :-
+    source_fixed_signature(Rules,I,Path,F,N,Call,Ids),
+    maplist(source_closed_argument(Rules,I,F),Ids,Types),
+    source_fixed_application(Rules,I,Path,N,Call,Ids,Types,Applicable),
+    Call = fixed(_,_,T,_),
+    ( Applicable == true -> Result = known(T) ; Result = no_result ).
+
+% The ordered source pass calls this only for standalone calls that directly
+% use a pending local. The written parameter can fill a pending hole for
+% this attempt, but its type must not be published by a refused application.
+source_fixed_vector_application(Rules,I,Path,F,N,Ids,Applicable,Read) :-
+    source_fixed_signature(Rules,I,Path,F,N,Call,Ids),
+    Call = fixed(_,Ps,_,_), same_length(Ps,Ids),
+    maplist(vector_call_argument(Rules,I,F),Ids,Ps,Types,Slots),
+    exclude(==(none),Slots,[Read]),
+    source_fixed_application(Rules,I,Path,N,Call,Ids,Types,Applicable).
+
+vector_call_argument(Rules,I,F,Id,P,T,read(Id,Key,T)) :-
+    trie_lookup(I,node(Id),value(F,local(Key,_),_,_)),
+    trie_lookup(I,divisor_vector_state(F,Key),State), !,
+    ( State = known(T)
+    ; State == pending, T = P, T = adt(builtin,'Vec',[_]),
+      once(derive(Rules,delayed_vector_context(T),_)) ).
+vector_call_argument(Rules,I,F,Id,_,T,none) :- source_closed_argument(Rules,I,F,Id,T).
+
+source_fixed_signature(Rules,I,Path,F,N,fixed(Name,Ps,T,Decision),Ids) :-
+    trie_lookup(I,decision(N),Decision), Decision = decision(Symbol,some(D),_,_,_),
+    \+ trie_lookup(I,pipeline_rhs(N),true),
+    trie_lookup(I,call_callee(N),C), \+ trie_lookup(I,local_target(C),_),
+    \+ trie_lookup(I,inferred_result(D),true),
+    \+ trie_lookup(I,binders(D),_),
+    invocation_name(I,Path,F,C,some(D),Symbol,Name),
+    trie_lookup(I,signature(D),signature(Name,Params,Return,_)),
+    \+ (member(param(K,_,_,_),Params), trie_lookup(I,omitted_parameter(D,K),true)),
+    parameters(Params,Templates),
+    call_types(Rules,I,Path,N,F,selected(D,Name),C,source(Templates,Return),fixed,Ps,T),
+    trie_lookup(I,divisor_call_arguments(N),Ids).
+
+source_fixed_application(Rules,I,Path,N,fixed(Name,Ps,T,Decision),Ids,Types,Applicable) :-
+    maplist(source_call_argument,Ids,Types,Args,Accepted),
+    modeled_feature(scoped_direct(I,Ps,T,Args)),
+    ( matches_arity(Ps,Ids) -> SourceArity = true ; SourceArity = false ),
+    ( once(derive_scoped(Rules,I,fixed_arguments(Ps,Args),_)) -> Applicable = true
+    ; Applicable = false ),
+    Decision = decision(_,_,Arity,Admitted,Evidence),
+    ( Arity == SourceArity, Admitted == Applicable,
+      % Only in-range arguments have recorded evidence on wrong-arity calls.
+      ( SourceArity == false ; Evidence == Accepted ) -> true
+    ; invalid(Path,N,source_call_application(Name,Ps,Args)) ).
+
+source_call_argument(Id,T,arg(T,accepted),evidence(Id,accepted)).
 
 % The RHS has the invocation's own effects and decision. Its standalone
 % syntax does not have a separately synthesized type.
@@ -281,27 +350,27 @@ check_argument_block_refusal(Rules,I,Path,body(F,_,Failed,_),node(F,N,call,[C|Id
     decision_name(I,some(D),Symbol,H),
     trie_lookup(I,signature(D),signature(H,Params,_,_)),
     same_length(Params,Ids), maplist(fixed_template,Params,_), maplist(explicit,Texts,_),
-    once((member(A,Ids), rejected_argument_block(Rules,I,F,A))),
+    once((member(A,Ids), rejected_argument_block(Rules,I,Path,F,A))),
     scheme_target(Rules,I,Path,F,Leaf,D,H),
     ( trie_lookup(I,instance(C),_) -> Committed = true ; Committed = false ),
     ( Failed == true, Arity == true, Admitted == false, Effects == [], Committed == false,
       nth0(J,Ids,A), nth0(J,Evidence,evidence(A,rejected)) -> true
     ; invalid(Path,N,argument_block_refusal(A,Failed,Arity,Admitted,Effects,Committed,Evidence)) ).
 
-rejected_argument_block(Rules,I,F,A) :-
+rejected_argument_block(Rules,I,Path,F,A) :-
     trie_lookup(I,node(A),value(F,begin,_,_)),
     trie_lookup(I,numeric_shape_children(A),Lines),
     length(Lines,Count), Count =< 32,
     append(Before,[Line,Next|After],Lines),
     \+ trie_lookup(I,defer_line(Line),true),
-    refused_argument_line(Rules,I,F,Line),
+    refused_argument_line(Rules,I,Path,F,Line),
     same_length(Before,Unchecked), maplist(=(unexamined),Unchecked),
     append(Unchecked,[refused,Next|After],Witness),
     once(derive(Rules,refused_argument_prefix(Witness),_)).
 
-refused_argument_line(Rules,I,F,Line) :-
-    static_literal_refusal(Rules,I,F,Line).
-refused_argument_line(_,I,F,Line) :-
+refused_argument_line(Rules,I,Path,F,Line) :-
+    static_value_refusal(Rules,I,Path,F,Line).
+refused_argument_line(_,I,_,F,Line) :-
     trie_lookup(I,node(Line),value(F,K,_,_)),
     ( K == call ->
         \+ trie_lookup(I,pipeline_rhs(Line),true),
@@ -311,7 +380,7 @@ refused_argument_line(_,I,F,Line) :-
 % Read the type constructor and its written ordinary arguments, not any
 % type recovered for the initializer. Only compiler-owned unqualified
 % constructors and lists of primitive arguments are in this comparison.
-refused_argument_line(Rules,I,F,Line) :-
+refused_argument_line(Rules,I,_,F,Line) :-
     trie_lookup(I,written_local_annotation(Line),Text),
     trie_lookup(I,decompose(Line),let(true,_)),
     trie_lookup(I,node(Line),value(F,_,_,_)),
@@ -354,12 +423,15 @@ check_uncommitted_argument(Rules,I,Path,body(F,_,_,_),node(F,N,call,[C|Ids],_,_,
 fixed_template(param(_,_,false,T),T).
 
 independent_closed_argument(Rules,I,F,A,T) :-
-    trie_lookup(I,node(A),value(F,K,_,Wire)),
+    source_closed_argument(Rules,I,F,A,T),
+    trie_lookup(I,node(A),value(F,_,_,Wire)), complete(Wire,T).
+
+source_closed_argument(Rules,I,F,A,T) :-
+    trie_lookup(I,node(A),value(F,K,_,_)),
     ( modeled_feature(literal(K)) -> once(derive(Rules,synth([],literal(K),T,row([],[])),_))
     ; K = local(Key,Name), \+ trie_lookup(I,omitted_parameter(F,Key),true),
       trie_lookup(I,signature(F),signature(_,Params,_,_)), memberchk(param(Key,Name,false,Declared),Params),
-      complete(Declared,T), modeled_feature(literal(T)) ),
-    complete(Wire,T).
+      complete(Declared,T), modeled_feature(literal(T)) ).
 
 invocation_inputs(I,schema(_,_),Ps,R,Args) :- !,
     type_term(R), maplist(schema_argument(I),Args,Ps).
