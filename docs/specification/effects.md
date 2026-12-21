@@ -270,7 +270,7 @@ needs type context. For zero divisors, the producer-admission
 and [`human`](../../examples/specification/check/generic-joint-public-admission-producers-human/)
 examples use remainder. They check the failure, retained argument effects,
 and later independent local completion. The independent
-[argument-block comparison](typing/README.md#refusal-in-an-argument-block)
+comparison for [`refuse_argument_statement` and `refuse_argument_prefix`](typing/README.md#refusal-in-an-argument-block)
 checks both division and remainder with an effectful callee.
 
 A valid local function-type annotation preserves nominal effect identity in its
