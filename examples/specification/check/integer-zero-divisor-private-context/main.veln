@@ -153,3 +153,60 @@ end
 fn mismatched_nonzero_saved() -> ()
 	nonzero_saved_pair(1, 1)
 end
+
+fn shadowed(value) -> ()
+	()
+end
+
+fn accept_bool(value: Bool) -> ()
+	()
+end
+
+fn scoped_pipeline() -> ()
+	let _ = begin
+		let shadowed = accept_bool
+		false |> shadowed()
+	end
+	shadowed(1)
+end
+
+fn collection_argument(value) -> ()
+	()
+end
+
+fn refused_collection_block(x: Int) -> ()
+	collection_argument(begin
+		let _ = [x / 0]
+		false
+	end)
+end
+
+fn independent_collection_argument() -> ()
+	collection_argument(1)
+end
+
+fn generic<T>(value: T, other: Int) -> Int
+	other
+end
+
+fn saved_generic_argument(value, x: Int) -> ()
+	let saved: Int = generic(1, x / 0)
+	fixed(value, saved)
+end
+
+fn independent_generic_argument() -> ()
+	saved_generic_argument(1, 1)
+end
+
+fn pass_vec(xs: Vec<Int>) -> Vec<Int>
+	xs
+end
+
+fn empty_vec()
+	[]
+end
+
+fn contextual_local_pipeline() -> Vec<Int>
+	let local = pass_vec
+	empty_vec() |> local()
+end

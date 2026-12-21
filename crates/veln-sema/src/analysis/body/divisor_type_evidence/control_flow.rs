@@ -1,5 +1,4 @@
 use super::*;
-use veln_ast::IfBranch;
 
 impl DivisorTypeEvidence {
     pub(super) fn control_flow_result(&self, expr: &Expr, adts: &AdtRegistry) -> Evidence {
@@ -15,19 +14,27 @@ impl DivisorTypeEvidence {
                 condition,
                 then_branch,
                 else_if_branches,
-                else_branch: None,
-            } => self.implicit_unit_result(condition, then_branch, else_if_branches),
-            ExprKind::If {
-                then_branch,
-                else_if_branches,
-                else_branch: Some(alternative),
-                ..
-            } => self.join_branch_results(
-                std::iter::once(then_branch.as_ref())
-                    .chain(else_if_branches.iter().map(|branch| &branch.expr))
-                    .chain(std::iter::once(alternative.as_ref())),
-                adts,
-            ),
+                else_branch,
+            } => {
+                let mut guards = std::iter::once(condition.as_ref())
+                    .chain(else_if_branches.iter().map(|branch| &branch.condition));
+                let mut branches = std::iter::once(then_branch.as_ref())
+                    .chain(else_if_branches.iter().map(|branch| &branch.expr));
+                // Recovery branch types cannot satisfy the guard premise.
+                // A well-typed guard still supplies Bool if evaluation was refused.
+                if !guards.all(|guard| self.get(guard).ty() == Some(&Type::bool())) {
+                    Evidence::Missing
+                } else if let Some(alternative) = else_branch {
+                    self.join_branch_results(
+                        branches.chain(std::iter::once(alternative.as_ref())),
+                        adts,
+                    )
+                } else if branches.all(|branch| self.get(branch).ty() == Some(&Type::unit())) {
+                    Evidence::Typed(Type::unit())
+                } else {
+                    Evidence::Missing
+                }
+            }
             ExprKind::Match { arms, .. } => {
                 self.join_branch_results(arms.iter().map(|arm| &arm.expr), adts)
             }
@@ -43,27 +50,5 @@ impl DivisorTypeEvidence {
         branches
             .map(|branch| self.get(branch))
             .fold(Evidence::Missing, |left, right| left.join(right, adts))
-    }
-
-    fn implicit_unit_result(
-        &self,
-        condition: &Expr,
-        then_branch: &Expr,
-        else_if_branches: &[IfBranch],
-    ) -> Evidence {
-        // Every written guard and branch must independently meet the no-else rule.
-        let branch_has_unit = |guard, branch| {
-            self.get(guard).ty() == Some(&Type::bool())
-                && self.get(branch).ty() == Some(&Type::unit())
-        };
-        if branch_has_unit(condition, then_branch)
-            && else_if_branches
-                .iter()
-                .all(|branch| branch_has_unit(&branch.condition, &branch.expr))
-        {
-            Evidence::Typed(Type::unit())
-        } else {
-            Evidence::Missing
-        }
     }
 }

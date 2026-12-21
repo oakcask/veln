@@ -51,6 +51,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_constant_divisors(Observer,Rules),
     check_divisor_field_evidence(Observer,Rules),
     check_divisor_unit_variadic_evidence(Observer,Rules),
+    check_divisor_conditional_guards(Observer,Rules),
     check_divisor_match_bindings(Observer,Rules),
     check_divisor_constructor_patterns(Observer,Rules),
     check_divisor_propagation(Observer,Rules),
@@ -1024,7 +1025,7 @@ check_divisor_unit_variadic_evidence(Observer,Rules) :-
         ( index_calls(I,generated,Facts),
           check_divisor_observations(Rules,I,generated,Facts),
           forall(conditional_divisor_probe(Name,Gate,Inner),
-              check_conditional_divisor_probe(Rules,I,Facts,Name,Gate,Inner)),
+              check_conditional_divisor_probe(Rules,I,Facts,Name,Gate,conflict,Inner)),
           forall(variadic_divisor_probe(Name,Rest,Written,BodyType,Gate),
               check_variadic_divisor_probe(Rules,I,Facts,Name,Rest,Written,BodyType,Gate)) ),
         trie_destroy(I)).
@@ -1035,22 +1036,38 @@ conditional_divisor_probe(implicit_unit_with_admitted_condition,blocked,admitted
 conditional_divisor_probe(implicit_unit_with_invalid_branch,refused,none).
 conditional_divisor_probe(implicit_unit_with_invalid_condition,refused,none).
 
-check_conditional_divisor_probe(Rules,I,Facts,Name,Gate,Inner) :-
+check_conditional_divisor_probe(Rules,I,Facts,Name,Gate,Blocked,Inner) :-
     ( memberchk(signature(F,Name,_,unit,[],true),Facts),
-      conditional_inner_divisor(Rules,I,Facts,F,Inner,Extra),
+      check_conditional_inner_divisor(Rules,I,Facts,F,Inner),
       forall(member(Op,['Divide','Remainder']),
           ( Outer = node(F,N,binary(Op),[_,Right],_,_,_),
             once((member(root(F,let(pattern,none),N),Facts), memberchk(Outer,Facts))),
             check_operator(Rules,I,generated,Outer,true,Gate),
-            check_divisor_edits(Rules,Facts,F,Outer,Right,Gate,conflict,Extra) )) -> true
+            check_divisor_edits(Rules,Facts,F,Outer,Right,Gate,Blocked,[]) )) -> true
     ; throw(error(generated_conditional_divisor_mismatch(Name,Gate,Inner),_)) ).
 
-conditional_inner_divisor(_,_,_,_,none,[]) :- !.
-conditional_inner_divisor(Rules,I,Facts,F,Gate,Extra) :-
-    once((member(node(F,N,binary('Divide'),[_,At],_,_,_),Facts),
-          \+ memberchk(root(F,let(pattern,none),N),Facts))),
+check_conditional_inner_divisor(_,_,_,_,none) :- !.
+check_conditional_inner_divisor(Rules,I,Facts,F,Gate) :-
+    Node = node(F,N,binary('Divide'),[_,At],_,_,_),
+    once((member(Node,Facts), \+ memberchk(root(F,let(pattern,none),N),Facts))),
     divisor_site(Rules,I,generated,F,'Divide',At,Actual), Actual == Gate,
-    ( Gate == refused -> Extra = ['Divide'] ; Extra = [] ).
+    ( Gate == refused -> check_missing_divisor(Rules,Facts,Node,At,'Divide') ; true ).
+
+check_divisor_conditional_guards(Observer,Rules) :-
+    read_file_to_string('examples/specification/check/integer-zero-divisor-conditional-guards/main.veln',Source,[]),
+    observe(Observer,Source,true,Facts),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,generated,Facts),
+          check_divisor_observations(Rules,I,generated,Facts),
+          forall(explicit_guard_probe(Name,Gate,Inner),
+              check_conditional_divisor_probe(Rules,I,Facts,Name,Gate,no_result,Inner)) ),
+        trie_destroy(I)).
+
+explicit_guard_probe(invalid_first_guard,blocked,none).
+explicit_guard_probe(invalid_later_guard,blocked,none).
+explicit_guard_probe(valid_guards,refused,none).
+explicit_guard_probe(refused_boolean_guard,refused,refused).
+explicit_guard_probe(refused_integer_guard,blocked,refused).
 
 variadic_divisor_probe(variadic,true,int,adt(builtin,'List',[int]),blocked).
 variadic_divisor_probe(list,false,adt(builtin,'List',[int]),adt(builtin,'List',[int]),blocked).

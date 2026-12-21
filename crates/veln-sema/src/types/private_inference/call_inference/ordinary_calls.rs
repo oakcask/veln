@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 
 pub(super) fn infer_private_ordinary_call(
     signature: &FunctionSignature,
@@ -7,7 +8,7 @@ pub(super) fn infer_private_ordinary_call(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let arguments = args.iter().collect::<Vec<_>>();
-    let (progress, rejected_argument_value) =
+    let (progress, recovery) =
         infer_private_ordinary_instance(signature, &arguments, expected, context);
     let ty = if let Some(progress) = progress {
         context.accepted &= progress.arguments_accepted();
@@ -19,7 +20,10 @@ pub(super) fn infer_private_ordinary_call(
     } else {
         Type::Unknown
     };
-    PrivateExprInference::successful(ty).with_rejected_result(rejected_argument_value)
+    PrivateExprInference {
+        recovery_only: recovery,
+        ..PrivateExprInference::successful(ty)
+    }
 }
 
 // One call owns one binding journal across argument queries and retries. Both
@@ -32,7 +36,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (
     Option<crate::call_resolution::generic::InstanceProgress>,
-    bool,
+    ResultRecovery,
 ) {
     // Even a shape query must be able to complete a referenced lexical
     // monotype from sibling bounds. This permission belongs to this call,
@@ -56,7 +60,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
     let before = *context.failures;
     context.bindings.begin_inference_transaction();
     let adts = context.adts;
-    let mut rejected_arguments = vec![false; args.len()];
+    let mut rejected_arguments = vec![ResultRecovery::default(); args.len()];
     let instance = (args.len() == signature.params.len())
         .then(|| {
             crate::call_resolution::generic::infer_instance_with_local_completion(
@@ -66,9 +70,9 @@ pub(in super::super) fn infer_private_ordinary_instance(
                 retry,
                 &local_completion,
                 |index, param, retry| {
-                    let (argument, rejected_value) =
+                    let (argument, recovery) =
                         infer_private_instance_argument(args[index], param, retry, context);
-                    rejected_arguments[index] = rejected_value;
+                    rejected_arguments[index] = recovery;
                     argument
                 },
             )
@@ -86,7 +90,9 @@ pub(in super::super) fn infer_private_ordinary_instance(
     );
     (
         progress,
-        rejected_arguments.into_iter().any(|rejected| rejected),
+        rejected_arguments
+            .into_iter()
+            .fold(ResultRecovery::default(), |result, arg| result.union(&arg)),
     )
 }
 
@@ -127,7 +133,7 @@ fn infer_private_instance_argument(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (
     Option<crate::call_resolution::generic::InstanceArgument>,
-    bool,
+    ResultRecovery,
 ) {
     // A local-completion retry may revisit this argument under a new bound,
     // but does not grant independent descendants a fresh contextual budget.
@@ -161,11 +167,16 @@ fn infer_private_instance_argument(
             .selected_constraints
             .as_ref()
             .is_some_and(|fact| fact.is_whole());
+    let recovery = if outcome.required_value_has_divisor_refusal() {
+        ResultRecovery::divisor()
+    } else {
+        ResultRecovery::whole(rejected_value)
+    };
     let argument = (outcome.may_contribute && !rejected_value).then_some(
         crate::call_resolution::generic::InstanceArgument {
             ty: outcome.ty,
             accepted: outcome.accepted,
         },
     );
-    (argument, rejected_value)
+    (argument, recovery)
 }

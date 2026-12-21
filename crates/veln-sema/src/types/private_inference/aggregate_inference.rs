@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 
 pub(super) fn infer_private_list_type(
     items: &[Expr],
@@ -8,12 +9,15 @@ pub(super) fn infer_private_list_type(
     let failure_count = *context.failures;
     let mut member = AggregateComponent::new(expected.and_then(Type::vec_part), context);
     let mut has_independent_item = false;
-    let mut rejected_value = false;
+    let mut recovery = ResultRecovery::default();
     for item in items {
-        has_independent_item |= member.infer(item, &mut rejected_value, context);
+        has_independent_item |= member.infer(item, &mut recovery, context);
     }
     let Some(item_type) = member.resolve(items.is_empty()) else {
-        return PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_value);
+        return PrivateExprInference {
+            recovery_only: recovery,
+            ..PrivateExprInference::rejected(Type::Unknown)
+        };
     };
     PrivateExprInference {
         ty: Type::vec(item_type),
@@ -21,11 +25,10 @@ pub(super) fn infer_private_list_type(
         accepted: context.accepted,
         operator_type_evidence: None,
         divisor_refusals: Default::default(),
-        recovery_only: Default::default(),
+        recovery_only: recovery,
         selected_constraints: has_independent_item.then(Default::default),
         needs_constructor_context: false,
     }
-    .with_rejected_result(rejected_value)
 }
 
 pub(super) fn infer_private_dict_type(
@@ -40,16 +43,19 @@ pub(super) fn infer_private_dict_type(
     let mut keys = AggregateComponent::new(expected_key, context);
     let mut values = AggregateComponent::new(expected_value, context);
     let mut has_independent_component = false;
-    let mut rejected_value = false;
+    let mut recovery = ResultRecovery::default();
     for entry in entries {
-        has_independent_component |= keys.infer(&entry.key, &mut rejected_value, context);
-        has_independent_component |= values.infer(&entry.value, &mut rejected_value, context);
+        has_independent_component |= keys.infer(&entry.key, &mut recovery, context);
+        has_independent_component |= values.infer(&entry.value, &mut recovery, context);
     }
-    let Some(key_type) = keys.resolve(entries.is_empty()) else {
-        return PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_value);
-    };
-    let Some(value_type) = values.resolve(entries.is_empty()) else {
-        return PrivateExprInference::rejected(Type::Unknown).with_rejected_result(rejected_value);
+    let (Some(key_type), Some(value_type)) = (
+        keys.resolve(entries.is_empty()),
+        values.resolve(entries.is_empty()),
+    ) else {
+        return PrivateExprInference {
+            recovery_only: recovery,
+            ..PrivateExprInference::rejected(Type::Unknown)
+        };
     };
     PrivateExprInference {
         ty: Type::dict(key_type, value_type),
@@ -57,11 +63,10 @@ pub(super) fn infer_private_dict_type(
         accepted: context.accepted,
         operator_type_evidence: None,
         divisor_refusals: Default::default(),
-        recovery_only: Default::default(),
+        recovery_only: recovery,
         selected_constraints: has_independent_component.then(Default::default),
         needs_constructor_context: false,
     }
-    .with_rejected_result(rejected_value)
 }
 
 struct AggregateComponent {
@@ -89,7 +94,7 @@ impl AggregateComponent {
     fn infer(
         &mut self,
         expr: &Expr,
-        rejected_value: &mut bool,
+        recovery: &mut ResultRecovery,
         context: &mut PrivateSignatureInferContext<'_, '_>,
     ) -> bool {
         infer_private_aggregate_component(
@@ -98,7 +103,7 @@ impl AggregateComponent {
             &mut self.ty,
             &mut self.joined,
             self.partial_context.as_ref(),
-            rejected_value,
+            recovery,
             context,
         )
     }
@@ -129,7 +134,7 @@ fn infer_private_aggregate_component(
     component_type: &mut Type,
     joined_components: &mut Option<crate::aggregate_type_join::AggregateTypeJoin>,
     partial_context: Option<&Type>,
-    rejected_value: &mut bool,
+    recovery: &mut ResultRecovery,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> bool {
     context.bindings.begin_inference_transaction();
@@ -151,7 +156,11 @@ fn infer_private_aggregate_component(
     // A collection has no independently selectable member paths. Keep the
     // failure of a required value even when we omit it from the type join;
     // otherwise a consumer such as equality can publish a clean scalar.
-    *rejected_value |= actual.has_rejected_value();
+    if actual.required_value_has_divisor_refusal() {
+        *recovery = ResultRecovery::divisor();
+    } else if actual.has_rejected_value() && !recovery.has_recovery() {
+        *recovery = ResultRecovery::whole(true);
+    }
     if !actual.may_contribute || actual.recovery_only.has_recovery() {
         context.bindings.rollback_inference_transaction();
         return false;

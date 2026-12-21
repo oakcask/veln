@@ -1,0 +1,82 @@
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 9
+
+# Neither an invalid leading guard nor an invalid later guard establishes
+# a result for division or remainder, even through a field selection.
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 2
+column = 13
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 14
+column = 10
+
+# Well-typed guards establish the result even if one refuses evaluation.
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 31
+column = 14
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 32
+column = 14
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 38
+column = 14
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 43
+column = 14
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 44
+column = 14
+
+# A refused Int expression is still not a Boolean guard.
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 48
+column = 13
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 48
+column = 17

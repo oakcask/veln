@@ -2315,12 +2315,18 @@ and call admission for that path. A missing or refused call decision does not
 establish the operand type. The divisor certificate does not independently
 prove admission of that call.
 
-An `if` without `else` supplies `()` as a competing branch result only if
-its guards independently establish `Bool` and each written branch
-establishes `()`. A guard such as `x / 0 == 0` retains its `Bool` evidence
-and the inner refusal. A guard proved non-Boolean or a branch proved
-non-unit supplies no conditional result; missing independent evidence
-leaves the result unknown instead. For postfix `?`, the
+Each guard in an `if` must independently establish `Bool`, with or without
+an `else`. A proved non-Boolean guard supplies no conditional result. A guard
+such as `x / 0 == 0` retains its `Bool` evidence and the inner refusal. For
+an `if` without `else`, each written branch must also establish `()` before
+the conditional can supply unit evidence. Missing independent evidence leaves
+the result unknown unless a guard or branch already disproves a premise.
+The comparison uses the same sources as the checker example under
+`examples/specification/check/integer-zero-divisor-conditional-guards/`. It
+rejects forged refusals for ill-typed guards and missing refusals when the
+guards establish `Bool`.
+
+For postfix `?`, the
 comparison uses the independently typed `Result` operand and the
 [postfix rules](#postfix-projection). When the enclosing declaration has a
 written `Result` return type, including a handler clause return, `try_error`

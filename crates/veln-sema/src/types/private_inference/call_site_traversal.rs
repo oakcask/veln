@@ -554,6 +554,22 @@ fn collect_private_call_site_call_constraints(
     expected: Option<&Type>,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
 ) {
+    if matches!(callee.callee_name_path(), Some([name]) if context.bindings.visible_index(name).is_some())
+    {
+        // A lexical callee has no declaration context at this site. Keep
+        // the enclosing pipeline context for an admitted input and still
+        // visit independent calls in both kinds of argument.
+        let refused = piped.is_some()
+            && expected.is_some()
+            && call_site_arguments_refused(
+                piped.into_iter().chain(args),
+                |_| None,
+                CallSiteTarget::Fixed,
+                context,
+            );
+        collect_fixed_call_argument_constraints(piped, args, expected, &[], refused, context);
+        return;
+    }
     let Some(target_key) = private_same_module_call_target(
         callee,
         context.current_module,

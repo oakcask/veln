@@ -2565,6 +2565,20 @@ test(implicit_conditional_checks_later_arms,
                      node(1,15,Branch,[],unit,unit,[])],Facts),
     check_test_divisor_observations(Facts,Op,Gate,Blocked).
 
+% The recovered Int result does not replace a missing guard witness. This
+% also holds when earlier guards were proved Boolean and only a later guard
+% is unknown, and regardless of the reported divisor observation.
+test(explicit_conditional_missing_guard_evidence,
+     [forall((divisor_operator_infix(Op,_), member(Guard,[5,7])))]) :-
+    Facts = [signature(1,sample,[],int,[],true),root(1,expr,2),
+        node(1,2,binary(Op),[3,4],int,int,[]), node(1,4,int,[],int,int,[]),
+        operator_integer_token(4,0), node(1,3,if,[5,6,7,8,9],int,int,[]),
+        node(1,5,bool,[],bool,bool,[]), node(1,7,bool,[],bool,bool,[]),
+        node(1,6,int,[],int,int,[]), node(1,8,int,[],int,int,[]), node(1,9,int,[],int,int,[])],
+    selectchk(node(1,Guard,bool,[],bool,bool,[]),Facts,Incomplete),
+    forall(member(Edited,[Incomplete,[refused_divisor(4,Op)|Incomplete]]),
+        ( test_divisor_status(Edited,2,Status), assertion(Status == unsupported) )).
+
 % The binder key and element type are unchanged across scalar and variadic
 % signatures. The recovery observation claims Int even for the List read.
 parameter_divisor_case(true,int,blocked,known(adt(builtin,'List',[int]))).

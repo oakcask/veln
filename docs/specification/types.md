@@ -4741,11 +4741,13 @@ has type evidence for `Bool`, so it conflicts with an `Int` at the same
 selected record field in another branch. Selecting that field directly or
 with an unannotated `let` pattern does not establish an `Int` operand.
 
-A conditional without a final `else` establishes `()` only if its written
-guards establish `Bool` and its written branches establish `()`. A refused
-guard can still establish `Bool`. In that case, the conditional's `()` can
-conflict with a sibling `Int` result. If a guard or branch fails its type rule,
-the implicit unit fallback alone does not supply a competing result type.
+A conditional supplies evidence for its result only when each written guard,
+including each `else if` guard, establishes `Bool`. For example, `if x` with
+`x: Int` supplies no result type for this check, even if both branches
+return `Int`. A guard such as `x / 0 == 0` still establishes `Bool`: its
+evaluation is refused, but its type rule holds. Without a final `else`, each
+written branch must also establish `()` before the conditional can supply
+unit evidence. The implicit fallback alone does not supply that evidence.
 
 A plain binding pattern in a `match` arm takes its type evidence from the
 scrutinee. A binding in a record pattern takes it from the selected field. A
@@ -4795,7 +4797,8 @@ example, `relay(false, x / 0)` cannot constrain `value` in `relay(value,
 other: Int)`. An independent `relay(1, 1)` can constrain `value` to `Int`;
 the rejected application does not report `false` as conflicting with that
 inferred bound. The same rule applies if an argument reads a saved refused
-value. Written parameter types still apply when checking the arguments.
+value, including a refused call with omitted type arguments. Written
+parameter types still apply when checking the arguments.
 
 Even a fully annotated callee cannot constrain an omitted parameter of its
 caller through a refused application. Suppose a private function `relay(value,
@@ -4820,7 +4823,9 @@ let bad: Vec<Int> = make(x / 0)
 independently accepted `make(1)` in a `Vec<Bool>` context can still determine
 the return type. A refused statement in an argument block rejects the
 application even when the tail independently establishes the expected type.
-A valid nested call in that block keeps its own constraints.
+This includes an initializer with a refused vector element, dictionary key,
+or dictionary value. A valid nested call keeps its own constraints, including
+when it is in a different member of that collection.
 A call in a `match` arm can likewise contribute independently if it does
 not use a refused binding from the pattern.
 

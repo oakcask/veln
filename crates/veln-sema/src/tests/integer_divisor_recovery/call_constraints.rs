@@ -269,6 +269,9 @@ fn application_refusal_preserves_only_independent_signature_constraints() {
     const INNER: &str = "fn inner(value) -> ()\n  ()\nend\n";
     const ZERO: &str = "type.division_by_zero";
     const MISMATCH: &str = "type.mismatch";
+    const SHADOWED: &str =
+        "fn relay(value) -> ()\n  ()\nend\nfn local(flag: Bool, other: ()) -> ()\n  ()\nend\n";
+    const GENERIC: &str = "fn generic<T>(value: T, other: Int) -> Int\n  other\nend\nfn fixed(flag: Bool, x: Int) -> ()\n  ()\nend\n";
     let cases = [
         (
             "direct zero",
@@ -300,6 +303,116 @@ fn application_refusal_preserves_only_independent_signature_constraints() {
             "relay(«1», 1)",
             Type::bool(),
             &[("relay", true), ("inner", true)],
+            false,
+            &[MISMATCH],
+        ),
+        (
+            "shadowed pipeline visits the piped input in lexical scope",
+            SHADOWED,
+            "caller()",
+            "let _ = begin\n    let relay = local\n    (begin\n      inner(\"piped\")\n      false\n    end) |> relay(())\n  end",
+            "relay(1)",
+            Type::int(),
+            &[("inner", true), ("relay", true)],
+            true,
+            &[],
+        ),
+        (
+            "shadowed pipeline visits the explicit argument in lexical scope",
+            SHADOWED,
+            "caller()",
+            "let _ = begin\n    let relay = local\n    false |> relay(inner(\"argument\"))\n  end",
+            "relay(1)",
+            Type::int(),
+            &[("relay", true), ("inner", true)],
+            true,
+            &[],
+        ),
+        (
+            "shadowed direct call cannot constrain the declaration",
+            SHADOWED,
+            "caller()",
+            "let _ = begin\n    let relay = local\n    relay(false, ())\n  end",
+            "relay(1)",
+            Type::int(),
+            &[("relay", true)],
+            true,
+            &[],
+        ),
+        (
+            "non-tail vector refusal keeps an independent member call",
+            OMITTED,
+            "caller(x: Int)",
+            "relay(begin\n    let _ = [x / «0», begin\n      inner(\"independent\")\n      1\n    end]\n    false\n  end, 1)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("relay", false), ("inner", true)],
+            true,
+            &[ZERO],
+        ),
+        (
+            "non-tail vector admitted",
+            OMITTED,
+            "caller(x: Int)",
+            "relay(begin\n    let _ = [x / 1]\n    false\n  end, 1)",
+            "relay(«1», 1)",
+            Type::bool(),
+            &[("relay", true)],
+            false,
+            &[MISMATCH],
+        ),
+        (
+            "non-tail dictionary key refused",
+            OMITTED,
+            "caller(x: Int)",
+            "relay(begin\n    let _ = {x / «0»: true}\n    false\n  end, 1)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("relay", false)],
+            true,
+            &[ZERO],
+        ),
+        (
+            "non-tail dictionary value refused",
+            OMITTED,
+            "caller(x: Int)",
+            "relay(begin\n    let _ = {1: x / «0»}\n    false\n  end, 1)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("relay", false)],
+            true,
+            &[ZERO],
+        ),
+        (
+            "saved inferred generic refusal cannot constrain the caller",
+            GENERIC,
+            "relay(value, x: Int)",
+            "let saved: Int = generic(1, x / «0»)\n  fixed(«value», saved)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("generic", false), ("fixed", false)],
+            true,
+            &[ZERO, MISMATCH],
+        ),
+        (
+            "saved explicit generic refusal has the same boundary",
+            GENERIC,
+            "relay(value, x: Int)",
+            "let saved: Int = generic::<Int>(1, x / «0»)\n  fixed(«value», saved)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("generic", false), ("fixed", false)],
+            true,
+            &[ZERO, MISMATCH],
+        ),
+        (
+            "saved inferred generic nonzero constrains the caller",
+            GENERIC,
+            "relay(value, x: Int)",
+            "let saved: Int = generic(1, x / 1)\n  fixed(value, saved)",
+            "relay(«1», 1)",
+            Type::bool(),
+            &[("generic", true), ("fixed", true)],
             false,
             &[MISMATCH],
         ),
@@ -593,6 +706,18 @@ fn check_application_decisions(
             .iter()
             .map(|(_, d)| (d.target.as_str(), d.admitted))
             .collect::<Vec<_>>();
+        if case.starts_with("shadowed") {
+            let actual_is_lexical = decisions
+                .iter()
+                .find(|(_, d)| d.target == "relay")
+                .map(|(_, d)| d.declaration.is_none());
+            let expected_is_lexical = name == caller;
+            if actual_is_lexical != Some(expected_is_lexical) {
+                failures.push(format!(
+                    "{case}: {name} expected lexical target {expected_is_lexical}, got {actual_is_lexical:?}"
+                ));
+            }
+        }
         if actual != expected {
             failures.push(format!(
                 "{case}: {name} calls expected {expected:?}, got {actual:?}"

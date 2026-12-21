@@ -60,6 +60,13 @@ impl PrivateExprInference {
                 .is_some_and(|fact| fact.has_divisor_refusal())
     }
 
+    // A consumer of the entire result requires all selected parts, as well as
+    // statements evaluated before that result. Do not use a refusal from a
+    // sibling that was discarded by projection to classify a clean value.
+    pub(super) fn required_value_has_divisor_refusal(&self) -> bool {
+        self.value_has_divisor_refusal() || (!self.accepted && self.divisor_refusals.statement)
+    }
+
     pub(super) fn whole_value_has_divisor_refusal(&self) -> bool {
         let whole_divisor = |fact: &crate::semantic_model::ResultRecovery| {
             fact.is_whole() && fact.has_divisor_refusal()

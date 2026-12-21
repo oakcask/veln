@@ -141,9 +141,8 @@ shape_type(K,Rules,I,Path,F,Id,Selection,Evidence) :-
 shape_type(if,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,numeric_shape_children(Id),Children),
     Children = [_,_|_], if_parts(Children,Conditions,Branches,Fallback),
-    ( Fallback == omitted ->
-        implicit_conditional_type(Rules,I,Path,F,Conditions,Branches,Selection,Evidence)
-    ; append(Branches,[Fallback],Arms), branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence) ).
+    conditional_guards(Rules,I,Path,F,Id,Conditions,Status),
+    conditional_result(Status,Fallback,Branches,Rules,I,Path,F,Id,Selection,Evidence).
 shape_type(match,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,numeric_shape_children(Id),[_|Arms]), Arms = [_|_],
     branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence).
@@ -268,18 +267,34 @@ if_parts([Else],[],[],Else).
 if_parts([Guard,Then|Rest],[Guard|Guards],[Then|Branches],Fallback) :-
     if_parts(Rest,Guards,Branches,Fallback).
 
-% The implicit fallback cannot supply a result on its own. Each written
-% branch must establish unit and each guard Bool, independent of whether the
-% guard or body evaluation was refused. Missing evidence stays unknown.
-implicit_conditional_type(Rules,I,Path,F,Conditions,Branches,Selection,Evidence) :-
-    maplist(input_evidence(Rules,I,Path,F),Conditions,Guards),
+% Every selection from the same conditional needs the same guard evidence.
+% Prove that premise before looking at branch results, including when a
+% well-typed guard was refused. Missing source evidence stays unknown.
+conditional_guards(Rules,I,Path,F,Id,Conditions,Status) :-
+    Key = divisor_conditional_guards(F,Id),
+    ( trie_lookup(I,Key,Status) -> true
+    ; maplist(input_evidence(Rules,I,Path,F),Conditions,Guards),
+      required_type(Guards,bool,Status), trie_insert(I,Key,Status) ).
+
+conditional_result(invalid,_,_,_,_,_,_,_,_,no_result) :- !.
+conditional_result(Guards,omitted,Branches,Rules,I,Path,F,_,Selection,Evidence) :- !,
+    % The implicit fallback cannot supply a result on its own. Each written
+    % branch must also establish unit.
     maplist(input_evidence(Rules,I,Path,F),Branches,Bodies),
-    ( ( member(Guard,Guards), disproves_type(Guard,bool)
-      ; member(Body,Bodies), disproves_type(Body,unit) ) -> Evidence = no_result
-    ; maplist(known,Guards,Cs), maplist(known,Bodies,Ts) ->
+    required_type(Bodies,unit,BodyStatus),
+    ( BodyStatus == invalid -> Evidence = no_result
+    ; Guards = known(Cs), BodyStatus = known(Ts) ->
         once(derive(Rules,synth([],conditional(Cs,Ts,unit),T,row([],[])),_)),
         selected_type(T,Selection,Evidence)
     ; Evidence = unknown ).
+conditional_result(unknown,_,_,_,_,_,_,_,_,unknown).
+conditional_result(known(_),Fallback,Branches,Rules,I,Path,F,Id,Selection,Evidence) :-
+    append(Branches,[Fallback],Arms), branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence).
+
+required_type(Evidence,Required,Status) :-
+    ( member(Type,Evidence), disproves_type(Type,Required) -> Status = invalid
+    ; maplist(known,Evidence,Types) -> Status = known(Types)
+    ; Status = unknown ).
 
 disproves_type(known(Type),Required) :- Type \== Required.
 disproves_type(no_result,_).

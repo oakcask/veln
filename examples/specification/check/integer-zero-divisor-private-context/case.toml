@@ -11,7 +11,7 @@ format = "empty"
 # the refused payload read nor the refused call's result context can conflict.
 [[json_assert]]
 path = "diagnostics"
-length = 14
+length = 17
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -131,3 +131,28 @@ message = "expected `Bool`, but found `Int`"
 file = "main.veln"
 line = 154
 column = 21
+
+# The clean lexical pipeline cannot constrain its same-named declaration.
+# The collection block and the saved inferred call cannot publish bounds
+# either. Their independent calls are admitted; the written Bool is checked.
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 179
+column = 16
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 193
+column = 34
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 194
+column = 8
