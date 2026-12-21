@@ -4,6 +4,14 @@ use crate::types::TypeEnvironment;
 use veln_diagnostics::Diagnostic;
 
 const PRODUCE: &str = "fn produce(x: Int)\n []\nend\n";
+const INDEPENDENT: &str = "fn independent() -> Vec<Vec<Bool>>\n vec_map([1], produce)\nend\n";
+const MATCH_DIVISION: &str = "match {data: [x / 0]}\n {data: data} => vec_map(data, produce)\n end";
+const MATCH_REMAINDER: &str =
+    "match {data: [x % 0]}\n {data: data} => vec_map(data, produce)\n end";
+const MATCH_NONZERO: &str = "match {data: [x / 1]}\n {data: data} => vec_map(data, produce)\n end";
+const MATCH_CLEAN_FIELD: &str =
+    "match {dirty: x / 0, data: [1]}\n {data: data} => vec_map(data, produce)\n end";
+const MATCH_NEXT_ARM: &str = "match {flag: true, item: 1}\n {flag: true, item: produce} => []\n _ => vec_map([1], produce)\n end";
 
 fn parse_module(source: &str) -> SurfaceModule {
     let source = veln_source::SourceFile::new("main.veln", source);
@@ -23,6 +31,16 @@ fn callback_discovery_requires_an_argument_without_divisor_refusal() {
             "vec_map([1], begin\n let _ = x / 0\n produce\n end)",
             false,
         ),
+        ("bound refused division", MATCH_DIVISION, false),
+        ("bound refused remainder", MATCH_REMAINDER, false),
+        ("bound admitted input", MATCH_NONZERO, true),
+        ("bound clean sibling", MATCH_CLEAN_FIELD, true),
+        (
+            "arm binding hides the module callback",
+            "match {item: 1}\n {item: produce} => vec_map([1], produce)\n end",
+            false,
+        ),
+        ("arm binding cannot hide a later arm", MATCH_NEXT_ARM, true),
     ] {
         eprintln!("callback discovery: {name}");
         let source = format!("{PRODUCE}fn caller(x: Int) -> Vec<Vec<Int>>\n {expr}\nend\n");
@@ -54,7 +72,6 @@ fn callback_discovery_requires_an_argument_without_divisor_refusal() {
 fn divisor_refusal_does_not_publish_a_prelude_callback_return() {
     let mut failures = Vec::new();
     let fixed = "fn fixed(x: Int) -> Int\n x\nend\n";
-    let independent = "fn independent() -> Vec<Vec<Bool>>\n vec_map([1], produce)\nend\n";
     for (name, param, before, args, after, ids, accepted) in [
         (
             "literal zero",
@@ -125,7 +142,7 @@ fn divisor_refusal_does_not_publish_a_prelude_callback_return() {
             "{PRODUCE}{fixed}fn caller({param}) -> ()\n {before} let selected: Vec<Vec<Int>> = vec_map({args})\n ()\nend\n{after}"
         );
         if accepted == "independent" {
-            source.push_str(independent);
+            source.push_str(INDEPENDENT);
         }
         let module = parse_module(&source);
         let environment = TypeEnvironment::from_module(&module);
@@ -153,6 +170,111 @@ fn divisor_refusal_does_not_publish_a_prelude_callback_return() {
         {
             failures.push(format!(
                 "{name}: expected {expected:?}, {ids:?}, one instance in {accepted}, and {expected_caller_instances} in caller; got {actual:?}, {actual_ids:?}, independent diagnostics={independent_diagnostics}, {accepted_instances} in {accepted}, and {caller_instances} in caller\n{source}",
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn match_bindings_scope_prelude_callback_return_publication() {
+    let mut failures = Vec::new();
+    let scan_support = "fn support(x: Int)\n []\nend\nfn fixed(x: Int) -> Int\n x\nend\n";
+    // This admitted call selects the caller for publication even if the
+    // refused arm has no eligible callback constraint of its own.
+    let proof = "let witness: Vec<Vec<Bool>> = vec_map([1], support)\n";
+    for (name, before, expr, after, result_element, ids, caller_instances) in [
+        (
+            "selected division refusal",
+            "",
+            MATCH_DIVISION,
+            INDEPENDENT,
+            Type::bool(),
+            &["type.division_by_zero", "type.mismatch"][..],
+            0,
+        ),
+        (
+            "selected remainder refusal",
+            "",
+            MATCH_REMAINDER,
+            INDEPENDENT,
+            Type::bool(),
+            &["type.remainder_by_zero", "type.mismatch"],
+            0,
+        ),
+        (
+            "discovery through a different callback still gates publication",
+            proof,
+            "match {data: [fixed(x / 0)]}\n {data: data} => vec_map(data, produce)\n end",
+            INDEPENDENT,
+            Type::bool(),
+            &["type.division_by_zero", "type.mismatch"],
+            1,
+        ),
+        (
+            "selected admitted input publishes the callback result",
+            "",
+            MATCH_NONZERO,
+            "",
+            Type::int(),
+            &[],
+            1,
+        ),
+        (
+            "sibling field refusal does not taint the selected field",
+            "",
+            MATCH_CLEAN_FIELD,
+            "",
+            Type::int(),
+            &["type.division_by_zero"],
+            1,
+        ),
+        (
+            "binding ends before next arm",
+            "",
+            MATCH_NEXT_ARM,
+            "",
+            Type::int(),
+            &[],
+            1,
+        ),
+        (
+            "a preceding match binding does not hide the later callback",
+            "let _ = match 1\n produce => produce\n end\n",
+            "vec_map([1], produce)",
+            "",
+            Type::int(),
+            &[],
+            1,
+        ),
+    ] {
+        eprintln!("match callback publication: {name}");
+        let support = if before == proof { scan_support } else { "" };
+        let source = format!(
+            "{PRODUCE}{support}fn caller(x: Int) -> Vec<Vec<Int>>\n {before}{expr}\nend\n{after}"
+        );
+        let module = parse_module(&source);
+        let environment = TypeEnvironment::from_module(&module);
+        let (diagnostics, facts) =
+            crate::pipeline::analyze_surface_module_with_facts_for_test(&module, &environment);
+        let expected = Type::vec(result_element);
+        let actual = &environment.function("produce").unwrap().return_type;
+        let actual_ids = diagnostics
+            .iter()
+            .map(|d| d.id.as_str())
+            .collect::<Vec<_>>();
+        let actual_caller_instances = vec_map_instance_count(&facts, "caller");
+        let expected_independent_instances = usize::from(!after.is_empty());
+        let independent_instances = vec_map_instance_count(&facts, "independent");
+        let independent_diagnostics = has_independent_diagnostics(&source, &diagnostics);
+        if actual != &expected
+            || actual_ids != ids
+            || actual_caller_instances != caller_instances
+            || independent_instances != expected_independent_instances
+            || independent_diagnostics
+        {
+            failures.push(format!(
+                "{name}: expected {expected:?}, {ids:?}, {caller_instances} caller instances, and {expected_independent_instances} independent instances; got {actual:?}, {actual_ids:?}, {actual_caller_instances} caller instances, and {independent_instances} independent instances (independent diagnostics={independent_diagnostics})\n{source}"
             ));
         }
     }

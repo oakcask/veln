@@ -200,6 +200,29 @@ fn selected_monomorphic_local_not_shadowed_declaration_constrains_parameter() {
 }
 
 #[test]
+fn monomorphic_local_uses_the_same_parameter_slots_with_a_pipe_input() {
+    for (case, call) in [
+        ("direct", "local(1, flag)"),
+        ("pipeline", "1 |> local(flag)"),
+    ] {
+        let source = format!(
+            "fn local(first: Int, second: Int) -> ()\n ()\nend\n\
+             fn pair(first: Int, second: Bool) -> ()\n ()\nend\n\
+             fn wrapper(flag) -> ()\n let local = pair\n {call}\nend\n\
+             pub fn main() -> ()\n wrapper(false)\nend\n"
+        );
+        let (fixture, diagnostics) = analyze(&source);
+        assert_eq!(
+            fixture.environment.function("wrapper").unwrap().params,
+            [Type::bool()],
+            "{case}: {diagnostics:?}"
+        );
+        assert!(diagnostics.is_empty(), "{case}: {diagnostics:?}");
+        check_call(&fixture, "main", "wrapper", true, case);
+    }
+}
+
+#[test]
 fn ordinary_recovery_does_not_withhold_a_clean_branch_bound() {
     let source = "fn id<T>(x: T) -> T\n x\nend\n\
                   fn fixed(x: Int) -> Int\n x\nend\n\

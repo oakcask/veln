@@ -542,10 +542,43 @@ pub(crate) fn private_prelude_callback_expr_references_slot(
             })
         }
         ExprKind::Match { scrutinee, arms } => {
-            private_prelude_callback_expr_references_slot(scrutinee, None, context)
-                || arms.iter().any(|arm| {
-                    private_prelude_callback_expr_references_slot(&arm.expr, expected, context)
-                })
+            if private_prelude_callback_expr_references_slot(scrutinee, None, context) {
+                return true;
+            }
+            let mut scope = context.divisor_probe.match_scope(
+                scrutinee,
+                arms,
+                PatternResultContext {
+                    current_module: context.current_module,
+                    uses: context.uses,
+                    adts: context.adts,
+                },
+                context.current_package,
+                context.returns_by_path,
+                context.bindings,
+            );
+            let binding_count = context.bindings.len();
+            let refinement_frames = context.bindings.match_refinements.frame_count();
+            for arm in arms {
+                scope.bind_arm(
+                    &arm.pattern,
+                    context.bindings,
+                    context.current_module,
+                    context.uses,
+                    context.adts,
+                );
+                let references_slot =
+                    private_prelude_callback_expr_references_slot(&arm.expr, expected, context);
+                context
+                    .bindings
+                    .match_refinements
+                    .restore(refinement_frames);
+                context.bindings.truncate(binding_count);
+                if references_slot {
+                    return true;
+                }
+            }
+            false
         }
         ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             let binding_count = context.bindings.len();

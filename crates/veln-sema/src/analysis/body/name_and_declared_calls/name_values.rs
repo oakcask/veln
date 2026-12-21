@@ -117,6 +117,7 @@ impl FunctionChecker<'_> {
             .unwrap_or_else(|| vec![Type::Unknown; constructor.descriptor.type_parameters.len()]);
         let inferred = adt::refined_constructed_type_from_args(constructor, &inferred_args);
         if inferred.contains_unknown() {
+            self.observe_incomplete_divisor_constructor(expr, constructor, &inferred);
             let inferred_base = adt::constructed_type_from_args(constructor, &inferred_args);
             if adt::nullary_constructor_needs_context(&inferred, expected.is_some(), constructor) {
                 self.push_ambiguous_constructor_type(

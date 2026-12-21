@@ -2,7 +2,7 @@ use std::{borrow::Cow, sync::Arc};
 
 use super::*;
 use crate::adt::{
-    descriptors::AdtConstructor,
+    descriptors::{AdtConstructor, AdtVariantKind},
     registry::{AdtRegistry, VariantLookup},
 };
 use crate::operator_rules::ConstantIntegers;
@@ -26,6 +26,7 @@ enum Evidence {
     Missing,
     Conflict,
     Typed(Type),
+    EmptyVector,
     Record(Arc<RecordEvidence>),
     Constructor(Arc<ConstructorEvidence>),
 }
@@ -90,7 +91,7 @@ impl Evidence {
             Self::Typed(ty) => ty.record_field(name).map_or(Self::Missing, Self::from_type),
             Self::Record(record) => record.fields.get(name).cloned().unwrap_or_default(),
             Self::Conflict => Self::Conflict,
-            Self::Constructor(_) | Self::Missing => Self::Missing,
+            Self::Constructor(_) | Self::EmptyVector | Self::Missing => Self::Missing,
         }
     }
 
@@ -160,6 +161,14 @@ impl Evidence {
         match (self, other) {
             (Self::Missing, known) | (known, Self::Missing) => known,
             (Self::Typed(left), Self::Typed(right)) if left == right => Self::Typed(left),
+            (Self::EmptyVector, Self::EmptyVector) => Self::EmptyVector,
+            (Self::EmptyVector, Self::Typed(ty)) | (Self::Typed(ty), Self::EmptyVector)
+                if ty.vec_part().is_some() && crate::semantic_model::type_is_ground(&ty) =>
+            {
+                // Only a syntactic empty vector supplies this incomplete
+                // contribution. A missing or recovered member cannot do so.
+                Self::Typed(ty)
+            }
             (Self::Record(left), Self::Record(right)) => Self::Record(left.join(right, adts)),
             (Self::Typed(Type::Record(left)), Self::Typed(Type::Record(right))) => {
                 Self::from_record_type(&left).join(Self::from_record_type(&right), adts)
@@ -361,6 +370,27 @@ impl FunctionChecker<'_> {
         }
     }
 
+    pub(super) fn observe_incomplete_divisor_constructor(
+        &mut self,
+        expr: &Expr,
+        selected: AdtConstructor<'_>,
+        ty: &Type,
+    ) {
+        if let Some(facts) = &mut self.divisor_type_evidence
+            && unconstrained_none(ty)
+            && !self
+                .environment
+                .adts
+                .descriptor_is_quarantined(selected.descriptor)
+        {
+            // A selected None can acquire its parameter from an admitted
+            // sibling even if it needs a type when checked on its own.
+            facts
+                .constructor_results
+                .insert(expr.node_id, Evidence::from_type(ty));
+        }
+    }
+
     pub(super) fn observe_divisor_constructor_result(
         &mut self,
         expr: &Expr,
@@ -369,6 +399,20 @@ impl FunctionChecker<'_> {
         ty: Option<&Type>,
     ) {
         if let Some(facts) = &mut self.divisor_type_evidence {
+            let whole_type = ty.cloned().or_else(|| {
+                // Some's single payload determines its entire nominal type.
+                // This is not a successful constructor application: a refused
+                // payload contributes no inference constraints.
+                let [arg] = args else { return None };
+                if selected.variant.kind != AdtVariantKind::OptionSome {
+                    return None;
+                }
+                let evidence = facts.get(arg);
+                let payload = evidence.established_type()?;
+                crate::semantic_model::type_is_ground(&payload).then(|| {
+                    adt::refined_constructed_type_from_args(selected, &[payload.into_owned()])
+                })
+            });
             let ConstructorSelection { identity, variant } = selected.into();
             let payloads = args.iter().map(|arg| facts.get(arg)).collect();
             facts.constructor_results.insert(
@@ -376,9 +420,25 @@ impl FunctionChecker<'_> {
                 Evidence::Constructor(Arc::new(ConstructorEvidence {
                     identity,
                     variants: BTreeMap::from([(variant, payloads)]),
-                    whole_type: ty.cloned(),
+                    whole_type,
                 })),
             );
+        }
+    }
+
+    pub(super) fn observe_divisor_handle_result(
+        &mut self,
+        expr: &Expr,
+        body: &Expr,
+        entries_admitted: bool,
+    ) {
+        if let Some(facts) = &mut self.divisor_type_evidence {
+            let evidence = if entries_admitted {
+                facts.get(body)
+            } else {
+                Evidence::Missing
+            };
+            facts.expressions.insert(expr.node_id, evidence);
         }
     }
 
@@ -550,9 +610,15 @@ impl DivisorTypeEvidence {
             ExprKind::NamePath { .. } => local
                 .and_then(|index| self.bindings.get(&index))
                 .cloned()
+                .or_else(|| self.constructor_results.remove(&expr.node_id))
                 .unwrap_or_else(inferred),
+            // Handler setup is checked separately from the body in infer_handle.
+            ExprKind::Handle { .. } => return,
             ExprKind::Record(fields) if matches!(ty, Type::Record(_)) => self.record_result(fields),
             ExprKind::List(items) if !items.is_empty() => self.vector_result(items, adts),
+            ExprKind::List(_) if !refused && ty.vec_part() == Some(&Type::Unknown) => {
+                Evidence::EmptyVector
+            }
             ExprKind::Dict(entries) if !entries.is_empty() => self.dictionary_result(entries, adts),
             ExprKind::FieldAccess { base, field, .. } => self
                 .expressions
@@ -616,7 +682,7 @@ impl DivisorTypeEvidence {
         // a compatible type for *each* member.
         let mut types = members.into_iter().map(|member| {
             let ty = self.expressions.get(&member.node_id)?.established_type()?;
-            crate::semantic_model::type_is_ground(&ty).then_some(ty)
+            (crate::semantic_model::type_is_ground(&ty) || unconstrained_none(&ty)).then_some(ty)
         });
         let first = types.next()??;
         let mut joined = None::<AggregateTypeJoin>;
@@ -633,10 +699,11 @@ impl DivisorTypeEvidence {
                 return None;
             }
         }
-        match joined {
-            Some(joined) => joined.resolved_result_type(),
-            None => Some(first.into_owned()),
-        }
+        let result = match joined {
+            Some(joined) => joined.resolved_result_type()?,
+            None => first.into_owned(),
+        };
+        crate::semantic_model::type_is_ground(&result).then_some(result)
     }
 
     fn operator_result(

@@ -466,8 +466,13 @@ impl<'a> FunctionChecker<'a> {
         expected: Option<&ExpectedType>,
     ) -> Type {
         let before_handle = self.inferred_effects.len();
+        let before_entries = (self.diagnostics.len(), self.rejected_call_applications);
         let (resolved, argument_effects) = self.infer_handler_entries(expr, entries, before_handle);
+        let entries_admitted = self.divisor_type_evidence.is_some()
+            && before_entries == (self.diagnostics.len(), self.rejected_call_applications)
+            && resolved.iter().all(Option::is_some);
         let body_ty = self.infer_expr(body, expected);
+        self.observe_divisor_handle_result(expr, body, entries_admitted);
         let retained = self.inferred_effects.split_off(before_handle);
         self.inferred_effects.extend(Self::retain_handler_effects(
             expr,

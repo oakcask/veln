@@ -4767,7 +4767,10 @@ A `match` result supplies type evidence only if the scrutinee has an
 independently established, complete type. With `x: Int`, `match x + true`
 does not supply result evidence even when all arms return `Int`. In contrast,
 `match x / 0` can supply it because the division establishes `Int`.
-The checker still checks each arm's own operations in both cases.
+The selected `Some(x / 0)` can likewise establish its whole type from that
+`Int` payload. This does not admit the constructor application. A payload
+such as `x + true` supplies no type for `Some` to use. The checker still
+checks each arm's own operations in all cases.
 
 A plain binding pattern in a `match` arm takes its type evidence from the
 scrutinee. A binding in a record pattern takes it from the selected field. A
@@ -4784,8 +4787,10 @@ according to the [ordinary join rules](#bounded-joins-and-meets). For example,
 branches with `Option<Int>::Some` and `Option<Int>::None` join to `Option<Int>`.
 A bare `None` arm can take its element type from a sibling such as `Some(1)`
 regardless of arm order. Equality of the joined `Option<Int>` with another
-`Option<Int>` therefore establishes a `Bool` guard. This does not resolve a
-selected field's incompatible `Int` and `Bool` types.
+`Option<Int>` therefore establishes a `Bool` guard. A conditional with `[]`
+and `[1]` also establishes `Vec<Int>` when the vector type is completed by the
+nonempty branch. These completions do not resolve a selected field's
+incompatible `Int` and `Bool` types.
 
 Structural equality follows the same distinction between an established type
 and a recovery type:
@@ -4793,11 +4798,17 @@ and a recovery type:
 labels and independently established `Int` field types. For vectors and
 dictionaries, the types of the elements, or the keys and values, establish
 whether equality supplies `Bool` evidence. `[x / 0] == [1]` does so, but
-`[x] == [false]` does not. An ill-typed computation such as `1.0 + 1`
-provides no competing result type. A conflict in one of its inputs does not
-create a conflict in the result. When branches provide records with the same
+`[x] == [false]` does not. In `[None, Some(1)]`, the established element type
+from `Some(1)` completes the `None` element. Neither a recovered member nor
+a type-incompatible equality establishes `Bool`. An ill-typed computation
+such as `1.0 + 1` provides no competing result type. A conflict in one of its
+inputs does not create a conflict in the result. When branches provide records with the same
 labels, evidence for each field can come from a branch that establishes its
-type even if another branch provides no evidence for that field.
+type even if another branch provides no evidence for that field. An admitted
+[handler application](effects.md#effect-labels) preserves the body's
+independently established result type for this check. A refused but typed
+`Bool` body still conflicts with a competing `Int` field; a body that does
+not establish a result type does not supply a competing type.
 
 Diagnostic type evidence does not admit a failed evaluation as a call
 argument or a private-signature constraint. A refused input that is required
@@ -4917,7 +4928,10 @@ the diagnostic ranges and the difference between missing and conflicting
 type evidence. The case in
 `examples/specification/check/integer-zero-divisor-match-evidence/` checks
 conflicting and independently typed fields as well as rejected duplicate
-bindings. The example in `examples/specification/check/integer-zero-divisor-control-flow/`
+bindings. The `integer-zero-divisor-contextual-evidence` and
+`integer-zero-divisor-constructor-match` examples check these diagnostic
+boundaries for contextual vectors, handled bodies, and `Some` scrutinees.
+The example in `examples/specification/check/integer-zero-divisor-control-flow/`
 checks scrutinee evidence and same-ADT joins in equality guards.
 The `integer-zero-divisor-record-evidence` example checks whether
 structural equality supplies competing type evidence. The

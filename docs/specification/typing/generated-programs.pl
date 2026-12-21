@@ -14,6 +14,7 @@
 :- use_module('arm-read-certificates.pl', [index_parameter_roots/3]).
 :- use_module('perform-certificates.pl', [check_perform/6,mark_effect_children/2]).
 :- use_module('operator-certificates.pl').
+:- use_module('divisor-type-evidence.pl',[divisor_operand_evidence/7]).
 :- use_module('propagation-certificates.pl',[check_try/7]).
 :- use_module('delayed-vector-certificates.pl').
 :- use_module('schema-record-completion.pl').
@@ -51,6 +52,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_constant_divisors(Observer,Rules),
     check_divisor_field_evidence(Observer,Rules),
     check_selected_field_divisor_source(Rules),
+    check_aggregate_divisor_sources(Rules),
     check_divisor_unit_variadic_evidence(Observer,Rules),
     check_divisor_conditional_guards(Observer,Rules),
     check_divisor_match_bindings(Observer,Rules),
@@ -1020,29 +1022,10 @@ check_edited_field_divisor(Rules,Facts,Node,Right,Gate) :-
     ; Edited = [refused_divisor(Right,'Divide')|Facts], Error = divisor_operand_evidence('Divide',conflict,known(int),'Divide') ),
     check_edited_divisor(Rules,Edited,Node,Right,Error).
 
-% Require every divisor on the actual checker source, including the nested
-% division. The expected sites refer to source functions and roles, not to
-% the reported refusals or token facts that mutations can remove together.
 check_selected_field_divisor_source(Rules) :-
     Root = 'examples/specification/check/integer-zero-divisor-branch-evidence',
-    directory_file_path(Root,'main.veln',Path),
-    process_create('target/debug/veln-repo-typing-oracle',['--project-facts',Root,'main.veln'],
-                   [stdout(pipe(Out)),process(Pid)]),
-    setup_call_cleanup(true,
-        ( read_header(Out), read_fact(Out,source('main.veln',0)), read_body(Out,Facts) ),
-        ( close(Out), process_wait(Pid,exit(0)) )),
-    require_selected_field_divisors(Rules,Path,Facts),
-    forall((selected_field_divisor(Site,Status), selected_field_mutation(Status,Mutation)),
-        check_selected_field_mutation(Rules,Path,Facts,Site,Mutation)).
-
-check_selected_field_mutation(Rules,Path,Facts,Site,Mutation) :-
-    ( mutate_selected_field_divisor(Facts,Site,Mutation,Edited,Right,Detail) -> true
-    ; throw(error(missing_selected_field_mutation_input(Path,Site,Mutation),
-                  'Check the expected observations before mutating this checker site')) ),
-    catch((require_selected_field_divisors(Rules,Path,Edited),
-           throw(error(accepted_selected_field_mutation(Path,Right,Mutation),
-                       'Require the designated refusal or blocked site even when observations are missing'))),
-          error(invalid_certificate(Path,Right,Detail),_),true).
+    findall(Site-Status,selected_field_divisor(Site,Status),Expected),
+    check_required_divisor_source(Rules,Root,Expected).
 
 selected_field_divisor(site(ill_typed_alternate,root,'Divide'),refused).
 selected_field_divisor(site(selected_conflict_as_operator_input,root,'Divide'),refused).
@@ -1052,54 +1035,128 @@ selected_field_divisor(site(refused_but_typed,root,'Remainder'),blocked).
 selected_field_divisor(site(recovery_only,root,'Divide'),blocked).
 selected_field_divisor(site(unrelated_conflict,root,'Divide'),refused).
 
-selected_field_node(Facts,Site,Node,Failed) :-
+check_aggregate_divisor_sources(Rules) :-
+    forall(member(Family,[contextual_evidence,constructor_match]),
+        ( aggregate_divisor_source(Family,Root),
+          findall(Site-Status,aggregate_divisor_site(Family,Site,Status),Expected),
+          check_required_divisor_source(Rules,Root,Expected) )).
+
+aggregate_divisor_source(contextual_evidence,'examples/specification/check/integer-zero-divisor-contextual-evidence').
+aggregate_divisor_source(constructor_match,'examples/specification/check/integer-zero-divisor-constructor-match').
+
+aggregate_divisor_probe(contextual_evidence,branch,zero,refused,none).
+aggregate_divisor_probe(contextual_evidence,branch,nonzero,checked,none).
+aggregate_divisor_probe(contextual_evidence,branch,mismatch,blocked,none).
+aggregate_divisor_probe(contextual_evidence,members,zero,refused,none).
+aggregate_divisor_probe(contextual_evidence,members,nonzero,checked,none).
+aggregate_divisor_probe(contextual_evidence,members,mismatch,blocked,none).
+aggregate_divisor_probe(contextual_evidence,handled,zero,blocked,refused).
+aggregate_divisor_probe(contextual_evidence,handled,nonzero,blocked,synthesized).
+aggregate_divisor_probe(contextual_evidence,handled,ill_typed,refused,ill_typed).
+aggregate_divisor_probe(constructor_match,some,zero,refused,refused).
+aggregate_divisor_probe(constructor_match,some,nonzero,refused,synthesized).
+aggregate_divisor_probe(constructor_match,some,ill_typed,blocked,ill_typed).
+
+aggregate_divisor_site(Family,site(Name,Role,Op),Status) :-
+    member(Op-Spelling,['Divide'-divide,'Remainder'-remainder]),
+    aggregate_divisor_probe(Family,Prefix,Control,Outer,Inner),
+    atomic_list_concat([Prefix,Spelling,Control],'_',Name),
+    ( Role = root, Status = Outer
+    ; Inner \== none, Role = nested, Status = Inner ).
+
+% Require every divisor on the actual checker source. Expected sites refer
+% to source functions and roles, not to the observations a mutation removes.
+check_required_divisor_source(Rules,Root,Expected) :-
+    directory_file_path(Root,'main.veln',Path),
+    process_create('target/debug/veln-repo-typing-oracle',['--project-facts',Root,'main.veln'],
+                   [stdout(pipe(Out)),process(Pid)]),
+    setup_call_cleanup(true,
+        ( read_header(Out), read_fact(Out,source('main.veln',0)), read_body(Out,Facts) ),
+        ( close(Out), process_wait(Pid,exit(0)) )),
+    require_divisor_sites(Rules,Path,Facts,Expected),
+    forall((member(Site-Status,Expected), divisor_site_mutation(Status,Mutation)),
+        check_required_divisor_mutation(Rules,Path,Facts,Expected,Site,Status,Mutation)).
+
+divisor_source_node(Facts,Site,Node,Failed) :-
     Node = node(F,N,binary(Op),[_,_],_,_,_), member(Node,Facts),
     memberchk(Op,['Divide','Remainder']), memberchk(signature(F,Name,_,_,_,Failed),Facts),
     ( memberchk(root(F,expr,N),Facts) -> Role = root ; Role = nested ),
     Site = site(Name,Role,Op).
 
-require_selected_field_divisors(Rules,Path,Facts) :-
-    findall(S-Spec,selected_field_divisor(S,Spec),Expected),
-    findall(S-(Node-Failed),selected_field_node(Facts,S,Node,Failed),Seen),
+require_divisor_sites(Rules,Path,Facts,Expected) :-
+    findall(S-(Node-Failed),divisor_source_node(Facts,S,Node,Failed),Seen),
     keysort(Expected,SortedExpected), keysort(Seen,SortedSeen),
     pairs_keys(SortedExpected,ExpectedSites), pairs_keys(SortedSeen,SeenSites),
     ( SeenSites == ExpectedSites -> true
-    ; throw(error(selected_field_divisor_sites(Path,ExpectedSites,SeenSites),
-                  'Compare the exported operator sites with the checker source')) ),
+    ; throw(error(required_divisor_sites(Path,ExpectedSites,SeenSites),
+                  'Match the required operator sites to the checker source so none can escape comparison')) ),
     setup_call_cleanup(trie_new(I),
         ( index_calls(I,Path,Facts),
-          maplist(require_selected_field_status(Rules,I,Path),SortedExpected,SortedSeen),
+          maplist(require_divisor_status(Rules,I,Path),SortedExpected,SortedSeen),
           check_divisor_observations(Rules,I,Path,Facts) ),
         trie_destroy(I)).
 
-require_selected_field_status(Rules,I,Path,Site-Expected,Site-(Node-Failed)) :-
+require_divisor_status(Rules,I,Path,Site-Expected,Site-(Node-Failed)) :-
     Node = node(_,_,_,[_,Right],_,_,_),
-    check_operator(Rules,I,Path,Node,Failed,Status),
+    required_divisor_status(Rules,I,Path,Expected,Node,Failed,Status),
     ( Status == Expected -> true
-    ; throw(error(invalid_certificate(Path,Right,selected_field_divisor_status(Site,Expected,Status)),
+    ; throw(error(invalid_certificate(Path,Right,required_divisor_status(Site,Expected,Status)),
                   'Check the source tokens and operand evidence; this site must not lose its typing comparison')) ).
 
-selected_field_mutation(refused,missing_refusal).
-selected_field_mutation(refused,missing_refusal_and_token).
-selected_field_mutation(refused,forged_block).
-selected_field_mutation(blocked,forged_refusal).
+% The bad operand control uses a Boolean right operand rather than an integer
+% token. It needs independent exclusion evidence, not a generic unsupported
+% operator result. Check both that operand type and absence of a refusal.
+required_divisor_status(Rules,I,Path,ill_typed,node(F,_,binary(Op),[Left,Right],_,_,_),_,Status) :- !,
+    divisor_site(Rules,I,Path,F,Op,Right,Gate),
+    divisor_operand_evidence(Rules,I,Path,F,Left,Right,Evidence),
+    ( Gate == admitted, Evidence = blocked(_,known(bool)) -> Status = ill_typed
+    ; Status = operand(Gate,Evidence) ).
+required_divisor_status(Rules,I,Path,Expected,Node,Failed,Status) :-
+    check_operator(Rules,I,Path,Node,Failed,Actual),
+    ( Actual == synthesized, memberchk(Expected,[checked,synthesized]) ->
+        Node = node(F,_,_,[Left,Right],_,_,_),
+        divisor_operand_evidence(Rules,I,Path,F,Left,Right,Evidence),
+        ( Evidence \== int_operands -> Status = Evidence
+        ; Expected == checked, Failed == false -> Status = checked
+        ; Status = synthesized )
+    ; Status = Actual ).
 
-mutate_selected_field_divisor(Facts,Site,Mutation,Edited,Right,Detail) :-
+check_required_divisor_mutation(Rules,Path,Facts,Expected,Site,Status,Mutation) :-
+    ( mutate_required_divisor(Facts,Site,Status,Mutation,Edited,Right,Detail) -> true
+    ; throw(error(missing_divisor_mutation_input(Path,Site,Mutation),
+                  'Check the expected observations before mutating this checker site')) ),
+    catch((require_divisor_sites(Rules,Path,Edited,Expected),
+           throw(error(accepted_divisor_mutation(Path,Right,Mutation),
+                       'Require the designated divisor comparison even when observations are missing'))),
+          error(invalid_certificate(Path,Right,Detail),_),true).
+
+divisor_site_mutation(refused,missing_refusal).
+divisor_site_mutation(refused,missing_refusal_and_token).
+divisor_site_mutation(refused,forged_block).
+divisor_site_mutation(Status,forged_refusal) :-
+    memberchk(Status,[blocked,checked,synthesized,ill_typed]).
+
+mutate_required_divisor(Facts,Site,Status,Mutation,Edited,Right,Detail) :-
     Site = site(_,_,Op),
-    once(selected_field_node(Facts,Site,node(F,_,_,[Left,Right],_,_,_),_)),
+    once(divisor_source_node(Facts,Site,node(F,_,_,[Left,Right],_,_,_),_)),
     ( Mutation == forged_refusal ->
         Edited = [refused_divisor(Right,Op)|Facts],
-        Detail = divisor_operand_evidence(Op,_,known(int),Op)
+        forged_refusal_detail(Status,Op,Detail)
     ; selectchk(refused_divisor(Right,Op),Facts,Missing),
       ( Mutation == missing_refusal -> Edited = Missing, Detail = missing_divisor_refusal(Op)
       ; Mutation == missing_refusal_and_token ->
           selectchk(operator_integer_token(Right,0),Missing,Edited),
-          Detail = selected_field_divisor_status(Site,refused,unsupported)
+          Detail = required_divisor_status(Site,refused,unsupported)
       ; Mutation == forged_block,
         % Retain the right operand but forge non-Int left evidence.
         selectchk(node(F,Left,_,_,Hint,Actual,Effects),Missing,
                   node(F,Left,bool,[],Hint,Actual,Effects),Edited),
-        Detail = selected_field_divisor_status(Site,refused,blocked) ) ).
+        Detail = required_divisor_status(Site,refused,blocked) ) ).
+
+forged_refusal_detail(blocked,Op,divisor_operand_evidence(Op,_,known(int),Op)).
+forged_refusal_detail(checked,Op,divisor_refusal(Op,value(1),some(Op))).
+forged_refusal_detail(synthesized,Op,divisor_refusal(Op,value(1),some(Op))).
+forged_refusal_detail(ill_typed,Op,divisor_refusal(Op,no_value,some(Op))).
 
 % Observe the exact source used to check the CLI diagnostics. A failed body
 % alone is not enough: check the inner guard and both outer admission sites.

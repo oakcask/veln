@@ -170,13 +170,13 @@ check_call(Rules,Index,Path,Body,Fact,Status) :-
     ; Status = unsupported ).
 
 % A divisor can need a call's type before the ordinary invocation check,
-% including when that check has no observed result. Prove the application
-% from the selected written signature and independently typed arguments.
-% Do not admit arbitrary expressions from their type alone: a typed argument
-% can contain a refused evaluation. Only closed literal and parameter reads
-% are covered here; other arguments leave a gap in this prerequisite.
+% including when that check has no observed result. Derive applicability
+% from the selected written signature and independently typed arguments,
+% then compare it with the retained decision. Only a proved application
+% supplies result evidence. A typed argument can contain a refused evaluation,
+% so this proof covers only closed literals and written scalar parameter reads.
 source_fixed_call_result(Rules,I,Path,F,N,Return) :-
-    trie_lookup(I,decision(N),decision(Symbol,some(D),Arity,true,Evidence)),
+    trie_lookup(I,decision(N),decision(Symbol,some(D),Arity,Admitted,Evidence)),
     \+ trie_lookup(I,pipeline_rhs(N),true),
     trie_lookup(I,call_callee(N),C), \+ trie_lookup(I,local_target(C),_),
     \+ trie_lookup(I,inferred_result(D),true),
@@ -189,9 +189,14 @@ source_fixed_call_result(Rules,I,Path,F,N,Return) :-
     trie_lookup(I,divisor_call_arguments(N),Ids),
     maplist(source_call_argument(Rules,I,F),Ids,Args,Accepted),
     modeled_feature(scoped_direct(I,Ps,T,Args)),
-    ( once(derive_scoped(Rules,I,fixed_arguments(Ps,Args),_)),
-      Arity == true, Evidence == Accepted -> true
-    ; invalid(Path,N,source_call_application(Name,Ps,Args)) ).
+    ( matches_arity(Ps,Ids) -> SourceArity = true ; SourceArity = false ),
+    ( once(derive_scoped(Rules,I,fixed_arguments(Ps,Args),_)) -> Applicable = true
+    ; Applicable = false ),
+    ( Arity == SourceArity, Admitted == Applicable,
+      % Only in-range arguments have recorded evidence on wrong-arity calls.
+      ( SourceArity == false ; Evidence == Accepted ) -> true
+    ; invalid(Path,N,source_call_application(Name,Ps,Args)) ),
+    Applicable == true.
 
 source_call_argument(Rules,I,F,Id,arg(T,accepted),evidence(Id,accepted)) :-
     source_closed_argument(Rules,I,F,Id,T).

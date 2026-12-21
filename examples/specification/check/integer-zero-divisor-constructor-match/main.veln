@@ -1,0 +1,41 @@
+fn some_divide_zero(x: Int) -> Int
+	let y = match Some(x / 0)
+		_ => 1
+	end
+	y / 0
+end
+
+fn some_divide_nonzero(x: Int) -> Int
+	let y = match Some(x / 1)
+		_ => 1
+	end
+	y / 0
+end
+
+fn some_divide_ill_typed(x: Int) -> Int
+	let y = match Some(x / true)
+		_ => 1
+	end
+	y / 0
+end
+
+fn some_remainder_zero(x: Int) -> Int
+	let y = match Some(x % 0)
+		_ => 1
+	end
+	y % 0
+end
+
+fn some_remainder_nonzero(x: Int) -> Int
+	let y = match Some(x % 1)
+		_ => 1
+	end
+	y % 0
+end
+
+fn some_remainder_ill_typed(x: Int) -> Int
+	let y = match Some(x % true)
+		_ => 1
+	end
+	y % 0
+end

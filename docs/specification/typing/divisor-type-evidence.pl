@@ -21,6 +21,10 @@ index_divisor_evidence(I,node(F,Match,match,[Subject|Arms],_,_,_)) :- !,
     maplist(index_arm_subject(I,F,Match,Subject),Arms).
 index_divisor_evidence(I,arm(Match,Arm,Pattern)) :- !,
     index_binding(I,arm(Match,Arm),false,Pattern,[]).
+index_divisor_evidence(I,node(_,Id,handle(_),[Body],_,_,_)) :- !,
+    trie_insert(I,divisor_nullary_handle(Id),Body).
+index_divisor_evidence(I,node(_,Id,perform(_,_),[],_,_,_)) :- !,
+    trie_insert(I,divisor_nullary_perform(Id),true).
 index_divisor_evidence(I,node(_,Id,call,[_|Args],_,_,_)) :- !,
     trie_update(I,divisor_call_arguments(Id),Args).
 index_divisor_evidence(I,node(_,Id,record(Labels),Children,_,_,_)) :- !,
@@ -119,9 +123,25 @@ shape_type(call,Rules,I,Path,F,Id,Selection,Evidence) :-
     ( Payload = known(T) ->
         once(derive(Rules,inferred_constructor(builtin('Some'),[T],Result),_)),
         selected_type(Result,Selection,Evidence)
+    % A contextual payload must not masquerade as the enclosing expression.
+    ; incomplete_evidence(Payload) -> Evidence = unknown
     ; Evidence = Payload ).
 shape_type(call,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     source_fixed_call_result(Rules,I,Path,F,Id,Wire), written_type(Wire,Selection,Evidence).
+shape_type(perform(_,Name),Rules,I,_,_,Id,Selection,Evidence) :- !,
+    trie_lookup(I,divisor_nullary_perform(Id),true),
+    trie_lookup(I,performed(Id),operation(Effect,Name,[],Wire,_)),
+    once(observed_type(Wire,T)),
+    once(derive(Rules,perform_result(operation(Effect,Name,[],T),T,_),_)),
+    selected_type(T,Selection,Evidence).
+shape_type(handle(Count),Rules,I,Path,F,Id,Selection,Evidence) :- !,
+    trie_lookup(I,divisor_nullary_handle(Id),Body), Count > 0,
+    Last is Count - 1,
+    forall(between(0,Last,Pos),trie_lookup(I,handler_entry(Id,Pos),entry(_,_,[],_,[],_))),
+    % handle_preserves_result: selected nullary handlers need no argument
+    % typing, and the body's independent type does not depend on its row
+    % or admission. Handlers with construction arguments remain unmodeled here.
+    type_evidence(Rules,I,Path,F,Body,Selection,Evidence).
 shape_type(field(Label),Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,field_base(Id),Base), type_evidence(Rules,I,Path,F,Base,field(Label,Selection),Evidence).
 % A label witness is independent of every field's result. The empty brace
@@ -135,9 +155,12 @@ shape_type(record([_|_]),Rules,I,Path,F,Id,whole,Evidence) :- !,
 shape_type(record(_),Rules,I,Path,F,Id,field(Label,Rest),Evidence) :- !,
     trie_lookup(I,divisor_field(Id,Label),child(Child)),
     type_evidence(Rules,I,Path,F,Child,Rest,Evidence).
+shape_type(vec,_,I,_,_,Id,whole,contextual_empty_vector) :-
+    trie_lookup(I,divisor_collection(Id),[]), !.
 shape_type(vec,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,divisor_collection(Id),Ids), Ids = [_|_],
-    maplist(input_evidence(Rules,I,Path,F),Ids,Elements),
+    maplist(input_evidence(Rules,I,Path,F),Ids,Raw),
+    complete_contextual(Rules,contextual_none,Raw,Elements),
     collection_type(Rules,I,vec(Elements),Selection,Evidence).
 shape_type(dict,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,divisor_collection(Id),Ids), Ids = [_,_|_], columns(Ids,Keys,Values),
@@ -161,7 +184,7 @@ shape_type(match,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     % Apply the gate to every result selection, including fields and payloads.
     type_evidence(Rules,I,Path,F,Subject,whole,Input),
     ( Input = known(_) -> branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence)
-    ; Input == unknown -> Evidence = unknown
+    ; incomplete_evidence(Input) -> Evidence = unknown
     ; Evidence = no_result ).
 shape_type(try,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     ( trie_lookup(I,deferred(Id),true) -> Scope = deferred ; Scope = ordinary ),
@@ -337,7 +360,8 @@ branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence) :-
 
 arms_type(Arms,Rules,I,Path,F,Selection,Evidence) :-
     maplist(arm_type(Rules,I,Path,F,Selection),Arms,Raw),
-    complete_empty_option_arm(Rules,Raw,Alternatives),
+    complete_contextual(Rules,contextual_none,Raw,Options),
+    complete_contextual(Rules,contextual_empty_vector,Options,Alternatives),
     ( memberchk(conflict,Alternatives) -> Evidence = conflict
     ; findall(T,member(known(T),Alternatives),Types),
       ( Types = [] -> Join = no_result
@@ -348,19 +372,27 @@ arms_type(Arms,Rules,I,Path,F,Selection,Evidence) :-
       ; memberchk(unknown,Alternatives) -> Evidence = unknown
       ; Evidence = Join ) ).
 
-% A resolved nullary Option alternative needs an element type, but not a
-% payload witness. Solve it from an independent sibling, regardless of order.
-complete_empty_option_arm(Rules,Raw,Alternatives) :-
-    ( memberchk(contextual_none,Raw) ->
-        ( member(known(T),Raw), variant_base(T,Base), Base = adt(builtin,'Option',[_]) ->
-            once(derive(Rules,contextual_constructor(Base,'None',[],None),_)),
-            Completion = known(None)
+% A contextual source form needs a matching, independently typed sibling.
+% Neither the observed aggregate type nor an expected type fills these holes.
+complete_contextual(Rules,Hole,Raw,Alternatives) :-
+    ( memberchk(Hole,Raw) ->
+        ( member(known(T),Raw), contextual_sibling(Rules,Hole,T,Type) -> Completion = known(Type)
         ; Completion = unknown ),
-        maplist(complete_none(Completion),Raw,Alternatives)
+        maplist(complete_hole(Hole,Completion),Raw,Alternatives)
     ; Alternatives = Raw ).
 
-complete_none(Completion,contextual_none,Completion) :- !.
-complete_none(_,Evidence,Evidence).
+contextual_sibling(Rules,contextual_none,T,None) :-
+    variant_base(T,Base), Base = adt(builtin,'Option',[_]),
+    once(derive(Rules,contextual_constructor(Base,'None',[],None),_)).
+contextual_sibling(Rules,contextual_empty_vector,T,T) :-
+    T = adt(builtin,'Vec',[_]), once(derive(Rules,delayed_vector_context(T),_)).
+
+complete_hole(Hole,Completion,Hole,Completion) :- !.
+complete_hole(_,_,Evidence,Evidence).
+
+incomplete_evidence(unknown).
+incomplete_evidence(contextual_none).
+incomplete_evidence(contextual_empty_vector).
 
 % Equal witnesses include non-type shape selections (labels and constructor
 % identities). Different type witnesses can join, but only by the ordinary

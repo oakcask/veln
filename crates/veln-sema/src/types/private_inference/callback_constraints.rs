@@ -96,8 +96,34 @@ pub(crate) fn collect_private_prelude_callback_expr_constraints(
         }
         ExprKind::Match { scrutinee, arms } => {
             collect_private_prelude_callback_expr_constraints(scrutinee, None, context);
+            let mut scope = context.divisor_probe.match_scope(
+                scrutinee,
+                arms,
+                PatternResultContext {
+                    current_module: context.current_module,
+                    uses: context.uses,
+                    adts: context.adts,
+                },
+                context.current_package,
+                context.returns_by_path,
+                context.bindings,
+            );
+            let binding_count = context.bindings.len();
+            let refinement_frames = context.bindings.match_refinements.frame_count();
             for arm in arms {
+                scope.bind_arm(
+                    &arm.pattern,
+                    context.bindings,
+                    context.current_module,
+                    context.uses,
+                    context.adts,
+                );
                 collect_private_prelude_callback_expr_constraints(&arm.expr, expected, context);
+                context
+                    .bindings
+                    .match_refinements
+                    .restore(refinement_frames);
+                context.bindings.truncate(binding_count);
             }
         }
         ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
@@ -232,7 +258,7 @@ impl<'a> PreludeCallbackDivisorProbe<'a> {
         }
     }
 
-    fn initializer_signatures(
+    fn value_signatures(
         &self,
         expr: &Expr,
         bindings: &PrivateBindings,
@@ -241,6 +267,53 @@ impl<'a> PreludeCallbackDivisorProbe<'a> {
         let mut candidates = self.candidates.borrow_mut();
         (candidates.in_body(self.body) && candidates.may_carry_recovery(expr, bindings))
             .then(|| declarations.signatures())
+    }
+
+    // Discovery and collection need the same arm-local bindings. Probe without
+    // completing outer bindings and keep recovery on its selected path, not
+    // on every value bound by the pattern or every call in the arm.
+    pub(super) fn match_scope(
+        &self,
+        scrutinee: &Expr,
+        arms: &[MatchArm],
+        context: PatternResultContext<'_>,
+        current_package: Option<&str>,
+        returns_by_path: &FunctionReturnMap,
+        bindings: &mut PrivateBindings,
+    ) -> PrivateMatchScope {
+        let expected = match infer_match_scrutinee_type_from_constructor_patterns(
+            arms,
+            context.current_module,
+            context.uses,
+            context.adts,
+        ) {
+            MatchScrutineePatternInference::Inferred(ty) => Some(ty),
+            MatchScrutineePatternInference::Uninferred
+            | MatchScrutineePatternInference::Ambiguous(_) => None,
+        };
+        let signatures = self.value_signatures(scrutinee, bindings);
+        bindings.begin_inference_transaction();
+        let outcome = infer_private_signature_expr_type_with_failures(
+            scrutinee,
+            expected.as_ref(),
+            context.current_module,
+            current_package,
+            context.uses,
+            bindings,
+            signatures,
+            returns_by_path,
+            context.adts,
+            &mut 0,
+        );
+        bindings.rollback_inference_transaction();
+        PrivateMatchScope::new(
+            scrutinee,
+            outcome.ty,
+            bindings,
+            context.current_module,
+            context.adts,
+        )
+        .with_result_facts(outcome.recovery_only, outcome.selected_constraints)
     }
 }
 
@@ -253,7 +326,7 @@ pub(super) fn collect_prelude_callback_let_bindings(
     probe: &PreludeCallbackDivisorProbe<'_>,
 ) {
     let outcome = probe
-        .initializer_signatures(expr, bindings)
+        .value_signatures(expr, bindings)
         .and_then(|signatures| {
             bindings.begin_inference_transaction();
             let outcome = infer_private_signature_expr_type_with_failures(

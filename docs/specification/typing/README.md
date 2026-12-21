@@ -2315,13 +2315,15 @@ For a direct monomorphic function call with a written signature, the
 certificate takes the result type from the selected declaration only after
 independently checking the application. The check uses the written parameters
 and the source types of scalar literals and written scalar parameter reads.
-It verifies reported admission against the arity and argument rules without
+It derives applicability before comparing the reported decision, without
 using the observed call result or observed argument types. The
-[wire tests](typing-facts-tests.pl) reject a forged admission of `fixed(false)`
-when `fixed` takes `Int`, and derive the divisor refusal for `fixed(1) / 0`
-even without an observed call result. A missing or refused call decision, a
-call through a local binding, or an argument outside this proof does not
-establish the operand type through this certificate.
+[wire tests](typing-facts-tests.pl) reject both a forged admission of
+`fixed(false)` and a forged refusal of `fixed(1)` when `fixed` takes `Int`,
+even without an observed call result. If the call is applicable, the selected
+return type still requires the divisor refusal for `fixed(1) / 0`. A missing
+call decision, a genuinely inapplicable call, a call through a local binding,
+or an argument outside this proof does not establish the operand type
+through this certificate.
 
 Each guard in an `if` must independently establish `Bool`, with or without
 an `else`. A proved non-Boolean guard supplies no conditional result. A guard
@@ -2348,8 +2350,11 @@ A block whose tail is a read of `r: Result<Int, Int>` can therefore establish
 When proving the result of `match`, the comparison first needs the
 scrutinee's independently established type. A proved ill-typed scrutinee
 blocks result evidence. An unsupported scrutinee leaves a gap. A typed
-scrutinee still supplies evidence when its evaluation is refused, and a
-refusal inside an arm is checked independently of the enclosing `match`.
+scrutinee still supplies evidence when its evaluation is refused. A selected
+`Some(payload)` can establish its whole type from the payload's independent
+type even when the constructor cannot be evaluated. A payload with no
+established type does not supply that witness. A refusal inside an arm is
+checked independently of the enclosing `match`.
 
 In a `match` arm, the comparison uses the resolved binding identity to
 follow the pattern's path into the scrutinee, not the observed binding type
@@ -2374,12 +2379,14 @@ comparison joins the evidence field by field. A projection needs only its
 selected field. The comparison uses ordinary nominal contribution rules to
 join the independently typed results of branches of the same ADT, such as
 `Option<Int>::Some` and `Option<Int>::None` in an equality guard. A resolved
-bare `None` arm can take its element type from an independently typed
-`Option` sibling, such as `Some(1)`, in either arm order. Without that
-sibling evidence, the `None` arm remains unknown for this comparison. A shared
-nominal type with different arguments can require a join outside the model;
-if no rule proves the join, the comparison leaves a gap rather than certifying
-a conflict.
+bare `None` can take its element type from an independently typed `Option`
+sibling, such as `Some(1)`, in a branch or a vector. An empty vector branch
+can take its type from an independently typed vector sibling. Either sibling
+order works. Without that evidence, the contextual form remains unknown:
+neither an expected type nor a recovery type can supply the missing witness.
+A shared nominal type with different arguments can require a join outside the
+model. If no rule proves the join, the comparison leaves a gap rather than
+certifying a conflict.
 A proved ill-typed arm supplies no competing type, but an
 unsupported arm does not establish that its result is absent. A conflict in
 an operator's input is not a conflict at its result: that operator supplies
@@ -2387,8 +2394,12 @@ no type.
 
 A well-typed operator retains its type evidence even if its evaluation was
 refused. Thus a Boolean result can contradict an `Int` field even when it
-contains a refused integer division. This type evidence alone does not admit
-evaluation, a call, or a private-signature constraint.
+contains a refused integer division. The same evidence passes through a
+`handle` with resolved handlers that take no construction arguments. A
+resolved `perform` with no parameters or arguments supplies the selected
+operation's declared result type. An ill-typed handled body does not gain a
+result type from the handler. This evidence does not establish evaluation
+success, handler admission, effect rows, or a private-signature constraint.
 
 A divisor certificate checks the operator site. The model also checks a
 [direct refusal in an argument block](#refusal-in-an-argument-block), but
@@ -2433,8 +2444,12 @@ operators are also compared through `?` using the source in
 `examples/specification/check/integer-zero-divisor-try-evidence/`, which also
 specifies CLI diagnostic ranges. For both `/` and `%`, the generated
 comparisons test a missing required refusal and a forged outer
-refusal. The generated cases also distinguish a scrutinee whose evaluation
-is refused from an ill-typed scrutinee. The comparison uses
+refusal. The comparison also requires a decision at each divisor in
+`examples/specification/check/integer-zero-divisor-contextual-evidence/main.veln`
+and `examples/specification/check/integer-zero-divisor-constructor-match/main.veln`.
+These sources distinguish independently completed vector types from invalid
+comparisons, a refused but typed handler body from an ill-typed body, and a
+refused but typed `Some` payload from an ill-typed payload. The comparison uses
 `examples/specification/check/integer-zero-divisor-option-join/main.veln`
 to prove the operand evidence for a zero divisor with either `None`/`Some(1)`
 arm order. The nonzero controls check constant admission and compare synthesis

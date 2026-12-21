@@ -65,16 +65,33 @@ fn collect_lexical_call_argument_constraints(
             .is_some_and(|fact| fact.has_recovery());
     let arity = args.len() + usize::from(piped.is_some());
     let (params, variadic) = lexical_call_parameter_context(index, callee, arity, context);
-    let has_context = !params.is_empty() || (piped.is_some() && expected.is_some());
+    let parameters = |index| params.get(index).or(variadic.as_ref());
+    let has_context = parameters(0).is_some() || (piped.is_some() && expected.is_some());
+    let arguments = piped.into_iter().chain(args);
     let refused = callee_refused
         || (has_context
             && call_site_arguments_refused(
-                piped.into_iter().chain(args),
-                |index| params.get(index).or(variadic.as_ref()),
+                arguments.clone(),
+                parameters,
                 CallSiteTarget::Fixed,
                 context,
             ));
-    collect_fixed_call_argument_constraints(piped, args, expected, &params, refused, context);
+    // Use the same argument order and parameter lookup for the probe and
+    // publication. The implicit pipe input occupies slot zero.
+    for (index, arg) in arguments.enumerate() {
+        let arg_expected = if refused {
+            None
+        } else {
+            parameters(index)
+                .or_else(|| {
+                    (index == 0 && piped.is_some())
+                        .then_some(expected)
+                        .flatten()
+                })
+                .filter(|ty| private_expected_can_constrain(ty))
+        };
+        collect_private_call_site_expr_constraints(arg, arg_expected, context);
+    }
 }
 
 fn lexical_call_parameter_context(

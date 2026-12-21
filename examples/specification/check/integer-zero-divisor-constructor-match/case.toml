@@ -1,0 +1,111 @@
+# A selected Some with an independently typed payload supplies scrutinee
+# evidence without admitting that constructor application. An ill-typed
+# payload cannot certify the match result.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 12
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 2, "column": 25, "offset": 59}, "end": {"line": 2, "column": 26, "offset": 60}}
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 2, "column": 21, "offset": 55}, "end": {"line": 2, "column": 26, "offset": 60}}}]
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.inference_ambiguous"
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file": "main.veln", "start": {"line": 5, "column": 6, "offset": 81}, "end": {"line": 5, "column": 7, "offset": 82}}
+
+[[json_assert]]
+path = "diagnostics.2.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 5, "column": 2, "offset": 77}, "end": {"line": 5, "column": 7, "offset": 82}}}]
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file": "main.veln", "start": {"line": 12, "column": 6, "offset": 172}, "end": {"line": 12, "column": 7, "offset": 173}}
+
+[[json_assert]]
+path = "diagnostics.3.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 12, "column": 2, "offset": 168}, "end": {"line": 12, "column": 7, "offset": 173}}}]
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "type.inference_ambiguous"
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.6.span"
+equals = {"file": "main.veln", "start": {"line": 23, "column": 25, "offset": 337}, "end": {"line": 23, "column": 26, "offset": 338}}
+
+[[json_assert]]
+path = "diagnostics.6.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 23, "column": 21, "offset": 333}, "end": {"line": 23, "column": 26, "offset": 338}}}]
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "type.inference_ambiguous"
+
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.8.span"
+equals = {"file": "main.veln", "start": {"line": 26, "column": 6, "offset": 359}, "end": {"line": 26, "column": 7, "offset": 360}}
+
+[[json_assert]]
+path = "diagnostics.8.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 26, "column": 2, "offset": 355}, "end": {"line": 26, "column": 7, "offset": 360}}}]
+
+[[json_assert]]
+path = "diagnostics.9.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.9.span"
+equals = {"file": "main.veln", "start": {"line": 33, "column": 6, "offset": 453}, "end": {"line": 33, "column": 7, "offset": 454}}
+
+[[json_assert]]
+path = "diagnostics.9.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 33, "column": 2, "offset": 449}, "end": {"line": 33, "column": 7, "offset": 454}}}]
+
+[[json_assert]]
+path = "diagnostics.10.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.11.id"
+equals = "type.inference_ambiguous"

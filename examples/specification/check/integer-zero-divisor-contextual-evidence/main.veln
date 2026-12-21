@@ -1,0 +1,199 @@
+effect Ask
+	value() -> Int
+end
+
+handler ask() for Ask
+	value() => 1
+end
+
+fn branch_divide_zero(flag: Bool, peer: Vec<Int>) -> Int
+	let a = if flag
+		[]
+	else
+		[1]
+	end
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	y / 0
+end
+
+fn members_divide_zero(peer: Vec<Option<Int>>) -> Int
+	let y = if [None, Some(1)] == peer
+		1
+	else
+		2
+	end
+	y / 0
+end
+
+fn branch_divide_nonzero(flag: Bool, peer: Vec<Int>) -> Int
+	let a = if flag
+		[]
+	else
+		[1]
+	end
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	y / 1
+end
+
+fn members_divide_nonzero(peer: Vec<Option<Int>>) -> Int
+	let y = if [None, Some(1)] == peer
+		1
+	else
+		2
+	end
+	y / 1
+end
+
+fn branch_divide_mismatch(flag: Bool, peer: Vec<Float>) -> Int
+	let a = if flag
+		[]
+	else
+		[1]
+	end
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	y / 0
+end
+
+fn members_divide_mismatch(peer: Vec<Option<Float>>) -> Int
+	let y = if [None, Some(1)] == peer
+		1
+	else
+		2
+	end
+	y / 0
+end
+
+fn handled_divide_zero(flag: Bool) -> Int
+	let rec = if flag
+		{ item: 1 }
+	else
+		{ item: handle perform Ask::value() / 0 == 1 with ask() }
+	end
+	rec.item / 0
+end
+
+fn handled_divide_nonzero(flag: Bool) -> Int
+	let rec = if flag
+		{ item: 1 }
+	else
+		{ item: handle perform Ask::value() / 1 == 1 with ask() }
+	end
+	rec.item / 0
+end
+
+fn handled_divide_ill_typed(flag: Bool) -> Int
+	let rec = if flag
+		{ item: 1 }
+	else
+		{ item: handle perform Ask::value() / true == 1 with ask() }
+	end
+	rec.item / 0
+end
+
+fn branch_remainder_zero(flag: Bool, peer: Vec<Int>) -> Int
+	let a = if flag
+		[]
+	else
+		[1]
+	end
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	y % 0
+end
+
+fn members_remainder_zero(peer: Vec<Option<Int>>) -> Int
+	let y = if [None, Some(1)] == peer
+		1
+	else
+		2
+	end
+	y % 0
+end
+
+fn branch_remainder_nonzero(flag: Bool, peer: Vec<Int>) -> Int
+	let a = if flag
+		[]
+	else
+		[1]
+	end
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	y % 1
+end
+
+fn members_remainder_nonzero(peer: Vec<Option<Int>>) -> Int
+	let y = if [None, Some(1)] == peer
+		1
+	else
+		2
+	end
+	y % 1
+end
+
+fn branch_remainder_mismatch(flag: Bool, peer: Vec<Float>) -> Int
+	let a = if flag
+		[]
+	else
+		[1]
+	end
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	y % 0
+end
+
+fn members_remainder_mismatch(peer: Vec<Option<Float>>) -> Int
+	let y = if [None, Some(1)] == peer
+		1
+	else
+		2
+	end
+	y % 0
+end
+
+fn handled_remainder_zero(flag: Bool) -> Int
+	let rec = if flag
+		{ item: 1 }
+	else
+		{ item: handle perform Ask::value() % 0 == 1 with ask() }
+	end
+	rec.item % 0
+end
+
+fn handled_remainder_nonzero(flag: Bool) -> Int
+	let rec = if flag
+		{ item: 1 }
+	else
+		{ item: handle perform Ask::value() % 1 == 1 with ask() }
+	end
+	rec.item % 0
+end
+
+fn handled_remainder_ill_typed(flag: Bool) -> Int
+	let rec = if flag
+		{ item: 1 }
+	else
+		{ item: handle perform Ask::value() % true == 1 with ask() }
+	end
+	rec.item % 0
+end

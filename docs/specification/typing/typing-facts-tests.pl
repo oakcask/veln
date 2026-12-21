@@ -2526,14 +2526,14 @@ end
 divisor_operator_infix('Divide', "/").
 divisor_operator_infix('Remainder', "%").
 
-call_divisor_facts(Infix,Argument,Facts,site(Outer,Call,Arg,Right)) :-
+call_divisor_facts(Infix,Argument,Facts,site(Outer,Call,Args,Right)) :-
     format(string(Source), 'fn fixed(x: Int) -> Int~n x~nend~nfn sample() -> Int~n fixed(~s) ~s 0~nend~nfn incompatible() -> Int~n false~nend~n',
            [Argument,Infix]),
     module_facts(Source,Facts),
-    memberchk(signature(F,sample,_,int,[],true),Facts),
+    memberchk(signature(F,sample,_,int,[],_),Facts),
     memberchk(root(F,expr,Outer),Facts),
     memberchk(node(F,Outer,binary(_),[Call,Right],_,_,_),Facts),
-    memberchk(node(F,Call,call,[_,Arg],_,_,_),Facts).
+    memberchk(node(F,Call,call,[_|Args],_,_,_),Facts).
 
 with_call_result(Facts,Call,Observed,Changed) :-
     selectchk(node(F,Call,call,Ids,Hint,int,Effects),Facts,
@@ -2550,11 +2550,22 @@ forge_divisor_application(Facts,Op,Call,Arg,Right,Result,Forged) :-
 test(divisor_rejects_forged_call_application,
      [forall((divisor_operator_infix(Op,Infix), member(Observed,[none,int]), member(ArgResult,[bool,int]))),
       throws(error(invalid_certificate(test,Call,source_call_application(fixed,[int],[arg(bool,accepted)])),_))]) :-
-    call_divisor_facts(Infix,"false",Facts,site(_,Call,Arg,Right)),
+    call_divisor_facts(Infix,"false",Facts,site(_,Call,[Arg],Right)),
     forge_divisor_application(Facts,Op,Call,Arg,Right,Observed,Forged),
     selectchk(node(F,Arg,bool,[],Hint,bool,[]),Forged,
               node(F,Arg,bool,[],Hint,ArgResult,[]),WithArgument),
     certificate(WithArgument,_).
+
+% A missing divisor diagnostic and call result must not hide a false refusal.
+test(divisor_rejects_forged_call_refusal_and_missing_diagnostic,
+     [forall((divisor_operator_infix(Op,Infix), member(Observed,[none,int]))),
+      throws(error(invalid_certificate(test,Call,source_call_application(fixed,[int],[arg(int,accepted)])),_))]) :-
+    call_divisor_facts(Infix,"1",Facts,site(_,Call,[Arg],Right)),
+    selectchk(refused_divisor(Right,Op),Facts,WithoutDiagnostic),
+    selectchk(decision(Call,fixed,some(D),true,true,[evidence(Arg,accepted)]),WithoutDiagnostic,
+              decision(Call,fixed,some(D),true,false,[evidence(Arg,accepted)]),Refused),
+    with_call_result(Refused,Call,Observed,Changed),
+    certificate(Changed,_).
 
 test(divisor_call_application_does_not_need_observed_result,
      [forall((divisor_operator_infix(_,Infix),
@@ -2565,9 +2576,26 @@ test(divisor_call_application_does_not_need_observed_result,
     assertion(sub_string(Summary,_,_,_,CallStatus)),
     assertion(sub_string(Summary,_,_,_,"refused binary: 1")).
 
+test(divisor_call_requires_diagnostic_without_observed_result,
+     [forall(divisor_operator_infix(Op,Infix)),
+      throws(error(invalid_certificate(test,Right,missing_divisor_refusal(Op)),_))]) :-
+    call_divisor_facts(Infix,"1",Facts,site(_,Call,_,Right)),
+    selectchk(refused_divisor(Right,Op),Facts,WithoutDiagnostic),
+    with_call_result(WithoutDiagnostic,Call,none,Changed),
+    certificate(Changed,_).
+
+test(divisor_refused_call_does_not_supply_result_evidence,
+     [forall((divisor_operator_infix(_,Infix), member(Arguments,["false","","1, 2"]),
+              member(Observed-CallStatus,[int-"refused call: 1",none-"missing call: 1"])))]) :-
+    call_divisor_facts(Infix,Arguments,Facts,site(_,Call,_,_)),
+    with_call_result(Facts,Call,Observed,Changed),
+    certificate(Changed,Summary),
+    assertion(sub_string(Summary,_,_,_,CallStatus)),
+    assertion(\+ sub_string(Summary,_,_,_,"refused binary:")).
+
 test(divisor_without_independent_call_argument_is_not_certified,
      [forall(divisor_operator_infix(Op,Infix))]) :-
-    call_divisor_facts(Infix,"false",Facts,site(Outer,Call,Arg,Right)),
+    call_divisor_facts(Infix,"false",Facts,site(Outer,Call,[Arg],Right)),
     forge_divisor_application(Facts,Op,Call,Arg,Right,none,Forged),
     selectchk(node(_,Arg,bool,[],_,_,_),Forged,Unproved),
     test_divisor_status(Unproved,Outer,Status), assertion(Status == unsupported).
@@ -2651,6 +2679,44 @@ divisor_join_arms(Base,[Tag|Tags],[Id|Ids],[param(Tag,Tag,false,singleton(Base,T
                   [node(1,Id,local(Tag,Tag),[],none,int,[])|Nodes],[arm(2,Id,wildcard)|Patterns]) :-
     divisor_join_arms(Base,Tags,Ids,Params,Nodes,Patterns).
 
+% Both contextual forms need the source witness, even when the wire claims a
+% complete vector result. Keep the corrupt aggregate result unchanged when
+% removing the witness that could actually establish its element type.
+test(contextual_vector_divisor_evidence_needs_sibling,
+     [forall((member(Shape,[branch,members]), member(Order,[forward,reverse])))]) :-
+    contextual_vector_facts(Shape,Order,Facts,WithoutWitness,Expected),
+    check_contextual_vector_evidence(Facts,known(Expected)),
+    check_contextual_vector_evidence(WithoutWitness,unknown).
+
+contextual_vector_facts(branch,Order,Facts,WithoutWitness,adt(builtin,'Vec',[int])) :-
+    contextual_siblings(Order,4,5,First,Second),
+    Recovery = adt(builtin,'Vec',[bool]),
+    Common = [node(1,2,if,[3,First,Second],Recovery,Recovery,[]),
+              node(1,3,bool,[],none,bool,[]), node(1,4,vec,[],Recovery,Recovery,[]),
+              node(1,5,vec,[6],Recovery,Recovery,[])],
+    Facts = [node(1,6,int,[],none,int,[])|Common],
+    WithoutWitness = [node(1,6,missing,[],int,int,[])|Common].
+contextual_vector_facts(members,Order,Facts,WithoutWitness,adt(builtin,'Vec',[adt(builtin,'Option',[int])])) :-
+    contextual_siblings(Order,3,4,First,Second),
+    Recovery = adt(builtin,'Option',[bool]), Vector = adt(builtin,'Vec',[Recovery]),
+    WithoutWitness = [node(1,2,vec,[First,Second],Vector,Vector,[]),
+                      node(1,3,name(['None']),[],Recovery,Recovery,[]),
+                      selected_constructor(3,builtin,'Option','None'),
+                      node(1,4,call,[5,6],Recovery,Recovery,[]),
+                      node(1,5,name(['Some']),[],none,none,[]), node(1,6,int,[],none,int,[])],
+    Facts = [selected_constructor(4,builtin,'Option','Some')|WithoutWitness].
+
+contextual_siblings(forward,First,Second,First,Second).
+contextual_siblings(reverse,First,Second,Second,First).
+
+check_contextual_vector_evidence(Facts,Expected) :-
+    rules(Rules), index_rules(Rules,Index),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,test,Facts),
+          divisor_type_evidence:type_evidence(Index,I,test,1,2,whole,Evidence),
+          assertion(Evidence == Expected) ),
+        trie_destroy(I)).
+
 test(implicit_conditional_checks_later_arms,
      [forall(implicit_conditional_divisor_case(Guard,Branch,Gate,Blocked))]) :-
     Op = 'Divide', implicit_conditional_divisor_facts(Op,bool,unit,Single),
@@ -2717,6 +2783,46 @@ test_divisor_status(Facts,Arm,Status) :-
     setup_call_cleanup(trie_new(I),
         ( index_calls(I,test,Facts), check_operator(Index,I,test,Node,true,Status) ),
         trie_destroy(I)).
+
+% Keep the recovery result and diagnostic intact when removing the source
+% witness. Neither can certify a previously decided divisor on its own.
+test(aggregate_divisor_requires_source_not_recovery_evidence,
+     [forall(aggregate_evidence_cases(Case,Probes))]) :-
+    directory_file_path('examples/specification/check',Case,Root),
+    project_sources(Root,['main.veln'],[Facts]),
+    maplist(hide_aggregate_observation,Facts,NoObservations),
+    forall((member(Prefix-Expected,Probes), member(Spelling,[divide,remainder])),
+        ( atomic_list_concat([Prefix,Spelling,zero],'_',Name),
+          memberchk(signature(F,Name,_,_,_,_),Facts),
+          memberchk(root(F,expr,Outer),Facts),
+          findall(W,aggregate_evidence_witness(Prefix,F,Facts,W),Witnesses), Witnesses = [_|_],
+          test_divisor_status(NoObservations,Outer,Status),
+          assertion(Name-Status == Name-Expected),
+          forall(member(Witness,Witnesses),
+              ( selectchk(Witness,Facts,Incomplete),
+                test_divisor_status(Incomplete,Outer,Gap),
+                assertion(Name-Witness-Gap == Name-Witness-unsupported) )) )).
+
+aggregate_evidence_cases('integer-zero-divisor-contextual-evidence',
+                         [branch-refused,members-refused,handled-blocked]).
+aggregate_evidence_cases('integer-zero-divisor-constructor-match',[some-refused]).
+
+hide_aggregate_observation(node(F,N,K,C,_,_,Effects),node(F,N,K,C,none,none,Effects)) :- !.
+hide_aggregate_observation(Fact,Fact).
+
+aggregate_evidence_witness(branch,F,Facts,Node) :-
+    Node = node(F,_,vec,[_],_,_,_), memberchk(Node,Facts).
+aggregate_evidence_witness(members,F,Facts,Selection) :-
+    memberchk(node(F,N,call,_,_,_,_),Facts),
+    Selection = selected_constructor(N,builtin,'Option','Some'), memberchk(Selection,Facts).
+aggregate_evidence_witness(handled,F,Facts,Entry) :-
+    memberchk(node(F,N,handle(1),_,_,_,_),Facts),
+    Entry = handler_entry(N,0,_,_,[],_,[],_), memberchk(Entry,Facts).
+aggregate_evidence_witness(handled,F,Facts,Operation) :-
+    memberchk(node(F,N,perform(_,_),[],_,_,_),Facts),
+    Operation = performed(N,_,_,[],int,_), memberchk(Operation,Facts).
+aggregate_evidence_witness(some,F,Facts,Selection) :-
+    aggregate_evidence_witness(members,F,Facts,Selection).
 
 test(divisor_pattern_selection,
      [forall(divisor_operator_infix(_,Infix))]) :-
