@@ -85,6 +85,9 @@ fn validate_method_limits(methods: &[MethodInfo]) -> Result<(), JvmBackendError>
 }
 
 fn serialize_class(class: &ClassBuilder) -> Result<SerializedClass, JvmBackendError> {
+    let interface_count = class_member_count(ClassMemberKind::Interface, class.interfaces.len())?;
+    let field_count = class_member_count(ClassMemberKind::Field, class.fields.len())?;
+    let method_count = class_member_count(ClassMemberKind::Method, class.methods.len())?;
     let this_class = class.constant_pool.borrow_mut().class(&class.name);
     let super_class = class.constant_pool.borrow_mut().class(JAVA_LANG_OBJECT);
     let code_name = class.constant_pool.borrow_mut().utf8("Code");
@@ -109,6 +112,26 @@ fn serialize_class(class: &ClassBuilder) -> Result<SerializedClass, JvmBackendEr
         fields,
         methods,
         interfaces,
+        interface_count,
+        field_count,
+        method_count,
+    })
+}
+
+#[derive(Clone, Copy)]
+enum ClassMemberKind {
+    Interface,
+    Field,
+    Method,
+}
+
+fn class_member_count(kind: ClassMemberKind, len: usize) -> Result<u16, JvmBackendError> {
+    u16::try_from(len).map_err(|_| match kind {
+        ClassMemberKind::Interface => {
+            JvmBackendError::new("JVM class interface count exceeds 65535")
+        }
+        ClassMemberKind::Field => JvmBackendError::new("JVM class field count exceeds 65535"),
+        ClassMemberKind::Method => JvmBackendError::new("JVM class method count exceeds 65535"),
     })
 }
 
@@ -197,6 +220,9 @@ struct SerializedClass {
     fields: Vec<SerializedField>,
     methods: Vec<SerializedMethod>,
     interfaces: Vec<u16>,
+    interface_count: u16,
+    field_count: u16,
+    method_count: u16,
 }
 
 impl SerializedClass {
@@ -215,15 +241,15 @@ impl SerializedClass {
         write_u16(&mut out, self.access_flags);
         write_u16(&mut out, self.this_class);
         write_u16(&mut out, self.super_class);
-        write_u16(&mut out, self.interfaces.len() as u16);
+        write_u16(&mut out, self.interface_count);
         for interface in self.interfaces {
             write_u16(&mut out, interface);
         }
-        write_u16(&mut out, self.fields.len() as u16);
+        write_u16(&mut out, self.field_count);
         for field in self.fields {
             field.write(&mut out);
         }
-        write_u16(&mut out, self.methods.len() as u16);
+        write_u16(&mut out, self.method_count);
         for method in self.methods {
             method.write(&mut out);
         }
@@ -502,6 +528,40 @@ mod tests {
             error.to_string(),
             "JVM method operand stack exceeds 65535 slots"
         );
+    }
+
+    #[test]
+    fn class_member_count_accepts_the_wire_limit_and_rejects_the_next_value() {
+        for (name, kind, expected) in [
+            (
+                "interfaces",
+                ClassMemberKind::Interface,
+                "JVM class interface count exceeds 65535",
+            ),
+            (
+                "fields",
+                ClassMemberKind::Field,
+                "JVM class field count exceeds 65535",
+            ),
+            (
+                "methods",
+                ClassMemberKind::Method,
+                "JVM class method count exceeds 65535",
+            ),
+        ] {
+            assert_eq!(
+                class_member_count(kind, usize::from(u16::MAX))
+                    .unwrap_or_else(|error| panic!("{name}: {error}")),
+                u16::MAX,
+                "{name}"
+            );
+
+            let error = match class_member_count(kind, usize::from(u16::MAX) + 1) {
+                Ok(count) => panic!("{name}: accepted {count}"),
+                Err(error) => error,
+            };
+            assert_eq!(error.to_string(), expected, "{name}");
+        }
     }
 }
 
