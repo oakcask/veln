@@ -139,6 +139,20 @@ impl FunctionChecker<'_> {
         self.infer_expr(expr, Some(expected))
     }
 
+    pub(super) fn bind_divisor_evidence(&mut self, value: &Expr, pattern: &Pattern, start: usize) {
+        if start < self.bindings.len()
+            && let Some(evidence) = &mut self.divisor_type_evidence
+        {
+            let admitted_position = |name: &str, span: &SourceSpan| {
+                let &index = self.binding_positions.get(name)?.last()?;
+                // A rejected duplicate must not change the first binding's evidence.
+                let (_, declared_span) = self.local_names.get(name)?;
+                (index >= start && declared_span == span).then_some(index)
+            };
+            evidence.bind_pattern(evidence.get(value), pattern, &admitted_position);
+        }
+    }
+
     pub(super) fn observe_divisor_evidence(
         &mut self,
         expr: &Expr,
@@ -210,35 +224,21 @@ impl DivisorTypeEvidence {
         }
     }
 
-    pub(super) fn bind(
-        &mut self,
-        expr: &Expr,
-        pattern: &Pattern,
-        start: usize,
-        bindings: &[Binding],
-    ) {
-        self.bind_pattern(self.get(expr), pattern, start, bindings);
-    }
-
     fn bind_pattern(
         &mut self,
         value: Evidence,
         pattern: &Pattern,
-        start: usize,
-        bindings: &[Binding],
+        admitted_position: &impl Fn(&str, &SourceSpan) -> Option<usize>,
     ) {
         match &pattern.kind {
             PatternKind::Binding(name) => {
-                if let Some(index) = (start..bindings.len())
-                    .rev()
-                    .find(|&i| bindings[i].name == *name)
-                {
+                if let Some(index) = admitted_position(name, &pattern.span) {
                     self.bindings.insert(index, value);
                 }
             }
             PatternKind::Record(fields) => {
                 for field in fields {
-                    self.bind_pattern(value.field(&field.name), &field.pattern, start, bindings);
+                    self.bind_pattern(value.field(&field.name), &field.pattern, admitted_position);
                 }
             }
             _ => {}

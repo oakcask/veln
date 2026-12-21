@@ -14,6 +14,10 @@ index_divisor_evidence(I,root(F,let(binding(K,_),Annotation),Id)) :- !,
     trie_insert(I,divisor_binding(K),root(F,Id,Written)).
 index_divisor_evidence(I,decompose(Id,Written,Pattern)) :- !,
     index_binding(I,Id,Written,Pattern,[]).
+index_divisor_evidence(I,node(F,Match,match,[Subject|Arms],_,_,_)) :- !,
+    maplist(index_arm_subject(I,F,Match,Subject),Arms).
+index_divisor_evidence(I,arm(Match,Arm,Pattern)) :- !,
+    index_binding(I,arm(Match,Arm),false,Pattern,[]).
 index_divisor_evidence(I,node(_,Id,record(Labels),Children,_,_,_)) :- !,
     ( same_length(Labels,Children) -> maplist(index_field(I,Id),Labels,Children) ; true ).
 index_divisor_evidence(I,node(_,Id,K,Children,_,_,_)) :-
@@ -31,6 +35,11 @@ index_binding(I,Id,Written,binding(K,_),Steps) :- !,
 index_binding(I,Id,Written,fields(Fields),Steps) :- !,
     forall(member(Label-Pattern,Fields),index_binding(I,Id,Written,Pattern,[Label|Steps])).
 index_binding(_,_,_,_,_).
+
+% Match facts and arm facts are indexed separately, so a binding path can
+% resolve the subject without depending on fact order or scanning sibling arms.
+index_arm_subject(I,F,Match,Subject,Arm) :-
+    trie_insert(I,divisor_arm_subject(Match,Arm),subject(F,Subject)).
 
 index_field(I,Id,Label,Child) :-
     ( trie_lookup(I,divisor_field(Id,Label),_) -> trie_update(I,divisor_field(Id,Label),ambiguous)
@@ -71,7 +80,7 @@ shape_type(local(Key,_),Rules,I,Path,F,_,Selection,Evidence) :- !,
     ( trie_lookup(I,divisor_parameter(F,Key),Wire), \+ trie_lookup(I,omitted_parameter(F,Key),true) ->
         written_type(Wire,Selection,Evidence)
     ; trie_lookup(I,divisor_binding(Key),Binding),
-      binding_root(Binding,F,Id,Written,Prefix), select_path(Prefix,Selection,Selected),
+      binding_root(I,Binding,F,Id,Written,Prefix), select_path(Prefix,Selection,Selected),
       ( Written == true ->
           trie_lookup(I,resolved_local_annotation(Id),Wire), written_type(Wire,Selected,Evidence)
       ; type_evidence(Rules,I,Path,F,Id,Selected,Evidence) ) ).
@@ -160,8 +169,10 @@ complete_record(Pairs,Evidence) :-
 
 known_field(Label-known(T),Label-T).
 
-binding_root(root(F,Id,Written),F,Id,Written,[]).
-binding_root(local(Id,Written,Path),_,Id,Written,Path).
+binding_root(_,root(F,Id,Written),F,Id,Written,[]).
+binding_root(I,local(arm(Match,Arm),false,Path),F,Id,false,Path) :- !,
+    trie_lookup(I,divisor_arm_subject(Match,Arm),subject(F,Id)).
+binding_root(_,local(Id,Written,Path),_,Id,Written,Path).
 
 written_type(Wire,Selection,Evidence) :- once(observed_type(Wire,T)), selected_type(T,Selection,Evidence).
 selected_type(T,whole,known(T)).

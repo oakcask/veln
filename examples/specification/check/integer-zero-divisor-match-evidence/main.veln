@@ -1,0 +1,35 @@
+fn conflicting_field(flag: Bool, x: Int) -> Int
+	match if flag
+		{ item: x }
+	else
+		{ item: x / 0 == 1 }
+	end
+		{ item: chosen } => chosen % 0
+	end
+end
+
+fn matching_field(flag: Bool, x: Int) -> Int
+	match if flag
+		{ item: x }
+	else
+		{ item: x }
+	end
+		{ item: chosen } => chosen % 0
+	end
+end
+
+fn resultless_field(flag: Bool, x: Int) -> Int
+	match if flag
+		{ item: x }
+	else
+		{ item: 1.0 + 1 }
+	end
+		{ item: chosen } => chosen % 0
+	end
+end
+
+fn duplicate_binding(x: Int) -> Int
+	match { item: x, other: false }
+		{ item: chosen, other: chosen } => chosen % 0
+	end
+end

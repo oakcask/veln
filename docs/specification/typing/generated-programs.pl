@@ -1,6 +1,8 @@
 :- module(generated_programs,[generate/2]).
 :- use_module(library(process)).
+:- use_module(library(pairs),[pairs_values/2]).
 :- use_module(library(filesex),[delete_directory_and_contents/1]).
+:- use_module(library(readutil),[read_file_to_string/3]).
 :- use_module(library(random)).
 :- use_module('typing-rules-export.pl').
 :- use_module('typing-model.pl').
@@ -48,6 +50,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_literal_operators(Observer,Rules),
     check_constant_divisors(Observer,Rules),
     check_divisor_field_evidence(Observer,Rules),
+    check_divisor_match_bindings(Observer,Rules),
     check_divisor_record_equality(Observer,Rules),
     check_divisor_structural_equality(Observer,Rules),
     check_operator_argument_blocks(Observer,Rules),
@@ -977,8 +980,10 @@ check_generated_divisor(Rules,Facts,F,Op,R,Gate,Extra,Node,Failed,Status) :-
 check_indexed_divisor(Rules,I,Facts,F,Op,R,Gate,Extra,Node,Failed,Status) :-
     check_divisor_observations(Rules,I,generated,Facts),
     divisor_site(Rules,I,generated,F,Op,R,ActualGate), ActualGate == Gate,
-    findall(E,(member(refused_divisor(At,E),Facts), At \== R),Extra),
-    forall((member(refused_divisor(At,E),Facts), At \== R),
+    findall(At-E,(member(refused_divisor(At,E),Facts), At \== R,
+                  trie_lookup(I,divisor_parent(At),parent(F,E,_))),OtherSites),
+    pairs_values(OtherSites,Extra),
+    forall(member(At-E,OtherSites),
         ( Nested = node(F,_,binary(E),[_,At],_,_,_), memberchk(Nested,Facts),
           check_operator(Rules,I,generated,Nested,Failed,refused) )),
     check_operator(Rules,I,generated,Node,Failed,Status).
@@ -1006,6 +1011,27 @@ check_edited_field_divisor(Rules,Facts,Node,Right,Gate) :-
         selectchk(refused_divisor(Right,'Divide'),Facts,Edited), Error = missing_divisor_refusal('Divide')
     ; Edited = [refused_divisor(Right,'Divide')|Facts], Error = divisor_operand_evidence('Divide',conflict,known(int),'Divide') ),
     check_edited_divisor(Rules,Edited,Node,Right,Error).
+
+% Check the same source as the CLI range assertions. The arm local must
+% get its type from the selected scrutinee field, not its observed type.
+check_divisor_match_bindings(Observer,Rules) :-
+    read_file_to_string('examples/specification/check/integer-zero-divisor-match-evidence/main.veln',Source,[]),
+    observe(Observer,Source,true,Facts),
+    forall(divisor_match_binding_probe(Name,Gate,Inner),
+        ( ( memberchk(signature(F,Name,_,int,_,true),Facts),
+            memberchk(root(F,expr,M),Facts), memberchk(arm(M,A,fields(_)),Facts),
+            Outer = node(F,A,binary('Remainder'),[_,Right],_,_,_), memberchk(Outer,Facts),
+            check_divisor_match_binding(Rules,Facts,F,Gate,Inner,Outer,Right) -> true
+          ; throw(error(generated_divisor_match_binding_mismatch(Name,Gate,Inner),_)) ) )).
+
+divisor_match_binding_probe(conflicting_field,blocked,['Divide']).
+divisor_match_binding_probe(matching_field,refused,[]).
+divisor_match_binding_probe(resultless_field,refused,[]).
+divisor_match_binding_probe(duplicate_binding,refused,[]).
+
+check_divisor_match_binding(Rules,Facts,F,Gate,Inner,Outer,Right) :-
+    check_generated_divisor(Rules,Facts,F,'Remainder',Right,Gate,Inner,Outer,true,Gate),
+    check_remainder_divisor_edits(Rules,Facts,F,Outer,Right,Gate,Inner).
 
 % Compare the original branch projection and both controls before attempting
 % any fact edits. The whole-record operand proofs must come from source fields.
@@ -1061,7 +1087,7 @@ check_divisor_structural_equality(Observer,Rules) :-
                   ( Status == blocked -> trie_lookup(Seen,op_equality,true)
                   ; \+ trie_lookup(Seen,op_equality,true) ) ),
                 (trie_destroy(Seen),trie_destroy(I))),
-            check_structural_divisor_edits(Rules,Facts,F,Outer,Right,Status,Inner) -> true
+            check_remainder_divisor_edits(Rules,Facts,F,Outer,Right,Status,Inner) -> true
           ; throw(error(generated_structural_equality_divisor_mismatch(Comparison,Status,Inner),_)) ) )).
 
 structural_equality_probe("[x / 0] == [1]",blocked,['Divide'],synth_vector).
@@ -1083,7 +1109,7 @@ structural_equality_probe("if flag\n\t\t\t{ left: x, right: 1.0 + 1 }\n\t\telse\
 structural_equality_probe("if flag\n\t\t\t{ field: x }\n\t\telse\n\t\t\t{ other: 1.0 + 1 }\n\t\tend == { field: 1 }",
                           refused,[],none).
 
-check_structural_divisor_edits(Rules,Facts,F,Outer,Right,Status,Inner) :-
+check_remainder_divisor_edits(Rules,Facts,F,Outer,Right,Status,Inner) :-
     ( Status == blocked ->
         Forged = [refused_divisor(Right,'Remainder')|Facts],
         check_edited_divisor(Rules,Forged,Outer,Right,

@@ -2295,7 +2295,9 @@ established `Int` types on both operands as well as the zero value. It derives
 types from source shapes and declaration inputs, not contextual expectations,
 operator recovery types or the reported diagnostic. The comparison can
 follow a written type or a binding initializer, a projection of a record
-field, or the results of branches and block tails. For equality under
+field, or the results of branches and block tails. For a binding in a `match`
+record pattern, the comparison follows the pattern's field path into the
+scrutinee without using the observed binding type. For equality under
 `op_equality`, a nonempty vector or dictionary needs independently typed
 members and a compatible element type or key and value types.
 `equality_record` needs a matching label set and independently established

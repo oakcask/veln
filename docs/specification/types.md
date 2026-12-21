@@ -4714,7 +4714,9 @@ type. An operator with valid operand types can establish a result type even
 if its evaluation is refused. For example, `(x / 0) == 1` with `x: Int`
 has type evidence for `Bool`, so it conflicts with an `Int` at the same
 selected record field in another branch. Selecting that field does not
-establish an `Int` operand. Structural equality follows the same rule:
+establish an `Int` operand, whether a field access, an unannotated `let`
+pattern, or a `match` arm pattern selects it. Structural equality follows
+the same rule:
 `{field: x / 0} == {field: 1}` establishes `Bool` from the matching field
 labels and independently established `Int` field types. For vectors and
 dictionaries, the types of the elements, or the keys and values, establish
@@ -4753,8 +4755,9 @@ executable rules [`divisor_zero`, `divisor_nonzero`, and
 `examples/specification/check/integer-zero-divisors-json/` and
 `examples/specification/check/integer-zero-divisor-branch-evidence/` verify
 the diagnostic ranges and the difference between missing and conflicting
-type evidence. The `integer-zero-divisor-record-evidence` example checks
-whether structural equality supplies competing type evidence. The
+type evidence. The `integer-zero-divisor-match-evidence` example checks the
+same distinction for arm bindings. The `integer-zero-divisor-record-evidence`
+example checks whether structural equality supplies competing type evidence. The
 `integer-zero-divisor-aggregate-recovery` and
 `integer-zero-divisor-required-inputs` examples check that refused results
 do not constrain private signatures.

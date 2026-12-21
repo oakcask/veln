@@ -45,6 +45,7 @@ impl<'a> FunctionChecker<'a> {
         let result_facts =
             self.expression_result_facts(scrutinee, Some(&scrutinee_type), failed_scrutinee);
         let domain = RefinedMatchDomain {
+            scrutinee,
             result_facts: &result_facts,
             ty: &scrutinee_type,
             stable_place,
@@ -226,6 +227,7 @@ impl<'a> FunctionChecker<'a> {
         let scope = self.begin_match_arm_scope();
         let (pattern_bindings_admitted, arm_plan) =
             self.prepare_match_arm_pattern(domain, arm, refined_coverage);
+        self.bind_divisor_evidence(domain.scrutinee, &arm.pattern, scope.saved_bindings);
         domain
             .result_facts
             .apply_to_pattern(&arm.pattern, &mut self.bindings[scope.saved_bindings..]);
