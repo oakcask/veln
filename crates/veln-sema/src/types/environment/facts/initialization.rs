@@ -17,9 +17,9 @@ pub(super) fn initial_environment(
         local_annotation_acceptance: callables.local_annotation_acceptance,
         resolution_use_index: Arc::default(),
         recursive_groups: HashMap::new(),
-        explicit_generic_declarations: base
-            .map(|base| base.explicit_generic_declarations.clone())
-            .unwrap_or_default(),
+        explicit_generic_declarations: base.map_or_else(Default::default, |base| {
+            base.explicit_generic_declarations.clone()
+        }),
         omitted_private_parameters: omitted_private_parameters(module, base),
         module_values,
         module_values_by_identity,
@@ -37,8 +37,7 @@ pub(super) fn initial_environment(
         functions_by_name: HashMap::new(),
         function_type_parameters_by_identity: HashMap::new(),
         unpublished_functions: base
-            .map(|base| base.unpublished_functions.clone())
-            .unwrap_or_default(),
+            .map_or_else(Default::default, |base| base.unpublished_functions.clone()),
         function_recovery_signatures: Vec::new(),
         function_recoveries: BTreeMap::new(),
         constructor_recoveries: BTreeMap::new(),

@@ -388,30 +388,34 @@ impl PrivateSignatureInferContext<'_, '_> {
             {
                 return Some(ty);
             }
-            #[cfg(test)]
-            crate::operator_rules::record_numeric_shape_work();
-            let query = independent_shapes::prepare_numeric(expr, self);
-            if let Some(ty) = query.cached() {
-                return Some(ty);
-            }
-            let failures = *self.failures;
-            let accepted = self.accepted;
-            let divisor_refusals = self.divisor_refusals;
-            let shapes = (!self.numeric_shape_only)
-                .then(|| self.independent_shapes.replace(Default::default()));
-            let numeric_shape_only = std::mem::replace(&mut self.numeric_shape_only, true);
-            self.bindings.begin_inference_transaction();
-            let outcome = self.infer_outcome(expr, None);
-            self.bindings.rollback_inference_transaction();
-            self.numeric_shape_only = numeric_shape_only;
-            if let Some(shapes) = shapes {
-                self.independent_shapes = shapes;
-            }
-            *self.failures = failures;
-            self.accepted = accepted;
-            self.divisor_refusals = divisor_refusals;
-            query.retain(expr, self, &outcome.ty);
-            Some(outcome.ty)
+            self.probe_numeric_operand_type(expr)
         })
+    }
+
+    fn probe_numeric_operand_type(&mut self, expr: &Expr) -> Option<Type> {
+        #[cfg(test)]
+        crate::operator_rules::record_numeric_shape_work();
+        let query = independent_shapes::prepare_numeric(expr, self);
+        if let Some(ty) = query.cached() {
+            return Some(ty);
+        }
+        let failures = *self.failures;
+        let accepted = self.accepted;
+        let divisor_refusals = self.divisor_refusals;
+        let shapes =
+            (!self.numeric_shape_only).then(|| self.independent_shapes.replace(Default::default()));
+        let numeric_shape_only = std::mem::replace(&mut self.numeric_shape_only, true);
+        self.bindings.begin_inference_transaction();
+        let outcome = self.infer_outcome(expr, None);
+        self.bindings.rollback_inference_transaction();
+        self.numeric_shape_only = numeric_shape_only;
+        if let Some(shapes) = shapes {
+            self.independent_shapes = shapes;
+        }
+        *self.failures = failures;
+        self.accepted = accepted;
+        self.divisor_refusals = divisor_refusals;
+        query.retain(expr, self, &outcome.ty);
+        Some(outcome.ty)
     }
 }

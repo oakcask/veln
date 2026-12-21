@@ -116,30 +116,13 @@ impl FunctionChecker<'_> {
                 .iter()
                 .map(|(_, expected, actual, _)| (&expected.ty, actual)),
         );
-        // Retain the actual lower-bound sources for joint-call diagnostics. This
-        // is failure-only work; successful calls need just the single shared solve.
-        let diagnostic_start = self.diagnostics.len();
-        // A refused application did not contribute to inferred private
-        // parameters. Do not compare its siblings with those bounds from
-        // other calls. Written parameter checks are independent and remain.
-        let skip_inferred_parameters = self
-            .has_divisor_refusal_since(argument_start)
-            .then(|| {
-                origin
-                    .declaration_span
-                    .as_ref()
-                    .and_then(|span| self.environment.omitted_private_parameters(span))
-            })
-            .flatten();
-        let valid_arguments = self.check_inferred_call_arguments(
+        let valid_arguments = self.check_call_argument_diagnostics(
             &inferred,
             origin,
             &row_substitutions,
-            skip_inferred_parameters,
+            call_bound_row,
+            argument_start,
         );
-        if !valid_arguments {
-            self.annotate_explicit_row_conflict(diagnostic_start, &inferred, call_bound_row);
-        }
         let admission = crate::types::admission::admit(
             valid_arity,
             inferred.iter().all(|(_, _, _, valid)| *valid),
@@ -166,7 +149,15 @@ impl FunctionChecker<'_> {
                     .map(|(arg, _, actual, valid)| (*arg, actual, *valid)),
             );
         }
-        let accepted = admission.is_some();
+        self.finish_call_argument_transaction(checked_before, admission.is_some());
+        admission
+    }
+
+    fn finish_call_argument_transaction(
+        &mut self,
+        checked_before: crate::semantic_model::FunctionCallTypes,
+        accepted: bool,
+    ) {
         if accepted {
             self.commit_binding_inference_transaction();
         } else {
@@ -174,7 +165,41 @@ impl FunctionChecker<'_> {
             self.rollback_binding_inference_transaction();
         }
         self.finish_ordinary_checked_calls(checked_before, accepted);
-        admission
+    }
+
+    fn check_call_argument_diagnostics(
+        &mut self,
+        inferred: &[InferredCallArgument<'_>],
+        origin: &CallOrigin,
+        row_substitutions: &EffectRowSubstitutions,
+        call_bound_row: Option<&str>,
+        argument_start: usize,
+    ) -> bool {
+        // Retain the actual lower-bound sources for joint-call diagnostics. This
+        // is failure-only work; successful calls need just the single shared solve.
+        let diagnostic_start = self.diagnostics.len();
+        // A refused application did not contribute to inferred private
+        // parameters. Do not compare its siblings with those bounds from
+        // other calls. Written parameter checks are independent and remain.
+        let skip_inferred_parameters = self
+            .has_divisor_refusal_since(argument_start)
+            .then(|| {
+                origin
+                    .declaration_span
+                    .as_ref()
+                    .and_then(|span| self.environment.omitted_private_parameters(span))
+            })
+            .flatten();
+        let valid_arguments = self.check_inferred_call_arguments(
+            inferred,
+            origin,
+            row_substitutions,
+            skip_inferred_parameters,
+        );
+        if !valid_arguments {
+            self.annotate_explicit_row_conflict(diagnostic_start, inferred, call_bound_row);
+        }
+        valid_arguments
     }
 
     // Only failed joint calls need provenance beyond the shared row solution.

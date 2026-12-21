@@ -1,22 +1,12 @@
 use super::*;
-use crate::types::TypeEnvironment;
+use crate::{
+    adt::descriptors::AdtDescriptor, effects::KNOWN_EFFECT_LABELS, types::TypeEnvironment,
+};
 use veln_ast::{Function, SurfaceModule};
 
 fn source_adt(environment: &TypeEnvironment, decl: &veln_ast::TypeDecl) -> Option<SourceAdt> {
     let registry = &environment.adts;
-    let adt = registry.unique_descriptor_for_type_path(
-        decl.name.as_deref()?,
-        decl.params.len(),
-        decl.module_name.as_deref(),
-        &[],
-    )?;
-    if registry.declaration_span(adt) != Some(&decl.span)
-        || registry.descriptor_is_quarantined(adt)
-        || adt.variants.is_empty()
-        || adt.variants.len() != decl.variants.len()
-    {
-        return None;
-    }
+    let adt = source_adt_descriptor(registry, decl)?;
     let mut variants = Vec::with_capacity(adt.variants.len());
     for (variant, syntax) in adt.variants.iter().zip(&decl.variants) {
         if variant.kind != AdtVariantKind::Source
@@ -41,6 +31,26 @@ fn source_adt(environment: &TypeEnvironment, decl: &veln_ast::TypeDecl) -> Optio
         parameters: adt.type_parameters.clone(),
         variants,
     })
+}
+
+fn source_adt_descriptor<'a>(
+    registry: &'a AdtRegistry,
+    decl: &veln_ast::TypeDecl,
+) -> Option<&'a AdtDescriptor> {
+    let adt = registry.unique_descriptor_for_type_path(
+        decl.name.as_deref()?,
+        decl.params.len(),
+        decl.module_name.as_deref(),
+        &[],
+    )?;
+    if registry.declaration_span(adt) != Some(&decl.span)
+        || registry.descriptor_is_quarantined(adt)
+        || adt.variants.is_empty()
+        || adt.variants.len() != decl.variants.len()
+    {
+        return None;
+    }
+    Some(adt)
 }
 
 /// Keep bodies in declaration order, including anonymous and duplicate declarations.
@@ -68,19 +78,10 @@ fn declared_nominal_row(
         if label.starts_with("...") {
             return None;
         }
-        if crate::effects::KNOWN_EFFECT_LABELS.contains(&label.as_str()) {
+        if KNOWN_EFFECT_LABELS.contains(&label.as_str()) {
             builtin.insert(label.clone());
         } else {
-            let segments = label.split("::").map(str::to_owned).collect::<Vec<_>>();
-            let effect = environment.user_effect_path_in_owner(
-                &segments,
-                function.module_name.as_deref(),
-                function.package_name.as_deref(),
-            )?;
-            if crate::effects::KNOWN_EFFECT_LABELS.contains(&effect.qualified_name.as_str()) {
-                return None;
-            }
-            nominal.insert(effect.qualified_name.clone());
+            nominal.insert(resolve_nominal_label(environment, function, label)?);
         }
     }
     // The finalized declaration may include effects not written in the row.
@@ -91,6 +92,21 @@ fn declared_nominal_row(
         builtin: builtin.into_iter().collect(),
         nominal: nominal.into_iter().collect(),
     })
+}
+
+fn resolve_nominal_label(
+    environment: &TypeEnvironment,
+    function: &Function,
+    label: &str,
+) -> Option<String> {
+    let segments = label.split("::").map(str::to_owned).collect::<Vec<_>>();
+    let effect = environment.user_effect_path_in_owner(
+        &segments,
+        function.module_name.as_deref(),
+        function.package_name.as_deref(),
+    )?;
+    (!KNOWN_EFFECT_LABELS.contains(&effect.qualified_name.as_str()))
+        .then(|| effect.qualified_name.clone())
 }
 
 /// Signature inputs for a selected function outside the observed source.
@@ -168,15 +184,38 @@ pub fn observe_project_sources<'a, E>(
     })
 }
 
+type SourceIndex<'a> = HashMap<OwnedSource<'a>, Vec<usize>>;
+
+fn index_functions(functions: &[Function]) -> (Declarations, SourceIndex<'_>) {
+    let mut declarations = Declarations::default();
+    let mut by_file = SourceIndex::new();
+    for (index, function) in functions.iter().enumerate() {
+        declarations
+            .0
+            .entry((function.span.file.clone(), function.node_id))
+            .or_default()
+            .push(DeclarationSite {
+                span: function.span.clone(),
+                package: function.package_name.clone(),
+                index,
+            });
+        by_file
+            .entry((&function.span.file, function.package_name.as_deref()))
+            .or_default()
+            .push(index);
+    }
+    (declarations, by_file)
+}
+
 struct PreparedObservation<'a> {
     module: &'a SurfaceModule,
     environment: TypeEnvironment,
     declarations: Arc<Declarations>,
     types: Vec<SourceAdt>,
     interner: crate::analysis::VariantDiagnosticInterner,
-    functions_by_file: HashMap<OwnedSource<'a>, Vec<usize>>,
-    handlers_by_file: HashMap<OwnedSource<'a>, Vec<usize>>,
-    values_by_file: HashMap<OwnedSource<'a>, Vec<usize>>,
+    functions_by_file: SourceIndex<'a>,
+    handlers_by_file: SourceIndex<'a>,
+    values_by_file: SourceIndex<'a>,
 }
 
 impl<'a> PreparedObservation<'a> {
@@ -186,23 +225,7 @@ impl<'a> PreparedObservation<'a> {
         if !module.module_values.is_empty() {
             crate::analysis::check_module_values(module, &mut environment, &mut interner);
         }
-        let mut declarations = Declarations::default();
-        let mut functions_by_file: HashMap<_, Vec<_>> = HashMap::new();
-        for (index, function) in module.functions.iter().enumerate() {
-            declarations
-                .0
-                .entry((function.span.file.clone(), function.node_id))
-                .or_default()
-                .push(DeclarationSite {
-                    span: function.span.clone(),
-                    package: function.package_name.clone(),
-                    index,
-                });
-            functions_by_file
-                .entry((&function.span.file, function.package_name.as_deref()))
-                .or_default()
-                .push(index);
-        }
+        let (declarations, functions_by_file) = index_functions(&module.functions);
         let mut handlers_by_file: HashMap<_, Vec<_>> = HashMap::new();
         for (index, handler) in module.handlers.iter().enumerate() {
             handlers_by_file

@@ -540,7 +540,7 @@ fn assert_divisor_without_mismatch(diagnostics: &[super::Diagnostic], case: &str
 
 #[test]
 fn refused_application_cannot_supply_a_private_result_expectation() {
-    for (case, setup, application, independent, result, admitted) in [
+    for (case, setup, application, independent, result, _caller_admitted) in [
         (
             "refused direct",
             "",
@@ -652,39 +652,45 @@ fn refused_application_cannot_supply_a_private_result_expectation() {
             );
         }
         #[cfg(feature = "typing-oracle")]
-        {
-            let (_, bodies) = crate::typing_oracle::observations::observe_module(&fixture);
-            for (index, function) in fixture.functions.iter().enumerate() {
-                let (initializer, expected) = match function.name.as_deref() {
-                    Some("caller") => (true, admitted),
-                    Some("independent") => (false, true),
-                    _ => continue,
-                };
-                let (veln_ast::BodyLineKind::Let { expr, .. }
-                | veln_ast::BodyLineKind::Expr { expr }) =
-                    &function.body[function.body.len() - 1 - usize::from(initializer)].kind
-                else {
-                    panic!("{case}: expected a call line");
-                };
-                let call = match &expr.kind {
-                    veln_ast::ExprKind::Binary {
-                        op: veln_ast::BinaryOp::PipeGreater,
-                        right,
-                        ..
-                    } => right,
-                    veln_ast::ExprKind::Match { arms, .. } => &arms[0].expr,
-                    _ => expr,
-                };
-                assert_eq!(
-                    bodies[index]
-                        .decisions
-                        .get(&call.node_id)
-                        .map(|d| d.admitted),
-                    Some(expected),
-                    "{case}: {:?}",
-                    function.name
-                );
-            }
-        }
+        assert_private_result_call_admissions(&fixture, case, _caller_admitted);
+    }
+}
+
+#[cfg(feature = "typing-oracle")]
+fn assert_private_result_call_admissions(
+    fixture: &super::analysis_fixture::Fixture,
+    case: &str,
+    caller_admitted: bool,
+) {
+    let (_, bodies) = crate::typing_oracle::observations::observe_module(fixture);
+    for (index, function) in fixture.functions.iter().enumerate() {
+        let (initializer, expected) = match function.name.as_deref() {
+            Some("caller") => (true, caller_admitted),
+            Some("independent") => (false, true),
+            _ => continue,
+        };
+        let (veln_ast::BodyLineKind::Let { expr, .. } | veln_ast::BodyLineKind::Expr { expr }) =
+            &function.body[function.body.len() - 1 - usize::from(initializer)].kind
+        else {
+            panic!("{case}: expected a call line");
+        };
+        let call = match &expr.kind {
+            veln_ast::ExprKind::Binary {
+                op: veln_ast::BinaryOp::PipeGreater,
+                right,
+                ..
+            } => right,
+            veln_ast::ExprKind::Match { arms, .. } => &arms[0].expr,
+            _ => expr,
+        };
+        assert_eq!(
+            bodies[index]
+                .decisions
+                .get(&call.node_id)
+                .map(|d| d.admitted),
+            Some(expected),
+            "{case}: {:?}",
+            function.name
+        );
     }
 }
