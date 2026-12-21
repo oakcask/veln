@@ -196,11 +196,12 @@ context. Direct and mutual recursive source-ADT values retain the constructor
 and payload segments for every visited value occurrence, including repeated
 uses of the same validation shape.
 
-A dynamic integer zero divisor inside a schema predicate stays inside the
-[schema result boundary](execution.md#schema-execution). If the entry returns
-an error from explicit `validate`, human mode reports `schema.validation_failed`
-with the supplied offset and predicate path. If the entry returns the plain
-error from a generated binary decoder, human mode renders that error value.
+If an `Int` divisor inside a schema predicate evaluates to zero, the failure
+stays inside the [schema result boundary](execution.md#schema-execution).
+If the entry returns an error from explicit `validate`, human mode reports
+`schema.validation_failed` with the supplied offset and predicate path. If the
+entry returns the plain error from a generated binary decoder, human mode
+renders that error value.
 Neither path exposes a JVM arithmetic exception. Handling the error within the
 program does not by itself fail the run. See
 [run JSON result projections](run-json.md#returned-result-values) for machine output.

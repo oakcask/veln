@@ -1382,15 +1382,20 @@ install that production client boundary.
   predicate. Schema predicates evaluate integer bitwise operations with
   signed 64-bit two's-complement behavior. A dynamic shift count outside
   `0..63` stops execution with `runtime.invalid_shift_count`; it does not
-  return a schema validation `Err`. Integer predicate division by a dynamic
-  zero stays inside the schema-validation boundary. It returns
-  `schema.validation_failed` with the same offset and path rules and a reason
-  that identifies predicate evaluation failure. No host arithmetic exception
-  escapes. Predicate references retain decoded `Int` or
-  `Bool` values. A `Bool` reference can be the predicate or an operand of
-  Boolean equality and Boolean operators. Other decoded value types, including
-  `String`, `Float`, and source ADTs, are rejected during schema analysis
-  rather than being converted or failing during runtime predicate evaluation.
+  return a schema validation `Err`. Schema predicates are outside the
+  [ordinary constant-divisor check](types.md#constant-integer-divisors):
+  `value / (1 - 1) > 0` is admitted when `value` decodes as `Int`. If a
+  divisor evaluates to zero, explicit validation returns `schema.validation_failed`
+  with the same offset and path rules and a reason that identifies predicate
+  evaluation failure. No host arithmetic exception escapes. The predicate
+  boundary check in
+  `examples/specification/check/integer-zero-divisor-predicate-boundaries/`
+  verifies admission of the computed divisor. Predicate references retain
+  decoded `Int` or `Bool` values. A `Bool` reference can be the predicate or
+  an operand of Boolean equality and Boolean operators. Other decoded value
+  types, including `String`, `Float`, and source ADTs, are rejected during
+  schema analysis rather than being converted or failing during runtime
+  predicate evaluation.
   The checked
   [`schema-runtime-refinement-predicate-order`](../../examples/specification/run/schema-runtime-refinement-predicate-order/)
   case covers refinement precedence, predicate order, integer and Boolean

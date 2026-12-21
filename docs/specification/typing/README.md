@@ -2373,10 +2373,12 @@ neither check proves which private-signature constraints survive a refusal.
 The [private scalar comparison](#private-scalar-evidence) takes local call
 admission as input. The compiler tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery.rs` check refusals carried
-through saved call results and collections. They also check that a refused
-argument prevents the application's expected type from constraining an
-omitted private return, including when the argument comes from a `match`
-pattern binding. The tests in
+through saved call results and collections. This includes an annotated
+binding of a generic call result, with either inferred or explicit type
+arguments, and vector elements or dictionary keys or values refused in
+non-tail initializers. The tests also check that a refused argument prevents
+the application's expected type from constraining an omitted private return,
+including when the argument comes from a `match` pattern binding. The tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/call_constraints.rs`
 check both directions of omitted parameter inference: a refused application
 cannot constrain its callee through a sibling argument, or its caller through

@@ -1726,11 +1726,11 @@ A separate work check in
 uses chains of 8 and 24 dependent private helpers. Replacing a parameter read
 in a typed initializer with a fixed qualified call or pipeline preserves the
 inferred signatures and does not increase body return or call-site scans.
-The fixed call and pipeline variants need no annotated-initializer rechecks.
-A constant-zero divisor in the same initializer is the refusal control; its
-total recheck count is at least the chain length. These are logical work
-counts for the named workloads, not wall-clock targets or bounds for arbitrary
-programs.
+The fixed call and pipeline variants need neither annotated-initializer nor
+call-argument rechecks. A constant-zero divisor in the same initializer is
+the refusal control; each of those two recheck counts is at least the chain
+length. These are logical work counts for the named workloads, not wall-clock
+targets or bounds for arbitrary programs.
 
 ## Inference rules
 
@@ -2180,6 +2180,18 @@ omitted parameters. A concrete expected result type at a helper call constrains
 an omitted return type, and body tail facts are checked against the inferred
 return type. Body facts and call-site facts must agree; a later incompatible
 call reports `type.mismatch` at the failed argument or expected-result use.
+
+A bare call that [selects a local binding](name-resolution.md#value-calls-and-shadowing)
+does not constrain a same-named private declaration. This applies to both
+`helper(value)` and `value |> helper()` when `helper` is local. For example,
+a local alias of a `Bool` consumer can accept `false` without constraining
+the omitted parameter of an outer `helper`. A separate `helper(1)` outside
+that scope can still infer `Int`. Independently admitted calls in the piped
+input or explicit arguments can contribute their own constraints. In
+particular, an admitted `empty_vec() |> local()` in a `Vec<Int>` result
+context can use that context to infer the omitted return of `empty_vec`,
+even though `local` is a function binding rather than a declaration.
+
 A [constant-zero divisor refusal](#constant-integer-divisors) in argument
 evaluation excludes that application from both kinds of call-site constraints.
 The exclusion applies to [caller-side constraints from written parameter types](#constant-integer-divisors)
@@ -4797,8 +4809,11 @@ example, `relay(false, x / 0)` cannot constrain `value` in `relay(value,
 other: Int)`. An independent `relay(1, 1)` can constrain `value` to `Int`;
 the rejected application does not report `false` as conflicting with that
 inferred bound. The same rule applies if an argument reads a saved refused
-value, including a refused call with omitted type arguments. Written
-parameter types still apply when checking the arguments.
+value. Saving a generic call's result in an explicitly typed binding does
+not clear the refusal of one of its arguments, whether the call's type
+arguments are inferred or written. Using that saved result in a later call
+blocks that call's private-signature constraints too. Written parameter types
+still apply when checking the arguments.
 
 Even a fully annotated callee cannot constrain an omitted parameter of its
 caller through a refused application. Suppose a private function `relay(value,
@@ -4935,6 +4950,10 @@ case covers that boundary. Schema predicates do not accept `%`.
   [`typed-call annotation tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/typed_call_annotations.rs)
   compare diagnostics with invocation admission, caller ownership, evaluation
   effects, and local rollback.
+- Private constraints through lexical calls and divisor refusal: the
+  check in `examples/specification/check/integer-zero-divisor-private-context/`
+  and the semantic regressions in
+  `crates/veln-sema/src/tests/integer_divisor_recovery/call_constraints.rs`.
 - Type inference and compatibility: `crates/veln-sema/src/types.rs` and
   `crates/veln-sema/src/type_annotation_parser.rs`.
 - Effect-row typing: `crates/veln-sema/src/effect_rows.rs`.
