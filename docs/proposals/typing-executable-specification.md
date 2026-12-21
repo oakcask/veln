@@ -284,9 +284,14 @@ Extend the private comparison beyond the
 [local divisor certificate](../specification/typing/README.md#integer-operator-admission).
 Prove that a constant-zero divisor refusal carried through a saved call
 result or a whole-collection comparison cannot constrain a later private
-call, even after an explicit binding annotation. Compare with a clean call
+call, even after an explicit binding annotation. Include a refused block
+operand of `?` whose success type is independently established. Check that a
+refused argument prevents the whole application from contributing omitted
+parameter or result constraints, including from a sibling argument, without
+losing constraints from independent nested calls. Compare with a clean call
 that does contribute and check that reordering the two calls does not turn
-the refused one into a constraint source.
+the refused one into a constraint source. The local divisor certificate
+checks the operator diagnostic, not these private inference outcomes.
 
 Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
 to check independent argument provenance beyond closed identity calls. Account for

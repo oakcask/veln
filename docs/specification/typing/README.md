@@ -2306,8 +2306,10 @@ follow a written type or a binding initializer, a projection of a record
 field, or the results of branches and block tails. For postfix `?`, the
 comparison uses the independently typed `Result` operand and the
 [postfix rules](#postfix-projection). When the enclosing declaration has a
-written `Result` return type, `try_error` must establish error compatibility.
-An incompatible error type or a deferred scope supplies no success type.
+written `Result` return type, including a handler clause return, `try_error`
+must establish error compatibility. Without a written `Result` return type,
+`synth_try` checks only the operand type for this comparison. An incompatible
+error type or a deferred scope supplies no success type.
 Incomplete evidence for the operand or its error compatibility leaves a gap.
 A block whose tail is a read of `r: Result<Int, Int>` can therefore establish
 `Int` after `?`, even if evaluating an earlier line in the block is refused.
@@ -2370,9 +2372,10 @@ that diagnostic, not the result type or the absence of other diagnostics.
 The [generated comparisons](generated-programs.pl) check the value and
 type-evidence boundaries, including projections after structural equality
 and constructor and record bindings in `match` arms. They also compare both
-operators through `?` on the same source as the
-`integer-zero-divisor-try-evidence` CLI range checks. For both `/` and `%`,
-the generated comparisons test a missing required refusal and a forged outer
+operators through `?` using the source in
+`examples/specification/check/integer-zero-divisor-try-evidence/`, which also
+specifies CLI diagnostic ranges. For both `/` and `%`, the generated
+comparisons test a missing required refusal and a forged outer
 refusal. The [wire tests](typing-facts-tests.pl) also vary the selected payload
 position, owner, token and diagnostic target.
 

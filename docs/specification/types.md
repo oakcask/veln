@@ -2179,9 +2179,13 @@ helper's single monomorphic signature. Concrete argument expressions constrain
 omitted parameters. A concrete expected result type at a helper call constrains
 an omitted return type, and body tail facts are checked against the inferred
 return type. Body facts and call-site facts must agree; a later incompatible
-call reports `type.mismatch` at the failed argument or expected-result use. When the body
-tail is a resolved constructor, an omitted return retains the constructor
-singleton and its resolved generic arguments. It can therefore satisfy a
+call reports `type.mismatch` at the failed argument or expected-result use.
+A [constant-zero divisor refusal](#constant-integer-divisors) in argument
+evaluation excludes that application from both kinds of call-site constraints.
+This exclusion is about inferring the helper's signature, not about using
+[sibling arguments as local context when checking a generic call](#inferred-generic-direct-calls).
+When the body tail is a resolved constructor, an omitted return retains the
+constructor singleton and its resolved generic arguments. It can therefore satisfy a
 refined call parameter without an annotation. A compatible function-value
 context can instead fix that omitted result to the base ADT before function
 compatibility is checked. An ordinary direct call widens the singleton at the
@@ -3113,6 +3117,12 @@ with `Err(x / 0)` leaves the success payload admissible. It can constrain
 is still reported in either case. The compiler regression in
 `crates/veln-sema/src/tests/integer_divisor_recovery/joined_payloads.rs` checks
 both outcomes.
+
+An earlier refused statement within the operand block is different from a
+refused payload of an already bound `Result`. A well-typed block tail can
+still establish the success type for a
+[divisor diagnostic](#constant-integer-divisors), but `?` does not make the
+block's evaluation admissible.
 
 The operator accepts the base `Result<T, E>`, either singleton refinement
 `Result<T, E>::Ok` or `Result<T, E>::Err`, and the complete refinement union.
@@ -4792,12 +4802,23 @@ constraints even when a different line rejects the enclosing application.
 A call in a `match` arm can likewise contribute independently if it does
 not use a refused binding from the pattern.
 
-A well-typed `?` can establish the success type for a divisor diagnostic
-without admitting the evaluation. For example, a block with a separately
-rejected statement and a tail of type `Result<Int, Int>` still establishes
-`Int` after `?` in a function returning `Result<Int, Int>`. If the enclosing
-error type is incompatible or propagation is deferred, the projection does
-not establish that `Int` evidence.
+A [valid `?` projection](#result-propagation) can establish the success type
+for a divisor diagnostic without admitting the evaluation. Given `x: Int`
+and `r: Result<Int, Int>` in a function returning `Result<Int, Int>`,
+consider this expression:
+
+```veln
+begin
+    let _ = x / 0
+    r
+end? % 0
+```
+
+The checker reports the inner division and the outer remainder. The block
+tail establishes `Int` after `?` despite the earlier refused statement. If
+the enclosing error type is incompatible or the projection occurs inside a
+deferred computation, the checker still reports the inner division but does
+not report a zero divisor at the outer `%`.
 
 The rule does not apply to `Float` division, predicates in contracts or
 `satisfy`, schema expressions, or immutable module initializers. A divisor

@@ -508,7 +508,8 @@ checks division by zero. These failures include:
 - A constant-zero `Int` divisor reports `type.division_by_zero` or
   `type.remainder_by_zero` at the divisor.
 - An out-of-range literal shift count reports `type.invalid_shift_count` at the count.
-- An incompatible enclosing `Result` error type reports `type.mismatch` at the `?` expression.
+- An incompatible enclosing `Result` error type reports `type.mismatch` at
+  the operand of `?`.
 - A malformed wildcard annotation reports `type.invalid_annotation` at the `let` statement.
 - A context-free discarded `None` reports `type.inference_ambiguous` at the constructor.
 
@@ -1784,7 +1785,14 @@ has `kind: "operation"` and message `Division operation is here.` or
 `Remainder operation is here.`. The checked examples
 `examples/specification/check/integer-zero-divisors-human/case.toml` and
 `examples/specification/check/integer-zero-divisors-json/case.toml` verify
-these projections.
+these projections. A [valid `?` projection](types.md#constant-integer-divisors)
+can establish the dividend's type even when an earlier statement in its
+operand block has a zero-divisor diagnostic. Each offending operator then has
+its own diagnostic and related operation span. An incompatible enclosing
+`Result` error type or a deferred projection prevents the outer zero-divisor
+diagnostic, not the diagnostic from the earlier statement. The checked example
+in `examples/specification/check/integer-zero-divisor-try-evidence/` asserts
+these ranges and omissions.
 
 In [contract predicates](contracts.md) and
 hole `satisfy` predicates, each literal integer zero remainder divisor still
