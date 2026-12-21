@@ -1771,10 +1771,12 @@ The checked
 [`Float literal range error JSON`](../../examples/specification/check/float-literal-range-errors-json/)
 case fixes the overflow and underflow details.
 
-In an ordinary executable expression, an
-[established constant-zero `Int` divisor](types.md#constant-integer-divisors)
-reports one error of kind `type` at the divisor expression. For `/`, the ID
-is `type.division_by_zero` and the message is `division divisor is zero`.
+For ordinary `/` or `%`, the checker reports one error of kind `type` at
+the divisor expression when both operands are independently typed as `Int`
+and the divisor [evaluates to a constant zero](types.md#constant-integer-divisors).
+A type used only for error recovery does not establish an operand's type.
+For `/`, the ID is `type.division_by_zero` and the message is `division divisor
+is zero`.
 For `%`, the ID is `type.remainder_by_zero` and the message is `remainder
 divisor is zero`. The details contain `operator` (`"/"` or `"%"`) and
 numeric `divisor: 0`. One related entry selects the complete operation and

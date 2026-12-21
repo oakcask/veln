@@ -1241,6 +1241,16 @@ The complete set of independently available contributions constrains one
 instance, including contributions that arrive after an initially unresolved
 prefix. Reordering independent contributions does not change the selected type.
 
+An argument refused by the [constant-divisor rule](#constant-integer-divisors)
+does not contribute a bound, even if an initial probe obtained a type from
+it. Other arguments can still supply context. For example, for
+`take<T>(a: T, b: T, c: Vec<T>)`, `take(1 / (1 / 0), true, [])` is rejected,
+but the `Bool` argument still gives `[]` its `Vec<Bool>` context. The
+refused argument does not introduce a conflicting `Int` bound, and the
+call publishes no instance. The
+checker example in `examples/specification/check/integer-zero-divisor-probe-recovery/`
+uses an effectful expression of type `Bool` to check this distinction.
+
 | Available information for a binder | Selection and validation |
 | --- | --- |
 | Explicit type argument | Fix that type; inferred widening cannot replace it. |
@@ -4723,11 +4733,16 @@ argument, even after saving it in a binding annotated `Bool`. An independently
 valid call in another collection member can still constrain a private
 signature. Selecting a record field whose value is independent of a refused
 sibling does not inherit that sibling's refusal. A clean `if` branch does not
-make a branch result refused by this rule admissible. In a `match`, a literal
-pattern requires the value it compares, including a selected field or
-constructor argument. A wildcard does not read that component for selection.
-A binding pattern can carry the refusal to a later use of the bound value
-without requiring the value for selection.
+make a refused branch result admissible. A refused `if` or `else if`
+condition, or a refused handler argument, also prevents the result from
+supplying a call argument or a private-signature constraint. For example,
+an `if` with condition `x / 0 == 0` cannot supply an admissible result even
+if both branches produce valid `Int` values. In a `match`, a literal pattern
+requires the value it compares, including a selected field or constructor
+argument. A wildcard does not read that component for selection. A binding
+pattern can carry the refusal to a later use of the bound value without
+requiring the value for selection. A binding annotation does not make a
+refused result admissible.
 
 The rule does not apply to `Float` division, predicates in contracts or
 `satisfy`, schema expressions, or immutable module initializers. A divisor
@@ -4738,9 +4753,11 @@ executable rules [`divisor_zero`, `divisor_nonzero`, and
 `examples/specification/check/integer-zero-divisors-json/` and
 `examples/specification/check/integer-zero-divisor-branch-evidence/` verify
 the diagnostic ranges and the difference between missing and conflicting
-type evidence. The `integer-zero-divisor-record-evidence` and
-`integer-zero-divisor-aggregate-recovery` checker examples distinguish
-diagnostic type evidence from call admission.
+type evidence. The `integer-zero-divisor-record-evidence` example checks
+whether structural equality supplies competing type evidence. The
+`integer-zero-divisor-aggregate-recovery` and
+`integer-zero-divisor-required-inputs` examples check that refused results
+do not constrain private signatures.
 
 ### Closed scalar expression folding
 
