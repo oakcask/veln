@@ -32,12 +32,15 @@ not give either argument a separate inference rule or make key arguments
 invariant during context-free inference.
 
 [Ordinary generic direct calls](../../../specification/types.md#inferred-generic-direct-calls)
-reuse the same structural constraint traversal. A `Dict<K, V>` parameter
-therefore preserves the incoming polarity for both `K` and `V`, rather than
-introducing a key-specific equality constraint. Pending local initializers
-retain those bounds for validation against a later concrete completion context
-under the same type rules. This extends the consumers of the existing metadata;
-it does not change dictionary assignment or runtime semantics.
+reuse the same structural constraint traversal after argument admission. A
+`Dict<K, V>` parameter therefore preserves the incoming polarity for both `K`
+and `V`, rather than introducing a key-specific equality constraint. If the
+required evaluation of that argument is refused, inference discards all of
+its provisional bounds before solving, including contributions nested in the
+key or value shape. Pending local initializers retain bounds from admitted
+arguments for validation against a later concrete completion context under the
+same type rules. This admission filter does not change dictionary variance,
+assignment, or runtime semantics.
 
 Source-ADT composition requires checked metadata with the constructor's
 declared arity. For another source declaration, owner-aware lookup must resolve
