@@ -9,23 +9,50 @@ pub(crate) struct ResultRecovery(Option<Arc<RecoveryNode>>);
 
 #[derive(Debug)]
 enum RecoveryNode {
-    Whole,
-    Fields(BTreeMap<String, ResultRecovery>),
+    Whole {
+        divisor: bool,
+    },
+    Fields {
+        fields: BTreeMap<String, ResultRecovery>,
+        divisor: bool,
+    },
 }
 
 impl ResultRecovery {
     pub(crate) fn whole(rejected: bool) -> Self {
         static WHOLE: OnceLock<Arc<RecoveryNode>> = OnceLock::new();
-        Self(rejected.then(|| WHOLE.get_or_init(|| Arc::new(RecoveryNode::Whole)).clone()))
+        Self(rejected.then(|| {
+            WHOLE
+                .get_or_init(|| Arc::new(RecoveryNode::Whole { divisor: false }))
+                .clone()
+        }))
+    }
+
+    pub(crate) fn divisor() -> Self {
+        static DIVISOR: OnceLock<Arc<RecoveryNode>> = OnceLock::new();
+        Self(Some(
+            DIVISOR
+                .get_or_init(|| Arc::new(RecoveryNode::Whole { divisor: true }))
+                .clone(),
+        ))
+    }
+
+    pub(crate) fn has_divisor_refusal(&self) -> bool {
+        match self.0.as_deref() {
+            Some(RecoveryNode::Whole { divisor } | RecoveryNode::Fields { divisor, .. }) => {
+                *divisor
+            }
+            None => false,
+        }
     }
 
     pub(crate) fn record(fields: Vec<(String, Self)>) -> Self {
         if fields.is_empty() {
             Self::default()
         } else {
-            Self(Some(Arc::new(RecoveryNode::Fields(
-                fields.into_iter().collect(),
-            ))))
+            let fields: BTreeMap<_, _> = fields.into_iter().collect();
+            let divisor = fields.values().any(Self::has_divisor_refusal);
+            Self(Some(Arc::new(RecoveryNode::Fields { fields, divisor })))
         }
     }
 
@@ -34,7 +61,7 @@ impl ResultRecovery {
     }
 
     pub(crate) fn is_whole(&self) -> bool {
-        matches!(self.0.as_deref(), Some(RecoveryNode::Whole))
+        matches!(self.0.as_deref(), Some(RecoveryNode::Whole { .. }))
     }
 
     // A join with no independently admitted whole value must retain every
@@ -43,8 +70,17 @@ impl ResultRecovery {
         match (self.0.as_deref(), other.0.as_deref()) {
             (None, _) => other.clone(),
             (_, None) => self.clone(),
-            (Some(RecoveryNode::Whole), _) | (_, Some(RecoveryNode::Whole)) => Self::whole(true),
-            (Some(RecoveryNode::Fields(left)), Some(RecoveryNode::Fields(right))) => {
+            (Some(RecoveryNode::Whole { .. }), _) | (_, Some(RecoveryNode::Whole { .. })) => {
+                if self.has_divisor_refusal() || other.has_divisor_refusal() {
+                    Self::divisor()
+                } else {
+                    Self::whole(true)
+                }
+            }
+            (
+                Some(RecoveryNode::Fields { fields: left, .. }),
+                Some(RecoveryNode::Fields { fields: right, .. }),
+            ) => {
                 let mut fields = left.clone();
                 for (name, fact) in right {
                     let entry = fields.entry(name.clone()).or_default();
@@ -57,8 +93,10 @@ impl ResultRecovery {
 
     pub(crate) fn field(&self, name: &str) -> Self {
         match self.0.as_deref() {
-            Some(RecoveryNode::Whole) => self.clone(),
-            Some(RecoveryNode::Fields(fields)) => fields.get(name).cloned().unwrap_or_default(),
+            Some(RecoveryNode::Whole { .. }) => self.clone(),
+            Some(RecoveryNode::Fields { fields, .. }) => {
+                fields.get(name).cloned().unwrap_or_default()
+            }
             None => Self::default(),
         }
     }

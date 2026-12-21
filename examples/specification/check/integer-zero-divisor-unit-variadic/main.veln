@@ -1,0 +1,73 @@
+fn implicit_unit_with_refused_condition(flag: Bool, x: Int) -> ()
+	let y = if flag
+		x
+	else
+		if x / 0 == 0
+			()
+		end
+	end
+	let _ = y / 0
+	let _ = y % 0
+end
+
+fn explicit_unit_with_refused_condition(flag: Bool, x: Int) -> ()
+	let y = if flag
+		x
+	else
+		if x / 0 == 0
+			()
+		else
+			()
+		end
+	end
+	let _ = y / 0
+	let _ = y % 0
+end
+
+fn implicit_unit_with_admitted_condition(flag: Bool, x: Int) -> ()
+	let y = if flag
+		x
+	else
+		if x / 1 == 0
+			()
+		end
+	end
+	let _ = y / 0
+	let _ = y % 0
+end
+
+fn implicit_unit_with_invalid_branch(flag: Bool, x: Int) -> ()
+	let y = if flag
+		x
+	else
+		if flag
+			true
+		end
+	end
+	let _ = y / 0
+	let _ = y % 0
+end
+
+fn implicit_unit_with_invalid_condition(flag: Bool, x: Int) -> ()
+	let y = if flag
+		x
+	else
+		if x
+			()
+		end
+	end
+	let _ = y / 0
+	let _ = y % 0
+end
+
+fn variadic(xs: ...Int) -> Int
+	xs / 0
+end
+
+fn list(xs: List<Int>) -> Int
+	xs / 0
+end
+
+fn scalar(xs: Int) -> Int
+	xs / 0
+end

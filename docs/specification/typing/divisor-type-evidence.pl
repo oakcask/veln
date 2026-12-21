@@ -29,9 +29,9 @@ index_divisor_evidence(_, _).
 
 index_parameters(I,F,Params) :-
     % Scope validation owns the duplicate-parameter diagnostic.
-    forall(member(param(K,_,_,Type),Params),
+    forall(member(param(K,_,Rest,Type),Params),
            ( trie_lookup(I,divisor_parameter(F,K),_) -> true
-           ; trie_insert(I,divisor_parameter(F,K),Type) )).
+           ; trie_insert(I,divisor_parameter(F,K),parameter(Rest,Type)) )).
 
 index_binding(I,Id,Written,binding(K,_),Steps) :- !,
     reverse(Steps,Path), trie_insert(I,divisor_binding(K),local(Id,Written,Path)).
@@ -84,8 +84,9 @@ source_type(Rules,I,Path,F,Id,Selection,Evidence) :-
 shape_type(K,_,_,_,_,_,Selection,Evidence) :-
     modeled_feature(literal(K)), !, selected_type(K,Selection,Evidence).
 shape_type(local(Key,_),Rules,I,Path,F,_,Selection,Evidence) :- !,
-    ( trie_lookup(I,divisor_parameter(F,Key),Wire), \+ trie_lookup(I,omitted_parameter(F,Key),true) ->
-        written_type(Wire,Selection,Evidence)
+    ( trie_lookup(I,divisor_parameter(F,Key),parameter(Rest,Wire)),
+      \+ trie_lookup(I,omitted_parameter(F,Key),true) ->
+        parameter_type(Rules,Key,Rest,Wire,Selection,Evidence)
     ; trie_lookup(I,divisor_binding(Key),Binding),
       binding_root(I,Binding,F,Id,Written,Scope,Prefix),
       select_path(Prefix,I,Scope,[],Selection,Selected),
@@ -139,8 +140,10 @@ shape_type(K,Rules,I,Path,F,Id,Selection,Evidence) :-
     ; selected_type(unit,Selection,Evidence) ).
 shape_type(if,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,numeric_shape_children(Id),Children),
-    if_arms(Children,Arms),
-    branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence).
+    Children = [_,_|_], if_parts(Children,Conditions,Branches,Fallback),
+    ( Fallback == omitted ->
+        implicit_conditional_type(Rules,I,Path,F,Conditions,Branches,Selection,Evidence)
+    ; append(Branches,[Fallback],Arms), branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence) ).
 shape_type(match,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,numeric_shape_children(Id),[_|Arms]), Arms = [_|_],
     branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence).
@@ -220,6 +223,13 @@ binding_root(I,local(arm(Match,Arm),false,Path),F,Id,false,arm(Match,Arm),Path) 
     trie_lookup(I,divisor_arm_subject(Match,Arm),subject(F,Id)).
 binding_root(_,local(Id,Written,Path),_,Id,Written,local,Path).
 
+% The signature retains the element type, but a read uses the body binding.
+parameter_type(_,_,false,Wire,Selection,Evidence) :- written_type(Wire,Selection,Evidence).
+parameter_type(Rules,Key,true,Wire,Selection,Evidence) :-
+    once(observed_type(Wire,Element)),
+    once(derive(Rules,synth(variadic(Key,Element),local(Key),T,row([],[])),_)),
+    selected_type(T,Selection,Evidence).
+
 written_type(Wire,Selection,Evidence) :- once(observed_type(Wire,T)), selected_type(T,Selection,Evidence).
 selected_type(T,whole,known(T)).
 selected_type(record(Fields),labels,known(record_labels(Labels))) :- !, pairs_keys(Fields,Labels).
@@ -253,9 +263,27 @@ constructor_arity(_,I,resolved(Owner),_,Tag,Arity) :-
 matches_pattern(bare(Tag),Arity,constructor(_,_,Tag,Arity)).
 matches_pattern(nominal(Owner,Tag),Arity,constructor(resolved(Owner),_,Tag,Arity)).
 
-if_arms([], [implicit_unit]).
-if_arms([Else],[Else]).
-if_arms([_,Then|Rest],[Then|Arms]) :- if_arms(Rest,Arms).
+if_parts([],[],[],omitted).
+if_parts([Else],[],[],Else).
+if_parts([Guard,Then|Rest],[Guard|Guards],[Then|Branches],Fallback) :-
+    if_parts(Rest,Guards,Branches,Fallback).
+
+% The implicit fallback cannot supply a result on its own. Each written
+% branch must establish unit and each guard Bool, independent of whether the
+% guard or body evaluation was refused. Missing evidence stays unknown.
+implicit_conditional_type(Rules,I,Path,F,Conditions,Branches,Selection,Evidence) :-
+    maplist(input_evidence(Rules,I,Path,F),Conditions,Guards),
+    maplist(input_evidence(Rules,I,Path,F),Branches,Bodies),
+    ( ( member(Guard,Guards), disproves_type(Guard,bool)
+      ; member(Body,Bodies), disproves_type(Body,unit) ) -> Evidence = no_result
+    ; maplist(known,Guards,Cs), maplist(known,Bodies,Ts) ->
+        once(derive(Rules,synth([],conditional(Cs,Ts,unit),T,row([],[])),_)),
+        selected_type(T,Selection,Evidence)
+    ; Evidence = unknown ).
+
+disproves_type(known(Type),Required) :- Type \== Required.
+disproves_type(no_result,_).
+disproves_type(conflict,_).
 
 % Whole-record evidence from a branch needs one established label set. Join
 % those fields independently so a proved resultless field in one arm cannot
@@ -284,7 +312,6 @@ arms_type(Arms,Rules,I,Path,F,Selection,Evidence) :-
       ; Types = [Type|_] -> Evidence = known(Type)
       ; Evidence = no_result ) ).
 
-arm_type(_,_,_,_,Selection,implicit_unit,Evidence) :- !, selected_type(unit,Selection,Evidence).
 arm_type(Rules,I,Path,F,Selection,Arm,Evidence) :- type_evidence(Rules,I,Path,F,Arm,Selection,Evidence).
 
 operator_inputs(I,Id,binary(Op),[L,R]) :-

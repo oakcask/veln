@@ -2523,11 +2523,74 @@ end
               assertion(Status == Expected) ),
             trie_destroy(I))).
 
+divisor_operator_infix('Divide', "/").
+divisor_operator_infix('Remainder', "%").
+
+% The outer conditional has an Int branch and an inner if without else.
+% The observed types are held fixed across changes to the source evidence.
+implicit_conditional_divisor_facts(Op,Guard,Branch,Facts) :-
+    Facts = [signature(1,sample,[param(flag,flag,false,bool),param(x,x,false,int)],int,[],true),
+        root(1,expr,2), node(1,2,binary(Op),[3,4],int,int,[]),
+        node(1,3,if,[5,6,7],int,int,[]), node(1,4,int,[],int,int,[]),
+        operator_integer_token(4,0), node(1,5,local(flag,flag),[],bool,bool,[]),
+        node(1,6,branch,[8],int,int,[]), node(1,8,local(x,x),[],int,int,[]),
+        node(1,7,branch,[9],int,unit,[]), node(1,9,if,[10,11],int,unit,[]),
+        node(1,10,Guard,[],bool,bool,[]), node(1,11,branch,[12],unit,unit,[]),
+        node(1,12,Branch,[],unit,unit,[])].
+
+implicit_conditional_divisor_case(bool,unit,blocked,conflict).
+implicit_conditional_divisor_case(int,unit,refused,none).
+implicit_conditional_divisor_case(bool,bool,refused,none).
+
+test(implicit_conditional_divisor_observations,
+     [forall((divisor_operator_infix(Op,_), implicit_conditional_divisor_case(Guard,Branch,Gate,Blocked)))]) :-
+    implicit_conditional_divisor_facts(Op,Guard,Branch,Facts),
+    check_test_divisor_observations(Facts,Op,Gate,Blocked).
+
+test(implicit_conditional_missing_source_evidence,
+     [forall((divisor_operator_infix(Op,_), member(Id,[10,12])))]) :-
+    implicit_conditional_divisor_facts(Op,bool,unit,Facts),
+    selectchk(node(1,Id,_,[],_,_,[]),Facts,Incomplete),
+    % The compiler's fallback and branch observations do not fill the gap.
+    % In particular the model cannot certify even a reported refusal here.
+    forall(member(Edited,[Incomplete,[refused_divisor(4,Op)|Incomplete]]),
+        ( test_divisor_status(Edited,2,Status), assertion(Status == unsupported) )).
+
+test(implicit_conditional_checks_later_arms,
+     [forall(implicit_conditional_divisor_case(Guard,Branch,Gate,Blocked))]) :-
+    Op = 'Divide', implicit_conditional_divisor_facts(Op,bool,unit,Single),
+    selectchk(node(1,9,if,[10,11],int,unit,[]),Single,
+              node(1,9,if,[10,11,13,14],int,unit,[]),Multiple),
+    append(Multiple,[node(1,13,Guard,[],bool,bool,[]), node(1,14,branch,[15],unit,unit,[]),
+                     node(1,15,Branch,[],unit,unit,[])],Facts),
+    check_test_divisor_observations(Facts,Op,Gate,Blocked).
+
+% The binder key and element type are unchanged across scalar and variadic
+% signatures. The recovery observation claims Int even for the List read.
+parameter_divisor_case(true,int,blocked,known(adt(builtin,'List',[int]))).
+parameter_divisor_case(false,adt(builtin,'List',[int]),blocked,known(adt(builtin,'List',[int]))).
+parameter_divisor_case(false,int,refused,none).
+
+test(parameter_divisor_observations,
+     [forall((divisor_operator_infix(Op,_), parameter_divisor_case(Rest,Written,Gate,Blocked)))]) :-
+    Facts = [signature(1,sample,[param(xs,xs,Rest,Written)],int,[],true),
+        root(1,expr,2), node(1,2,binary(Op),[3,4],int,int,[]),
+        node(1,3,local(xs,xs),[],int,int,[]), node(1,4,int,[],int,int,[]), operator_integer_token(4,0)],
+    check_test_divisor_observations(Facts,Op,Gate,Blocked).
+
+check_test_divisor_observations(Facts,Op,Gate,Blocked) :-
+    RefusedFacts = [refused_divisor(4,Op)|Facts],
+    ( Gate == blocked ->
+        Correct = Facts, Edited = RefusedFacts,
+        Error = divisor_operand_evidence(Op,Blocked,known(int),Op)
+    ; Correct = RefusedFacts, Edited = Facts, Error = missing_divisor_refusal(Op) ),
+    test_divisor_status(Correct,2,Status), assertion(Status == Gate),
+    catch((test_divisor_status(Edited,2,_), Actual = no_error),
+          error(invalid_certificate(test,4,Detail),_), Actual = Detail),
+    assertion(Actual == Error).
+
 % The nested qualified pattern must match the source constructor's full
 % identity at payload(0) of Some, then read the second Pair argument only.
-divisor_pattern_operator('Divide', "/").
-divisor_pattern_operator('Remainder', "%").
-
 nested_divisor_pattern_facts(Infix,Facts,site(Match,Arm,Left,Right),Selections) :-
     format(string(Source), 'type Pair<A, B>~n Pair(left: A, right: B)~nend~nfn inspect() -> Int~n match Some(Pair(false, 42))~n  Some(Pair::Pair(_, chosen)) => chosen ~s 0~n  None => 0~n end~nend~n', [Infix]),
     module_facts(Source,Facts),
@@ -2539,7 +2602,7 @@ nested_divisor_pattern_facts(Infix,Facts,site(Match,Arm,Left,Right),Selections) 
     Pattern = selected_pattern(Match,Arm,[payload(0)],'Pair','Pair'),
     memberchk(Selected,Facts), memberchk(Pattern,Facts).
 
-nested_divisor_status(Facts,Arm,Status) :-
+test_divisor_status(Facts,Arm,Status) :-
     Node = node(_,Arm,binary(_),_,_,_,_), memberchk(Node,Facts),
     rules(Rules), index_rules(Rules,Index),
     setup_call_cleanup(trie_new(I),
@@ -2547,20 +2610,20 @@ nested_divisor_status(Facts,Arm,Status) :-
         trie_destroy(I)).
 
 test(divisor_pattern_selection,
-     [forall(divisor_pattern_operator(_,Infix))]) :-
+     [forall(divisor_operator_infix(_,Infix))]) :-
     nested_divisor_pattern_facts(Infix,Facts,site(M,Arm,Left,_),selections(Constructor,Pattern)),
-    nested_divisor_status(Facts,Arm,Status), assertion(Status == refused),
+    test_divisor_status(Facts,Arm,Status), assertion(Status == refused),
     % Even a different observed operand type must not change the proof.
     selectchk(node(F,Left,K,C,E,int,X),Facts,node(F,Left,K,C,E,bool,X),RecoveryChanged),
-    nested_divisor_status(RecoveryChanged,Arm,Still), assertion(Still == refused),
+    test_divisor_status(RecoveryChanged,Arm,Still), assertion(Still == refused),
     selectchk(Constructor,Facts,NoConstructor),
     selectchk(Pattern,Facts,NoPattern),
     selectchk(Pattern,Facts,selected_pattern(M,Arm,[payload(0)],'other::Pair','Pair'),WrongOwner),
     forall(member(Edited,[NoConstructor,NoPattern,WrongOwner]),
-        ( nested_divisor_status(Edited,Arm,Gap), assertion(Gap == unsupported) )).
+        ( test_divisor_status(Edited,Arm,Gap), assertion(Gap == unsupported) )).
 
 test(divisor_pattern_corrupted_observation,
-     [forall((divisor_pattern_operator(Op,Infix), member(Change,[missing,wrong_position]))),
+     [forall((divisor_operator_infix(Op,Infix), member(Change,[missing,wrong_position]))),
       throws(error(invalid_certificate(test,Right,Error),_))]) :-
     nested_divisor_pattern_facts(Infix,Facts,site(M,Arm,_,Right),_),
     ( Change == missing ->
@@ -2569,7 +2632,7 @@ test(divisor_pattern_corrupted_observation,
       selectchk(arm(M,Arm,variant(['Some'],[variant(Q,[wildcard,Binding])])),Facts,
                 arm(M,Arm,variant(['Some'],[variant(Q,[Binding,wildcard])])),Edited),
       Error = divisor_operand_evidence(Op,known(bool),known(int),Op) ),
-    nested_divisor_status(Edited,Arm,_).
+    test_divisor_status(Edited,Arm,_).
 
 % Independently exercise the Result operand and its written error target.
 % These are the only type inputs needed by the projection; neither its

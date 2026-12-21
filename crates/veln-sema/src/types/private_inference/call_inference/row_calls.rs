@@ -40,12 +40,14 @@ pub(super) fn infer_private_row_call(
             );
         crate::types::admission::assert_agreement("private row query", accepted, &admission);
     }
-    PrivateExprInference::successful(finish_row_call_inference(
-        return_type,
-        admission.as_ref(),
-        context,
-    ))
-    .with_rejected_result(arguments.rejected_value)
+    PrivateExprInference {
+        recovery_only: arguments.result_refusal(),
+        ..PrivateExprInference::successful(finish_row_call_inference(
+            return_type,
+            admission.as_ref(),
+            context,
+        ))
+    }
 }
 
 // Commit completion and the instantiated result together, or roll both back.

@@ -253,3 +253,298 @@ fn propagation_does_not_publish_the_result_of_a_refused_block() {
         }
     }
 }
+
+#[test]
+fn application_refusal_preserves_only_independent_signature_constraints() {
+    // The markers surround the primary span, independently of the observed ID.
+    const OMITTED: &str = "fn relay(value, other: Int) -> ()\n  ()\nend\n";
+    const QUALIFIED: &str = "use helpers\n";
+    const WRITTEN: &str = "fn relay(value, other: Int, flag: Bool) -> ()\n  ()\nend\n";
+    const FIXED: &str = "fn fixed(flag: Bool, x: Int) -> ()\n  ()\nend\n";
+    const PIPELINE: &str = "fn fixed(x: Int, middle: Bool, flag: Bool) -> ()\n  ()\nend\n";
+    const INNER: &str = "fn inner(value) -> ()\n  ()\nend\n";
+    const ZERO: &str = "type.division_by_zero";
+    const MISMATCH: &str = "type.mismatch";
+    let cases = [
+        (
+            "direct zero",
+            OMITTED,
+            "caller(x: Int)",
+            "relay(false, x / «0»)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("relay", false)][..],
+            true,
+            &[ZERO][..],
+        ),
+        (
+            "non-tail zero with independent nested call",
+            OMITTED,
+            "caller(x: Int)",
+            "relay(false, begin\n    inner(\"independent\")\n    let _ = x / «0»\n    1\n  end)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("relay", false), ("inner", true)],
+            true,
+            &[ZERO],
+        ),
+        (
+            "non-tail nonzero with independent nested call",
+            OMITTED,
+            "caller(x: Int)",
+            "relay(false, begin\n    inner(\"independent\")\n    let _ = x / 1\n    1\n  end)",
+            "relay(«1», 1)",
+            Type::bool(),
+            &[("relay", true), ("inner", true)],
+            false,
+            &[MISMATCH],
+        ),
+        (
+            "fixed zero cannot constrain its caller",
+            FIXED,
+            "relay(value, x: Int)",
+            "fixed(«value», x / «0»)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("fixed", false)],
+            true,
+            &[MISMATCH, ZERO],
+        ),
+        (
+            "fixed nonzero constrains its caller",
+            FIXED,
+            "relay(value, x: Int)",
+            "fixed(value, x / 1)",
+            "relay(«1», 1)",
+            Type::bool(),
+            &[("fixed", true)],
+            false,
+            &[MISMATCH],
+        ),
+        (
+            "unresolved dividend must not let the fixed call constrain its caller first",
+            FIXED,
+            "relay(value, x)",
+            "fixed(«value», x / «0»)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("fixed", false)],
+            true,
+            &[MISMATCH, ZERO],
+        ),
+        (
+            "fixed pipeline zero cannot constrain its caller",
+            PIPELINE,
+            "relay(value, x: Int)",
+            "(x / «0») |> fixed(true, «value»)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("fixed", false)],
+            true,
+            &[ZERO, MISMATCH],
+        ),
+        (
+            "fixed pipeline nonzero constrains its caller",
+            PIPELINE,
+            "relay(value, x: Int)",
+            "(x / 1) |> fixed(true, value)",
+            "relay(«1», 1)",
+            Type::bool(),
+            &[("fixed", true)],
+            false,
+            &[MISMATCH],
+        ),
+        (
+            "qualified fixed zero cannot constrain its caller",
+            QUALIFIED,
+            "relay(value, x: Int)",
+            "helpers::fixed(«value», x / «0»)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("helpers::fixed", false)],
+            true,
+            &[MISMATCH, ZERO],
+        ),
+        (
+            "qualified fixed nonzero constrains its caller",
+            QUALIFIED,
+            "relay(value, x: Int)",
+            "helpers::fixed(value, x / 1)",
+            "relay(«1», 1)",
+            Type::bool(),
+            &[("helpers::fixed", true)],
+            false,
+            &[MISMATCH],
+        ),
+        (
+            "saved zero",
+            OMITTED,
+            "caller(x: Int)",
+            "let bad: Int = x / «0»\n  relay(false, bad)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("relay", false)],
+            true,
+            &[ZERO],
+        ),
+        (
+            "saved nonzero",
+            OMITTED,
+            "caller(x: Int)",
+            "let good: Int = x / 1\n  relay(false, good)",
+            "relay(«1», 1)",
+            Type::bool(),
+            &[("relay", true)],
+            false,
+            &[MISMATCH],
+        ),
+        (
+            "saved zero still checks written parameter",
+            WRITTEN,
+            "caller(x: Int)",
+            "let bad: Int = x / «0»\n  relay(false, bad, «3»)",
+            "relay(1, 1, true)",
+            Type::int(),
+            &[("relay", false)],
+            true,
+            &[ZERO, MISMATCH],
+        ),
+        (
+            "saved selected field retains the cause",
+            OMITTED,
+            "caller(x: Int)",
+            "let pair = {bad: x / «0», good: 1}\n  let bad = pair.bad\n  relay(false, bad)",
+            "relay(1, 1)",
+            Type::int(),
+            &[("relay", false)],
+            true,
+            &[ZERO],
+        ),
+        (
+            "saved independent field does not inherit the cause",
+            OMITTED,
+            "caller(x: Int)",
+            "let pair = {bad: x / «0», good: 1}\n  relay(false, pair.good)",
+            "relay(«1», 1)",
+            Type::bool(),
+            &[("relay", true)],
+            false,
+            &[ZERO, MISMATCH],
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (case, declarations, caller, body, independent, ty, calls, independent_admitted, ids) in
+        cases
+    {
+        eprintln!("{case}");
+        let inner = if body.contains("inner(") { INNER } else { "" };
+        let marked = format!(
+            "{declarations}{inner}fn {caller} -> ()\n  {body}\nend\nfn independent() -> ()\n  {independent}\nend\n"
+        );
+        let (source, diagnostic_spans) = marked_primary_spans(&marked);
+        assert_eq!(diagnostic_spans.len(), ids.len(), "{case}");
+        let expected_diagnostics = ids
+            .iter()
+            .copied()
+            .zip(diagnostic_spans)
+            .collect::<Vec<_>>();
+        let (fixture, diagnostics) = if declarations == QUALIFIED {
+            super::super::analysis_fixture::from_module(
+                super::super::merged_modules_with_identities(vec![
+                    (
+                        "helpers",
+                        veln_source::SourceFile::new("helpers.veln", format!("pub {FIXED}")),
+                    ),
+                    ("main", veln_source::SourceFile::new("main.veln", &source)),
+                ]),
+            )
+        } else {
+            analyze(&source)
+        };
+        let relay = fixture.environment.function("relay").unwrap();
+        let mut actual_diagnostics = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                let span = diagnostic.span.as_ref().unwrap();
+                (diagnostic.id.as_str(), span.start.offset..span.end.offset)
+            })
+            .collect::<Vec<_>>();
+        actual_diagnostics.sort_by_key(|(_, span)| span.start);
+        if relay.params[0] != ty || actual_diagnostics != expected_diagnostics {
+            failures.push(format!(
+                "{case}: {source}\nexpected slot {ty:?}, diagnostics {expected_diagnostics:?}; got slot {:?}, diagnostics {actual_diagnostics:?}",
+                relay.params[0],
+            ));
+        }
+        if !inner.is_empty() {
+            let inner = fixture.environment.function("inner").unwrap();
+            if inner.params != [Type::string()] {
+                failures.push(format!(
+                    "{case}: nested slot expected String, got {:?}",
+                    inner.params
+                ));
+            }
+        }
+        #[cfg(feature = "typing-oracle")]
+        check_application_decisions(
+            &fixture,
+            caller.split_once('(').unwrap().0,
+            calls,
+            independent_admitted,
+            case,
+            &mut failures,
+        );
+        #[cfg(not(feature = "typing-oracle"))]
+        let _ = (calls, independent_admitted);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+fn marked_primary_spans(marked: &str) -> (String, Vec<std::ops::Range<usize>>) {
+    let mut spans = Vec::new();
+    let mut source = String::new();
+    for part in marked.split('«') {
+        if let Some((span, suffix)) = part.split_once('»') {
+            let start = source.len();
+            source.push_str(span);
+            spans.push(start..source.len());
+            source.push_str(suffix);
+        } else {
+            source.push_str(part);
+        }
+    }
+    (source, spans)
+}
+
+#[cfg(feature = "typing-oracle")]
+fn check_application_decisions(
+    fixture: &super::super::analysis_fixture::Fixture,
+    caller: &str,
+    caller_calls: &[(&str, bool)],
+    independent_admitted: bool,
+    case: &str,
+    failures: &mut Vec<String>,
+) {
+    let (_, bodies) = crate::typing_oracle::observations::observe_module(fixture);
+    for (name, expected) in [
+        (caller, caller_calls),
+        ("independent", &[("relay", independent_admitted)][..]),
+    ] {
+        let index = fixture
+            .functions
+            .iter()
+            .position(|f| f.name.as_deref() == Some(name))
+            .unwrap();
+        let mut decisions = bodies[index].decisions.iter().collect::<Vec<_>>();
+        decisions.sort_by_key(|(node, _)| node.as_u32());
+        let actual = decisions
+            .iter()
+            .map(|(_, d)| (d.target.as_str(), d.admitted))
+            .collect::<Vec<_>>();
+        if actual != expected {
+            failures.push(format!(
+                "{case}: {name} calls expected {expected:?}, got {actual:?}"
+            ));
+        }
+    }
+}

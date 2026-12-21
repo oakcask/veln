@@ -24,19 +24,14 @@ pub(super) fn collect_private_omitted_call_constraints<'a>(
     // its arguments. On success, keep the original interleaving of parameter
     // contributions and child calls; deferring writes until after the walk
     // would let a nested call take priority over an earlier argument.
-    let refused = omitted_call_arguments_can_refuse(omitted_params, return_bound, context)
-        && args.clone().enumerate().any(|(index, arg)| {
-            context
-                .constraints
-                .divisor_candidates
-                .may_carry_recovery(arg, context.bindings)
-                && private_argument_refuses_call_constraints(
-                    arg,
-                    arg_expected(index),
-                    return_bound.is_some(),
-                    context,
-                )
-        });
+    let refused = call_site_arguments_refused(
+        args.clone(),
+        arg_expected,
+        CallSiteTarget::Omitted {
+            has_return_bound: return_bound.is_some(),
+        },
+        context,
+    );
     for (index, arg) in args.enumerate() {
         if !refused && omitted_params.get(index) == Some(&true) {
             constrain_omitted_call_parameter(target_key, index, arg, context);
@@ -59,12 +54,11 @@ pub(super) fn collect_private_omitted_call_constraints<'a>(
     }
 }
 
-fn omitted_call_arguments_can_refuse(
-    omitted_params: &[bool],
-    return_bound: Option<&Type>,
-    context: &mut PrivateCallSiteExprContext<'_, '_>,
-) -> bool {
-    let function_can_refuse = context
+// Bodies without a potential zero divisor cannot manufacture a refused
+// lexical value. In particular, fixed or qualified calls alone never justify
+// re-inferring an argument or the enclosing body.
+pub(super) fn caller_can_refuse_divisor(context: &mut PrivateCallSiteExprContext<'_, '_>) -> bool {
+    context
         .caller_key
         .and_then(|key| context.constraints.function_by_path.get(key))
         .is_some_and(|function| {
@@ -72,8 +66,57 @@ fn omitted_call_arguments_can_refuse(
                 .constraints
                 .divisor_candidates
                 .in_body(&function.body)
-        });
-    return_bound.is_some() || (function_can_refuse && omitted_params.iter().any(|omitted| *omitted))
+        })
+}
+
+pub(super) enum CallSiteTarget {
+    Fixed,
+    Omitted { has_return_bound: bool },
+}
+
+impl CallSiteTarget {
+    fn has_return_bound(&self) -> bool {
+        matches!(
+            self,
+            Self::Omitted {
+                has_return_bound: true
+            }
+        )
+    }
+
+    fn blocks_constraints(&self, actual: &expression_outcome::PrivateExprInference) -> bool {
+        if actual.divisor_refusals.pending_operand {
+            return true;
+        }
+        match self {
+            Self::Fixed => {
+                actual.value_has_divisor_refusal()
+                    || (actual.divisor_refusals.present && !actual.accepted)
+            }
+            Self::Omitted { has_return_bound } => {
+                actual.has_rejected_value()
+                    || ((actual.divisor_refusals.statement
+                        || (*has_return_bound && actual.divisor_refusals.present))
+                        && !actual.accepted)
+            }
+        }
+    }
+}
+
+pub(super) fn call_site_arguments_refused<'a, 'ty>(
+    args: impl Iterator<Item = &'a Expr>,
+    expected: impl Fn(usize) -> Option<&'ty Type>,
+    target: CallSiteTarget,
+    context: &mut PrivateCallSiteExprContext<'_, '_>,
+) -> bool {
+    (target.has_return_bound() || caller_can_refuse_divisor(context))
+        && args.enumerate().any(|(index, arg)| {
+            context
+                .constraints
+                .divisor_candidates
+                .may_carry_recovery(arg, context.bindings)
+                && private_argument_refuses_call_constraints(arg, expected(index), &target, context)
+        })
 }
 
 fn constrain_omitted_call_parameter(
@@ -97,18 +140,16 @@ fn constrain_omitted_call_parameter(
 fn private_argument_refuses_call_constraints(
     arg: &Expr,
     expected: Option<&Type>,
-    has_return_bound: bool,
+    target: &CallSiteTarget,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
 ) -> bool {
     #[cfg(test)]
     private_inference_counters::record_call_argument_recheck();
     let actual = probe_private_call_site_expr(arg, expected, context);
-    // A clean selected value can supply its own type despite an unrelated
-    // error, but a contextual result bound needs an admitted application.
-    // Do not treat ordinary type errors as confirmed divisor refusals just
-    // because the argument passed the syntactic prefilter.
-    actual.has_rejected_value()
-        || (has_return_bound && actual.contains_divisor_refusal && !actual.accepted)
+    // A clean block tail can establish its type without admitting everything
+    // evaluated before it. Neither kind of application constraint survives a
+    // refused computation. The prefilter alone proves no refusal.
+    target.blocks_constraints(&actual)
 }
 
 pub(super) fn probe_private_call_site_expr(

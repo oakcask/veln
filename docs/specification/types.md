@@ -2182,7 +2182,9 @@ return type. Body facts and call-site facts must agree; a later incompatible
 call reports `type.mismatch` at the failed argument or expected-result use.
 A [constant-zero divisor refusal](#constant-integer-divisors) in argument
 evaluation excludes that application from both kinds of call-site constraints.
-This exclusion is about inferring the helper's signature, not about using
+Even a call to a fully annotated function cannot use its written parameter types
+to constrain the caller's omitted private slots if the application is refused
+by that rule. This exclusion is about inferring private signatures, not about using
 [sibling arguments as local context when checking a generic call](#inferred-generic-direct-calls).
 When the body tail is a resolved constructor, an omitted return retains the
 constructor singleton and its resolved generic arguments. It can therefore satisfy a
@@ -4736,6 +4738,12 @@ has type evidence for `Bool`, so it conflicts with an `Int` at the same
 selected record field in another branch. Selecting that field directly or
 with an unannotated `let` pattern does not establish an `Int` operand.
 
+A conditional without a final `else` establishes `()` only if its written
+guards establish `Bool` and its written branches establish `()`. A refused
+guard can still establish `Bool`. In that case, the conditional's `()` can
+conflict with a sibling `Int` result. If a guard or branch fails its type rule,
+the implicit unit fallback alone does not supply a competing result type.
+
 A plain binding pattern in a `match` arm takes its type evidence from the
 scrutinee. A binding in a record pattern takes it from the selected field. A
 binding in a constructor pattern takes it from the selected argument of the
@@ -4783,7 +4791,8 @@ omitted private parameters, including parameters for other arguments. For
 example, `relay(false, x / 0)` cannot constrain `value` in `relay(value,
 other: Int)`. An independent `relay(1, 1)` can constrain `value` to `Int`;
 the rejected application does not report `false` as conflicting with that
-inferred bound. Written parameter types still apply.
+inferred bound. The same rule applies if an argument reads a saved refused
+value. Written parameter types still apply.
 
 A refused argument also prevents the expected result type from constraining
 an omitted private return, even if the parameter type is written. Suppose
@@ -4797,8 +4806,9 @@ let bad: Vec<Int> = make(x / 0)
 
 `(x / 0) |> make()` in the same context also supplies no constraint. An
 independently accepted `make(1)` in a `Vec<Bool>` context can still determine
-the return type. A valid nested call in the argument block keeps its own
-constraints even when a different line rejects the enclosing application.
+the return type. A refused statement in an argument block rejects the
+application even when the tail independently establishes the expected type.
+A valid nested call in that block keeps its own constraints.
 A call in a `match` arm can likewise contribute independently if it does
 not use a refused binding from the pattern.
 

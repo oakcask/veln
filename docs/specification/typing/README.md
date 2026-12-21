@@ -2303,7 +2303,17 @@ established `Int` types on both operands as well as the zero value. It derives
 types from source shapes and declaration inputs, not contextual expectations,
 operator recovery types or the reported diagnostic. The comparison can
 follow a written type or a binding initializer, a projection of a record
-field, or the results of branches and block tails. For postfix `?`, the
+field, or the results of branches and block tails. A variadic read uses
+`synth_variadic`: `xs: ...Int` supplies `List<Int>` in the body, so it
+blocks refusal at `xs / 0` just as `xs: List<Int>` does. An `xs: Int`
+parameter instead establishes the operand types needed for refusal.
+
+An `if` without `else` supplies `()` as a competing branch result only if
+its guards independently establish `Bool` and each written branch
+establishes `()`. A guard such as `x / 0 == 0` retains its `Bool` evidence
+and the inner refusal. A guard proved non-Boolean or a branch proved
+non-unit supplies no conditional result; missing independent evidence
+leaves the result unknown instead. For postfix `?`, the
 comparison uses the independently typed `Result` operand and the
 [postfix rules](#postfix-projection). When the enclosing declaration has a
 written `Result` return type, including a handler clause return, `try_error`
@@ -2371,13 +2381,17 @@ zero, the operator check reports `blocked`. This verifies the absence of
 that diagnostic, not the result type or the absence of other diagnostics.
 The [generated comparisons](generated-programs.pl) check the value and
 type-evidence boundaries, including projections after structural equality
-and constructor and record bindings in `match` arms. They also compare both
-operators through `?` using the source in
+and constructor and record bindings in `match` arms. The generated
+comparisons and the CLI both use the conditional and variadic source in
+`examples/specification/check/integer-zero-divisor-unit-variadic/`. Both
+operators are also compared through `?` using the source in
 `examples/specification/check/integer-zero-divisor-try-evidence/`, which also
 specifies CLI diagnostic ranges. For both `/` and `%`, the generated
 comparisons test a missing required refusal and a forged outer
 refusal. The [wire tests](typing-facts-tests.pl) also vary the selected payload
-position, owner, token and diagnostic target.
+position, owner, token and diagnostic target. They also test missing guard
+and branch evidence, and check that the variadic binding proof does not
+use the observed operand type.
 
 ### Pipeline invocations
 

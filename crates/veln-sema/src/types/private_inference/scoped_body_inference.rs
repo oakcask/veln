@@ -225,7 +225,7 @@ pub(super) fn infer_private_body_type(
         retry_generic_arguments: true,
         independent_shapes: None,
         numeric_shapes: Default::default(),
-        divisor_refusals: 0,
+        divisor_refusals: Default::default(),
         numeric_shape_only: false,
         effect_declarations: None,
         accepted: true,
@@ -270,6 +270,9 @@ pub(super) fn infer_private_body_lines(
         } else {
             infer_private_body_line(line, line_expected, context)
         };
+        if index + 1 != body.len() && line_tail.whole_value_has_divisor_refusal() {
+            context.divisor_refusals.statements += 1;
+        }
         tail = line_tail;
         body_may_contribute &= line_may_contribute;
     }
@@ -496,6 +499,8 @@ fn infer_private_let_initializer(
             if !may_contribute {
                 *context.failures += 1;
             }
+            context.divisor_refusals.statements +=
+                usize::from(actual.whole_value_has_divisor_refusal());
             let accepted = may_contribute && actual.accepted;
             if accepted {
                 context.bindings.commit_inference_transaction();
@@ -528,6 +533,8 @@ fn infer_private_let_initializer(
         }
         None => {
             let actual = context.infer_unannotated_initializer_outcome(expr, single_binding);
+            context.divisor_refusals.statements +=
+                usize::from(actual.whole_value_has_divisor_refusal());
             (
                 actual.ty,
                 true,

@@ -26,7 +26,12 @@ pub(super) fn infer_private_prefix_outcome(
         veln_ast::PrefixOp::BitwiseNot => Type::int(),
     };
     let established = check_private_operator_operand(&outcome, &operand_type, context);
-    private_scalar_operator_outcome(operand_type, outcome.has_rejected_value(), established)
+    private_scalar_operator_outcome(
+        operand_type,
+        outcome.has_rejected_value(),
+        outcome.value_has_divisor_refusal(),
+        established,
+    )
 }
 
 pub(super) fn infer_private_binary_outcome(
@@ -60,7 +65,10 @@ pub(super) fn infer_private_binary_outcome(
         // Equality always produces Bool, so it cannot establish an Int
         // operand type for the constant divisor rule.
         return PrivateExprInference::successful(Type::bool())
-            .with_required_input_refusal(left.has_rejected_value() || right.has_rejected_value());
+            .with_required_input_refusal(left.has_rejected_value() || right.has_rejected_value())
+            .with_divisor_refusal(
+                left.value_has_divisor_refusal() || right.value_has_divisor_refusal(),
+            );
     }
 
     context.accepted &= crate::operator_rules::invalid_literal_shift_count(op, right).is_none();
@@ -127,16 +135,24 @@ fn infer_private_contextual_binary(
 ) -> PrivateExprInference {
     let mut established = true;
     let mut rejected_value = false;
+    let mut divisor_refused = false;
+    let can_refuse =
+        *operand == Type::int() && crate::operator_rules::divisor_operator_text(op).is_some();
+    let mut pending_operand = false;
     for expr in [left, right] {
         let expected = crate::operator_rules::operand_expected_type(expr, Some(operand));
         let outcome = context.infer_outcome(expr, expected);
         established &= check_private_operator_operand(&outcome, operand, context);
         rejected_value |= outcome.has_rejected_value();
+        divisor_refused |= outcome.value_has_divisor_refusal();
+        pending_operand |= can_refuse && unresolved_divisor_operand(&outcome);
     }
-    rejected_value |= established && *operand == Type::int() && refused_divisor(op, right, context);
+    divisor_refused |=
+        can_refuse && check_private_divisor(op, right, established, pending_operand, context);
     private_scalar_operator_outcome(
         private_binary_result_type(op, operand),
         rejected_value,
+        divisor_refused,
         established,
     )
 }
@@ -156,34 +172,60 @@ fn infer_private_uncontextualized_binary(
     };
     let established = check_private_operator_operand(&lhs, &operand, context)
         & check_private_operator_operand(&rhs, &operand, context);
-    let zero_divisor = established && operand == Type::int() && refused_divisor(op, right, context);
+    let zero_divisor = operand == Type::int()
+        && check_private_divisor(
+            op,
+            right,
+            established,
+            unresolved_divisor_operand(&lhs),
+            context,
+        );
     private_scalar_operator_outcome(
         private_binary_result_type(op, &operand),
-        zero_divisor || lhs.has_rejected_value() || rhs.has_rejected_value(),
+        lhs.has_rejected_value() || rhs.has_rejected_value(),
+        zero_divisor || lhs.value_has_divisor_refusal() || rhs.value_has_divisor_refusal(),
         established,
     )
 }
 
-fn refused_divisor(
+fn unresolved_divisor_operand(outcome: &PrivateExprInference) -> bool {
+    outcome.accepted && outcome.may_contribute && outcome.ty.contains_unknown()
+}
+
+fn check_private_divisor(
     op: veln_ast::BinaryOp,
     right: &Expr,
+    established: bool,
+    pending_operand: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> bool {
-    let refused = context
-        .numeric_shapes
-        .constant_integers
-        .is_zero_divisor(op, right);
-    context.divisor_refusals += usize::from(refused);
-    refused
+    if !(established || pending_operand)
+        || !context
+            .numeric_shapes
+            .constant_integers
+            .is_zero_divisor(op, right)
+    {
+        return false;
+    }
+    if established {
+        context.divisor_refusals.operations += 1;
+    } else {
+        // This is not a refusal. Wait for independent operand evidence before
+        // allowing the application to publish irrevocable signature bounds.
+        context.divisor_refusals.pending_operands += 1;
+    }
+    established
 }
 
 fn private_scalar_operator_outcome(
     ty: Type,
     rejected_value: bool,
+    divisor_refused: bool,
     established: bool,
 ) -> PrivateExprInference {
-    let mut outcome =
-        PrivateExprInference::successful(ty).with_required_input_refusal(rejected_value);
+    let mut outcome = PrivateExprInference::successful(ty)
+        .with_required_input_refusal(rejected_value || divisor_refused)
+        .with_divisor_refusal(divisor_refused);
     outcome.operator_type_evidence = Some(established);
     outcome
 }
@@ -288,7 +330,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             retry_generic_arguments: self.retry_generic_arguments,
             independent_shapes: Some(Default::default()),
             numeric_shapes: Default::default(),
-            divisor_refusals: 0,
+            divisor_refusals: Default::default(),
             effect_declarations: self.effect_declarations,
             accepted: true,
             in_defer: self.in_defer,

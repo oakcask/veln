@@ -158,7 +158,7 @@ pub(crate) fn collect_private_prelude_callback_call_constraints(
             retry_generic_arguments: true,
             independent_shapes: None,
             numeric_shapes: Default::default(),
-            divisor_refusals: 0,
+            divisor_refusals: Default::default(),
             numeric_shape_only: false,
             effect_declarations: None,
             accepted: true,

@@ -520,10 +520,7 @@ impl DivisorTypeEvidence {
                 .map_or_else(inferred, |value| value.field(field)),
             ExprKind::Begin { .. }
             | ExprKind::BranchBody { .. }
-            | ExprKind::If {
-                else_branch: Some(_),
-                ..
-            }
+            | ExprKind::If { .. }
             | ExprKind::Match { .. } => self.control_flow_result(expr, adts),
             ExprKind::Prefix { expr, .. } if self.get(expr).ty() == Some(ty) => {
                 Evidence::from_type(ty)
@@ -614,6 +611,28 @@ impl DivisorTypeEvidence {
                 }) => self.get(expr),
                 _ => Evidence::from_type(&Type::unit()),
             },
+            ExprKind::If {
+                condition,
+                then_branch,
+                else_if_branches,
+                else_branch: None,
+            } => {
+                // The implicit unit result is evidence only if every written
+                // guard and branch independently meets the no-else rule.
+                let branch_has_unit = |guard, branch| {
+                    self.get(guard).ty() == Some(&Type::bool())
+                        && self.get(branch).ty() == Some(&Type::unit())
+                };
+                if branch_has_unit(condition.as_ref(), then_branch.as_ref())
+                    && else_if_branches
+                        .iter()
+                        .all(|branch| branch_has_unit(&branch.condition, &branch.expr))
+                {
+                    Evidence::Typed(Type::unit())
+                } else {
+                    Evidence::Missing
+                }
+            }
             ExprKind::If {
                 then_branch,
                 else_if_branches,

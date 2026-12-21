@@ -143,6 +143,7 @@ pub(crate) fn infer_checked_effect_argument_type(
 // it publishes neither tentative bindings nor invocation admission.
 pub(crate) struct EffectExpressionResultFacts {
     pub(crate) ty: Type,
+    pub(crate) divisor_statement_refused: bool,
     recovery: crate::semantic_model::ResultRecovery,
     selected_constraints: Option<crate::semantic_model::ResultRecovery>,
 }
@@ -151,15 +152,17 @@ impl EffectExpressionResultFacts {
     pub(crate) fn clean() -> Self {
         Self {
             ty: Type::Unknown,
+            divisor_statement_refused: false,
             recovery: Default::default(),
             selected_constraints: None,
         }
     }
 
-    pub(crate) fn refused() -> Self {
+    pub(crate) fn refused_by_divisor() -> Self {
         Self {
             ty: Type::Unknown,
-            recovery: crate::semantic_model::ResultRecovery::whole(true),
+            divisor_statement_refused: false,
+            recovery: crate::semantic_model::ResultRecovery::divisor(),
             selected_constraints: None,
         }
     }
@@ -167,6 +170,7 @@ impl EffectExpressionResultFacts {
     pub(crate) fn leaf(expr: &Expr) -> Option<Self> {
         super::expression_inference::infer_private_leaf_type(expr).map(|ty| Self {
             ty,
+            divisor_statement_refused: false,
             recovery: Default::default(),
             selected_constraints: None,
         })
@@ -175,6 +179,7 @@ impl EffectExpressionResultFacts {
     pub(crate) fn for_local(ty: Type, binding: &Binding) -> Self {
         Self {
             ty,
+            divisor_statement_refused: false,
             recovery: binding.private_recovery_only.clone(),
             selected_constraints: binding.private_selected_constraints.clone(),
         }
@@ -186,6 +191,14 @@ impl EffectExpressionResultFacts {
                 .selected_constraints
                 .as_ref()
                 .is_some_and(|fact| fact.has_recovery())
+    }
+
+    pub(crate) fn value_has_divisor_refusal(&self) -> bool {
+        self.recovery.has_divisor_refusal()
+            || self
+                .selected_constraints
+                .as_ref()
+                .is_some_and(|fact| fact.has_divisor_refusal())
     }
 
     pub(crate) fn rejects_whole_value(&self) -> bool {
@@ -236,6 +249,7 @@ pub(crate) fn infer_effect_expression_result_facts(
     if let Some(ty) = super::expression_inference::infer_private_leaf_type(expr) {
         return EffectExpressionResultFacts {
             ty,
+            divisor_statement_refused: false,
             recovery: Default::default(),
             selected_constraints: None,
         };
@@ -257,6 +271,7 @@ pub(crate) fn infer_effect_expression_result_facts(
         );
         return EffectExpressionResultFacts {
             ty,
+            divisor_statement_refused: false,
             recovery: binding.private_recovery_only.clone(),
             selected_constraints: binding
                 .private_selected_constraints
@@ -278,6 +293,7 @@ pub(crate) fn infer_effect_expression_result_facts(
     );
     EffectExpressionResultFacts {
         ty: outcome.ty,
+        divisor_statement_refused: outcome.divisor_refusals.statement,
         recovery: outcome.recovery_only,
         selected_constraints: outcome.selected_constraints,
     }
@@ -371,7 +387,7 @@ pub(crate) fn infer_numeric_operand_shape(
             .as_mut()
             .map(|cache| std::mem::take(&mut cache.numeric))
             .unwrap_or_default(),
-        divisor_refusals: 0,
+        divisor_refusals: Default::default(),
         numeric_shape_only: true,
         effect_declarations: effect_declarations.as_ref(),
         accepted: true,
@@ -477,7 +493,7 @@ pub(crate) fn infer_checked_effect_call_instance(
         retry_generic_arguments,
         independent_shapes: None,
         numeric_shapes: Default::default(),
-        divisor_refusals: 0,
+        divisor_refusals: Default::default(),
         numeric_shape_only: false,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
@@ -520,7 +536,7 @@ pub(crate) fn infer_checked_effect_call_arguments(
         retry_generic_arguments,
         independent_shapes: None,
         numeric_shapes: Default::default(),
-        divisor_refusals: 0,
+        divisor_refusals: Default::default(),
         numeric_shape_only: false,
         effect_declarations: Some(&effect_declarations),
         accepted: true,

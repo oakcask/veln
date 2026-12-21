@@ -104,7 +104,7 @@ fn with_query(
         independent_shapes: Some(Default::default()),
         numeric_shape_only: false,
         numeric_shapes: Default::default(),
-        divisor_refusals: 0,
+        divisor_refusals: Default::default(),
         effect_declarations: None,
         accepted: true,
         in_defer: false,

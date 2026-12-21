@@ -98,7 +98,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         retry_generic_arguments,
         independent_shapes: None,
         numeric_shapes: Default::default(),
-        divisor_refusals: 0,
+        divisor_refusals: Default::default(),
         accepted: true,
         in_defer: effect_declarations.is_some_and(|declarations| declarations.in_defer),
         numeric_shape_only,
@@ -112,7 +112,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
     let mut outcome = infer_private_expr_with_context(expr, expected, &mut context);
     outcome.accepted &=
         context.accepted && *context.failures == before && !outcome.needs_constructor_context;
-    outcome.contains_divisor_refusal = context.divisor_refusals != 0;
+    outcome.divisor_refusals = context.divisor_refusals.since(Default::default());
     outcome.retain_selected_constraints(expr);
     outcome
 }
@@ -310,7 +310,7 @@ fn infer_private_effect_operation(
         may_contribute: accepted,
         accepted,
         operator_type_evidence: None,
-        contains_divisor_refusal: false,
+        divisor_refusals: Default::default(),
         recovery_only: Default::default(),
         selected_constraints: None,
         needs_constructor_context: false,
@@ -352,6 +352,30 @@ pub(crate) fn item_type_unknown_as_none(ty: &Type) -> Option<&Type> {
     (ty != &Type::Unknown).then_some(ty)
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct DivisorRefusalCounts {
+    pub(super) operations: usize,
+    pub(super) statements: usize,
+    pub(super) pending_operands: usize,
+}
+
+impl DivisorRefusalCounts {
+    fn since(self, before: Self) -> expression_outcome::DivisorEvaluationRefusals {
+        let statement = self.statements != before.statements;
+        expression_outcome::DivisorEvaluationRefusals {
+            present: statement || self.operations != before.operations,
+            statement,
+            pending_operand: self.pending_operands != before.pending_operands,
+        }
+    }
+
+    fn record_cached(&mut self, refusal: expression_outcome::DivisorEvaluationRefusals) {
+        self.operations += usize::from(refusal.present);
+        self.statements += usize::from(refusal.statement);
+        self.pending_operands += usize::from(refusal.pending_operand);
+    }
+}
+
 pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(crate) current_module: Option<&'a str>,
     pub(crate) current_package: Option<&'a str>,
@@ -368,7 +392,7 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(super) numeric_shapes: independent_shapes::NumericShapes,
     pub(crate) effect_declarations: Option<&'a EffectArgumentDeclarations<'a>>,
     pub(super) accepted: bool,
-    pub(super) divisor_refusals: usize,
+    pub(super) divisor_refusals: DivisorRefusalCounts,
     pub(super) in_defer: bool,
     pub(super) numeric_shape_only: bool,
 }
@@ -503,7 +527,8 @@ impl PrivateSignatureInferContext<'_, '_> {
             .flatten();
         let mut outcome = match shape.as_ref().and_then(|shape| shape.cached()) {
             Some(outcome) => {
-                self.divisor_refusals += usize::from(outcome.contains_divisor_refusal);
+                self.divisor_refusals
+                    .record_cached(outcome.divisor_refusals);
                 outcome
             }
             None => infer_private_expr_with_context(expr, expected, self),
@@ -513,7 +538,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             && *self.failures == failure_count
             && (defer_constructor || !outcome.needs_constructor_context);
         outcome.may_contribute &= *self.failures == failure_count;
-        outcome.contains_divisor_refusal = self.divisor_refusals != divisor_refusals;
+        outcome.divisor_refusals = self.divisor_refusals.since(divisor_refusals);
         outcome.retain_selected_constraints(expr);
         if *self.failures == failure_count
             && let Some(shape) = shape

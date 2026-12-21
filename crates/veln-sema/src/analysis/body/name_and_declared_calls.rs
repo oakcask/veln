@@ -419,7 +419,7 @@ impl<'a> FunctionChecker<'a> {
         let call_bound_row =
             call_bound_effect_row(&params, variadic.as_ref(), &return_type, &origin.effects);
         let diagnostic_start = self.diagnostics.len();
-        let admission = self.check_call_arguments_with_origin(
+        let (admission, divisor_refused) = self.check_call_arguments_with_provenance(
             args,
             &params,
             variadic.as_ref(),
@@ -454,7 +454,9 @@ impl<'a> FunctionChecker<'a> {
                 if !annotations_accepted {
                     self.rollback_binding_inference_transaction();
                 }
-                self.retain_call_divisor_refusal(expr, diagnostic_start);
+                if divisor_refused {
+                    self.retain_call_divisor_refusal(expr);
+                }
                 Some(if call_bound_row.is_some() {
                     Type::Unknown
                 } else {

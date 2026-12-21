@@ -584,9 +584,11 @@ fn infer_private_fixed_call(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    let rejected_argument_value =
-        infer_private_monomorphic_arguments(params, variadic, args, context);
-    PrivateExprInference::successful(return_type).with_rejected_result(rejected_argument_value)
+    let refusals = infer_private_monomorphic_arguments(params, variadic, args, context);
+    PrivateExprInference {
+        recovery_only: refusals,
+        ..PrivateExprInference::successful(return_type)
+    }
 }
 
 // Argument admission owns the transaction independently of fixed-result shape
@@ -596,7 +598,7 @@ fn infer_private_monomorphic_arguments(
     variadic: Option<&Type>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> bool {
+) -> crate::semantic_model::ResultRecovery {
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
     let arity_matches = private_arity_matches(params, variadic, args);
@@ -623,7 +625,7 @@ fn infer_private_monomorphic_arguments(
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
     }
-    arguments.rejected_value
+    arguments.result_refusal()
 }
 
 fn private_arity_matches(params: &[Type], variadic: Option<&Type>, args: &[Expr]) -> bool {
@@ -634,9 +636,24 @@ struct FixedPrivateArguments<'a> {
     comparisons: Vec<(&'a Type, Type)>,
     complete: bool,
     rejected_value: bool,
+    divisor_refused: bool,
 }
 
 impl FixedPrivateArguments<'_> {
+    fn note_refusal(&mut self, actual: &PrivateExprInference) {
+        self.rejected_value |= actual.has_rejected_value();
+        self.divisor_refused |= actual.value_has_divisor_refusal()
+            || (!actual.accepted && actual.divisor_refusals.present);
+    }
+
+    fn result_refusal(&self) -> crate::semantic_model::ResultRecovery {
+        if self.divisor_refused {
+            crate::semantic_model::ResultRecovery::divisor()
+        } else {
+            crate::semantic_model::ResultRecovery::whole(self.rejected_value)
+        }
+    }
+
     fn types(&self) -> impl Iterator<Item = (&Type, &Type)> {
         self.comparisons
             .iter()
@@ -658,10 +675,11 @@ fn check_fixed_private_arguments<'a>(
         comparisons: Vec::with_capacity(args.len()),
         complete: true,
         rejected_value: false,
+        divisor_refused: false,
     };
     for (index, arg) in args.iter().enumerate() {
         let Some(param) = params.get(index).or(variadic) else {
-            checked.rejected_value |= context.infer_outcome(arg, None).has_rejected_value();
+            checked.note_refusal(&context.infer_outcome(arg, None));
             continue;
         };
         let outcome = if let Some(row) = row {
@@ -670,7 +688,7 @@ fn check_fixed_private_arguments<'a>(
         } else {
             context.infer_expected_outcome(arg, param)
         };
-        checked.rejected_value |= outcome.has_rejected_value();
+        checked.note_refusal(&outcome);
         checked.complete &= outcome.is_complete_argument();
         checked.comparisons.push((param, outcome.ty));
     }

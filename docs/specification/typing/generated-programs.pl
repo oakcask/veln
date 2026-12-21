@@ -50,6 +50,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_literal_operators(Observer,Rules),
     check_constant_divisors(Observer,Rules),
     check_divisor_field_evidence(Observer,Rules),
+    check_divisor_unit_variadic_evidence(Observer,Rules),
     check_divisor_match_bindings(Observer,Rules),
     check_divisor_constructor_patterns(Observer,Rules),
     check_divisor_propagation(Observer,Rules),
@@ -1014,8 +1015,58 @@ check_edited_field_divisor(Rules,Facts,Node,Right,Gate) :-
     ; Edited = [refused_divisor(Right,'Divide')|Facts], Error = divisor_operand_evidence('Divide',conflict,known(int),'Divide') ),
     check_edited_divisor(Rules,Edited,Node,Right,Error).
 
-% Check the same source as the CLI range assertions. A blocked site must
-% be independently explained; accepting a gap would miss the regression.
+% Observe the exact source used to check the CLI diagnostics. A failed body
+% alone is not enough: check the inner guard and both outer admission sites.
+check_divisor_unit_variadic_evidence(Observer,Rules) :-
+    read_file_to_string('examples/specification/check/integer-zero-divisor-unit-variadic/main.veln',Source,[]),
+    observe(Observer,Source,true,Facts),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,generated,Facts),
+          check_divisor_observations(Rules,I,generated,Facts),
+          forall(conditional_divisor_probe(Name,Gate,Inner),
+              check_conditional_divisor_probe(Rules,I,Facts,Name,Gate,Inner)),
+          forall(variadic_divisor_probe(Name,Rest,Written,BodyType,Gate),
+              check_variadic_divisor_probe(Rules,I,Facts,Name,Rest,Written,BodyType,Gate)) ),
+        trie_destroy(I)).
+
+conditional_divisor_probe(implicit_unit_with_refused_condition,blocked,refused).
+conditional_divisor_probe(explicit_unit_with_refused_condition,blocked,refused).
+conditional_divisor_probe(implicit_unit_with_admitted_condition,blocked,admitted).
+conditional_divisor_probe(implicit_unit_with_invalid_branch,refused,none).
+conditional_divisor_probe(implicit_unit_with_invalid_condition,refused,none).
+
+check_conditional_divisor_probe(Rules,I,Facts,Name,Gate,Inner) :-
+    ( memberchk(signature(F,Name,_,unit,[],true),Facts),
+      conditional_inner_divisor(Rules,I,Facts,F,Inner,Extra),
+      forall(member(Op,['Divide','Remainder']),
+          ( Outer = node(F,N,binary(Op),[_,Right],_,_,_),
+            once((member(root(F,let(pattern,none),N),Facts), memberchk(Outer,Facts))),
+            check_operator(Rules,I,generated,Outer,true,Gate),
+            check_divisor_edits(Rules,Facts,F,Outer,Right,Gate,conflict,Extra) )) -> true
+    ; throw(error(generated_conditional_divisor_mismatch(Name,Gate,Inner),_)) ).
+
+conditional_inner_divisor(_,_,_,_,none,[]) :- !.
+conditional_inner_divisor(Rules,I,Facts,F,Gate,Extra) :-
+    once((member(node(F,N,binary('Divide'),[_,At],_,_,_),Facts),
+          \+ memberchk(root(F,let(pattern,none),N),Facts))),
+    divisor_site(Rules,I,generated,F,'Divide',At,Actual), Actual == Gate,
+    ( Gate == refused -> Extra = ['Divide'] ; Extra = [] ).
+
+variadic_divisor_probe(variadic,true,int,adt(builtin,'List',[int]),blocked).
+variadic_divisor_probe(list,false,adt(builtin,'List',[int]),adt(builtin,'List',[int]),blocked).
+variadic_divisor_probe(scalar,false,int,int,refused).
+
+check_variadic_divisor_probe(Rules,I,Facts,Name,Rest,Written,BodyType,Gate) :-
+    ( memberchk(signature(F,Name,[param(Key,xs,Rest,Written)],int,[],true),Facts),
+      memberchk(root(F,expr,N),Facts),
+      Outer = node(F,N,binary('Divide'),[Left,Right],_,_,_), memberchk(Outer,Facts),
+      memberchk(node(F,Left,local(Key,xs),[],_,BodyType,[]),Facts),
+      check_operator(Rules,I,generated,Outer,true,Gate),
+      check_divisor_edits(Rules,Facts,F,Outer,Right,Gate,known(BodyType),[]) -> true
+    ; throw(error(generated_variadic_divisor_mismatch(Name,Gate),_)) ).
+
+% Repeat the CLI's range assertions at the operator boundary. A blocked
+% site must be independently explained; accepting a gap misses the regression.
 check_divisor_match_bindings(Observer,Rules) :-
     read_file_to_string('examples/specification/check/integer-zero-divisor-match-evidence/main.veln',Source,[]),
     % The example's only remainders are the outer operations. Keep the

@@ -11,8 +11,7 @@ pub(super) struct PrivateExprInference {
     // A recovery result from an operator whose inputs failed its type rule
     // must not justify a new zero-divisor refusal.
     pub(super) operator_type_evidence: Option<bool>,
-    // Includes independent statements rejected while computing this value.
-    pub(super) contains_divisor_refusal: bool,
+    pub(super) divisor_refusals: DivisorEvaluationRefusals,
     // A rejected producer's result shape is diagnostic context, not an
     // omitted-signature contribution. This is separate from whole-expression
     // admission: aggregates can retain earlier accepted members after an error.
@@ -29,6 +28,15 @@ pub(super) struct PrivateExprInference {
     pub(super) needs_constructor_context: bool,
 }
 
+// Rejection of a statement is distinct from an unselected payload's value
+// provenance. It prevents the application from using even a clean block tail.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct DivisorEvaluationRefusals {
+    pub(super) present: bool,
+    pub(super) statement: bool,
+    pub(super) pending_operand: bool,
+}
+
 impl PrivateExprInference {
     // Recovery shapes can be useful without being complete, admitted evidence
     // for a call argument. Shared row queries require all three facts.
@@ -42,6 +50,32 @@ impl PrivateExprInference {
                 .selected_constraints
                 .as_ref()
                 .is_some_and(|fact| fact.has_recovery())
+    }
+
+    pub(super) fn value_has_divisor_refusal(&self) -> bool {
+        self.recovery_only.has_divisor_refusal()
+            || self
+                .selected_constraints
+                .as_ref()
+                .is_some_and(|fact| fact.has_divisor_refusal())
+    }
+
+    pub(super) fn whole_value_has_divisor_refusal(&self) -> bool {
+        let whole_divisor = |fact: &crate::semantic_model::ResultRecovery| {
+            fact.is_whole() && fact.has_divisor_refusal()
+        };
+        whole_divisor(&self.recovery_only)
+            || self
+                .selected_constraints
+                .as_ref()
+                .is_some_and(whole_divisor)
+    }
+
+    pub(super) fn with_divisor_refusal(mut self, refused: bool) -> Self {
+        if refused {
+            self.recovery_only = crate::semantic_model::ResultRecovery::divisor();
+        }
+        self
     }
 
     // A rejected prerequisite leaves a diagnostic shape, but no usable result
@@ -102,7 +136,7 @@ impl PrivateExprInference {
             may_contribute: false,
             accepted: false,
             operator_type_evidence: None,
-            contains_divisor_refusal: false,
+            divisor_refusals: Default::default(),
             recovery_only: Default::default(),
             selected_constraints: None,
             needs_constructor_context: false,
@@ -115,7 +149,7 @@ impl PrivateExprInference {
             may_contribute: true,
             accepted: true,
             operator_type_evidence: None,
-            contains_divisor_refusal: false,
+            divisor_refusals: Default::default(),
             recovery_only: Default::default(),
             selected_constraints: None,
             needs_constructor_context: false,

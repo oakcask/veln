@@ -128,12 +128,12 @@ fn infer_private_try(
     if matches!(
         inner.kind,
         ExprKind::Begin { .. } | ExprKind::BranchBody { .. }
-    ) && inner_outcome.contains_divisor_refusal
+    ) && inner_outcome.divisor_refusals.present
         && !inner_outcome.accepted
         && !inner_outcome.has_rejected_value()
     {
         outcome.selected_constraints = None;
-        outcome = outcome.with_rejected_result(true);
+        outcome = outcome.with_divisor_refusal(true);
     }
     outcome
 }
@@ -205,7 +205,7 @@ fn infer_schema_call(
             may_contribute: false,
             accepted: false,
             operator_type_evidence: None,
-            contains_divisor_refusal: false,
+            divisor_refusals: Default::default(),
             recovery_only: Default::default(),
             selected_constraints: None,
             needs_constructor_context: false,

@@ -3,8 +3,18 @@ use crate::types::EffectExpressionResultFacts;
 
 #[derive(Default)]
 pub(super) struct DivisorRefusals {
-    pub(super) operators: BTreeSet<NodeId>,
+    operators: BTreeSet<NodeId>,
     calls: BTreeSet<NodeId>,
+    // Refusal events are counted separately from diagnostics and from the set
+    // of sites; a rechecked site is still a refusal in that argument query.
+    pub(super) evaluations: usize,
+}
+
+impl DivisorRefusals {
+    pub(super) fn record_operator(&mut self, node: NodeId) {
+        self.evaluations += 1;
+        self.operators.insert(node);
+    }
 }
 
 impl FunctionChecker<'_> {
@@ -44,24 +54,22 @@ impl FunctionChecker<'_> {
         self.divisor_refusals.calls.contains(&node)
     }
 
-    pub(super) fn has_divisor_refusal_since(&self, diagnostic_start: usize) -> bool {
-        !self.module_initializer
-            && self.diagnostics[diagnostic_start..]
-                .iter()
-                .any(|diagnostic| {
-                    matches!(
-                        diagnostic.id.as_str(),
-                        "type.division_by_zero" | "type.remainder_by_zero"
-                    )
-                })
+    pub(super) fn retain_call_divisor_refusal(&mut self, expr: &Expr) {
+        // A fixed result type still has no value to compare with the caller's
+        // context after argument evaluation was refused.
+        self.divisor_refusals.evaluations += 1;
+        self.divisor_refusals.calls.insert(expr.node_id);
     }
 
-    pub(super) fn retain_call_divisor_refusal(&mut self, expr: &Expr, diagnostic_start: usize) {
-        if self.has_divisor_refusal_since(diagnostic_start) {
-            // A fixed result type still has no value to compare with the
-            // caller's context after argument evaluation was refused.
-            self.divisor_refusals.calls.insert(expr.node_id);
+    #[inline(never)]
+    pub(super) fn lexical_argument_refusal(&self, expr: &Expr, expected: &Type) -> (bool, bool) {
+        if !self.expression_has_negative_input(expr) {
+            return (false, false);
         }
+        let facts = self.expression_result_facts(expr, Some(expected), true);
+        let divisor_refused = !self.module_initializer
+            && (facts.divisor_statement_refused || facts.value_has_divisor_refusal());
+        (facts.rejects_value() || divisor_refused, divisor_refused)
     }
 
     #[inline(never)]
@@ -91,7 +99,7 @@ impl FunctionChecker<'_> {
         failed_producer: bool,
     ) -> EffectExpressionResultFacts {
         if self.call_refused_by_divisor(expr) {
-            return EffectExpressionResultFacts::refused();
+            return EffectExpressionResultFacts::refused_by_divisor();
         }
         // Admitted expressions without refused lexical inputs have no negative
         // paths to transport. Do not recheck a clean numeric/call tree merely
