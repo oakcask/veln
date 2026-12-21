@@ -265,20 +265,9 @@ impl DivisorTypeEvidence {
                 .and_then(|index| self.bindings.get(&index))
                 .cloned()
                 .unwrap_or_else(inferred),
-            ExprKind::Record(fields) if matches!(ty, Type::Record(_)) => Evidence::record(
-                fields
-                    .iter()
-                    .map(|field| (field.name.clone(), self.get(&field.expr))),
-            ),
-            ExprKind::List(items) if !items.is_empty() => self
-                .collection_member_type(items.iter(), adts)
-                .map_or(Evidence::Missing, |item| Evidence::Typed(Type::vec(item))),
-            ExprKind::Dict(entries) if !entries.is_empty() => self
-                .collection_member_type(entries.iter().map(|entry| &entry.key), adts)
-                .zip(self.collection_member_type(entries.iter().map(|entry| &entry.value), adts))
-                .map_or(Evidence::Missing, |(key, value)| {
-                    Evidence::Typed(Type::dict(key, value))
-                }),
+            ExprKind::Record(fields) if matches!(ty, Type::Record(_)) => self.record_result(fields),
+            ExprKind::List(items) if !items.is_empty() => self.vector_result(items, adts),
+            ExprKind::Dict(entries) if !entries.is_empty() => self.dictionary_result(entries, adts),
             ExprKind::FieldAccess { base, field, .. } => self
                 .expressions
                 .get(&base.node_id)
@@ -304,6 +293,31 @@ impl DivisorTypeEvidence {
             _ => inferred(),
         };
         self.expressions.insert(expr.node_id, evidence);
+    }
+
+    fn record_result(&self, fields: &[veln_ast::RecordField]) -> Evidence {
+        Evidence::record(
+            fields
+                .iter()
+                .map(|field| (field.name.clone(), self.get(&field.expr))),
+        )
+    }
+
+    fn vector_result(&self, items: &[Expr], adts: &crate::adt::registry::AdtRegistry) -> Evidence {
+        self.collection_member_type(items.iter(), adts)
+            .map_or(Evidence::Missing, |item| Evidence::Typed(Type::vec(item)))
+    }
+
+    fn dictionary_result(
+        &self,
+        entries: &[veln_ast::DictEntry],
+        adts: &crate::adt::registry::AdtRegistry,
+    ) -> Evidence {
+        let keys = self.collection_member_type(entries.iter().map(|entry| &entry.key), adts);
+        let values = self.collection_member_type(entries.iter().map(|entry| &entry.value), adts);
+        keys.zip(values).map_or(Evidence::Missing, |(key, value)| {
+            Evidence::Typed(Type::dict(key, value))
+        })
     }
 
     fn collection_member_type<'a>(

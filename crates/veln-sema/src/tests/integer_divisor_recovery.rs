@@ -116,8 +116,7 @@ fn rejected_divisor_values_do_not_constrain_omitted_private_parameters() {
 
 #[test]
 fn collection_equality_preserves_required_value_refusals() {
-    let mut failures = Vec::new();
-    for (case, initializer, calls, expected, admitted, refused) in [
+    let cases = [
         (
             "vector, refused call first",
             "[x / 0] == [1]",
@@ -246,61 +245,85 @@ fn collection_equality_preserves_required_value_refusals() {
             [true, true],
             true,
         ),
-    ] {
-        eprintln!("{case}");
-        let [first, second] = calls;
-        let source = format!(
-            "type Box\n Box(bad: Int, good: Bool)\nend\n\
-             fn relay(value)\n value\nend\n\
-             fn caller(flag: Bool, x: Int) -> ()\n let bad: Bool = {initializer}\n {first}\n {second}\n ()\nend\n"
-        );
-        let (fixture, diagnostics) = analyze(&source);
-        let relay = fixture.environment.function("relay").unwrap();
-        let expected_diagnostics: &[_] = if refused {
-            &["type.division_by_zero"]
-        } else {
-            &[]
-        };
-        let diagnostic_ids = diagnostics
-            .iter()
-            .map(|d| d.id.as_str())
-            .collect::<Vec<_>>();
-        #[cfg(feature = "typing-oracle")]
-        let observed = {
-            let (_, bodies) = crate::typing_oracle::observations::observe_module(&fixture);
-            let caller = &fixture.functions[1];
-            Some(
-                caller
-                    .body
-                    .iter()
-                    .filter_map(|line| {
-                        let veln_ast::BodyLineKind::Expr { expr } = &line.kind else {
-                            return None;
-                        };
-                        bodies[1].decisions.get(&expr.node_id).map(|d| d.admitted)
-                    })
-                    .collect::<Vec<_>>(),
-            )
-        };
-        #[cfg(not(feature = "typing-oracle"))]
-        let observed: Option<Vec<bool>> = None;
-
-        if relay.params.as_slice() != std::slice::from_ref(&expected)
-            || relay.return_type != expected
-            || diagnostic_ids != expected_diagnostics
-            || observed
-                .as_ref()
-                .is_some_and(|observed| *observed != admitted)
-        {
-            failures.push(format!(
-                "{case}: expected {expected:?} -> {expected:?}, \
-                 diagnostics {expected_diagnostics:?}, call admission {admitted:?}; \
-                 got {:?} -> {:?}, diagnostics {diagnostic_ids:?}, call admission {observed:?}\n{source}",
-                relay.params, relay.return_type,
-            ));
-        }
-    }
+    ];
+    let failures: Vec<_> = cases
+        .into_iter()
+        .filter_map(|(case, initializer, calls, expected, admitted, refused)| {
+            check_required_value_refusal(case, initializer, calls, expected, admitted, refused)
+        })
+        .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+fn check_required_value_refusal(
+    case: &str,
+    initializer: &str,
+    calls: [&str; 2],
+    expected: Type,
+    admitted: [bool; 2],
+    refused: bool,
+) -> Option<String> {
+    eprintln!("{case}");
+    let [first, second] = calls;
+    let source = format!(
+        "type Box\n Box(bad: Int, good: Bool)\nend\n\
+         fn relay(value)\n value\nend\n\
+         fn caller(flag: Bool, x: Int) -> ()\n let bad: Bool = {initializer}\n {first}\n {second}\n ()\nend\n"
+    );
+    let (fixture, diagnostics) = analyze(&source);
+    let relay = fixture.environment.function("relay").unwrap();
+    let expected_diagnostics: &[_] = if refused {
+        &["type.division_by_zero"]
+    } else {
+        &[]
+    };
+    let diagnostic_ids = diagnostics
+        .iter()
+        .map(|d| d.id.as_str())
+        .collect::<Vec<_>>();
+    let observed = observe_caller_admission(&fixture);
+
+    if relay.params.as_slice() != std::slice::from_ref(&expected)
+        || relay.return_type != expected
+        || diagnostic_ids != expected_diagnostics
+        || observed
+            .as_ref()
+            .is_some_and(|observed| *observed != admitted)
+    {
+        Some(format!(
+            "{case}: expected {expected:?} -> {expected:?}, \
+             diagnostics {expected_diagnostics:?}, call admission {admitted:?}; \
+             got {:?} -> {:?}, diagnostics {diagnostic_ids:?}, call admission {observed:?}\n{source}",
+            relay.params, relay.return_type,
+        ))
+    } else {
+        None
+    }
+}
+
+fn observe_caller_admission(fixture: &super::analysis_fixture::Fixture) -> Option<Vec<bool>> {
+    #[cfg(feature = "typing-oracle")]
+    {
+        let (_, bodies) = crate::typing_oracle::observations::observe_module(fixture);
+        let caller = &fixture.functions[1];
+        Some(
+            caller
+                .body
+                .iter()
+                .filter_map(|line| {
+                    let veln_ast::BodyLineKind::Expr { expr } = &line.kind else {
+                        return None;
+                    };
+                    bodies[1].decisions.get(&expr.node_id).map(|d| d.admitted)
+                })
+                .collect(),
+        )
+    }
+    #[cfg(not(feature = "typing-oracle"))]
+    {
+        let _ = fixture;
+        None
+    }
 }
 
 #[test]
