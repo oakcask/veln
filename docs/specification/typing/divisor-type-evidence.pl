@@ -2,6 +2,7 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
+:- use_module('collection-certificates.pl',[columns/3]).
 
 % These facts describe written types and source paths, not the compiler's
 % synthesized types. Index every source once; visiting a projection must not
@@ -15,6 +16,8 @@ index_divisor_evidence(I,decompose(Id,Written,Pattern)) :- !,
     index_binding(I,Id,Written,Pattern,[]).
 index_divisor_evidence(I,node(_,Id,record(Labels),Children,_,_,_)) :- !,
     ( same_length(Labels,Children) -> maplist(index_field(I,Id),Labels,Children) ; true ).
+index_divisor_evidence(I,node(_,Id,K,Children,_,_,_)) :-
+    memberchk(K,[vec,dict]), !, trie_insert(I,divisor_collection(Id),Children).
 index_divisor_evidence(_, _).
 
 index_parameters(I,F,Params) :-
@@ -34,8 +37,8 @@ index_field(I,Id,Label,Child) :-
     ; trie_insert(I,divisor_field(Id,Label),child(Child)) ).
 
 divisor_operand_evidence(Rules,I,Path,F,L,R,Evidence) :-
-    type_evidence(Rules,I,Path,F,L,[],Left),
-    type_evidence(Rules,I,Path,F,R,[],Right),
+    type_evidence(Rules,I,Path,F,L,whole,Left),
+    type_evidence(Rules,I,Path,F,R,whole,Right),
     ( Left == known(int), Right == known(int) -> Evidence = int_operands
     ; ( disqualifies_int(Left) ; disqualifies_int(Right) ) -> Evidence = blocked(Left,Right)
     ; Evidence = unknown ).
@@ -47,93 +50,149 @@ disqualifies_int(conflict).
 % Retain four different answers: a known type, a proved ill-typed computation
 % with no result, conflicting branch results, and a path outside our evidence.
 % In particular, an unknown arm cannot stand in for a proved ill-typed arm.
-type_evidence(Rules,I,Path,F,Id,Fields,Evidence) :-
-    Key = divisor_type(F,Id,Fields),
+type_evidence(Rules,I,Path,F,Id,Selection,Evidence) :-
+    Key = divisor_type(F,Id,Selection),
     ( trie_lookup(I,Key,Cached) ->
         ( Cached == checking ->
             throw(error(invalid_certificate(Path,Id,cyclic_divisor_type_evidence),_))
         ; Evidence = Cached )
     ; trie_insert(I,Key,checking),
-      ( once(source_type(Rules,I,Path,F,Id,Fields,Proved)) -> Evidence = Proved
-      ; Evidence = unknown ),
-      trie_update(I,Key,Evidence) ).
+      ( once(source_type(Rules,I,Path,F,Id,Selection,Proved)) -> Found = Proved
+      ; Found = unknown ),
+      trie_update(I,Key,Found), Evidence = Found ).
 
-source_type(Rules,I,Path,F,Id,Fields,Evidence) :-
+source_type(Rules,I,Path,F,Id,Selection,Evidence) :-
     trie_lookup(I,node(Id),value(F,Kind,_,_)),
-    shape_type(Kind,Rules,I,Path,F,Id,Fields,Evidence).
+    shape_type(Kind,Rules,I,Path,F,Id,Selection,Evidence).
 
-shape_type(K,_,_,_,_,_,Fields,Evidence) :-
-    modeled_feature(literal(K)), !, selected_type(K,Fields,Evidence).
-shape_type(local(Key,_),Rules,I,Path,F,_,Fields,Evidence) :- !,
+shape_type(K,_,_,_,_,_,Selection,Evidence) :-
+    modeled_feature(literal(K)), !, selected_type(K,Selection,Evidence).
+shape_type(local(Key,_),Rules,I,Path,F,_,Selection,Evidence) :- !,
     ( trie_lookup(I,divisor_parameter(F,Key),Wire), \+ trie_lookup(I,omitted_parameter(F,Key),true) ->
-        written_type(Wire,Fields,Evidence)
+        written_type(Wire,Selection,Evidence)
     ; trie_lookup(I,divisor_binding(Key),Binding),
-      binding_root(Binding,F,Id,Written,Prefix), append(Prefix,Fields,Selected),
+      binding_root(Binding,F,Id,Written,Prefix), select_path(Prefix,Selection,Selected),
       ( Written == true ->
           trie_lookup(I,resolved_local_annotation(Id),Wire), written_type(Wire,Selected,Evidence)
       ; type_evidence(Rules,I,Path,F,Id,Selected,Evidence) ) ).
-shape_type(name(_),_,I,_,_,Id,Fields,Evidence) :- !,
+shape_type(name(_),_,I,_,_,Id,Selection,Evidence) :- !,
     trie_lookup(I,module_value_reference(Id),Key), trie_lookup(I,published_module_value(Key),Wire),
-    written_type(Wire,Fields,Evidence).
-shape_type(call,_,I,_,_,Id,Fields,Evidence) :- !,
+    written_type(Wire,Selection,Evidence).
+shape_type(call,_,I,_,_,Id,Selection,Evidence) :- !,
     trie_lookup(I,decision(Id),decision(_,some(D),true,true,_)),
     \+ trie_lookup(I,local_target(Id),_), \+ trie_lookup(I,pipeline_rhs(Id),true),
     \+ trie_lookup(I,binders(D),_), \+ trie_lookup(I,inferred_result(D),true),
-    trie_lookup(I,signature(D),signature(_,_,Wire,_)), written_type(Wire,Fields,Evidence).
-shape_type(field(Label),Rules,I,Path,F,Id,Fields,Evidence) :- !,
-    trie_lookup(I,field_base(Id),Base), type_evidence(Rules,I,Path,F,Base,[Label|Fields],Evidence).
-% Whole-record evidence is for consumers such as equality. Projecting one
-% field below does not require any evidence for the other fields. The empty
-% brace form is not an independently typed record literal.
-shape_type(record([Label|Labels]),Rules,I,Path,F,Id,[],known(record(Fields))) :- !,
-    maplist(record_field_type(Rules,I,Path,F,Id),[Label|Labels],Pairs),
-    keysort(Pairs,Fields).
-shape_type(record(_),Rules,I,Path,F,Id,[Label|Rest],Evidence) :- !,
+    trie_lookup(I,signature(D),signature(_,_,Wire,_)), written_type(Wire,Selection,Evidence).
+shape_type(field(Label),Rules,I,Path,F,Id,Selection,Evidence) :- !,
+    trie_lookup(I,field_base(Id),Base), type_evidence(Rules,I,Path,F,Base,field(Label,Selection),Evidence).
+% A label witness is independent of every field's result. The empty brace
+% form is not an independently typed record literal.
+shape_type(record([Label|Labels]),_,_,_,_,_,labels,known(record_labels(Sorted))) :- !,
+    sort([Label|Labels],Sorted), same_length([Label|Labels],Sorted).
+shape_type(record([_|_]),Rules,I,Path,F,Id,whole,Evidence) :- !,
+    type_evidence(Rules,I,Path,F,Id,labels,known(record_labels(Sorted))),
+    maplist(record_field_evidence(Rules,I,Path,F,Id),Sorted,Pairs),
+    complete_record(Pairs,Evidence).
+shape_type(record(_),Rules,I,Path,F,Id,field(Label,Rest),Evidence) :- !,
     trie_lookup(I,divisor_field(Id,Label),child(Child)),
     type_evidence(Rules,I,Path,F,Child,Rest,Evidence).
-shape_type(K,Rules,I,Path,F,Id,Fields,Evidence) :-
+shape_type(vec,Rules,I,Path,F,Id,Selection,Evidence) :- !,
+    trie_lookup(I,divisor_collection(Id),Ids), Ids = [_|_],
+    maplist(input_evidence(Rules,I,Path,F),Ids,Elements),
+    collection_type(Rules,I,vec(Elements),Selection,Evidence).
+shape_type(dict,Rules,I,Path,F,Id,Selection,Evidence) :- !,
+    trie_lookup(I,divisor_collection(Id),Ids), Ids = [_,_|_], columns(Ids,Keys,Values),
+    maplist(input_evidence(Rules,I,Path,F),Keys,Ks),
+    maplist(input_evidence(Rules,I,Path,F),Values,Vs),
+    collection_type(Rules,I,dict(Ks,Vs),Selection,Evidence).
+shape_type(K,Rules,I,Path,F,Id,Selection,Evidence) :-
     memberchk(K,[begin,branch]), !,
     trie_lookup(I,numeric_shape_children(Id),Lines),
     ( last(Lines,Tail), \+ trie_lookup(I,decompose(Tail),_), \+ trie_lookup(I,defer_line(Tail),true) ->
-        type_evidence(Rules,I,Path,F,Tail,Fields,Evidence)
-    ; selected_type(unit,Fields,Evidence) ).
-shape_type(if,Rules,I,Path,F,Id,Fields,Evidence) :- !,
+        type_evidence(Rules,I,Path,F,Tail,Selection,Evidence)
+    ; selected_type(unit,Selection,Evidence) ).
+shape_type(if,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,numeric_shape_children(Id),Children),
     if_arms(Children,Arms),
-    arms_type(Arms,Rules,I,Path,F,Fields,Evidence).
-shape_type(match,Rules,I,Path,F,Id,Fields,Evidence) :- !,
+    branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence).
+shape_type(match,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,numeric_shape_children(Id),[_|Arms]), Arms = [_|_],
-    arms_type(Arms,Rules,I,Path,F,Fields,Evidence).
-shape_type(Op,Rules,I,Path,F,Id,Fields,Evidence) :-
+    branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence).
+shape_type(Op,Rules,I,Path,F,Id,Selection,Evidence) :-
     operator_inputs(I,Id,Op,Ids),
     maplist(input_evidence(Rules,I,Path,F),Ids,Inputs),
     % A conflict in an operand is not a competing result of its operator.
     ( ( memberchk(conflict,Inputs) ; memberchk(no_result,Inputs) ) -> Evidence = no_result
     ; maplist(known,Inputs,Types), modeled_feature(operator(Op,Types,ordinary)) ->
-        ( once(derive_scoped(Rules,I,operator(Op,Types,ordinary,T),_)) -> selected_type(T,Fields,Evidence)
+        ( once(derive_scoped(Rules,I,operator(Op,Types,ordinary,T),_)) -> selected_type(T,Selection,Evidence)
         ; Evidence = no_result )
     ; Evidence = unknown ).
 
-record_field_type(Rules,I,Path,F,Id,Label,Label-T) :-
-    trie_lookup(I,divisor_field(Id,Label),child(Child)),
-    type_evidence(Rules,I,Path,F,Child,[],Evidence),
-    known(Evidence,T).
+% Every member of a collection must establish a type. Use the existing
+% synthesis rules for nonempty columns, not a contextual collection type or
+% the admission of an operation inside a member.
+collection_type(Rules,I,Expr,Selection,Evidence) :-
+    ( collection_inputs(Expr,Typed) ->
+        ( once(derive_scoped(Rules,I,synth([],Typed,T,row([],[])),_)) ->
+            selected_type(T,Selection,Evidence)
+        ; Evidence = no_result )
+    ; collection_member(Expr,Member), memberchk(Member,[no_result,conflict]) -> Evidence = no_result
+    ; Evidence = unknown ).
+
+collection_member(vec(Elements),Member) :- member(Member,Elements).
+collection_member(dict(Keys,Values),Member) :- ( member(Member,Keys) ; member(Member,Values) ).
+
+collection_inputs(vec(Elements),vec(Ts)) :- known_column(Elements,Ts).
+collection_inputs(dict(Keys,Values),dict(Ks,Vs)) :-
+    known_column(Keys,Ks), known_column(Values,Vs).
+
+known_column(Elements,Ts) :-
+    maplist(known,Elements,Ts), modeled_feature(elements(Ts)).
+
+record_field_evidence(Rules,I,Path,F,Id,Label,Label-Evidence) :-
+    type_evidence(Rules,I,Path,F,Id,field(Label,whole),Evidence).
+
+complete_record(Pairs,Evidence) :-
+    ( maplist(known_field,Pairs,Fields) -> Evidence = known(record(Fields))
+    ; memberchk(_-conflict,Pairs) -> Evidence = conflict
+    ; memberchk(_-no_result,Pairs) -> Evidence = no_result
+    ; Evidence = unknown ).
+
+known_field(Label-known(T),Label-T).
 
 binding_root(root(F,Id,Written),F,Id,Written,[]).
 binding_root(local(Id,Written,Path),_,Id,Written,Path).
 
-written_type(Wire,Fields,Evidence) :- once(observed_type(Wire,T)), selected_type(T,Fields,Evidence).
-selected_type(T,[],known(T)).
-selected_type(record(Fields),[Name|Rest],Evidence) :- !,
+written_type(Wire,Selection,Evidence) :- once(observed_type(Wire,T)), selected_type(T,Selection,Evidence).
+selected_type(T,whole,known(T)).
+selected_type(record(Fields),labels,known(record_labels(Labels))) :- !, pairs_keys(Fields,Labels).
+selected_type(_,labels,known(nonrecord)).
+selected_type(record(Fields),field(Name,Rest),Evidence) :- !,
     memberchk(Name-T,Fields), selected_type(T,Rest,Evidence).
-selected_type(_,[_|_],conflict).
+selected_type(_,field(_,_),conflict).
+
+select_path([],Selection,Selection).
+select_path([Label|Rest],Selection,field(Label,Field)) :- select_path(Rest,Selection,Field).
 
 if_arms([], [implicit_unit]).
 if_arms([Else],[Else]).
 if_arms([_,Then|Rest],[Then|Arms]) :- if_arms(Rest,Arms).
 
-arms_type(Arms,Rules,I,Path,F,Fields,Evidence) :-
-    maplist(arm_type(Rules,I,Path,F,Fields),Arms,Alternatives),
+% Whole-record evidence from a branch needs one established label set. Join
+% those fields independently so a proved resultless field in one arm cannot
+% hide a typed field in another. A projection need not ask about other labels.
+branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence) :-
+    ( Selection == whole ->
+        type_evidence(Rules,I,Path,F,Id,labels,Shape),
+        ( Shape = known(record_labels(Labels)) ->
+            maplist(record_field_evidence(Rules,I,Path,F,Id),Labels,Pairs),
+            complete_record(Pairs,Evidence)
+        ; Shape == conflict -> Evidence = conflict
+        ; arms_type(Arms,Rules,I,Path,F,whole,Evidence) )
+    ; arms_type(Arms,Rules,I,Path,F,Selection,Evidence) ).
+
+arms_type(Arms,Rules,I,Path,F,Selection,Evidence) :-
+    maplist(arm_type(Rules,I,Path,F,Selection),Arms,Alternatives),
     ( memberchk(conflict,Alternatives) -> Evidence = conflict
     ; findall(T,member(known(T),Alternatives),Types),
       ( Types = [First|Rest], \+ maplist(==(First),Rest) -> Evidence = conflict
@@ -141,11 +200,11 @@ arms_type(Arms,Rules,I,Path,F,Fields,Evidence) :-
       ; Types = [Type|_] -> Evidence = known(Type)
       ; Evidence = no_result ) ).
 
-arm_type(_,_,_,_,Fields,implicit_unit,Evidence) :- !, selected_type(unit,Fields,Evidence).
-arm_type(Rules,I,Path,F,Fields,Arm,Evidence) :- type_evidence(Rules,I,Path,F,Arm,Fields,Evidence).
+arm_type(_,_,_,_,Selection,implicit_unit,Evidence) :- !, selected_type(unit,Selection,Evidence).
+arm_type(Rules,I,Path,F,Selection,Arm,Evidence) :- type_evidence(Rules,I,Path,F,Arm,Selection,Evidence).
 
 operator_inputs(I,Id,binary(Op),[L,R]) :-
     Op \== 'PipeGreater', trie_lookup(I,numeric_shape_children(Id),[L,R]).
 operator_inputs(I,Id,prefix(_),[Child]) :- trie_lookup(I,prefix_operand(Id),Child).
-input_evidence(Rules,I,Path,F,Id,Type) :- type_evidence(Rules,I,Path,F,Id,[],Type).
+input_evidence(Rules,I,Path,F,Id,Type) :- type_evidence(Rules,I,Path,F,Id,whole,Type).
 known(known(T),T).

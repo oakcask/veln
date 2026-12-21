@@ -4706,10 +4706,14 @@ has type evidence for `Bool`, so it conflicts with an `Int` at the same
 selected record field in another branch. Selecting that field does not
 establish an `Int` operand. Structural equality follows the same rule:
 `{field: x / 0} == {field: 1}` establishes `Bool` from the matching field
-labels and independently established `Int` field types. Comparing with
-`{field: false}` instead does not establish `Bool`. An ill-typed computation
-such as `1.0 + 1` provides no competing result type. A conflict in one of its
-inputs does not create a conflict in the result.
+labels and independently established `Int` field types. For vectors and
+dictionaries, the types of the elements, or the keys and values, establish
+whether equality supplies `Bool` evidence. `[x / 0] == [1]` does so, but
+`[x] == [false]` does not. An ill-typed computation such as `1.0 + 1`
+provides no competing result type. A conflict in one of its inputs does not
+create a conflict in the result. When branches provide records with the same
+labels, evidence for each field can come from a branch that establishes its
+type even if another branch provides no evidence for that field.
 
 Diagnostic type evidence does not admit a failed evaluation as a call
 argument or a private-signature constraint. An operator that consumes a whole
@@ -4718,7 +4722,12 @@ or dictionary value. For example, `[x / 0] == [1]` cannot supply a call
 argument, even after saving it in a binding annotated `Bool`. An independently
 valid call in another collection member can still constrain a private
 signature. Selecting a record field whose value is independent of a refused
-sibling does not inherit that sibling's refusal.
+sibling does not inherit that sibling's refusal. A clean `if` branch does not
+make a branch result refused by this rule admissible. In a `match`, a literal
+pattern requires the value it compares, including a selected field or
+constructor argument. A wildcard does not read that component for selection.
+A binding pattern can carry the refusal to a later use of the bound value
+without requiring the value for selection.
 
 The rule does not apply to `Float` division, predicates in contracts or
 `satisfy`, schema expressions, or immutable module initializers. A divisor

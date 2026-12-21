@@ -1,5 +1,6 @@
-# Both well-typed comparisons compete with the Int field. The incompatible
-# comparison supplies no Bool evidence and does not block the final refusal.
+# A well-typed structural comparison supplies Bool evidence even after an
+# element is refused or a branch field has no type. An incompatible comparison
+# supplies no Bool evidence, so the outer Int remainder is still refused.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -11,7 +12,7 @@ format = "empty"
 
 [[json_assert]]
 path = "diagnostics"
-length = 6
+length = 23
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -60,4 +61,39 @@ id = "type.remainder_by_zero"
 [diagnostics.span]
 file = "main.veln"
 line = 22
+column = 13
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 29
+column = 16
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 38
+column = 13
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 45
+column = 20
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 54
+column = 13
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 78
 column = 13

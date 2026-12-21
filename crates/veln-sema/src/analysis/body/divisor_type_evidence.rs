@@ -270,6 +270,15 @@ impl DivisorTypeEvidence {
                     .iter()
                     .map(|field| (field.name.clone(), self.get(&field.expr))),
             ),
+            ExprKind::List(items) if !items.is_empty() => self
+                .collection_member_type(items.iter(), adts)
+                .map_or(Evidence::Missing, |item| Evidence::Typed(Type::vec(item))),
+            ExprKind::Dict(entries) if !entries.is_empty() => self
+                .collection_member_type(entries.iter().map(|entry| &entry.key), adts)
+                .zip(self.collection_member_type(entries.iter().map(|entry| &entry.value), adts))
+                .map_or(Evidence::Missing, |(key, value)| {
+                    Evidence::Typed(Type::dict(key, value))
+                }),
             ExprKind::FieldAccess { base, field, .. } => self
                 .expressions
                 .get(&base.node_id)
@@ -295,6 +304,43 @@ impl DivisorTypeEvidence {
             _ => inferred(),
         };
         self.expressions.insert(expr.node_id, evidence);
+    }
+
+    fn collection_member_type<'a>(
+        &self,
+        members: impl IntoIterator<Item = &'a Expr>,
+        adts: &crate::adt::registry::AdtRegistry,
+    ) -> Option<Type> {
+        // The checker's ordinary collection inference discards refused members.
+        // For type evidence, use every member whose type is established even
+        // when its evaluation is refused. Unlike a branch, a collection needs
+        // a compatible type for *each* member.
+        let mut types = members.into_iter().map(|member| {
+            let ty = self
+                .expressions
+                .get(&member.node_id)?
+                .equality_operand_type()?;
+            crate::semantic_model::type_is_ground(&ty).then_some(ty)
+        });
+        let first = types.next()??;
+        let mut joined = None::<AggregateTypeJoin>;
+        for ty in types {
+            let ty = ty?;
+            if joined.is_none() && ty == first {
+                continue;
+            }
+            let join = match &mut joined {
+                Some(join) => join,
+                slot => slot.insert(AggregateTypeJoin::new(adts, &first)?),
+            };
+            if !join.try_join(adts, &ty) {
+                return None;
+            }
+        }
+        match joined {
+            Some(joined) => joined.resolved_result_type(),
+            None => Some(first.into_owned()),
+        }
     }
 
     fn control_flow_result(&self, expr: &Expr) -> Evidence {

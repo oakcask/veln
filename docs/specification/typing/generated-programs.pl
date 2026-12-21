@@ -49,6 +49,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_constant_divisors(Observer,Rules),
     check_divisor_field_evidence(Observer,Rules),
     check_divisor_record_equality(Observer,Rules),
+    check_divisor_structural_equality(Observer,Rules),
     check_operator_argument_blocks(Observer,Rules),
     check_selection_argument_blocks(Observer,Rules),
     check_annotation_argument_blocks(Observer,Rules),
@@ -1043,6 +1044,58 @@ check_record_equality_edits(Rules,Facts,F,Outer,Right,B,[],refused) :-
     selectchk(node(F,B,record([field]),Ids,E,record([field-bool]),Effects),Facts,
               node(F,B,record([field]),Ids,E,record([field-int]),Effects),Edited),
     check_generated_divisor(Rules,Edited,F,'Remainder',Right,refused,[],Outer,true,refused).
+
+% These comparisons require a concrete result at the outer divisor. Success
+% of the overall certificate alone would not distinguish a blocked site
+% from a source shape that the model does not support.
+check_divisor_structural_equality(Observer,Rules) :-
+    forall(structural_equality_probe(Comparison,Status,Inner,ProofRule),
+        ( format(string(Source), 'fn structural_equality(flag: Bool, x: Int) -> Int~n\tif flag~n\t\t{ item: x }~n\telse~n\t\t{ item: ~s }~n\tend.item % 0~nend~n',
+                 [Comparison]),
+          ( observe(Observer,Source,true,Facts), memberchk(root(F,expr,N),Facts),
+            Outer = node(F,N,binary('Remainder'),[_,Right],_,_,_), memberchk(Outer,Facts),
+            setup_call_cleanup((trie_new(I),trie_new(Seen)),
+                ( index_calls(I,generated,Facts),
+                  check_indexed_divisor(tracked(Rules,Seen),I,Facts,F,'Remainder',Right,Status,Inner,Outer,true,Status),
+                  ( ProofRule == none -> true ; trie_lookup(Seen,ProofRule,true) ),
+                  ( Status == blocked -> trie_lookup(Seen,op_equality,true)
+                  ; \+ trie_lookup(Seen,op_equality,true) ) ),
+                (trie_destroy(Seen),trie_destroy(I))),
+            check_structural_divisor_edits(Rules,Facts,F,Outer,Right,Status,Inner) -> true
+          ; throw(error(generated_structural_equality_divisor_mismatch(Comparison,Status,Inner),_)) ) )).
+
+structural_equality_probe("[x / 0] == [1]",blocked,['Divide'],synth_vector).
+structural_equality_probe("[x] == [1]",blocked,[],synth_vector).
+structural_equality_probe("[x] == [false]",refused,[],synth_vector).
+structural_equality_probe("{ 1: x / 0 } == { 1: 1 }",blocked,['Divide'],synth_dictionary).
+structural_equality_probe("{ x / 0: 1 } == { 1: 1 }",blocked,['Divide'],synth_dictionary).
+structural_equality_probe("{ 1: x } == { 1: 1 }",blocked,[],synth_dictionary).
+structural_equality_probe("{ 1: x } == { 1: false }",refused,[],synth_dictionary).
+structural_equality_probe("{ 1: x } == { false: 1 }",refused,[],synth_dictionary).
+structural_equality_probe(Comparison,Status,[],ProofRule) :-
+    member(Field-Status-ProofRule,["1"-blocked-equality_record,"false"-refused-none]),
+    format(string(Comparison), 'if flag~n\t\t\t{ field: x }~n\t\telse~n\t\t\t{ field: 1.0 + 1 }~n\t\tend == { field: ~s }', [Field]).
+
+% Neither arm can supply a whole record alone. Label order differs, but
+% both fields have independent Int evidence once joined by label.
+structural_equality_probe("if flag\n\t\t\t{ left: x, right: 1.0 + 1 }\n\t\telse\n\t\t\t{ right: x, left: 1.0 + 1 }\n\t\tend == { left: 1, right: 1 }",
+                          blocked,[],equality_record).
+structural_equality_probe("if flag\n\t\t\t{ field: x }\n\t\telse\n\t\t\t{ other: 1.0 + 1 }\n\t\tend == { field: 1 }",
+                          refused,[],none).
+
+check_structural_divisor_edits(Rules,Facts,F,Outer,Right,Status,Inner) :-
+    ( Status == blocked ->
+        Forged = [refused_divisor(Right,'Remainder')|Facts],
+        check_edited_divisor(Rules,Forged,Outer,Right,
+                             divisor_operand_evidence('Remainder',conflict,known(int),'Remainder'))
+    ; check_missing_divisor(Rules,Facts,Outer,Right,'Remainder') ),
+    forall(member(Op,Inner),
+        ( Sub = node(F,_,binary(Op),[_,At],_,_,_), memberchk(Sub,Facts),
+          check_missing_divisor(Rules,Facts,Sub,At,Op) )).
+
+check_missing_divisor(Rules,Facts,Node,At,Op) :-
+    selectchk(refused_divisor(At,Op),Facts,Edited),
+    check_edited_divisor(Rules,Edited,Node,At,missing_divisor_refusal(Op)).
 
 check_edited_divisor(Rules,Edited,Node,At,Error) :-
     setup_call_cleanup(trie_new(I),

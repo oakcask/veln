@@ -116,6 +116,7 @@ fn rejected_divisor_values_do_not_constrain_omitted_private_parameters() {
 
 #[test]
 fn collection_equality_preserves_required_value_refusals() {
+    let mut failures = Vec::new();
     for (case, initializer, calls, expected, admitted, refused) in [
         (
             "vector, refused call first",
@@ -173,48 +174,133 @@ fn collection_equality_preserves_required_value_refusals() {
             [true, true],
             true,
         ),
+        (
+            "if with a refused branch result",
+            "if flag\n [x / 0] == [1]\n else\n true\n end",
+            ["relay(bad)", "relay(1)"],
+            Type::int(),
+            [false, true],
+            true,
+        ),
+        (
+            "if with clean branch results",
+            "if flag\n [x] == [1]\n else\n true\n end",
+            ["relay(bad)", "relay(true)"],
+            Type::bool(),
+            [true, true],
+            false,
+        ),
+        (
+            "match testing the refused record field",
+            "match {tested: x / 0, clean: true}\n {tested: 0} => false\n _ => true\n end",
+            ["relay(bad)", "relay(1)"],
+            Type::int(),
+            [false, true],
+            true,
+        ),
+        (
+            "match testing a clean record field only",
+            "match {tested: x / 0, clean: true}\n {clean: false} => false\n _ => true\n end",
+            ["relay(bad)", "relay(true)"],
+            Type::bool(),
+            [true, true],
+            true,
+        ),
+        (
+            "match testing the refused constructor payload",
+            "match Box(x / 0, true)\n Box(0, _) => false\n _ => true\n end",
+            ["relay(bad)", "relay(1)"],
+            Type::int(),
+            [false, true],
+            true,
+        ),
+        (
+            "match testing a clean constructor payload only",
+            "match Box(x / 0, true)\n Box(_, false) => false\n _ => true\n end",
+            ["relay(bad)", "relay(true)"],
+            Type::bool(),
+            [true, true],
+            true,
+        ),
+        (
+            "match testing a refused field in a later arm",
+            "match {tested: x / 0, clean: true}\n {clean: false} => false\n {tested: 0} => false\n _ => true\n end",
+            ["relay(bad)", "relay(1)"],
+            Type::int(),
+            [false, true],
+            true,
+        ),
+        (
+            "conditional record with the refused field selected",
+            "(if flag\n {tested: x / 0, clean: true}\n else\n {tested: 1, clean: false}\n end).tested == 1",
+            ["relay(bad)", "relay(1)"],
+            Type::int(),
+            [false, true],
+            true,
+        ),
+        (
+            "conditional record with the clean sibling selected",
+            "(if flag\n {tested: x / 0, clean: true}\n else\n {tested: 1, clean: false}\n end).clean",
+            ["relay(bad)", "relay(true)"],
+            Type::bool(),
+            [true, true],
+            true,
+        ),
     ] {
+        eprintln!("{case}");
         let [first, second] = calls;
         let source = format!(
-            "fn relay(value)\n value\nend\n\
-             fn caller(x: Int) -> ()\n let bad: Bool = {initializer}\n {first}\n {second}\n ()\nend\n"
+            "type Box\n Box(bad: Int, good: Bool)\nend\n\
+             fn relay(value)\n value\nend\n\
+             fn caller(flag: Bool, x: Int) -> ()\n let bad: Bool = {initializer}\n {first}\n {second}\n ()\nend\n"
         );
         let (fixture, diagnostics) = analyze(&source);
         let relay = fixture.environment.function("relay").unwrap();
-        assert_eq!(
-            relay.params.as_slice(),
-            std::slice::from_ref(&expected),
-            "{case}: {diagnostics:#?}"
-        );
-        assert_eq!(relay.return_type, expected, "{case}: {diagnostics:#?}");
         let expected_diagnostics: &[_] = if refused {
             &["type.division_by_zero"]
         } else {
             &[]
         };
-        assert_eq!(
-            diagnostics
-                .iter()
-                .map(|d| d.id.as_str())
-                .collect::<Vec<_>>(),
-            expected_diagnostics,
-            "{case}: {diagnostics:#?}"
-        );
+        let diagnostic_ids = diagnostics
+            .iter()
+            .map(|d| d.id.as_str())
+            .collect::<Vec<_>>();
         #[cfg(feature = "typing-oracle")]
-        {
+        let observed = {
             let (_, bodies) = crate::typing_oracle::observations::observe_module(&fixture);
             let caller = &fixture.functions[1];
-            let observed = caller.body.iter().filter_map(|line| {
-                let veln_ast::BodyLineKind::Expr { expr } = &line.kind else {
-                    return None;
-                };
-                bodies[1].decisions.get(&expr.node_id).map(|d| d.admitted)
-            });
-            assert_eq!(observed.collect::<Vec<_>>(), admitted, "{case}: {calls:?}");
-        }
+            Some(
+                caller
+                    .body
+                    .iter()
+                    .filter_map(|line| {
+                        let veln_ast::BodyLineKind::Expr { expr } = &line.kind else {
+                            return None;
+                        };
+                        bodies[1].decisions.get(&expr.node_id).map(|d| d.admitted)
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        };
         #[cfg(not(feature = "typing-oracle"))]
-        let _ = admitted;
+        let observed: Option<Vec<bool>> = None;
+
+        if relay.params.as_slice() != std::slice::from_ref(&expected)
+            || relay.return_type != expected
+            || diagnostic_ids != expected_diagnostics
+            || observed
+                .as_ref()
+                .is_some_and(|observed| *observed != admitted)
+        {
+            failures.push(format!(
+                "{case}: expected {expected:?} -> {expected:?}, \
+                 diagnostics {expected_diagnostics:?}, call admission {admitted:?}; \
+                 got {:?} -> {:?}, diagnostics {diagnostic_ids:?}, call admission {observed:?}\n{source}",
+                relay.params, relay.return_type,
+            ));
+        }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
 #[test]

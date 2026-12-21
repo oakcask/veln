@@ -21,3 +21,59 @@ fn incompatible_record_equality(flag: Bool, x: Int) -> Int
 		{ item: { field: x } == { field: false } }
 	end.item % 0
 end
+
+fn refused_vector_equality(flag: Bool, x: Int) -> Int
+	if flag
+		{ item: x }
+	else
+		{ item: [x / 0] == [1] }
+	end.item % 0
+end
+
+fn incompatible_vector_equality(flag: Bool, x: Int) -> Int
+	if flag
+		{ item: x }
+	else
+		{ item: [x] == [false] }
+	end.item % 0
+end
+
+fn refused_dictionary_equality(flag: Bool, x: Int) -> Int
+	if flag
+		{ item: x }
+	else
+		{ item: { 1: x / 0 } == { 1: 1 } }
+	end.item % 0
+end
+
+fn incompatible_dictionary_equality(flag: Bool, x: Int) -> Int
+	if flag
+		{ item: x }
+	else
+		{ item: { 1: x } == { 1: false } }
+	end.item % 0
+end
+
+fn branch_record_equality(flag: Bool, x: Int) -> Int
+	if flag
+		{ item: x }
+	else
+		{ item: if flag
+			{ field: x }
+		else
+			{ field: 1.0 + 1 }
+		end == { field: 1 } }
+	end.item % 0
+end
+
+fn incompatible_branch_record_equality(flag: Bool, x: Int) -> Int
+	if flag
+		{ item: x }
+	else
+		{ item: if flag
+			{ field: x }
+		else
+			{ field: 1.0 + 1 }
+		end == { field: false } }
+	end.item % 0
+end

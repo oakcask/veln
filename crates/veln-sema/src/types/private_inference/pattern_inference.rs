@@ -230,6 +230,28 @@ fn collect_private_pattern_bindings(
     }
 }
 
+// Binding and wildcard subpatterns do not test their inputs. Structural
+// patterns need the carrier, then only the child values their subpatterns test.
+pub(super) fn pattern_selection_is_refused(
+    pattern: &Pattern,
+    fact: &crate::semantic_model::ResultRecovery,
+) -> bool {
+    if !fact.has_recovery() {
+        return false;
+    }
+    match &pattern.kind {
+        PatternKind::Binding(_) | PatternKind::Wildcard => false,
+        _ if fact.is_whole() => true,
+        PatternKind::Record(fields) => fields
+            .iter()
+            .any(|field| pattern_selection_is_refused(&field.pattern, &fact.field(&field.name))),
+        PatternKind::Constructor { args, .. } => args.iter().enumerate().any(|(index, arg)| {
+            pattern_selection_is_refused(arg, &private_payload_constraints(fact, index))
+        }),
+        _ => true,
+    }
+}
+
 // Typed pattern collection can omit invalid names. Match by the newly created
 // binding name, not by assuming a one-to-one ordinal mapping with the pattern.
 pub(super) fn apply_result_recovery_to_pattern(

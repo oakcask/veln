@@ -534,6 +534,8 @@ test(variadic_recovery_positions) :-
 :- use_module('typing-model.pl').
 :- use_module('typing-rules-export.pl').
 :- use_module('source-variance.pl').
+:- use_module('direct-calls.pl',[index_calls/3]).
+:- use_module('operator-certificates.pl',[check_operator/6]).
 :- begin_tests(certificates).
 
 rules(Rules) :-
@@ -2494,6 +2496,32 @@ test(computed_divisor_without_token_is_not_certified) :-
     certificate(Edited,Summary),
     assertion(sub_string(Summary,_,_,_,"unsupported binary: 1")),
     assertion(\+ sub_string(Summary,_,_,_,"refused binary:")).
+
+% A missing field input is not evidence of an ill-typed result, even if the
+% recorded type of the containing expression is available for recovery.
+test(branch_record_divisor_requires_field_evidence) :-
+    module_facts("fn sample(flag: Bool, x: Int) -> Int
+ if flag
+  { item: x }
+ else
+  { item: if flag
+   { field: x }
+  else
+   { field: 1.0 + 1 }
+  end == { field: 1 } }
+ end.item % 0
+end
+",Facts),
+    memberchk(root(F,expr,N),Facts),
+    Node = node(F,N,binary('Remainder'),[_,_],_,_,_), memberchk(Node,Facts),
+    memberchk(node(F,_,binary('Add'),[_,Int],_,_,_),Facts),
+    selectchk(node(F,Int,int,[],_,_,_),Facts,Incomplete),
+    rules(Rules), index_rules(Rules,Index),
+    forall(member(Input-Expected,[Facts-blocked,Incomplete-unsupported]),
+        setup_call_cleanup(trie_new(I),
+            ( index_calls(I,test,Input), check_operator(Index,I,test,Node,true,Status),
+              assertion(Status == Expected) ),
+            trie_destroy(I))).
 
 test(corrupt_literal_in_clean_body,
      [throws(error(invalid_certificate(test,_,literal_operator_admission(binary('ShiftLeft'),64)),_))]) :-

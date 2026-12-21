@@ -2,8 +2,12 @@ fn relay(value)
 	value
 end
 
-fn caller(x: Int) -> ()
-	let bad: Bool = [x / 0] == [1]
+fn caller(flag: Bool, x: Int) -> ()
+	let bad: Bool = if flag
+		[x / 0] == [1]
+	else
+		true
+	end
 	relay(bad)
 	relay(1)
 	()

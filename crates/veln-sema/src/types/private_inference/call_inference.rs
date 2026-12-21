@@ -35,22 +35,27 @@ pub(super) fn infer_private_signature_call_outcome(
         context.bindings.record_defer_reference(callee);
         return infer_private_constructor_call(constructor, args, expected, context);
     }
-    let instance_result = matches!(callee.kind, ExprKind::TypeApply { .. })
-        || callee.callee_name_path().is_some_and(|path| {
-            matches!(path, [name] if context.bindings.visible_index(name)
-                .is_some_and(|index| context.bindings[index].private_recovery_only.has_recovery()))
-        });
+    let refused_callee = callee.callee_name_path().is_some_and(|path| {
+        matches!(path, [name] if context.bindings.visible_index(name)
+            .is_some_and(|index| context.bindings[index].private_recovery_only.has_recovery()))
+    });
     let rejected_selection = callee.callee_name_path().is_some_and(|path| {
         matches!(path, [name] if context.bindings.visible_index(name).is_some_and(|index| {
             context.bindings[index].private_selected_constraints.as_ref().is_some_and(|fact| fact.has_recovery())
         }))
     });
     let mut outcome = infer_private_non_constructor_call(callee, args, expected, context);
-    if instance_result && !context.accepted {
-        outcome.recovery_only = crate::semantic_model::ResultRecovery::whole(true);
+    if refused_callee && !context.accepted {
+        outcome = outcome.with_rejected_result(true);
     }
-    outcome.selected_constraints =
-        rejected_selection.then(|| crate::semantic_model::ResultRecovery::whole(true));
+    // Failure to select an explicit instance withholds its type evidence. An
+    // independently typed alternative can still contribute unless a required
+    // input evaluation was itself refused.
+    if rejected_selection
+        || (matches!(callee.kind, ExprKind::TypeApply { .. }) && !context.accepted)
+    {
+        outcome.selected_constraints = Some(crate::semantic_model::ResultRecovery::whole(true));
+    }
     outcome
 }
 
@@ -63,8 +68,11 @@ fn infer_private_non_constructor_call(
     context.bindings.record_defer_reference(callee);
     if matches!(callee.kind, ExprKind::TypeApply { .. }) {
         return infer_private_explicit_call(callee, args, context)
-            .or_else(|| infer_private_compiler_known_call(callee, args, expected, context))
-            .map(PrivateExprInference::successful)
+            .or_else(|| {
+                infer_private_compiler_known_call(callee, args, expected, context).map(|ty| {
+                    PrivateExprInference::successful(ty).with_rejected_result(!context.accepted)
+                })
+            })
             .unwrap_or_else(|| {
                 context.accepted = false;
                 PrivateExprInference::successful(Type::Unknown)
@@ -393,9 +401,10 @@ fn infer_private_explicit_call(
     callee: &Expr,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<Type> {
+) -> Option<PrivateExprInference> {
     let Some(instance) = private_explicit_call_type(callee, context).map(|i| i.into_owned()) else {
-        return infer_private_explicit_recovery(callee, args, context);
+        return infer_private_explicit_recovery(callee, args, context)
+            .map(PrivateExprInference::successful);
     };
     // A shape query still advances valid argument completion in its scratch
     // lexical state: this call may precede another use in a block. Keep the
@@ -405,17 +414,25 @@ fn infer_private_explicit_call(
         .then(|| instance.result.as_type().clone());
     if !instance.recursive_instance_accepted {
         infer_rejected_explicit_arguments(args, None, context);
-        return Some(independent_result.unwrap_or(Type::Unknown));
+        return Some(PrivateExprInference::successful(
+            independent_result.unwrap_or(Type::Unknown),
+        ));
     }
-    let result = if let Some(row) = &instance.call_bound_row {
-        let result =
-            infer_private_row_call(&instance.params, None, &instance.result, row, args, context).ty;
-        independent_result.unwrap_or(result)
+    let mut outcome = if let Some(row) = &instance.call_bound_row {
+        infer_private_row_call(&instance.params, None, &instance.result, row, args, context)
     } else {
-        infer_private_monomorphic_arguments(&instance.params, None, args, context);
-        instance.result.as_type().clone()
+        infer_private_fixed_call(
+            &instance.params,
+            None,
+            instance.result.as_type().clone(),
+            args,
+            context,
+        )
     };
-    Some(result)
+    if let Some(ty) = independent_result {
+        outcome.ty = ty;
+    }
+    Some(outcome)
 }
 
 fn infer_private_explicit_recovery(

@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 
 mod match_refinement;
 pub(crate) use match_refinement::PrivateMatchScope;
@@ -22,16 +23,7 @@ pub(super) fn infer_private_match_type(
         | MatchScrutineePatternInference::Ambiguous(_) => None,
     };
     let scrutinee_outcome = context.infer_outcome(scrutinee, scrutinee_expected.as_ref());
-    // Selecting by a rejected scrutinee cannot supply result evidence. A
-    // leading catch-all needs no value to select its arm. Pattern bindings
-    // still withhold rejected values without hiding independent payloads.
-    let rejected_selection = scrutinee_outcome.has_wholly_rejected_value()
-        && arms.first().is_some_and(|arm| {
-            !matches!(
-                arm.pattern.kind,
-                PatternKind::Wildcard | PatternKind::Binding(_)
-            )
-        });
+    let rejected_selection = match_selection_is_refused(arms, &scrutinee_outcome);
     let scrutinee_type = scrutinee_outcome.ty;
     context.bindings.match_refinements.prepare_module_root(
         scrutinee,
@@ -59,6 +51,28 @@ pub(super) fn infer_private_match_type(
         context,
     )
     .with_required_input_refusal(rejected_selection)
+}
+
+// Only arms before the first catch-all can test the scrutinee to select a
+// result. The bindings installed by those patterns carry their own read facts.
+fn match_selection_is_refused(arms: &[MatchArm], scrutinee: &PrivateExprInference) -> bool {
+    scrutinee.has_rejected_value()
+        && arms
+            .iter()
+            .map(|arm| &arm.pattern)
+            .take_while(|pattern| {
+                !matches!(
+                    pattern.kind,
+                    PatternKind::Wildcard | PatternKind::Binding(_)
+                )
+            })
+            .any(|pattern| {
+                pattern_selection_is_refused(pattern, &scrutinee.recovery_only)
+                    || scrutinee
+                        .selected_constraints
+                        .as_ref()
+                        .is_some_and(|fact| pattern_selection_is_refused(pattern, fact))
+            })
 }
 
 pub(super) fn infer_private_if_result_type(
@@ -141,6 +155,7 @@ struct ControlFlowResults {
     has_selected_evidence: bool,
     has_rejected_value: bool,
     selected_fields: SelectedFieldResults,
+    branch_refusals: ResultRecovery,
 }
 
 impl ControlFlowResults {
@@ -160,6 +175,7 @@ impl ControlFlowResults {
             has_selected_evidence: false,
             has_rejected_value: false,
             selected_fields: SelectedFieldResults::default(),
+            branch_refusals: ResultRecovery::default(),
         }
     }
 
@@ -181,6 +197,11 @@ impl ControlFlowResults {
             .as_ref()
             .is_some_and(|fact| !fact.has_recovery());
         self.has_rejected_value |= selected_rejected || outcome.recovery_only.has_recovery();
+        // An independently typed alternative can supply the joined type, but
+        // it does not undo a refused evaluation on another result path.
+        if pattern_accepted && outcome.recovery_only.has_recovery() {
+            self.branch_refusals = self.branch_refusals.union(&outcome.recovery_only);
+        }
         if !pattern_accepted
             || (!outcome.may_contribute && !selected_clean)
             || outcome.recovery_only.has_recovery()
@@ -212,7 +233,7 @@ impl ControlFlowResults {
         if !self.has_branch_value
             && let Some(outcome) = self.selected_fields.outcome()
         {
-            return outcome;
+            return retain_branch_refusals(outcome, self.branch_refusals, true);
         }
         let mut outcome =
             PrivateExprInference::successful(materialize_private_control_flow_result(
@@ -229,8 +250,30 @@ impl ControlFlowResults {
         } else {
             None
         };
-        outcome
+        retain_branch_refusals(outcome, self.branch_refusals, !self.join_failed)
     }
+}
+
+fn retain_branch_refusals(
+    mut outcome: PrivateExprInference,
+    refusals: ResultRecovery,
+    has_usable_shape: bool,
+) -> PrivateExprInference {
+    if refusals.is_whole() {
+        return outcome.with_required_input_refusal(true);
+    }
+    if refusals.has_recovery() {
+        if has_usable_shape {
+            // Withhold the refused paths without poisoning a different field.
+            let selected = outcome
+                .selected_constraints
+                .get_or_insert_with(Default::default);
+            *selected = selected.union(&refusals);
+        }
+        outcome.recovery_only = refusals;
+        outcome.accepted = false;
+    }
+    outcome
 }
 
 // Pattern admission is independent of the recovered branch result. A rejected
