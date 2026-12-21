@@ -79,9 +79,10 @@ or argument failure before a reachable refinement error.
 
 An ordinary `Int` division or remainder with a
 [constant-zero divisor](types.md#constant-integer-divisors) is also a semantic
-error. If its declaration is reachable from the selected entry, `run` reports
-it before Java launch, even if the operation is in a branch that would not
-execute.
+error. After validating the entry and its arguments, `run` reports this error
+in reachable declarations before Java launch. A branch that would not execute
+still counts if its enclosing declaration is reachable. A zero-divisor error
+confined to an unreachable function does not by itself block the selected entry.
 
 A reachable `begin` expression or `defer` statement proceeds through
 checked-core and typed-IR readiness and executes through the JVM backend. Its

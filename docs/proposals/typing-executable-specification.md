@@ -30,7 +30,12 @@ For each new family derive the result from resolved inputs and child facts.
 Check compatible and incompatible contexts, including corrupt observations.
 Require independent evidence of the rejected judgement before reporting a
 false rejection: a failed body can contain unrelated errors. Compare ground
-types and admission rather than diagnostic codes.
+types and admission. A versioned refusal fact can identify the rejected
+judgment at a source node. For example, the [divisor certificate](../specification/typing/README.md#integer-operator-admission)
+compares an independently derived refusal with a fact exported from the
+matching diagnostic ID and operand span. The model checks the fact, not the
+raw diagnostic payload or the complete diagnostic list. CLI cases check
+messages, ranges, related notes, and unexpected diagnostics.
 
 Close each unmodeled expression category and each unsupported private signature
 slot category. A category is closed when every observation in it is independently
@@ -288,10 +293,19 @@ call, even after an explicit binding annotation. Include a refused block
 operand of `?` whose success type is independently established. Check that a
 refused argument prevents the whole application from contributing omitted
 parameter or result constraints, including from a sibling argument, without
-losing constraints from independent nested calls. Compare with a clean call
-that does contribute and check that reordering the two calls does not turn
-the refused one into a constraint source. The local divisor certificate
-checks the operator diagnostic, not these private inference outcomes.
+losing constraints from independent nested calls. Cover the other direction
+as well: a refused application of a fully annotated callee does not constrain
+the caller's omitted parameters, but a mismatch against a written callee
+parameter can still be reported. Compare with a clean call that does
+contribute and check that reordering the calls does not turn the refused one
+into a constraint source. The local divisor certificate checks the operator
+diagnostic; these inference outcomes still need an independent comparison.
+
+When a divisor operand is a direct monomorphic call, independently check
+admission of the call before using its written result type. Compare a valid
+call with one that fails an argument check. Change the reported call admission
+and divisor refusal separately to check that neither observation supplies the
+judgment it is meant to verify.
 
 Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
 to check independent argument provenance beyond closed identity calls. Account for

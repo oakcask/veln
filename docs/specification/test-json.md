@@ -318,11 +318,15 @@ are not reported by that invocation and do not block the selected suite.
 Source-path-derived module identity casing follows the same gate; a blocking
 gate does not launch Java.
 
-Variant-refinement diagnostics remain blocking when recovery retains the
-referenced type or constructor identity. Each discovered selected case then
-has `status: "blocked"`, `reason: "static_gate"`, and no events. The diagnostic
-object preserves the id, details, primary span, and related notes rendered by
-human output.
+Each discovered selected case has `status: "blocked"`,
+`reason: "static_gate"`, and no events when the static diagnostic gate fails.
+The diagnostic object preserves the id, details, primary span, and related
+notes rendered by human output. A variant-refinement error still blocks the
+suite when recovery retains the referenced type or constructor identity.
+The case in `examples/specification/test/static-gate-blocked-json/` checks the
+blocked-case envelope. The
+[check diagnostic contract](diagnostics-json.md#diagnostic-families) defines
+the zero-divisor diagnostic objects used by this gate.
 
 A parse- and semantic-clean selected case is also blocked before Java execution
 when checked-core lowering cannot produce typed IR. Reachable `begin` and

@@ -66,7 +66,11 @@ The command writes no document when any selected source has parse diagnostics,
 manifest validation errors, or semantic diagnostics such as source-path casing
 errors. Diagnostics are written to stderr and the command exits unsuccessfully.
 Errors in excluded companions or excluded sources do not block the selected
-document.
+document. A [constant-zero `Int` divisor](types.md#constant-integer-divisors)
+in a selected function body blocks Markdown output even if the function is
+private and no other function calls it. Unlike
+[`run`](command-run.md#analysis-and-execution-gates), `doc` does not select
+an entry or restrict body checking to its reachable declarations.
 
 A selected module immutable value declaration is checked using the shared
 finite-data initializer, annotation, imported lookup, package-aware visibility,

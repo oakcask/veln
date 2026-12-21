@@ -1291,6 +1291,12 @@ with the handler declaration in a related note. The argument-error
 and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-json/)
 examples check this rejection without exporting a contextual instance.
 
+A zero-divisor refusal in a construction argument can prevent the handled
+expression from supplying an argument to an enclosing call. That call does
+not contribute invocation effects. The
+[typing rule for refused inputs](types.md#constant-integer-divisors) governs
+this boundary; it is distinct from effect accounting for the handler itself.
+
 For a list, let entry `i` handle `E_i`, let `A_i` be its context-argument
 effects, let `D_i` be its handler declaration effects, and let `R_(n+1)` be
 the body effects. The remaining effects are `R_1`, where

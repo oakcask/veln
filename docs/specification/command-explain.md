@@ -19,7 +19,9 @@ Extra positional arguments are rejected. The catalog includes hole,
 contract-predicate, and satisfy-parser diagnostics such as
 `hole.unfilled`, `hole.satisfy_type_mismatch`, `parse.contract_predicate`,
 and `parse.satisfy_predicate`; `--list` is authoritative when the catalog
-changes.
+changes. For example, `type.division_by_zero` and `type.remainder_by_zero`
+are [check diagnostics](diagnostics-json.md#diagnostic-families), not
+explanation entries.
 
 ## References
 

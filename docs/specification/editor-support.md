@@ -1238,8 +1238,11 @@ as an anonymous package root. Nested manifest discovery ignores `.git` and
 treats `target` as an ordinary directory.
 Open Veln documents outside resolved roots still receive document-scoped
 diagnostics. The extension listens for `textDocument/publishDiagnostics`
-messages from the language server and mirrors them into VSCode diagnostics so
-syntax and checker diagnostics appear in the Problems pane.
+messages from the language server and shows the primary range, message,
+severity, code, and source in the Problems pane. It does not copy LSP
+`relatedInformation`. For example, a [constant-zero `Int` divisor](types.md#constant-integer-divisors)
+is marked at the divisor, but the related note for the complete operation is
+not displayed by the extension.
 
 The `veln.server.trace` setting controls protocol tracing in the Veln output
 channel. `messages` logs compact request, notification, and response summaries.

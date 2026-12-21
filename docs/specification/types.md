@@ -2182,10 +2182,9 @@ return type. Body facts and call-site facts must agree; a later incompatible
 call reports `type.mismatch` at the failed argument or expected-result use.
 A [constant-zero divisor refusal](#constant-integer-divisors) in argument
 evaluation excludes that application from both kinds of call-site constraints.
-Even a call to a fully annotated function cannot use its written parameter types
-to constrain the caller's omitted private slots if the application is refused
-by that rule. This exclusion is about inferring private signatures, not about using
-[sibling arguments as local context when checking a generic call](#inferred-generic-direct-calls).
+The exclusion applies to [caller-side constraints from written parameter types](#constant-integer-divisors)
+as well. It does not prevent sibling arguments from supplying
+[local context for a generic call](#inferred-generic-direct-calls).
 When the body tail is a resolved constructor, an omitted return retains the
 constructor singleton and its resolved generic arguments. It can therefore satisfy a
 refined call parameter without an annotation. A compatible function-value
@@ -4732,8 +4731,12 @@ need not be constant. The checker also visits branches that will not execute.
 In `x / (1 / (1 - 1))` it reports the inner refusal, not an outer zero.
 
 A result type used only for error recovery does not establish an operand's
-type. An operator with valid operand types can establish a result type even
-if its evaluation is refused. For example, `(x / 0) == 1` with `x: Int`
+type. A variadic parameter `xs: ...Int` has type `List<Int>` when read in
+the body. `xs / 0` therefore reports an operand mismatch, not a zero-divisor
+diagnostic.
+
+An operator with valid operand types can establish a result type even if
+its evaluation is refused. For example, `(x / 0) == 1` with `x: Int`
 has type evidence for `Bool`, so it conflicts with an `Int` at the same
 selected record field in another branch. Selecting that field directly or
 with an unannotated `let` pattern does not establish an `Int` operand.
@@ -4792,7 +4795,16 @@ example, `relay(false, x / 0)` cannot constrain `value` in `relay(value,
 other: Int)`. An independent `relay(1, 1)` can constrain `value` to `Int`;
 the rejected application does not report `false` as conflicting with that
 inferred bound. The same rule applies if an argument reads a saved refused
-value. Written parameter types still apply.
+value. Written parameter types still apply when checking the arguments.
+
+Even a fully annotated callee cannot constrain an omitted parameter of its
+caller through a refused application. Suppose a private function `relay(value,
+x: Int)` calls `fixed(value, x / 0)`, where `fixed` has written parameters
+`flag: Bool, other: Int`. An admitted `relay(1, 1)` can establish `value`
+as `Int`. The refused call cannot force `value` to be `Bool`, but checking
+it still reports the mismatch against `fixed`'s written `Bool` parameter,
+alongside the divisor error. With `x / 1` instead, the call to `fixed` can
+constrain `value` to `Bool` and `relay(1, 1)` reports a mismatch.
 
 A refused argument also prevents the expected result type from constraining
 an omitted private return, even if the parameter type is written. Suppose

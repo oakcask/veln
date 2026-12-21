@@ -2308,6 +2308,13 @@ field, or the results of branches and block tails. A variadic read uses
 blocks refusal at `xs / 0` just as `xs: List<Int>` does. An `xs: Int`
 parameter instead establishes the operand types needed for refusal.
 
+For a direct monomorphic function call, the certificate takes the result type
+from the selected declaration's written return type, not from the observed
+expression type. It relies on the compiler's reported target, arity check,
+and call admission for that path. A missing or refused call decision does not
+establish the operand type. The divisor certificate does not independently
+prove admission of that call.
+
 An `if` without `else` supplies `()` as a competing branch result only if
 its guards independently establish `Bool` and each written branch
 establishes `()`. A guard such as `x / 0 == 0` retains its `Bool` evidence
@@ -2365,8 +2372,10 @@ argument prevents the application's expected type from constraining an
 omitted private return, including when the argument comes from a `match`
 pattern binding. The tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/call_constraints.rs`
-check that another argument of the rejected application cannot constrain an
-omitted parameter. The tests in
+check both directions of omitted parameter inference: a refused application
+cannot constrain its callee through a sibling argument, or its caller through
+written parameter types, even though mismatches against those written types
+are still reported. The tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/joined_payloads.rs` check
 which payload refusals block constraints after pattern selection or `?`.
 These tests are separate from the independent divisor certificate.
