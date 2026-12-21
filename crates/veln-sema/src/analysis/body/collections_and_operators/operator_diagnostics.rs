@@ -60,7 +60,7 @@ impl<'a> FunctionChecker<'a> {
         {
             return;
         }
-        self.rejected_divisor_results.insert(node_id);
+        self.divisor_refusals.operators.insert(node_id);
         self.report_zero_divisor(op, left, right);
     }
 

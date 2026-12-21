@@ -348,56 +348,70 @@ impl<'a> FunctionChecker<'a> {
             },
         )?;
 
-        // Like a generic signature, an independently inferred result may
-        // satisfy a wider context. Only an incompatible contextual item is
-        // reported as a bound failure on the receiver argument.
         let conflict = expected.and_then(|expected| {
-            let segments = callee.callee_name_path()?;
-            let [module, name] = segments else {
-                return None;
-            };
-            if origin.declaration_span.is_some()
-                || module != "channel"
-                || !crate::effects::is_receive_or_selection(name)
-                || is_assignable_with_registry(&expected.ty, &return_type, &self.environment.adts)
-            {
-                return None;
-            }
-            let (contextual_params, contextual_result) = crate::effects::concurrency_signature(
-                segments,
-                Some(&expected.ty),
-                None,
-                None,
-                None,
-            )?;
-            (!contextual_result.contains_unknown()
-                && contextual_params.as_slice() != params.as_slice()
-                && is_assignable_with_registry(
-                    &expected.ty,
-                    &contextual_result,
-                    &self.environment.adts,
-                ))
-            .then_some((contextual_params, contextual_result))
+            self.receive_context_conflict(callee, expected, &params, &return_type, &origin)
         });
         let conflicting_context = conflict.is_some();
-        let (params, return_type) = conflict.map_or((params, return_type), |(params, result)| {
-            (TypeArgs::from(params), result)
-        });
-        let written_arguments = self.declared_call_type_arguments(callee);
-        let annotations_accepted = written_arguments.is_ok();
-        #[cfg(feature = "typing-oracle")]
-        if origin.runtime_declaration
-            && origin.symbol == "channel::bounded"
-            && let Some(body) = &mut self.observations
+        let (params, return_type) = conflict.unwrap_or((params, return_type));
+        self.check_ordinary_declared_call_arguments(
+            expr,
+            callee,
+            args,
+            expected.filter(|_| conflicting_context),
+            params,
+            variadic,
+            return_type,
+            origin,
+        )
+    }
+
+    // Like a generic signature, an independently inferred result may
+    // satisfy a wider context. Only an incompatible contextual item is
+    // reported as a bound failure on the receiver argument.
+    fn receive_context_conflict(
+        &self,
+        callee: &Expr,
+        expected: &ExpectedType,
+        params: &[Type],
+        return_type: &Type,
+        origin: &CallOrigin,
+    ) -> Option<(TypeArgs, Type)> {
+        let segments = callee.callee_name_path()?;
+        let [module, name] = segments else {
+            return None;
+        };
+        if origin.declaration_span.is_some()
+            || module != "channel"
+            || !crate::effects::is_receive_or_selection(name)
+            || is_assignable_with_registry(&expected.ty, return_type, &self.environment.adts)
         {
-            body.observe_type_arguments(
-                callee.node_id,
-                written_arguments
-                    .as_ref()
-                    .ok()
-                    .and_then(|resolved| resolved.as_deref()),
-            );
+            return None;
         }
+        let (contextual_params, contextual_result) =
+            crate::effects::concurrency_signature(segments, Some(&expected.ty), None, None, None)?;
+        (!contextual_result.contains_unknown()
+            && contextual_params.as_slice() != params
+            && is_assignable_with_registry(
+                &expected.ty,
+                &contextual_result,
+                &self.environment.adts,
+            ))
+        .then(|| (TypeArgs::from(contextual_params), contextual_result))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn check_ordinary_declared_call_arguments(
+        &mut self,
+        expr: &Expr,
+        callee: &Expr,
+        args: &[Expr],
+        conflicting_context: Option<&ExpectedType>,
+        params: TypeArgs,
+        variadic: Option<Type>,
+        return_type: Type,
+        origin: CallOrigin,
+    ) -> Option<Type> {
+        let annotations_accepted = self.check_ordinary_call_type_arguments(callee, &origin);
         if !annotations_accepted {
             self.rejected_call_applications += 1;
             self.begin_binding_inference_transaction();
@@ -413,44 +427,59 @@ impl<'a> FunctionChecker<'a> {
             None,
             call_bound_row.as_deref(),
         );
-        if conflicting_context && admission.is_none() {
-            self.annotate_contextual_call_diagnostics(diagnostic_start, &[], args, expected);
-        }
-        if let Some(instantiated_effects) = admission {
-            self.record_call_effects(expr, &origin, &instantiated_effects);
-            if !annotations_accepted {
-                self.rollback_binding_inference_transaction();
-                return Some(return_type);
+        match admission {
+            Some(instantiated_effects) => {
+                self.record_call_effects(expr, &origin, &instantiated_effects);
+                if !annotations_accepted {
+                    self.rollback_binding_inference_transaction();
+                    return Some(return_type);
+                }
+                Some(self.instantiate_checked_row_call(
+                    callee,
+                    &params,
+                    variadic.as_ref(),
+                    &return_type,
+                    &instantiated_effects,
+                ))
             }
-            return Some(self.instantiate_checked_row_call(
-                callee,
-                &params,
-                variadic.as_ref(),
-                &return_type,
-                &instantiated_effects,
-            ));
+            None => {
+                if conflicting_context.is_some() {
+                    self.annotate_contextual_call_diagnostics(
+                        diagnostic_start,
+                        &[],
+                        args,
+                        conflicting_context,
+                    );
+                }
+                if !annotations_accepted {
+                    self.rollback_binding_inference_transaction();
+                }
+                self.retain_call_divisor_refusal(expr, diagnostic_start);
+                Some(if call_bound_row.is_some() {
+                    Type::Unknown
+                } else {
+                    return_type
+                })
+            }
         }
-        if !annotations_accepted {
-            self.rollback_binding_inference_transaction();
-        }
-        if self.diagnostics[diagnostic_start..]
-            .iter()
-            .any(|diagnostic| {
-                matches!(
-                    diagnostic.id.as_str(),
-                    "type.division_by_zero" | "type.remainder_by_zero"
-                )
-            })
+    }
+
+    fn check_ordinary_call_type_arguments(&mut self, callee: &Expr, _origin: &CallOrigin) -> bool {
+        let written_arguments = self.declared_call_type_arguments(callee);
+        #[cfg(feature = "typing-oracle")]
+        if _origin.runtime_declaration
+            && _origin.symbol == "channel::bounded"
+            && let Some(body) = &mut self.observations
         {
-            // A fixed result type still has no value to compare with the
-            // caller's context after argument evaluation was refused.
-            self.rejected_divisor_call_results.insert(expr.node_id);
+            body.observe_type_arguments(
+                callee.node_id,
+                written_arguments
+                    .as_ref()
+                    .ok()
+                    .and_then(|resolved| resolved.as_deref()),
+            );
         }
-        Some(if call_bound_row.is_some() {
-            Type::Unknown
-        } else {
-            return_type
-        })
+        written_arguments.is_ok()
     }
 
     fn declared_call_type_arguments(&mut self, callee: &Expr) -> Result<Option<Vec<Type>>, ()> {

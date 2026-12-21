@@ -540,15 +540,11 @@ fn collect_private_omitted_call_constraints<'a>(
         // application. Inspect possible refusal under the parameter context,
         // including written parameters, without committing scratch inference.
         // Keep walking children: independent calls have their own witnesses.
-        if return_bound.is_some() && initializer_may_carry_recovery(arg, context.bindings) {
-            #[cfg(test)]
-            private_inference_counters::record_omitted_return_argument_recheck();
-            context.bindings.begin_inference_transaction();
-            let actual = infer_private_call_site_argument(arg, arg_expected, context);
-            context.bindings.rollback_inference_transaction();
-            if actual.has_rejected_value() || !actual.accepted {
-                return_bound = None;
-            }
+        if return_bound.is_some()
+            && initializer_may_carry_recovery(arg, context.bindings)
+            && private_argument_refuses_return_bound(arg, arg_expected, context)
+        {
+            return_bound = None;
         }
         if omitted_params.get(index).copied().unwrap_or(false) {
             let actual = infer_private_call_site_argument(arg, None, context);
@@ -576,6 +572,19 @@ fn collect_private_omitted_call_constraints<'a>(
             context.constraints.changed,
         );
     }
+}
+
+fn private_argument_refuses_return_bound(
+    arg: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateCallSiteExprContext<'_, '_>,
+) -> bool {
+    #[cfg(test)]
+    private_inference_counters::record_omitted_return_argument_recheck();
+    context.bindings.begin_inference_transaction();
+    let actual = infer_private_call_site_argument(arg, expected, context);
+    context.bindings.rollback_inference_transaction();
+    actual.has_rejected_value() || !actual.accepted
 }
 
 fn infer_private_call_site_argument(

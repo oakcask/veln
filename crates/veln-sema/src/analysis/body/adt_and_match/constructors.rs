@@ -14,41 +14,19 @@ impl<'a> FunctionChecker<'a> {
         let expected = expected
             .filter(|expected| adt::type_matches_descriptor(&expected.ty, constructor.descriptor));
         #[cfg(feature = "typing-oracle")]
-        if let Some(body) = self.observations.as_mut() {
-            body.constructor(
-                expr.node_id,
-                constructor,
-                &self.environment.adts,
-                expected.is_some_and(|expected| {
-                    matches!(expected.source, ExpectedTypeSource::AdmittedAggregate)
-                }),
-            );
-        }
+        self.observe_inferred_constructor(expr, constructor, expected);
         let diagnostic_count = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
         let mut inferred_type_args =
             self.infer_constructor_type_args(expr, args, expected, constructor);
         fill_unknown_constructor_type_args(&mut inferred_type_args, expected, constructor);
-        let expected_type_args = expected
-            .and_then(|expected| unification::adt_args(&expected.ty, constructor.descriptor));
-        let type_args = expected_type_args
-            .filter(|context_args| {
-                self.diagnostics.len() != diagnostic_count
-                    || (has_aggregate_context
-                        && *context_args != inferred_type_args
-                        && context_args.len() == inferred_type_args.len()
-                        && context_args.iter().zip(&inferred_type_args).all(
-                            |(context, inferred)| {
-                                !context.contains_unknown()
-                                    && is_assignable_nested_with_registry(
-                                        context,
-                                        inferred,
-                                        &self.environment.adts,
-                                    )
-                            },
-                        ))
-            })
-            .unwrap_or(&inferred_type_args);
+        let result_args = self.select_constructor_result_args(
+            constructor,
+            expected,
+            &inferred_type_args,
+            has_aggregate_context,
+            self.diagnostics.len() != diagnostic_count,
+        );
         if expected.is_none()
             && !has_aggregate_context
             && inferred_type_args.iter().any(Type::contains_unknown)
@@ -61,7 +39,75 @@ impl<'a> FunctionChecker<'a> {
                 &inferred_base,
             );
         }
-        let inferred = adt::refined_constructed_type_from_args(constructor, type_args);
+        let inferred = adt::refined_constructed_type_from_args(constructor, result_args);
+        let admitted = diagnostic_count == self.diagnostics.len()
+            && rejected_before == self.rejected_call_applications;
+        self.retain_constructor_divisor_evidence(
+            expr,
+            args,
+            constructor,
+            admitted.then_some(&inferred),
+        );
+        self.retain_expression_type(expr, &inferred, diagnostic_count, rejected_before);
+        inferred
+    }
+
+    #[cfg(feature = "typing-oracle")]
+    fn observe_inferred_constructor(
+        &mut self,
+        expr: &Expr,
+        constructor: AdtConstructor,
+        expected: Option<&ExpectedType>,
+    ) {
+        if let Some(body) = self.observations.as_mut() {
+            body.constructor(
+                expr.node_id,
+                constructor,
+                &self.environment.adts,
+                expected.is_some_and(|expected| {
+                    matches!(expected.source, ExpectedTypeSource::AdmittedAggregate)
+                }),
+            );
+        }
+    }
+
+    fn select_constructor_result_args<'b>(
+        &self,
+        constructor: AdtConstructor,
+        expected: Option<&'b ExpectedType>,
+        inferred_type_args: &'b [Type],
+        has_aggregate_context: bool,
+        recovered: bool,
+    ) -> &'b [Type] {
+        let expected_type_args = expected
+            .and_then(|expected| unification::adt_args(&expected.ty, constructor.descriptor));
+        expected_type_args
+            .filter(|context_args| {
+                recovered
+                    || (has_aggregate_context
+                        && *context_args != inferred_type_args
+                        && context_args.len() == inferred_type_args.len()
+                        && context_args.iter().zip(inferred_type_args).all(
+                            |(context, inferred)| {
+                                !context.contains_unknown()
+                                    && is_assignable_nested_with_registry(
+                                        context,
+                                        inferred,
+                                        &self.environment.adts,
+                                    )
+                            },
+                        ))
+            })
+            .unwrap_or(inferred_type_args)
+    }
+
+    fn retain_constructor_divisor_evidence(
+        &mut self,
+        expr: &Expr,
+        args: &[Expr],
+        constructor: AdtConstructor,
+        admitted: Option<&Type>,
+    ) {
         if self.divisor_type_evidence.is_some()
             && args.len() == constructor.variant.payload_fields.len()
             && !self
@@ -69,17 +115,8 @@ impl<'a> FunctionChecker<'a> {
                 .adts
                 .descriptor_is_quarantined(constructor.descriptor)
         {
-            let admitted = diagnostic_count == self.diagnostics.len()
-                && rejected_before == self.rejected_call_applications;
-            self.observe_divisor_constructor_result(
-                expr,
-                args,
-                constructor,
-                admitted.then_some(&inferred),
-            );
+            self.observe_divisor_constructor_result(expr, args, constructor, admitted);
         }
-        self.retain_expression_type(expr, &inferred, diagnostic_count, rejected_before);
-        inferred
     }
 
     fn infer_constructor_type_args(

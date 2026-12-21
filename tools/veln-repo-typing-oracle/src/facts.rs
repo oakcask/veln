@@ -1268,6 +1268,8 @@ fn single_file_batches<'a>(
     })
 }
 
+mod corpus_stream;
+
 fn corpus(out: &mut impl Write) -> io::Result<()> {
     let files = Command::new("git")
         .args([
@@ -1285,101 +1287,9 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
         ));
     }
     let files = String::from_utf8(files.stdout).map_err(io::Error::other)?;
-    let fixtures: BTreeSet<_> = files
-        .split('\0')
-        .filter_map(effect_fixture_project)
-        .collect();
-    let mut projects: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    let mut case_paths = BTreeMap::new();
-    for path in files.split('\0') {
-        if let Some(prefix) = path.strip_suffix("case.toml").filter(|p| p.ends_with('/')) {
-            case_paths.insert(prefix, path);
-        } else if path.ends_with(".veln")
-            && let Some((prefix, relative)) = corpus_project(path, &fixtures)
-        {
-            projects.entry(prefix).or_default().push(relative);
-        }
-    }
-    let mut observed = single_file_batches(files.split('\0'), &case_paths, &fixtures)?;
-    // Nested roots and case markers may sort between sources in a workspace.
-    // Keep those positions while observing the root package just once.
-    let tracked = files
-        .split('\0')
-        .filter(|path| path.ends_with(".veln"))
-        .collect();
-    observed.extend(workspace_batches(Path::new("."), &tracked)?);
-    let mut count = 0;
-    let mut cases = 0;
-    let mut emitted_case = None;
-    for path in files.split('\0') {
-        if path.ends_with("/case.toml") {
-            cases += 1;
-            if emitted_case != Some(path) {
-                write_case(out, path)?;
-            }
-        }
-        if !path.ends_with(".veln") {
-            continue;
-        }
-        if let Some((prefix, _)) = corpus_project(path, &fixtures) {
-            // Each subtree is contiguous in Git's path order. Its source
-            // batches keep that order but share one resolved project.
-            if let Some(paths) = projects.remove(prefix) {
-                // The root case marker can sort between two root sources.
-                // Emit it during the shared pass, not after the last batch.
-                let case = case_paths.get(prefix).copied();
-                let root = prefix.trim_end_matches('/');
-                let fixture = fixtures.contains(prefix);
-                let explicit = fixture
-                    || CORPUS_EXPLICIT_PROJECTS.contains(&prefix)
-                    || CORPUS_EXPLICIT_PACKAGE_PROJECTS.contains(&prefix);
-                let directory_check = CORPUS_DIRECTORY_CHECKS.contains(&prefix);
-                let project = if directory_check {
-                    let case = case.ok_or_else(|| {
-                        io::Error::other("Corpus directory check requires a case manifest")
-                    })?;
-                    directory_check_project(case, root, &paths)?
-                } else if explicit {
-                    let case = case.ok_or_else(|| {
-                        io::Error::other("Explicit corpus project requires a case manifest")
-                    })?;
-                    if prefix == COMPANION_SCHEMA_PROJECT {
-                        companion_schema_project(Path::new("."), case, root, &paths)?
-                    } else {
-                        explicit_corpus_project(Path::new("."), case, root, &paths, fixture)?
-                    }
-                } else {
-                    Project::discover(root, &[])?
-                };
-                let case = case.filter(|_| {
-                    (CORPUS_MANIFEST_PROJECTS.contains(&prefix) || explicit || directory_check)
-                        && paths.first().is_some_and(|p| *p < "case.toml")
-                        && paths.last().is_some_and(|p| *p > "case.toml")
-                });
-                write_project_sources(out, &project, &paths, prefix, case)?;
-                emitted_case = case;
-                count += paths.len();
-            }
-            continue;
-        }
-        count += 1;
-        if let Some(batch) = observed.remove(path) {
-            out.write_all(&batch)?;
-            continue;
-        }
-        let bytes = fs::read(path)?;
-        match std::str::from_utf8(&bytes) {
-            Ok(text) => module(out, path, text)?,
-            Err(_) => writeln!(out, "fact(invalid_utf8({})).", atom(path))?,
-        }
-    }
-    if count == 0 || cases == 0 {
-        return Err(io::Error::other(
-            "No corpus inputs: run the oracle from the repository root",
-        ));
-    }
-    writeln!(out, "fact(end_corpus({cases},{count})).")
+    corpus_stream::write_tracked_corpus(out, &files)
 }
+
 fn write_case(out: &mut impl Write, path: &str) -> io::Result<()> {
     writeln!(out, "fact(case({})).", atom(path))
 }

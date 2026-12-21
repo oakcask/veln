@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::ResultRecovery;
 use std::collections::HashMap;
 
 pub(crate) fn infer_match_scrutinee_type_from_constructor_patterns(
@@ -320,13 +321,11 @@ pub(super) fn apply_selected_constraints_to_pattern(
 pub(super) fn apply_pattern_result_facts(
     pattern: &Pattern,
     ty: &Type,
-    recovery: Option<&crate::semantic_model::ResultRecovery>,
-    constraints: Option<&crate::semantic_model::ResultRecovery>,
+    recovery: Option<&ResultRecovery>,
+    constraints: Option<&ResultRecovery>,
     bindings: &mut [Binding],
     context: Option<PatternResultContext<'_>>,
 ) {
-    use crate::semantic_model::ResultRecovery;
-
     let recovery = recovery.filter(|fact| fact.has_recovery());
     let constraints = constraints.filter(|fact| fact.has_recovery());
     if bindings.is_empty() || (recovery.is_none() && constraints.is_none()) {
@@ -336,60 +335,61 @@ pub(super) fn apply_pattern_result_facts(
         .iter_mut()
         .map(|binding| (binding.name.clone(), binding))
         .collect::<HashMap<_, _>>();
-    fn apply(
-        pattern: &Pattern,
-        ty: &Type,
-        recovery: Option<&ResultRecovery>,
-        constraints: Option<&ResultRecovery>,
-        by_name: &mut HashMap<String, &mut Binding>,
-        context: Option<PatternResultContext<'_>>,
-    ) {
-        match &pattern.kind {
-            PatternKind::Binding(name) => {
-                if let Some(binding) = by_name.get_mut(name) {
-                    if let Some(recovery) = recovery {
-                        binding.private_recovery_only = recovery.clone();
-                    }
-                    if let Some(constraints) = constraints {
-                        binding.private_selected_constraints = Some(constraints.clone());
-                    }
+    propagate_pattern_result_facts(pattern, ty, recovery, constraints, &mut by_name, context);
+}
+
+fn propagate_pattern_result_facts(
+    pattern: &Pattern,
+    ty: &Type,
+    recovery: Option<&ResultRecovery>,
+    constraints: Option<&ResultRecovery>,
+    by_name: &mut HashMap<String, &mut Binding>,
+    context: Option<PatternResultContext<'_>>,
+) {
+    match &pattern.kind {
+        PatternKind::Binding(name) => {
+            if let Some(binding) = by_name.get_mut(name) {
+                if let Some(recovery) = recovery {
+                    binding.private_recovery_only = recovery.clone();
+                }
+                if let Some(constraints) = constraints {
+                    binding.private_selected_constraints = Some(constraints.clone());
                 }
             }
-            PatternKind::Record(fields) => {
-                for field in fields {
-                    apply(
-                        &field.pattern,
-                        ty.record_field(&field.name).unwrap_or(&Type::Unknown),
-                        recovery.map(|fact| fact.field(&field.name)).as_ref(),
-                        constraints.map(|fact| fact.field(&field.name)).as_ref(),
-                        by_name,
-                        context,
-                    );
-                }
-            }
-            PatternKind::Constructor { name, args, .. } => {
-                let Some(constructor) = context.and_then(|context| context.constructor(name, ty))
-                else {
-                    return;
-                };
-                let owner = constructor.descriptor.identity();
-                let variant = &constructor.variant.name;
-                for (index, arg) in args.iter().enumerate() {
-                    let payload_fact = |fact: &ResultRecovery| {
-                        private_payload_constraints(fact, &owner, variant, index)
-                    };
-                    apply(
-                        arg,
-                        &adt::payload_type(ty, constructor, index).unwrap_or(Type::Unknown),
-                        recovery.map(payload_fact).as_ref(),
-                        constraints.map(payload_fact).as_ref(),
-                        by_name,
-                        context,
-                    );
-                }
-            }
-            _ => {}
         }
+        PatternKind::Record(fields) => {
+            for field in fields {
+                propagate_pattern_result_facts(
+                    &field.pattern,
+                    ty.record_field(&field.name).unwrap_or(&Type::Unknown),
+                    recovery.map(|fact| fact.field(&field.name)).as_ref(),
+                    constraints.map(|fact| fact.field(&field.name)).as_ref(),
+                    by_name,
+                    context,
+                );
+            }
+        }
+        PatternKind::Constructor { name, args, .. } => {
+            let Some(constructor) = context.and_then(|context| context.constructor(name, ty))
+            else {
+                return;
+            };
+            let owner = constructor.descriptor.identity();
+            let variant = &constructor.variant.name;
+            for (index, arg) in args.iter().enumerate() {
+                let payload_fact = |fact: &ResultRecovery| {
+                    private_payload_constraints(fact, &owner, variant, index)
+                };
+                propagate_pattern_result_facts(
+                    arg,
+                    &adt::payload_type(ty, constructor, index).unwrap_or(Type::Unknown),
+                    recovery.map(payload_fact).as_ref(),
+                    constraints.map(payload_fact).as_ref(),
+                    by_name,
+                    context,
+                );
+            }
+        }
+        _ => {}
     }
-    apply(pattern, ty, recovery, constraints, &mut by_name, context);
 }

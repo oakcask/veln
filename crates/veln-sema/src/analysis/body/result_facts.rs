@@ -1,6 +1,12 @@
 use super::*;
 use crate::types::EffectExpressionResultFacts;
 
+#[derive(Default)]
+pub(super) struct DivisorRefusals {
+    pub(super) operators: BTreeSet<NodeId>,
+    calls: BTreeSet<NodeId>,
+}
+
 impl FunctionChecker<'_> {
     // Keep result-fact and scratch-binding payloads off recursive call frames.
     #[inline(never)]
@@ -35,7 +41,23 @@ impl FunctionChecker<'_> {
             } => right.node_id,
             _ => expr.node_id,
         };
-        self.rejected_divisor_call_results.contains(&node)
+        self.divisor_refusals.calls.contains(&node)
+    }
+
+    pub(super) fn retain_call_divisor_refusal(&mut self, expr: &Expr, diagnostic_start: usize) {
+        if self.diagnostics[diagnostic_start..]
+            .iter()
+            .any(|diagnostic| {
+                matches!(
+                    diagnostic.id.as_str(),
+                    "type.division_by_zero" | "type.remainder_by_zero"
+                )
+            })
+        {
+            // A fixed result type still has no value to compare with the
+            // caller's context after argument evaluation was refused.
+            self.divisor_refusals.calls.insert(expr.node_id);
+        }
     }
 
     #[inline(never)]
@@ -111,7 +133,7 @@ impl FunctionChecker<'_> {
     fn failed_producer_may_have_recovery(&self, expr: &Expr) -> bool {
         let mut pending = vec![expr];
         while let Some(value) = pending.pop() {
-            if self.rejected_divisor_results.contains(&value.node_id) {
+            if self.divisor_refusals.operators.contains(&value.node_id) {
                 return true;
             }
             match &value.kind {
