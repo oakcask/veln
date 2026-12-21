@@ -2320,11 +2320,26 @@ using the observed call result or observed argument types. The
 [wire tests](typing-facts-tests.pl) reject both a forged admission of
 `fixed(false)` and a forged refusal of `fixed(1)` when `fixed` takes `Int`,
 even without an observed call result. If the call is applicable, the selected
-return type still requires the divisor refusal for `fixed(1) / 0`. A missing
-call decision or a genuinely inapplicable call does not establish the
-operand type through this certificate. Calls through local bindings,
-pipelines, and arguments that must themselves be checked for a refused
-evaluation are outside this proof.
+return type still requires the divisor refusal for `fixed(1) / 0`. A proved
+inapplicable call supplies no result. Thus `fixed(false) / 0` is `blocked`,
+while a resultless field containing `fixed(false)` does not compete with a
+typed field from another arm. The comparison rejects an added diagnostic at
+the first site and a removed diagnostic at the second. A missing decision or
+unproved applicability instead leaves a gap. Calls through local bindings,
+pipelines, and arguments requiring a refusal check are outside this proof.
+
+An independently typed vector sibling can complete an empty vector element,
+and a typed vector peer can complete the literal `[]` in equality. A read of
+`let a = []` needs a separate completion proof. For a standalone fixed call
+with a direct read and otherwise independently typed scalar arguments, the
+written vector parameter supplies a candidate. Only a proved applicable call
+completes subsequent reads. A proved rollback does not complete the binding,
+and a later successful call does not retype earlier reads.
+
+Whole-record results with different label sets use `contributed_bound`: the
+comparison requires an original arm type that accepts every contribution. It
+does not form a record by intersecting the fields. The rules for selecting a
+field still distinguish a resultless arm from competing field types.
 
 Each guard in an `if` must independently establish `Bool`, with or without
 an `else`. A proved non-Boolean guard supplies no conditional result. A guard
@@ -2353,9 +2368,13 @@ scrutinee's independently established type. A proved ill-typed scrutinee
 blocks result evidence. An unsupported scrutinee leaves a gap. A typed
 scrutinee still supplies evidence when its evaluation is refused. A selected
 `Some(payload)` can establish its whole type from the payload's independent
-type even when the constructor cannot be evaluated. A payload with no
-established type does not supply that witness. A refusal inside an arm is
-checked independently of the enclosing `match`.
+type even when the constructor cannot be evaluated. A selected source
+constructor with fixed payload types likewise keeps its type when independently
+typed arguments fit the declaration but evaluation is refused. Pattern
+bindings follow the resolved owner, tag and payload position in that type,
+not a rejected actual argument or the reported recovery singleton. An argument
+with no established type does not supply that witness. A refusal inside an arm
+is checked independently of the enclosing `match`.
 
 In a `match` arm, the comparison uses the resolved binding identity to
 follow the pattern's path into the scrutinee, not the observed binding type

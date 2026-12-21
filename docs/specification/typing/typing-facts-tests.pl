@@ -536,6 +536,7 @@ test(variadic_recovery_positions) :-
 :- use_module('source-variance.pl').
 :- use_module('direct-calls.pl',[index_calls/3]).
 :- use_module('operator-certificates.pl',[check_operator/6]).
+:- use_module('divisor-type-evidence.pl',[index_divisor_vector_reads/4,divisor_operand_evidence/7]).
 :- begin_tests(certificates).
 
 rules(Rules) :-
@@ -2587,11 +2588,11 @@ test(divisor_call_requires_diagnostic_without_observed_result,
 test(divisor_refused_call_does_not_supply_result_evidence,
      [forall((divisor_operator_infix(_,Infix), member(Arguments,["false","","1, 2"]),
               member(Observed-CallStatus,[int-"refused call: 1",none-"missing call: 1"])))]) :-
-    call_divisor_facts(Infix,Arguments,Facts,site(_,Call,_,_)),
+    call_divisor_facts(Infix,Arguments,Facts,site(Outer,Call,_,_)),
     with_call_result(Facts,Call,Observed,Changed),
     certificate(Changed,Summary),
     assertion(sub_string(Summary,_,_,_,CallStatus)),
-    assertion(\+ sub_string(Summary,_,_,_,"refused binary:")).
+    test_divisor_status(Changed,Outer,Status), assertion(Status == blocked).
 
 test(divisor_without_independent_call_argument_is_not_certified,
      [forall(divisor_operator_infix(Op,Infix))]) :-
@@ -2599,6 +2600,101 @@ test(divisor_without_independent_call_argument_is_not_certified,
     forge_divisor_application(Facts,Op,Call,Arg,Right,none,Forged),
     selectchk(node(_,Arg,bool,[],_,_,_),Forged,Unproved),
     test_divisor_status(Unproved,Outer,Status), assertion(Status == unsupported).
+
+% Mutate only the divisor observation. The retained fixed-call decision is
+% identical before and after the mutation for both result selections.
+fixed_divisor_observation_facts(direct,Infix,Facts,Outer,Right) :-
+    call_divisor_facts(Infix,"false",Facts,site(Outer,_,_,Right)).
+fixed_divisor_observation_facts(field,Infix,Facts,Outer,Right) :-
+    format(string(Source), 'fn fixed(x: Int) -> Int~n x~nend~nfn sample(flag: Bool) -> Int~n if flag~n  {item: 1}~n else~n  {item: fixed(false)}~n end.item ~s 0~nend~nfn incompatible() -> Int~n false~nend~n', [Infix]),
+    module_facts(Source,Facts),
+    memberchk(signature(F,sample,_,int,[],_),Facts),
+    memberchk(root(F,expr,Outer),Facts),
+    memberchk(node(F,Outer,binary(_),[_,Right],_,_,_),Facts).
+
+test(fixed_divisor_observation_mutation,
+     [forall((divisor_operator_infix(Op,Infix), member(Form-Gate,[direct-blocked,field-refused])))]) :-
+    fixed_divisor_observation_facts(Form,Infix,Facts,Outer,Right),
+    test_divisor_status(Facts,Outer,Status), assertion(Status == Gate),
+    certificate(Facts,_),
+    ( Form == direct ->
+        Edited = [refused_divisor(Right,Op)|Facts], Error = divisor_operand_evidence(Op,no_result,known(int),Op)
+    ; selectchk(refused_divisor(Right,Op),Facts,Edited), Error = missing_divisor_refusal(Op) ),
+    catch((certificate(Edited,_), Actual = no_error), error(invalid_certificate(test,Right,Reason),_), Actual = Reason),
+    assertion(Actual == Error).
+
+% Named rows check the very same source sites in both the compiler facts and
+% the model. Clearing all node types leaves the type proof unchanged. Even
+% nonzero rows require independent Int inputs, not merely an absent diagnostic.
+test(divisor_completed_source_results,
+     [forall((divisor_operator_infix(Op,Infix), completed_source_cases(Family,Infix,Source,Rows)))]) :-
+    module_facts(Source,Facts),
+    maplist(hide_aggregate_observation,Facts,NoObservation),
+    rules(Rules), index_rules(Rules,Model),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,test,NoObservation), index_divisor_vector_reads(Model,I,test,NoObservation),
+          forall(member(Name-Expected,Rows),
+              ( memberchk(signature(F,Name,_,_,_,Failed),Facts),
+                findall(Node,(Node = node(F,_,binary(Op),_,_,_,_), member(Node,Facts)),Nodes),
+                ( maplist(=(synthesized-int_operands),Expected) -> assertion(Name-Failed == Name-false)
+                ; assertion(Name-Failed == Name-true) ),
+                assertion(same_length(Nodes,Expected)),
+                maplist(check_completed_divisor_site(Family,Name,Model,I,Facts),Nodes,Expected) )) ),
+        trie_destroy(I)).
+
+check_completed_divisor_site(Family,Name,Rules,I,Facts,Node,Expected) :-
+    Expected = Gate-Evidence,
+    Node = node(F,N,_,[L,R],_,_,_),
+    divisor_operand_evidence(Rules,I,test,F,L,R,Proved),
+    assertion(Family-Name-N-Proved == Family-Name-N-Evidence),
+    test_divisor_status(Facts,N,Status), assertion(Family-Name-N-Status == Family-Name-N-Gate).
+
+completed_source_cases(vectors,Infix,Source,Rows) :-
+    Header = "fn fit(xs: Vec<Int>) -> ()\n ()\nend\nfn bad_fit(xs: Vec<Bool>, flag: Bool) -> ()\n ()\nend\n",
+    Vector = "Vec<Int>", Nested = "Vec<Vec<Int>>", Blocked = blocked(no_result,known(int)),
+    Rows0 = [row(nested,Nested,"","[[], [1]] == peer",0,refused-int_operands),
+             row(nested_nonzero,Nested,"","[[], [1]] == peer",1,synthesized-int_operands),
+             row(nested_incompatible,"Vec<Vec<Bool>>","","[[], [1]] == peer",0,blocked-Blocked),
+             row(direct,Vector,"","[] == [1]",0,refused-int_operands),
+             row(direct_nonzero,Vector,"","[1] != []",1,synthesized-int_operands),
+             row(direct_incompatible,Vector,"","[] == false",0,blocked-Blocked),
+             row(fitted,Vector," fit(a)\n","a == peer",0,refused-int_operands),
+             row(fitted_nonzero,Vector," fit(a)\n","a == peer",1,synthesized-int_operands),
+             row(fitted_incompatible,"Vec<Bool>"," fit(a)\n","a == peer",0,blocked-Blocked),
+             row(rolled_back,"Vec<Bool>"," bad_fit(a, 1)\n","a == peer",0,blocked-Blocked),
+             row(refitted,Vector," bad_fit(a, 1)\n fit(a)\n","a == peer",0,refused-int_operands)],
+    maplist(vector_source_row(Infix),Rows0,Parts,VectorRows),
+    format(string(Ordered), 'fn ordered(peer: Vec<Int>, wrong: Vec<Bool>) -> Int~n let a = []~n bad_fit(a, 1)~n let before = if a == wrong~n  1~n else~n  2~n end~n let ignored = before ~s 0~n fit(a)~n let after = if a == peer~n  1~n else~n  2~n end~n after ~s 0~nend~n', [Infix,Infix]),
+    append(VectorRows,[ordered-[blocked-Blocked,refused-int_operands]],Rows),
+    atomics_to_string([Header,Ordered|Parts],Source).
+
+completed_source_cases(records,Infix,Source,Rows) :-
+    Narrow = "{item: 1}", Wide = "{item: 2, extra: false}", Blocked = blocked(no_result,known(int)),
+    Rows0 = [row(narrow_first,Narrow,Wide,Narrow,0,refused-int_operands),
+             row(wide_first,Wide,Narrow,Narrow,0,refused-int_operands),
+             row(nonzero,Wide,Narrow,Narrow,1,synthesized-int_operands),
+             row(incompatible,Wide,Narrow,"{item: false}",0,blocked-Blocked),
+             row(no_candidate,Wide,"{item: 1, other: false}",Narrow,0,blocked-Blocked)],
+    maplist(record_source_row(Infix),Rows0,Parts,Rows),
+    atomics_to_string(Parts,Source).
+
+completed_source_cases(constructors,Infix,Source,Rows) :-
+    format(string(Source), 'type Flag~n Flagged(Bool)~nend~ntype Box~n Boxed(Int)~nend~nfn incompatible() -> Int~n match Flagged(1)~n  Flagged(value) => value ~s 0~n end~nend~nfn boolean() -> Int~n match Flagged(true)~n  Flagged(value) => value ~s 0~n end~nend~nfn integer() -> Int~n match Boxed(1)~n  Boxed(value) => value ~s 0~n end~nend~nfn refused_payload(x: Int) -> Int~n let y = match Boxed(x ~s 0)~n  _ => 1~n end~n y ~s 0~nend~nfn nonzero_payload(x: Int) -> Int~n let y = match Boxed(x ~s 1)~n  _ => 1~n end~n y ~s 0~nend~n',
+        [Infix,Infix,Infix,Infix,Infix,Infix,Infix]),
+    Rows = [incompatible-[blocked-blocked(no_result,known(int))],
+            boolean-[blocked-blocked(known(bool),known(int))],
+            integer-[refused-int_operands],
+            refused_payload-[refused-int_operands,refused-int_operands],
+            nonzero_payload-[synthesized-int_operands,refused-int_operands]].
+
+vector_source_row(Infix,row(Name,Peer,Calls,Guard,Divisor,Expected),Source,Name-[Expected]) :-
+    ( Calls == "" -> Prefix = "" ; Prefix = " let a = []\n" ),
+    format(string(Source), 'fn ~w(peer: ~s) -> Int~n~s~s let y = if ~s~n  1~n else~n  2~n end~n y ~s ~d~nend~n',
+        [Name,Peer,Prefix,Calls,Guard,Infix,Divisor]).
+
+record_source_row(Infix,row(Name,Then,Else,Peer,Divisor,Expected),Source,Name-[Expected]) :-
+    format(string(Source), 'fn ~w(flag: Bool) -> Int~n let rec = if flag~n  ~s~n else~n  ~s~n end~n let y = if rec == ~s~n  1~n else~n  2~n end~n y ~s ~d~nend~n',
+        [Name,Then,Else,Peer,Infix,Divisor]).
 
 % The outer conditional has an Int branch and an inner if without else.
 % The observed types are held fixed across changes to the source evidence.
@@ -2781,7 +2877,8 @@ test_divisor_status(Facts,Arm,Status) :-
     Node = node(_,Arm,binary(_),_,_,_,_), memberchk(Node,Facts),
     rules(Rules), index_rules(Rules,Index),
     setup_call_cleanup(trie_new(I),
-        ( index_calls(I,test,Facts), check_operator(Index,I,test,Node,true,Status) ),
+        ( index_calls(I,test,Facts), index_divisor_vector_reads(Index,I,test,Facts),
+          check_operator(Index,I,test,Node,true,Status) ),
         trie_destroy(I)).
 
 % Keep the recovery result and diagnostic intact when removing the source

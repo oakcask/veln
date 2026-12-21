@@ -1,10 +1,12 @@
-:- module(divisor_type_evidence, [index_divisor_evidence/2, divisor_operand_evidence/7]).
+:- module(divisor_type_evidence, [index_divisor_evidence/2, index_divisor_vector_reads/4, divisor_operand_evidence/7]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
 :- use_module('source-joins.pl',[source_inference/4]).
 :- use_module('collection-certificates.pl',[columns/3]).
-:- use_module('direct-calls.pl',[source_fixed_call_result/6]).
+:- use_module('direct-calls.pl',[source_fixed_call_result/6,source_fixed_vector_application/8]).
+:- use_module('source-payloads.pl',[selected_payloads/6]).
+:- use_module(library(ordsets),[ord_subset/2]).
 
 % These facts describe written types and source paths, not the compiler's
 % synthesized types. Index every source once; visiting a projection must not
@@ -58,6 +60,51 @@ index_field(I,Id,Label,Child) :-
     ( trie_lookup(I,divisor_field(Id,Label),_) -> trie_update(I,divisor_field(Id,Label),ambiguous)
     ; trie_insert(I,divisor_field(Id,Label),child(Child)) ).
 
+% Replay the small source fragment in which a standalone fixed invocation
+% can complete `let a = []`. Keep per-read evidence: a later successful
+% attempt must not change the meaning of an earlier read. Do not even walk
+% this index for sources with no unannotated empty-vector initializer.
+index_divisor_vector_reads(Rules,I,Path,Facts) :-
+    ( member(root(F,let(binding(_,_),none),N),Facts),
+      trie_lookup(I,node(N),value(F,vec,_,_)), trie_lookup(I,divisor_collection(N),[]) ->
+        foldl(index_vector_read(Rules,I,Path),Facts,none,_)
+    ; true ).
+
+index_vector_read(_,I,_,root(F,Kind,N),_,root(F,Kind,N)) :- !,
+    ( Kind = let(binding(Key,_),none), trie_lookup(I,divisor_collection(N),[]),
+      trie_lookup(I,node(N),value(F,vec,_,_)) ->
+        trie_insert(I,divisor_vector_state(F,Key),pending)
+    ; true ).
+index_vector_read(Rules,I,Path,node(F,N,call,[_|Args],_,_,_),root(F,expr,N),none) :- !,
+    ( \+ trie_lookup(I,defer_line(N),true),
+      once((member(Id,Args), trie_lookup(I,node(Id),value(F,local(Key,_),_,_)),
+            trie_lookup(I,divisor_vector_state(F,Key),pending))),
+      source_fixed_vector_application(Rules,I,Path,F,N,Args,Applicable,Read) ->
+        commit_vector_read(I,F,Applicable,Read)
+    ; true ).
+index_vector_read(_,I,_,node(F,Id,binary(Op),[L,R],_,_,_),_,none) :-
+    memberchk(Op,['Equal','NotEqual']), !,
+    trie_update(I,divisor_equality_operand(F,L),Id),
+    trie_update(I,divisor_equality_operand(F,R),Id).
+index_vector_read(_,I,_,node(F,Id,local(Key,_),_,_,_,_),_,none) :- !,
+    ( trie_lookup(I,divisor_vector_state(F,Key),State),
+      \+ trie_lookup(I,divisor_vector_argument(F,Id),true) ->
+        ( State = known(T) -> trie_insert(I,divisor_vector_read(F,Id),known(T))
+        ; State == pending ->
+            ( trie_lookup(I,divisor_equality_operand(F,Id),_) ->
+                trie_insert(I,divisor_vector_read(F,Id),no_result)
+            ; trie_update(I,divisor_vector_state(F,Key),unknown) )
+        ; true )
+    ; true ).
+index_vector_read(_,_,_,_,_,none).
+
+commit_vector_read(I,F,Applicable,read(Id,Key,T)) :-
+    trie_insert(I,divisor_vector_argument(F,Id),true),
+    ( Applicable == true ->
+        trie_update(I,divisor_vector_state(F,Key),known(T)),
+        trie_insert(I,divisor_vector_read(F,Id),known(T))
+    ; true ).
+
 divisor_operand_evidence(Rules,I,Path,F,L,R,Evidence) :-
     type_evidence(Rules,I,Path,F,L,whole,Left),
     type_evidence(Rules,I,Path,F,R,whole,Right),
@@ -89,8 +136,11 @@ source_type(Rules,I,Path,F,Id,Selection,Evidence) :-
 
 shape_type(K,_,_,_,_,_,Selection,Evidence) :-
     modeled_feature(literal(K)), !, selected_type(K,Selection,Evidence).
-shape_type(local(Key,_),Rules,I,Path,F,_,Selection,Evidence) :- !,
-    ( trie_lookup(I,divisor_parameter(F,Key),parameter(Rest,Wire)),
+shape_type(local(Key,_),Rules,I,Path,F,Read,Selection,Evidence) :- !,
+    ( trie_lookup(I,divisor_vector_read(F,Read),Found) ->
+        ( Found = known(T) -> selected_type(T,Selection,Evidence) ; Evidence = Found )
+    ; trie_lookup(I,divisor_vector_state(F,Key),_) -> Evidence = unknown
+    ; trie_lookup(I,divisor_parameter(F,Key),parameter(Rest,Wire)),
       \+ trie_lookup(I,omitted_parameter(F,Key),true) ->
         parameter_type(Rules,Key,Rest,Wire,Selection,Evidence)
     ; trie_lookup(I,divisor_binding(Key),Binding),
@@ -107,27 +157,19 @@ shape_type(name(_),_,I,_,_,Id,Selection,Evidence) :-
 shape_type(name(_),_,I,_,_,Id,Selection,Evidence) :- !,
     trie_lookup(I,module_value_reference(Id),Key), trie_lookup(I,published_module_value(Key),Wire),
     written_type(Wire,Selection,Evidence).
-% A selected constructor supplies the owner, tag and positions, not the
-% payload's type. Keep a resultless payload separate from a missing selection.
-shape_type(call,Rules,I,_,F,Id,constructor_selection,known(Constructor)) :- !,
-    source_constructor(Rules,I,F,Id,Constructor).
-shape_type(call,Rules,I,Path,F,Id,payload(Pattern,Arity,N,Rest),Evidence) :- !,
-    type_evidence(Rules,I,Path,F,Id,constructor_selection,known(Constructor)),
-    matches_pattern(Pattern,Arity,Constructor),
-    trie_lookup(I,divisor_call_arguments(Id),Args), nth0(N,Args,Arg),
-    type_evidence(Rules,I,Path,F,Arg,Rest,Evidence).
+% The selected owner and tag choose a declaration, not a payload type.
+% Only compatible inputs establish a constructor type or its pattern slots.
 shape_type(call,Rules,I,Path,F,Id,Selection,Evidence) :-
-    source_constructor(Rules,I,F,Id,constructor(builtin,'Option','Some',1)), !,
-    trie_lookup(I,divisor_call_arguments(Id),[Arg]),
-    type_evidence(Rules,I,Path,F,Arg,whole,Payload),
-    ( Payload = known(T) ->
-        once(derive(Rules,inferred_constructor(builtin('Some'),[T],Result),_)),
-        selected_type(Result,Selection,Evidence)
-    % A contextual payload must not masquerade as the enclosing expression.
-    ; incomplete_evidence(Payload) -> Evidence = unknown
-    ; Evidence = Payload ).
+    source_constructor(I,F,Id,Constructor,Args), !,
+    maplist(input_evidence(Rules,I,Path,F),Args,Inputs),
+    construction_evidence(Rules,I,Constructor,Inputs,Result),
+    ( Result = known(T) -> declared_selection(Rules,I,T,Selection,Evidence)
+    ; Result == no_result,
+      inferred_payload_conflict(Rules,I,Path,F,Constructor,Args,Selection) -> Evidence = conflict
+    ; Evidence = Result ).
 shape_type(call,Rules,I,Path,F,Id,Selection,Evidence) :- !,
-    source_fixed_call_result(Rules,I,Path,F,Id,Wire), written_type(Wire,Selection,Evidence).
+    source_fixed_call_result(Rules,I,Path,F,Id,Result),
+    ( Result = known(T) -> selected_type(T,Selection,Evidence) ; Evidence = Result ).
 shape_type(perform(_,Name),Rules,I,_,_,Id,Selection,Evidence) :- !,
     trie_lookup(I,divisor_nullary_perform(Id),true),
     trie_lookup(I,performed(Id),operation(Effect,Name,[],Wire,_)),
@@ -160,7 +202,8 @@ shape_type(vec,_,I,_,_,Id,whole,contextual_empty_vector) :-
 shape_type(vec,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,divisor_collection(Id),Ids), Ids = [_|_],
     maplist(input_evidence(Rules,I,Path,F),Ids,Raw),
-    complete_contextual(Rules,contextual_none,Raw,Elements),
+    complete_contextual(Rules,contextual_none,Raw,Options),
+    complete_contextual(Rules,contextual_empty_vector,Options,Elements),
     collection_type(Rules,I,vec(Elements),Selection,Evidence).
 shape_type(dict,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,divisor_collection(Id),Ids), Ids = [_,_|_], columns(Ids,Keys,Values),
@@ -195,7 +238,8 @@ shape_type(try,Rules,I,Path,F,Id,Selection,Evidence) :- !,
       propagation_type(Rules,I,F,Operand,Selection,Evidence) ).
 shape_type(Op,Rules,I,Path,F,Id,Selection,Evidence) :-
     operator_inputs(I,Id,Op,Ids),
-    maplist(input_evidence(Rules,I,Path,F),Ids,Inputs),
+    maplist(input_evidence(Rules,I,Path,F),Ids,Raw),
+    operator_context(Rules,Op,Raw,Inputs),
     % A conflict in an operand is not a competing result of its operator.
     ( ( memberchk(conflict,Inputs) ; memberchk(no_result,Inputs) ) -> Evidence = no_result
     ; maplist(known,Inputs,Types), modeled_feature(operator(Op,Types,ordinary)) ->
@@ -285,17 +329,61 @@ select_path([payload(Names,Arity,N)|Rest],I,arm(M,A),Before,Selection,payload(Pa
     ; Names = [Tag], Pattern = bare(Tag) ),
     select_path(Rest,I,arm(M,A),[payload(N)|Before],Selection,Payload).
 
-source_constructor(Rules,I,F,Id,constructor(Owner,Name,Tag,Arity)) :-
+source_constructor(I,F,Id,constructor(Owner,Name,Tag,Arity),Args) :-
     trie_lookup(I,selected_constructor(Id),selected(Owner,Name,Tag)),
+    \+ trie_lookup(I,decision(Id),_),
     trie_lookup(I,call_callee(Id),C), trie_lookup(I,node(C),value(F,name(_),_,_)),
     \+ trie_lookup(I,pipeline_rhs(Id),true),
-    trie_lookup(I,divisor_call_arguments(Id),Args), length(Args,Arity),
-    constructor_arity(Rules,I,Owner,Name,Tag,Arity).
+    trie_lookup(I,divisor_call_arguments(Id),Args), length(Args,Arity).
 
-constructor_arity(Rules,_,builtin,Name,Tag,Arity) :-
-    length(Payloads,Arity), once(derive(Rules,constructor_payloads(adt(builtin,Name,_),Tag,Payloads),_)).
-constructor_arity(_,I,resolved(Owner),_,Tag,Arity) :-
-    trie_lookup(I,payloads(Owner,Tag),descriptor(_,_,_,_,Payloads)), length(Payloads,Arity).
+% An argument with a type may have failed evaluation. This check only
+% retains the constructor's type; it does not check or publish admission.
+construction_evidence(Rules,I,Constructor,Inputs,Evidence) :-
+    ( maplist(known,Inputs,Types), constructor_base(Rules,I,Constructor,Types,Base,Slots),
+      maplist(scoped_comparable(I),Types,Slots) ->
+        Constructor = constructor(_,_,Tag,_),
+        ( once(derive_scoped(Rules,I,inputs(Slots,Types),_)) -> Evidence = known(singleton(Base,Tag))
+        ; Evidence = no_result )
+    ; member(Input,Inputs), memberchk(Input,[no_result,conflict]) -> Evidence = no_result
+    ; Evidence = unknown ).
+
+constructor_base(Rules,_,constructor(builtin,'Option','Some',1),[T],Base,[T]) :-
+    once(derive(Rules,inferred_constructor(builtin('Some'),[T],singleton(Base,'Some')),_)).
+constructor_base(Rules,I,constructor(resolved(Owner),_,Tag,Arity),Types,Base,Slots) :-
+    Declaration = source(Owner,Tag,Bs,Templates),
+    trie_lookup(I,payloads(Owner,Tag),descriptor(Owner,Tag,_,Bs,Templates)),
+    ( Bs == [] -> Base = adt(owner(resolved,Owner),Owner,[])
+    ; modeled_feature(inferred_declaration(Declaration)),
+      once(derive(Rules,inferred_constructor(Declaration,Types,singleton(Base,Tag)),_)) ),
+    selected_payloads(Rules,I,Base,Owner,Tag,Slots), length(Slots,Arity).
+
+% A direct inferred binder contributes only its own payload. Failure to
+% infer its whole type does not erase a conflict proved at a selected field.
+% This is negative evidence only: no known slot can bypass applicability.
+inferred_payload_conflict(Rules,I,Path,F,Constructor,Args,payload(Pattern,Arity,N,Rest)) :-
+    Constructor = constructor(resolved(Owner),_,Tag,Arity),
+    matches_pattern(Pattern,Arity,Constructor),
+    trie_lookup(I,payloads(Owner,Tag),descriptor(Owner,Tag,_,Bs,Templates)),
+    modeled_feature(inferred_declaration(source(Owner,Tag,Bs,Templates))),
+    nth0(N,Args,Arg), type_evidence(Rules,I,Path,F,Arg,Rest,conflict).
+
+% Follow positions in the resolved payload type, including nested patterns.
+% A qualified pattern must identify the same declaration as the selected type.
+declared_selection(Rules,I,T,payload(Pattern,Arity,N,Rest),Evidence) :- !,
+    constructor_slots(Rules,I,T,Constructor,Slots),
+    matches_pattern(Pattern,Arity,Constructor), nth0(N,Slots,Slot),
+    declared_selection(Rules,I,Slot,Rest,Evidence).
+declared_selection(Rules,I,T,constructor_selection,known(Constructor)) :- !,
+    constructor_slots(Rules,I,T,Constructor,_).
+declared_selection(Rules,I,record(Fields),field(Label,Rest),Evidence) :- !,
+    memberchk(Label-T,Fields), declared_selection(Rules,I,T,Rest,Evidence).
+declared_selection(_,_,T,Selection,Evidence) :- selected_type(T,Selection,Evidence).
+
+constructor_slots(Rules,_,singleton(B,Tag),constructor(builtin,Name,Tag,Arity),Slots) :-
+    B = adt(builtin,Name,_), once(derive(Rules,constructor_payloads(B,Tag,Slots),_)), length(Slots,Arity).
+constructor_slots(Rules,I,T,constructor(resolved(Owner),Owner,Tag,Arity),Slots) :-
+    T = singleton(adt(owner(resolved,Owner),Owner,_),Tag),
+    selected_payloads(Rules,I,T,Owner,Tag,Slots), length(Slots,Arity).
 
 % Only bare tags resolve relative to the known scrutinee constructor. A
 % qualified pattern needs its own resolution fact, including the full owner.
@@ -349,7 +437,7 @@ branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence) :-
         ( Shape = known(record_labels(Labels)) ->
             maplist(record_field_evidence(Rules,I,Path,F,Id),Labels,Pairs),
             complete_record(Pairs,Evidence)
-        ; Shape == conflict -> Evidence = conflict
+        ; Shape == conflict -> width_branch_type(Arms,Rules,I,Path,F,Evidence)
         ; arms_type(Arms,Rules,I,Path,F,whole,Evidence) )
     ; Selection = payload(Pattern,Arity,_,_) ->
         % A bare tag alone cannot join payloads of different owners.
@@ -357,6 +445,36 @@ branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence) :-
         matches_pattern(Pattern,Arity,Constructor),
         arms_type(Arms,Rules,I,Path,F,Selection,Evidence)
     ; arms_type(Arms,Rules,I,Path,F,Selection,Evidence) ).
+
+% Differing label sets cannot be merged field by field. A width join must
+% select an original arm type that accepts every arm. Keep field selections
+% on their separate evidence path, including proved resultless fields.
+width_branch_type(Arms,Rules,I,Path,F,Evidence) :-
+    maplist(arm_type(Rules,I,Path,F,labels),Arms,Shapes),
+    ( maplist(record_labels,Shapes,LabelSets), \+ width_candidate_labels(LabelSets) -> Evidence = conflict
+    ; maplist(arm_type(Rules,I,Path,F,whole),Arms,Inputs), maplist(known,Inputs,Types) ->
+        ( maplist(record_width,Types,Widths) -> width_record_join(Rules,I,Types,Widths,Evidence)
+        ; Evidence = conflict )
+    ; Evidence = unknown ).
+
+record_labels(known(record_labels(Labels)),Labels).
+width_candidate_labels(Sets) :-
+    map_list_to_pairs(length,Sets,Sized), min_member(_-Labels,Sized),
+    maplist(ord_subset(Labels),Sets).
+
+record_width(record(Fields),Width-record(Fields)) :- length(Fields,Width).
+
+width_record_join(Rules,I,Types,Widths,Evidence) :-
+    min_member(Min-_,Widths),
+    findall(T,member(Min-T,Widths),Narrowest), sort(Narrowest,Candidates),
+    ( maplist(comparable_bound(I,Types),Candidates) ->
+        findall(T,(member(T,Candidates),once(derive_scoped(Rules,I,contributed_bound(Types,T),_))),Bounds),
+        ( Bounds = [T] -> Evidence = known(T)
+        ; Bounds == [] -> Evidence = conflict
+        ; Evidence = unknown )
+    ; Evidence = unknown ).
+
+comparable_bound(I,Types,T) :- forall(member(A,Types),scoped_comparable(I,A,T)).
 
 arms_type(Arms,Rules,I,Path,F,Selection,Evidence) :-
     maplist(arm_type(Rules,I,Path,F,Selection),Arms,Raw),
@@ -414,6 +532,15 @@ unsupported_nominal_join([First|Rest]) :-
 variant_of_owner(Owner,Id,T,Args) :- variant_base(T,adt(Owner,Id,Args)).
 
 arm_type(Rules,I,Path,F,Selection,Arm,Evidence) :- type_evidence(Rules,I,Path,F,Arm,Selection,Evidence).
+
+% Equality completes a literal empty vector only from an independently
+% typed vector peer. A pending *local read* is not this source form.
+operator_context(Rules,binary(Op),Raw,Inputs) :-
+    memberchk(Op,['Equal','NotEqual']), !,
+    ( memberchk(contextual_empty_vector,Raw), member(known(T),Raw), T \= adt(builtin,'Vec',[_]) ->
+        Inputs = [no_result]
+    ; complete_contextual(Rules,contextual_empty_vector,Raw,Inputs) ).
+operator_context(_,_,Inputs,Inputs).
 
 operator_inputs(I,Id,binary(Op),[L,R]) :-
     Op \== 'PipeGreater', trie_lookup(I,numeric_shape_children(Id),[L,R]).

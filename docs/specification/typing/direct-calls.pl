@@ -1,4 +1,4 @@
-:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, check_recovery/4, check_argument_block_refusal/6, source_fixed_call_result/6, explicit/2]).
+:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, check_recovery/4, check_argument_block_refusal/6, source_fixed_call_result/6, source_fixed_vector_application/8, explicit/2]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -169,14 +169,37 @@ check_call(Rules,Index,Path,Body,Fact,Status) :-
         check_invocation(Rules,Index,Path,Body,Decision,Fact,Status)
     ; Status = unsupported ).
 
-% A divisor can need a call's type before the ordinary invocation check,
-% including when that check has no observed result. Derive applicability
-% from the selected written signature and independently typed arguments,
-% then compare it with the retained decision. Only a proved application
-% supplies result evidence. A typed argument can contain a refused evaluation,
-% so this proof covers only closed literals and written scalar parameter reads.
-source_fixed_call_result(Rules,I,Path,F,N,Return) :-
-    trie_lookup(I,decision(N),decision(Symbol,some(D),Arity,Admitted,Evidence)),
+% Reuse one applicability proof for divisor results and transactional vector
+% completion. Neither proof uses the synthesized result or argument types.
+% Except for direct delayed-vector reads, the inputs are closed literals or
+% written scalar parameters, so a typed but refused evaluation cannot commit.
+source_fixed_call_result(Rules,I,Path,F,N,Result) :-
+    source_fixed_signature(Rules,I,Path,F,N,Call,Ids),
+    maplist(source_closed_argument(Rules,I,F),Ids,Types),
+    source_fixed_application(Rules,I,Path,N,Call,Ids,Types,Applicable),
+    Call = fixed(_,_,T,_),
+    ( Applicable == true -> Result = known(T) ; Result = no_result ).
+
+% The ordered source pass calls this only for standalone calls that directly
+% use a pending local. The written parameter can fill a pending hole for
+% this attempt, but its type must not be published by a refused application.
+source_fixed_vector_application(Rules,I,Path,F,N,Ids,Applicable,Read) :-
+    source_fixed_signature(Rules,I,Path,F,N,Call,Ids),
+    Call = fixed(_,Ps,_,_), same_length(Ps,Ids),
+    maplist(vector_call_argument(Rules,I,F),Ids,Ps,Types,Slots),
+    exclude(==(none),Slots,[Read]),
+    source_fixed_application(Rules,I,Path,N,Call,Ids,Types,Applicable).
+
+vector_call_argument(Rules,I,F,Id,P,T,read(Id,Key,T)) :-
+    trie_lookup(I,node(Id),value(F,local(Key,_),_,_)),
+    trie_lookup(I,divisor_vector_state(F,Key),State), !,
+    ( State = known(T)
+    ; State == pending, T = P, T = adt(builtin,'Vec',[_]),
+      once(derive(Rules,delayed_vector_context(T),_)) ).
+vector_call_argument(Rules,I,F,Id,_,T,none) :- source_closed_argument(Rules,I,F,Id,T).
+
+source_fixed_signature(Rules,I,Path,F,N,fixed(Name,Ps,T,Decision),Ids) :-
+    trie_lookup(I,decision(N),Decision), Decision = decision(Symbol,some(D),_,_,_),
     \+ trie_lookup(I,pipeline_rhs(N),true),
     trie_lookup(I,call_callee(N),C), \+ trie_lookup(I,local_target(C),_),
     \+ trie_lookup(I,inferred_result(D),true),
@@ -186,20 +209,21 @@ source_fixed_call_result(Rules,I,Path,F,N,Return) :-
     \+ (member(param(K,_,_,_),Params), trie_lookup(I,omitted_parameter(D,K),true)),
     parameters(Params,Templates),
     call_types(Rules,I,Path,N,F,selected(D,Name),C,source(Templates,Return),fixed,Ps,T),
-    trie_lookup(I,divisor_call_arguments(N),Ids),
-    maplist(source_call_argument(Rules,I,F),Ids,Args,Accepted),
+    trie_lookup(I,divisor_call_arguments(N),Ids).
+
+source_fixed_application(Rules,I,Path,N,fixed(Name,Ps,T,Decision),Ids,Types,Applicable) :-
+    maplist(source_call_argument,Ids,Types,Args,Accepted),
     modeled_feature(scoped_direct(I,Ps,T,Args)),
     ( matches_arity(Ps,Ids) -> SourceArity = true ; SourceArity = false ),
     ( once(derive_scoped(Rules,I,fixed_arguments(Ps,Args),_)) -> Applicable = true
     ; Applicable = false ),
+    Decision = decision(_,_,Arity,Admitted,Evidence),
     ( Arity == SourceArity, Admitted == Applicable,
       % Only in-range arguments have recorded evidence on wrong-arity calls.
       ( SourceArity == false ; Evidence == Accepted ) -> true
-    ; invalid(Path,N,source_call_application(Name,Ps,Args)) ),
-    Applicable == true.
+    ; invalid(Path,N,source_call_application(Name,Ps,Args)) ).
 
-source_call_argument(Rules,I,F,Id,arg(T,accepted),evidence(Id,accepted)) :-
-    source_closed_argument(Rules,I,F,Id,T).
+source_call_argument(Id,T,arg(T,accepted),evidence(Id,accepted)).
 
 % The RHS has the invocation's own effects and decision. Its standalone
 % syntax does not have a separately synthesized type.
