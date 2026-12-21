@@ -23,11 +23,7 @@ pub(super) fn any_private_constraint_child_with_origin<'a, T: Copy + Default>(
     visitor: &mut impl FnMut(&'a Expr, Option<(&Type, T)>) -> bool,
 ) -> bool {
     match &expr.kind {
-        ExprKind::List(items) => {
-            let item_expected =
-                expected.and_then(|(ty, origin)| ty.vec_part().map(|item| (item, origin)));
-            items.iter().any(|item| visitor(item, item_expected))
-        }
+        ExprKind::List(items) => any_private_list_child(items, expected, visitor),
         ExprKind::Dict(entries) => any_private_dict_child(entries, expected, visitor),
         ExprKind::Record(fields) => any_private_record_child(fields, expected, visitor),
         ExprKind::Perform { args, .. } => args.iter().any(|arg| visitor(arg, None)),
@@ -83,6 +79,15 @@ pub(super) fn any_private_constraint_child_with_origin<'a, T: Copy + Default>(
         | ExprKind::Unit
         | ExprKind::TypeApply { .. } => false,
     }
+}
+
+fn any_private_list_child<'a, T: Copy>(
+    items: &'a [Expr],
+    expected: Option<(&Type, T)>,
+    visitor: &mut impl FnMut(&'a Expr, Option<(&Type, T)>) -> bool,
+) -> bool {
+    let item_expected = expected.and_then(|(ty, origin)| ty.vec_part().map(|item| (item, origin)));
+    items.iter().any(|item| visitor(item, item_expected))
 }
 
 fn any_private_dict_child<'a, T: Copy>(
