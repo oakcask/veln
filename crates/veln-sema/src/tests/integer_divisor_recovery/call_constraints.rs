@@ -1,5 +1,8 @@
+use super::super::analysis_fixture::{Fixture, from_module};
 use super::analyze;
 use crate::semantic_model::Type;
+use veln_diagnostics::Diagnostic;
+use veln_source::SourceFile;
 
 #[test]
 fn refused_application_does_not_publish_any_omitted_parameter() {
@@ -254,13 +257,14 @@ fn propagation_does_not_publish_the_result_of_a_refused_block() {
     }
 }
 
+const QUALIFIED: &str = "use helpers\n";
+const FIXED: &str = "fn fixed(flag: Bool, x: Int) -> ()\n  ()\nend\n";
+
 #[test]
 fn application_refusal_preserves_only_independent_signature_constraints() {
     // The markers surround the primary span, independently of the observed ID.
     const OMITTED: &str = "fn relay(value, other: Int) -> ()\n  ()\nend\n";
-    const QUALIFIED: &str = "use helpers\n";
     const WRITTEN: &str = "fn relay(value, other: Int, flag: Bool) -> ()\n  ()\nend\n";
-    const FIXED: &str = "fn fixed(flag: Bool, x: Int) -> ()\n  ()\nend\n";
     const PIPELINE: &str = "fn fixed(x: Int, middle: Bool, flag: Bool) -> ()\n  ()\nend\n";
     const INNER: &str = "fn inner(value) -> ()\n  ()\nend\n";
     const ZERO: &str = "type.division_by_zero";
@@ -437,53 +441,21 @@ fn application_refusal_preserves_only_independent_signature_constraints() {
         cases
     {
         eprintln!("{case}");
-        let inner = if body.contains("inner(") { INNER } else { "" };
+        let has_inner = body.contains("inner(");
+        let inner = if has_inner { INNER } else { "" };
         let marked = format!(
             "{declarations}{inner}fn {caller} -> ()\n  {body}\nend\nfn independent() -> ()\n  {independent}\nend\n"
         );
-        let (source, diagnostic_spans) = marked_primary_spans(&marked);
-        assert_eq!(diagnostic_spans.len(), ids.len(), "{case}");
-        let expected_diagnostics = ids
-            .iter()
-            .copied()
-            .zip(diagnostic_spans)
-            .collect::<Vec<_>>();
-        let (fixture, diagnostics) = if declarations == QUALIFIED {
-            super::super::analysis_fixture::from_module(
-                super::super::merged_modules_with_identities(vec![
-                    (
-                        "helpers",
-                        veln_source::SourceFile::new("helpers.veln", format!("pub {FIXED}")),
-                    ),
-                    ("main", veln_source::SourceFile::new("main.veln", &source)),
-                ]),
-            )
-        } else {
-            analyze(&source)
-        };
-        let relay = fixture.environment.function("relay").unwrap();
-        let mut actual_diagnostics = diagnostics
-            .iter()
-            .map(|diagnostic| {
-                let span = diagnostic.span.as_ref().unwrap();
-                (diagnostic.id.as_str(), span.start.offset..span.end.offset)
-            })
-            .collect::<Vec<_>>();
-        actual_diagnostics.sort_by_key(|(_, span)| span.start);
-        if relay.params[0] != ty || actual_diagnostics != expected_diagnostics {
-            failures.push(format!(
-                "{case}: {source}\nexpected slot {ty:?}, diagnostics {expected_diagnostics:?}; got slot {:?}, diagnostics {actual_diagnostics:?}",
-                relay.params[0],
-            ));
-        }
-        if !inner.is_empty() {
-            let inner = fixture.environment.function("inner").unwrap();
-            if inner.params != [Type::string()] {
-                failures.push(format!(
-                    "{case}: nested slot expected String, got {:?}",
-                    inner.params
-                ));
-            }
+        let (source, expected_diagnostics) = expected_primary_diagnostics(&marked, ids, case);
+        let (fixture, diagnostics) = analyze_private_application_source(&source, declarations);
+        for failure in check_private_application_signatures(
+            &fixture,
+            &ty,
+            has_inner,
+            &diagnostics,
+            &expected_diagnostics,
+        ) {
+            failures.push(format!("{case}: {source}\n{failure}"));
         }
         #[cfg(feature = "typing-oracle")]
         check_application_decisions(
@@ -498,6 +470,86 @@ fn application_refusal_preserves_only_independent_signature_constraints() {
         let _ = (calls, independent_admitted);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+fn analyze_private_application_source(
+    source: &str,
+    declarations: &str,
+) -> (Fixture, Vec<Diagnostic>) {
+    if declarations == QUALIFIED {
+        from_module(super::super::merged_modules_with_identities(vec![
+            (
+                "helpers",
+                SourceFile::new("helpers.veln", format!("pub {FIXED}")),
+            ),
+            ("main", SourceFile::new("main.veln", source)),
+        ]))
+    } else {
+        analyze(source)
+    }
+}
+
+fn check_private_application_signatures(
+    fixture: &Fixture,
+    ty: &Type,
+    has_inner: bool,
+    diagnostics: &[Diagnostic],
+    expected_diagnostics: &[(&str, std::ops::Range<usize>)],
+) -> impl Iterator<Item = String> {
+    let relay =
+        check_relay_signature_and_diagnostics(fixture, ty, diagnostics, expected_diagnostics);
+    let inner = has_inner.then(|| check_independent_inner_signature(fixture));
+    [Some(relay), inner]
+        .into_iter()
+        .flatten()
+        .filter_map(Result::err)
+}
+
+fn check_relay_signature_and_diagnostics(
+    fixture: &Fixture,
+    ty: &Type,
+    diagnostics: &[Diagnostic],
+    expected_diagnostics: &[(&str, std::ops::Range<usize>)],
+) -> Result<(), String> {
+    let relay = fixture.environment.function("relay").unwrap();
+    let mut actual_diagnostics = diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let span = diagnostic.span.as_ref().unwrap();
+            (diagnostic.id.as_str(), span.start.offset..span.end.offset)
+        })
+        .collect::<Vec<_>>();
+    actual_diagnostics.sort_by_key(|(_, span)| span.start);
+    if relay.params[0] == *ty && actual_diagnostics == expected_diagnostics {
+        Ok(())
+    } else {
+        Err(format!(
+            "expected slot {ty:?}, diagnostics {expected_diagnostics:?}; got slot {:?}, diagnostics {actual_diagnostics:?}",
+            relay.params[0],
+        ))
+    }
+}
+
+fn check_independent_inner_signature(fixture: &Fixture) -> Result<(), String> {
+    let inner = fixture.environment.function("inner").unwrap();
+    if inner.params == [Type::string()] {
+        Ok(())
+    } else {
+        Err(format!(
+            "nested slot expected String, got {:?}",
+            inner.params
+        ))
+    }
+}
+
+fn expected_primary_diagnostics<'a>(
+    marked: &str,
+    ids: &[&'a str],
+    case: &str,
+) -> (String, Vec<(&'a str, std::ops::Range<usize>)>) {
+    let (source, spans) = marked_primary_spans(marked);
+    assert_eq!(spans.len(), ids.len(), "{case}");
+    (source, ids.iter().copied().zip(spans).collect())
 }
 
 fn marked_primary_spans(marked: &str) -> (String, Vec<std::ops::Range<usize>>) {

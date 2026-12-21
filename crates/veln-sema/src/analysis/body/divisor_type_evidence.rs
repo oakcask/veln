@@ -7,6 +7,8 @@ use crate::adt::{
 };
 use crate::operator_rules::ConstantIntegers;
 
+mod control_flow;
+
 /// The checker's recovery type and the independently established shape can
 /// differ. Keep this second view local to bodies that can report a zero
 /// divisor; it does not participate in inference or call admission.
@@ -599,55 +601,6 @@ impl DivisorTypeEvidence {
         match joined {
             Some(joined) => joined.resolved_result_type(),
             None => Some(first.into_owned()),
-        }
-    }
-
-    fn control_flow_result(&self, expr: &Expr, adts: &AdtRegistry) -> Evidence {
-        match &expr.kind {
-            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => match body.last() {
-                Some(BodyLine {
-                    kind: BodyLineKind::Expr { expr },
-                    ..
-                }) => self.get(expr),
-                _ => Evidence::from_type(&Type::unit()),
-            },
-            ExprKind::If {
-                condition,
-                then_branch,
-                else_if_branches,
-                else_branch: None,
-            } => {
-                // The implicit unit result is evidence only if every written
-                // guard and branch independently meets the no-else rule.
-                let branch_has_unit = |guard, branch| {
-                    self.get(guard).ty() == Some(&Type::bool())
-                        && self.get(branch).ty() == Some(&Type::unit())
-                };
-                if branch_has_unit(condition.as_ref(), then_branch.as_ref())
-                    && else_if_branches
-                        .iter()
-                        .all(|branch| branch_has_unit(&branch.condition, &branch.expr))
-                {
-                    Evidence::Typed(Type::unit())
-                } else {
-                    Evidence::Missing
-                }
-            }
-            ExprKind::If {
-                then_branch,
-                else_if_branches,
-                else_branch: Some(alternative),
-                ..
-            } => std::iter::once(then_branch.as_ref())
-                .chain(else_if_branches.iter().map(|branch| &branch.expr))
-                .chain(std::iter::once(alternative.as_ref()))
-                .map(|branch| self.get(branch))
-                .fold(Evidence::Missing, |left, right| left.join(right, adts)),
-            ExprKind::Match { arms, .. } => arms
-                .iter()
-                .map(|arm| self.get(&arm.expr))
-                .fold(Evidence::Missing, |left, right| left.join(right, adts)),
-            _ => unreachable!("expected a block or branches with a result"),
         }
     }
 
