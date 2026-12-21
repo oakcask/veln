@@ -400,42 +400,13 @@ fn infer_private_let_line(
                 context,
             )
         };
-    let pattern_accepted = private_let_pattern_accepted(
+    context.accepted &= initializer_accepted;
+    let count = register_private_let_bindings(
         pattern,
         &ty,
-        context.bindings,
-        context.current_module,
-        context.uses,
-        context.adts,
-    );
-    context.accepted &= initializer_accepted && pattern_accepted;
-    let count = context.bindings.len();
-    if pattern_accepted {
-        collect_typed_let_pattern_bindings(
-            pattern,
-            &ty,
-            context.current_module,
-            context.uses,
-            context.adts,
-            context.bindings,
-        );
-    } else {
-        // Keep the existing private-signature recovery shape for rejected
-        // declarations. This cannot certify an invocation: rejection remains
-        // in the enclosing query, independently of all recovered local types.
-        collect_pattern_bindings(pattern, &ty, context.bindings);
-    }
-    apply_pattern_result_facts(
-        pattern,
-        &ty,
-        Some(&recovery_only),
+        &recovery_only,
         selected_constraints.as_ref(),
-        &mut context.bindings[count..],
-        Some(PatternResultContext {
-            current_module: context.current_module,
-            uses: context.uses,
-            adts: context.adts,
-        }),
+        context,
     );
     if context.bindings.len() > count {
         context.bindings.link_monotype_alias(count, alias_source);
@@ -451,16 +422,72 @@ fn infer_private_let_line(
     if let Some(binding) = context.bindings.get_mut(count) {
         binding.generic_scheme = scheme;
     }
-    // A discard requires the entire initializer. A named aggregate may still
-    // supply a clean selection even when one of its paths was refused.
-    let discarded = matches!(pattern.kind, PatternKind::Wildcard);
-    *statement_refused |= std::iter::once(&recovery_only)
-        .chain(selected_constraints.as_ref())
-        .any(|fact| fact.has_divisor_refusal() && (discarded || fact.is_whole()));
+    *statement_refused |=
+        let_initializer_refuses_statement(pattern, &recovery_only, selected_constraints.as_ref());
     (
         PrivateExprInference::successful(Type::unit()),
         may_contribute,
     )
+}
+
+fn let_initializer_refuses_statement(
+    pattern: &Pattern,
+    recovery_only: &ResultRecovery,
+    selected_constraints: Option<&ResultRecovery>,
+) -> bool {
+    // A discard requires the entire initializer. A named aggregate may still
+    // supply a clean selection even when one of its paths was refused.
+    let discarded = matches!(pattern.kind, PatternKind::Wildcard);
+    std::iter::once(recovery_only)
+        .chain(selected_constraints)
+        .any(|fact| fact.has_divisor_refusal() && (discarded || fact.is_whole()))
+}
+
+fn register_private_let_bindings(
+    pattern: &Pattern,
+    ty: &Type,
+    recovery_only: &ResultRecovery,
+    selected_constraints: Option<&ResultRecovery>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> usize {
+    let pattern_accepted = private_let_pattern_accepted(
+        pattern,
+        ty,
+        context.bindings,
+        context.current_module,
+        context.uses,
+        context.adts,
+    );
+    context.accepted &= pattern_accepted;
+    let count = context.bindings.len();
+    if pattern_accepted {
+        collect_typed_let_pattern_bindings(
+            pattern,
+            ty,
+            context.current_module,
+            context.uses,
+            context.adts,
+            context.bindings,
+        );
+    } else {
+        // Keep the existing private-signature recovery shape for rejected
+        // declarations. This cannot certify an invocation: rejection remains
+        // in the enclosing query, independently of all recovered local types.
+        collect_pattern_bindings(pattern, ty, context.bindings);
+    }
+    apply_pattern_result_facts(
+        pattern,
+        ty,
+        Some(recovery_only),
+        selected_constraints,
+        &mut context.bindings[count..],
+        Some(PatternResultContext {
+            current_module: context.current_module,
+            uses: context.uses,
+            adts: context.adts,
+        }),
+    );
+    count
 }
 
 fn infer_private_local_annotation(
