@@ -116,7 +116,7 @@ impl FunctionChecker<'_> {
                 .iter()
                 .map(|(_, expected, actual, _)| (&expected.ty, actual)),
         );
-        let valid_arguments = self.check_call_argument_diagnostics(
+        let diagnostics_admit = self.check_call_argument_diagnostics(
             &inferred,
             origin,
             &row_substitutions,
@@ -135,9 +135,11 @@ impl FunctionChecker<'_> {
         #[cfg(test)]
         crate::types::admission::assert_agreement(
             "body",
-            valid_arity && valid_arguments,
+            valid_arity && diagnostics_admit,
             &admission,
         );
+        #[cfg(not(test))]
+        let _ = diagnostics_admit;
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {
             body.decision(
