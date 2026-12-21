@@ -1789,8 +1789,10 @@ these projections.
 In [contract predicates](contracts.md) and
 hole `satisfy` predicates, each literal integer zero remainder divisor still
 reports `type.remainder_by_zero` with the same details and related span.
-Those predicate rules do not use the ordinary constant-divisor test. An
-immutable module initializer with a literal integer zero remainder divisor
+Decimal, binary, and hexadecimal zero literals qualify even when grouped or
+negated, as in `(-0x0)`. A computed zero such as `1 - 1` does not qualify:
+those predicate rules do not use the ordinary constant-divisor test.
+An immutable module initializer with a literal integer zero remainder divisor
 reports `type.remainder_by_zero` alongside `value.module_initializer_unsupported`.
 The initializer gate does not add a zero-divisor diagnostic for a computed
 zero. Schema validation predicates reject `%` as unsupported syntax.

@@ -261,14 +261,17 @@ deferred computation does not reject the argument; an otherwise valid call still
 contributes its invocation effects.
 
 Static rejection also applies when the expression has the expected type:
-constant-zero `Int` divisors, out-of-range literal shift counts, and `?`
-with an incompatible enclosing `Result` error type do not certify an argument.
-Discarding an initializer with a wildcard does not hide an invalid annotation
-or a constructor that needs type context. The producer-admission
+[constant-zero `Int` divisors](types.md#constant-integer-divisors),
+out-of-range literal shift counts, and `?` with an incompatible enclosing
+`Result` error type do not certify an argument. Discarding an initializer
+with a wildcard does not hide an invalid annotation or a constructor that
+needs type context. For zero divisors, the producer-admission
 [`JSON`](../../examples/specification/check/generic-joint-public-admission-producers-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-admission-producers-human/)
-examples corroborate the original failures, retained argument effects, and
-later independent local completion, alongside accepted controls.
+examples use remainder. They check the failure, retained argument effects,
+and later independent local completion. The independent
+[argument-block comparison](typing/README.md#refusal-in-an-argument-block)
+checks both division and remainder with an effectful callee.
 
 A valid local function-type annotation preserves nominal effect identity in its
 module, package, import, and companion-access context. Adding that annotation to

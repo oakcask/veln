@@ -4713,10 +4713,17 @@ A result type used only for error recovery does not establish an operand's
 type. An operator with valid operand types can establish a result type even
 if its evaluation is refused. For example, `(x / 0) == 1` with `x: Int`
 has type evidence for `Bool`, so it conflicts with an `Int` at the same
-selected record field in another branch. Selecting that field does not
-establish an `Int` operand, whether a field access, an unannotated `let`
-pattern, or a `match` arm pattern selects it. Structural equality follows
-the same rule:
+selected record field in another branch. Selecting that field directly or
+with an unannotated `let` pattern does not establish an `Int` operand.
+
+A plain binding pattern in a `match` arm takes its type evidence from the
+scrutinee. A binding in a record pattern takes it from that field of the
+scrutinee. Conflicting field types do not establish an `Int` operand in the
+arm, even if error recovery gives the binding type `Int`. A rejected duplicate
+binding does not replace the evidence for the admitted binding.
+
+Structural equality follows the same distinction between an established type
+and a recovery type:
 `{field: x / 0} == {field: 1}` establishes `Bool` from the matching field
 labels and independently established `Int` field types. For vectors and
 dictionaries, the types of the elements, or the keys and values, establish
@@ -4755,9 +4762,11 @@ executable rules [`divisor_zero`, `divisor_nonzero`, and
 `examples/specification/check/integer-zero-divisors-json/` and
 `examples/specification/check/integer-zero-divisor-branch-evidence/` verify
 the diagnostic ranges and the difference between missing and conflicting
-type evidence. The `integer-zero-divisor-match-evidence` example checks the
-same distinction for arm bindings. The `integer-zero-divisor-record-evidence`
-example checks whether structural equality supplies competing type evidence. The
+type evidence. The case in
+`examples/specification/check/integer-zero-divisor-match-evidence/` checks
+conflicting and independently typed fields as well as rejected duplicate
+bindings. The `integer-zero-divisor-record-evidence` example checks whether
+structural equality supplies competing type evidence. The
 `integer-zero-divisor-aggregate-recovery` and
 `integer-zero-divisor-required-inputs` examples check that refused results
 do not constrain private signatures.

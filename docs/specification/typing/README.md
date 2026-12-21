@@ -20,7 +20,7 @@ prints the rule view. The second command compares compiler decisions:
 
 ```sh
 node workflow-scripts/check-typing-executable.mjs
-cargo run --locked -p veln-repo-typing-oracle
+cargo run --locked --profile test -p veln-repo-typing-oracle
 ```
 
 For a single operation use:
@@ -111,10 +111,18 @@ the theorems establish compiler equivalence or runtime safety.
 
 ## Rule coverage
 
-After building the oracle, run the same combined check as the CI summary:
+After building the oracle, export the corpus before checking it, as CI does.
+The coverage check has its own time limit; exporting first keeps compiler
+analysis outside that limit.
 
 ```sh
-target/debug/veln-repo-typing-oracle --corpus | swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage
+(
+  set -e
+  facts=$(mktemp)
+  trap 'rm -f "$facts"' EXIT
+  target/debug/veln-repo-typing-oracle --corpus > "$facts"
+  swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage < "$facts"
+)
 ```
 
 This checks the fixtures and the [expression certificates](#local-expression-certificates)
@@ -2295,12 +2303,15 @@ established `Int` types on both operands as well as the zero value. It derives
 types from source shapes and declaration inputs, not contextual expectations,
 operator recovery types or the reported diagnostic. The comparison can
 follow a written type or a binding initializer, a projection of a record
-field, or the results of branches and block tails. For a binding in a `match`
-record pattern, the comparison follows the pattern's field path into the
-scrutinee without using the observed binding type. For equality under
-`op_equality`, a nonempty vector or dictionary needs independently typed
-members and a compatible element type or key and value types.
-`equality_record` needs a matching label set and independently established
+field, or the results of branches and block tails. For a plain binding or a
+binding nested in a record pattern in a `match` arm, it follows the pattern's
+path into the scrutinee. It uses the resolved binding identity, not the
+observed binding type or the spelling of a rejected duplicate. This
+comparison does not follow constructor payload paths for divisor type evidence.
+
+For equality under `op_equality`, a nonempty vector or dictionary needs
+independently typed members and a compatible element type or key and value
+types. `equality_record` needs a matching label set and independently established
 types for all fields. When branches supply the same record labels, the
 comparison joins the evidence field by field. A projection needs only its
 selected field. A proved ill-typed arm supplies no competing type, but an
@@ -2324,16 +2335,17 @@ refusals separately.
 
 If the model proves refusal but the observation is missing, or if the
 observation contradicts the independent proof, the comparison fails. It
-also rejects observations attached to the wrong operand or operator. A missing
-source token or an unsupported type-evidence path leaves a comparison gap.
+also rejects observations attached to the wrong operand or operator. If a
+missing source token or an unsupported type-evidence path prevents a decision,
+the comparison leaves a gap, even if a divisor diagnostic was observed.
 When independent operand evidence rules out the diagnostic at a constant
 zero, the operator check reports `blocked`. This verifies the absence of
 that diagnostic, not the result type or the absence of other diagnostics.
 The [generated comparisons](generated-programs.pl) check the value and
-type-evidence boundaries, including structural equality followed by a field
-projection. They test both a missing required refusal and a forged outer
-refusal. The [wire tests](typing-facts-tests.pl) additionally mutate the
-token and diagnostic target.
+type-evidence boundaries, including projections after structural equality
+and bindings in `match` arms. They test both a missing required refusal and
+a forged outer refusal. The [wire tests](typing-facts-tests.pl) additionally
+mutate the token and diagnostic target.
 
 ### Pipeline invocations
 
