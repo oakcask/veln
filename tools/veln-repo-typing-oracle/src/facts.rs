@@ -1190,8 +1190,12 @@ fn workspace_batches<'a>(
     Ok(batches)
 }
 
-// Each command has an independent declaration environment. Observe eligible
-// inputs on at most four workers; the writer still emits batches in Git order.
+struct SingleFileProject<'a> {
+    path: &'a str,
+    prefix: &'a str,
+    project: Project,
+}
+
 fn single_file_batches<'a>(
     paths: impl Iterator<Item = &'a str>,
     case_paths: &BTreeMap<&str, &str>,
@@ -1199,41 +1203,68 @@ fn single_file_batches<'a>(
 ) -> io::Result<BTreeMap<&'a str, Vec<u8>>> {
     let mut projects = Vec::new();
     for path in paths {
-        let Some(prefix) = path.strip_suffix("main.veln").filter(|p| p.ends_with('/')) else {
-            continue;
-        };
-        let check = prefix.starts_with("examples/specification/check/");
-        if (!check && !prefix.starts_with("examples/specification/run/"))
-            || corpus_project(path, fixtures).is_some()
-        {
-            continue;
-        }
-        let Some(case) = case_paths.get(prefix) else {
-            continue;
-        };
-        let bytes = fs::read(path)?;
-        let Ok(text) = std::str::from_utf8(&bytes) else {
-            continue;
-        };
-        let source = veln_source::SourceFile::new(path, text);
-        let parsed = veln_syntax::parse(&source);
-        if parsed
-            .diagnostics
-            .iter()
-            .any(|d| !d.allows_semantic_analysis())
-        {
-            continue;
-        }
-        let module = veln_ast::lower_surface_ast(&parsed.tree);
-        if module.uses.iter().any(|import| {
-            !import.recovered
-                && import.package.as_deref() == Some("std")
-                && (check || import.name.split("::").next() == Some("http2"))
-        }) && let Some(project) = single_main_project(case, prefix.trim_end_matches('/'), check)?
-        {
-            projects.push((path, prefix, project));
+        if let Some(project) = single_file_project(path, case_paths, fixtures)? {
+            projects.push(project);
         }
     }
+    observe_single_file_projects(&projects)
+}
+
+fn single_file_project<'a>(
+    path: &'a str,
+    case_paths: &BTreeMap<&str, &str>,
+    fixtures: &BTreeSet<&'a str>,
+) -> io::Result<Option<SingleFileProject<'a>>> {
+    let Some(prefix) = path.strip_suffix("main.veln").filter(|p| p.ends_with('/')) else {
+        return Ok(None);
+    };
+    let check = prefix.starts_with("examples/specification/check/");
+    if (!check && !prefix.starts_with("examples/specification/run/"))
+        || corpus_project(path, fixtures).is_some()
+    {
+        return Ok(None);
+    }
+    let Some(case) = case_paths.get(prefix) else {
+        return Ok(None);
+    };
+    if !uses_standard_case_import(path, check)? {
+        return Ok(None);
+    }
+    let project = single_main_project(case, prefix.trim_end_matches('/'), check)?;
+    Ok(project.map(|project| SingleFileProject {
+        path,
+        prefix,
+        project,
+    }))
+}
+
+fn uses_standard_case_import(path: &str, check: bool) -> io::Result<bool> {
+    let bytes = fs::read(path)?;
+    let Ok(text) = std::str::from_utf8(&bytes) else {
+        return Ok(false);
+    };
+    let source = veln_source::SourceFile::new(path, text);
+    let parsed = veln_syntax::parse(&source);
+    if parsed
+        .diagnostics
+        .iter()
+        .any(|d| !d.allows_semantic_analysis())
+    {
+        return Ok(false);
+    }
+    let module = veln_ast::lower_surface_ast(&parsed.tree);
+    Ok(module.uses.iter().any(|import| {
+        !import.recovered
+            && import.package.as_deref() == Some("std")
+            && (check || import.name.split("::").next() == Some("http2"))
+    }))
+}
+
+// Each command has an independent declaration environment. Observe eligible
+// inputs on at most four workers; the writer still emits batches in Git order.
+fn observe_single_file_projects<'a>(
+    projects: &[SingleFileProject<'a>],
+) -> io::Result<BTreeMap<&'a str, Vec<u8>>> {
     let workers = thread::available_parallelism().map_or(1, |count| count.get().min(4));
     let chunk_size = projects.len().div_ceil(workers).max(1);
     thread::scope(|scope| {
@@ -1243,16 +1274,16 @@ fn single_file_batches<'a>(
                 scope.spawn(move || {
                     chunk
                         .iter()
-                        .map(|(path, prefix, project)| {
+                        .map(|input| {
                             let mut batch = Vec::new();
                             write_project_sources(
                                 &mut batch,
-                                project,
+                                &input.project,
                                 &["main.veln"],
-                                prefix,
+                                input.prefix,
                                 None,
                             )?;
-                            Ok((*path, batch))
+                            Ok((input.path, batch))
                         })
                         .collect::<io::Result<Vec<_>>>()
                 })
