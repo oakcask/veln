@@ -153,31 +153,15 @@ fn infer_private_aggregate_component(
     } else {
         context.infer_outcome(expr, item_type_unknown_as_none(&inferred_context))
     };
-    // A collection has no independently selectable member paths. Keep the
-    // failure of a required value even when we omit it from the type join;
-    // otherwise a consumer such as equality can publish a clean scalar.
-    if actual.required_value_has_divisor_refusal() {
-        *recovery = ResultRecovery::divisor();
-    } else if actual.has_rejected_value() && !recovery.has_recovery() {
-        *recovery = ResultRecovery::whole(true);
-    }
-    if !actual.may_contribute || actual.recovery_only.has_recovery() {
+    let Some(actual) = independent_aggregate_member(actual, recovery).map(|(ty, recovered)| {
+        if has_context && !recovered {
+            inferred_private_aggregate_member_type(ty, component_type, context.adts)
+        } else {
+            ty
+        }
+    }) else {
         context.bindings.rollback_inference_transaction();
         return false;
-    }
-    // A selected rejected leaf is not an independent join bound. Preserve
-    // clean record siblings, but remove the refused shapes before the
-    // Type-only join can publish them through a collection result.
-    let constraints = actual.signature_constraint_recovery();
-    let actual = independent_selected_field_type(&actual.ty, &constraints);
-    if actual == Type::Unknown {
-        context.bindings.rollback_inference_transaction();
-        return false;
-    }
-    let actual = if has_context && !constraints.has_recovery() {
-        inferred_private_aggregate_member_type(actual, component_type, context.adts)
-    } else {
-        actual
     };
     initialize_private_aggregate_join(has_context, component_type, joined_components, context.adts);
     let joined = !has_context
@@ -209,6 +193,27 @@ fn infer_private_aggregate_component(
     // This certifies only the joined value's independent type evidence. The
     // enclosing computation can still be rejected, and cannot admit a call.
     true
+}
+
+fn independent_aggregate_member(
+    actual: PrivateExprInference,
+    recovery: &mut ResultRecovery,
+) -> Option<(Type, bool)> {
+    // Collections have no independently selectable member paths. Record
+    // required-value failures before deciding which types the join can use.
+    if actual.required_value_has_divisor_refusal() {
+        *recovery = ResultRecovery::divisor();
+    } else if actual.has_rejected_value() && !recovery.has_recovery() {
+        *recovery = ResultRecovery::whole(true);
+    }
+    if !actual.may_contribute || actual.recovery_only.has_recovery() {
+        return None;
+    }
+    // Keep clean record siblings, but remove refused fields before the
+    // type-only join can publish them as independent bounds.
+    let constraints = actual.signature_constraint_recovery();
+    let ty = independent_selected_field_type(&actual.ty, &constraints);
+    (ty != Type::Unknown).then(|| (ty, constraints.has_recovery()))
 }
 
 fn private_aggregate_component_context(

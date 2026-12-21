@@ -1,4 +1,5 @@
 use super::*;
+use veln_ast::IfBranch;
 
 impl DivisorTypeEvidence {
     pub(super) fn control_flow_result(&self, expr: &Expr, adts: &AdtRegistry) -> Evidence {
@@ -15,31 +16,51 @@ impl DivisorTypeEvidence {
                 then_branch,
                 else_if_branches,
                 else_branch,
-            } => {
-                let mut guards = std::iter::once(condition.as_ref())
-                    .chain(else_if_branches.iter().map(|branch| &branch.condition));
-                let mut branches = std::iter::once(then_branch.as_ref())
-                    .chain(else_if_branches.iter().map(|branch| &branch.expr));
-                // Recovery branch types cannot satisfy the guard premise.
-                // A well-typed guard still supplies Bool if evaluation was refused.
-                if !guards.all(|guard| self.get(guard).ty() == Some(&Type::bool())) {
-                    Evidence::Missing
-                } else if let Some(alternative) = else_branch {
-                    self.join_branch_results(
-                        branches.chain(std::iter::once(alternative.as_ref())),
-                        adts,
-                    )
-                } else if branches.all(|branch| self.get(branch).ty() == Some(&Type::unit())) {
-                    Evidence::Typed(Type::unit())
-                } else {
-                    Evidence::Missing
-                }
-            }
+            } => self.conditional_result(
+                condition,
+                then_branch,
+                else_if_branches,
+                else_branch.as_deref(),
+                adts,
+            ),
             ExprKind::Match { arms, .. } => {
                 self.join_branch_results(arms.iter().map(|arm| &arm.expr), adts)
             }
             _ => unreachable!("expected a block or branches with a result"),
         }
+    }
+
+    fn conditional_result(
+        &self,
+        condition: &Expr,
+        then_branch: &Expr,
+        else_if_branches: &[IfBranch],
+        alternative: Option<&Expr>,
+        adts: &AdtRegistry,
+    ) -> Evidence {
+        // A well-typed guard still supplies Bool if evaluation was refused.
+        let guards = std::iter::once(condition)
+            .chain(else_if_branches.iter().map(|branch| &branch.condition));
+        if !self.all_results_have_type(guards, &Type::bool()) {
+            return Evidence::Missing;
+        }
+        let branches =
+            std::iter::once(then_branch).chain(else_if_branches.iter().map(|branch| &branch.expr));
+        if let Some(alternative) = alternative {
+            self.join_branch_results(branches.chain(std::iter::once(alternative)), adts)
+        } else if self.all_results_have_type(branches, &Type::unit()) {
+            Evidence::Typed(Type::unit())
+        } else {
+            Evidence::Missing
+        }
+    }
+
+    fn all_results_have_type<'a>(
+        &self,
+        mut expressions: impl Iterator<Item = &'a Expr>,
+        expected: &Type,
+    ) -> bool {
+        expressions.all(|expr| self.get(expr).ty() == Some(expected))
     }
 
     fn join_branch_results<'a>(
