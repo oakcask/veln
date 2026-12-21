@@ -202,7 +202,9 @@ nominal annotations and initializer incompatibility.
 Other remaining families include generic applications with written arguments outside the closed immutable fragment or no committed instance beyond [recovered primitive contexts](../specification/typing/README.md#recovered-parameter-context)
 and [direct operator and lookup refusals in a non-tail argument-block line](../specification/typing/README.md#refusal-in-an-argument-block),
 residual and nested refined field paths beyond a single anchored catch-all, and module-root field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
-empty vector completion after refused invocations beyond [certified argument-block refusal with a written subsequent context](../specification/typing/README.md#vector-elements),
+empty vector completion after refused invocations beyond
+[argument-block refusal with a written subsequent context](../specification/typing/README.md#vector-elements)
+and [fixed-call completion and rollback for divisor operand evidence](../specification/typing/README.md#integer-operator-admission),
 function value selections with unavailable declaration types or provisional effects, nested monomorphic references in failed bodies when context can be separated from a rejected enclosing invocation, generic source constructors with partial or inferred arguments and payloads requiring source variance, propagation with an incomplete operand or independent recovery evidence still missing, inferred branch joins beyond same-base builtin and local source variant unions, contextual branches beyond the scoped assignment domain or in failed bodies without independent admission evidence, and remaining imported source pattern projections.
 Keep unobserved and unsupported cases visible, including handlers, schema operations without resolved eligible shapes or with
 operands outside the comparison domain, recovery and unresolved external definitions.

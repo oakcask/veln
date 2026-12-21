@@ -2328,19 +2328,6 @@ the first site and a removed diagnostic at the second. A missing decision or
 unproved applicability instead leaves a gap. Calls through local bindings,
 pipelines, and arguments requiring a refusal check are outside this proof.
 
-An independently typed vector sibling can complete an empty vector element,
-and a typed vector peer can complete the literal `[]` in equality. A read of
-`let a = []` needs a separate completion proof. For a standalone fixed call
-with a direct read and otherwise independently typed scalar arguments, the
-written vector parameter supplies a candidate. Only a proved applicable call
-completes subsequent reads. A proved rollback does not complete the binding,
-and a later successful call does not retype earlier reads.
-
-Whole-record results with different label sets use `contributed_bound`: the
-comparison requires an original arm type that accepts every contribution. It
-does not form a record by intersecting the fields. The rules for selecting a
-field still distinguish a resultless arm from competing field types.
-
 Each guard in an `if` must independently establish `Bool`, with or without
 an `else`. A proved non-Boolean guard supplies no conditional result. A guard
 such as `x / 0 == 0` retains its `Bool` evidence and the inner refusal. For
@@ -2366,44 +2353,49 @@ A block whose tail is a read of `r: Result<Int, Int>` can therefore establish
 When proving the result of `match`, the comparison first needs the
 scrutinee's independently established type. A proved ill-typed scrutinee
 blocks result evidence. An unsupported scrutinee leaves a gap. A typed
-scrutinee still supplies evidence when its evaluation is refused. A selected
-`Some(payload)` can establish its whole type from the payload's independent
-type even when the constructor cannot be evaluated. A selected source
-constructor with fixed payload types likewise keeps its type when independently
-typed arguments fit the declaration but evaluation is refused. Pattern
-bindings follow the resolved owner, tag and payload position in that type,
-not a rejected actual argument or the reported recovery singleton. An argument
-with no established type does not supply that witness. A refusal inside an arm
-is checked independently of the enclosing `match`.
+scrutinee still supplies evidence when its evaluation is refused. For a
+selected constructor in scope, the comparison derives the variant type from
+the declaration and independently typed arguments. Thus `Some(x / 0)` with
+`x: Int` supplies `Option<Int>::Some`, and a selected `Boxed(Int)` likewise
+retains its type even if the payload evaluation is refused. The check does not
+admit either application or consult its recovery type. A refusal inside an
+arm is checked independently of the enclosing `match`.
 
-In a `match` arm, the comparison uses the resolved binding identity to
-follow the pattern's path into the scrutinee, not the observed binding type
-or the spelling of a rejected duplicate.
-A constructor pattern selects a payload by position in a source constructor
-call with a matching variant and arity. A bare tag is relative to the call's
-resolved owner; a qualified pattern needs its own matching owner and variant
-selection. The selected argument supplies type evidence, not the constructor's
-synthesized type. For example, `Some(true + 1)` supplies no result evidence
-for the binding in `Some(chosen)`. When `Box({ item: chosen })` selects a
-field from a payload, the comparison uses the field's own evidence. To
-combine payload evidence from branches, the comparison needs a common
-constructor identity, tag, and arity; matching bare tag spellings alone are
-not enough. A missing constructor selection or a payload without a traceable
-source argument leaves a gap.
+In an arm, the resolved binding identifies a path into the scrutinee. A
+constructor pattern follows the matching variant's declared payload type by
+position, once the independently typed arguments satisfy the constructor
+rule. For example, a call `Flagged(1)` for `Flagged(Bool)` cannot establish
+`Int` evidence at the selected position. `Some(true + 1)` supplies no typed
+payload either. A nested field pattern follows the field in the selected
+payload type. A bare tag is relative to the resolved owner; a qualified
+pattern needs its own matching owner and variant selection. To join payload
+evidence across branches, the comparison needs the same owner, tag, and
+arity. Matching tag spellings alone are not sufficient.
 
 For equality under `op_equality`, a nonempty vector or dictionary needs
 independently typed members and a compatible element type or key and value
 types. `equality_record` needs a matching label set and independently established
 types for all fields. When branches supply the same record labels, the
-comparison joins the evidence field by field. A projection needs only its
-selected field. The comparison uses ordinary nominal contribution rules to
-join the independently typed results of branches of the same ADT, such as
+comparison joins the evidence field by field. With different label sets,
+`contributed_bound` requires a unique contributed record type that accepts
+every arm; it does not construct a record by intersecting fields. A
+projection needs only its selected field, where a resultless arm still differs
+from one providing a competing type. The comparison uses ordinary nominal
+contribution rules to join independently typed branches of the same ADT, such as
 `Option<Int>::Some` and `Option<Int>::None` in an equality guard. A resolved
 bare `None` can take its element type from an independently typed `Option`
-sibling, such as `Some(1)`, in a branch or a vector. An empty vector branch
-can take its type from an independently typed vector sibling. Either sibling
-order works. Without that evidence, the contextual form remains unknown:
-neither an expected type nor a recovery type can supply the missing witness.
+sibling, such as `Some(1)`, in a branch or a vector. An independently typed
+vector can similarly complete an empty vector in another branch, a sibling
+element, or the other operand of equality. Either order works. Without a
+typed peer the comparison does not borrow an expected or recovery type.
+
+A read of `let a = []` needs a separate completion proof. For a standalone
+fixed call with one direct vector read and otherwise independently typed
+scalar arguments, the written vector parameter supplies a candidate type.
+Only proved applicability completes the binding for subsequent reads. A
+proved rejection leaves it incomplete, and a later admitted call does not
+retype earlier reads. Other completion paths can leave a gap in this proof.
+
 A shared nominal type with different arguments can require a join outside the
 model. If no rule proves the join, the comparison leaves a gap rather than
 certifying a conflict.
@@ -2480,6 +2472,9 @@ to prove the operand evidence for a zero divisor with either `None`/`Some(1)`
 arm order. The nonzero controls check constant admission and compare synthesis
 using the observed operand types. The [wire tests](typing-facts-tests.pl)
 also vary the selected payload position, owner, token and diagnostic target.
+For both operators, they clear observed node types and check typed and
+incompatible constructor payloads, contributed record widths, and vector
+completion, including rollback and reads before and after a later completion.
 They check missing guard, branch and scrutinee evidence, and check that the
 variadic binding proof does not use the observed operand type.
 

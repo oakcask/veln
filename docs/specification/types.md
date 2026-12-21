@@ -2188,12 +2188,12 @@ a local alias of a `Bool` consumer can accept `false` without constraining
 the omitted parameter of an outer `helper`. A separate `helper(1)` outside
 that scope can still infer `Int`. An admitted call to a selected monomorphic
 local can constrain an omitted parameter of the caller from the local's
-function type, not from the shadowed declaration. This context is a fallback:
-if other call sites establish the caller's parameter type, the local call
-checks that type for assignability without replacing it. For example, a local
-requiring `{key: Int}` does not remove `extra` from a parameter inferred as
-`{key: Int, extra: Int}`. The example in `examples/specification/check/private-local-call-record-width/`
-checks both forms. An argument without `key` is not assignable to the local
+function type, not from the shadowed declaration. The local context is a
+fallback for an unresolved caller parameter. If admitted calls establish its
+type, including through another private caller, the local call checks
+assignability without replacing that type. For example, a local requiring
+`{key: Int}` accepts a parameter inferred as `{key: Int, extra: Int}` without
+removing `extra`. An argument without `key` is not assignable to the local
 parameter. For `seed |> local(flag)`,
 `seed` uses the first parameter and `flag` the second, just as in
 `local(seed, flag)`. This argument order applies both when deciding whether the
@@ -4758,7 +4758,9 @@ In `x / (1 / (1 - 1))` it reports the inner refusal, not an outer zero.
 A result type used only for error recovery does not establish an operand's
 type. A variadic parameter `xs: ...Int` has type `List<Int>` when read in
 the body. `xs / 0` therefore reports an operand mismatch, not a zero-divisor
-diagnostic.
+diagnostic. If `fixed` takes and returns `Int`, `fixed(1) / 0` reports a
+zero-divisor diagnostic. `fixed(false) / 0` does not: the rejected call
+supplies no result type for this check.
 
 An operator with valid operand types can establish a result type even if
 its evaluation is refused. For example, `(x / 0) == 1` with `x: Int`
@@ -4788,11 +4790,12 @@ type for this purpose. The checker still checks each arm's own operations.
 A plain binding pattern in a `match` arm takes its type evidence from the
 scrutinee. A binding in a record pattern takes it from the selected field. A
 binding in a constructor pattern takes it from the selected argument of the
-resolved variant, subject to the declared payload type. For example,
-`Flagged(1)` with a declared `Flagged(Bool)` does not establish an `Int` payload
-for a pattern binding. These selections
-compose: `Box({item: chosen})` takes its evidence from `item` in the first
-argument to `Box`. Conflicting field types do not establish an `Int` operand
+resolved variant. An independently typed argument compatible with a fixed
+payload type supplies the declared type, not a narrower actual type. For
+example, `Flagged(true)` with a declared `Flagged(Bool)` establishes `Bool`;
+`Flagged(1)` cannot establish an `Int` payload for a pattern binding. These
+selections compose: `Box({item: chosen})` follows the first payload of `Box`
+and then selects `item`. Conflicting field types do not establish an `Int` operand
 in the arm. A branch that establishes no result type does not contribute a
 conflicting type. A rejected duplicate binding does not replace the evidence
 for the admitted binding.
@@ -4804,11 +4807,11 @@ A bare `None` arm can take its element type from a sibling such as `Some(1)`
 regardless of arm order. Equality of the joined `Option<Int>` with another
 `Option<Int>` therefore establishes a `Bool` guard. A conditional with `[]`
 and `[1]` also establishes `Vec<Int>` when the vector type is completed by the
-nonempty branch. A record-width join can establish a whole record type only
-when the ordinary join accepts the contributions; it does not invent a type
-with just their common fields. Neither completion nor a width join changes
-the distinction between whole-result evidence and a conflict at a selected
-field.
+nonempty branch. With `{item: 1}` and `{item: 2, extra: false}` as branches,
+the [width join](#bounded-joins-and-meets) establishes `{item: Int}` in either
+order. With `{item: 1, left: true}` and `{item: 2, right: false}`, it does not
+invent a result with only `item`: neither branch contributes that width.
+Whole-result evidence is distinct from conflicting types for a selected field.
 
 Structural equality follows the same distinction between an established type
 and a recovery type:
@@ -4819,10 +4822,11 @@ whether equality supplies `Bool` evidence. `[x / 0] == [1]` does so, but
 `[x] == [false]` does not. In `[None, Some(1)]`, the established element type
 from `Some(1)` completes the `None` element. In `[[], [1]]`, the sibling `[1]`
 completes the empty member. Comparing a literal `[]` with `[1]` also establishes
-`Bool`. A read of `let a = []` can instead use a binding type completed by an
-admitted operation, such as passing `a` to a `Vec<Int>` parameter. A rejected
-application rolls back its completion; a later read does not obtain that
-type from the rejected application. Neither a recovered member nor a
+`Bool`. A read of `let a = []` can instead use a binding type completed by a
+prior admitted use, such as passing `a` to a `Vec<Int>` parameter. If the
+call is rejected because a different argument has the wrong type, the call
+does not complete the binding. A later admitted use can still complete it;
+it does not change the evidence at earlier reads. Neither a recovered member nor a
 type-incompatible equality establishes `Bool`. An ill-typed computation
 such as `1.0 + 1` provides no competing result type. A conflict in one of its
 inputs does not create a conflict in the result. When branches provide records
@@ -4963,9 +4967,10 @@ conflicting and independently typed fields as well as rejected duplicate
 bindings. The `integer-zero-divisor-contextual-evidence` and
 `integer-zero-divisor-constructor-match` examples check these diagnostic
 boundaries for contextual vectors, handled bodies, and `Some` scrutinees.
-The `integer-zero-divisor-admitted-context` and
-`integer-zero-divisor-declared-payload` examples check established types
-against mismatches and rolled-back completions.
+The example in `examples/specification/check/integer-zero-divisor-admitted-context/`
+checks vector completion and record width. The example in
+`examples/specification/check/integer-zero-divisor-declared-payload/`
+distinguishes compatible, incompatible, and refused-but-typed payloads.
 The example in `examples/specification/check/integer-zero-divisor-control-flow/`
 checks scrutinee evidence and same-ADT joins in equality guards.
 The `integer-zero-divisor-record-evidence` example checks whether
@@ -5029,6 +5034,8 @@ case covers that boundary. Schema predicates do not accept `%`.
 
 ## References
 
+- Record-width preservation for direct and piped local calls:
+  `examples/specification/check/private-local-call-record-width/`.
 - Callback-dependent private signature and caller-local inference:
   [`private-publication tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/private_effect_publication.rs)
   inspect omitted results and transitive call-site parameter constraints for
