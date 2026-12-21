@@ -8,7 +8,7 @@ pub(super) fn collect_private_call_site_call_constraints(
     callee: &Expr,
     piped: Option<&Expr>,
     args: &[Expr],
-    expected: Option<&Type>,
+    expected: CallSiteExpected<'_>,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
 ) {
     if let Some([name]) = callee.callee_name_path()
@@ -34,7 +34,7 @@ pub(super) fn collect_private_call_site_call_constraints(
             collect_private_omitted_call_constraints(
                 &target_key,
                 piped.into_iter().chain(args),
-                expected,
+                expected.map(|(ty, _)| ty),
                 omitted_params,
                 *omitted_return,
                 context,
@@ -54,7 +54,7 @@ fn collect_lexical_call_argument_constraints(
     callee: &Expr,
     piped: Option<&Expr>,
     args: &[Expr],
-    expected: Option<&Type>,
+    expected: CallSiteExpected<'_>,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
 ) {
     let binding = &context.bindings[index];
@@ -85,8 +85,9 @@ fn collect_lexical_call_argument_constraints(
         } else {
             let fallback = if index == 0 { pipe_fallback } else { None };
             parameters(index)
+                .map(|ty| (ty, ParameterBoundOrigin::LexicalFallback))
                 .or(fallback)
-                .filter(|ty| private_expected_can_constrain(ty))
+                .filter(|(ty, _)| private_expected_can_constrain(ty))
         };
         collect_private_call_site_expr_constraints(arg, arg_expected, context);
     }
@@ -116,7 +117,7 @@ fn collect_declared_fixed_call_constraints(
     target_key: &FunctionKey,
     piped: Option<&Expr>,
     args: &[Expr],
-    expected: Option<&Type>,
+    expected: CallSiteExpected<'_>,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
 ) {
     let Some(signature) = context.constraints.signatures_by_path.get(target_key) else {
@@ -140,7 +141,7 @@ fn collect_private_call_site_non_target_call_args(
     callee: &Expr,
     piped: Option<&Expr>,
     args: &[Expr],
-    expected: Option<&Type>,
+    expected: CallSiteExpected<'_>,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
 ) {
     let ExprKind::NamePath { segments, .. } = &callee.kind else {
@@ -183,7 +184,7 @@ fn collect_private_call_site_non_target_call_args(
     let params = if refused {
         Vec::new()
     } else {
-        private_call_site_non_target_params(segments, args, expected, context)
+        private_call_site_non_target_params(segments, args, expected.map(|(ty, _)| ty), context)
     };
     let refused = refused
         || (piped.is_none()
@@ -200,7 +201,7 @@ fn collect_private_call_site_non_target_call_args(
 fn collect_fixed_call_argument_constraints(
     piped: Option<&Expr>,
     args: &[Expr],
-    expected: Option<&Type>,
+    expected: CallSiteExpected<'_>,
     params: &[Type],
     refused: bool,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
@@ -219,6 +220,7 @@ fn collect_fixed_call_argument_constraints(
             params
                 .get(index)
                 .filter(|ty| private_expected_can_constrain(ty))
+                .map(|ty| (ty, ParameterBoundOrigin::Ordinary))
         };
         collect_private_call_site_expr_constraints(arg, arg_expected, context);
     }

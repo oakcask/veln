@@ -8,9 +8,24 @@ pub(crate) fn any_private_constraint_child<'a>(
     expected: Option<&Type>,
     visitor: &mut impl FnMut(&'a Expr, Option<&Type>) -> bool,
 ) -> bool {
+    any_private_constraint_child_with_origin(
+        expr,
+        expected.map(|ty| (ty, ())),
+        &mut |child, expected| visitor(child, expected.map(|(ty, ())| ty)),
+    )
+}
+
+// Propagate the origin of inherited context, but not into child expectations
+// introduced by syntax itself (a condition's Bool, for example).
+pub(super) fn any_private_constraint_child_with_origin<'a, T: Copy + Default>(
+    expr: &'a Expr,
+    expected: Option<(&Type, T)>,
+    visitor: &mut impl FnMut(&'a Expr, Option<(&Type, T)>) -> bool,
+) -> bool {
     match &expr.kind {
         ExprKind::List(items) => {
-            let item_expected = expected.and_then(Type::vec_part);
+            let item_expected =
+                expected.and_then(|(ty, origin)| ty.vec_part().map(|item| (item, origin)));
             items.iter().any(|item| visitor(item, item_expected))
         }
         ExprKind::Dict(entries) => any_private_dict_child(entries, expected, visitor),
@@ -27,7 +42,11 @@ pub(crate) fn any_private_constraint_child<'a>(
             any_private_schema_decode_child(input, base, visitor)
         }
         ExprKind::SchemaValidate { value, base, .. } => {
-            visitor(value, None) || visitor(base, Some(&Type::named("ByteOffset", Vec::new())))
+            visitor(value, None)
+                || visitor(
+                    base,
+                    Some((&Type::named("ByteOffset", Vec::new()), T::default())),
+                )
         }
         ExprKind::SchemaEncode { value, .. }
         | ExprKind::FieldAccess { base: value, .. }
@@ -66,59 +85,69 @@ pub(crate) fn any_private_constraint_child<'a>(
     }
 }
 
-fn any_private_dict_child<'a>(
+fn any_private_dict_child<'a, T: Copy>(
     entries: &'a [DictEntry],
-    expected: Option<&Type>,
-    visitor: &mut impl FnMut(&'a Expr, Option<&Type>) -> bool,
+    expected: Option<(&Type, T)>,
+    visitor: &mut impl FnMut(&'a Expr, Option<(&Type, T)>) -> bool,
 ) -> bool {
     let (key_expected, value_expected) = expected
-        .and_then(Type::dict_parts)
+        .and_then(|(ty, origin)| {
+            ty.dict_parts()
+                .map(|(key, value)| ((key, origin), (value, origin)))
+        })
         .map_or((None, None), |(key, value)| (Some(key), Some(value)));
     entries
         .iter()
         .any(|entry| visitor(&entry.key, key_expected) || visitor(&entry.value, value_expected))
 }
 
-fn any_private_record_child<'a>(
+fn any_private_record_child<'a, T: Copy>(
     fields: &'a [RecordField],
-    expected: Option<&Type>,
-    visitor: &mut impl FnMut(&'a Expr, Option<&Type>) -> bool,
+    expected: Option<(&Type, T)>,
+    visitor: &mut impl FnMut(&'a Expr, Option<(&Type, T)>) -> bool,
 ) -> bool {
     fields.iter().any(|field| {
         visitor(
             &field.expr,
-            expected.and_then(|expected| expected.record_field(&field.name)),
+            expected
+                .and_then(|(ty, origin)| ty.record_field(&field.name).map(|field| (field, origin))),
         )
     })
 }
 
-fn any_private_conditional_child<'a>(
+fn any_private_conditional_child<'a, T: Copy + Default>(
     condition: &'a Expr,
     then_branch: &'a Expr,
     else_if_branches: &'a [IfBranch],
     else_branch: Option<&'a Expr>,
-    expected: Option<&Type>,
-    visitor: &mut impl FnMut(&'a Expr, Option<&Type>) -> bool,
+    expected: Option<(&Type, T)>,
+    visitor: &mut impl FnMut(&'a Expr, Option<(&Type, T)>) -> bool,
 ) -> bool {
     let unit = Type::unit();
     let expected = if else_branch.is_none() {
-        Some(&unit)
+        Some((&unit, T::default()))
     } else {
         expected
     };
-    visitor(condition, Some(&Type::bool()))
+    visitor(condition, Some((&Type::bool(), T::default())))
         || visitor(then_branch, expected)
         || else_if_branches.iter().any(|branch| {
-            visitor(&branch.condition, Some(&Type::bool())) || visitor(&branch.expr, expected)
+            visitor(&branch.condition, Some((&Type::bool(), T::default())))
+                || visitor(&branch.expr, expected)
         })
         || else_branch.is_some_and(|branch| visitor(branch, expected))
 }
 
-fn any_private_schema_decode_child<'a>(
+fn any_private_schema_decode_child<'a, T: Default>(
     input: &'a Expr,
     base: &'a Expr,
-    visitor: &mut impl FnMut(&'a Expr, Option<&Type>) -> bool,
+    visitor: &mut impl FnMut(&'a Expr, Option<(&Type, T)>) -> bool,
 ) -> bool {
-    visitor(input, Some(&Type::named("ByteView", Vec::new())))
-        || visitor(base, Some(&Type::named("ByteOffset", Vec::new())))
+    visitor(
+        input,
+        Some((&Type::named("ByteView", Vec::new()), T::default())),
+    ) || visitor(
+        base,
+        Some((&Type::named("ByteOffset", Vec::new()), T::default())),
+    )
 }

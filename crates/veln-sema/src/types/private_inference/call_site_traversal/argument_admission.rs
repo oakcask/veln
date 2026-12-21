@@ -40,7 +40,11 @@ pub(super) fn collect_private_omitted_call_constraints<'a>(
         // outer application. They can still contribute independently.
         collect_private_call_site_expr_constraints(
             arg,
-            if refused { None } else { arg_expected(index) },
+            if refused {
+                None
+            } else {
+                arg_expected(index).map(|ty| (ty, ParameterBoundOrigin::Ordinary))
+            },
             context,
         );
     }

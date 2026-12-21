@@ -1,0 +1,20 @@
+# Calling through a local does not narrow the wider record inferred from main.
+fn base_use(rec: {key: Int}) -> ()
+	()
+end
+
+fn wrapper(rec) -> Int
+	let local = base_use
+	local(rec)
+	rec.extra
+end
+
+fn piped_wrapper(rec) -> Int
+	let local = base_use
+	rec |> local()
+	rec.extra
+end
+
+pub fn main() -> Int
+	wrapper({key: 1, extra: 2}) + piped_wrapper({key: 3, extra: 4})
+end

@@ -4,8 +4,38 @@ use veln_ast::BinaryOp;
 
 mod argument_admission;
 mod call_targets;
+use super::expected_children::any_private_constraint_child_with_origin;
 use argument_admission::probe_private_call_site_expr;
 use call_targets::collect_private_call_site_call_constraints;
+
+#[derive(Clone, Copy, Default)]
+enum ParameterBoundOrigin {
+    #[default]
+    Ordinary,
+    LexicalFallback,
+}
+
+type CallSiteExpected<'a> = Option<(&'a Type, ParameterBoundOrigin)>;
+
+pub(super) struct LexicalParameterBound {
+    caller: FunctionKey,
+    index: usize,
+    variadic: bool,
+    ty: Type,
+}
+
+impl LexicalParameterBound {
+    pub(super) fn publish(self, functions: &mut [FunctionSignature], changed: &mut bool) {
+        publish_parameter_bound(
+            functions,
+            &self.caller,
+            self.index,
+            self.variadic,
+            self.ty,
+            changed,
+        );
+    }
+}
 
 pub(crate) struct PrivateCallSiteConstraintContext<'a> {
     pub(crate) uses: &'a [UseDecl],
@@ -17,6 +47,7 @@ pub(crate) struct PrivateCallSiteConstraintContext<'a> {
     pub(crate) adts: &'a AdtRegistry,
     pub(crate) changed: &'a mut bool,
     pub(super) divisor_candidates: DivisorCandidates,
+    pub(super) lexical_parameter_bounds: &'a mut Vec<LexicalParameterBound>,
 }
 
 pub(crate) struct PrivateCallSiteExprContext<'a, 'b> {
@@ -65,7 +96,9 @@ pub(crate) fn collect_private_call_site_constraints(
 
     collect_private_call_site_body_constraints(
         &function.body,
-        declared_return.as_ref(),
+        declared_return
+            .as_ref()
+            .map(|ty| (ty, ParameterBoundOrigin::Ordinary)),
         current_module,
         current_package,
         caller_key.as_ref(),
@@ -100,7 +133,7 @@ fn private_call_site_declared_return(
 #[allow(clippy::too_many_arguments)]
 fn collect_private_call_site_body_constraints(
     body: &[BodyLine],
-    tail_expected: Option<&Type>,
+    tail_expected: CallSiteExpected<'_>,
     current_module: Option<&str>,
     current_package: Option<&str>,
     caller_key: Option<&FunctionKey>,
@@ -140,7 +173,9 @@ fn collect_private_call_site_body_constraints(
                 });
                 collect_private_call_site_expr_constraints(
                     expr,
-                    annotation_type.as_ref(),
+                    annotation_type
+                        .as_ref()
+                        .map(|ty| (ty, ParameterBoundOrigin::Ordinary)),
                     &mut PrivateCallSiteExprContext {
                         current_module,
                         current_package,
@@ -186,7 +221,7 @@ fn collect_private_call_site_body_constraints(
                 record_scoped_binding_count(bindings);
                 collect_private_call_site_body_constraints(
                     body,
-                    Some(&Type::unit()),
+                    Some((&Type::unit(), ParameterBoundOrigin::Ordinary)),
                     current_module,
                     current_package,
                     caller_key,
@@ -368,9 +403,9 @@ impl DivisorCandidates {
     }
 }
 
-pub(crate) fn collect_private_call_site_expr_constraints(
+fn collect_private_call_site_expr_constraints(
     expr: &Expr,
-    expected: Option<&Type>,
+    expected: CallSiteExpected<'_>,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
 ) {
     match &expr.kind {
@@ -397,10 +432,14 @@ pub(crate) fn collect_private_call_site_expr_constraints(
         | ExprKind::Prefix { .. }
         | ExprKind::If { .. }
         | ExprKind::Binary { .. } => {
-            any_private_constraint_child(expr, expected, &mut |child, child_expected| {
-                collect_private_call_site_expr_constraints(child, child_expected, context);
-                false
-            });
+            any_private_constraint_child_with_origin(
+                expr,
+                expected,
+                &mut |child, child_expected| {
+                    collect_private_call_site_expr_constraints(child, child_expected, context);
+                    false
+                },
+            );
         }
         ExprKind::Match { scrutinee, arms } => {
             let scrutinee_expected = match infer_match_scrutinee_type_from_constructor_patterns(
@@ -415,7 +454,9 @@ pub(crate) fn collect_private_call_site_expr_constraints(
             };
             collect_private_call_site_expr_constraints(
                 scrutinee,
-                scrutinee_expected.as_ref(),
+                scrutinee_expected
+                    .as_ref()
+                    .map(|ty| (ty, ParameterBoundOrigin::Ordinary)),
                 context,
             );
             collect_private_match_arm_constraints(
@@ -443,7 +484,11 @@ pub(crate) fn collect_private_call_site_expr_constraints(
         }
         ExprKind::NamePath { segments, .. } => {
             collect_private_parameter_constraints(segments, expected, context);
-            collect_private_function_value_constraints(segments, expected, context);
+            collect_private_function_value_constraints(
+                segments,
+                expected.map(|(ty, _)| ty),
+                context,
+            );
         }
         ExprKind::Missing
         | ExprKind::Hole { .. }
@@ -463,7 +508,7 @@ fn collect_private_match_arm_constraints(
     scrutinee: &Expr,
     scrutinee_expected: Option<&Type>,
     arms: &[MatchArm],
-    expected: Option<&Type>,
+    expected: CallSiteExpected<'_>,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
 ) {
     let outcome = probe_private_call_site_expr(scrutinee, scrutinee_expected, context);
@@ -494,12 +539,12 @@ fn collect_private_match_arm_constraints(
     }
 }
 
-pub(crate) fn collect_private_parameter_constraints(
+fn collect_private_parameter_constraints(
     segments: &[String],
-    expected: Option<&Type>,
+    expected: CallSiteExpected<'_>,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
 ) {
-    let Some(expected) = expected.filter(|ty| !ty.contains_unknown()) else {
+    let Some((expected, origin)) = expected.filter(|(ty, _)| !ty.contains_unknown()) else {
         return;
     };
     let [name] = segments else {
@@ -525,23 +570,49 @@ pub(crate) fn collect_private_parameter_constraints(
     if !omitted_params.get(index).copied().unwrap_or(false) {
         return;
     }
-    if function.params[index].is_variadic {
+    let variadic = function.params[index].is_variadic;
+    let ty = if variadic {
         let Some(item_type) = expected.vec_part().filter(|ty| !ty.contains_unknown()) else {
             return;
         };
-        update_private_signature_variadic(
-            context.constraints.functions,
-            caller_key,
-            item_type.clone(),
-            context.constraints.changed,
-        );
+        item_type
     } else {
-        update_private_signature_param(
+        expected
+    };
+    match origin {
+        ParameterBoundOrigin::Ordinary => publish_parameter_bound(
             context.constraints.functions,
             caller_key,
             index,
-            expected.clone(),
+            variadic,
+            ty.clone(),
             context.constraints.changed,
-        );
+        ),
+        ParameterBoundOrigin::LexicalFallback => {
+            context
+                .constraints
+                .lexical_parameter_bounds
+                .push(LexicalParameterBound {
+                    caller: caller_key.clone(),
+                    index,
+                    variadic,
+                    ty: ty.clone(),
+                });
+        }
+    }
+}
+
+fn publish_parameter_bound(
+    functions: &mut [FunctionSignature],
+    caller: &FunctionKey,
+    index: usize,
+    variadic: bool,
+    ty: Type,
+    changed: &mut bool,
+) {
+    if variadic {
+        update_private_signature_variadic(functions, caller, ty, changed);
+    } else {
+        update_private_signature_param(functions, caller, index, ty, changed);
     }
 }

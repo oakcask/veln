@@ -459,6 +459,8 @@ fn fixed_calls_do_not_increase_initializer_revalidation_along_a_private_chain() 
         assert_eq!(plain.call_argument_rechecks, 0, "{helpers}: {plain:?}");
         for (case, expression) in [
             ("fixed call", "pass(value)"),
+            ("lexical call", "local(value)"),
+            ("lexical pipeline", "value |> local()"),
             ("qualified call", "fixed::pass(value)"),
             ("qualified pipeline", "value |> fixed::pass()"),
         ] {
@@ -501,8 +503,13 @@ fn private_chain_work(
         } else {
             format!("helper_{}(value)", index - 1)
         };
+        let binding = if case.starts_with("lexical") {
+            "  let local = pass\n"
+        } else {
+            ""
+        };
         chain.push_str(&format!(
-            "fn helper_{index}(value: Int)\n  let checked: Int = {expression}\n  consume(identity(checked))\n  {preceding}\nend\n",
+            "fn helper_{index}(value: Int)\n{binding}  let checked: Int = {expression}\n  consume(identity(checked))\n  {preceding}\nend\n",
         ));
     }
     // A clean source-ordered contribution remains; a refusal cannot replace or
@@ -560,7 +567,9 @@ fn private_chain_work(
 #[test]
 fn fixed_calls_preserve_the_first_independent_private_bound() {
     for (form, boolean, integer) in [
-        ("direct", "true", "1"),
+        ("plain", "true", "1"),
+        ("lexical", "pass_bool(true)", "pass_int(1)"),
+        ("lexical pipeline", "true |> pass_bool()", "1 |> pass_int()"),
         ("qualified", "fixed::pass_bool(true)", "fixed::pass_int(1)"),
         (
             "piped",
@@ -572,9 +581,14 @@ fn fixed_calls_preserve_the_first_independent_private_bound() {
             (boolean, integer, Type::bool()),
             (integer, boolean, Type::int()),
         ] {
+            let bindings = if form.starts_with("lexical") {
+                "  let pass_bool = fixed::pass_bool\n  let pass_int = fixed::pass_int\n"
+            } else {
+                ""
+            };
             let source = format!(
                 "use fixed\nfn relay(value, divisor: Int) -> ()\n ()\nend\n\
-                 fn caller(x: Int) -> ()\n relay(\"not a bound\", x / 0)\n\
+                 fn caller(x: Int) -> ()\n{bindings} relay(\"not a bound\", x / 0)\n\
                  relay({first}, 1)\n relay({second}, 1)\n ()\nend\n"
             );
             let module = merged_modules_with_identities(vec![
