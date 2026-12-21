@@ -144,25 +144,26 @@ fn divisor_refusal_does_not_publish_a_prelude_callback_return() {
         if accepted == "independent" {
             source.push_str(INDEPENDENT);
         }
-        let module = parse_module(&source);
-        let environment = TypeEnvironment::from_module(&module);
-        let (diagnostics, facts) =
-            crate::pipeline::analyze_surface_module_with_facts_for_test(&module, &environment);
+        let observed = observe_callback_publication(&source);
         let expected = if accepted == "independent" {
             Type::vec(Type::bool())
         } else {
             Type::vec(Type::int())
         };
-        let actual = &environment.function("produce").unwrap().return_type;
-        let accepted_instances = vec_map_instance_count(&facts, accepted);
-        let caller_instances = vec_map_instance_count(&facts, "caller");
+        let accepted_instances = if accepted == "caller" {
+            observed.caller_instances
+        } else {
+            observed.independent_instances
+        };
         let expected_caller_instances = usize::from(accepted == "caller");
-        let actual_ids = diagnostics
-            .iter()
-            .map(|d| d.id.as_str())
-            .collect::<Vec<_>>();
-        let independent_diagnostics = has_independent_diagnostics(&source, &diagnostics);
-        if actual != &expected
+        let CallbackPublication {
+            result: actual,
+            ids: actual_ids,
+            caller_instances,
+            independent_diagnostics,
+            ..
+        } = observed;
+        if actual != expected
             || independent_diagnostics
             || actual_ids != ids
             || accepted_instances != 1
@@ -253,21 +254,17 @@ fn match_bindings_scope_prelude_callback_return_publication() {
         let source = format!(
             "{PRODUCE}{support}fn caller(x: Int) -> Vec<Vec<Int>>\n {before}{expr}\nend\n{after}"
         );
-        let module = parse_module(&source);
-        let environment = TypeEnvironment::from_module(&module);
-        let (diagnostics, facts) =
-            crate::pipeline::analyze_surface_module_with_facts_for_test(&module, &environment);
+        let observed = observe_callback_publication(&source);
         let expected = Type::vec(result_element);
-        let actual = &environment.function("produce").unwrap().return_type;
-        let actual_ids = diagnostics
-            .iter()
-            .map(|d| d.id.as_str())
-            .collect::<Vec<_>>();
-        let actual_caller_instances = vec_map_instance_count(&facts, "caller");
         let expected_independent_instances = usize::from(!after.is_empty());
-        let independent_instances = vec_map_instance_count(&facts, "independent");
-        let independent_diagnostics = has_independent_diagnostics(&source, &diagnostics);
-        if actual != &expected
+        let CallbackPublication {
+            result: actual,
+            ids: actual_ids,
+            caller_instances: actual_caller_instances,
+            independent_instances,
+            independent_diagnostics,
+        } = observed;
+        if actual != expected
             || actual_ids != ids
             || actual_caller_instances != caller_instances
             || independent_instances != expected_independent_instances
@@ -279,6 +276,31 @@ fn match_bindings_scope_prelude_callback_return_publication() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+struct CallbackPublication {
+    result: Type,
+    ids: Vec<String>,
+    caller_instances: usize,
+    independent_instances: usize,
+    independent_diagnostics: bool,
+}
+
+fn observe_callback_publication(source: &str) -> CallbackPublication {
+    let module = parse_module(source);
+    let environment = TypeEnvironment::from_module(&module);
+    let (diagnostics, facts) =
+        crate::pipeline::analyze_surface_module_with_facts_for_test(&module, &environment);
+    CallbackPublication {
+        result: environment.function("produce").unwrap().return_type.clone(),
+        ids: diagnostics
+            .iter()
+            .map(|d| d.id.as_str().to_owned())
+            .collect(),
+        caller_instances: vec_map_instance_count(&facts, "caller"),
+        independent_instances: vec_map_instance_count(&facts, "independent"),
+        independent_diagnostics: has_independent_diagnostics(source, &diagnostics),
+    }
 }
 
 fn vec_map_instance_count(facts: &CheckedCallTypes, function: &str) -> usize {

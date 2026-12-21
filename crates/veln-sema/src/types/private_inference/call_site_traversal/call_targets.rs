@@ -66,7 +66,8 @@ fn collect_lexical_call_argument_constraints(
     let arity = args.len() + usize::from(piped.is_some());
     let (params, variadic) = lexical_call_parameter_context(index, callee, arity, context);
     let parameters = |index| params.get(index).or(variadic.as_ref());
-    let has_context = parameters(0).is_some() || (piped.is_some() && expected.is_some());
+    let pipe_fallback = piped.and(expected);
+    let has_context = parameters(0).is_some() || pipe_fallback.is_some();
     let arguments = piped.into_iter().chain(args);
     let refused = callee_refused
         || (has_context
@@ -82,12 +83,9 @@ fn collect_lexical_call_argument_constraints(
         let arg_expected = if refused {
             None
         } else {
+            let fallback = if index == 0 { pipe_fallback } else { None };
             parameters(index)
-                .or_else(|| {
-                    (index == 0 && piped.is_some())
-                        .then_some(expected)
-                        .flatten()
-                })
+                .or(fallback)
                 .filter(|ty| private_expected_can_constrain(ty))
         };
         collect_private_call_site_expr_constraints(arg, arg_expected, context);
