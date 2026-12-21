@@ -1,4 +1,4 @@
-:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, check_recovery/4, check_argument_block_refusal/6, explicit/2]).
+:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, check_recovery/4, check_argument_block_refusal/6, source_fixed_call_result/6, explicit/2]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -168,6 +168,33 @@ check_call(Rules,Index,Path,Body,Fact,Status) :-
     ( trie_lookup(Index,decision(Id),Decision) ->
         check_invocation(Rules,Index,Path,Body,Decision,Fact,Status)
     ; Status = unsupported ).
+
+% A divisor can need a call's type before the ordinary invocation check,
+% including when that check has no observed result. Prove the application
+% from the selected written signature and independently typed arguments.
+% Do not admit arbitrary expressions from their type alone: a typed argument
+% can contain a refused evaluation. Only closed literal and parameter reads
+% are covered here; other arguments leave a gap in this prerequisite.
+source_fixed_call_result(Rules,I,Path,F,N,Return) :-
+    trie_lookup(I,decision(N),decision(Symbol,some(D),Arity,true,Evidence)),
+    \+ trie_lookup(I,pipeline_rhs(N),true),
+    trie_lookup(I,call_callee(N),C), \+ trie_lookup(I,local_target(C),_),
+    \+ trie_lookup(I,inferred_result(D),true),
+    \+ trie_lookup(I,binders(D),_),
+    invocation_name(I,Path,F,C,some(D),Symbol,Name),
+    trie_lookup(I,signature(D),signature(Name,Params,Return,_)),
+    \+ (member(param(K,_,_,_),Params), trie_lookup(I,omitted_parameter(D,K),true)),
+    parameters(Params,Templates),
+    call_types(Rules,I,Path,N,F,selected(D,Name),C,source(Templates,Return),fixed,Ps,T),
+    trie_lookup(I,divisor_call_arguments(N),Ids),
+    maplist(source_call_argument(Rules,I,F),Ids,Args,Accepted),
+    modeled_feature(scoped_direct(I,Ps,T,Args)),
+    ( once(derive_scoped(Rules,I,fixed_arguments(Ps,Args),_)),
+      Arity == true, Evidence == Accepted -> true
+    ; invalid(Path,N,source_call_application(Name,Ps,Args)) ).
+
+source_call_argument(Rules,I,F,Id,arg(T,accepted),evidence(Id,accepted)) :-
+    source_closed_argument(Rules,I,F,Id,T).
 
 % The RHS has the invocation's own effects and decision. Its standalone
 % syntax does not have a separately synthesized type.
@@ -367,12 +394,15 @@ check_uncommitted_argument(Rules,I,Path,body(F,_,_,_),node(F,N,call,[C|Ids],_,_,
 fixed_template(param(_,_,false,T),T).
 
 independent_closed_argument(Rules,I,F,A,T) :-
-    trie_lookup(I,node(A),value(F,K,_,Wire)),
+    source_closed_argument(Rules,I,F,A,T),
+    trie_lookup(I,node(A),value(F,_,_,Wire)), complete(Wire,T).
+
+source_closed_argument(Rules,I,F,A,T) :-
+    trie_lookup(I,node(A),value(F,K,_,_)),
     ( modeled_feature(literal(K)) -> once(derive(Rules,synth([],literal(K),T,row([],[])),_))
     ; K = local(Key,Name), \+ trie_lookup(I,omitted_parameter(F,Key),true),
       trie_lookup(I,signature(F),signature(_,Params,_,_)), memberchk(param(Key,Name,false,Declared),Params),
-      complete(Declared,T), modeled_feature(literal(T)) ),
-    complete(Wire,T).
+      complete(Declared,T), modeled_feature(literal(T)) ).
 
 invocation_inputs(I,schema(_,_),Ps,R,Args) :- !,
     type_term(R), maplist(schema_argument(I),Args,Ps).

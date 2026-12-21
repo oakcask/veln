@@ -1,0 +1,18 @@
+fn f(flag: Bool, peer: Option<Int>) -> Int
+	let a = if flag
+		None
+	else
+		Some(1)
+	end
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	let _ = y / 0
+	y % 0
+end
+
+pub fn main() -> Int
+	f(true, Some(1))
+end

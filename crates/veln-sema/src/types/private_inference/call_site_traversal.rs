@@ -317,7 +317,7 @@ pub(super) struct DivisorCandidates {
 }
 
 impl DivisorCandidates {
-    fn in_body(&mut self, body: &[BodyLine]) -> bool {
+    pub(super) fn in_body(&mut self, body: &[BodyLine]) -> bool {
         *self.body_has_zero.get_or_insert_with(|| {
             let mut lines: Vec<_> = body.iter().collect();
             while let Some(line) = lines.pop() {
@@ -334,7 +334,7 @@ impl DivisorCandidates {
         })
     }
 
-    fn may_carry_recovery(&mut self, expr: &Expr, bindings: &PrivateBindings) -> bool {
+    pub(super) fn may_carry_recovery(&mut self, expr: &Expr, bindings: &PrivateBindings) -> bool {
         Self::scan_expr(&mut self.constants, expr, Some(bindings))
     }
 

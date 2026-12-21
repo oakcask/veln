@@ -148,7 +148,7 @@ fn infer_private_contextual_binary(
         pending_operand |= can_refuse && unresolved_divisor_operand(&outcome);
     }
     divisor_refused |=
-        can_refuse && check_private_divisor(op, right, established, pending_operand, context);
+        can_refuse && divisor_blocks_value(op, right, established, pending_operand, context);
     private_scalar_operator_outcome(
         private_binary_result_type(op, operand),
         rejected_value,
@@ -173,7 +173,7 @@ fn infer_private_uncontextualized_binary(
     let established = check_private_operator_operand(&lhs, &operand, context)
         & check_private_operator_operand(&rhs, &operand, context);
     let zero_divisor = operand == Type::int()
-        && check_private_divisor(
+        && divisor_blocks_value(
             op,
             right,
             established,
@@ -192,7 +192,7 @@ fn unresolved_divisor_operand(outcome: &PrivateExprInference) -> bool {
     outcome.accepted && outcome.may_contribute && outcome.ty.contains_unknown()
 }
 
-fn check_private_divisor(
+fn divisor_blocks_value(
     op: veln_ast::BinaryOp,
     right: &Expr,
     established: bool,
@@ -210,11 +210,12 @@ fn check_private_divisor(
     if established {
         context.divisor_refusals.operations += 1;
     } else {
-        // This is not a refusal. Wait for independent operand evidence before
-        // allowing the application to publish irrevocable signature bounds.
+        // This is not a diagnostic or established type evidence. Withhold
+        // the value (including a later binding read) until an independent
+        // constraint decides the operand type on a subsequent inference pass.
         context.divisor_refusals.pending_operands += 1;
     }
-    established
+    true
 }
 
 fn private_scalar_operator_outcome(

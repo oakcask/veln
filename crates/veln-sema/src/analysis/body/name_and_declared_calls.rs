@@ -142,9 +142,24 @@ impl<'a> FunctionChecker<'a> {
             effects,
             schema_encode: binding.schema_encode_callable,
         };
-        if crate::types::EffectExpressionResultFacts::for_local(Type::Unknown, binding)
-            .rejects_value()
-        {
+        let callee_facts =
+            crate::types::EffectExpressionResultFacts::for_local(Type::Unknown, binding);
+        if !self.module_initializer && callee_facts.value_has_divisor_refusal() {
+            // The written function type supplies argument context, not a
+            // successful invocation of a value its initializer never produced.
+            self.check_call_arguments_with_provenance(
+                args,
+                &params,
+                variadic.as_deref(),
+                &origin,
+                type_origin.as_ref(),
+                call_bound_effect_row.as_deref(),
+                true,
+            );
+            self.retain_call_divisor_refusal(expr);
+            return Some(*return_type);
+        }
+        if callee_facts.rejects_value() {
             // A saved recovery callback still supplies independently known
             // parameter context, but cannot certify invocation or completion.
             self.check_recovery_local_arguments(
@@ -426,6 +441,7 @@ impl<'a> FunctionChecker<'a> {
             &origin,
             None,
             call_bound_row.as_deref(),
+            false,
         );
         match admission {
             Some(instantiated_effects) => {

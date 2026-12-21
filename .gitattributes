@@ -4,6 +4,7 @@ crates/veln-cli/tests/toolchain_cases/**/case-text/**/*.raw -text -eol diff
 examples/specification/**/case-text/**/*.raw -text -eol diff
 examples/specification/mcp/definition-package-navigation/vendor/dep/unicode.veln text eol=crlf -whitespace
 examples/specification/run/integer-division-zero-json/main.veln text eol=lf
+examples/specification/check/integer-zero-divisor-option-join/main.veln text eol=lf
 examples/specification/check/integer-zero-divisor-probe-recovery/main.veln text eol=lf
 examples/specification/check/integer-zero-divisor-required-inputs/main.veln text eol=lf
 examples/specification/check/integer-zero-divisor-value-recovery/main.veln text eol=lf

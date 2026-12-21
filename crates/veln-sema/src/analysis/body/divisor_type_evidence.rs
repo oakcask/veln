@@ -194,8 +194,14 @@ fn join_established_adts(left: &Type, right: &Type, adts: &AdtRegistry) -> Optio
     if left == right {
         return Some(left.clone());
     }
-    if !matches!(left, Type::Named { .. } | Type::VariantRefinement { .. })
-        || !crate::semantic_model::types_are_ground([left, right])
+    if !matches!(left, Type::Named { .. } | Type::VariantRefinement { .. }) {
+        return None;
+    }
+    let left_ground = crate::semantic_model::type_is_ground(left);
+    let right_ground = crate::semantic_model::type_is_ground(right);
+    if !(left_ground && right_ground
+        || left_ground && unconstrained_none(right)
+        || right_ground && unconstrained_none(left))
     {
         return None;
     }
@@ -204,6 +210,15 @@ fn join_established_adts(left: &Type, right: &Type, adts: &AdtRegistry) -> Optio
         return None;
     }
     join.resolved_result_type()
+}
+
+// The ordinary join can complete an empty Option alternative from a sibling.
+// An incomplete payload-bearing type must not get the same privilege.
+fn unconstrained_none(ty: &Type) -> bool {
+    matches!(ty, Type::VariantRefinement { identity, args, variants, .. }
+        if identity == Type::COMPILER_OPTION_IDENTITY
+            && args.as_slice() == [Type::Unknown]
+            && variants.as_ref() == ["None"])
 }
 
 impl RecordEvidence {

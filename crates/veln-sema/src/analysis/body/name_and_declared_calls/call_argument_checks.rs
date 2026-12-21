@@ -107,10 +107,12 @@ impl FunctionChecker<'_> {
             origin,
             type_origin,
             call_bound_row,
+            false,
         )
         .0
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn check_call_arguments_with_provenance(
         &mut self,
         args: &[Expr],
@@ -119,6 +121,7 @@ impl FunctionChecker<'_> {
         origin: &CallOrigin,
         type_origin: Option<&TypeOrigin>,
         call_bound_row: Option<&str>,
+        callee_refused: bool,
     ) -> (Option<crate::types::admission::Admission>, bool) {
         let checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
@@ -144,7 +147,7 @@ impl FunctionChecker<'_> {
         );
         let admission = crate::types::admission::admit(
             valid_arity,
-            inferred.iter().all(|(_, _, _, valid)| *valid),
+            !callee_refused && inferred.iter().all(|(_, _, _, valid)| *valid),
             inferred
                 .iter()
                 .map(|(_, expected, actual, _)| (&expected.ty, actual)),
@@ -154,7 +157,7 @@ impl FunctionChecker<'_> {
         #[cfg(test)]
         crate::types::admission::assert_agreement(
             "body",
-            valid_arity && diagnostics_admit,
+            valid_arity && !callee_refused && diagnostics_admit,
             &admission,
         );
         #[cfg(not(test))]

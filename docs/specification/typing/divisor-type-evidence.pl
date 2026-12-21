@@ -4,6 +4,7 @@
 :- use_module('observed-types.pl').
 :- use_module('source-joins.pl',[source_inference/4]).
 :- use_module('collection-certificates.pl',[columns/3]).
+:- use_module('direct-calls.pl',[source_fixed_call_result/6]).
 
 % These facts describe written types and source paths, not the compiler's
 % synthesized types. Index every source once; visiting a projection must not
@@ -94,6 +95,11 @@ shape_type(local(Key,_),Rules,I,Path,F,_,Selection,Evidence) :- !,
       ( Written == true ->
           trie_lookup(I,resolved_local_annotation(Id),Wire), written_type(Wire,Selected,Evidence)
       ; type_evidence(Rules,I,Path,F,Id,Selected,Evidence) ) ).
+shape_type(name(_),_,I,_,_,Id,Selection,Evidence) :-
+    trie_lookup(I,selected_constructor(Id),selected(builtin,'Option','None')), !,
+    ( Selection == whole -> Evidence = contextual_none
+    ; Selection == labels -> Evidence = known(nonrecord)
+    ; Selection == constructor_selection -> Evidence = known(constructor(builtin,'Option','None',0)) ).
 shape_type(name(_),_,I,_,_,Id,Selection,Evidence) :- !,
     trie_lookup(I,module_value_reference(Id),Key), trie_lookup(I,published_module_value(Key),Wire),
     written_type(Wire,Selection,Evidence).
@@ -106,11 +112,16 @@ shape_type(call,Rules,I,Path,F,Id,payload(Pattern,Arity,N,Rest),Evidence) :- !,
     matches_pattern(Pattern,Arity,Constructor),
     trie_lookup(I,divisor_call_arguments(Id),Args), nth0(N,Args,Arg),
     type_evidence(Rules,I,Path,F,Arg,Rest,Evidence).
-shape_type(call,_,I,_,_,Id,Selection,Evidence) :- !,
-    trie_lookup(I,decision(Id),decision(_,some(D),true,true,_)),
-    \+ trie_lookup(I,local_target(Id),_), \+ trie_lookup(I,pipeline_rhs(Id),true),
-    \+ trie_lookup(I,binders(D),_), \+ trie_lookup(I,inferred_result(D),true),
-    trie_lookup(I,signature(D),signature(_,_,Wire,_)), written_type(Wire,Selection,Evidence).
+shape_type(call,Rules,I,Path,F,Id,Selection,Evidence) :-
+    source_constructor(Rules,I,F,Id,constructor(builtin,'Option','Some',1)), !,
+    trie_lookup(I,divisor_call_arguments(Id),[Arg]),
+    type_evidence(Rules,I,Path,F,Arg,whole,Payload),
+    ( Payload = known(T) ->
+        once(derive(Rules,inferred_constructor(builtin('Some'),[T],Result),_)),
+        selected_type(Result,Selection,Evidence)
+    ; Evidence = Payload ).
+shape_type(call,Rules,I,Path,F,Id,Selection,Evidence) :- !,
+    source_fixed_call_result(Rules,I,Path,F,Id,Wire), written_type(Wire,Selection,Evidence).
 shape_type(field(Label),Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,field_base(Id),Base), type_evidence(Rules,I,Path,F,Base,field(Label,Selection),Evidence).
 % A label witness is independent of every field's result. The empty brace
@@ -325,7 +336,8 @@ branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence) :-
     ; arms_type(Arms,Rules,I,Path,F,Selection,Evidence) ).
 
 arms_type(Arms,Rules,I,Path,F,Selection,Evidence) :-
-    maplist(arm_type(Rules,I,Path,F,Selection),Arms,Alternatives),
+    maplist(arm_type(Rules,I,Path,F,Selection),Arms,Raw),
+    complete_empty_option_arm(Rules,Raw,Alternatives),
     ( memberchk(conflict,Alternatives) -> Evidence = conflict
     ; findall(T,member(known(T),Alternatives),Types),
       ( Types = [] -> Join = no_result
@@ -335,6 +347,20 @@ arms_type(Arms,Rules,I,Path,F,Selection,Evidence) :-
       ( Join == conflict -> Evidence = conflict
       ; memberchk(unknown,Alternatives) -> Evidence = unknown
       ; Evidence = Join ) ).
+
+% A resolved nullary Option alternative needs an element type, but not a
+% payload witness. Solve it from an independent sibling, regardless of order.
+complete_empty_option_arm(Rules,Raw,Alternatives) :-
+    ( memberchk(contextual_none,Raw) ->
+        ( member(known(T),Raw), variant_base(T,Base), Base = adt(builtin,'Option',[_]) ->
+            once(derive(Rules,contextual_constructor(Base,'None',[],None),_)),
+            Completion = known(None)
+        ; Completion = unknown ),
+        maplist(complete_none(Completion),Raw,Alternatives)
+    ; Alternatives = Raw ).
+
+complete_none(Completion,contextual_none,Completion) :- !.
+complete_none(_,Evidence,Evidence).
 
 % Equal witnesses include non-type shape selections (labels and constructor
 % identities). Different type witnesses can join, but only by the ordinary

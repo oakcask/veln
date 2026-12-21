@@ -1,5 +1,9 @@
 use super::*;
 use crate::types::TypeParameterIdentityContext;
+use std::cell::{OnceCell, RefCell};
+use std::sync::Arc;
+
+use crate::call_resolution::generic::ExplicitCallTypes;
 
 pub(crate) fn private_callback_return_constraint_can_update(
     segments: &[String],
@@ -60,6 +64,7 @@ pub(crate) struct PrivatePreludeCallbackConstraintContext<'a> {
     pub(crate) selected_callback_returns: &'a mut BTreeSet<FunctionKey>,
     pub(crate) adts: &'a AdtRegistry,
     pub(crate) changed: &'a mut bool,
+    pub(super) divisor_probe: &'a PreludeCallbackDivisorProbe<'a>,
 }
 
 pub(crate) fn collect_private_prelude_callback_expr_constraints(
@@ -112,6 +117,7 @@ pub(crate) fn collect_private_prelude_callback_expr_constraints(
                 context.adts,
                 context.changed,
                 context.bindings,
+                context.divisor_probe,
             );
             context.bindings.truncate(binding_count);
         }
@@ -140,7 +146,7 @@ pub(crate) fn collect_private_prelude_callback_call_constraints(
     context: &mut PrivatePreludeCallbackConstraintContext<'_>,
 ) {
     let mut failures = 0;
-    let Some(params) = private_prelude_callback_call_params(
+    let Some(call) = private_prelude_callback_call_context(
         callee,
         args,
         expected,
@@ -165,22 +171,138 @@ pub(crate) fn collect_private_prelude_callback_call_constraints(
             in_defer: false,
         },
         context.function_by_path,
+        context.divisor_probe,
     ) else {
         return;
     };
-    for (arg, param) in args.iter().zip(params.iter()) {
-        collect_private_callback_return_constraint(arg, param, context);
-        collect_private_prelude_callback_expr_constraints(arg, Some(param), context);
+    match call {
+        PreludeCallbackCall::Context(params) => {
+            for (arg, param) in args.iter().zip(&params) {
+                collect_private_prelude_callback_expr_constraints(arg, Some(param), context);
+            }
+        }
+        PreludeCallbackCall::Refused => {
+            // The helper supplies no context, but a nested use can have its own.
+            for arg in args {
+                collect_private_prelude_callback_expr_constraints(arg, None, context);
+            }
+        }
     }
 }
 
-pub(crate) fn private_prelude_callback_call_params(
+pub(super) struct CallbackDivisorDeclarations<'a> {
+    functions: &'a [FunctionSignature],
+    explicit_calls: &'a Arc<ExplicitCallTypes>,
+    signatures: OnceCell<FunctionSignatureMap>,
+}
+
+impl<'a> CallbackDivisorDeclarations<'a> {
+    pub(super) fn new(
+        functions: &'a [FunctionSignature],
+        explicit_calls: &'a Arc<ExplicitCallTypes>,
+    ) -> Self {
+        Self {
+            functions,
+            explicit_calls,
+            signatures: OnceCell::new(),
+        }
+    }
+
+    fn signatures(&self) -> &FunctionSignatureMap {
+        self.signatures
+            .get_or_init(|| signatures_by_path(self.functions, self.explicit_calls))
+    }
+}
+
+pub(super) struct PreludeCallbackDivisorProbe<'a> {
+    body: &'a [BodyLine],
+    candidates: RefCell<DivisorCandidates>,
+    declarations: Option<&'a CallbackDivisorDeclarations<'a>>,
+}
+
+impl<'a> PreludeCallbackDivisorProbe<'a> {
+    pub(super) fn new(
+        body: &'a [BodyLine],
+        declarations: Option<&'a CallbackDivisorDeclarations<'a>>,
+    ) -> Self {
+        Self {
+            body,
+            candidates: RefCell::default(),
+            declarations,
+        }
+    }
+
+    fn initializer_signatures(
+        &self,
+        expr: &Expr,
+        bindings: &PrivateBindings,
+    ) -> Option<&FunctionSignatureMap> {
+        let declarations = self.declarations?;
+        let mut candidates = self.candidates.borrow_mut();
+        (candidates.in_body(self.body) && candidates.may_carry_recovery(expr, bindings))
+            .then(|| declarations.signatures())
+    }
+}
+
+pub(super) fn collect_prelude_callback_let_bindings(
+    pattern: &Pattern,
+    expr: &Expr,
+    annotation: Option<Type>,
+    context: &PrivateCallbackBindingContext<'_, '_>,
+    bindings: &mut PrivateBindings,
+    probe: &PreludeCallbackDivisorProbe<'_>,
+) {
+    let outcome = probe
+        .initializer_signatures(expr, bindings)
+        .and_then(|signatures| {
+            bindings.begin_inference_transaction();
+            let outcome = infer_private_signature_expr_type_with_failures(
+                expr,
+                annotation.as_ref(),
+                context.current_module,
+                context.current_package,
+                context.uses,
+                bindings,
+                Some(signatures),
+                context.returns_by_path,
+                context.adts,
+                &mut 0,
+            );
+            bindings.rollback_inference_transaction();
+            outcome.value_has_divisor_refusal().then_some(outcome)
+        });
+    let binding_count = bindings.len();
+    collect_private_callback_let_bindings(pattern, expr, annotation, context, bindings);
+    // Leave the ordinary binding type and alias selection alone. Only add the
+    // provenance the declaration-aware query recovered from required inputs.
+    if let Some(outcome) = outcome {
+        apply_pattern_result_facts(
+            pattern,
+            &Type::Unknown,
+            Some(&outcome.recovery_only),
+            outcome.selected_constraints.as_ref(),
+            &mut bindings[binding_count..],
+            None,
+        );
+    }
+}
+
+pub(super) enum PreludeCallbackCall {
+    Context(Vec<Type>),
+    Refused,
+}
+
+// Discovery and publication both need the same admission decision. Shape
+// inference alone is insufficient: a refused argument may still have Vec<Int>
+// shape, and another argument can need evaluation even if it supplied no type.
+pub(super) fn private_prelude_callback_call_context(
     callee: &Expr,
     args: &[Expr],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
     function_by_path: &FunctionAstMap<'_>,
-) -> Option<Vec<Type>> {
+    probe: &PreludeCallbackDivisorProbe<'_>,
+) -> Option<PreludeCallbackCall> {
     let ExprKind::NamePath { segments, .. } = &callee.kind else {
         return None;
     };
@@ -190,6 +312,84 @@ pub(crate) fn private_prelude_callback_call_params(
         context.current_package,
         function_by_path,
     )?;
+    crate::source_less_lookup::prelude_symbol(name)?;
+    let mut candidates = probe.candidates.borrow_mut();
+    if !candidates.in_body(probe.body) {
+        return prelude_callback_params(name, args, expected, context)
+            .map(PreludeCallbackCall::Context);
+    }
+
+    // An unselected callback may have an incomplete return. Probe for divisor
+    // provenance, not general expression failure or a complete call instance.
+    context.bindings.begin_inference_transaction();
+    let call = prelude_callback_params(name, args, expected, context).map(|params| {
+        let refused = args.iter().enumerate().any(|(index, arg)| {
+            candidates.may_carry_recovery(arg, context.bindings)
+                && callback_argument_blocks_context(
+                    arg,
+                    params.get(index),
+                    context,
+                    probe.declarations,
+                )
+        });
+        if refused {
+            PreludeCallbackCall::Refused
+        } else {
+            PreludeCallbackCall::Context(params)
+        }
+    });
+    // Type lookup can tentatively complete lexical bindings. Keep the original
+    // behavior on the admitted path, but never commit those writes on refusal.
+    if matches!(call, Some(PreludeCallbackCall::Refused)) {
+        context.bindings.rollback_inference_transaction();
+    } else {
+        context.bindings.commit_inference_transaction();
+    }
+    call
+}
+
+fn callback_argument_blocks_context(
+    arg: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+    declarations: Option<&CallbackDivisorDeclarations<'_>>,
+) -> bool {
+    // The existing return-shape lookup does not evaluate arguments of a
+    // declared call. Inspect those evaluations in a separate read-only query.
+    context.bindings.begin_inference_transaction();
+    let outcome = PrivateSignatureInferContext {
+        current_module: context.current_module,
+        current_package: context.current_package,
+        uses: context.uses,
+        type_parameters: context.type_parameters,
+        bindings: context.bindings,
+        signatures_by_path: declarations.map(CallbackDivisorDeclarations::signatures),
+        returns_by_path: context.returns_by_path,
+        adts: context.adts,
+        failures: &mut 0,
+        expected_is_admitted: false,
+        retry_generic_arguments: true,
+        independent_shapes: None,
+        numeric_shapes: Default::default(),
+        divisor_refusals: Default::default(),
+        numeric_shape_only: false,
+        effect_declarations: None,
+        accepted: true,
+        in_defer: context.in_defer,
+    }
+    .infer_outcome(arg, expected);
+    context.bindings.rollback_inference_transaction();
+    outcome.divisor_refusals.pending_operand
+        || outcome.value_has_divisor_refusal()
+        || (outcome.divisor_refusals.present && !outcome.accepted)
+}
+
+fn prelude_callback_params(
+    name: &str,
+    args: &[Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<Vec<Type>> {
     let input_type = private_prelude_input_arg(args, name).map(|arg| context.infer(arg, None));
     let (mut params, _) =
         crate::prelude::prelude_signature_with_input(name, expected, input_type.as_ref())?;
@@ -245,17 +445,6 @@ pub(crate) fn private_prelude_constraint_name<'a>(
     }
 }
 
-pub(crate) fn collect_private_callback_return_constraint(
-    arg: &Expr,
-    expected_callback: &Type,
-    context: &mut PrivatePreludeCallbackConstraintContext<'_>,
-) {
-    let ExprKind::NamePath { segments, .. } = &arg.kind else {
-        return;
-    };
-    collect_private_callback_return_constraint_for_segments(segments, expected_callback, context);
-}
-
 pub(crate) fn collect_private_callback_return_constraint_for_segments(
     segments: &[String],
     expected_callback: &Type,
@@ -273,6 +462,7 @@ pub(crate) fn collect_private_callback_return_constraint_for_segments(
             returns_by_path: context.returns_by_path,
             function_by_path: context.function_by_path,
             adts: context.adts,
+            divisor_probe: context.divisor_probe,
         },
     ) else {
         return;
@@ -288,48 +478,4 @@ pub(crate) fn collect_private_callback_return_constraint_for_segments(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn equal_callback_return_reserves_the_first_monomorphic_constraint() {
-        let source = veln_source::SourceFile::new("main.veln", "fn empty(value: Int)\n []\nend\n");
-        let parsed = veln_syntax::parse(&source);
-        assert!(parsed.diagnostics.is_empty());
-        let module = veln_ast::lower_surface_ast(&parsed.tree);
-        let function_by_path = function_ast_map(&module);
-        let key = (None, None, "empty".to_string());
-        let omitted_private_returns = BTreeSet::from([key.clone()]);
-        let ints = Type::vec(Type::int());
-        let mut returns_by_path = BTreeMap::from([(key.clone(), ints.clone())]);
-        let mut selected_callback_returns = BTreeSet::new();
-        let mut bindings = PrivateBindings::without_builtin(Vec::new());
-        let type_parameters = TypeParameterIdentityContext::new(&[]);
-        let adts = AdtRegistry::from_module(&module);
-        let mut changed = false;
-        let mut context = PrivatePreludeCallbackConstraintContext {
-            current_module: None,
-            current_package: None,
-            uses: &[],
-            type_parameters: &type_parameters,
-            bindings: &mut bindings,
-            function_by_path: &function_by_path,
-            omitted_private_returns: &omitted_private_returns,
-            returns_by_path: &mut returns_by_path,
-            selected_callback_returns: &mut selected_callback_returns,
-            adts: &adts,
-            changed: &mut changed,
-        };
-        let segments = ["empty".to_string()];
-        for result in [ints.clone(), Type::vec(Type::string())] {
-            collect_private_callback_return_constraint_for_segments(
-                &segments,
-                &Type::function(vec![Type::int()], result, Vec::new()),
-                &mut context,
-            );
-            assert_eq!(context.returns_by_path.get(&key), Some(&ints));
-            assert!(context.selected_callback_returns.contains(&key));
-            assert!(!*context.changed);
-        }
-    }
-}
+mod tests;

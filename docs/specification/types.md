@@ -4780,8 +4780,10 @@ for the admitted binding.
 Branches whose independently established types refine the same ADT can join
 according to the [ordinary join rules](#bounded-joins-and-meets). For example,
 branches with `Option<Int>::Some` and `Option<Int>::None` join to `Option<Int>`.
-Equality with another `Option<Int>` therefore establishes a `Bool` guard.
-This does not resolve a selected field's incompatible `Int` and `Bool` types.
+A bare `None` arm can take its element type from a sibling such as `Some(1)`
+regardless of arm order. Equality of the joined `Option<Int>` with another
+`Option<Int>` therefore establishes a `Bool` guard. This does not resolve a
+selected field's incompatible `Int` and `Bool` types.
 
 Structural equality follows the same distinction between an established type
 and a recovery type:

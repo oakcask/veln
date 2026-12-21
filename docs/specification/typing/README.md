@@ -2311,12 +2311,13 @@ field, or the results of branches and block tails. A variadic read uses
 blocks refusal at `xs / 0` just as `xs: List<Int>` does. An `xs: Int`
 parameter instead establishes the operand types needed for refusal.
 
-For a direct monomorphic function call, the certificate takes the result type
-from the selected declaration's written return type, not from the observed
-expression type. It relies on the compiler's reported target, arity check,
-and call admission for that path. A missing or refused call decision does not
-establish the operand type. The divisor certificate does not independently
-prove admission of that call.
+For a direct monomorphic function call with a written signature, the
+certificate takes the result type from the selected declaration only after
+independently checking the application. The check uses the written parameters
+and the source types of scalar literals and written scalar parameter reads.
+It compares the arity and argument decisions without using the observed
+call result. A missing or refused call decision, or an argument outside
+this proof, does not establish the operand type.
 
 Each guard in an `if` must independently establish `Bool`, with or without
 an `else`. A proved non-Boolean guard supplies no conditional result. A guard
@@ -2414,7 +2415,11 @@ zero, the operator check reports `blocked`. This verifies the absence of
 that diagnostic, not the result type or the absence of other diagnostics.
 The [generated comparisons](generated-programs.pl) check the value and
 type-evidence boundaries, including projections after structural equality
-and constructor and record bindings in `match` arms. The generated
+and constructor and record bindings in `match` arms. The selected-field
+comparison uses `examples/specification/check/integer-zero-divisor-branch-evidence/main.veln`
+and requires a `refused` or `blocked` result at each target site, including the
+nested division. It rejects missing refusals even when their tokens are also
+missing, as well as forged refusals and forged blocks. The generated
 comparisons and the CLI both use the conditional and variadic source in
 `examples/specification/check/integer-zero-divisor-unit-variadic/`. Both
 operators are also compared through `?` using the source in

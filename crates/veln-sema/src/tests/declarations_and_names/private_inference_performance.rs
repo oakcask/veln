@@ -458,6 +458,7 @@ fn fixed_calls_do_not_increase_initializer_revalidation_along_a_private_chain() 
         let plain = private_chain_work(helpers, "plain", "value");
         assert_eq!(plain.call_argument_rechecks, 0, "{helpers}: {plain:?}");
         for (case, expression) in [
+            ("fixed call", "pass(value)"),
             ("qualified call", "fixed::pass(value)"),
             ("qualified pipeline", "value |> fixed::pass()"),
         ] {
@@ -491,7 +492,8 @@ fn private_chain_work(
     expression: &str,
 ) -> private_inference_counters::Snapshot {
     let mut chain = String::from(
-        "use fixed\nfn identity(value)\n  value\nend\nfn consume(value: Int) -> ()\n  ()\nend\n",
+        "use fixed\nfn identity(value)\n  value\nend\nfn consume(value: Int) -> ()\n  ()\nend\n\
+         fn pass(value: Int) -> Int\n  value\nend\n",
     );
     for index in 0..helpers {
         let preceding = if index == 0 {

@@ -3,6 +3,7 @@ use crate::semantic_model::Type;
 
 mod application_cases;
 mod application_witness;
+mod publication_paths;
 use application_witness::{FIXED, check_application_case};
 
 #[test]

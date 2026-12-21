@@ -1,0 +1,59 @@
+fn none_first(flag: Bool, peer: Option<Int>) -> Int
+	let a = if flag
+		None
+	else
+		Some(1)
+	end
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	let _ = y / 0
+	y % 0
+end
+
+fn some_first(flag: Bool, peer: Option<Int>) -> Int
+	let a = if flag
+		Some(1)
+	else
+		None
+	end
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	let _ = y / 0
+	y % 0
+end
+
+fn none_first_nonzero(flag: Bool, peer: Option<Int>) -> Int
+	let a = if flag
+		None
+	else
+		Some(1)
+	end
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	let _ = y / 1
+	y % 1
+end
+
+fn some_first_nonzero(flag: Bool, peer: Option<Int>) -> Int
+	let a = if flag
+		Some(1)
+	else
+		None
+	end
+	let y = if a == peer
+		1
+	else
+		2
+	end
+	let _ = y / 1
+	y % 1
+end

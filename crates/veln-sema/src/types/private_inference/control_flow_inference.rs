@@ -124,7 +124,11 @@ pub(super) fn infer_private_if_result_type(
         std::iter::once(condition).chain(else_if_branches.iter().map(|branch| &branch.condition))
     {
         let guard = context.infer_expected_outcome(guard, &Type::bool());
-        condition_refusal = condition_refusal.union(&guard.required_input_refusal());
+        if guard.value_has_divisor_refusal() {
+            // The guard is evaluated before any result is selected; unlike a
+            // payload path it cannot be ignored by a catch-all or projection.
+            condition_refusal = ResultRecovery::divisor_statement();
+        }
     }
     infer_private_control_flow_results(
         std::iter::once(then_branch)
@@ -228,7 +232,7 @@ impl ControlFlowResults {
         self.has_rejected_value |= selected_rejected || outcome.recovery_only.has_recovery();
         // An independently typed alternative can supply the joined type, but
         // it does not undo a refused evaluation on another result path.
-        if pattern_accepted && outcome.recovery_only.has_recovery() {
+        if pattern_accepted && outcome.recovery_only.has_divisor_refusal() {
             self.branch_refusals = self.branch_refusals.union(&outcome.recovery_only);
         }
         if !pattern_accepted

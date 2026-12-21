@@ -2526,6 +2526,52 @@ end
 divisor_operator_infix('Divide', "/").
 divisor_operator_infix('Remainder', "%").
 
+call_divisor_facts(Infix,Argument,Facts,site(Outer,Call,Arg,Right)) :-
+    format(string(Source), 'fn fixed(x: Int) -> Int~n x~nend~nfn sample() -> Int~n fixed(~s) ~s 0~nend~nfn incompatible() -> Int~n false~nend~n',
+           [Argument,Infix]),
+    module_facts(Source,Facts),
+    memberchk(signature(F,sample,_,int,[],true),Facts),
+    memberchk(root(F,expr,Outer),Facts),
+    memberchk(node(F,Outer,binary(_),[Call,Right],_,_,_),Facts),
+    memberchk(node(F,Call,call,[_,Arg],_,_,_),Facts).
+
+with_call_result(Facts,Call,Observed,Changed) :-
+    selectchk(node(F,Call,call,Ids,Hint,int,Effects),Facts,
+              node(F,Call,call,Ids,Hint,Observed,Effects),Changed).
+
+forge_divisor_application(Facts,Op,Call,Arg,Right,Result,Forged) :-
+    selectchk(decision(Call,fixed,some(D),true,false,[evidence(Arg,accepted)]),Facts,
+              decision(Call,fixed,some(D),true,true,[evidence(Arg,accepted)]),Changed),
+    with_call_result(Changed,Call,Result,WithResult),
+    Forged = [refused_divisor(Right,Op)|WithResult].
+
+% The divisor observation is visited before the ordinary call certificate.
+% An absent call result must not let a forged admission pass this first check.
+test(divisor_rejects_forged_call_application,
+     [forall((divisor_operator_infix(Op,Infix), member(Observed,[none,int]), member(ArgResult,[bool,int]))),
+      throws(error(invalid_certificate(test,Call,source_call_application(fixed,[int],[arg(bool,accepted)])),_))]) :-
+    call_divisor_facts(Infix,"false",Facts,site(_,Call,Arg,Right)),
+    forge_divisor_application(Facts,Op,Call,Arg,Right,Observed,Forged),
+    selectchk(node(F,Arg,bool,[],Hint,bool,[]),Forged,
+              node(F,Arg,bool,[],Hint,ArgResult,[]),WithArgument),
+    certificate(WithArgument,_).
+
+test(divisor_call_application_does_not_need_observed_result,
+     [forall((divisor_operator_infix(_,Infix),
+              member(Observed-CallStatus,[int-"admitted call: 1",none-"missing call: 1"])))]) :-
+    call_divisor_facts(Infix,"1",Facts,site(_,Call,_,_)),
+    with_call_result(Facts,Call,Observed,Changed),
+    certificate(Changed,Summary),
+    assertion(sub_string(Summary,_,_,_,CallStatus)),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 1")).
+
+test(divisor_without_independent_call_argument_is_not_certified,
+     [forall(divisor_operator_infix(Op,Infix))]) :-
+    call_divisor_facts(Infix,"false",Facts,site(Outer,Call,Arg,Right)),
+    forge_divisor_application(Facts,Op,Call,Arg,Right,none,Forged),
+    selectchk(node(_,Arg,bool,[],_,_,_),Forged,Unproved),
+    test_divisor_status(Unproved,Outer,Status), assertion(Status == unsupported).
+
 % The outer conditional has an Int branch and an inner if without else.
 % The observed types are held fixed across changes to the source evidence.
 implicit_conditional_divisor_facts(Op,Guard,Branch,Facts) :-

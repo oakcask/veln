@@ -35,15 +35,30 @@ pub(super) fn infer_private_signature_call_outcome(
         context.bindings.record_defer_reference(callee);
         return infer_private_constructor_call(constructor, args, expected, context);
     }
-    let refused_callee = callee.callee_name_path().is_some_and(|path| {
-        matches!(path, [name] if context.bindings.visible_index(name)
-            .is_some_and(|index| context.bindings[index].private_recovery_only.has_recovery()))
+    let lexical = match callee.callee_name_path() {
+        Some([name]) => context.bindings.visible_index(name),
+        _ => None,
+    }
+    .map(|index| &context.bindings[index]);
+    let refused_callee =
+        lexical.is_some_and(|binding| binding.private_recovery_only.has_recovery());
+    let rejected_selection = lexical
+        .and_then(|binding| binding.private_selected_constraints.as_ref())
+        .is_some_and(|fact| fact.has_recovery());
+    let divisor_callee = lexical.and_then(|binding| {
+        std::iter::once(&binding.private_recovery_only)
+            .chain(binding.private_selected_constraints.as_ref())
+            .find(|fact| fact.has_divisor_refusal())
+            .map(|fact| fact.required())
     });
-    let rejected_selection = callee.callee_name_path().is_some_and(|path| {
-        matches!(path, [name] if context.bindings.visible_index(name).is_some_and(|index| {
-            context.bindings[index].private_selected_constraints.as_ref().is_some_and(|fact| fact.has_recovery())
-        }))
-    });
+    if let Some(refusal) = divisor_callee {
+        // Check independent operands, but invoking a value that was never
+        // produced cannot commit any argument completion or yield a value.
+        context.bindings.begin_inference_transaction();
+        let outcome = infer_private_non_constructor_call(callee, args, expected, context);
+        context.bindings.rollback_inference_transaction();
+        return outcome.with_required_input_refusal(refusal);
+    }
     let mut outcome = infer_private_non_constructor_call(callee, args, expected, context);
     if refused_callee && !context.accepted {
         outcome = outcome.with_rejected_result(true);
