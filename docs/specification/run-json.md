@@ -105,11 +105,13 @@ and the rejected run creates no backend artifact or Java process.
 
 An ordinary [constant-zero `Int` divisor](types.md#constant-integer-divisors)
 in a reachable declaration also uses the static diagnostic envelope, not a
-runtime failure record. A divisor error confined to an unreachable function
-does not fail this gate. The checked
-examples in `examples/specification/run/integer-division-static-zero-json/`
-and `examples/specification/run/integer-remainder-static-zero-json/`
-exercise this gate with no Java launcher available.
+runtime failure record. The
+[run reachability rule](command-run.md#analysis-and-execution-gates) excludes
+this error when it is confined to an unreachable function. The checked examples
+in `examples/specification/run/integer-division-static-zero-json/` and
+`examples/specification/run/integer-remainder-static-zero-json/` verify static
+rejection when the divisor is in the selected entry, with no Java launcher
+available.
 
 A named-generic argument or function input, variadic-element, result, or
 effect-set mismatch also uses the shared diagnostic envelope. The command

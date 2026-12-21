@@ -306,13 +306,18 @@ parameter can still be reported. Compare with a clean call that does
 contribute and check that reordering the calls does not turn the refused one
 into a constraint source. The local divisor certificate checks the operator
 diagnostic; these inference outcomes still need an independent comparison.
+For callback results, derive whether a match arm's selected binding carries
+a refusal and whether the call can constrain the callback's omitted return.
+Compare with a clean selected field beside a refused one, and check that
+arm-local shadowing does not affect another arm or the enclosing scope.
 
 Extend the [divisor call prerequisite](../specification/typing/README.md#integer-operator-admission)
 beyond fixed written signatures applied to scalar literals and written scalar
-parameter reads. Independently check refused applications as well as admitted
-ones. Distinguish an argument whose evaluation is refused from an argument
-with an incompatible type or missing independent evidence. Compare mutations
-of the reported call decision and outer divisor diagnostic independently.
+parameter reads. Cover calls through monomorphic local bindings and compare
+direct and piped argument order. For arguments with nested evaluations,
+distinguish a refused evaluation from an incompatible argument type or
+missing independent evidence. Compare mutations of the reported call decision
+and outer divisor diagnostic independently for these new cases.
 
 Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
 to check independent argument provenance beyond closed identity calls. Account for

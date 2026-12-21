@@ -2321,9 +2321,10 @@ using the observed call result or observed argument types. The
 `fixed(false)` and a forged refusal of `fixed(1)` when `fixed` takes `Int`,
 even without an observed call result. If the call is applicable, the selected
 return type still requires the divisor refusal for `fixed(1) / 0`. A missing
-call decision, a genuinely inapplicable call, a call through a local binding,
-or an argument outside this proof does not establish the operand type
-through this certificate.
+call decision or a genuinely inapplicable call does not establish the
+operand type through this certificate. Calls through local bindings,
+pipelines, and arguments that must themselves be checked for a refused
+evaluation are outside this proof.
 
 Each guard in an `if` must independently establish `Bool`, with or without
 an `else`. A proved non-Boolean guard supplies no conditional result. A guard
@@ -2421,7 +2422,12 @@ are still reported. The tests check both direct arguments and saved values
 that need refused guards, literal pattern tests, or block statements. The tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/joined_payloads.rs` check
 which payload refusals block constraints after pattern selection or `?`.
-These tests are separate from the independent divisor certificate.
+The callback inference tests in
+`crates/veln-sema/src/types/private_inference/callback_constraints/tests.rs`
+check that a selected refused match binding cannot constrain a callback's
+omitted return. They contrast a clean selected field and check that an arm
+binding cannot shadow the callback outside its arm. These are compiler
+regressions, not independent certificates for private inference.
 
 If the model proves refusal but the observation is missing, or if the
 observation contradicts the independent proof, the comparison fails. It

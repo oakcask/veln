@@ -2188,9 +2188,14 @@ a local alias of a `Bool` consumer can accept `false` without constraining
 the omitted parameter of an outer `helper`. A separate `helper(1)` outside
 that scope can still infer `Int`. An admitted call to a selected monomorphic
 local can constrain an omitted parameter of the caller from the local's
-function type, not from the shadowed declaration. Independently admitted calls
-in the piped input or explicit arguments can contribute their own constraints. In
-particular, an admitted `empty_vec() |> local()` in a `Vec<Int>` result
+function type, not from the shadowed declaration. For `seed |> local(flag)`,
+`seed` uses the first parameter and `flag` the second, just as in
+`local(seed, flag)`. This argument order applies both when deciding whether the
+call can contribute constraints and when using its parameter types to constrain
+the caller. After the fixed parameters, each remaining argument uses the
+variadic element type, if any. Independently admitted calls in the piped input
+or explicit arguments can contribute their own constraints. In particular, an
+admitted `empty_vec() |> local()` in a `Vec<Int>` result
 context can use that context to infer the omitted return of `empty_vec`,
 even though `local` is a function binding rather than a declaration.
 
@@ -4802,13 +4807,16 @@ whether equality supplies `Bool` evidence. `[x / 0] == [1]` does so, but
 from `Some(1)` completes the `None` element. Neither a recovered member nor
 a type-incompatible equality establishes `Bool`. An ill-typed computation
 such as `1.0 + 1` provides no competing result type. A conflict in one of its
-inputs does not create a conflict in the result. When branches provide records with the same
-labels, evidence for each field can come from a branch that establishes its
-type even if another branch provides no evidence for that field. An admitted
-[handler application](effects.md#effect-labels) preserves the body's
+inputs does not create a conflict in the result. When branches provide records
+with the same labels, evidence for each field can come from a branch that
+establishes its type even if another branch provides no evidence for that field.
+
+If the [handler entries](effects.md#effect-labels) resolve and their
+construction arguments are admitted, `handle` preserves the body's
 independently established result type for this check. A refused but typed
-`Bool` body still conflicts with a competing `Int` field; a body that does
-not establish a result type does not supply a competing type.
+`Bool` body still conflicts with a competing `Int` field; an ill-typed body
+does not gain a type from the handler. If handler setup itself is rejected,
+the handled expression does not supply this evidence.
 
 Diagnostic type evidence does not admit a failed evaluation as a call
 argument or a private-signature constraint. A refused input that is required
@@ -4896,7 +4904,13 @@ This includes an initializer with a refused vector element, dictionary key,
 or dictionary value. A valid nested call keeps its own constraints, including
 when it is in a different member of that collection.
 A call in a `match` arm can likewise contribute independently if it does
-not use a refused binding from the pattern.
+not use a refused binding from the pattern. For example, after matching
+`{data: [x / 0]}` with `{data: items}`, `vec_map(items, produce)` in that arm
+cannot use the expected vector result to infer `produce`'s omitted return.
+If the refusal instead occurs in a sibling field and `data` contains `[1]`,
+the otherwise admitted call can contribute. An arm binding can shadow a
+function used as a callback in that arm, but not in a later arm or after
+`match`.
 
 A [valid `?` projection](#result-propagation) can establish the success type
 for a divisor diagnostic without admitting the evaluation. Given `x: Int`

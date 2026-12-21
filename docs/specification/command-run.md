@@ -276,6 +276,8 @@ The
 [`generic-function-variance-command-rejected-json`](../../examples/specification/run/generic-function-variance-command-rejected-json/)
 case checks that all whole-project variance blockers stop artifact generation,
 Java launch, and user output before reachability can exclude the declaration.
+The case in `examples/specification/run/selected-reachability/` checks that
+an unreachable function with a semantic error does not block the entry.
 The command-boundary examples cover
 reachable acceptance under
 `examples/specification/run/adt-variant-refinement-command-reachability/`
