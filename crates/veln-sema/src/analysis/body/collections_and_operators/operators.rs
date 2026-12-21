@@ -38,27 +38,24 @@ impl<'a> FunctionChecker<'a> {
         value_type
     }
 
-    fn try_inner_expected(
-        &self,
-        expr: &Expr,
-        expected: Option<&ExpectedType>,
-    ) -> (ExpectedType, Type, Type) {
-        let return_result = self
-            .function
+    pub(in crate::analysis::body) fn try_enclosing_result_error(&self) -> Option<Type> {
+        self.function
             .return_type
             .as_deref()
             .and_then(|return_type| parse_type_annotation(return_type).ok())
             .map(|ty| self.canonicalize_annotation(ty))
             .and_then(|return_type| {
-                adt::propagation_result_parts(&return_type)
-                    .map(|(value, error)| (value.clone(), error.clone()))
-            });
-        let (value_type, error_type) = match (expected, return_result) {
-            (Some(expected), Some((_, error_type))) => (expected.ty.clone(), error_type),
-            (Some(expected), None) => (expected.ty.clone(), Type::Unknown),
-            (None, Some((_, error_type))) => (Type::Unknown, error_type),
-            (None, None) => (Type::Unknown, Type::Unknown),
-        };
+                adt::propagation_result_parts(&return_type).map(|(_, error)| error.clone())
+            })
+    }
+
+    fn try_inner_expected(
+        &self,
+        expr: &Expr,
+        expected: Option<&ExpectedType>,
+    ) -> (ExpectedType, Type, Type) {
+        let value_type = expected.map_or(Type::Unknown, |expected| expected.ty.clone());
+        let error_type = self.try_enclosing_result_error().unwrap_or(Type::Unknown);
         let inner_expected = ExpectedType {
             ty: adt::result_type(value_type.clone(), error_type.clone()),
             source: ExpectedTypeSource::Inferred,

@@ -537,7 +537,7 @@ impl<'a> FunctionChecker<'a> {
                 .map(|(_, expected, actual, _)| (&expected.ty, actual)),
         );
         let valid_arguments =
-            self.check_inferred_call_arguments(&inferred, &origin, &row_substitutions);
+            self.check_inferred_call_arguments(&inferred, &origin, &row_substitutions, None);
         let admission = crate::types::admission::admit(
             valid_arity,
             inferred.iter().all(|(_, _, _, valid)| *valid),

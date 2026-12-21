@@ -10,6 +10,7 @@
 :- use_module('operator-certificates.pl',[static_value_refusal/5]).
 :- use_module('selection-boundary.pl').
 :- use_module('divisor-type-evidence.pl',[index_divisor_evidence/2]).
+:- use_module('propagation-certificates.pl',[mark_scope/2]).
 :- use_module(library(dcg/basics),[blanks//0]).
 
 % A local callable can shadow a same-named function. Use the selected
@@ -38,6 +39,7 @@ index(Index,Path,Fact) :-
         forall(member(Key,Keys),store(Index,Path,omitted_parameter(Id,Key),true))
     ; Fact = binders(Id,Ns,E) -> store(Index,Path,binders(Id),binders(Ns,E))
     ; Fact = node(F,Id,K,Children,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
+        mark_scope(Index,Fact),
         index_handler_node(Index,Fact),
         ( Fact = node(_,_,binary('PipeGreater'),[_,Right],_,_,_) ->
             store(Index,Path,pipeline_rhs(Right),true)
@@ -48,6 +50,7 @@ index(Index,Path,Fact) :-
             store(Index,Path,numeric_shape_children(Id),Children),
             ( K = binary(Op), Children = [Left,Right], modeled_feature(divisor(Op,dynamic)) ->
                 store(Index,Path,divisor_parent(Right),parent(F,Op,Left)) ; true )
+        ; K == try, Children = [Operand] -> store(Index,Path,try_operand(Id),Operand)
         ; Fact = node(_,_,field(_),[Base],_,_,_) -> store(Index,Path,field_base(Id),Base)
         ; Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child), trie_update(Index,applied_by(Child),Id)
         ; Fact = node(_,_,call,[C|Args],_,_,Labels) ->
@@ -110,7 +113,7 @@ index(Index,Path,Fact) :-
         reverse(Steps,Reversed), store(Index,Path,selected_pattern(Id,Arm,Reversed),selected(Owner,Tag))
     ; Fact = match_binding(F,Key,T) -> store(Index,Path,match_binding(F,Key),T)
     ; Fact = completed_local(F,Key,T) -> store(Index,Path,completed_local(F,Key),T)
-    ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true)
+    ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true), mark_scope(Index,Fact)
     ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P))
     ; Fact = written_local_annotation(Id,Text) -> store(Index,Path,written_local_annotation(Id),Text)
     ; Fact = resolved_local_annotation(Id,Type) -> store(Index,Path,resolved_local_annotation(Id),Type)

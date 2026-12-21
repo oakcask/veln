@@ -1,0 +1,117 @@
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 9
+
+# The refused inner division does not erase the independently typed Result tail.
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 3, "column": 15, "offset": 99}, "end": {"line": 3, "column": 16, "offset": 100}}
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 3, "column": 11, "offset": 95}, "end": {"line": 3, "column": 16, "offset": 100}}}]
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file": "main.veln", "start": {"line": 5, "column": 9, "offset": 113}, "end": {"line": 5, "column": 10, "offset": 114}}
+
+[[json_assert]]
+path = "diagnostics.1.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 2, "column": 10, "offset": 79}, "end": {"line": 5, "column": 10, "offset": 114}}}]
+
+# An admitted inner division adds no diagnostic; the outer remainder still fails.
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file": "main.veln", "start": {"line": 13, "column": 9, "offset": 233}, "end": {"line": 13, "column": 10, "offset": 234}}
+
+[[json_assert]]
+path = "diagnostics.2.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 10, "column": 10, "offset": 199}, "end": {"line": 13, "column": 10, "offset": 234}}}]
+
+# An incompatible error type blocks the outer remainder diagnostic.
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file": "main.veln", "start": {"line": 19, "column": 15, "offset": 374}, "end": {"line": 19, "column": 16, "offset": 375}}
+
+[[json_assert]]
+path = "diagnostics.3.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 19, "column": 11, "offset": 370}, "end": {"line": 19, "column": 16, "offset": 375}}}]
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.4.span"
+equals = {"file": "main.veln", "start": {"line": 18, "column": 10, "offset": 354}, "end": {"line": 21, "column": 5, "offset": 384}}
+
+# A refined Result also has an independent success type, here for division.
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.5.span"
+equals = {"file": "main.veln", "start": {"line": 27, "column": 15, "offset": 507}, "end": {"line": 27, "column": 16, "offset": 508}}
+
+[[json_assert]]
+path = "diagnostics.5.related"
+equals = [{"kind": "operation", "message": "Remainder operation is here.", "span": {"file": "main.veln", "start": {"line": 27, "column": 11, "offset": 503}, "end": {"line": 27, "column": 16, "offset": 508}}}]
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.6.span"
+equals = {"file": "main.veln", "start": {"line": 29, "column": 9, "offset": 521}, "end": {"line": 29, "column": 10, "offset": 522}}
+
+[[json_assert]]
+path = "diagnostics.6.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 26, "column": 10, "offset": 487}, "end": {"line": 29, "column": 10, "offset": 522}}}]
+
+# A defer restriction still blocks the outer diagnostic.
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "defer.propagation"
+
+[[json_assert]]
+path = "diagnostics.7.span"
+equals = {"file": "main.veln", "start": {"line": 38, "column": 6, "offset": 654}, "end": {"line": 38, "column": 7, "offset": 655}}
+
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.8.span"
+equals = {"file": "main.veln", "start": {"line": 36, "column": 16, "offset": 642}, "end": {"line": 36, "column": 17, "offset": 643}}
+
+[[json_assert]]
+path = "diagnostics.8.related"
+equals = [{"kind": "operation", "message": "Division operation is here.", "span": {"file": "main.veln", "start": {"line": 36, "column": 12, "offset": 638}, "end": {"line": 36, "column": 17, "offset": 643}}}]

@@ -8,7 +8,8 @@
 % synthesized types. Index every source once; visiting a projection must not
 % scan a whole record or rederive the type of its sibling fields.
 index_divisor_evidence(I,signature(F,_,Params,_,_,_)) :- !, index_parameters(I,F,Params).
-index_divisor_evidence(I,handler_clause(F,_,_,Params,_,_)) :- !, index_parameters(I,F,Params).
+index_divisor_evidence(I,handler_clause(F,_,_,Params,Return,_)) :- !,
+    index_parameters(I,F,Params), trie_insert(I,divisor_handler_return(F),Return).
 index_divisor_evidence(I,root(F,let(binding(K,_),Annotation),Id)) :- !,
     ( Annotation == none -> Written = false ; Written = true ),
     trie_insert(I,divisor_binding(K),root(F,Id,Written)).
@@ -143,6 +144,13 @@ shape_type(if,Rules,I,Path,F,Id,Selection,Evidence) :- !,
 shape_type(match,Rules,I,Path,F,Id,Selection,Evidence) :- !,
     trie_lookup(I,numeric_shape_children(Id),[_|Arms]), Arms = [_|_],
     branch_type(Arms,Rules,I,Path,F,Id,Selection,Evidence).
+shape_type(try,Rules,I,Path,F,Id,Selection,Evidence) :- !,
+    ( trie_lookup(I,deferred(Id),true) -> Scope = deferred ; Scope = ordinary ),
+    once(derive(Rules,propagation_scope(Scope,Permission),_)),
+    ( Permission == forbidden -> Evidence = no_result
+    ; trie_lookup(I,try_operand(Id),Child),
+      type_evidence(Rules,I,Path,F,Child,whole,Operand),
+      propagation_type(Rules,I,F,Operand,Selection,Evidence) ).
 shape_type(Op,Rules,I,Path,F,Id,Selection,Evidence) :-
     operator_inputs(I,Id,Op,Ids),
     maplist(input_evidence(Rules,I,Path,F),Ids,Inputs),
@@ -152,6 +160,28 @@ shape_type(Op,Rules,I,Path,F,Id,Selection,Evidence) :-
         ( once(derive_scoped(Rules,I,operator(Op,Types,ordinary,T),_)) -> selected_type(T,Selection,Evidence)
         ; Evidence = no_result )
     ; Evidence = unknown ).
+
+% Only source evidence can establish the operand and enclosing error type.
+% The operand may be independently typed even if some of its evaluation was
+% refused. That does not admit the evaluation or publish call constraints.
+propagation_type(Rules,I,F,known(R),Selection,Evidence) :- !,
+    ( once(derive(Rules,result_parts(R,_,Error),_)) ->
+        propagation_environment(Rules,I,F,Env),
+        ( Env = propagate(Target), \+ scoped_comparable(I,Error,Target) -> Evidence = unknown
+        ; once(derive_scoped(Rules,I,synth(Env,try(R),T,row([],[])),_)) ->
+            selected_type(T,Selection,Evidence)
+        ; Evidence = no_result )
+    ; Evidence = no_result ).
+propagation_type(_,_,_,unknown,_,unknown) :- !.
+propagation_type(_,_,_,_,_,no_result).
+
+propagation_environment(Rules,I,F,Env) :-
+    ( trie_lookup(I,inferred_result(F),true) -> Env = []
+    ; ( trie_lookup(I,signature(F),signature(_,_,Wire,_))
+      ; trie_lookup(I,divisor_handler_return(F),Wire) ),
+      once(observed_type(Wire,Return)),
+      ( once(derive(Rules,result_parts(Return,_,Target),_)) -> Env = propagate(Target)
+      ; Env = [] ) ).
 
 % Every member of a collection must establish a type. Use the existing
 % synthesis rules for nonempty columns, not a contextual collection type or

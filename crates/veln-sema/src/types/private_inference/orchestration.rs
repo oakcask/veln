@@ -151,6 +151,7 @@ pub(crate) fn infer_private_function_call_site_signature_types(
                     functions,
                     adts,
                     changed: &mut changed,
+                    divisor_candidates: Default::default(),
                 },
             );
         }

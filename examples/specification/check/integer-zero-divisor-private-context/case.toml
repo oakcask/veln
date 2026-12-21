@@ -11,7 +11,7 @@ format = "empty"
 # the refused payload read nor the refused call's result context can conflict.
 [[json_assert]]
 path = "diagnostics"
-length = 2
+length = 5
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -28,3 +28,27 @@ equals = "type.division_by_zero"
 [[json_assert]]
 path = "diagnostics.1.span.start.line"
 equals = 24
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 38
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.remainder_by_zero"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 50
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.division_by_zero"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 65

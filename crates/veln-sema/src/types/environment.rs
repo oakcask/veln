@@ -514,6 +514,7 @@ pub(crate) struct TypeEnvironment {
     blocked_exact_module_value_imports: HashSet<QualifiedModuleValueKey>,
     public_module_value_identities: HashSet<ModuleValueIdentity>,
     explicit_generic_declarations: HashMap<FunctionPublicationKey, Option<veln_ast::EffectBinder>>,
+    omitted_private_parameters: HashMap<(veln_source::SourcePath, usize), Vec<bool>>,
     recursive_groups: HashMap<FunctionPublicationKey, usize>,
     functions: FunctionSignatureFacts,
     functions_by_name: HashMap<String, Vec<usize>>,
@@ -549,6 +550,12 @@ pub(crate) struct VariantRefinementBaseFailure {
 }
 
 impl TypeEnvironment {
+    pub(crate) fn omitted_private_parameters(&self, declaration: &SourceSpan) -> Option<&[bool]> {
+        self.omitted_private_parameters
+            .get(&(declaration.file.clone(), declaration.start.offset))
+            .map(Vec::as_slice)
+    }
+
     pub(crate) fn ir_known_symbols(&self) -> veln_ir::KnownSymbols {
         let mut symbols = veln_ir::KnownSymbols::default();
         for function in self.functions.iter() {

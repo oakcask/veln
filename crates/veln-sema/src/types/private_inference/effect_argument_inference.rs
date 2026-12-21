@@ -371,6 +371,7 @@ pub(crate) fn infer_numeric_operand_shape(
             .as_mut()
             .map(|cache| std::mem::take(&mut cache.numeric))
             .unwrap_or_default(),
+        divisor_refusals: 0,
         numeric_shape_only: true,
         effect_declarations: effect_declarations.as_ref(),
         accepted: true,
@@ -476,6 +477,7 @@ pub(crate) fn infer_checked_effect_call_instance(
         retry_generic_arguments,
         independent_shapes: None,
         numeric_shapes: Default::default(),
+        divisor_refusals: 0,
         numeric_shape_only: false,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
@@ -518,6 +520,7 @@ pub(crate) fn infer_checked_effect_call_arguments(
         retry_generic_arguments,
         independent_shapes: None,
         numeric_shapes: Default::default(),
+        divisor_refusals: 0,
         numeric_shape_only: false,
         effect_declarations: Some(&effect_declarations),
         accepted: true,

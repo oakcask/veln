@@ -29,3 +29,46 @@ fn independent() -> Vec<Bool>
 	relay(1)
 	make(1)
 end
+
+fn pair(value, divisor: Int) -> ()
+	()
+end
+
+fn refused_pair(x: Int) -> ()
+	pair(false, x % 0)
+end
+
+fn admitted_pair() -> ()
+	pair(1, 1)
+end
+
+fn from_match(value: Int)
+	[]
+end
+
+fn refused_match(x: Int) -> Vec<Int>
+	match x % 0
+		payload => from_match(payload)
+	end
+end
+
+fn admitted_match() -> Vec<Bool>
+	from_match(1)
+end
+
+fn from_try(value) -> ()
+	()
+end
+
+fn refused_try(x: Int, r: Result<Int, Int>) -> Result<Int, Int>
+	let projected: Int = begin
+		let _ = x / 0
+		r
+	end? % 1
+	from_try(projected)
+	r
+end
+
+fn admitted_try() -> ()
+	from_try(false)
+end

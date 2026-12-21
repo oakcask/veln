@@ -52,6 +52,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_divisor_field_evidence(Observer,Rules),
     check_divisor_match_bindings(Observer,Rules),
     check_divisor_constructor_patterns(Observer,Rules),
+    check_divisor_propagation(Observer,Rules),
     check_divisor_record_equality(Observer,Rules),
     check_divisor_structural_equality(Observer,Rules),
     check_operator_argument_blocks(Observer,Rules),
@@ -1052,6 +1053,35 @@ divisor_constructor_probe(resultless_payload,variant(['Some'],_),blocked,no_resu
 divisor_constructor_probe(conflicting_field,variant(['Box'],_),blocked,conflict,['Divide']).
 divisor_constructor_probe(matching_field,variant(['Box'],_),refused,none,[]).
 divisor_constructor_probe(resultless_field,variant(['Box'],_),refused,none,[]).
+
+% The CLI case checks spans; the same source must prove the required and
+% absent refusals. A successful overall comparison does not rule out a gap.
+check_divisor_propagation(Observer,Rules) :-
+    read_file_to_string('examples/specification/check/integer-zero-divisor-try-evidence/main.veln',Source,[]),
+    observe(Observer,Source,true,Facts),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,generated,Facts),
+          forall(divisor_propagation_probe(Name,Op,OuterGate,InnerOp,InnerGate),
+              check_divisor_propagation_probe(Rules,I,Facts,Name,Op,OuterGate,InnerOp,InnerGate)) ),
+        trie_destroy(I)).
+
+divisor_propagation_probe(refused_remainder,'Remainder',refused,'Divide',refused).
+divisor_propagation_probe(admitted_inner,'Remainder',refused,'Divide',admitted).
+divisor_propagation_probe(incompatible_error,'Remainder',blocked,'Divide',refused).
+divisor_propagation_probe(refused_division,'Divide',refused,'Remainder',refused).
+divisor_propagation_probe(deferred_propagation,'Remainder',blocked,'Divide',refused).
+
+check_divisor_propagation_probe(Rules,I,Facts,Name,Op,OuterGate,InnerOp,InnerGate) :-
+    ( memberchk(signature(F,Name,_,_,_,true),Facts),
+      Outer = node(F,_,binary(Op),[Try,Right],_,_,_), memberchk(Outer,Facts),
+      memberchk(node(F,Try,try,[Block],_,_,_),Facts),
+      memberchk(node(F,Block,begin,[Inner,_],_,_,_),Facts),
+      memberchk(node(F,Inner,binary(InnerOp),[_,At],_,_,_),Facts),
+      ( InnerGate == refused -> Extra = [InnerOp] ; Extra = [] ),
+      check_indexed_divisor(Rules,I,Facts,F,Op,Right,OuterGate,Extra,Outer,true,OuterGate),
+      divisor_site(Rules,I,generated,F,InnerOp,At,ActualInner), ActualInner == InnerGate,
+      check_divisor_edits(Rules,Facts,F,Outer,Right,OuterGate,no_result,Extra) -> true
+    ; throw(error(generated_divisor_propagation_mismatch(Name,Op,OuterGate,InnerGate),_)) ).
 
 % Compare the original branch projection and both controls before attempting
 % any fact edits. The whole-record operand proofs must come from source fields.

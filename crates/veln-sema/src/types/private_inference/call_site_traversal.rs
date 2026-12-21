@@ -11,6 +11,7 @@ pub(crate) struct PrivateCallSiteConstraintContext<'a> {
     pub(crate) functions: &'a mut [FunctionSignature],
     pub(crate) adts: &'a AdtRegistry,
     pub(crate) changed: &'a mut bool,
+    pub(super) divisor_candidates: DivisorCandidates,
 }
 
 pub(crate) struct PrivateCallSiteExprContext<'a, 'b> {
@@ -301,28 +302,65 @@ fn probe_annotated_initializer(
 // initializer produced an admitted value. Avoid a second inference traversal
 // of annotated initializers that have no possible zero-divisor provenance.
 fn initializer_may_carry_recovery(expr: &Expr, bindings: &PrivateBindings) -> bool {
-    let mut pending = vec![expr];
-    let mut constants = crate::operator_rules::ConstantIntegers::default();
-    while let Some(expr) = pending.pop() {
-        match &expr.kind {
-            ExprKind::Binary { op, right, .. } if constants.is_zero_divisor(*op, right) => {
-                return true;
+    DivisorCandidates::default().may_carry_recovery(expr, bindings)
+}
+
+#[derive(Default)]
+pub(super) struct DivisorCandidates {
+    constants: crate::operator_rules::ConstantIntegers,
+    body_has_zero: Option<bool>,
+}
+
+impl DivisorCandidates {
+    fn in_body(&mut self, body: &[BodyLine]) -> bool {
+        *self.body_has_zero.get_or_insert_with(|| {
+            let mut lines: Vec<_> = body.iter().collect();
+            while let Some(line) = lines.pop() {
+                match &line.kind {
+                    BodyLineKind::Expr { expr } | BodyLineKind::Let { expr, .. } => {
+                        if Self::scan_expr(&mut self.constants, expr, None) {
+                            return true;
+                        }
+                    }
+                    BodyLineKind::Defer { body, .. } => lines.extend(body),
+                }
             }
-            ExprKind::NamePath { segments, .. }
-                if let [name] = segments.as_slice()
-                    && let Some(index) = bindings.visible_index(name)
-                    && (bindings[index].private_recovery_only.has_recovery()
-                        || bindings[index]
-                            .private_selected_constraints
-                            .as_ref()
-                            .is_some_and(|fact| fact.has_recovery())) =>
-            {
-                return true;
-            }
-            _ => expr.for_each_child(&mut |child| pending.push(child)),
-        }
+            false
+        })
     }
-    false
+
+    fn may_carry_recovery(&mut self, expr: &Expr, bindings: &PrivateBindings) -> bool {
+        Self::scan_expr(&mut self.constants, expr, Some(bindings))
+    }
+
+    fn scan_expr(
+        constants: &mut crate::operator_rules::ConstantIntegers,
+        expr: &Expr,
+        bindings: Option<&PrivateBindings>,
+    ) -> bool {
+        let mut pending = vec![expr];
+        while let Some(expr) = pending.pop() {
+            match &expr.kind {
+                ExprKind::Binary { op, right, .. } if constants.is_zero_divisor(*op, right) => {
+                    return true;
+                }
+                ExprKind::NamePath { segments, .. }
+                    if let [name] = segments.as_slice()
+                        && let Some(bindings) = bindings
+                        && let Some(index) = bindings.visible_index(name)
+                        && (bindings[index].private_recovery_only.has_recovery()
+                            || bindings[index]
+                                .private_selected_constraints
+                                .as_ref()
+                                .is_some_and(|fact| fact.has_recovery())) =>
+                {
+                    return true;
+                }
+                _ => expr.for_each_child(&mut |child| pending.push(child)),
+            }
+        }
+        false
+    }
 }
 
 pub(crate) fn collect_private_call_site_expr_constraints(
@@ -375,9 +413,13 @@ pub(crate) fn collect_private_call_site_expr_constraints(
                 scrutinee_expected.as_ref(),
                 context,
             );
-            for arm in arms {
-                collect_private_call_site_expr_constraints(&arm.expr, expected, context);
-            }
+            collect_private_match_arm_constraints(
+                scrutinee,
+                scrutinee_expected.as_ref(),
+                arms,
+                expected,
+                context,
+            );
         }
         ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             let binding_count = context.bindings.len();
@@ -406,6 +448,44 @@ pub(crate) fn collect_private_call_site_expr_constraints(
         | ExprKind::BoolLiteral(_)
         | ExprKind::Unit
         | ExprKind::TypeApply { .. } => {}
+    }
+}
+
+// Walk each arm in the same pattern scope as expression inference. Only
+// bindings (and their selected-value facts) are scoped to the arm: an
+// independent call in that arm still has its own constraint witness.
+fn collect_private_match_arm_constraints(
+    scrutinee: &Expr,
+    scrutinee_expected: Option<&Type>,
+    arms: &[MatchArm],
+    expected: Option<&Type>,
+    context: &mut PrivateCallSiteExprContext<'_, '_>,
+) {
+    let outcome = probe_private_call_site_expr(scrutinee, scrutinee_expected, context);
+    let mut scope = PrivateMatchScope::new(
+        scrutinee,
+        outcome.ty,
+        context.bindings,
+        context.current_module,
+        context.constraints.adts,
+    )
+    .with_result_facts(outcome.recovery_only, outcome.selected_constraints);
+    for arm in arms {
+        let binding_count = context.bindings.len();
+        let refinement_frames = context.bindings.match_refinements.frame_count();
+        scope.bind_arm(
+            &arm.pattern,
+            context.bindings,
+            context.current_module,
+            context.constraints.uses,
+            context.constraints.adts,
+        );
+        collect_private_call_site_expr_constraints(&arm.expr, expected, context);
+        context
+            .bindings
+            .match_refinements
+            .restore(refinement_frames);
+        context.bindings.truncate(binding_count);
     }
 }
 
@@ -519,7 +599,7 @@ fn collect_private_call_site_call_constraints(
 
 fn collect_private_omitted_call_constraints<'a>(
     target_key: &FunctionKey,
-    args: impl Iterator<Item = &'a Expr>,
+    args: impl Iterator<Item = &'a Expr> + Clone,
     expected: Option<&Type>,
     omitted_params: &[bool],
     omitted_return: bool,
@@ -530,26 +610,43 @@ fn collect_private_omitted_call_constraints<'a>(
     };
     let target_params = signature.params.to_vec();
     let variadic = signature.variadic.clone();
-    let mut return_bound = expected.filter(|ty| omitted_return && !ty.contains_unknown());
-    for (index, arg) in args.enumerate() {
-        let arg_expected = target_params
+    let return_bound = expected.filter(|ty| omitted_return && !ty.contains_unknown());
+    let arg_expected = |index| {
+        target_params
             .get(index)
             .or(variadic.as_ref())
-            .filter(|ty| private_expected_can_constrain(ty));
-        // A complete expected result is not a contribution from a refused
-        // application. Inspect possible refusal under the parameter context,
-        // including written parameters, without committing scratch inference.
-        // Keep walking children: independent calls have their own witnesses.
-        if return_bound.is_some()
-            && initializer_may_carry_recovery(arg, context.bindings)
-            && private_argument_refuses_return_bound(arg, arg_expected, context)
-        {
-            return_bound = None;
-        }
-        if omitted_params.get(index).copied().unwrap_or(false) {
+            .filter(|ty| private_expected_can_constrain(ty))
+    };
+    // Decide whether this *application* can publish anything before walking
+    // its arguments. On success, keep the original interleaving of parameter
+    // contributions and child calls; deferring writes until after the walk
+    // would let a nested call take priority over an earlier argument.
+    let function_can_refuse = context
+        .caller_key
+        .and_then(|key| context.constraints.function_by_path.get(key))
+        .is_some_and(|function| {
+            context
+                .constraints
+                .divisor_candidates
+                .in_body(&function.body)
+        });
+    let refused = (return_bound.is_some()
+        || (function_can_refuse && omitted_params.iter().any(|omitted| *omitted)))
+        && args.clone().enumerate().any(|(index, arg)| {
+            context
+                .constraints
+                .divisor_candidates
+                .may_carry_recovery(arg, context.bindings)
+                && private_argument_refuses_call_constraints(
+                    arg,
+                    arg_expected(index),
+                    return_bound.is_some(),
+                    context,
+                )
+        });
+    for (index, arg) in args.enumerate() {
+        if !refused && omitted_params.get(index).copied().unwrap_or(false) {
             let actual = infer_private_call_site_argument(arg, None, context);
-            // Only independently eligible selected values may constrain an
-            // omitted parameter despite a refused sibling computation.
             if !actual.signature_constraint_recovery().has_recovery()
                 && !actual.ty.contains_unknown()
             {
@@ -562,9 +659,15 @@ fn collect_private_omitted_call_constraints<'a>(
                 );
             }
         }
-        collect_private_call_site_expr_constraints(arg, arg_expected, context);
+        // Child calls do not inherit refusal or an expected type from the
+        // outer application. They can still contribute independently.
+        collect_private_call_site_expr_constraints(
+            arg,
+            (!refused).then(|| arg_expected(index)).flatten(),
+            context,
+        );
     }
-    if let Some(expected) = return_bound {
+    if !refused && let Some(expected) = return_bound {
         update_private_signature_return(
             context.constraints.functions,
             target_key,
@@ -574,17 +677,32 @@ fn collect_private_omitted_call_constraints<'a>(
     }
 }
 
-fn private_argument_refuses_return_bound(
+fn private_argument_refuses_call_constraints(
     arg: &Expr,
     expected: Option<&Type>,
+    has_return_bound: bool,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
 ) -> bool {
     #[cfg(test)]
-    private_inference_counters::record_omitted_return_argument_recheck();
+    private_inference_counters::record_call_argument_recheck();
+    let actual = probe_private_call_site_expr(arg, expected, context);
+    // A clean selected value can supply its own type despite an unrelated
+    // error, but a contextual result bound needs an admitted application.
+    // Do not treat ordinary type errors as confirmed divisor refusals just
+    // because the argument passed the syntactic prefilter.
+    actual.has_rejected_value()
+        || (has_return_bound && actual.contains_divisor_refusal && !actual.accepted)
+}
+
+fn probe_private_call_site_expr(
+    expr: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateCallSiteExprContext<'_, '_>,
+) -> expression_outcome::PrivateExprInference {
     context.bindings.begin_inference_transaction();
-    let actual = infer_private_call_site_argument(arg, expected, context);
+    let outcome = infer_private_call_site_argument(expr, expected, context);
     context.bindings.rollback_inference_transaction();
-    actual.has_rejected_value() || !actual.accepted
+    outcome
 }
 
 fn infer_private_call_site_argument(

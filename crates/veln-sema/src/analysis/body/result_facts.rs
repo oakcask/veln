@@ -44,16 +44,20 @@ impl FunctionChecker<'_> {
         self.divisor_refusals.calls.contains(&node)
     }
 
+    pub(super) fn has_divisor_refusal_since(&self, diagnostic_start: usize) -> bool {
+        !self.module_initializer
+            && self.diagnostics[diagnostic_start..]
+                .iter()
+                .any(|diagnostic| {
+                    matches!(
+                        diagnostic.id.as_str(),
+                        "type.division_by_zero" | "type.remainder_by_zero"
+                    )
+                })
+    }
+
     pub(super) fn retain_call_divisor_refusal(&mut self, expr: &Expr, diagnostic_start: usize) {
-        if self.diagnostics[diagnostic_start..]
-            .iter()
-            .any(|diagnostic| {
-                matches!(
-                    diagnostic.id.as_str(),
-                    "type.division_by_zero" | "type.remainder_by_zero"
-                )
-            })
-        {
+        if self.has_divisor_refusal_since(diagnostic_start) {
             // A fixed result type still has no value to compare with the
             // caller's context after argument evaluation was refused.
             self.divisor_refusals.calls.insert(expr.node_id);

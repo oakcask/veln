@@ -4769,8 +4769,15 @@ preserve refusal at the selected variant and argument position. A binding
 annotation does not make a refused result admissible.
 
 An application with a refused argument does not constrain the callee’s
-omitted private return type, even if the call has a complete expected type
-and the parameter type is written. Suppose `make(value: Int)` returns `[]`
+omitted private parameters, including parameters for other arguments. For
+example, `relay(false, x / 0)` cannot constrain `value` in `relay(value,
+other: Int)`. An independent `relay(1, 1)` can constrain `value` to `Int`;
+the rejected application does not report `false` as conflicting with that
+inferred bound. Written parameter types still apply.
+
+A refused argument also prevents the expected result type from constraining
+an omitted private return, even if the parameter type is written. Suppose
+`make(value: Int)` returns `[]`
 without a return annotation. With `x: Int`, the following binding does not
 constrain `make` to return `Vec<Int>`:
 
@@ -4782,6 +4789,15 @@ let bad: Vec<Int> = make(x / 0)
 independently accepted `make(1)` in a `Vec<Bool>` context can still determine
 the return type. A valid nested call in the argument block keeps its own
 constraints even when a different line rejects the enclosing application.
+A call in a `match` arm can likewise contribute independently if it does
+not use a refused binding from the pattern.
+
+A well-typed `?` can establish the success type for a divisor diagnostic
+without admitting the evaluation. For example, a block with a separately
+rejected statement and a tail of type `Result<Int, Int>` still establishes
+`Int` after `?` in a function returning `Result<Int, Int>`. If the enclosing
+error type is incompatible or propagation is deferred, the projection does
+not establish that `Int` evidence.
 
 The rule does not apply to `Float` division, predicates in contracts or
 `satisfy`, schema expressions, or immutable module initializers. A divisor

@@ -10,7 +10,7 @@
 :- use_module('delayed-vector-certificates.pl').
 :- use_module('constructor-certificates.pl').
 :- use_module('conditional-certificates.pl').
-:- use_module('propagation-certificates.pl').
+:- use_module('propagation-certificates.pl',[check_try/7]).
 :- use_module('type-terms.pl').
 :- use_module('pattern-certificates.pl').
 :- use_module('observed-types.pl').
@@ -75,10 +75,8 @@ step(Path, Rules, Index, Model, Counts, Fact, state(Sig,Pending), state(S,R)) :-
     ; Fact = root(F,_,Id) ->
         ( Sig = body(F,_,_,_) -> true ; mismatch(Path,Id,missing_signature) ),
         S = Sig, R = Fact
-    ; Fact = deferred(_) ->
-        mark_scope(Index,Fact), S = Sig, R = none
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
-        R = none, mark_scope(Index,Fact),
+        R = none,
         mark_standalone_call(Index,Pending,Fact),
         mark_arm_reads(Index,Fact),
         mark_handler_body_scope(Index,Fact),

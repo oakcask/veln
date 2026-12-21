@@ -1,3 +1,4 @@
+mod call_constraints;
 mod joined_payloads;
 mod required_inputs;
 
@@ -572,6 +573,30 @@ fn refused_application_cannot_supply_a_private_result_expectation() {
             Type::bool(),
             false,
         ),
+        (
+            "refused match payload",
+            "",
+            "match x / 0\n payload => make(payload)\n end",
+            true,
+            Type::bool(),
+            false,
+        ),
+        (
+            "independent match arm call",
+            "",
+            "match x / 0\n _ => make(1)\n end",
+            false,
+            Type::int(),
+            true,
+        ),
+        (
+            "clean match payload",
+            "",
+            "match x / 1\n payload => make(payload)\n end",
+            false,
+            Type::int(),
+            true,
+        ),
         ("independent only", "", "", true, Type::bool(), false),
         ("clean direct", "", "make(x)", false, Type::int(), true),
         (
@@ -607,7 +632,7 @@ fn refused_application_cannot_supply_a_private_result_expectation() {
                 .iter()
                 .map(|d| d.id.as_str())
                 .collect::<Vec<_>>(),
-            if !application.is_empty() && !admitted {
+            if setup.contains("x / 0") || application.contains("x / 0") {
                 vec!["type.division_by_zero"]
             } else {
                 vec![]
@@ -647,6 +672,7 @@ fn refused_application_cannot_supply_a_private_result_expectation() {
                         right,
                         ..
                     } => right,
+                    veln_ast::ExprKind::Match { arms, .. } => &arms[0].expr,
                     _ => expr,
                 };
                 assert_eq!(

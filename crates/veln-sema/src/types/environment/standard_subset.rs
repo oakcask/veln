@@ -27,6 +27,7 @@ impl TypeEnvironment {
             resolution_use_index: Arc::default(),
             recursive_groups: self.recursive_groups.clone(),
             explicit_generic_declarations: self.explicit_generic_declarations.clone(),
+            omitted_private_parameters: self.omitted_private_parameters.clone(),
             module_values,
             module_values_by_identity,
             bare_module_value_exports: bare_indexes.module_values,

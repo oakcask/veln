@@ -20,6 +20,7 @@ pub(super) fn initial_environment(
         explicit_generic_declarations: base
             .map(|base| base.explicit_generic_declarations.clone())
             .unwrap_or_default(),
+        omitted_private_parameters: omitted_private_parameters(module, base),
         module_values,
         module_values_by_identity,
         bare_module_value_exports: HashMap::new(),
@@ -56,6 +57,36 @@ pub(super) fn initial_environment(
         companion_schema_access_targets: symbols.companion_schema_access_targets,
         companion_effect_access_targets: declarations.companion_effect_access_targets,
     }
+}
+
+fn omitted_private_parameters(
+    module: &SurfaceModule,
+    base: Option<&TypeEnvironment>,
+) -> HashMap<(veln_source::SourcePath, usize), Vec<bool>> {
+    let mut omitted = base
+        .map(|base| base.omitted_private_parameters.clone())
+        .unwrap_or_default();
+    for function in &module.functions {
+        if function.kind != veln_ast::FunctionKind::Function
+            || function.visibility != veln_ast::Visibility::Private
+            || !function.type_binders.is_empty()
+            || !function
+                .params
+                .iter()
+                .any(crate::types::parameter_annotation_is_omitted)
+        {
+            continue;
+        }
+        omitted.insert(
+            (function.span.file.clone(), function.span.start.offset),
+            function
+                .params
+                .iter()
+                .map(crate::types::parameter_annotation_is_omitted)
+                .collect(),
+        );
+    }
+    omitted
 }
 
 fn inherited_module_values(

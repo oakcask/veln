@@ -107,6 +107,16 @@ fn infer_private_try(
         expected_error.clone().unwrap_or(Type::Unknown),
     );
     let inner_outcome = context.infer_outcome(inner, Some(&inner_expected));
+    // Propagation requires the operand computation to reach its Result. A
+    // block can separately establish the tail's type even if its prefix did
+    // not run to completion. Keep that refusal separate from payload facts:
+    // a refused Err payload does not, by itself, taint an independent Ok.
+    let refused_block_computation = matches!(
+        inner.kind,
+        ExprKind::Begin { .. } | ExprKind::BranchBody { .. }
+    ) && inner_outcome.contains_divisor_refusal
+        && !inner_outcome.accepted
+        && !inner_outcome.has_rejected_value();
     let inner_type = inner_outcome.ty;
     context.accepted &= !context.in_defer;
     // Propagation reads only the successful payload of the resolved compiler Result.
@@ -114,23 +124,38 @@ fn infer_private_try(
         private_payload_constraints(fact, Type::COMPILER_RESULT_IDENTITY, "Ok", 0)
     };
     match adt::propagation_result_parts(&inner_type) {
-        Some((value, error)) => PrivateExprInference {
-            ty: value.clone(),
-            may_contribute: true,
-            accepted: expected_error.as_ref().is_none_or(|expected_error| {
+        Some((value, error)) => {
+            let compatible = expected_error.as_ref().is_none_or(|expected_error| {
                 crate::type_relations::is_assignable_with_registry(
                     expected_error,
                     error,
                     context.adts,
                 )
-            }),
-            recovery_only: success_payload(&inner_outcome.recovery_only),
-            selected_constraints: inner_outcome
-                .selected_constraints
-                .as_ref()
-                .map(success_payload),
-            needs_constructor_context: false,
-        },
+            });
+            let mut outcome = PrivateExprInference {
+                ty: value.clone(),
+                accepted: compatible,
+                operator_type_evidence: Some(
+                    compatible
+                        && expected_error
+                            .as_ref()
+                            .is_none_or(|_| crate::semantic_model::type_is_ground(error))
+                        && !context.in_defer
+                        && inner_outcome.may_contribute,
+                ),
+                recovery_only: success_payload(&inner_outcome.recovery_only),
+                selected_constraints: inner_outcome
+                    .selected_constraints
+                    .as_ref()
+                    .map(success_payload),
+                ..PrivateExprInference::successful(Type::Unknown)
+            };
+            if refused_block_computation {
+                outcome.selected_constraints = None;
+                outcome = outcome.with_rejected_result(true);
+            }
+            outcome
+        }
         None if inner_type == Type::Unknown => PrivateExprInference::successful(Type::Unknown),
         None => PrivateExprInference::rejected(Type::Unknown),
     }
@@ -173,6 +198,8 @@ fn infer_schema_call(
             ty: Type::Unknown,
             may_contribute: false,
             accepted: false,
+            operator_type_evidence: None,
+            contains_divisor_refusal: false,
             recovery_only: Default::default(),
             selected_constraints: None,
             needs_constructor_context: false,

@@ -7,6 +7,12 @@ pub(super) struct PrivateExprInference {
     // Independent of recovery shape and constraint contribution. Failed probes
     // may supply useful bounds without proving an invocation was selected.
     pub(super) accepted: bool,
+    // An operator can establish its result type without admitting its value.
+    // A recovery result from an operator whose inputs failed its type rule
+    // must not justify a new zero-divisor refusal.
+    pub(super) operator_type_evidence: Option<bool>,
+    // Includes independent statements rejected while computing this value.
+    pub(super) contains_divisor_refusal: bool,
     // A rejected producer's result shape is diagnostic context, not an
     // omitted-signature contribution. This is separate from whole-expression
     // admission: aggregates can retain earlier accepted members after an error.
@@ -95,6 +101,8 @@ impl PrivateExprInference {
             ty,
             may_contribute: false,
             accepted: false,
+            operator_type_evidence: None,
+            contains_divisor_refusal: false,
             recovery_only: Default::default(),
             selected_constraints: None,
             needs_constructor_context: false,
@@ -106,6 +114,8 @@ impl PrivateExprInference {
             ty,
             may_contribute: true,
             accepted: true,
+            operator_type_evidence: None,
+            contains_divisor_refusal: false,
             recovery_only: Default::default(),
             selected_constraints: None,
             needs_constructor_context: false,

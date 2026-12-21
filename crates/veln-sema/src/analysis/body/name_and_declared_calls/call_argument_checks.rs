@@ -107,6 +107,7 @@ impl FunctionChecker<'_> {
         if !valid_arity {
             self.rejected_call_applications += 1;
         }
+        let argument_start = self.diagnostics.len();
         let inferred =
             self.infer_call_arguments(args, params, variadic, origin, type_origin, call_bound_row);
         let row_substitutions = solve_call_bound_effect_row(
@@ -118,8 +119,24 @@ impl FunctionChecker<'_> {
         // Retain the actual lower-bound sources for joint-call diagnostics. This
         // is failure-only work; successful calls need just the single shared solve.
         let diagnostic_start = self.diagnostics.len();
-        let valid_arguments =
-            self.check_inferred_call_arguments(&inferred, origin, &row_substitutions);
+        // A refused application did not contribute to inferred private
+        // parameters. Do not compare its siblings with those bounds from
+        // other calls. Written parameter checks are independent and remain.
+        let skip_inferred_parameters = self
+            .has_divisor_refusal_since(argument_start)
+            .then(|| {
+                origin
+                    .declaration_span
+                    .as_ref()
+                    .and_then(|span| self.environment.omitted_private_parameters(span))
+            })
+            .flatten();
+        let valid_arguments = self.check_inferred_call_arguments(
+            &inferred,
+            origin,
+            &row_substitutions,
+            skip_inferred_parameters,
+        );
         if !valid_arguments {
             self.annotate_explicit_row_conflict(diagnostic_start, &inferred, call_bound_row);
         }
@@ -264,12 +281,22 @@ impl FunctionChecker<'_> {
         inferred: &[InferredCallArgument<'_>],
         origin: &CallOrigin,
         row_substitutions: &EffectRowSubstitutions,
+        skip_inferred_parameters: Option<&[bool]>,
     ) -> bool {
         let mut valid = true;
-        for (arg, expected, actual, argument_valid) in inferred {
+        for (index, (arg, expected, actual, argument_valid)) in inferred.iter().enumerate() {
             let ty = instantiate_effect_rows_in_type(&expected.ty, row_substitutions);
             valid &=
                 *argument_valid && is_assignable_with_registry(&ty, actual, &self.environment.adts);
+            if skip_inferred_parameters.is_some_and(|omitted| {
+                omitted
+                    .get(index)
+                    .or_else(|| omitted.last())
+                    .copied()
+                    .unwrap_or(false)
+            }) {
+                continue;
+            }
             if origin.schema_encode {
                 self.check_schema_encode_assignable(arg, &ty, actual, expected, "call_argument");
             } else {

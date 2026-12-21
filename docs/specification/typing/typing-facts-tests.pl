@@ -2571,6 +2571,50 @@ test(divisor_pattern_corrupted_observation,
       Error = divisor_operand_evidence(Op,known(bool),known(int),Op) ),
     nested_divisor_status(Edited,Arm,_).
 
+% Independently exercise the Result operand and its written error target.
+% These are the only type inputs needed by the projection; neither its
+% recovered type nor the block's observation can supply or veto evidence.
+propagation_divisor_facts(Error,TryActual,BlockActual,Facts) :-
+    Result = adt(builtin,'Result',[int,Error]),
+    Return = adt(builtin,'Result',[int,int]),
+    Facts = [signature(1,sample,[param(x,x,false,int),param(r,r,false,Result)],Return,[],true),
+        root(1,let(pattern,none),2), node(1,2,binary('Remainder'),[3,4],none,int,[]),
+        node(1,3,try,[5],int,TryActual,[]), node(1,5,begin,[6,7],Return,BlockActual,[]),
+        decompose(6,false,wildcard), node(1,6,binary('Divide'),[8,9],none,int,[]),
+        node(1,8,local(x,x),[],int,int,[]), node(1,9,int,[],int,int,[]),
+        operator_integer_token(9,0), refused_divisor(9,'Divide'),
+        node(1,7,local(r,r),[],Return,Return,[]),
+        node(1,4,int,[],int,int,[]), operator_integer_token(4,0)].
+
+propagation_divisor_status(Rules,Facts,Status) :-
+    Node = node(1,2,binary('Remainder'),[3,4],none,int,[]),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,test,Facts), check_operator(Rules,I,test,Node,true,Status) ),
+        trie_destroy(I)).
+
+test(divisor_propagation_uses_source_types) :-
+    rules(Source), index_rules(Source,Rules),
+    propagation_divisor_facts(int,bool,bool,Valid),
+    propagation_divisor_status(Rules,[refused_divisor(4,'Remainder')|Valid],Refused),
+    assertion(Refused == refused),
+    propagation_divisor_facts(string,int,adt(builtin,'Result',[int,int]),Invalid),
+    propagation_divisor_status(Rules,Invalid,Blocked),
+    assertion(Blocked == blocked),
+    % Missing source-resolved operand type is a gap, even with the same
+    % recovery observations and a diagnostic at the expected position.
+    selectchk(node(1,7,local(r,r),[],Hint,Actual,[]),Valid,
+              node(1,7,local(absent,r),[],Hint,Actual,[]),Incomplete),
+    propagation_divisor_status(Rules,[refused_divisor(4,'Remainder')|Incomplete],Unsupported),
+    assertion(Unsupported == unsupported).
+
+test(divisor_propagation_in_deferred_scope) :-
+    rules(Source), index_rules(Source,Rules),
+    propagation_divisor_facts(int,int,adt(builtin,'Result',[int,int]),Valid),
+    % Scope must be indexed before checking the outer operator, which is
+    % visited before its own postfix child by the certificate traversal.
+    propagation_divisor_status(Rules,[deferred(2)|Valid],Blocked),
+    assertion(Blocked == blocked).
+
 test(corrupt_literal_in_clean_body,
      [throws(error(invalid_certificate(test,_,literal_operator_admission(binary('ShiftLeft'),64)),_))]) :-
     literal_operator_facts(Facts),

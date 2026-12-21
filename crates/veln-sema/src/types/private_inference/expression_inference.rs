@@ -98,6 +98,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         retry_generic_arguments,
         independent_shapes: None,
         numeric_shapes: Default::default(),
+        divisor_refusals: 0,
         accepted: true,
         in_defer: effect_declarations.is_some_and(|declarations| declarations.in_defer),
         numeric_shape_only,
@@ -111,6 +112,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
     let mut outcome = infer_private_expr_with_context(expr, expected, &mut context);
     outcome.accepted &=
         context.accepted && *context.failures == before && !outcome.needs_constructor_context;
+    outcome.contains_divisor_refusal = context.divisor_refusals != 0;
     outcome.retain_selected_constraints(expr);
     outcome
 }
@@ -307,6 +309,8 @@ fn infer_private_effect_operation(
         },
         may_contribute: accepted,
         accepted,
+        operator_type_evidence: None,
+        contains_divisor_refusal: false,
         recovery_only: Default::default(),
         selected_constraints: None,
         needs_constructor_context: false,
@@ -364,6 +368,7 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(super) numeric_shapes: independent_shapes::NumericShapes,
     pub(crate) effect_declarations: Option<&'a EffectArgumentDeclarations<'a>>,
     pub(super) accepted: bool,
+    pub(super) divisor_refusals: usize,
     pub(super) in_defer: bool,
     pub(super) numeric_shape_only: bool,
 }
@@ -485,6 +490,7 @@ impl PrivateSignatureInferContext<'_, '_> {
     ) -> PrivateExprInference {
         let previous_lexical = self.enter_lexical_numeric_region(expr);
         let failure_count = *self.failures;
+        let divisor_refusals = self.divisor_refusals;
         let previous_admitted = std::mem::replace(&mut self.expected_is_admitted, admitted);
         let previous_accepted = std::mem::replace(&mut self.accepted, true);
         // Nested expressions stay in the caller's rigid binder scope. Clearing
@@ -496,7 +502,10 @@ impl PrivateSignatureInferContext<'_, '_> {
             .then(|| independent_shapes::prepare(expr, expected, self))
             .flatten();
         let mut outcome = match shape.as_ref().and_then(|shape| shape.cached()) {
-            Some(outcome) => outcome,
+            Some(outcome) => {
+                self.divisor_refusals += usize::from(outcome.contains_divisor_refusal);
+                outcome
+            }
             None => infer_private_expr_with_context(expr, expected, self),
         };
         self.apply_cyclic_effect_argument(expr, expected, &mut outcome);
@@ -504,6 +513,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             && *self.failures == failure_count
             && (defer_constructor || !outcome.needs_constructor_context);
         outcome.may_contribute &= *self.failures == failure_count;
+        outcome.contains_divisor_refusal = self.divisor_refusals != divisor_refusals;
         outcome.retain_selected_constraints(expr);
         if *self.failures == failure_count
             && let Some(shape) = shape

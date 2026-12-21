@@ -456,10 +456,7 @@ fn prelude_callback_return_inference_has_zero_scan_when_helper_return_is_fixed()
 fn fixed_calls_do_not_increase_initializer_revalidation_along_a_private_chain() {
     for helpers in [8, 24] {
         let plain = private_chain_work(helpers, "plain", "value");
-        assert_eq!(
-            plain.omitted_return_argument_rechecks, 0,
-            "{helpers}: {plain:?}"
-        );
+        assert_eq!(plain.call_argument_rechecks, 0, "{helpers}: {plain:?}");
         for (case, expression) in [
             ("qualified call", "fixed::pass(value)"),
             ("qualified pipeline", "value |> fixed::pass()"),
@@ -469,10 +466,7 @@ fn fixed_calls_do_not_increase_initializer_revalidation_along_a_private_chain() 
                 work.annotated_initializer_rechecks, 0,
                 "{helpers} {case}: {work:?}"
             );
-            assert_eq!(
-                work.omitted_return_argument_rechecks, 0,
-                "{helpers} {case}: {work:?}"
-            );
+            assert_eq!(work.call_argument_rechecks, 0, "{helpers} {case}: {work:?}");
             assert_eq!(
                 work.body_return_scans, plain.body_return_scans,
                 "{helpers} {case}"
@@ -485,7 +479,7 @@ fn fixed_calls_do_not_increase_initializer_revalidation_along_a_private_chain() 
         let refused = private_chain_work(helpers, "refused", "value / (1 - 1)");
         assert!(
             refused.annotated_initializer_rechecks >= helpers
-                && refused.omitted_return_argument_rechecks >= helpers,
+                && refused.call_argument_rechecks >= helpers,
             "{helpers}: {refused:?}"
         );
     }
@@ -552,11 +546,63 @@ fn private_chain_work(
         );
     }
     eprintln!(
-        "{helpers} {case}: {} return scans, {} call-site scans, {} initializer rechecks, {} omitted-return argument rechecks",
+        "{helpers} {case}: {} return scans, {} call-site scans, {} initializer rechecks, {} call argument rechecks",
         counters.body_return_scans,
         counters.call_site_scans,
         counters.annotated_initializer_rechecks,
-        counters.omitted_return_argument_rechecks
+        counters.call_argument_rechecks
     );
     counters
+}
+
+#[test]
+fn fixed_calls_preserve_the_first_independent_private_bound() {
+    for (form, boolean, integer) in [
+        ("direct", "true", "1"),
+        ("qualified", "fixed::pass_bool(true)", "fixed::pass_int(1)"),
+        (
+            "piped",
+            "true |> fixed::pass_bool()",
+            "1 |> fixed::pass_int()",
+        ),
+    ] {
+        for (first, second, ty) in [
+            (boolean, integer, Type::bool()),
+            (integer, boolean, Type::int()),
+        ] {
+            let source = format!(
+                "use fixed\nfn relay(value, divisor: Int) -> ()\n ()\nend\n\
+                 fn caller(x: Int) -> ()\n relay(\"not a bound\", x / 0)\n\
+                 relay({first}, 1)\n relay({second}, 1)\n ()\nend\n"
+            );
+            let module = merged_modules_with_identities(vec![
+                (
+                    "fixed",
+                    SourceFile::new(
+                        "fixed.veln",
+                        "pub fn pass_bool(value: Bool) -> Bool\n value\nend\npub fn pass_int(value: Int) -> Int\n value\nend\n",
+                    ),
+                ),
+                ("chain", SourceFile::new("chain.veln", source)),
+            ]);
+            private_inference_counters::reset();
+            let (fixture, diagnostics) = crate::tests::analysis_fixture::from_module(module);
+            let work = private_inference_counters::snapshot();
+            let label = format!("{form}, first argument {first}");
+            assert_eq!(
+                fixture.environment.function("relay").unwrap().params,
+                [ty, Type::int()],
+                "{label}: {diagnostics:?}"
+            );
+            assert_eq!(work.call_argument_rechecks, 1, "{label}: {work:?}");
+            assert_eq!(
+                diagnostics
+                    .iter()
+                    .map(|d| d.id.as_str())
+                    .collect::<Vec<_>>(),
+                ["type.division_by_zero", "type.mismatch"],
+                "{label}: {diagnostics:?}"
+            );
+        }
+    }
 }

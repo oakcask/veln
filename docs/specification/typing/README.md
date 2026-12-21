@@ -2303,9 +2303,18 @@ established `Int` types on both operands as well as the zero value. It derives
 types from source shapes and declaration inputs, not contextual expectations,
 operator recovery types or the reported diagnostic. The comparison can
 follow a written type or a binding initializer, a projection of a record
-field, or the results of branches and block tails. In a `match` arm, it uses
-the resolved binding identity to follow the pattern's path into the scrutinee,
-not the observed binding type or the spelling of a rejected duplicate.
+field, or the results of branches and block tails. For postfix `?`, the
+comparison uses the independently typed `Result` operand and the
+[postfix rules](#postfix-projection). When the enclosing declaration has a
+written `Result` return type, `try_error` must establish error compatibility.
+An incompatible error type or a deferred scope supplies no success type.
+Incomplete evidence for the operand or its error compatibility leaves a gap.
+A block whose tail is a read of `r: Result<Int, Int>` can therefore establish
+`Int` after `?`, even if evaluating an earlier line in the block is refused.
+
+In a `match` arm, the comparison uses the resolved binding identity to
+follow the pattern's path into the scrutinee, not the observed binding type
+or the spelling of a rejected duplicate.
 A constructor pattern selects a payload by position in a source constructor
 call with a matching variant and arity. A bare tag is relative to the call's
 resolved owner; a qualified pattern needs its own matching owner and variant
@@ -2341,7 +2350,11 @@ admission as input. The compiler tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery.rs` check refusals carried
 through saved call results and collections. They also check that a refused
 argument prevents the application's expected type from constraining an
-omitted private return. The tests in
+omitted private return, including when the argument comes from a `match`
+pattern binding. The tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/call_constraints.rs`
+check that another argument of the rejected application cannot constrain an
+omitted parameter. The tests in
 `crates/veln-sema/src/tests/integer_divisor_recovery/joined_payloads.rs` check
 which payload refusals block constraints after pattern selection or `?`.
 These tests are separate from the independent divisor certificate.
@@ -2356,10 +2369,12 @@ zero, the operator check reports `blocked`. This verifies the absence of
 that diagnostic, not the result type or the absence of other diagnostics.
 The [generated comparisons](generated-programs.pl) check the value and
 type-evidence boundaries, including projections after structural equality
-and constructor and record bindings in `match` arms. For both `/` and `%`,
-they test a missing required refusal and a forged outer refusal. The
-[wire tests](typing-facts-tests.pl) also vary the selected payload position,
-owner, token and diagnostic target.
+and constructor and record bindings in `match` arms. They also compare both
+operators through `?` on the same source as the
+`integer-zero-divisor-try-evidence` CLI range checks. For both `/` and `%`,
+the generated comparisons test a missing required refusal and a forged outer
+refusal. The [wire tests](typing-facts-tests.pl) also vary the selected payload
+position, owner, token and diagnostic target.
 
 ### Pipeline invocations
 

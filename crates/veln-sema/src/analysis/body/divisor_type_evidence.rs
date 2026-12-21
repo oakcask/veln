@@ -348,9 +348,32 @@ impl FunctionChecker<'_> {
         ty: &Type,
         before: (usize, usize),
     ) {
-        let Some(facts) = self.divisor_type_evidence.as_mut() else {
+        let Some(facts) = self.divisor_type_evidence.as_ref() else {
             return;
         };
+        let refused = before != (self.diagnostics.len(), self.rejected_call_applications);
+        let propagation = if refused && let ExprKind::Try { expr: inner, .. } = &expr.kind {
+            // A refused operand can still establish a Result type (for
+            // example, a block with a separately typed tail). The recovery
+            // type of `?` is not evidence: require a valid projection and
+            // check the enclosing error type independently of that recovery.
+            Some(if self.defer_blocks.is_empty() {
+                facts.try_result(
+                    inner,
+                    self.try_enclosing_result_error().as_ref(),
+                    &self.environment.adts,
+                )
+            } else {
+                Evidence::Missing
+            })
+        } else {
+            None
+        };
+        let facts = self.divisor_type_evidence.as_mut().unwrap();
+        if let Some(evidence) = propagation {
+            facts.expressions.insert(expr.node_id, evidence);
+            return;
+        }
         let local = match &expr.kind {
             ExprKind::NamePath { segments, .. } if let [name] = segments.as_slice() => self
                 .binding_positions
@@ -359,13 +382,7 @@ impl FunctionChecker<'_> {
                 .copied(),
             _ => None,
         };
-        facts.observe(
-            expr,
-            ty,
-            local,
-            before != (self.diagnostics.len(), self.rejected_call_applications),
-            &self.environment.adts,
-        );
+        facts.observe(expr, ty, local, refused, &self.environment.adts);
     }
 }
 
@@ -401,6 +418,29 @@ impl DivisorTypeEvidence {
             .get(&expr.node_id)
             .cloned()
             .unwrap_or_default()
+    }
+
+    fn try_result(
+        &self,
+        inner: &Expr,
+        enclosing_error: Option<&Type>,
+        adts: &AdtRegistry,
+    ) -> Evidence {
+        let result = match self.expressions.get(&inner.node_id) {
+            Some(Evidence::Typed(ty)) => Some(ty),
+            Some(Evidence::Constructor(value)) => value.whole_type.as_ref(),
+            _ => None,
+        };
+        let Some((success, error)) = result.and_then(adt::propagation_result_parts) else {
+            return Evidence::Missing;
+        };
+        if enclosing_error.is_some_and(|expected| {
+            !crate::semantic_model::type_is_ground(error)
+                || !is_assignable_with_registry(expected, error, adts)
+        }) {
+            return Evidence::Missing;
+        }
+        Evidence::from_type(success)
     }
 
     pub(super) fn has_int(&self, expr: &Expr) -> bool {

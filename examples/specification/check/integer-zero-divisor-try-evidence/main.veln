@@ -1,0 +1,42 @@
+fn refused_remainder(x: Int, r: Result<Int, Int>) -> Result<Int, Int>
+	let _ = begin
+		let _ = x / 0
+		r
+	end? % 0
+	r
+end
+
+fn admitted_inner(x: Int, r: Result<Int, Int>) -> Result<Int, Int>
+	let _ = begin
+		let _ = x / 1
+		r
+	end? % 0
+	r
+end
+
+fn incompatible_error(x: Int, r: Result<Int, String>, fallback: Result<Int, Int>) -> Result<Int, Int>
+	let _ = begin
+		let _ = x / 0
+		r
+	end? % 0
+	fallback
+end
+
+fn refused_division(x: Int, r: Result<Int, Int>::Ok) -> Result<Int, Int>
+	let _ = begin
+		let _ = x % 0
+		r
+	end? / 0
+	r
+end
+
+fn deferred_propagation(x: Int, r: Result<Int, Int>) -> Result<Int, Int>
+	defer
+		let _ = begin
+			let _ = x / 0
+			r
+		end? % 0
+		()
+	end
+	r
+end

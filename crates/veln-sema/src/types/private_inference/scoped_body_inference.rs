@@ -225,6 +225,7 @@ pub(super) fn infer_private_body_type(
         retry_generic_arguments: true,
         independent_shapes: None,
         numeric_shapes: Default::default(),
+        divisor_refusals: 0,
         numeric_shape_only: false,
         effect_declarations: None,
         accepted: true,
