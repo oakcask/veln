@@ -1,0 +1,135 @@
+# Check both zero-divisor diagnostics after contextual completion and width joins.
+# Nonzero operands, mismatched guards, a rolled-back completion, and an
+# unprovided common record width must not report a zero divisor.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "diagnostics"
+length = 18
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 17
+column = 14
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 18
+column = 6
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 22
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 39
+column = 14
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 40
+column = 6
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 44
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 63
+column = 14
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 64
+column = 6
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 70
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 81
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 95
+column = 22
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 96
+column = 14
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 112
+column = 14
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 113
+column = 6
+
+[[diagnostics]]
+id = "type.division_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 127
+column = 14
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+[diagnostics.span]
+file = "main.veln"
+line = 128
+column = 6
+
+[[diagnostics]]
+id = "type.mismatch"
+[diagnostics.span]
+file = "main.veln"
+line = 137
+
+[[diagnostics]]
+id = "type.local_inference_incomplete"
+[diagnostics.span]
+file = "main.veln"
+line = 147

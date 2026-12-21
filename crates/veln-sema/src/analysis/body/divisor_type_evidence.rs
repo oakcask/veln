@@ -2,11 +2,12 @@ use std::{borrow::Cow, sync::Arc};
 
 use super::*;
 use crate::adt::{
-    descriptors::{AdtConstructor, AdtVariantKind},
+    descriptors::{AdtConstructor, AdtPayloadType},
     registry::{AdtRegistry, VariantLookup},
 };
 use crate::operator_rules::ConstantIntegers;
 
+mod constructors;
 mod control_flow;
 mod expression_results;
 
@@ -28,6 +29,7 @@ enum Evidence {
     Conflict,
     Typed(Type),
     EmptyVector,
+    PendingVectorBinding,
     Record(Arc<RecordEvidence>),
     Constructor(Arc<ConstructorEvidence>),
 }
@@ -35,8 +37,9 @@ enum Evidence {
 struct RecordEvidence {
     fields: BTreeMap<String, Evidence>,
     // Projection can survive differences in record shape. Whole-record
-    // equality still requires one established label set.
+    // evidence needs either matching labels or an ordinary contributed join.
     consistent_labels: bool,
+    joined_different_labels: bool,
 }
 
 struct ConstructorSelection {
@@ -83,8 +86,13 @@ impl Evidence {
         let fields: BTreeMap<_, _> = fields.collect();
         Self::Record(Arc::new(RecordEvidence {
             consistent_labels: fields.len() == count,
+            joined_different_labels: fields.values().any(Self::joined_different_labels),
             fields,
         }))
+    }
+
+    fn joined_different_labels(&self) -> bool {
+        matches!(self, Self::Record(record) if record.joined_different_labels)
     }
 
     fn field(&self, name: &str) -> Self {
@@ -92,7 +100,10 @@ impl Evidence {
             Self::Typed(ty) => ty.record_field(name).map_or(Self::Missing, Self::from_type),
             Self::Record(record) => record.fields.get(name).cloned().unwrap_or_default(),
             Self::Conflict => Self::Conflict,
-            Self::Constructor(_) | Self::EmptyVector | Self::Missing => Self::Missing,
+            Self::Constructor(_)
+            | Self::EmptyVector
+            | Self::PendingVectorBinding
+            | Self::Missing => Self::Missing,
         }
     }
 
@@ -163,6 +174,7 @@ impl Evidence {
             (Self::Missing, known) | (known, Self::Missing) => known,
             (Self::Typed(left), Self::Typed(right)) if left == right => Self::Typed(left),
             (Self::EmptyVector, Self::EmptyVector) => Self::EmptyVector,
+            (Self::PendingVectorBinding, Self::PendingVectorBinding) => Self::PendingVectorBinding,
             (Self::EmptyVector, Self::Typed(ty)) | (Self::Typed(ty), Self::EmptyVector)
                 if ty.vec_part().is_some() && crate::semantic_model::type_is_ground(&ty) =>
             {
@@ -236,11 +248,10 @@ impl RecordEvidence {
         if Arc::ptr_eq(&self, &other) {
             return self;
         }
-        let consistent_labels = self.consistent_labels
-            && other.consistent_labels
-            && self.fields.keys().eq(other.fields.keys());
+        let same_labels = self.fields.keys().eq(other.fields.keys());
+        let consistent_labels = self.consistent_labels && other.consistent_labels && same_labels;
         let (left, right) = (&self.fields, &other.fields);
-        let fields = left
+        let fields: BTreeMap<_, _> = left
             .keys()
             .chain(right.keys().filter(|name| !left.contains_key(*name)))
             .map(|name| {
@@ -250,6 +261,10 @@ impl RecordEvidence {
             })
             .collect();
         Arc::new(Self {
+            joined_different_labels: !same_labels
+                || self.joined_different_labels
+                || other.joined_different_labels
+                || fields.values().any(Evidence::joined_different_labels),
             fields,
             consistent_labels,
         })
@@ -389,41 +404,6 @@ impl FunctionChecker<'_> {
             facts
                 .constructor_results
                 .insert(expr.node_id, Evidence::from_type(ty));
-        }
-    }
-
-    pub(super) fn observe_divisor_constructor_result(
-        &mut self,
-        expr: &Expr,
-        args: &[Expr],
-        selected: AdtConstructor<'_>,
-        ty: Option<&Type>,
-    ) {
-        if let Some(facts) = &mut self.divisor_type_evidence {
-            let whole_type = ty.cloned().or_else(|| {
-                // Some's single payload determines its entire nominal type.
-                // This is not a successful constructor application: a refused
-                // payload contributes no inference constraints.
-                let [arg] = args else { return None };
-                if selected.variant.kind != AdtVariantKind::OptionSome {
-                    return None;
-                }
-                let evidence = facts.get(arg);
-                let payload = evidence.established_type()?;
-                crate::semantic_model::type_is_ground(&payload).then(|| {
-                    adt::refined_constructed_type_from_args(selected, &[payload.into_owned()])
-                })
-            });
-            let ConstructorSelection { identity, variant } = selected.into();
-            let payloads = args.iter().map(|arg| facts.get(arg)).collect();
-            facts.constructor_results.insert(
-                expr.node_id,
-                Evidence::Constructor(Arc::new(ConstructorEvidence {
-                    identity,
-                    variants: BTreeMap::from([(variant, payloads)]),
-                    whole_type,
-                })),
-            );
         }
     }
 
@@ -609,7 +589,7 @@ impl DivisorTypeEvidence {
         };
         let evidence = match &expr.kind {
             ExprKind::NamePath { .. } => self
-                .name_result(expr.node_id, local)
+                .name_result(expr.node_id, local, ty, refused)
                 .unwrap_or_else(inferred),
             // Handler setup is checked separately from the body in infer_handle.
             ExprKind::Handle { .. } => return,
@@ -646,10 +626,32 @@ impl DivisorTypeEvidence {
         self.expressions.insert(expr.node_id, evidence);
     }
 
-    fn name_result(&mut self, node: NodeId, local: Option<usize>) -> Option<Evidence> {
-        local
-            .and_then(|index| self.bindings.get(&index))
-            .cloned()
-            .or_else(|| self.constructor_results.remove(&node))
+    fn name_result(
+        &mut self,
+        node: NodeId,
+        local: Option<usize>,
+        ty: &Type,
+        refused: bool,
+    ) -> Option<Evidence> {
+        let bound = local.and_then(|index| self.bindings.get(&index));
+        match bound {
+            Some(Evidence::EmptyVector | Evidence::PendingVectorBinding) => {
+                // Local reads see the checker's current binding, including committed
+                // completions through an alias. Do not persist a second copy: the
+                // type of this binding can roll back after a rejected application.
+                Some(
+                    if !refused
+                        && ty.vec_part().is_some()
+                        && crate::semantic_model::type_is_ground(ty)
+                    {
+                        Evidence::from_type(ty)
+                    } else {
+                        Evidence::PendingVectorBinding
+                    },
+                )
+            }
+            Some(bound) => Some(bound.clone()),
+            None => self.constructor_results.remove(&node),
+        }
     }
 }

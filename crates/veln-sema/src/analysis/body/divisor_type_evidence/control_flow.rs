@@ -76,11 +76,32 @@ impl DivisorTypeEvidence {
 
     fn join_branch_results<'a>(
         &self,
-        branches: impl Iterator<Item = &'a Expr>,
+        branches: impl Iterator<Item = &'a Expr> + Clone,
         adts: &AdtRegistry,
     ) -> Evidence {
-        branches
+        let evidence = |branch: &Expr| self.expressions.get(&branch.node_id);
+        let projected = branches
+            .clone()
             .map(|branch| self.get(branch))
-            .fold(Evidence::Missing, |left, right| left.join(right, adts))
+            .fold(Evidence::Missing, |left, right| left.join(right, adts));
+        if projected.joined_different_labels() {
+            // Whole-record evidence is not the union of selected fields.
+            // Give the ordinary bounded join the original complete contributions
+            // so width fallback cannot select a shape invented by projection.
+            let whole_types = branches
+                .filter_map(evidence)
+                .filter_map(|value| match value {
+                    Evidence::Missing => None,
+                    value => Some(
+                        value
+                            .established_type()
+                            .filter(|ty| crate::semantic_model::type_is_ground(ty)),
+                    ),
+                });
+            if let Some(ty) = super::expression_results::join_types(whole_types, adts) {
+                return Evidence::Typed(ty);
+            }
+        }
+        projected
     }
 }

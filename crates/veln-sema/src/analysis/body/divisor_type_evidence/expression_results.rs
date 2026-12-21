@@ -50,29 +50,10 @@ impl DivisorTypeEvidence {
         // For type evidence, use every member whose type is established even
         // when its evaluation is refused. Unlike a branch, a collection needs
         // a compatible type for *each* member.
-        let mut types = members.into_iter().map(|member| {
-            let ty = self.expressions.get(&member.node_id)?.established_type()?;
-            (crate::semantic_model::type_is_ground(&ty) || unconstrained_none(&ty)).then_some(ty)
-        });
-        let first = types.next()??;
-        let mut joined = None::<AggregateTypeJoin>;
-        for ty in types {
-            let ty = ty?;
-            if joined.is_none() && ty == first {
-                continue;
-            }
-            let join = match &mut joined {
-                Some(join) => join,
-                slot => slot.insert(AggregateTypeJoin::new(adts, &first)?),
-            };
-            if !join.try_join(adts, &ty) {
-                return None;
-            }
-        }
-        let result = match joined {
-            Some(joined) => joined.resolved_result_type()?,
-            None => first.into_owned(),
-        };
+        let types = members
+            .into_iter()
+            .map(|member| self.expressions.get(&member.node_id)?.collection_type());
+        let result = join_types(types, adts)?;
         crate::semantic_model::type_is_ground(&result).then_some(result)
     }
 
@@ -86,13 +67,8 @@ impl DivisorTypeEvidence {
         let left = self.get(left);
         let right = self.get(right);
         if matches!(op, BinaryOp::Equal | BinaryOp::NotEqual) {
-            let (Some(lhs), Some(rhs)) = (left.established_type(), right.established_type()) else {
-                return Evidence::Missing;
-            };
-            return if crate::semantic_model::types_are_ground([lhs.as_ref(), rhs.as_ref()])
-                && crate::type_relations::equality_operands_compatible(&lhs, &rhs, adts)
-            {
-                Evidence::from_type(&Type::bool())
+            return if equality_has_type(&left, &right, adts) {
+                Evidence::Typed(Type::bool())
             } else {
                 Evidence::Missing
             };
@@ -131,4 +107,56 @@ impl DivisorTypeEvidence {
         };
         Evidence::Typed(result)
     }
+}
+
+impl Evidence {
+    pub(super) fn collection_type(&self) -> Option<Cow<'_, Type>> {
+        if matches!(self, Self::EmptyVector) {
+            return Some(Cow::Owned(Type::vec(Type::Unknown)));
+        }
+        let ty = self.established_type()?;
+        (crate::semantic_model::type_is_ground(&ty) || unconstrained_none(&ty)).then_some(ty)
+    }
+}
+
+pub(super) fn join_types<'a>(
+    mut types: impl Iterator<Item = Option<Cow<'a, Type>>>,
+    adts: &AdtRegistry,
+) -> Option<Type> {
+    let first = types.next()??;
+    let mut joined = None::<AggregateTypeJoin>;
+    for ty in types {
+        let ty = ty?;
+        if joined.is_none() && ty == first {
+            continue;
+        }
+        let join = match &mut joined {
+            Some(join) => join,
+            slot => slot.insert(AggregateTypeJoin::new(adts, &first)?),
+        };
+        if !join.try_join(adts, &ty) {
+            return None;
+        }
+    }
+    match joined {
+        Some(joined) => joined.resolved_result_type(),
+        None => Some(first.into_owned()),
+    }
+}
+
+fn equality_has_type(left: &Evidence, right: &Evidence, adts: &AdtRegistry) -> bool {
+    let ground = |ty: &Type| crate::semantic_model::type_is_ground(ty);
+    if let (Evidence::EmptyVector, peer) | (peer, Evidence::EmptyVector) = (left, right) {
+        // A literal [] has a known shape; a complete vector peer determines
+        // its element type for this comparison, not for an uncompleted local.
+        return peer
+            .established_type()
+            .is_some_and(|ty| ty.vec_part().is_some() && ground(&ty));
+    }
+    let (Some(lhs), Some(rhs)) = (left.established_type(), right.established_type()) else {
+        return false;
+    };
+    ground(&lhs)
+        && ground(&rhs)
+        && crate::type_relations::equality_operands_compatible(&lhs, &rhs, adts)
 }

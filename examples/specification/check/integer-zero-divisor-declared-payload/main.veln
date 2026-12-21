@@ -1,0 +1,59 @@
+type Box
+	Flagged(Bool)
+	Boxed(Int)
+end
+
+fn incompatible_payload() -> Int
+	match Flagged(1)
+		Flagged(value) => begin
+			let _ = value / 0
+			value % 0
+		end
+		_ => 0
+	end
+end
+
+fn admitted_bool_payload() -> Int
+	match Flagged(true)
+		Flagged(value) => begin
+			let _ = value / 0
+			value % 0
+		end
+		_ => 0
+	end
+end
+
+fn admitted_int_payload() -> Int
+	match Boxed(1)
+		Boxed(value) => begin
+			let _ = value / 0
+			value % 0
+		end
+		_ => 0
+	end
+end
+
+fn typed_but_refused_division(x: Int) -> Int
+	let y = match Boxed(x / 0)
+		_ => 1
+	end
+	y / 0
+end
+
+fn typed_but_refused_remainder(x: Int) -> Int
+	let y = match Boxed(x % 0)
+		_ => 1
+	end
+	y % 0
+end
+
+fn admitted_scrutinee(x: Int) -> Int
+	let divided = match Boxed(x / 1)
+		_ => 1
+	end
+	let remainder = match Boxed(x % 1)
+		_ => 1
+	end
+	let _ = divided / 0
+	remainder % 0
+end

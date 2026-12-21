@@ -2188,7 +2188,13 @@ a local alias of a `Bool` consumer can accept `false` without constraining
 the omitted parameter of an outer `helper`. A separate `helper(1)` outside
 that scope can still infer `Int`. An admitted call to a selected monomorphic
 local can constrain an omitted parameter of the caller from the local's
-function type, not from the shadowed declaration. For `seed |> local(flag)`,
+function type, not from the shadowed declaration. This context is a fallback:
+if other call sites establish the caller's parameter type, the local call
+checks that type for assignability without replacing it. For example, a local
+requiring `{key: Int}` does not remove `extra` from a parameter inferred as
+`{key: Int, extra: Int}`. The example in `examples/specification/check/private-local-call-record-width/`
+checks both forms. An argument without `key` is not assignable to the local
+parameter. For `seed |> local(flag)`,
 `seed` uses the first parameter and `flag` the second, just as in
 `local(seed, flag)`. This argument order applies both when deciding whether the
 call can contribute constraints and when using its parameter types to constrain
@@ -4772,15 +4778,19 @@ A `match` result supplies type evidence only if the scrutinee has an
 independently established, complete type. With `x: Int`, `match x + true`
 does not supply result evidence even when all arms return `Int`. In contrast,
 `match x / 0` can supply it because the division establishes `Int`.
-The selected `Some(x / 0)` can likewise establish its whole type from that
-`Int` payload. This does not admit the constructor application. A payload
-such as `x + true` supplies no type for `Some` to use. The checker still
-checks each arm's own operations in all cases.
+A selected constructor can likewise establish its whole type when its
+payload types satisfy the resolved declaration, even if evaluating a payload
+is refused. For example, both `Some(x / 0)` and `Boxed(x / 0)` with a declared
+`Boxed(Int)` can establish scrutinee types for a wildcard arm. This does not
+admit the constructor application. A payload such as `x + true` supplies no
+type for this purpose. The checker still checks each arm's own operations.
 
 A plain binding pattern in a `match` arm takes its type evidence from the
 scrutinee. A binding in a record pattern takes it from the selected field. A
 binding in a constructor pattern takes it from the selected argument of the
-resolved variant, not from the recovered type of the binding. These selections
+resolved variant, subject to the declared payload type. For example,
+`Flagged(1)` with a declared `Flagged(Bool)` does not establish an `Int` payload
+for a pattern binding. These selections
 compose: `Box({item: chosen})` takes its evidence from `item` in the first
 argument to `Box`. Conflicting field types do not establish an `Int` operand
 in the arm. A branch that establishes no result type does not contribute a
@@ -4794,8 +4804,11 @@ A bare `None` arm can take its element type from a sibling such as `Some(1)`
 regardless of arm order. Equality of the joined `Option<Int>` with another
 `Option<Int>` therefore establishes a `Bool` guard. A conditional with `[]`
 and `[1]` also establishes `Vec<Int>` when the vector type is completed by the
-nonempty branch. These completions do not resolve a selected field's
-incompatible `Int` and `Bool` types.
+nonempty branch. A record-width join can establish a whole record type only
+when the ordinary join accepts the contributions; it does not invent a type
+with just their common fields. Neither completion nor a width join changes
+the distinction between whole-result evidence and a conflict at a selected
+field.
 
 Structural equality follows the same distinction between an established type
 and a recovery type:
@@ -4804,8 +4817,13 @@ labels and independently established `Int` field types. For vectors and
 dictionaries, the types of the elements, or the keys and values, establish
 whether equality supplies `Bool` evidence. `[x / 0] == [1]` does so, but
 `[x] == [false]` does not. In `[None, Some(1)]`, the established element type
-from `Some(1)` completes the `None` element. Neither a recovered member nor
-a type-incompatible equality establishes `Bool`. An ill-typed computation
+from `Some(1)` completes the `None` element. In `[[], [1]]`, the sibling `[1]`
+completes the empty member. Comparing a literal `[]` with `[1]` also establishes
+`Bool`. A read of `let a = []` can instead use a binding type completed by an
+admitted operation, such as passing `a` to a `Vec<Int>` parameter. A rejected
+application rolls back its completion; a later read does not obtain that
+type from the rejected application. Neither a recovered member nor a
+type-incompatible equality establishes `Bool`. An ill-typed computation
 such as `1.0 + 1` provides no competing result type. A conflict in one of its
 inputs does not create a conflict in the result. When branches provide records
 with the same labels, evidence for each field can come from a branch that
@@ -4945,6 +4963,9 @@ conflicting and independently typed fields as well as rejected duplicate
 bindings. The `integer-zero-divisor-contextual-evidence` and
 `integer-zero-divisor-constructor-match` examples check these diagnostic
 boundaries for contextual vectors, handled bodies, and `Some` scrutinees.
+The `integer-zero-divisor-admitted-context` and
+`integer-zero-divisor-declared-payload` examples check established types
+against mismatches and rolled-back completions.
 The example in `examples/specification/check/integer-zero-divisor-control-flow/`
 checks scrutinee evidence and same-ADT joins in equality guards.
 The `integer-zero-divisor-record-evidence` example checks whether
