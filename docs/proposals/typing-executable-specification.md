@@ -290,8 +290,14 @@ Extend the private comparison beyond the
 Prove that a constant-zero divisor refusal carried through a saved call
 result or a whole-collection comparison cannot constrain a later private
 call, even after an explicit binding annotation. Include a refused block
-operand of `?` whose success type is independently established. Check that a
-refused argument prevents the whole application from contributing omitted
+operand of `?` whose success type is independently established. Compare
+passing a result directly with reading it from a binding after a refused
+guard, literal pattern test, non-tail statement, or handler construction
+argument. Include a wildcard that does not test a refused payload, with a
+control in which the wildcard still requires the scrutinee block's statements.
+Distinguish a clean field beside a refused field from a projection of a block
+whose own required statement was refused. Check that a refused argument
+prevents the whole application from contributing omitted
 parameter or result constraints, including from a sibling argument, without
 losing constraints from independent nested calls. Cover the other direction
 as well: a refused application of a fully annotated callee does not constrain

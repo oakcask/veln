@@ -4762,8 +4762,8 @@ written branch must also establish `()` before the conditional can supply
 unit evidence. The implicit fallback alone does not supply that evidence.
 
 A `match` result supplies type evidence only if the scrutinee has an
-independently established type. `match x + true` with `x: Int` does not
-supply result evidence even when all arms return `Int`. In contrast,
+independently established, complete type. With `x: Int`, `match x + true`
+does not supply result evidence even when all arms return `Int`. In contrast,
 `match x / 0` can supply it because the division establishes `Int`.
 The checker still checks each arm's own operations in both cases.
 
@@ -4796,25 +4796,33 @@ labels, evidence for each field can come from a branch that establishes its
 type even if another branch provides no evidence for that field.
 
 Diagnostic type evidence does not admit a failed evaluation as a call
-argument or a private-signature constraint. An operator that consumes a whole
-collection retains the refusal of a required vector element, dictionary key,
-or dictionary value. For example, `[x / 0] == [1]` cannot supply a call
-argument, even after saving it in a binding annotated `Bool`. An independently
-valid call in another collection member can still constrain a private
-signature. Selecting a record field whose value is independent of a refused
-sibling does not inherit that sibling's refusal. A clean `if` branch does not
-make a refused branch result admissible. A refused `if` or `else if`
-condition, or a refused handler argument, also prevents the result from
-supplying a call argument or a private-signature constraint. For example,
-an `if` with condition `x / 0 == 0` cannot supply an admissible result even
-if both branches produce valid `Int` values. In a `match`, a literal pattern
-requires the value it compares, including a selected field or constructor
-argument. A wildcard does not read that component for selection, but it does
-not skip a required statement of the scrutinee block. A binding
-pattern can carry the refusal to a later use of the bound value without
-requiring the value for selection. Joining and saving constructor values
-preserve refusal at the selected variant and argument position. A binding
-annotation does not make a refused result admissible.
+argument or a private-signature constraint. A refused input that is required
+to produce a result still prevents that result from supplying an admitted
+argument when it is read from a binding. A type annotation on the binding does
+not change this. For example:
+
+- A refused `if` or `else if` guard, such as `x / 0 == 0`, blocks use of the
+  result even if every branch produces an `Int`. A clean branch also does not
+  make a refused branch result admissible.
+- A literal `match` pattern requires the value it compares, including a
+  selected field or constructor argument. A binding or wildcard pattern does
+  not test that component. A binding can still carry the refusal to a later
+  use of the bound value. Saving or joining constructor results preserves
+  this distinction for each variant and argument position.
+- A `begin` block with a refused statement and an `Int` tail has `Int`
+  evidence, but a call cannot use that block result as an argument. This
+  also applies to a field projected from the block result, or to a `match`
+  with the block as scrutinee and a wildcard arm. Neither skips the block's
+  required statements.
+- A comparison that consumes a whole collection needs all of its members.
+  For example, `[x / 0] == [1]` cannot supply a call argument, even through a
+  binding annotated `Bool`. Discarding a record with `let _ = ...` also
+  requires every field. In contrast, a selected record field does not
+  inherit a refusal from a sibling field, even if the sibling was a block
+  with a refused statement.
+- A handled expression still needs the handler's construction arguments.
+  Saving the expression result does not hide a refusal in one of those
+  arguments.
 
 An application with a refused argument does not constrain the callee’s
 omitted private parameters, including parameters for other arguments. For
@@ -4834,12 +4842,8 @@ x: Int)` calls `fixed(value, x / 0)`, where `fixed` has written parameters
 `flag: Bool, other: Int`. An admitted `relay(1, 1)` can establish `value`
 as `Int`. The refused call cannot force `value` to be `Bool`, but checking
 it still reports the mismatch against `fixed`'s written `Bool` parameter,
-alongside the divisor error. The same holds if `fixed` reads a binding whose
-initializer needed a refused guard, pattern test, or non-tail statement.
-For example, `begin … end` with a refused statement and an `Int` tail has
-`Int` type evidence but no value to pass to `fixed`, even after saving the
-block result. With `x / 1` instead, the call to `fixed` can constrain `value`
-to `Bool` and `relay(1, 1)` reports a mismatch.
+alongside the divisor error. With `x / 1` instead, the call to `fixed` can
+constrain `value` to `Bool` and `relay(1, 1)` reports a mismatch.
 
 A refused argument also prevents the expected result type from constraining
 an omitted private return, even if the parameter type is written. Suppose
@@ -4899,6 +4903,10 @@ structural equality supplies competing type evidence. The
 through constructor payloads. The `integer-zero-divisor-aggregate-recovery`,
 `integer-zero-divisor-required-inputs`, and `integer-zero-divisor-private-context`
 examples check that refused results do not constrain private signatures.
+The semantic tests in
+`crates/veln-sema/src/tests/integer_divisor_recovery/call_constraints.rs`
+compare a clean sibling field with a projection of a refused block. They
+also check a discarded record and a saved handler result.
 
 ### Closed scalar expression folding
 

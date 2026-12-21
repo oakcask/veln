@@ -14,3 +14,4 @@ examples/specification/check/integer-zero-divisor-record-evidence/main.veln text
 examples/specification/check/integer-zero-divisor-match-evidence/main.veln text eol=lf
 examples/specification/check/integer-zero-divisor-constructor-evidence/main.veln text eol=lf
 examples/specification/check/integer-zero-divisor-try-evidence/main.veln text eol=lf
+examples/specification/check/integer-zero-divisor-control-flow/main.veln text eol=lf

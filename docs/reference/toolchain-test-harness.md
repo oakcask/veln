@@ -762,10 +762,10 @@ ends in `.raw`, which reserves an exact-byte fixture convention for content
 that must not be line-ending normalized.
 
 For a case that asserts fixed byte offsets in a source span, pin each affected
-source file's intended checkout line endings in `.gitattributes`. The
-cases in `examples/specification/check/integer-zero-divisors-json/` and
-`examples/specification/run/integer-remainder-zero-json/` both pin `main.veln`
-to LF because a CRLF checkout would shift the expected byte offsets. The
+source file's intended checkout line endings in `.gitattributes`. For example,
+`examples/specification/check/integer-zero-divisor-control-flow/case.toml`
+asserts byte offsets for both the divisor and the related operation. It pins
+`main.veln` to LF because a CRLF checkout would shift both offsets. The
 `case-text/` rule does not apply to source files outside that directory.
 
 The `manifest_sidecar_*` tests in `toolchain_harness.rs` are the executable

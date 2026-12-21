@@ -14,9 +14,12 @@ the rules, not independent evidence.
 
 ## Running the check
 
-With Rust and SWI-Prolog installed, run the same check as `test--typing-specification`
-from the repository root. It checks the fixtures, tests the projection and
-prints the rule view. The second command compares compiler decisions:
+With Rust and SWI-Prolog installed, run these baseline checks from the
+repository root. The first checks the fixtures and the rule projection and
+prints the rule view. The second compares compiler decisions and checks
+relation laws. CI also runs the [generated comparisons](#generated-comparisons),
+tests the [versioned fact reader](#versioned-typing-facts), and checks the
+[corpus](#rule-coverage):
 
 ```sh
 node workflow-scripts/check-typing-executable.mjs
@@ -2418,10 +2421,13 @@ operators are also compared through `?` using the source in
 `examples/specification/check/integer-zero-divisor-try-evidence/`, which also
 specifies CLI diagnostic ranges. For both `/` and `%`, the generated
 comparisons test a missing required refusal and a forged outer
-refusal. The [wire tests](typing-facts-tests.pl) also vary the selected payload
-position, owner, token and diagnostic target. They also test missing guard
-and branch evidence, and check that the variadic binding proof does not
-use the observed operand type.
+refusal. The generated cases also distinguish a scrutinee whose evaluation
+is refused from an ill-typed scrutinee, and check equality guards with a
+joined `Option<Int>` result. The joined guard supplies evidence for a refused
+zero and an accepted nonzero divisor. The [wire tests](typing-facts-tests.pl)
+also vary the selected payload position, owner, token and diagnostic target.
+They check missing guard, branch and scrutinee evidence, and check that the
+variadic binding proof does not use the observed operand type.
 
 ### Pipeline invocations
 
@@ -2843,8 +2849,9 @@ is a mismatch even when the caller expects a different result.
 
 ## Generated comparisons
 
-Build `veln-repo-typing-oracle` in the default debug profile. From the
-repository root, run the pull request sample with:
+Build `veln-repo-typing-oracle` with the `cargo run --profile test` command
+under [Running the check](#running-the-check). From the repository root, run
+the pull request sample with:
 
 ```sh
 bash scripts/agent-run swipl -q --on-error=halt -f none -l docs/specification/typing/generated-programs.pl -g 'generate(2,73)' -t halt
