@@ -58,6 +58,11 @@ esac
 case "$coverage" in
   true)
     command=(cargo llvm-cov --no-report nextest)
+    # Instrumented veln-sema unit tests can exceed the CI memory guard with
+    # two concurrent LLVM codegen jobs. Limit the build, not the test threads.
+    if [[ " $packages " == *" veln-sema "* ]]; then
+      command+=(--build-jobs 1)
+    fi
     ;;
   false)
     command=(cargo nextest run)
