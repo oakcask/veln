@@ -44,10 +44,27 @@ fn core_compiler_adapter_signature(
 }
 
 fn core_platform_signature(name: &str, expected: &CoreType) -> Option<(Vec<CoreType>, CoreType)> {
-    core_observation_export_signature(name, expected)
+    core_http2_join_signature(name, expected)
+        .or_else(|| core_observation_export_signature(name, expected))
         .or_else(|| core_production_metric_index_signature(name))
         .or_else(|| core_net_system_signature(name, expected))
         .or_else(|| core_filesystem_signature(name, expected))
+}
+
+fn core_http2_join_signature(name: &str, expected: &CoreType) -> Option<(Vec<CoreType>, CoreType)> {
+    if name != "http2_join_with_network_cleanup" {
+        return None;
+    }
+    let value =
+        adt::core_result_parts(expected).map_or(CoreType::Unknown, |(value, _)| value.clone());
+    Some((
+        vec![
+            CoreType::named("Task", vec![value]),
+            CoreType::named("NetStream", vec![]),
+            adt::core_option_type(CoreType::named("NetListener", vec![])),
+        ],
+        expected.clone(),
+    ))
 }
 
 fn core_scalar_signature(name: &str) -> Option<(Vec<CoreType>, CoreType)> {

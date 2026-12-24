@@ -205,6 +205,7 @@ compiler_adapter_symbol_set! {
     "production_metric_index_insert",
     "production_metric_index_work",
     "production_metric_index_reset_work",
+    "http2_join_with_network_cleanup",
     "net_system_resolve",
     "net_system_listen",
     "net_system_connect",

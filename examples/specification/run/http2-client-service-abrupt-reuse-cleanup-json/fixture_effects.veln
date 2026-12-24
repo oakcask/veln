@@ -1,15 +1,28 @@
 use fake_effects
 use http2::connection from "std"
 use net from "std"
+use stdio
 
-fn client(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, requests: List<Http2ClientRequest>, handler: fn(Http2ClientResponse) -> Result<(), String> effects [stdio]) -> () effects [net::IO, concurrency, stdio]
-	defer fake_effects::print_http2_attempts(state)
-	let _ = http2::connection::request_endpoint_sequence(net::Address(net::Tcp4, "127.0.0.1", 443), requests, handler)
+fn client(context: { requests : List<Http2ClientRequest>, callback : fn(Http2ClientResponse) -> Result<(), String> effects [stdio] }) -> () effects [net::IO, concurrency, stdio]
+	let _ = http2::connection::request_endpoint_sequence(net::Address(net::Tcp4, "127.0.0.1", 443), context.requests, context.callback)
+	stdio::println("service returned")
 end
 
-pub fn run_client(requests: List<Http2ClientRequest>, handler: fn(Http2ClientResponse) -> Result<(), String> effects [stdio]) -> () effects [concurrency, fs, net, time, stdio]
+fn client_under_owner(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, requests: List<Http2ClientRequest>, handler: fn(Http2ClientResponse) -> Result<(), String> effects [stdio], cancel_at_join: Bool) -> () effects [net::IO, concurrency, stdio]
+	defer fake_effects::print_http2_attempts(state)
+	let context = { requests: requests, callback: handler }
+	if cancel_at_join
+		let service = task::spawn_with<(), { requests : List<Http2ClientRequest>, callback : fn(Http2ClientResponse) -> Result<(), String> effects [stdio] }>(client, context)
+		task::cancel(service)
+		let _ = task::join(service)
+	else
+		client(context)
+	end
+end
+
+pub fn run_client(requests: List<Http2ClientRequest>, handler: fn(Http2ClientResponse) -> Result<(), String> effects [stdio], cancel_at_join: Bool) -> () effects [concurrency, fs, net, time, stdio]
 	let state = fake_effects::create_state({ "runtime": "production-loopback", "production_reads_hex": "00000004000000000000000101050000000189" })
-	handle client(state, requests, handler) with
+	handle client_under_owner(state, requests, handler, cancel_at_join) with
 		fake_effects::http2_abrupt_join_network(state, false),
 		net::system()
 	end

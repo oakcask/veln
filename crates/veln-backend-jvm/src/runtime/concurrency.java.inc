@@ -9,9 +9,28 @@
         private final java.util.concurrent.atomic.AtomicBoolean delivered =
             new java.util.concurrent.atomic.AtomicBoolean(false);
         private volatile boolean requested;
+        private int failureCleanupDepth;
+        private boolean deferredInterrupt;
 
-        private void request() {
+        private synchronized void request(Thread worker) {
             requested = true;
+            if (failureCleanupDepth != 0) deferredInterrupt = true;
+            else worker.interrupt();
+        }
+
+        // Interlock with request(): a pending or newly arriving task interrupt
+        // must not cut short close handlers after the worker failure is primary.
+        private synchronized void beginFailureCleanup() {
+            if (failureCleanupDepth++ == 0 && requested) {
+                deferredInterrupt = Thread.interrupted();
+            }
+        }
+
+        private synchronized void endFailureCleanup() {
+            if (--failureCleanupDepth == 0 && deferredInterrupt) {
+                deferredInterrupt = false;
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
@@ -24,6 +43,7 @@
     private static void throwTaskCancellationIfRequested() {
         TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
         if (cancellation != null
+            && cancellation.failureCleanupDepth == 0
             && cancellation.requested
             && cancellation.delivered.compareAndSet(false, true)) {
             Thread.interrupted();
@@ -874,6 +894,40 @@
         }
     }
 
+    public static Object http2JoinWithNetworkCleanup(Object task, Object stream, Object listener) {
+        try {
+            return taskJoin(task);
+        } catch (RuntimeFailure failure) {
+            // Only a failure observed from this worker commits service cleanup.
+            // An interrupted wait or a failure in the waiting observer is not that outcome.
+            Task worker = (Task) task;
+            if (worker.future.state() == java.util.concurrent.Future.State.FAILED
+                && worker.future.exceptionNow() == failure) {
+                TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
+                if (cancellation != null) cancellation.beginFailureCleanup();
+                try {
+                    closeAfterWorkerFailure(failure, "close_stream", stream);
+                    Option listening = (Option) listener;
+                    if (listening.some) {
+                        closeAfterWorkerFailure(failure, "close_listener", listening.value);
+                    }
+                } finally {
+                    if (cancellation != null) cancellation.endFailureCleanup();
+                }
+            }
+            throw failure;
+        }
+    }
+
+    private static void closeAfterWorkerFailure(RuntimeFailure primary, String operation, Object resource) {
+        try {
+            // This is the same ownership-checked dispatch as the source net facade.
+            perform("std::net::IO", operation, new Object[] { resource });
+        } catch (Throwable cleanup) {
+            attachCleanupFailure(primary, cleanup);
+        }
+    }
+
     private static JoinErrorValue joinError(String message) {
         return new JoinErrorValue(message, java.util.Collections.<Throwable>emptyList());
     }
@@ -886,8 +940,7 @@
         Task handle = (Task) task;
         if (!handle.future.isDone()
             && handle.cancellationRequested.compareAndSet(false, true)) {
-            handle.cancellation.request();
-            handle.thread.interrupt();
+            handle.cancellation.request(handle.thread);
         }
         return UNIT;
     }

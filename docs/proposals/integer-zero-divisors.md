@@ -41,9 +41,11 @@ callers that need recoverable computation outcomes should return those values.
 ### Cleanup at callers of join
 
 The standard [HTTP/2 services](../specification/http2.md#connection-drivers-and-services)
-already attempt to close owned resources on failures that join propagates.
+already attempt to close owned resources when join propagates a worker failure,
+even if the service task receives cancellation after that failure is observed.
+No HTTP/2 cleanup implementation remains for the currently propagated cases.
 Audit other standard-library callers for resources they release only on
-returned outcomes. As join classification changes, verify that newly
+returned outcomes. When the join classification changes, verify that newly
 propagated failures take the abrupt cleanup path rather than the typed
 join-error path.
 

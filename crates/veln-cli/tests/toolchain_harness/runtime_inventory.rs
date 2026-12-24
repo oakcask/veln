@@ -22,13 +22,23 @@ pub(super) fn run_case_with_after_invocation(
 pub(super) fn run_case_with_guard_and_after_invocation(
     case_dir: &Path,
     guard_case: impl FnOnce(&Path),
+    after_invocation: impl FnMut(&CaseRunContext<'_>, &Path),
+) {
+    run_case_with_setup(case_dir, guard_case, |_, _| {}, after_invocation);
+}
+
+pub(super) fn run_case_with_setup(
+    case_dir: &Path,
+    guard_case: impl FnOnce(&Path),
+    setup: impl FnOnce(&mut CaseInvocation, &mut TestProject),
     mut after_invocation: impl FnMut(&CaseRunContext<'_>, &Path),
 ) {
     guard_case(case_dir);
-    let manifest = CaseManifest::read(&case_dir.join("case.toml"));
-    let Some(project) = prepare_case_project(case_dir, &manifest) else {
+    let mut manifest = CaseManifest::read(&case_dir.join("case.toml"));
+    let Some(mut project) = prepare_case_project(case_dir, &manifest) else {
         return;
     };
+    setup(&mut manifest.invocation, &mut project);
 
     let mut run_failures = Vec::new();
     for run_index in 0..manifest.invocation.repeat {

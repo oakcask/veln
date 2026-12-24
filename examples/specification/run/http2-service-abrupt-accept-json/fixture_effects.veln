@@ -1,0 +1,29 @@
+use fake_effects
+use http2::connection from "std"
+use http2::core from "std"
+use net from "std"
+use stdio
+
+fn unused_handler(event: Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String>
+	Err("unexpected worker callback")
+end
+
+fn serve(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }) -> Result<(), String> effects [net::IO, concurrency, stdio]
+	defer fake_effects::print_http2_attempts(state)
+	match net::listen(net::Address(net::Tcp4, "127.0.0.1", 0))
+		Ok(listener) => begin
+			let _ = http2::connection::serve_tcp(listener, unused_handler)
+			stdio::println("service returned")
+			Ok(())
+		end
+		Err(_) => Err("cannot seed listener")
+	end
+end
+
+pub fn run_server() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
+	let state = fake_effects::create_state({ "runtime": "production-loopback", "http2_fail_accept": "1" })
+	handle serve(state) with
+		fake_effects::http2_abrupt_join_network(state, true),
+		net::system()
+	end
+end

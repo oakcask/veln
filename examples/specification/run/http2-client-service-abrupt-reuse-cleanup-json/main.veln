@@ -19,7 +19,14 @@ fn observe(response: Http2ClientResponse) -> Result<(), String> effects [stdio]
 end
 
 pub fn main() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
-	fixture_effects::run_client(requests()?, observe)
+	fixture_effects::run_client(requests()?, observe, false)
+	stdio::println("service returned")
+	Ok(())
+end
+
+## The JVM launcher gates this cancel at the service's observed join failure.
+pub fn cancel_main() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
+	fixture_effects::run_client(requests()?, observe, true)
 	stdio::println("service returned")
 	Ok(())
 end

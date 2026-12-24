@@ -380,7 +380,11 @@ exhaustion as success.
 
 If a worker failure propagates abruptly through `task::join`, the service
 attempts to close the accepted stream and then the listener, once each,
-through their owning provider. It does not accept another connection.
+through their owning provider. It does not accept another connection. An abrupt
+failure in `accept` does not enter this cleanup path, even if an earlier
+connection finished. The service does not close the listener in that case;
+the enclosing owner scope can still release it. A typed accept error still
+uses the returned-result path and attempts listener close.
 
 `http2::connection::Http2ClientRequest` is the immutable public client request
 value. The implemented request shape is
@@ -438,10 +442,14 @@ attempts to close the current stream once through its owning provider,
 whether that stream was newly connected or reused. It does not dispatch a
 later request or reconnect.
 
-For both services, an abrupt worker failure remains primary. The service
-continues cleanup if a close returns `Err(NetError)` and does not return
-`NetworkFailure` or `JoinFailure` for this path. A close that itself fails
-abruptly is attached to the primary failure in cleanup order under the
+For both services, an abrupt worker failure remains primary. Once the join
+has observed that failure and will propagate it, cancellation of the service
+task does not skip the specified close attempts. Cancellation or interruption
+before the join observes the worker failure retains the existing behavior of
+the join wait. The service continues cleanup if a close returns `Err(NetError)`
+and does not return `NetworkFailure` or `JoinFailure` on the abrupt worker path.
+A close that itself fails abruptly is attached to the primary failure in
+cleanup order under the
 [deferred-cleanup rules](execution.md#runtime-readiness-and-host-boundaries).
 The service does not retry a close. The enclosing [`net::system()` owner scope](standard-library-networking.md#network-operation-boundary)
 can still retry cleanup for a resource whose close did not confirm release.
@@ -975,6 +983,13 @@ and
 [`http2-client-service-abrupt-reuse-cleanup-json`](../../examples/specification/run/http2-client-service-abrupt-reuse-cleanup-json/)
 cases check the JVM join/unwind boundary and the CLI diagnostics. Their traces
 show the owning provider's attempts before its scope performs fallback cleanup.
+The JVM cancellation tests in
+`crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` repeat those
+assertions after a cancellation request at the join rethrow.
+The [`http2-service-abrupt-accept-json`](../../examples/specification/run/http2-service-abrupt-accept-json/)
+case distinguishes an abrupt accept from a worker failure:
+only listen and accept appear before owner release, and the accept failure has
+no related service-cleanup failure.
 The CLI protocol suites cover command diagnostics
 rather than adapter API permutations. Representative frame, connection, and
 HPACK inputs live under `examples/specification/`.

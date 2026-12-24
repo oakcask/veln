@@ -488,7 +488,12 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 		let trace = join([get(current, "http2_attempts"), operation, " ", subject, "\n"])
 		dict_insert(dict_insert(current, key, int_to_string(attempt)), "http2_attempts", trace)
 	end
-	if operation == "close_stream" and attempt == 1
+	if server and operation == "accept" and enabled(current, "http2_fail_accept")
+		put(state, recorded)
+		let count = 66
+		let _ = 1 << count
+		success("", "", "")
+	else if operation == "close_stream" and attempt == 1
 		put(state, recorded)
 		failure(subject, local(recorded, subject), peer(recorded, subject), "forced_failure", "before_operation", 0, 0, 0, "fixture close failure")
 	else if server and operation == "close_listener" and attempt == 1

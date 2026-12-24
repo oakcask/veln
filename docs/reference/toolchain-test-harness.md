@@ -849,7 +849,13 @@ host-network fixture outside it without replacing the production handler.
 For abrupt HTTP/2 join cases, the shared `http2_abrupt_join_network` handler
 can fail the first close attempt. Register `print_http2_attempts` as deferred
 cleanup inside the `net::system()` scope to capture service attempts before
-the owner scope attempts its own fallback cleanup.
+the owner scope attempts its own fallback cleanup. The Unix JVM cancellation
+tests in `crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` reuse
+the same CLI assertions with `cancel_main`. The test launcher stops the
+service immediately before `taskJoin` rethrows the worker failure and resumes it
+only after the parent's `task::cancel` has requested cancellation. Without that
+handshake the cancellation variant fails. The trace snapshot runs in the parent,
+still inside the owner scope.
 
 The HTTP/2 service support
 creates fresh operation-trace state and supplies scripted accept, stream I/O,

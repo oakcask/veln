@@ -32,6 +32,7 @@ pub(crate) fn private_compiler_adapter_name(name: &str) -> bool {
         || name == "string_split_all"
         || name == "string_split_last"
         || name == "byte_decode_http2_frame"
+        || name == "http2_join_with_network_cleanup"
         || name.starts_with("http2_protocol_")
         || name.starts_with("http2_peer_limit_")
         || name.starts_with("hpack_fixture_")

@@ -12,6 +12,7 @@ pub(super) fn surface_prelude_signature(
 ) -> Option<(Vec<Type>, Type)> {
     prelude_observation_export_signature(descriptor.name, expected)
         .or_else(|| prelude_production_metric_index_signature(descriptor.name))
+        .or_else(|| http2_join_signature(descriptor.name, &expected.direct))
         .or_else(|| prelude_net_system_signature(descriptor.name, expected))
         .or_else(|| prelude_filesystem_signature(descriptor.name, &expected.direct))
         .or_else(|| prelude_float_signature(descriptor.name))
@@ -73,6 +74,21 @@ fn prelude_production_metric_index_signature(name: &str) -> Option<(Vec<Type>, T
         "production_metric_index_reset_work" => Some((vec![Type::int()], Type::unit())),
         _ => None,
     }
+}
+
+fn http2_join_signature(name: &str, expected: &Type) -> Option<(Vec<Type>, Type)> {
+    if name != "http2_join_with_network_cleanup" {
+        return None;
+    }
+    let value = adt::result_parts(expected).map_or(Type::Unknown, |(value, _)| value.clone());
+    Some((
+        vec![
+            Type::named("Task", vec![value]),
+            Type::named("NetStream", vec![]),
+            Type::option(Type::named("NetListener", vec![])),
+        ],
+        expected.clone(),
+    ))
 }
 
 fn prelude_net_system_signature(

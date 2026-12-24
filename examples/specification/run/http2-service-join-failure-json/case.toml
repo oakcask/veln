@@ -1,4 +1,4 @@
-# JVM task contract: a callback runtime failure becomes the service join failure;
+# JVM task contract: a callback contract failure becomes the service join failure;
 # JSON output through an inherited `net::IO` provider detects join mapping drift.
 command = ["run", "--json", "main", "main.veln", "fixture_effects.veln", "fake_effects.veln", "http2_service_effects.veln"]
 exit = 0
