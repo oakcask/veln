@@ -107,40 +107,35 @@ fn call_origin(symbol: &StandardSymbolDescriptor, callee: &Expr) -> Option<CallO
 
 pub(crate) fn standard_library_signature(segments: &[String]) -> Option<(Vec<Type>, Type)> {
     let symbol = qualified_symbol(segments)?;
-    standard_signature_types(symbol.signature?)
+    Some(standard_signature_types(symbol.signature?))
 }
 
-fn standard_signature_types(signature: StandardSignature) -> Option<(Vec<Type>, Type)> {
-    Some((
-        signature
-            .params
-            .iter()
-            .map(standard_type)
-            .collect::<Option<Vec<_>>>()?,
-        standard_type(&signature.return_type)?,
-    ))
+fn standard_signature_types(signature: StandardSignature) -> (Vec<Type>, Type) {
+    (
+        signature.params.iter().map(standard_type).collect(),
+        standard_type(&signature.return_type),
+    )
 }
 
-fn standard_type(spec: &StandardType) -> Option<Type> {
+fn standard_type(spec: &StandardType) -> Type {
     match spec {
-        StandardType::Bool => Some(Type::bool()),
-        StandardType::Int => Some(Type::int()),
-        StandardType::String => Some(Type::string()),
-        StandardType::Unit => Some(Type::unit()),
-        StandardType::Named("Path") => Some(Type::path()),
-        StandardType::Named(name) => Some(Type::named(*name, Vec::new())),
-        StandardType::Vec(item) => Some(Type::vec(standard_type(item)?)),
-        StandardType::Option(value) => Some(adt::option_type(standard_type(value)?)),
-        StandardType::Result(value, error) => Some(adt::result_type(
-            standard_type(value)?,
-            standard_type(error)?,
-        )),
-        StandardType::Record(fields) => Some(Type::Record(
+        StandardType::Bool => Type::bool(),
+        StandardType::Int => Type::int(),
+        StandardType::String => Type::string(),
+        StandardType::Unit => Type::unit(),
+        StandardType::Named("Path") => Type::path(),
+        StandardType::Named(name) => Type::named(*name, Vec::new()),
+        StandardType::Vec(item) => Type::vec(standard_type(item)),
+        StandardType::Option(value) => adt::option_type(standard_type(value)),
+        StandardType::Result(value, error) => {
+            adt::result_type(standard_type(value), standard_type(error))
+        }
+        StandardType::Record(fields) => Type::Record(
             fields
                 .iter()
-                .map(|(name, ty)| Some(((*name).to_string(), standard_type(ty)?)))
-                .collect::<Option<Vec<_>>>()?,
-        )),
+                .map(|(name, ty)| ((*name).to_string(), standard_type(ty)))
+                .collect(),
+        ),
     }
 }
 
