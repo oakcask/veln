@@ -132,9 +132,9 @@ fn standard_type_lowering_preserves_named_types_inside_containers() {
 
     assert_eq!(
         standard_type(&nested),
-        adt::result_type(
+        Some(adt::result_type(
             Type::vec(Type::path()),
             Type::named("ProcessError", Vec::new()),
-        )
+        ))
     );
 }
