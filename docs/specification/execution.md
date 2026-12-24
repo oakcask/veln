@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#runtime-readiness-and-host-boundaries; behavior=#runtime-readiness-and-host-boundaries; limits=#cleanup-limits
-update-when: The source-checking boundary for ordinary Int division or remainder, checked-core readiness, typed-IR readiness, module immutable-value execution, source-visible runtime or binary-schema codec behavior, HTTP/2 service ownership or cleanup on execution failure, JVM backend, or execution evidence contract changes.
+update-when: The source-checking boundary for ordinary Int division or remainder, checked-core readiness, typed-IR readiness, module immutable-value execution, source-visible runtime or binary-schema codec behavior, JVM backend, or execution evidence contract changes.
 ---
 
 # Execution Boundary
@@ -986,40 +986,14 @@ unwind in reverse lexical nesting order.
 Every registered cleanup runs even when an earlier cleanup fails. If the
 region was successful, the first cleanup failure becomes primary after all
 cleanup has run. If a contract failure, runtime failure, or cancellation was
-already primary, it remains primary. A cleanup that propagates the same
-failure as the primary does not add a related note for that failure. New
-notes from that cleanup still follow notes already recorded on the primary.
-
-For a Veln diagnostic, a related failure precedes the notes from its own
-unwind. Those nested notes precede the next related failure at the same
-level. A failure observed again through `task::join` has the same origin even
-if the new propagation carries different cleanup notes. Each origin
-contributes its message only at its first occurrence as the primary failure
-or as a related note. A repeated occurrence can still contribute new nested
-notes at that point in the sequence. For example, if a cleanup fails and its
-own defer rejoins the task responsible for the primary failure, a new note
-from that rejoin is reported after the cleanup's failure, not at the start
-of the related notes.
-Independently raised failures remain distinct even when their messages match.
-
-This rule applies to [HTTP/2 service](http2.md#connection-drivers-and-services)
-close failures and to cleanup notes carried by a returned `Err(JoinError)`.
-[Human `run`](command-run.md#human-output-and-errors) prints the resulting
-sequence as related cleanup lines;
-[run JSON](run-json.md#runtime-failures) exposes it in `error.related`.
+already primary, it remains primary and cleanup failures are attached in
+execution order as related failures. When the JVM renders a Veln diagnostic,
+human `run` prints ordered related cleanup lines and
+[run JSON](run-json.md#runtime-failures) exposes them in `error.related`.
 When the JVM instead prints a host stack trace, the suppressed failures stay
-in that output.
-
-`task::cancel` requests cancellation without waiting for cleanup.
-`task::join` waits for the worker to leave its cleanup regions before
-reporting the worker's cancellation. When a worker failure propagates through
-join, cleanup in the joining task can add notes to that propagation without
-changing the worker's stored failure or its notes. If the joining task itself
-fails with that propagation, its own joiners observe those added notes. A
-join that reads the original worker's outcome still observes only that
-worker's failure and its notes. Cancellation of the task performing the join
-can instead unwind that task without waiting for the worker.
-See the [join outcome rules](effects.md#concurrency-calls).
+in that output. Task cancellation waits for the task worker to leave its
+cleanup regions before join reports cancellation. See
+[Effects](effects.md#effect-labels) for the effect boundary during unwinding.
 The backend transfers a successful `begin` value only after that region's
 cleanup completes.
 
@@ -1306,13 +1280,9 @@ connection-state, and service contracts are specified in [http2.md](http2.md).
 preserves the callback effect row. `serve_tcp` owns the listener, accepted
 streams, and connection tasks. `request_endpoint_sequence` owns its client
 streams and request tasks. Both services use the standard network duplex
-adapter under the caller's `net::IO` handler.
-
-The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
-distinguishes a returned join result from a runtime failure propagated from
-the worker's completed outcome. Only the latter triggers the protected close
-attempts. Those attempts run before the service propagates the worker's
-diagnostic and do not add notes to a task's stored failure.
+adapter under the caller's `net::IO` handler. The
+[HTTP/2 service specification](http2.md#connection-drivers-and-services)
+defines their cleanup on returned results and on propagated worker failures.
 
 `request_endpoint_sequence_tcp` preserves that service contract and installs
 `net::system()` for its client scope. Its callers supply host `net`, `time`,
@@ -1861,21 +1831,6 @@ than degrading it to a generic rendered result value.
   [`deferred-cleanup-failure-order-human`](../../examples/specification/run/deferred-cleanup-failure-order-human/)
   and
   [`deferred-cleanup-failure-order-json`](../../examples/specification/run/deferred-cleanup-failure-order-json/).
-- The plain repeated join in
-  [`http2-service-abrupt-shared-worker-control-json`](../../examples/specification/run/http2-service-abrupt-shared-worker-control-json/)
-  runs without a service and reports the worker's failure and its cleanup note
-  once. The enclosing `defer` in
-  [`http2-service-abrupt-outer-defer-rejoin-json`](../../examples/specification/run/http2-service-abrupt-outer-defer-rejoin-json/)
-  distinguishes a rejoin of the original worker after service cleanup from a
-  join of a different worker whose failure has the same text.
-- The ordinary defer rejoins in
-  [`deferred-cleanup-rejoin-runtime-json`](../../examples/specification/run/deferred-cleanup-rejoin-runtime-json/)
-  and
-  [`deferred-cleanup-rejoin-contract-json`](../../examples/specification/run/deferred-cleanup-rejoin-contract-json/)
-  check that separate unwinds can observe the same failure without reporting
-  it twice, both for a propagated runtime failure and for a returned join error.
-  The [`nested defer rejoin`](../../examples/specification/run/deferred-cleanup-rejoin-nested-order-json/)
-  checks that a failure precedes a new note raised by a rejoin during its unwind.
 - Cancellation ordering and related cleanup failures are checked by
   [`deferred-cleanup-task-cancellation`](../../examples/specification/run/deferred-cleanup-task-cancellation/),
   [`deferred-cleanup-task-cancellation-failure-human`](../../examples/specification/run/deferred-cleanup-task-cancellation-failure-human/),

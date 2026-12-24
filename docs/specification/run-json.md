@@ -77,17 +77,15 @@ fallback can add `runtime.invalid_shift_count` details when the primary
 message matches the invalid-shift message format.
 
 Every structured `error` includes a `related` array. A zero-divisor remainder
-failure and a located division or shift failure put the `operation` note with
-the complete operator-expression span before any cleanup notes.
-Each cleanup failure reported under the
-[execution cleanup rules](execution.md#runtime-readiness-and-host-boundaries)
-contributes one object with `kind: "cleanup_failure"` and its runtime
-`message`. The array is flat: it does not represent nested failures as child
-arrays. If the entry returns an `Err(JoinError)` that carries cleanup notes,
-the report keeps `error.kind: "result"` and lists those notes in `related`.
-Suppressed cleanup failures printed only in a JVM stack trace stay in captured
-`stderr`; they do not add objects to `related`. The array is empty when there
-are no related notes.
+failure and a located division or shift failure include an `operation` note
+with the complete operator-expression span.
+Each recorded cleanup failure contributes one object with
+`kind: "cleanup_failure"` and its runtime `message`. Objects retain cleanup
+execution order. If the entry returns an `Err(JoinError)` that carries
+cleanup failures, the report keeps `error.kind: "result"` and lists those
+failures in `related`. Suppressed cleanup failures printed only by the JVM
+stay in captured `stderr`; they do not add objects to `related`. The array is
+empty when the failure contributes no related note.
 
 ## Static diagnostic gate
 
@@ -164,15 +162,6 @@ lifecycle phase, or commit facts from an individual close attempt. If another
 failure is already primary, it remains primary. The cleanup failure appears
 in `related` when the JVM renders a Veln diagnostic. If the JVM instead prints
 a host stack trace, the suppressed failure stays in captured `stderr`.
-
-When a worker failure propagates through an [HTTP/2 service join](http2.md#connection-drivers-and-services)
-and reaches the entry boundary, it remains the primary runtime failure, with
-its available locations. `error.related` includes the worker's existing
-cleanup notes and any notes from this service's close attempts or the caller's
-unwind, in [execution cleanup order](execution.md#runtime-readiness-and-host-boundaries).
-If owner-scope cleanup also fails, its failure contributes a cleanup note
-under the rule above. A separate join of the original worker does not report
-cleanup failures from the service or its caller.
 
 A contract failure has `error.kind: "contract"` and details:
 
@@ -566,24 +555,3 @@ executes a generated classfile. The
 case checks the runner-error envelope and absence of entry launch when the
 selected runtime reports `25_0`. Backend tests check the generated classfile's
 Java 25 major version separately.
-
-The HTTP/2 server unwind fixture in
-`examples/specification/run/http2-service-abrupt-join-cleanup-json/case.toml`
-logs both service close attempts in captured `stdout`. It checks the primary
-remainder failure and its human-readable location in captured `stderr`, and
-that only the abrupt listener-close failure adds a related cleanup entry. The
-[`same-failure`](../../examples/specification/run/http2-service-abrupt-close-same-json/)
-and [`ordered-failures`](../../examples/specification/run/http2-service-abrupt-close-ordered-json/)
-cases distinguish rethrowing the primary failure from attaching two other
-close failures in attempt order. The ordered case also checks the structured
-operator location and span. The case at
-`examples/specification/run/http2-service-abrupt-close-child-defer-json/`
-checks that `error.related` includes a close child task's new defer failure
-without repeating the worker's primary failure or its existing note. The
-[`nested close unwind`](../../examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/)
-checks that a close failure's nested unwind repeats neither the primary nor
-an existing related note. It still reports the new note before the
-listener-close failure.
-`examples/specification/run/http2-service-abrupt-outer-defer-rejoin-json/`
-checks that an enclosing defer does not add a duplicate worker diagnostic but
-still adds a distinct failure with identical text.

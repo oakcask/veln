@@ -301,6 +301,8 @@
 
     public static class RuntimeFailure extends RuntimeException {
         private final Object diagnosticOrigin;
+        private boolean http2WorkerPropagation;
+        private boolean containsHttp2Cleanup;
         private volatile boolean publishedTaskFailure;
 
         protected RuntimeFailure(String message) {
@@ -316,13 +318,15 @@
         private RuntimeFailure(RuntimeFailure original) {
             super(original.getMessage(), original.getCause());
             this.diagnosticOrigin = original.diagnosticOrigin;
+            this.http2WorkerPropagation = original.http2WorkerPropagation;
+            this.containsHttp2Cleanup = original.containsHttp2Cleanup;
             setStackTrace(original.getStackTrace());
             for (Throwable related : original.getSuppressed()) {
                 addSuppressed(related);
             }
         }
 
-        private RuntimeFailure copyForPropagation() {
+        private RuntimeFailure copyForHttp2Unwind() {
             // Preserve the concrete diagnostic data, not just the message.
             if (this instanceof LocatedOperatorFailure operator) {
                 return new LocatedOperatorFailure(operator);

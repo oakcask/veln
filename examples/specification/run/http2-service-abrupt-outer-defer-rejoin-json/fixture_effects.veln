@@ -1,9 +1,15 @@
 use fake_effects
 use http2_service_effects
 
+fn independent_worker(related: Task<Int>) -> Int effects [concurrency]
+	defer fake_effects::join_shared_failure(related)
+	defer fake_effects::join_shared_failure(related)
+	1 << (60 + 7)
+end
+
 pub fn run_server() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
 	let shared = http2_service_effects::spawn_shared_shift()
-	let independent = http2_service_effects::spawn_shared_shift()
+	let independent = task::spawn_with(independent_worker, http2_service_effects::spawn_independent_shift())
 	defer fake_effects::join_shared_failure(independent)
 	defer fake_effects::join_shared_failure(shared)
 	http2_service_effects::run_shared_shift_service(shared, fake_effects::Http2SharedClose::RethrowWithDefer(71))

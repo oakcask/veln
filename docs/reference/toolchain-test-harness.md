@@ -846,62 +846,19 @@ event cannot be recorded. A case can therefore
 install the production `net::system()` handler for `net::IO` and place the
 host-network fixture outside it without replacing the production handler.
 
-For abrupt HTTP/2 join cases, choose the scoped host-network fake by the
-failure to exercise:
+For abrupt HTTP/2 join cases, scoped host-network fakes in
+`examples/test-support/fake_effects.veln` can return a typed close error or
+raise a close failure, including a rethrow through a child task. Register
+`print_http2_attempts` as deferred cleanup inside the `net::system()` scope
+so the trace distinguishes service close attempts from owner fallback.
 
-- `http2_abrupt_join_network` returns a transport error on the first stream
-  close. In server cases, the first listener close fails abruptly.
-- `http2_abrupt_close_network` with `None` raises distinct failures on the
-  first stream and listener closes. With a shared task in the plan, the
-  first read and the first stream close join that task and rethrow the same
-  failure. Use `Rethrow` for a direct rethrow or `RethrowWithDefer(count)`
-  to add a distinct diagnostic while the stream close unwinds. Use
-  `RethrowInChildWithDefer(count)` to perform that unwind in a child task
-  that the close joins. Use `RethrowWithNestedDefer(nested)` to join a
-  different failing task while the close unwinds. Use the same task in
-  `spawn_shared_shift_with_cleanup` to make its failure an existing note
-  on the worker diagnostic. A second defer rejoins the original task during
-  the nested unwind and adds a distinct note. The nested-defer cases check
-  that the existing note appears once and the new note precedes the listener
-  close failure. The later-join control checks that a plain join of the nested
-  task does not report the close's new note.
-
-Register `print_http2_attempts` as deferred cleanup inside the `net::system()`
-scope to capture service attempts before the owner scope attempts its own
-fallback cleanup. The Unix JDI tests in
-`crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` reuse the CLI
-assertions with four controlled schedules:
-
-- While the worker is incomplete, the scoped fake holds its read at a gate.
-  The launcher waits until the service is parked on that worker's future,
-  then allows the parent to cancel only the service. It checks that the wait
-  throws task cancellation with the worker still pending. In
-  `examples/specification/run/http2-service-join-wait-cancellation-json/`, the
-  owner-scope trace shows neither a service close nor a later accept.
-- Before protected cleanup, the launcher stops the service after it selects
-  the worker failure for propagation. The launcher lets the `cancel_main`
-  parent cancel that service before resuming it. The launcher confirms that
-  the interrupt is pending without invoking code on the service. The fake's
-  first stream close must then complete an interruptible rendezvous with the
-  parent without another debugger stop. Both the server and reused client
-  cases use this schedule.
-- During protected cleanup, the launcher stops the server at the stream-close
-  entry inside worker-failure cleanup. After the `cancel_main` parent has
-  requested cancellation of that service, the launcher checks that the
-  service is not interrupted before resuming it. For this schedule and the
-  one that cancels before protected cleanup, the trace snapshot runs in the
-  parent while the owner scope is still active.
-- The observer variant uses the fixture at
-  [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/).
-  The launcher stops the waiting observer before its nested join, then waits
-  for the service worker to finish with the same failure as the shared task.
-  The snapshot must show no service close attempts. The CLI result must keep
-  the observer diagnostic without adding related service close failures.
-
-The JDI tests require confirmation that the requested handshake completed.
-Run the five tests with
-`bash scripts/agent-test -p veln-cli --test toolchain_harness join_cancellation::`
-on Unix with JDK 25 or newer.
+On Unix with JDK 25 or newer, run the join-boundary tests with
+`bash scripts/agent-test -p veln-cli --test toolchain_harness join_cancellation::`.
+The JDI launcher controls cancellation while awaiting the worker, just after
+selecting the failed worker's outcome, and during protected close. It also
+coordinates a wait observer that throws the same failure as the worker. It
+checks the requested debugger handshake before applying the CLI case's
+assertions to the trace and diagnostic.
 
 The HTTP/2 service support
 creates fresh operation-trace state and supplies scripted accept, stream I/O,

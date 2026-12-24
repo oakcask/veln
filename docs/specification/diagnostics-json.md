@@ -73,12 +73,6 @@ contract. The checked
 `examples/specification/check/cancellation-token-authority-json/` examples fix
 the primary span and diagnostic projection.
 
-For the [private HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table),
-a wrong argument count reports `core.call_arity_mismatch` at the complete call.
-`details.facts.expected_argument_count` is `3`, and
-`details.facts.actual_argument_count` is the number of supplied arguments.
-There is no related declaration note for this compiler-known call.
-
 The [explicit numeric conversions](standard-library-numeric-constants.md) use
 ordinary call and assignment diagnostics. Passing a `Float` to
 `float::from_int` or an `Int` to `int::from_float` reports `type.mismatch` at
@@ -3033,14 +3027,5 @@ renders the corresponding primary messages and related notes. Diagnostic
 details are extensible by family, so consumers must tolerate omitted and newly
 added detail keys.
 
-## References
-
 The envelope implementation is `crates/veln-diagnostics/src/envelope.rs`;
 family producers and focused CLI assertions provide the executable contract.
-
-For the private HTTP/2 join adapter, the arity producer in
-`crates/veln-sema/src/analysis/body/prelude_calls.rs` sets the call span and
-argument counts without a declaration note. The semantic regression in
-`crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
-checks the diagnostic ID, message, and effect behavior. It does not check the
-serialized span, count fields, or related array for that adapter.

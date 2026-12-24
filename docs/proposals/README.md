@@ -19,8 +19,8 @@ also states it.
 - [Propagate Task Failures Through Join](integer-zero-divisors.md):
   propagate the remaining non-cancellation failures through joins and audit
   other resource-owning callers. The
-  [HTTP/2 cleanup and diagnostic isolation](../specification/http2.md#connection-drivers-and-services)
-  are already implemented for failures that propagate today; verify that newly
+  [HTTP/2 services](../specification/http2.md#connection-drivers-and-services)
+  already clean up for failures that propagate today; verify that newly
   propagated failures take the same path.
 - [Never Results and Process Termination](process-exit-divergence.md): add the
   `Never` bottom type and retain non-returning results through process exits,

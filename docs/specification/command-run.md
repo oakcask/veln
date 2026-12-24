@@ -1,7 +1,7 @@
 ---
 role: specification
 authority: normative
-update-when: The veln run command selection, analysis or execution gate, entry argument, runtime diagnostic, stdout, JSON behavior, or checked human run diagnostic evidence changes.
+update-when: The veln run command selection, analysis or execution gate, entry argument, runtime diagnostic, stdout, or JSON behavior changes.
 specification-coverage: usage=#run-command; behavior=#analysis-and-execution-gates; limits=#limits
 ---
 
@@ -178,18 +178,11 @@ structured clause span is available in
 [run JSON](run-json.md#runtime-failures). Decode, schema, byte-write, and
 protocol failures use the diagnostic shapes routed by [run JSON](run-json.md).
 
-When the JVM renders a Veln diagnostic, it prints the related cleanup notes on
-stderr as `related cleanup failure: MESSAGE` lines after the primary diagnostic
-and any location notes. The
-[execution cleanup rules](execution.md#runtime-readiness-and-host-boundaries)
-select and order those notes, including notes found in a repeated failure's
-unwind.
-The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
-defines which service close failures add related diagnostics when a worker
-failure propagates through join.
-If the entry returns an `Err(JoinError)` that carries cleanup failures, the CLI
-appends those failures to the human result report in the same order. Runtime
-trace files remain isolated to this invocation.
+When the JVM renders a Veln diagnostic, it prints related cleanup failures
+after the primary diagnostic in cleanup execution order. If the entry returns
+an `Err(JoinError)` that carries cleanup failures, the CLI appends those
+failures to the human result report in the same order. Runtime trace files
+remain isolated to this invocation.
 
 An excluded constructor returned by explicit schema runtime validation reports
 `schema.variant_refinement_mismatch` at the exact supplied byte offset. A
@@ -275,15 +268,7 @@ projections: [run-json.md](run-json.md). The human case at
 `examples/specification/run/integer-division-zero-human/case.toml` passes zero
 as the first of two divisor arguments. It checks the diagnostic and operation
 note for the first division on the line, and the output before failure and
-from cleanup. The human cases at
-`examples/specification/run/http2-service-abrupt-close-ordered-human/` and
-`examples/specification/run/http2-service-abrupt-close-rethrow-defer-human/` check
-which related lines follow the worker diagnostic on stderr, including a new
-note from a close child task that rejoins the failed worker. The
-[`nested close unwind`](../../examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-human/)
-checks that stderr preserves the primary location and does not repeat the
-primary or an existing related message. The new note from the nested unwind
-still appears before the listener-close failure.
+from cleanup.
 The
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case checks a deep recursive mismatch path through the JSON command boundary.

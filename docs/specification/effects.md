@@ -45,7 +45,7 @@ check invocation effects separately from argument evaluation. For a fixed
 call with a closed written nominal row, they can use resolved labels from the
 selected declaration without observing its body.
 
-Implemented coarse built-in effect labels are:
+Implemented effect labels are:
 
 - `stdio`
 - `fs`
@@ -56,15 +56,13 @@ Implemented coarse built-in effect labels are:
 - `process`
 - `concurrency`
 
-Function and test `effects [...]` declarations may name these labels and
-resolved nominal effects. An unknown effect label reports `effect.unknown`.
-Compiler-known calls infer the coarse labels `stdio`, `fs`, `net`, `time`,
-`process`, and `concurrency`; the other coarse labels are reserved. A
-compiler-known call can also require a resolved nominal effect: the
-[private HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table)
-requires `std::net::IO` alongside `concurrency`. The
-[explicit numeric conversions](standard-library-numeric-constants.md) are
-pure: their invocation contributes no effect labels. Evaluation of a
+Function and test `effects [...]` declarations may name these labels. A
+declaration that names any other effect reports `effect.unknown` at the
+unknown effect label. The checker currently infers `stdio`, `fs`,
+`net`, `time`, `process`, and `concurrency` from compiler-known calls. The
+other labels are reserved coarse-grained public boundary labels for source
+compatibility. The [explicit numeric conversions](standard-library-numeric-constants.md)
+are pure: their invocation contributes no effect labels. Evaluation of a
 conversion argument still contributes any effects required by that argument.
 
 An accepted explicit or inferred ordinary-type instance retains
@@ -1753,13 +1751,13 @@ socket operations use real host sockets, and chunk-only receive/send operations
 use host standard input/output. Environment variables and system
 properties do not select fake results.
 
-The join boundary used by `task::join` and the [HTTP/2 services](http2.md#connection-drivers-and-services)
-calls `TaskJoin::waiting()` if the task is incomplete when checked for
-observation and a handler is installed. The observer runs before the join
-reads the worker's result. Its normal return does not replace that result.
-If the observer fails abruptly, join propagates the observer's failure
-without reading the worker's result. A task that is already complete at the
-check, or a join with no installed observer, does not call `waiting()`.
+`TaskJoin::waiting()` is called immediately before `task::join` waits for a
+task that is incomplete at the join boundary. An installed handler may record
+or synchronize that boundary; its result does not replace the join outcome.
+No operation is performed when the task is already complete, and without a
+handler the join waits with no observation callback. This hook makes task
+waiting observable without changing production task scheduling or selecting
+test behavior through process state.
 
 `ObservationExporter::write(destination, line, diagnostic)` receives the
 resolved `stderr` or `file:<path>` target, the exact newline-terminated
@@ -2052,27 +2050,17 @@ independently of the result context. The [`task_cancel_signature` and
 check cancellation and error classification from the task operand and the
 fixed error signature, respectively.
 
-`task::join` waits for completion. If the worker returns a value and no worker
-cancellation request is recorded when join classifies that value, join returns
-`Ok(value)`. This includes `Ok(Err(error))` when the worker returns an application
-error as its value. If a worker cancellation request is recorded at that point,
-join instead returns a cancelled `Err(JoinError)`, even if the worker returned
-normally.
-
-A worker that unwinds on cancellation also produces a cancelled `Err(JoinError)`.
-A contract failure or another non-runtime worker failure produces a non-cancelled
-`Err(JoinError)`. An ordinary runtime failure from the worker crosses the join
-boundary as that runtime failure instead of becoming a join error. A cancellation
-request alone does not reclassify an observed non-cancellation failure. Failure
-message text does not change this classification. If a task fails because of `Int` division by zero,
+`task::join` waits for completion and returns `Ok(value)` when the task returns
+normally. Cancellation, interruption, contract failure, and another
+non-runtime task failure return `Err(JoinError)`. An ordinary runtime failure
+from the task crosses the join boundary as that runtime failure instead of
+becoming a join error. Failure message text does not change this
+classification. If a task fails because of `Int` division by zero,
 `task::join` returns a non-cancelled `Err(JoinError)` without emitting a
 division diagnostic. This applies even to a division that would produce a
 [located diagnostic](execution.md#runtime-readiness-and-host-boundaries) if it
 reached the entry boundary as the primary failure. Remainder-by-zero and
-invalid-shift failures use the ordinary runtime-failure boundary. An
-interrupted wait can return a non-cancelled `Err(JoinError)`. If interruption
-instead delivers cancellation to the task performing the join, that task
-unwinds rather than returning a join result.
+invalid-shift failures use the ordinary runtime-failure boundary.
 
 `task::join_error_is_cancelled` takes the `JoinError` value, not the task
 handle. It returns `true` for a cancelled join outcome and `false` for other
@@ -2080,18 +2068,13 @@ join errors. It does not wait, dispatch to a handler, or change the error or
 any task. A pure function can classify an error it receives; an expression
 that obtains the error still contributes its own effects. The
 companion tests in `crates/veln-stdlib/veln/host_effects.test.veln` exercise
-this distinction with cancellation and contract failure. The JVM
-`JoinReturnedValueHarness` in `crates/veln-backend-jvm/test-support/`
-checks normal return both with and without a worker cancellation request.
+this distinction with cancellation and contract failure.
 
-`task::cancel` requests cancellation and returns `()` without waiting for the
-task to finish. The first call that observes an incomplete task claims
-cancellation atomically. Concurrent or later calls do not send another
-interruption. A call that observes an already completed task has no effect.
-The request normally interrupts the task. The [HTTP/2 service join boundary](http2.md#connection-drivers-and-services)
-defers cancellation delivery during close attempts after observing a worker
-failure. This exception does not make ordinary deferred cleanup immune to
-task interruption. Cancellation is cooperative at the JVM runtime boundary,
+`task::cancel` requests cancellation by interrupting the task and returns
+`()`. The first call that observes an incomplete task claims cancellation
+atomically. Concurrent or later calls do not send another interruption,
+including while the task is running deferred cleanup. A call that observes an already completed
+task has no effect. Cancellation is cooperative at the JVM runtime boundary,
 and [execution](execution.md#runtime-readiness-and-host-boundaries) specifies
 cleanup completion before `task::join` reports cancellation.
 
@@ -2114,9 +2097,10 @@ inference, hidden frame counts are zero.
 
 ## Limits
 
-Effect inference at source boundaries retains the coarse and resolved nominal
-labels required by calls. A runnable entry cannot retain an unhandled nominal
-effect: the [entry gate](#effect-labels) accepts only supported coarse effects.
+Compiler-known calls can require coarse effects. A private call can also
+require a resolved nominal effect, such as `std::net::IO` on the
+[HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table).
+A runnable entry cannot retain an unhandled nominal effect.
 Runtime transport, deadline, cancellation, channel, and task failures remain
 runtime outcomes; they do not become schema or codec diagnostics. The public
 effect surface does not promise TLS, ALPN, or an application protocol, and

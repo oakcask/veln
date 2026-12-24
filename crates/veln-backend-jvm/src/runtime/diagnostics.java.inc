@@ -1,61 +1,62 @@
     public static Throwable attachCleanupFailure(Throwable primary, Throwable cleanup) {
-        if (cleanup == primary) return primary;
-        if (primary instanceof RuntimeFailure && sameFailureOrigin(primary, cleanup)) {
-            // A copy can cross a task boundary or meet the original again in
-            // an enclosing defer. Join the note lists, not the primary messages.
-            Throwable[] related = cleanup.getSuppressed();
-            if (related.length == 0) return primary;
-            var seen = java.util.Collections.newSetFromMap(
-                new java.util.IdentityHashMap<Throwable, Boolean>()
-            );
-            java.util.Collections.addAll(seen, primary.getSuppressed());
-            for (Throwable note : related) {
-                if (!seen.add(note)) continue;
-                primary = writableFailure(primary);
-                primary.addSuppressed(note);
-            }
-            return primary;
+        if (primary == cleanup) return primary;
+        boolean inHttp2Close = activeHttp2Close() != null;
+        // Distinct RuntimeFailures share an origin only when the HTTP/2
+        // boundary forced a copy. An ordinary direct rethrow is handled above.
+        boolean rejoinedCopy = primary instanceof RuntimeFailure failure
+            && failure.diagnosticOrigin == runtimeFailureOrigin(cleanup);
+        CleanupDiagnostic diagnostic = cleanupDiagnostic(primary, cleanup, inHttp2Close || rejoinedCopy);
+        if (primary instanceof RuntimeFailure failure
+            && (diagnostic.containsHttp2Cleanup || failure.containsHttp2Cleanup)) {
+            // An ordinary defer can wrap a service failure under a different
+            // primary and later attach that whole tree to a shared failure.
+            RuntimeFailure writable = failure.publishedTaskFailure ? failure.copyForHttp2Unwind() : failure;
+            writable.containsHttp2Cleanup = true;
+            primary = writable;
         }
-        primary = writableFailure(primary);
-        primary.addSuppressed(cleanupDiagnostic(cleanup));
+        primary.addSuppressed(diagnostic);
         return primary;
     }
 
-    private static Throwable writableFailure(Throwable primary) {
-        if (primary instanceof RuntimeFailure failure && failure.publishedTaskFailure) {
-            return failure.copyForPropagation();
-        }
-        return primary;
-    }
-
-    private static boolean sameFailureOrigin(Throwable first, Throwable second) {
-        return failureOrigin(first) == failureOrigin(second);
-    }
-
-    private static Object failureOrigin(Throwable failure) {
+    private static Object runtimeFailureOrigin(Throwable failure) {
         if (failure instanceof RuntimeFailure runtime) return runtime.diagnosticOrigin;
         if (failure instanceof CleanupDiagnostic diagnostic) return diagnostic.origin;
-        return failure;
+        return null;
     }
 
-    private static CleanupDiagnostic cleanupDiagnostic(Throwable cleanup) {
+    private static boolean isHttp2WorkerPropagation(Throwable failure) {
+        return failure instanceof RuntimeFailure runtime && runtime.http2WorkerPropagation;
+    }
+
+    private static boolean hasHttp2Cleanup(Throwable failure, Throwable[] direct) {
+        if (failure instanceof RuntimeFailure runtime && runtime.containsHttp2Cleanup) return true;
+        for (Throwable note : direct) {
+            if (note instanceof CleanupDiagnostic diagnostic && diagnostic.containsHttp2Cleanup) return true;
+        }
+        return false;
+    }
+
+    private static CleanupDiagnostic cleanupDiagnostic(Throwable primary, Throwable cleanup, boolean http2Unwind) {
         java.util.IdentityHashMap<Throwable, CleanupDiagnostic> converted =
             new java.util.IdentityHashMap<Throwable, CleanupDiagnostic>();
         java.util.ArrayDeque<Throwable> pending = new java.util.ArrayDeque<Throwable>();
-        CleanupDiagnostic diagnostic = new CleanupDiagnostic(cleanup);
+        CleanupDiagnostic diagnostic = new CleanupDiagnostic(cleanup, http2Unwind);
         converted.put(cleanup, diagnostic);
         pending.push(cleanup);
         while (!pending.isEmpty()) {
             Throwable source = pending.pop();
             CleanupDiagnostic target = converted.get(source);
             for (Throwable nested : source.getSuppressed()) {
-                if (nested instanceof CleanupDiagnostic) {
-                    target.addSuppressed(nested);
+                if (nested == primary) continue;
+                if (nested instanceof CleanupDiagnostic note) {
+                    target.addSuppressed(note);
+                    diagnostic.containsHttp2Cleanup |= note.containsHttp2Cleanup;
                     continue;
                 }
                 CleanupDiagnostic nestedDiagnostic = converted.get(nested);
                 if (nestedDiagnostic == null) {
-                    nestedDiagnostic = new CleanupDiagnostic(nested);
+                    nestedDiagnostic = new CleanupDiagnostic(nested, http2Unwind);
+                    diagnostic.containsHttp2Cleanup |= nestedDiagnostic.containsHttp2Cleanup;
                     converted.put(nested, nestedDiagnostic);
                     pending.push(nested);
                 }
@@ -67,10 +68,15 @@
 
     private static final class CleanupDiagnostic extends Throwable {
         private final Object origin;
+        private final boolean http2Note;
+        // A snapshot root also records HTTP/2 notes anywhere below it.
+        private boolean containsHttp2Cleanup;
 
-        private CleanupDiagnostic(Throwable source) {
+        private CleanupDiagnostic(Throwable source, boolean http2Unwind) {
             super(source.getMessage(), null, true, false);
-            this.origin = failureOrigin(source);
+            this.origin = runtimeFailureOrigin(source);
+            this.http2Note = http2Unwind || isHttp2WorkerPropagation(source);
+            this.containsHttp2Cleanup = http2Note;
         }
     }
 
@@ -164,12 +170,12 @@
         java.util.Set<Throwable> visited = java.util.Collections.newSetFromMap(
             new java.util.IdentityHashMap<Throwable, Boolean>()
         );
-        java.util.Set<Object> reportedOrigins = java.util.Collections.newSetFromMap(
-            new java.util.IdentityHashMap<Object, Boolean>()
-        );
         visited.add(failure);
-        reportedOrigins.add(failureOrigin(failure));
         Throwable[] direct = failure.getSuppressed();
+        java.util.Set<Object> reportedOrigins = hasHttp2Cleanup(failure, direct)
+            ? java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Object, Boolean>())
+            : null;
+        if (reportedOrigins != null) reportedOrigins.add(runtimeFailureOrigin(failure));
         for (int index = direct.length - 1; index >= 0; index -= 1) {
             pending.push(direct[index]);
         }
@@ -178,17 +184,23 @@
             if (!visited.add(next)) {
                 continue;
             }
-            // Separate snapshots of one failure can carry different notes.
-            // Report its message once, but traverse each snapshot's children.
-            if (reportedOrigins.add(failureOrigin(next))) {
-                related.add(next);
-            }
+            // Only a diagnostic introduced by HTTP/2 cleanup may omit its
+            // message on rethrow. Ordinary snapshots keep their identity and
+            // order, and every snapshot still contributes its new notes.
+            if (reportsCleanupMessage(next, reportedOrigins)) related.add(next);
             Throwable[] nested = next.getSuppressed();
             for (int index = nested.length - 1; index >= 0; index -= 1) {
                 pending.push(nested[index]);
             }
         }
         return related;
+    }
+
+    private static boolean reportsCleanupMessage(Throwable next, java.util.Set<Object> reportedOrigins) {
+        if (reportedOrigins == null) return true;
+        Object origin = runtimeFailureOrigin(next);
+        if (origin == null || reportedOrigins.add(origin)) return true;
+        return !(next instanceof CleanupDiagnostic diagnostic && diagnostic.http2Note);
     }
 
     private static void recordCleanupFailures(java.util.List<Throwable> failures) {

@@ -5,6 +5,25 @@
     private static final ThreadLocal<TaskCancellation> CURRENT_TASK_CANCELLATION =
         new ThreadLocal<TaskCancellation>();
 
+    private static final ThreadLocal<Http2CloseScope> HTTP2_CLOSE_SCOPE = new ThreadLocal<>();
+
+    // A Veln task spawned by a close handler inherits diagnostic isolation,
+    // but not cancellation protection. It stops inheriting when the attempt ends.
+    private static final class Http2CloseScope {
+        private final Http2CloseScope parent;
+        private volatile boolean active = true;
+
+        private Http2CloseScope(Http2CloseScope parent) {
+            this.parent = parent;
+        }
+    }
+
+    private static Http2CloseScope activeHttp2Close() {
+        Http2CloseScope scope = HTTP2_CLOSE_SCOPE.get();
+        while (scope != null && !scope.active) scope = scope.parent;
+        return scope;
+    }
+
     private static final class TaskCancellation {
         private final java.util.concurrent.atomic.AtomicBoolean delivered =
             new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -67,16 +86,19 @@
         TaskCancellation cancellation,
         java.util.concurrent.Callable<Object> action
     ) {
+        Http2CloseScope http2Close = activeHttp2Close();
         return new java.util.concurrent.FutureTask<Object>(() -> {
             CURRENT_TASK_CANCELLATION.set(cancellation);
+            if (http2Close != null) HTTP2_CLOSE_SCOPE.set(http2Close);
             try {
                 return action.call();
             } catch (RuntimeFailure failure) {
-                // The future shares this exception with every joiner. Unwinding
-                // after a join must not write notes into that stored outcome.
+                // Only HTTP/2-derived unwinds use this bit to isolate notes
+                // from a failure shared by the future.
                 failure.publishedTaskFailure = true;
                 throw failure;
             } finally {
+                if (http2Close != null) HTTP2_CLOSE_SCOPE.remove();
                 CURRENT_TASK_CANCELLATION.remove();
             }
         });
@@ -951,7 +973,9 @@
     }
 
     private static RuntimeFailure closeHttp2AfterWorkerFailure(RuntimeFailure workerFailure, Object stream, Object listener) {
-        RuntimeFailure primary = workerFailure;
+        RuntimeFailure primary = workerFailure.copyForHttp2Unwind();
+        primary.http2WorkerPropagation = true;
+        primary.containsHttp2Cleanup = true;
         TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
         if (cancellation != null) cancellation.beginFailureCleanup();
         try {
@@ -969,11 +993,17 @@
     private static RuntimeFailure closeAfterWorkerFailure(
         RuntimeFailure primary, String operation, Object resource
     ) {
+        Http2CloseScope scope = new Http2CloseScope(activeHttp2Close());
+        HTTP2_CLOSE_SCOPE.set(scope);
         try {
             // This is the same ownership-checked dispatch as the source net facade.
             perform("std::net::IO", operation, new Object[] { resource });
         } catch (Throwable cleanup) {
             return (RuntimeFailure) attachCleanupFailure(primary, cleanup);
+        } finally {
+            scope.active = false;
+            if (scope.parent == null) HTTP2_CLOSE_SCOPE.remove();
+            else HTTP2_CLOSE_SCOPE.set(scope.parent);
         }
         return primary;
     }
