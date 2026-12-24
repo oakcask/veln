@@ -1,5 +1,5 @@
 use super::*;
-use crate::effects::http2_join_signature;
+use crate::effects::{HTTP2_JOIN_ARITY, http2_join_signature};
 use crate::semantic_model::TypeArgs;
 use crate::source_less_lookup::standard_module;
 use crate::standard_symbols::HTTP2_JOIN_WITH_NETWORK_CLEANUP;
@@ -11,9 +11,35 @@ struct ResolvedPreludeCall {
     return_type: Type,
 }
 
+fn http2_join_arity_diagnostic(expr: &Expr, actual: usize) -> Diagnostic {
+    Diagnostic::new(
+        "core.call_arity_mismatch",
+        Severity::Error,
+        DiagnosticKind::Type,
+        format!("call expects {HTTP2_JOIN_ARITY} argument(s), but got {actual}"),
+        Some(expr.span.clone()),
+        JsonValue::object([
+            ("phase", JsonValue::string("type")),
+            ("node_id", JsonValue::string(expr.node_id.display("expr"))),
+            ("reason", JsonValue::string("call_arity_mismatch")),
+            (
+                "facts",
+                JsonValue::object([
+                    (
+                        "expected_argument_count",
+                        JsonValue::Number(HTTP2_JOIN_ARITY as i64),
+                    ),
+                    ("actual_argument_count", JsonValue::Number(actual as i64)),
+                ]),
+            ),
+        ]),
+    )
+}
+
 impl<'a> FunctionChecker<'a> {
     pub(super) fn infer_prelude_call(
         &mut self,
+        expr: &Expr,
         callee: &Expr,
         args: &[Expr],
         expected: Option<&ExpectedType>,
@@ -22,13 +48,19 @@ impl<'a> FunctionChecker<'a> {
             return None;
         };
         let mut resolved = self.resolve_prelude_call(segments, args, expected)?;
+        if resolved.name == HTTP2_JOIN_WITH_NETWORK_CLEANUP && args.len() != HTTP2_JOIN_ARITY {
+            self.diagnostics
+                .push(http2_join_arity_diagnostic(expr, args.len()));
+            self.infer_unconstrained_arguments(args);
+            return Some(Type::Unknown);
+        }
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = &mut self.observations {
             body.prelude_helpers
                 .insert(callee.node_id, resolved.name.clone());
         }
 
-        self.record_prelude_call_effects(segments, callee);
+        self.record_prelude_call_effects(segments, callee, args.len());
         self.infer_and_check_prelude_arguments(callee, args, &mut resolved);
         Some(resolved.return_type)
     }
@@ -81,10 +113,18 @@ impl<'a> FunctionChecker<'a> {
         prelude_input_arg(args, name).and_then(|arg| self.shallow_expr_type(arg))
     }
 
-    fn record_prelude_call_effects(&mut self, segments: &[String], callee: &Expr) {
-        if let Some(origin) =
-            prelude_effect_origin(segments, callee, self.function.package_name.as_deref())
-        {
+    fn record_prelude_call_effects(
+        &mut self,
+        segments: &[String],
+        callee: &Expr,
+        argument_count: usize,
+    ) {
+        if let Some(origin) = prelude_effect_origin(
+            segments,
+            callee,
+            argument_count,
+            self.function.package_name.as_deref(),
+        ) {
             for effect in &origin.effects {
                 self.inferred_effects.push(EffectUse {
                     effect: effect.clone(),

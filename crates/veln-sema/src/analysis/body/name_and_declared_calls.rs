@@ -48,7 +48,7 @@ impl<'a> FunctionChecker<'a> {
         if let Some(ty) = self.infer_declared_call(expr, callee, args, expected) {
             return ty;
         }
-        if let Some(ty) = self.infer_prelude_call(callee, args, expected) {
+        if let Some(ty) = self.infer_prelude_call(expr, callee, args, expected) {
             return ty;
         }
         if let Some(ty) = self.diagnose_method_call(expr, callee, args) {

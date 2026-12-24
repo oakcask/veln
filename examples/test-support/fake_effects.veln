@@ -474,14 +474,14 @@ pub fn print_http2_attempts(state: { tx : Sender<Dict<String, String>>, rx : Rec
 end
 
 type Http2StreamClose
-	TypedCloseError
+	TypedCloseError(probe: Option<{ tx : Sender<()>, rx : Receiver<()> }>)
 	ShiftCloseFailure
 	SharedWorkerFailure(task: Task<Int>)
 end
 
 ## Fail only the first close attempt so owner release can finish after the snapshot.
-pub handler http2_abrupt_join_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, server: Bool) for host_effects::Network effects [concurrency, fs]
-	request(operation, subject, bytes, remaining_ms, cancelled) => request_http2_abrupt_join(state, server, TypedCloseError, operation, subject, bytes, remaining_ms, cancelled)
+pub handler http2_abrupt_join_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, server: Bool, close_probe: Option<{ tx : Sender<()>, rx : Receiver<()> }>) for host_effects::Network effects [concurrency, fs]
+	request(operation, subject, bytes, remaining_ms, cancelled) => request_http2_abrupt_join(state, server, TypedCloseError(close_probe), operation, subject, bytes, remaining_ms, cancelled)
 end
 
 ## The nested joins must not run the service's wait observer if the shared task is still running.
@@ -501,7 +501,7 @@ pub handler http2_join_observer_network(state: { tx : Sender<Dict<String, String
 		join_shared_failure(shared)
 		failure(subject, "", "", "forced_failure", "before_operation", 0, 0, 0, "shared join should rethrow")
 	else
-		request_http2_abrupt_join(state, true, TypedCloseError, operation, subject, bytes, remaining_ms, cancelled)
+		request_http2_abrupt_join(state, true, TypedCloseError(None), operation, subject, bytes, remaining_ms, cancelled)
 	end
 end
 
@@ -539,7 +539,22 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 	else if first_shared_read or (operation == "close_stream" and attempt == 1)
 		put(state, recorded)
 		match stream_close
-			TypedCloseError => failure(subject, local(recorded, subject), peer(recorded, subject), "forced_failure", "before_operation", 0, 0, 0, "fixture close failure")
+			TypedCloseError(probe) => begin
+				match probe
+					Some(gate) => match channel::recv(gate.rx)
+						Some(_) => ()
+						None => begin
+							## Unblock the parent and make the failed rendezvous visible
+							## as a related failure without replacing the worker failure.
+							channel::close(gate.tx)
+							let interrupted_close = 70
+							let _ = 1 << interrupted_close
+						end
+					end
+					None => ()
+				end
+				failure(subject, local(recorded, subject), peer(recorded, subject), "forced_failure", "before_operation", 0, 0, 0, "fixture close failure")
+			end
 			ShiftCloseFailure => begin
 				let count = 69
 				let _ = 1 << count

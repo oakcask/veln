@@ -307,6 +307,25 @@
         protected RuntimeFailure(String message, Throwable cause) {
             super(legacyTransportFailureMessage(message, cause), cause);
         }
+
+        private RuntimeFailure(RuntimeFailure original) {
+            super(original.getMessage(), original.getCause());
+            setStackTrace(original.getStackTrace());
+            for (Throwable related : original.getSuppressed()) {
+                addSuppressed(related);
+            }
+        }
+
+        private RuntimeFailure copyForHttp2Propagation() {
+            // Preserve the concrete diagnostic data, not just the message.
+            if (this instanceof LocatedOperatorFailure operator) {
+                return new LocatedOperatorFailure(operator);
+            }
+            if (this instanceof TransportFailure transport) {
+                return new TransportFailure(transport);
+            }
+            return new RuntimeFailure(this);
+        }
     }
 
     private static final class LocatedOperatorFailure extends RuntimeFailure {
@@ -326,6 +345,26 @@
         private final int operationEndLine;
         private final int operationEndColumn;
         private final int operationEndOffset;
+
+        private LocatedOperatorFailure(LocatedOperatorFailure original) {
+            super(original);
+            this.id = original.id;
+            this.operator = original.operator;
+            this.actual = original.actual;
+            this.sourceFile = original.sourceFile;
+            this.operandStartLine = original.operandStartLine;
+            this.operandStartColumn = original.operandStartColumn;
+            this.operandStartOffset = original.operandStartOffset;
+            this.operandEndLine = original.operandEndLine;
+            this.operandEndColumn = original.operandEndColumn;
+            this.operandEndOffset = original.operandEndOffset;
+            this.operationStartLine = original.operationStartLine;
+            this.operationStartColumn = original.operationStartColumn;
+            this.operationStartOffset = original.operationStartOffset;
+            this.operationEndLine = original.operationEndLine;
+            this.operationEndColumn = original.operationEndColumn;
+            this.operationEndOffset = original.operationEndOffset;
+        }
 
         private LocatedOperatorFailure(
             String id,
@@ -393,6 +432,21 @@
         private final Boolean outputCommitted;
         private final Boolean ownershipCommitted;
         private final String platformCause;
+
+        private TransportFailure(TransportFailure original) {
+            super(original);
+            this.operation = original.operation;
+            this.category = original.category;
+            this.localEndpoint = original.localEndpoint;
+            this.peerEndpoint = original.peerEndpoint;
+            this.listenerId = original.listenerId;
+            this.streamId = original.streamId;
+            this.phase = original.phase;
+            this.inputCommitted = original.inputCommitted;
+            this.outputCommitted = original.outputCommitted;
+            this.ownershipCommitted = original.ownershipCommitted;
+            this.platformCause = original.platformCause;
+        }
 
         private TransportFailure(
             String operation,

@@ -1467,9 +1467,9 @@ when an opaque runtime type identity conflicts with a source declaration,
 the comparison remains unsupported. The rule checks the invocation, not
 waiting, cancellation or any runtime outcome. It does not cover the
 [private HTTP/2 join adapter](../prelude-helpers.md#compiler-known-descriptor-table).
-Rust semantic tests check that adapter's argument-derived result and its
-`std::net::IO` and `concurrency` invocation effects; they are not executable
-model certificates.
+Rust semantic tests check that adapter's fixed arity, argument-derived result,
+and `std::net::IO` and `concurrency` invocation effects, including rejection
+without invocation effects. They are not executable model certificates.
 
 ### Task cancellation invocations
 

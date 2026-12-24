@@ -1,5 +1,6 @@
 use super::*;
 use crate::tests::support::{extend_surface_module, package_module};
+use crate::types::TypeEnvironment;
 
 const PARAMS: &str = "worker: Task<Int>, stream: NetStream, listener: Option<NetListener>";
 const CALL: &str = "prelude_builtin::http2_join_with_network_cleanup(worker, stream, listener)";
@@ -119,4 +120,56 @@ fn http2_join_adapter_infers_private_result_and_effects_in_core() {
             target: CoreCallTarget::PreludeBuiltin(name), ..
         } if name == "http2_join_with_network_cleanup"
     ));
+}
+
+#[test]
+fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() {
+    for (case, args, count, argument_effects) in [
+        ("short", "worker, stream", 2, &[][..]),
+        ("long", "worker, stream, listener, ()", 4, &[][..]),
+        (
+            "effectful extra argument",
+            "worker, stream, listener, stdio::println(\"extra\")",
+            4,
+            &["stdio"][..],
+        ),
+    ] {
+        let call = format!("prelude_builtin::http2_join_with_network_cleanup({args})");
+        let module = adapter_caller(
+            veln_stdlib::PACKAGE_NAME,
+            &format!("pub fn direct({PARAMS}) -> ()\n {call}\n ()\nend\n"),
+        );
+        let diagnostics = analyze_surface_module(&module);
+        let arity = format!("call expects 3 argument(s), but got {count}");
+        let ids = diagnostics
+            .iter()
+            .map(|d| d.id.as_str())
+            .collect::<Vec<_>>();
+        let mut expected = vec!["core.call_arity_mismatch"];
+        if !argument_effects.is_empty() {
+            expected.push("effect.missing_public");
+        }
+        assert_eq!(ids, expected, "{case}: {diagnostics:#?}");
+        assert_eq!(diagnostics[0].message, arity, "{case}");
+        if !argument_effects.is_empty() {
+            assert!(
+                diagnostics[1].message.contains("`stdio`"),
+                "{case}: {diagnostics:#?}"
+            );
+        }
+        assert!(
+            lower_checked_surface_module(&module).core.is_none(),
+            "{case}"
+        );
+
+        // The private signature effect walker is independent of the surface
+        // check and runs even for a rejected body.
+        let private = adapter_caller(
+            veln_stdlib::PACKAGE_NAME,
+            &format!("fn direct({PARAMS}) -> ()\n {call}\n ()\nend\n"),
+        );
+        let environment = TypeEnvironment::from_module(&private);
+        let direct = environment.function_for(&private.functions[0]).unwrap();
+        assert_eq!(direct.effects, argument_effects, "{case}");
+    }
 }

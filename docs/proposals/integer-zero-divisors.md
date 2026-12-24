@@ -25,9 +25,12 @@ reclassify a contract or host failure as an arithmetic failure. Message text
 does not determine the category.
 This rule also applies when a task fails while joining another failed task.
 
-Normal completion returns `Ok(value)`, including `Ok(Err(error))` when the
-task's value is itself a `Result::Err`. A cancelled worker and an interrupted
-wait that returns retain their distinct `Err(JoinError)` outcomes. Cancellation
+Preserve the classification of returned worker values. When join classifies
+a value, a recorded worker cancellation request takes priority and produces a
+cancelled `Err(JoinError)` even if the worker returned normally. Without such a
+request, join returns `Ok(value)`, including `Ok(Err(error))` when the worker's
+value is itself a `Result::Err`. A worker that unwinds on cancellation and an
+interrupted wait that returns retain their distinct `Err(JoinError)` outcomes. Cancellation
 of the task performing the join still unwinds that task when delivered; it is
 not a returned join error. When join observes a non-cancellation worker
 failure, a cancellation request alone must not relabel it as cancellation.
@@ -44,7 +47,8 @@ callers that need recoverable computation outcomes should return those values.
 The standard [HTTP/2 services](../specification/http2.md#connection-drivers-and-services)
 already attempt to close owned resources when join propagates a worker failure,
 even if the service task receives cancellation after that failure is observed.
-Audit other standard-library callers for resources they release only on
+Their close diagnostics stay with the specific service propagation, not the
+worker's shared outcome. Audit other standard-library callers for resources they release only on
 returned outcomes. When the failure classification changes, verify that newly
 propagated HTTP/2 worker failures use the abrupt cleanup path rather than the
 returned join-error path. Failures in the wait observer are not observations of
@@ -58,7 +62,7 @@ the service's worker result and remain outside that cleanup boundary.
 | Join a job with a contract failure or a non-cancellation host failure; retain invalid shift as an already-propagating runtime control | Propagate the failure with its original category and available location and cleanup context; do not return a join error. Failure-message spelling cannot change the outcome. | Contract/runtime execution examples and focused JVM host-boundary tests |
 | A task joins a failed child, and its caller joins that task | Preserve the original failure across both joins; preserve cleanup context and do not execute user code following either failed join. | JVM nested-task integration with cleanup and prior-output controls |
 | An HTTP/2 server worker fails a contract after accepting a stream | Observe the original contract failure at command exit instead of a typed `JoinFailure`. It takes the existing abrupt cleanup path, so the server attempts to close the stream, then the listener, and does not accept again. | Change the classification control in `http2-service-join-failure-json` when contracts propagate and retain the current abrupt cleanup evidence |
-| A task returns an application `Err` or another value | Preserve `Ok(Err(error))` or `Ok(value)`. | Task outcome controls |
+| A task returns an application `Err` or another value | Preserve `Ok(Err(error))` or `Ok(value)` without a recorded worker cancellation request. If a request was recorded when join classifies the value, preserve a cancelled `Err(JoinError)` even though the worker returned normally. | JVM returned-value controls with a cancellation request before the worker publishes `7` |
 | The worker is cancelled, a host interrupt wakes the wait without delivering task cancellation, or cancellation is delivered to the waiting task | Preserve the cancelled worker's join error, the non-cancelled interrupted join error, and the waiting task's unwind, respectively. Do not relabel an observed non-cancellation worker failure solely because cancellation was requested. | Controlled cancellation and interruption integration cases |
 | `1.0 / 0.0`, and zero in contract and schema arithmetic | Preserve arithmetic admission and evaluation rules; failures crossing join follow the task failure boundary above. | Float, contract, and schema controls |
 

@@ -2052,12 +2052,19 @@ independently of the result context. The [`task_cancel_signature` and
 check cancellation and error classification from the task operand and the
 fixed error signature, respectively.
 
-`task::join` waits for completion and returns `Ok(value)` when the task returns
-normally. A cancelled worker, a contract failure, or another non-runtime
-worker failure produces `Err(JoinError)`. An ordinary runtime failure from
-the worker crosses the join boundary as that runtime failure instead of
-becoming a join error. Failure message text does not change this
-classification. If a task fails because of `Int` division by zero,
+`task::join` waits for completion. If the worker returns a value and no worker
+cancellation request is recorded when join classifies that value, join returns
+`Ok(value)`. This includes `Ok(Err(error))` when the worker returns an application
+error as its value. If a worker cancellation request is recorded at that point,
+join instead returns a cancelled `Err(JoinError)`, even if the worker returned
+normally.
+
+A worker that unwinds on cancellation also produces a cancelled `Err(JoinError)`.
+A contract failure or another non-runtime worker failure produces a non-cancelled
+`Err(JoinError)`. An ordinary runtime failure from the worker crosses the join
+boundary as that runtime failure instead of becoming a join error. A cancellation
+request alone does not reclassify an observed non-cancellation failure. Failure
+message text does not change this classification. If a task fails because of `Int` division by zero,
 `task::join` returns a non-cancelled `Err(JoinError)` without emitting a
 division diagnostic. This applies even to a division that would produce a
 [located diagnostic](execution.md#runtime-readiness-and-host-boundaries) if it
@@ -2073,7 +2080,9 @@ join errors. It does not wait, dispatch to a handler, or change the error or
 any task. A pure function can classify an error it receives; an expression
 that obtains the error still contributes its own effects. The
 companion tests in `crates/veln-stdlib/veln/host_effects.test.veln` exercise
-this distinction with cancellation and contract failure.
+this distinction with cancellation and contract failure. The JVM
+`JoinReturnedValueHarness` in `crates/veln-backend-jvm/test-support/`
+checks normal return both with and without a worker cancellation request.
 
 `task::cancel` requests cancellation and returns `()` without waiting for the
 task to finish. The first call that observes an incomplete task claims

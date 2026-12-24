@@ -1,4 +1,8 @@
+use fake_effects
+use http2::connection from "std"
+use http2::core from "std"
 use net from "std"
+use stdio
 
 pub fn create_http2_service_state() -> { tx : Sender<List<String>>, rx : Receiver<List<String>> } effects [concurrency]
 	let state = channel::bounded<List<String>>(1)
@@ -98,4 +102,56 @@ fn scripted_close_listener(listener: net::Listener, expected: net::Listener, mod
 	else
 		Ok(())
 	end
+end
+
+## The shared worker already carries a cleanup note before either service joins it.
+fn shared_shift(count: Int) -> Int
+	defer
+		let cleanup_count = 68
+		let _ = 1 << cleanup_count
+	end
+	1 << count
+end
+
+pub fn spawn_shared_shift() -> Task<Int> effects [concurrency]
+	task::spawn_with(shared_shift, 67)
+end
+
+fn unexpected_abrupt_callback(event: Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String>
+	Err("unexpected worker callback")
+end
+
+fn serve_shared_shift(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }) -> Result<(), String> effects [net::IO, concurrency, stdio]
+	defer fake_effects::print_http2_attempts(state)
+	match net::listen(net::Address(net::Tcp4, "127.0.0.1", 0))
+		Ok(listener) => begin
+			let _ = http2::connection::serve_tcp(listener, unexpected_abrupt_callback)
+			stdio::println("service returned")
+			Ok(())
+		end
+		Err(_) => Err("cannot seed listener")
+	end
+end
+
+pub fn run_shared_shift_service(shared: Task<Int>) -> Result<(), String> effects [concurrency, fs, net, time, stdio]
+	let state = fake_effects::create_state({ "runtime": "production-loopback" })
+	handle serve_shared_shift(state) with
+		fake_effects::http2_abrupt_close_network(state, Some(shared)),
+		net::system()
+	end
+end
+
+fn run_signalling_service(context: { shared : Task<Int>, done : Sender<()> }) -> Result<(), String> effects [concurrency, fs, net, time, stdio]
+	defer
+		let _ = channel::send(context.done, ())
+	end
+	run_shared_shift_service(context.shared)
+end
+
+## Wait for the first service's unwind without joining it or seeing its failure.
+pub fn await_first_shared_shift_service(shared: Task<Int>) -> () effects [concurrency, fs, net, time, stdio]
+	let done = channel::bounded<()>(1)
+	let _ = task::spawn_with(run_signalling_service, { shared: shared, done: done.tx })
+	let _ = channel::recv(done.rx)
+	stdio::println("first service unwound")
 end

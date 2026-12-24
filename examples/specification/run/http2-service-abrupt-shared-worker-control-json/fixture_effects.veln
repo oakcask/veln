@@ -1,0 +1,9 @@
+use http2_service_effects
+
+pub fn join_worker() -> Int effects [concurrency, fs, net, time, stdio]
+	let shared = http2_service_effects::spawn_shared_shift()
+	match task::join(shared)
+		Ok(value) => value
+		Err(_) => -1
+	end
+end

@@ -864,8 +864,11 @@ assertions with three controlled schedules:
 
 - Before protected cleanup, the launcher stops the service after it selects
   the worker failure for propagation. The launcher lets the `cancel_main`
-  parent cancel that service before resuming it. Both the server and reused
-  client cases use this schedule.
+  parent cancel that service before resuming it. The launcher confirms that
+  the interrupt is pending without invoking code on the service. The fake's
+  first stream close must then complete an interruptible rendezvous with the
+  parent without another debugger stop. Both the server and reused client
+  cases use this schedule.
 - During protected cleanup, the launcher stops the server at the stream-close
   entry inside worker-failure cleanup. After the `cancel_main` parent has
   requested cancellation of that service, the launcher checks that the

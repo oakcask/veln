@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 public class JoinBoundaryLauncher {
     private static final String RUNTIME = "VelnRuntime";
     private static final String TASK_ARGUMENT = "(Ljava/lang/Object;)Ljava/lang/Object;";
-    private static final String CLEANUP_ARGUMENTS = "(LVelnRuntime$RuntimeFailure;Ljava/lang/Object;Ljava/lang/Object;)V";
+    private static final String CLEANUP_ARGUMENTS = "(LVelnRuntime$RuntimeFailure;Ljava/lang/Object;Ljava/lang/Object;)LVelnRuntime$RuntimeFailure;";
     private static final long TIMEOUT_MILLIS = 12_000;
 
     public static void main(String[] args) throws Exception {
@@ -135,21 +135,26 @@ public class JoinBoundaryLauncher {
                 require(((BooleanValue) field(cancellation, "requested")).value(),
                     "taskCancel returned without requesting cancellation of the suspended service");
                 requests.deleteEventRequest(exit);
-                if (duringClose) {
-                    // Read the flag without a JDI method invocation, which resumes
-                    // the service and can consume the interrupt before the query.
-                    var thread = vm.classesByName("java.lang.Thread").getFirst();
-                    var interruptFlag = thread.fieldByName("interrupted");
-                    require(interruptFlag != null, "expected the JDK Thread.interrupted field for the join gate");
-                    var interrupted = (BooleanValue) service.getValue(interruptFlag);
-                    require(!interrupted.value(), "taskCancel interrupted the service during protected stream close");
-                }
+                // Read the Java flag without invoking a method on the suspended
+                // service. An invocation could consume the pending interrupt.
+                require(interrupted(service) != duringClose,
+                    duringClose ? "taskCancel interrupted the protected stream close"
+                                : "taskCancel did not interrupt the service before protection");
+                // The fixture's first close now tests the interruptible
+                // rendezvous without another debugger stop on this thread.
                 cleanupHit.set().resume();
                 returned.set().resume();
                 return;
             }
             returned.set().resume();
         }
+    }
+
+    private static boolean interrupted(ThreadReference thread) {
+        var type = thread.virtualMachine().classesByName("java.lang.Thread").getFirst();
+        var flag = type.fieldByName("interrupted");
+        require(flag != null, "expected the JDK Thread.interrupted field for the join gate");
+        return ((BooleanValue) thread.getValue(flag)).value();
     }
 
     private static void waitForFailedWorkerBeforeObserverJoin(

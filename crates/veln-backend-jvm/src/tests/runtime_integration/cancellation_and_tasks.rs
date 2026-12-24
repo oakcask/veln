@@ -97,6 +97,30 @@ fn jvm_runtime_concurrent_cancellation_preserves_cleanup_before_join_when_java_i
 }
 
 #[test]
+fn jvm_runtime_joins_a_returned_value_after_worker_cancellation_when_java_is_available() {
+    if jdk_is_unavailable() {
+        return;
+    }
+    let ir = lower_to_ir("pub fn main() -> ()\n  ()\nend\n");
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let output = run_java_runtime_harness(
+        "runtime-join-returned-value",
+        "JoinReturnedValueHarness.java",
+        include_str!("../../../test-support/JoinReturnedValueHarness.java"),
+        &program,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "join classified a returned value after cancellation\n"
+    );
+}
+
+#[test]
 fn jvm_runtime_cleanup_diagnostics_aggregate_nested_failures_linearly_when_java_is_available() {
     if jdk_is_unavailable() {
         return;

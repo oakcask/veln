@@ -8,14 +8,15 @@ use crate::source_less_lookup::{
     compiler_adapter_symbol_in_package, prelude_builtin_module, qualified_symbol,
 };
 use crate::standard_symbols::{
-    StandardSignature, StandardSymbolDescriptor, StandardType, effect_strings,
+    HTTP2_JOIN_WITH_NETWORK_CLEANUP, StandardSignature, StandardSymbolDescriptor, StandardType,
+    effect_strings,
 };
 use crate::type_lowering::core_type;
 
 mod concurrency;
 
 pub(crate) use concurrency::{
-    concurrency_signature, core_concurrency_signature, http2_join_signature,
+    HTTP2_JOIN_ARITY, concurrency_signature, core_concurrency_signature, http2_join_signature,
     is_receive_or_selection, receive_evidence,
 };
 
@@ -192,9 +193,10 @@ pub(crate) fn standard_library_effects(segments: &[String]) -> Option<&'static [
 pub(crate) fn prelude_effect_origin(
     segments: &[String],
     callee: &Expr,
+    argument_count: usize,
     current_package: Option<&str>,
 ) -> Option<CallOrigin> {
-    let effects = prelude_effects(segments, current_package)?;
+    let effects = prelude_effects(segments, argument_count, current_package)?;
     let symbol = prelude_effect_symbol(segments)?;
     Some(CallOrigin {
         #[cfg(feature = "typing-oracle")]
@@ -216,6 +218,7 @@ pub(crate) fn prelude_effect_origin(
 
 pub(crate) fn prelude_effects(
     segments: &[String],
+    argument_count: usize,
     current_package: Option<&str>,
 ) -> Option<&'static [&'static str]> {
     match segments {
@@ -244,6 +247,11 @@ pub(crate) fn prelude_effects(
         }
         [module, name] if module == prelude_builtin_module() => {
             let descriptor = compiler_adapter_symbol_in_package(name, current_package)?;
+            if descriptor.name == HTTP2_JOIN_WITH_NETWORK_CLEANUP
+                && argument_count != HTTP2_JOIN_ARITY
+            {
+                return None;
+            }
             (!descriptor.effects.is_empty()).then_some(descriptor.effects)
         }
         _ => None,

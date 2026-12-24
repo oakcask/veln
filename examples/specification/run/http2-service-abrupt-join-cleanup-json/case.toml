@@ -2,6 +2,8 @@
 # reaches command exit after the owning provider observes both close attempts.
 # Neither a typed stream-close error nor a thrown listener-close error masks it.
 # The JVM cancellation harness also runs these assertions against cancel_main.
+# The JDI cancellation variant also requires an interruptible rendezvous in
+# the first stream close while preserving these same diagnostics and trace.
 command = ["run", "--json", "main", "main.veln", "fixture_effects.veln", "fake_effects.veln"]
 exit = 1
 

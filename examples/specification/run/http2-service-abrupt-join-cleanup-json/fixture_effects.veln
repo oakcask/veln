@@ -9,7 +9,7 @@ fn serve(context: { listener : net::Listener, callback : fn(Http2ApplicationEven
 	stdio::println("service returned")
 end
 
-fn serve_with_listener(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, handler: fn(Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String>, cancel_at_join: Bool) -> Result<(), String> effects [net::IO, concurrency, stdio]
+fn serve_with_listener(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, handler: fn(Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String>, cancel_at_join: Bool, probe: Sender<()>) -> Result<(), String> effects [net::IO, concurrency, stdio]
 	defer fake_effects::print_http2_attempts(state)
 	match net::listen(net::Address(net::Tcp4, "127.0.0.1", 0))
 		Ok(listener) => begin
@@ -17,6 +17,7 @@ fn serve_with_listener(state: { tx : Sender<Dict<String, String>>, rx : Receiver
 			if cancel_at_join
 				let service = task::spawn_with<(), { listener : net::Listener, callback : fn(Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String> }>(serve, context)
 				task::cancel(service)
+				let _ = channel::send(probe, ())
 				let _ = task::join(service)
 			else
 				serve(context)
@@ -30,8 +31,15 @@ end
 pub fn run_server(handler: fn(Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String>, cancel_at_join: Bool) -> Result<(), String> effects [concurrency, fs, net, time, stdio]
 	let request = "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000006040000000000000500008000000003010500000001828784"
 	let state = fake_effects::create_state({ "runtime": "production-loopback", "production_reads_hex": string::concat(string::concat(request, ","), request) })
-	handle serve_with_listener(state, handler, cancel_at_join) with
-		fake_effects::http2_abrupt_join_network(state, true),
+	## Zero capacity forces the first close to make an interruptible wait.
+	let probe = channel::bounded<()>(0)
+	let close_probe = if cancel_at_join
+		Some(probe)
+	else
+		None
+	end
+	handle serve_with_listener(state, handler, cancel_at_join, probe.tx) with
+		fake_effects::http2_abrupt_join_network(state, true, close_probe),
 		net::system()
 	end
 end

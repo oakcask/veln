@@ -454,9 +454,13 @@ start them, even if the observer propagates the same failure as the worker.
 On the abrupt worker path, the service continues cleanup if a close returns
 `Err(NetError)` and does not return `NetworkFailure` or `JoinFailure`. If a
 close rethrows the primary failure itself, it adds no related diagnostic.
-Other abrupt close failures are attached in close-attempt order, using the
-same failure precedence as
+Other abrupt close failures are attached in close-attempt order, after any
+existing related failures, using the same failure precedence as
 [deferred cleanup](execution.md#runtime-readiness-and-host-boundaries).
+The close diagnostics belong to that service's propagation of the failure.
+A separate join of the worker does not see them. Another service that joins
+the same failure preserves the worker's original diagnostic and related
+context but adds only its own close failures.
 The service does not retry a close. The enclosing [`net::system()` owner scope](standard-library-networking.md#network-operation-boundary)
 can still retry cleanup for a resource whose close did not confirm release.
 This cleanup does not change the [`task::join` failure classification](effects.md#concurrency-calls).
@@ -991,9 +995,13 @@ cases check the JVM join/unwind boundary and the CLI diagnostics. Their traces
 show the owning provider's attempts before its scope performs fallback cleanup.
 The JVM cancellation tests in
 `crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` repeat those
-assertions when cancellation is requested before protected cleanup starts.
+assertions when cancellation interrupts the service before protected cleanup
+starts. The first stream close must complete an interruptible rendezvous.
 The server variant also requests cancellation at stream-close entry and checks
 that it does not interrupt the protected service.
+The `http2-service-abrupt-shared-worker-after-cleanup-json` and
+`http2-service-abrupt-close-same-json` examples distinguish pre-existing
+worker cleanup context from service-local close diagnostics.
 The [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/)
 case checks that a failing wait observer does not attempt service closes.
 Its JDI variant ensures the worker has already published the same failure
