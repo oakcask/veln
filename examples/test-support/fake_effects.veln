@@ -531,12 +531,13 @@ pub type Http2SharedClose
 	pub RethrowInChildWithDefer(count: Int)
 	pub RethrowInChildWithOwnerRetry(count: Int, owner_count: Int)
 	pub RethrowAcrossCloses(nested: Task<Int>, send: Sender<Http2CloseHandoff>, receive: Receiver<Http2CloseHandoff>)
+	pub RethrowIndependent(nested: Task<Int>)
 	pub RethrowWithNestedDefer(nested: Task<Int>)
 	pub FailWithRepeatedDefer(nested: Task<Int>, rejoin_as_primary: Bool)
 end
 
-## A shared task makes the first read and first stream close throw the same failure.
-## Only the close can register an additional failing defer.
+## A shared task supplies the first read failure. The close plan can rethrow
+## that failure, propagate an independent failure, or register cleanup.
 pub handler http2_abrupt_close_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, shared: Option<{ task : Task<Int>, close_plan : Http2SharedClose }>) for host_effects::Network effects [concurrency, fs]
 	request(operation, subject, bytes, remaining_ms, cancelled) => begin
 		let stream_close = match shared
@@ -599,6 +600,7 @@ fn rethrow_from_close(task: Task<Int>, plan: Http2SharedClose) -> () effects [co
 		RethrowInChildWithDefer(count) => rethrow_shared_in_child(task, count)
 		RethrowInChildWithOwnerRetry(count, _) => rethrow_shared_in_child(task, count)
 		RethrowAcrossCloses(nested, send, _) => hand_off_close_child(nested, send)
+		RethrowIndependent(nested) => join_shared_failure(nested)
 		RethrowWithNestedDefer(nested) => begin
 			defer rethrow_independent_close(task, nested)
 			join_shared_failure(task)
@@ -631,6 +633,11 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 	let key = join(["http2_attempts:", operation])
 	let attempt = number(current, key) + 1
 	let recorded = record_http2_attempt(current, operation, subject, attempt)
+	let client_failed_read = if enabled(current, "http2_fail_first_client_read")
+		1
+	else
+		2
+	end
 	let first_shared_read = match stream_close
 		SharedWorkerFailure(_, _) => begins(operation, "read") and attempt == 1
 		_ => false
@@ -685,7 +692,7 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 			end
 		end
 		success("", "", "")
-	else if not server and begins(operation, "read") and attempt == 2
+	else if not server and begins(operation, "read") and attempt == client_failed_read
 		put(state, recorded)
 		let count = 64
 		let _ = 1 << count

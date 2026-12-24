@@ -1,0 +1,17 @@
+use fake_effects
+use http2::connection from "std"
+use net from "std"
+
+fn client_under_owner(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, requests: List<Http2ClientRequest>, callback: fn(Http2ClientResponse) -> Result<(), String> effects [stdio]) -> () effects [net::IO, concurrency, stdio]
+	defer fake_effects::print_http2_attempts(state)
+	let _ = http2::connection::request_endpoint_sequence(net::Address(net::Tcp4, "127.0.0.1", 443), requests, callback)
+	()
+end
+
+pub fn run_client(requests: List<Http2ClientRequest>, callback: fn(Http2ClientResponse) -> Result<(), String> effects [stdio]) -> () effects [concurrency, fs, net, time, stdio]
+	let state = fake_effects::create_state({ "runtime": "production-loopback", "http2_fail_first_client_read": "1" })
+	handle client_under_owner(state, requests, callback) with
+		fake_effects::http2_abrupt_join_network(state, false, None),
+		net::system()
+	end
+end

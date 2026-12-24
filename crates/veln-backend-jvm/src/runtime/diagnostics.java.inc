@@ -1,18 +1,21 @@
     public static Throwable attachCleanupFailure(Throwable primary, Throwable cleanup) {
-        return attachCleanupFailure(primary, cleanup, null);
+        return attachCleanupFailure(primary, cleanup, false);
     }
 
     private static Throwable attachCleanupFailure(
-        Throwable primary, Throwable cleanup, java.util.Set<Object> workerOrigins
+        Throwable primary, Throwable cleanup, boolean http2Close
     ) {
         if (primary == cleanup) return primary;
         CleanupDiagnostic diagnostic = cleanupDiagnostic(primary, cleanup);
         java.util.List<Throwable> retained = null;
-        if (workerOrigins != null) {
-            // Filter only the incoming close. The worker's
-            // original notes stay intact, as do unrelated defer snapshots.
+        if (http2Close) {
+            // Walk every child before filtering. A copied note is redundant,
+            // but a new snapshot of the same failure is a new close note.
             java.util.List<Throwable> notes = cleanupRelatedFailures(primary, new Throwable[] { diagnostic });
-            if (notes.removeIf(note -> workerOrigins.contains(runtimeFailureOrigin(note)))) {
+            java.util.Set<Throwable> reported = reportedCleanupSnapshots(primary);
+            Object rootOrigin = runtimeFailureOrigin(primary);
+            if (notes.removeIf(note -> runtimeFailureOrigin(note) == rootOrigin
+                || !reported.add(cleanupSnapshot(note)))) {
                 if (notes.isEmpty()) return primary;
                 retained = notes;
             }
@@ -47,8 +50,7 @@
         // related snapshots, not distinct defer registrations by failure origin.
         java.util.List<Throwable> notes = cleanupRelatedFailures(primary, rejoin.getSuppressed());
         if (notes.isEmpty()) return notes;
-        java.util.Set<Throwable> reported = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        for (Throwable note : cleanupRelatedFailures(primary)) reported.add(cleanupSnapshot(note));
+        java.util.Set<Throwable> reported = reportedCleanupSnapshots(primary);
         notes.removeIf(note -> !reported.add(cleanupSnapshot(note)));
         return notes;
     }
@@ -59,14 +61,10 @@
         return null;
     }
 
-    private static java.util.Set<Object> http2WorkerOrigins(RuntimeFailure worker) {
-        java.util.Set<Object> origins = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        origins.add(worker.diagnosticOrigin);
-        for (Throwable note : cleanupRelatedFailures(worker)) {
-            Object origin = runtimeFailureOrigin(note);
-            if (origin != null) origins.add(origin);
-        }
-        return java.util.Collections.unmodifiableSet(origins);
+    private static java.util.Set<Throwable> reportedCleanupSnapshots(Throwable primary) {
+        java.util.Set<Throwable> reported = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (Throwable note : cleanupRelatedFailures(primary)) reported.add(cleanupSnapshot(note));
+        return reported;
     }
 
     private static CleanupDiagnostic cleanupDiagnostic(Throwable primary, Throwable cleanup) {

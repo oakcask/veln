@@ -1,6 +1,8 @@
 use super::call_site_resolution::private_payload_constructor;
 use super::*;
+use crate::call_resolution::type_effect_call_signature;
 use crate::effect_rows::call_bound_effect_row;
+use crate::effects::{concurrency_effects, is_binary_select, receive_evidence, task_creation_call};
 pub(super) use row_calls::replay_private_row_comparisons;
 
 mod constructor_calls;
@@ -153,14 +155,19 @@ fn infer_private_name_path_call(
     if let Some(return_type) = private_declared_call_return(segments, context) {
         return PrivateExprInference::successful(return_type.clone());
     }
-    if let Some(signature) = crate::call_resolution::type_stdio_call_signature(segments, callee) {
-        return infer_private_fixed_call(
-            &signature.params,
-            signature.variadic.as_ref(),
-            signature.return_type,
-            args,
-            context,
-        );
+    // Ambiguous declarations do not fall through to builtin lookup.
+    if matches!(
+        private_declared_call_lookup(segments, context),
+        crate::types::signatures::FunctionLookup::Ambiguous
+    ) {
+        context.accepted = false;
+        return PrivateExprInference::successful(Type::Unknown);
+    }
+    if context.infer_http2_worker && task_creation_call(segments) {
+        return http2_join::infer_worker_spawn(segments, args, context);
+    }
+    if let Some(outcome) = infer_private_effect_call(segments, callee, args, expected, context) {
+        return outcome;
     }
     infer_private_prelude_call(segments, args, expected, context).unwrap_or_else(|| {
         // A missing callee is not an incomplete lexical monotype. Retain an
@@ -168,6 +175,41 @@ fn infer_private_name_path_call(
         context.accepted = false;
         PrivateExprInference::successful(Type::Unknown)
     })
+}
+
+fn infer_private_effect_call(
+    segments: &[String],
+    callee: &Expr,
+    args: &[Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<PrivateExprInference> {
+    // Like the surface checker's shallow lookup, evidence supplies only a
+    // signature shape. Check all operands with that signature in the normal
+    // admission transaction. Do not recursively probe within a shape query.
+    let (first, second) = if !context.numeric_shape_only
+        && concurrency_effects(segments).is_some()
+        && !task_creation_call(segments)
+    {
+        let probe = |arg| context.probe_operand_shape(arg, true);
+        let first = args.first().map(probe);
+        let second = args
+            .get(1)
+            .filter(|_| is_binary_select(segments))
+            .map(probe);
+        (first, second)
+    } else {
+        (None, None)
+    };
+    let evidence = receive_evidence(segments, first.as_ref(), second.as_ref());
+    let signature = type_effect_call_signature(callee, segments, expected, evidence)?;
+    Some(infer_private_fixed_call(
+        &signature.params,
+        signature.variadic.as_ref(),
+        signature.return_type,
+        args,
+        context,
+    ))
 }
 
 // Compiler-known typed calls are not scheme instances, but their concrete
@@ -352,24 +394,10 @@ fn infer_private_prelude_call(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<PrivateExprInference> {
-    // Missing declarations may use compiler prelude signatures. An ambiguous
-    // source name is instead a conclusive refusal, including in shape queries.
-    if matches!(
-        private_declared_call_lookup(segments, context),
-        crate::types::signatures::FunctionLookup::Ambiguous
-    ) {
-        context.accepted = false;
-        return Some(PrivateExprInference::successful(Type::Unknown));
-    }
     if let Some(signature) = crate::prelude::source_less_scheme(segments, context.current_package) {
         return Some(infer_private_ordinary_call(
             signature, args, expected, context,
         ));
-    }
-    if context.infer_http2_worker
-        && matches!(segments, [module, name] if module == "task" && matches!(name.as_str(), "spawn" | "spawn_with"))
-    {
-        return Some(http2_join::infer_worker_spawn(segments, args, context));
     }
     let (params, return_type) = match segments {
         [name] => crate::prelude::prelude_signature(name, expected)?,

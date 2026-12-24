@@ -475,16 +475,15 @@ prevent the server from attempting the listener close.
 | Returns `Ok(())` or `Err(NetError)` | Adds no related note. |
 | Fails abruptly | Adds related notes in [cleanup diagnostic order](execution.md#cleanup-failure-diagnostics), subject to the filtering rule below. |
 
-Each abrupt close omits a Veln runtime failure if the same failure is
-already represented by the worker's primary diagnostic or by a related note
-the worker had when join observed its outcome. Matching message text does not
-make two failures the same. A note without a Veln runtime failure identity,
-such as a note from a contract failure, does not participate in this filter.
-A repeated runtime failure is omitted even when nested under a different
-cleanup failure. New notes nested under an omitted note retain their original
-order. The stream close's notes precede the listener close's notes. This
-filter does not merge separate notes about another worker that distinct
-`defer` registrations inside a close have attached. Those defers follow the
+The worker's existing notes come first, followed by stream-close notes and
+then listener-close notes. If a close propagates the primary worker failure
+again, the service does not attach that failure to itself. This also applies
+when the primary failure occurs inside a close's related notes. The service
+omits copies of notes already reported but keeps new notes nested under an
+omitted failure, in their original order. A separate cleanup attempt can
+record a new note for a failure already mentioned in a worker note. Both
+notes are reported, even if they refer to the same failed task and have the
+same message. Distinct `defer` registrations inside a close follow the
 [ordinary cleanup diagnostic rules](execution.md#cleanup-failure-diagnostics).
 
 Service close notes belong to this propagation, not to the worker's stored
@@ -1029,22 +1028,23 @@ case is the control for a worker contract failure that still returns a typed
 The JVM join boundary and its CLI diagnostics are checked separately from
 service API behavior:
 
-- The server and reused-client unwind cases observe service close attempts
-  before any owner fallback cleanup:
-  `examples/specification/run/http2-service-abrupt-join-cleanup-json/` and
-  `examples/specification/run/http2-client-service-abrupt-reuse-cleanup-json/`.
+- The server, new-client, and reused-client unwind cases observe service
+  close attempts before owner fallback. The server continues to listener
+  close after a typed stream-close error. See
+  `examples/specification/run/http2-service-abrupt-join-cleanup-json/`,
+  `examples/specification/run/http2-client-service-abrupt-first-cleanup-json/`,
+  and `examples/specification/run/http2-client-service-abrupt-reuse-cleanup-json/`.
 - The ordered-close cases preserve the worker's original diagnostic and list
   close failures in attempt order in both modes:
   `examples/specification/run/http2-service-abrupt-close-ordered-human/` and
   `examples/specification/run/http2-service-abrupt-close-ordered-json/`.
-- The nested-rejoin and repeated-defer cases distinguish incoming repetitions
-  of the worker's diagnostic and notes from new close failures and independent
-  defer registrations:
-  `examples/specification/run/http2-service-abrupt-close-nested-worker-rejoin-json/`,
-  `examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/`,
-  and `examples/specification/run/http2-service-abrupt-close-repeated-defer-json/`.
-  The `http2-service-abrupt-close-repeated-rejoin-json` control uses the
-  close's primary failure in both defers instead.
+- The nested and direct rethrow cases distinguish a copy of the worker's
+  existing note from a new note recorded by a close that joins the same
+  failed task. See
+  `examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/`
+  and `examples/specification/run/http2-service-abrupt-close-rethrow-worker-note-json/`.
+  The repeated-defer controls distinguish separate registrations that join
+  another failed task from repeats that rejoin the primary failure.
 - The `http2-service-abrupt-outer-primary-*-json` cases check related-note
   order when the service and the enclosing unwind share the primary failure,
   or when the unwind attaches a different service failure and then rejoins

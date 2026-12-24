@@ -163,10 +163,7 @@ fn type_name_path_call_signature(
     }
 }
 
-pub(crate) fn type_stdio_call_signature(
-    segments: &[String],
-    callee: &Expr,
-) -> Option<TypeCallSignature> {
+fn type_stdio_call_signature(segments: &[String], callee: &Expr) -> Option<TypeCallSignature> {
     let origin = stdio_signature(segments, callee)?;
     Some(TypeCallSignature {
         params: vec![Type::string()].into(),
@@ -176,7 +173,7 @@ pub(crate) fn type_stdio_call_signature(
     })
 }
 
-fn type_effect_call_signature(
+pub(crate) fn type_effect_call_signature(
     callee: &Expr,
     segments: &[String],
     expected: Option<&Type>,

@@ -17,7 +17,7 @@ mod concurrency;
 
 pub(crate) use concurrency::{
     HTTP2_JOIN_ARITY, concurrency_signature, core_concurrency_signature, http2_join_signature,
-    is_receive_or_selection, receive_evidence,
+    is_binary_select, is_receive_or_selection, receive_evidence,
 };
 
 pub(crate) const KNOWN_EFFECT_LABELS: &[&str] = &[
@@ -163,7 +163,7 @@ pub(crate) fn is_concurrency_call(segments: &[String]) -> bool {
     qualified_symbol(segments).is_some_and(|symbol| symbol.effects.contains(&"concurrency"))
 }
 
-fn task_creation_call(segments: &[String]) -> bool {
+pub(crate) fn task_creation_call(segments: &[String]) -> bool {
     matches!(segments, [module, name] if module == "task" && matches!(name.as_str(), "spawn" | "spawn_with"))
 }
 

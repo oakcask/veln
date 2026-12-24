@@ -975,7 +975,6 @@
 
     private static RuntimeFailure closeHttp2AfterWorkerFailure(RuntimeFailure workerFailure, Object stream, Object listener) {
         RuntimeFailure primary = workerFailure.copyForHttp2Unwind();
-        primary.http2WorkerOrigins = http2WorkerOrigins(primary);
         primary.containsHttp2Cleanup = true;
         Http2CloseScope scope = new Http2CloseScope(activeHttp2Close());
         TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
@@ -1003,7 +1002,7 @@
             // This is the same ownership-checked dispatch as the source net facade.
             perform("std::net::IO", operation, new Object[] { resource });
         } catch (Throwable cleanup) {
-            return (RuntimeFailure) attachCleanupFailure(primary, cleanup, primary.http2WorkerOrigins);
+            return (RuntimeFailure) attachCleanupFailure(primary, cleanup, true);
         }
         return primary;
     }

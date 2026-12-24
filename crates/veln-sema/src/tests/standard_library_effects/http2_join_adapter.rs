@@ -1,6 +1,8 @@
 use super::*;
 use crate::tests::support::{extend_surface_module, package_module};
 use crate::types::TypeEnvironment;
+use veln_ast::{BodyLineKind, Expr, ExprKind};
+use veln_diagnostics::JsonValue;
 
 const PARAMS: &str = "worker: Task<Int>, stream: NetStream, listener: Option<NetListener>";
 const CALL: &str = "prelude_builtin::http2_join_with_network_cleanup(worker, stream, listener)";
@@ -97,66 +99,96 @@ fn http2_join_adapter_checks_direct_calls() {
 
 #[test]
 fn http2_join_adapter_infers_private_result_and_effects_in_core() {
-    for (case, setup, params, call, stdio) in [
-        ("typed handle", "", PARAMS, CALL.to_owned(), false),
+    for (case, setup, params, call, argument_effects) in [
+        ("typed handle", "", PARAMS, CALL.to_owned(), &[][..]),
         (
             "explicit spawn item",
             "fn work() -> Int\n 1\nend\n",
             "stream: NetStream",
             adapter_call("task::spawn<Int>(work), stream, None"),
-            false,
+            &[],
         ),
         (
             "implicit spawn item",
             "fn work() -> Int\n 1\nend\n",
             "stream: NetStream",
             adapter_call("task::spawn(work), stream, None"),
-            false,
+            &[],
         ),
         (
             "implicit spawn_with item",
             "fn work(n: Int) -> Int\n n\nend\n",
             "stream: NetStream",
             adapter_call("task::spawn_with(work, 1), stream, None"),
-            false,
+            &[],
         ),
         (
             "spawn item through a worker block",
             "fn work() -> Int\n 1\nend\n",
             "stream: NetStream",
             adapter_call("begin\n let worker = task::spawn(work)\n worker\nend, stream, None"),
-            false,
+            &[],
         ),
         (
             "stdio in worker block",
             "",
             PARAMS,
             adapter_call("begin\n stdio::println(\"evaluated\")\n worker\nend, stream, None"),
-            true,
+            &["stdio"],
         ),
         (
             "stdio in stream block",
             "",
             PARAMS,
             adapter_call("worker, begin\n stdio::println(\"evaluated\")\n stream\nend, None"),
-            true,
+            &["stdio"],
         ),
         (
             "stdio in contextual listener block",
             "",
             PARAMS,
             adapter_call("worker, stream, begin\n stdio::println(\"evaluated\")\n None\nend"),
-            true,
+            &["stdio"],
+        ),
+        (
+            "time in worker block",
+            "",
+            PARAMS,
+            adapter_call("begin\n time::monotonic_ms()\n worker\nend, stream, None"),
+            &["time"],
+        ),
+        (
+            "cancel in worker block",
+            "",
+            PARAMS,
+            adapter_call("begin\n task::cancel(worker)\n worker\nend, stream, None"),
+            &["concurrency"],
         ),
     ] {
         let definitions =
             format!("{setup}fn direct({params})\n let joined = {call}\n joined\nend\n");
-        assert_private_adapter_signature(case, &definitions, stdio);
-        assert_public_caller_requires_adapter_effects(case, &definitions, params, stdio);
+        let effects_clause = if argument_effects.is_empty() {
+            String::new()
+        } else {
+            format!(" effects [{}]", argument_effects.join(", "))
+        };
+        let arguments = if params == PARAMS {
+            "worker, stream, listener"
+        } else {
+            "stream"
+        };
+        let public_direct =
+            format!("{setup}pub fn direct({params}) -> {RESULT}{effects_clause}\n {call}\nend\n");
+        let public_wrapper = format!(
+            "{definitions}pub fn wrapper({params}) -> {RESULT}{effects_clause}\n direct({arguments})\nend\n"
+        );
+        assert_public_caller_requires_adapter_effects(case, &public_direct, argument_effects);
+        assert_public_caller_requires_adapter_effects(case, &public_wrapper, argument_effects);
+        assert_private_adapter_signature(case, &definitions, argument_effects);
     }
 }
 
-fn assert_private_adapter_signature(case: &str, definitions: &str, stdio: bool) {
+fn assert_private_adapter_signature(case: &str, definitions: &str, argument_effects: &[&str]) {
     let result = CoreType::result(CoreType::int(), CoreType::named("JoinError", Vec::new()));
     let module = adapter_caller(veln_stdlib::PACKAGE_NAME, definitions);
     let diagnostics = analyze_surface_module(&module);
@@ -176,11 +208,10 @@ fn assert_private_adapter_signature(case: &str, definitions: &str, stdio: bool) 
     assert_eq!(direct.return_type, result, "{case}");
     let mut effects = direct.effects.clone();
     effects.sort();
-    let expected_effects = if stdio {
-        &["concurrency", "std::net::IO", "stdio"][..]
-    } else {
-        &["concurrency", "std::net::IO"][..]
-    };
+    let mut expected_effects = vec!["concurrency", "std::net::IO"];
+    expected_effects.extend(argument_effects);
+    expected_effects.sort_unstable();
+    expected_effects.dedup();
     assert_eq!(effects, expected_effects, "{case}");
     assert_lowered_adapter_binding(case, &direct.body[0], &result);
 }
@@ -188,24 +219,16 @@ fn assert_private_adapter_signature(case: &str, definitions: &str, stdio: bool) 
 fn assert_public_caller_requires_adapter_effects(
     case: &str,
     definitions: &str,
-    params: &str,
-    stdio: bool,
+    argument_effects: &[&str],
 ) {
-    let arguments = if params == PARAMS {
-        "worker, stream, listener"
-    } else {
-        "stream"
-    };
-    let effects_clause = if stdio { " effects [stdio]" } else { "" };
-    let wrapper = adapter_caller(
-        veln_stdlib::PACKAGE_NAME,
-        &format!(
-            "{definitions}pub fn wrapper({params}) -> {RESULT}{effects_clause}\n direct({arguments})\nend\n"
-        ),
-    );
-    let diagnostics = analyze_surface_module(&wrapper);
-    assert_eq!(diagnostics.len(), 2, "{case}: {diagnostics:#?}");
-    for label in ["std::net::IO", "concurrency"] {
+    let module = adapter_caller(veln_stdlib::PACKAGE_NAME, definitions);
+    let diagnostics = analyze_surface_module(&module);
+    let missing = ["std::net::IO", "concurrency"]
+        .into_iter()
+        .filter(|label| !argument_effects.contains(label))
+        .collect::<Vec<_>>();
+    assert_eq!(diagnostics.len(), missing.len(), "{case}: {diagnostics:#?}");
+    for label in missing {
         assert!(
             diagnostics.iter().any(|diagnostic| {
                 diagnostic.id == "effect.missing_public"
@@ -277,11 +300,34 @@ fn http2_join_adapter_does_not_reinfer_an_independently_incomplete_worker() {
             diagnostic.id, "type.call_inference_incomplete",
             "{case}: {diagnostic:?}"
         );
+        let ExprKind::Call { args, .. } =
+            &adapter_call_expr(&module, usize::from(!prefix.is_empty())).kind
+        else {
+            panic!("{case}: expected adapter call");
+        };
+        assert_eq!(diagnostic.span.as_ref(), Some(&args[0].span), "{case}");
+        assert_eq!(
+            diagnostic.details,
+            JsonValue::object([("phase", JsonValue::string("type_check"))]),
+            "{case}"
+        );
     }
 }
 
 fn adapter_call(args: &str) -> String {
     format!("prelude_builtin::http2_join_with_network_cleanup({args})")
+}
+
+fn adapter_call_expr(module: &SurfaceModule, line: usize) -> &Expr {
+    let direct = module
+        .functions
+        .iter()
+        .find(|f| f.name.as_deref() == Some("direct"))
+        .unwrap();
+    let BodyLineKind::Expr { expr } = &direct.body[line].kind else {
+        panic!("expected adapter expression at body line {line}");
+    };
+    expr
 }
 
 #[test]
@@ -307,6 +353,13 @@ fn http2_join_adapter_rejects_wrong_types_without_charging_invocation_effects() 
              begin\n stdio::println(\"listener\")\n listener\nend",
             "String",
             &["stdio"][..],
+        ),
+        (
+            "send with the wrong item for the sender",
+            "begin\n let pair = channel::bounded<Int>(1)\n channel::send(pair.tx, \"wrong\")\n worker\nend, stream, \
+             begin\n stdio::println(\"listener\")\n listener\nend",
+            "Int",
+            &["concurrency", "stdio"][..],
         ),
         (
             "contextual effectful listener beside a rejected stream",
@@ -422,7 +475,27 @@ fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() 
             expected.push("effect.missing_public");
         }
         assert_eq!(ids, expected, "{case}: {diagnostics:#?}");
-        assert_eq!(diagnostics[0].message, arity, "{case}");
+        let diagnostic = &diagnostics[0];
+        assert_eq!(diagnostic.message, arity, "{case}");
+        let expr = adapter_call_expr(&module, 0);
+        assert_eq!(diagnostic.span.as_ref(), Some(&expr.span), "{case}");
+        assert!(diagnostic.related.is_empty(), "{case}: {diagnostic:?}");
+        assert_eq!(
+            diagnostic.details,
+            JsonValue::object([
+                ("phase", JsonValue::string("type")),
+                ("node_id", JsonValue::string(expr.node_id.display("expr"))),
+                ("reason", JsonValue::string("call_arity_mismatch")),
+                (
+                    "facts",
+                    JsonValue::object([
+                        ("expected_argument_count", JsonValue::Number(3)),
+                        ("actual_argument_count", JsonValue::Number(count)),
+                    ]),
+                ),
+            ]),
+            "{case}"
+        );
         if !argument_effects.is_empty() {
             assert!(
                 diagnostics[1].message.contains("`stdio`"),

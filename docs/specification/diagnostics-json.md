@@ -91,9 +91,9 @@ independently incomplete worker reports `type.call_inference_incomplete` at
 the worker argument, with `phase: "type_check"`. Supplying explicit type
 arguments to the adapter reports `name.unresolved`. The semantic tests in
 `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
-check the diagnostic IDs and the arity count message. The producer in
-`crates/veln-sema/src/analysis/body/prelude_calls.rs` defines the adapter's
-structured arity and incomplete-type details.
+check the short and long arity failures against the parsed call's span and
+node identity, including the phase, reason, counts, and absence of a related
+note. They also check the incomplete worker's argument span and phase.
 
 A function type binder that shadows a visible type reports
 `name.type_parameter_shadow` at the binder. Its details identify the

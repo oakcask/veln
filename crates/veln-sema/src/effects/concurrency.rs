@@ -303,24 +303,26 @@ pub(crate) fn receive_evidence<'a, T: SignatureType>(
     first: Option<&'a T>,
     second: Option<&'a T>,
 ) -> Option<&'a T> {
-    match segments {
-        [module, name]
-            if module == "channel"
-                && name != "recv"
-                && is_receive_or_selection(name)
-                && !is_many_select(name) =>
-        {
-            first
-                .filter(|first| {
-                    receiver_item_type(Some(*first)).is_some_and(|item| !item.contains_unknown())
-                })
-                .or(second.filter(|second| {
-                    receiver_item_type(Some(*second)).is_some_and(|item| !item.contains_unknown())
-                }))
-                .or(first)
-        }
-        _ => first,
+    if is_binary_select(segments) {
+        first
+            .filter(|first| {
+                receiver_item_type(Some(*first)).is_some_and(|item| !item.contains_unknown())
+            })
+            .or(second.filter(|second| {
+                receiver_item_type(Some(*second)).is_some_and(|item| !item.contains_unknown())
+            }))
+            .or(first)
+    } else {
+        first
     }
+}
+
+pub(crate) fn is_binary_select(segments: &[String]) -> bool {
+    matches!(segments, [module, name]
+        if module == "channel"
+            && name != "recv"
+            && is_receive_or_selection(name)
+            && !is_many_select(name))
 }
 
 fn select_signature<T: SignatureType>(

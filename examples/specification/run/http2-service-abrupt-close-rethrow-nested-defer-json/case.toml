@@ -1,6 +1,6 @@
-# JVM join/unwind and CLI diagnostic contract: the worker and stream close
-# separately snapshot the same related failure (70). Emit it once, but keep
-# the new note (71) found while traversing the close's snapshot.
+# JVM join/unwind and CLI diagnostic contract: keep both snapshots (70)
+# from separate cleanup attempts. Skip the repeated primary (67) but keep
+# its new child note (71) before the listener-close failure (65).
 command = ["run", "--json", "main", "main.veln", "fixture_effects.veln", "fake_effects.veln", "http2_service_effects.veln"]
 exit = 1
 
@@ -53,6 +53,7 @@ equals = [
       "end": {"line": 122, "column": 15, "offset": 5692}
     }
   },
+  { "kind": "cleanup_failure", "message": "invalid shift count 70 for operator `<<`; expected a value between 0 and 63" },
   { "kind": "cleanup_failure", "message": "invalid shift count 70 for operator `<<`; expected a value between 0 and 63" },
   { "kind": "cleanup_failure", "message": "invalid shift count 71 for operator `<<`; expected a value between 0 and 63" },
   { "kind": "cleanup_failure", "message": "invalid shift count 65 for operator `<<`; expected a value between 0 and 63" }

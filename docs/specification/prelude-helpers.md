@@ -88,14 +88,14 @@ For example, if the stream has the wrong type but a listener expression is
 valid using the expected `Option<NetListener>` type, the listener expression
 still contributes its own effects.
 
-Any of the three arguments can be a block that calls
-[`stdio::println`](effects.md#stdio-calls) with a `String` before yielding a
-value of the required type. When all arguments are admitted, an unhandled
-call in that block adds `stdio` to the two adapter effects in the inferred
-private signature. The checker reports both adapter effects as missing on a
-public caller that declares only `stdio` and handles neither of them. If a
-block instead calls `stdio::println(1)`, a correctly typed tail does not make
-that argument admissible. The adapter contributes neither invocation effect, but
+A block argument can call a typed builtin before yielding a value of the
+required type. Builtin signatures apply in both public bodies and inferred
+private bodies. For example, `stdio::println("evaluated")` adds `stdio`, and
+`time::monotonic_ms()` adds `time`, to the two adapter effects when the
+arguments are admitted. `task::cancel(worker)` adds no extra label because
+both calls already require `concurrency`. If a block calls
+`stdio::println(1)` instead, a correctly typed tail does not make that
+argument admissible. The adapter contributes neither invocation effect, but
 an accepted `stdio` call in a sibling argument still contributes `stdio`.
 See the [diagnostic details](diagnostics-json.md#diagnostic-families) for
 rejected arguments.

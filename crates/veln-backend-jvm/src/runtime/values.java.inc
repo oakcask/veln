@@ -301,7 +301,6 @@
 
     public static class RuntimeFailure extends RuntimeException {
         private final Object diagnosticOrigin;
-        private java.util.Set<Object> http2WorkerOrigins;
         private boolean containsHttp2Cleanup;
         private volatile boolean publishedTaskFailure;
 
@@ -318,7 +317,6 @@
         private RuntimeFailure(RuntimeFailure original) {
             super(original.getMessage(), original.getCause());
             this.diagnosticOrigin = original.diagnosticOrigin;
-            this.http2WorkerOrigins = original.http2WorkerOrigins;
             this.containsHttp2Cleanup = original.containsHttp2Cleanup;
             setStackTrace(original.getStackTrace());
             for (Throwable related : original.getSuppressed()) {

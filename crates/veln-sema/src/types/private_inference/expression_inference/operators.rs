@@ -308,40 +308,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             return call_inference::private_fixed_numeric_type(&self.bindings[index].ty);
         }
         self.fixed_numeric_operand_type(expr)
-            .or_else(|| self.numeric_leaf_shape(expr, true))
-    }
-
-    fn numeric_leaf_shape(&self, expr: &Expr, detached: bool) -> Option<Type> {
-        // Independent precomputation must not advance first-defer-capture positions, even
-        // when a type transaction would roll back. Use the same scoped facts
-        // and owner as ordinary inference, but a disposable binding snapshot.
-        let mut bindings = referenced_private_bindings(expr, self.bindings);
-        if detached {
-            bindings.detach_numeric_shape_captures();
-        }
-        let mut failures = 0;
-        let mut query = PrivateSignatureInferContext {
-            current_module: self.current_module,
-            current_package: self.current_package,
-            uses: self.uses,
-            type_parameters: self.type_parameters,
-            bindings: &mut bindings,
-            signatures_by_path: self.signatures_by_path,
-            returns_by_path: self.returns_by_path,
-            adts: self.adts,
-            failures: &mut failures,
-            expected_is_admitted: false,
-            retry_generic_arguments: self.retry_generic_arguments,
-            independent_shapes: Some(Default::default()),
-            numeric_shapes: Default::default(),
-            divisor_refusals: Default::default(),
-            effect_declarations: self.effect_declarations,
-            accepted: true,
-            in_defer: self.in_defer,
-            numeric_shape_only: true,
-            infer_http2_worker: false,
-        };
-        Some(query.infer_outcome(expr, None).ty)
+            .or_else(|| Some(self.probe_operand_shape(expr, true)))
     }
 
     // Conclusive result shapes do not need argument or prefix exploration.
@@ -409,7 +376,7 @@ impl PrivateSignatureInferContext<'_, '_> {
                 && let Some(ty) = self
                     .numeric_shapes
                     .lexical
-                    .shape_in_source_order(expr, |leaf| self.numeric_leaf_shape(leaf, false))
+                    .shape_in_source_order(expr, |leaf| Some(self.probe_operand_shape(leaf, false)))
             {
                 return Some(ty);
             }

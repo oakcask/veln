@@ -1,5 +1,6 @@
 http2_service_effects.veln:122:7: error[runtime.invalid_shift_count]: invalid shift count 67 for operator `<<`; expected a value between 0 and 63
   note: http2_service_effects.veln:122:2: Operator `<<` is here.
 related cleanup failure: invalid shift count 70 for operator `<<`; expected a value between 0 and 63
+related cleanup failure: invalid shift count 70 for operator `<<`; expected a value between 0 and 63
 related cleanup failure: invalid shift count 71 for operator `<<`; expected a value between 0 and 63
 related cleanup failure: invalid shift count 65 for operator `<<`; expected a value between 0 and 63
