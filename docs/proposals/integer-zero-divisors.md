@@ -17,13 +17,13 @@ Do not change `Float` division or arithmetic admission inside contracts,
 
 ## Task failure boundary
 
-Under the proposed rule, `task::join` propagates ordinary runtime failures,
-contract failures, and other non-cancellation host failures from the task.
-Preserve the original failure category, available source locations, and
-cleanup-related context. Do not replace the failure with `Err(JoinError)` or
-reclassify a contract or host failure as an arithmetic failure. Message text
-does not determine the category.
-This rule also applies when a task fails while joining another failed task.
+Extend the existing propagation of ordinary runtime failures to failures
+that join currently returns as non-cancelled `Err(JoinError)`: `Int` division
+by zero, contract failures, and other non-cancellation host failures. All
+propagated failures retain their original category, available source
+locations, and cleanup-related context. Message text does not determine the
+category. This rule also applies when a task fails while joining another
+failed task.
 
 Preserve the classification of returned worker values. When join classifies
 a value, a recorded worker cancellation request takes priority and produces a

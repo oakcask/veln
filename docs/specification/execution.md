@@ -986,25 +986,27 @@ unwind in reverse lexical nesting order.
 Every registered cleanup runs even when an earlier cleanup fails. If the
 region was successful, the first cleanup failure becomes primary after all
 cleanup has run. If a contract failure, runtime failure, or cancellation was
-already primary, it remains primary. Distinct cleanup failures are attached
-in execution order as related failures.
+already primary, it remains primary. Cleanup failures are recorded in
+execution order.
 
-When the JVM renders a Veln diagnostic, it reports each related failure before
-failures attached during its unwind. Those nested notes appear before the next
-related failure at the same level. A task failure that propagates more than
-once contributes its message only at its first occurrence, whether as the
-primary failure or as a related note. If a later occurrence carries new
-cleanup failures, the JVM reports them where the repeated message would have
-appeared.
-An independently raised failure is distinct even if its diagnostic text
-matches. This rule also applies to notes from an
-[HTTP/2 service](http2.md#connection-drivers-and-services) close and to notes
-carried by a returned `Err(JoinError)`. Human `run` prints the resulting
+For a Veln diagnostic, a related failure precedes the failures from its own
+unwind. Those nested failures precede the next related failure at the same
+level. Within one diagnostic, each originating failure contributes its
+message only once, at its first occurrence as the primary failure or as a
+related note. A repeated occurrence, such as a rejoin of an already failed
+task, can still contribute new nested failures at that point in the sequence.
+Independently raised failures remain distinct even when their messages match.
+
+This rule applies to [HTTP/2 service](http2.md#connection-drivers-and-services)
+close failures and to cleanup notes carried by a returned `Err(JoinError)`.
+[Human `run`](command-run.md#human-output-and-errors) prints the resulting
 sequence as related cleanup lines;
 [run JSON](run-json.md#runtime-failures) exposes it in `error.related`.
 When the JVM instead prints a host stack trace, the suppressed failures stay
-in that output. `task::cancel` requests cancellation without waiting for
-cleanup. `task::join` waits for the worker to leave its cleanup regions before
+in that output.
+
+`task::cancel` requests cancellation without waiting for cleanup.
+`task::join` waits for the worker to leave its cleanup regions before
 reporting the worker's cancellation. Cancellation of the task performing the
 join can instead unwind that task without waiting for the worker. See the
 [join outcome rules](effects.md#concurrency-calls).

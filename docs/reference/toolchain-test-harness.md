@@ -858,10 +858,13 @@ failure to exercise:
   to add a distinct diagnostic while the stream close unwinds. Use
   `RethrowInChildWithDefer(count)` to perform that unwind in a child task
   that the close joins. Use `RethrowWithNestedDefer(nested)` to join a
-  different failing task while the close unwinds. A second defer rejoins the
-  original task during that nested unwind and adds a distinct note. The cases
-  can check that the note follows the different failure and that a later
-  ordinary join of the nested task does not report the close's new note.
+  different failing task while the close unwinds. Use the same task in
+  `spawn_shared_shift_with_cleanup` to make its failure an existing note
+  on the worker diagnostic. A second defer rejoins the original task during
+  the nested unwind and adds a distinct note. The nested-defer cases check
+  that the existing note appears once and the new note precedes the listener
+  close failure. The later-join control checks that a plain join of the nested
+  task does not report the close's new note.
 
 Register `print_http2_attempts` as deferred cleanup inside the `net::system()`
 scope to capture service attempts before the owner scope attempts its own

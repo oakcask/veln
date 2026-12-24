@@ -163,7 +163,11 @@ does not project `runtime.division_by_zero`, `runtime.remainder_by_zero`, or
 `runtime.invalid_shift_count` detail records. For an uncaught ordinary `Int`
 division by zero, the JVM writes the human-readable located failure to stderr.
 That diagnostic is included in the aggregate stderr event only if the stdio
-trace is absent or empty. The example at
+trace is absent or empty. The same capture rule applies to related cleanup
+lines printed by the JVM in
+[execution cleanup order](execution.md#runtime-readiness-and-host-boundaries).
+Test case `failure` records do not have the run report's `error.related`
+projection. The example at
 `examples/specification/test/integer-division-zero-json/case.toml` checks the
 failure details and aggregate stderr without a stdio trace.
 

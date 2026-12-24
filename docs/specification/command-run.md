@@ -178,10 +178,12 @@ structured clause span is available in
 [run JSON](run-json.md#runtime-failures). Decode, schema, byte-write, and
 protocol failures use the diagnostic shapes routed by [run JSON](run-json.md).
 
-When the JVM renders a Veln diagnostic, it prints each related cleanup failure
-on stderr as `related cleanup failure: MESSAGE` after the primary diagnostic
-and any location notes, using the
-[cleanup diagnostic order](execution.md#runtime-readiness-and-host-boundaries).
+When the JVM renders a Veln diagnostic, it prints the related cleanup notes on
+stderr as `related cleanup failure: MESSAGE` lines after the primary diagnostic
+and any location notes. The
+[execution cleanup rules](execution.md#runtime-readiness-and-host-boundaries)
+select and order those notes, including notes found in a repeated failure's
+unwind.
 The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
 defines which service close failures add related diagnostics when a worker
 failure propagates through join.

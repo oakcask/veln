@@ -79,17 +79,15 @@ message matches the invalid-shift message format.
 Every structured `error` includes a `related` array. A zero-divisor remainder
 failure and a located division or shift failure include an `operation` note
 with the complete operator-expression span.
-Each recorded cleanup failure contributes one object with
-`kind: "cleanup_failure"` and its runtime `message`. The array uses the
-[cleanup diagnostic order](execution.md#runtime-readiness-and-host-boundaries):
-entries for nested failures follow their parent failure in a flat sequence.
-If a failure has already appeared, its message is not repeated, but any new
-nested failures still appear at that point in the sequence. If the entry
-returns an `Err(JoinError)` that carries cleanup failures, the report keeps
-`error.kind: "result"` and lists those failures in `related`. Suppressed
-cleanup failures printed only by the JVM
-stay in captured `stderr`; they do not add objects to `related`. The array is
-empty when the failure contributes no related note.
+Each cleanup failure reported under the
+[execution cleanup rules](execution.md#runtime-readiness-and-host-boundaries)
+contributes one object with `kind: "cleanup_failure"` and its runtime
+`message`. The array is flat: it does not represent nested failures as child
+arrays. If the entry returns an `Err(JoinError)` that carries cleanup notes,
+the report keeps `error.kind: "result"` and lists those notes in `related`.
+Suppressed cleanup failures printed only in a JVM stack trace stay in captured
+`stderr`; they do not add objects to `related`. The array is empty when there
+are no related notes.
 
 ## Static diagnostic gate
 
@@ -172,11 +170,9 @@ and reaches the entry boundary, it remains the primary runtime failure, with
 its available locations. `error.related` preserves the worker's existing
 cleanup failures before the service's `cleanup_failure` entries, in
 close-attempt order. A join of the same worker outside that service does
-not report that service's close failures. If an enclosing `defer` rejoins the
-worker during the service's unwind, `error.related` does not repeat the worker's
-message or its existing notes. The same rule applies to a rejoin during a
-close's nested unwind, including a rethrow of a failure the worker already
-reported as a related note. A subsequent owner-scope cleanup
+not report that service's close failures. New related notes from a repeated
+failure, including a rejoin during an enclosing `defer` or a close's nested
+unwind, appear in the same flat sequence. A subsequent owner-scope cleanup
 failure is reported separately under the rule above.
 
 A contract failure has `error.kind: "contract"` and details:
