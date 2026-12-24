@@ -564,45 +564,18 @@ impl<'a> FunctionChecker<'a> {
                 .iter()
                 .map(|(_, expected, actual, _)| (&expected.ty, actual)),
         );
-        let valid_arguments =
-            self.check_inferred_call_arguments(&inferred, &origin, &row_substitutions, None);
-        let admission = crate::types::admission::admit(
+        if let Some(admission) = self.check_io_provider_state_arguments(
+            &inferred,
+            &origin,
             valid_arity,
-            inferred.iter().all(|(_, _, _, valid)| *valid),
-            inferred
-                .iter()
-                .map(|(_, expected, actual, _)| (&expected.ty, actual)),
             &row_substitutions,
-            &self.environment.adts,
-        );
-        #[cfg(test)]
-        crate::types::admission::assert_agreement(
-            "host body",
-            valid_arity && valid_arguments,
-            &admission,
-        );
-        let _ = valid_arguments;
-        #[cfg(feature = "typing-oracle")]
-        if let Some(body) = self.observations.as_mut() {
-            body.decision(
-                &origin,
-                valid_arity,
-                admission.as_ref(),
-                inferred
-                    .iter()
-                    .map(|(arg, _, actual, valid)| (*arg, actual, *valid)),
-            );
-        }
-        if let Some(admission) = admission {
+        ) {
             self.record_call_effects(expr, &origin, &admission);
             let return_type = instantiate_effect_rows_in_type(&return_type, &row_substitutions);
-            if operation == "state" {
-                let Ok(ground) = crate::semantic_model::GroundType::try_from(return_type.clone())
-                else {
-                    self.reject_incomplete_call_fact(callee);
-                    return Some(Type::Unknown);
-                };
-                self.checked_call_types.state.insert(expr.node_id, ground);
+            if operation == "state"
+                && !self.record_io_provider_state_type(expr, callee, &return_type)
+            {
+                return Some(Type::Unknown);
             }
             return Some(return_type);
         }
