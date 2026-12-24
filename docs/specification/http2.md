@@ -376,13 +376,13 @@ stream-close error, while retaining its accepted count. The exported
 `net::accept` operation has no clean-end result, so listener exhaustion is not
 a successful service outcome.
 
-If a worker failure propagates abruptly through `task::join`, the service
-attempts to close the accepted stream and then the listener, once each,
-through their owning provider. It does not accept another connection. An abrupt
-failure in `accept` is outside the worker join boundary. The service does not
-close the listener in that case; the enclosing owner scope can still release
-it. A typed accept error still uses the returned-result path and attempts
-listener close.
+If the service's join propagates an observed worker failure instead of
+returning a result, `serve_tcp` attempts to close the accepted stream and then
+the listener, once each, through their owning provider. It does not accept
+another connection. An abrupt failure in `accept` is outside the worker join
+boundary. The service does not close the listener in that case; the enclosing
+owner scope can still release it. A typed accept error still uses the
+returned-result path and attempts listener close.
 
 `http2::connection::Http2ClientRequest` is the immutable public client request
 value. The implemented request shape is
@@ -435,15 +435,16 @@ does not close them. A pure response handler leaves only
 `net::IO` and `concurrency` on the service expression. A handler with callback
 effects adds that callback row to the same expression.
 
-If a worker failure propagates abruptly through `task::join`, the client
-attempts to close the current stream once through its owning provider,
-whether that stream was newly connected or reused. It does not dispatch a
-later request or reconnect.
+If the client's join propagates an observed worker failure instead of
+returning a result, the client attempts to close the current stream once
+through its owning provider, whether the stream was newly connected or reused.
+It does not dispatch a later request or reconnect.
 
-For both services, an abrupt worker failure remains primary. Once the join
-has observed that failure and will propagate it, delivery of the service task's
-cancellation is deferred until after the specified close attempts. If the wait
-is interrupted before observing the worker's failure, it follows the ordinary
+For both services, an observed worker failure that propagates remains primary.
+A task cancellation request, whether already pending or made during the close
+attempts, does not interrupt those attempts. This protection applies only to
+these closes, not to the rest of unwinding. If the wait is interrupted before
+observing the worker's failure, it follows the ordinary
 [join interruption rules](effects.md#concurrency-calls): a returned join error
 uses the typed cleanup path, but cancellation that unwinds the waiting service
 does not start these worker-failure close attempts. An abrupt failure in the

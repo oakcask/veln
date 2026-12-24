@@ -846,10 +846,19 @@ event cannot be recorded. A case can therefore
 install the production `net::system()` handler for `net::IO` and place the
 host-network fixture outside it without replacing the production handler.
 
-For abrupt HTTP/2 join cases, the shared `http2_abrupt_join_network` handler
-can fail the first close attempt. Register `print_http2_attempts` as deferred
-cleanup inside the `net::system()` scope to capture service attempts before
-the owner scope attempts its own fallback cleanup. The Unix JDI tests in
+For abrupt HTTP/2 join cases, choose the scoped host-network fake by the
+failure to exercise:
+
+- `http2_abrupt_join_network` returns a transport error on the first stream
+  close. In server cases, the first listener close fails abruptly.
+- `http2_abrupt_close_network` with `None` raises distinct failures on the
+  first stream and listener closes. With `Some(shared)`, the first read and
+  the first stream close join the same failing task and rethrow the same
+  failure.
+
+Register `print_http2_attempts` as deferred cleanup inside the `net::system()`
+scope to capture service attempts before the owner scope attempts its own
+fallback cleanup. The Unix JDI tests in
 `crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` reuse the CLI
 assertions with three controlled schedules:
 

@@ -178,11 +178,15 @@ structured clause span is available in
 [run JSON](run-json.md#runtime-failures). Decode, schema, byte-write, and
 protocol failures use the diagnostic shapes routed by [run JSON](run-json.md).
 
-When the JVM renders a Veln diagnostic, it prints related cleanup failures
-after the primary diagnostic in cleanup execution order. If the entry returns
-an `Err(JoinError)` that carries cleanup failures, the CLI appends those
-failures to the human result report in the same order. Runtime trace files
-remain isolated to this invocation.
+When the JVM renders a Veln diagnostic, it prints each related cleanup failure
+on stderr as `related cleanup failure: MESSAGE` after the primary diagnostic
+and any location notes, in cleanup execution order. The
+[HTTP/2 service specification](http2.md#connection-drivers-and-services)
+defines which service close failures add related diagnostics when a worker
+failure propagates through join.
+If the entry returns an `Err(JoinError)` that carries cleanup failures, the CLI
+appends those failures to the human result report in the same order. Runtime
+trace files remain isolated to this invocation.
 
 An excluded constructor returned by explicit schema runtime validation reports
 `schema.variant_refinement_mismatch` at the exact supplied byte offset. A
@@ -268,7 +272,10 @@ projections: [run-json.md](run-json.md). The human case at
 `examples/specification/run/integer-division-zero-human/case.toml` passes zero
 as the first of two divisor arguments. It checks the diagnostic and operation
 note for the first division on the line, and the output before failure and
-from cleanup.
+from cleanup. The human cases at
+`examples/specification/run/http2-service-abrupt-close-ordered-human/` and
+`examples/specification/run/http2-service-abrupt-close-same-human/` check
+which related lines follow the worker diagnostic on stderr.
 The
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case checks a deep recursive mismatch path through the JSON command boundary.
