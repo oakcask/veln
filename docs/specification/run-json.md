@@ -572,4 +572,7 @@ related cleanup failure. The
 [`same-failure`](../../examples/specification/run/http2-service-abrupt-close-same-json/)
 and [`ordered-failures`](../../examples/specification/run/http2-service-abrupt-close-ordered-json/)
 cases distinguish rethrowing the primary failure from attaching two other
-close failures in attempt order.
+close failures in attempt order. The example at
+`examples/specification/run/http2-service-abrupt-close-rethrow-defer-json/`
+checks that `error.related` includes a close's new defer failure without
+repeating the worker's primary failure or its existing note.

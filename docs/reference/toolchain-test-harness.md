@@ -852,9 +852,12 @@ failure to exercise:
 - `http2_abrupt_join_network` returns a transport error on the first stream
   close. In server cases, the first listener close fails abruptly.
 - `http2_abrupt_close_network` with `None` raises distinct failures on the
-  first stream and listener closes. With `Some(shared)`, the first read and
-  the first stream close join the same failing task and rethrow the same
-  failure.
+  first stream and listener closes. With a shared task in the plan, the
+  first read and the first stream close join that task and rethrow the same
+  failure. The plan can also register a failing `defer` in the stream close
+  to distinguish a new close diagnostic from the rethrow itself. The nested
+  plan joins a different failing task during that unwind to check diagnostic
+  order and isolation from both task outcomes.
 
 Register `print_http2_attempts` as deferred cleanup inside the `net::system()`
 scope to capture service attempts before the owner scope attempts its own

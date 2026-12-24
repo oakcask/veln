@@ -476,7 +476,7 @@ end
 type Http2StreamClose
 	TypedCloseError(probe: Option<{ tx : Sender<()>, rx : Receiver<()> }>)
 	ShiftCloseFailure
-	SharedWorkerFailure(task: Task<Int>)
+	SharedWorkerFailure(task: Task<Int>, close_plan: Http2SharedClose)
 end
 
 ## Fail only the first close attempt so owner release can finish after the snapshot.
@@ -505,15 +505,44 @@ pub handler http2_join_observer_network(state: { tx : Sender<Dict<String, String
 	end
 end
 
+pub type Http2SharedClose
+	pub Rethrow
+	pub RethrowWithDefer(count: Int)
+	pub RethrowWithNestedDefer(nested: Task<Int>)
+end
+
 ## A shared task makes the first read and first stream close throw the same failure.
-## Without a shared task, the stream and listener close faults are independent shifts.
-pub handler http2_abrupt_close_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, shared: Option<Task<Int>>) for host_effects::Network effects [concurrency, fs]
+## Only the close can register an additional failing defer.
+pub handler http2_abrupt_close_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, shared: Option<{ task : Task<Int>, close_plan : Http2SharedClose }>) for host_effects::Network effects [concurrency, fs]
 	request(operation, subject, bytes, remaining_ms, cancelled) => begin
 		let stream_close = match shared
-			Some(task) => SharedWorkerFailure(task)
+			Some(plan) => SharedWorkerFailure(plan.task, plan.close_plan)
 			None => ShiftCloseFailure
 		end
 		request_http2_abrupt_join(state, true, stream_close, operation, subject, bytes, remaining_ms, cancelled)
+	end
+end
+
+fn rethrow_with_defer(task: Task<Int>, count: Int) -> () effects [concurrency]
+	defer
+		let _ = 1 << count
+	end
+	join_shared_failure(task)
+end
+
+fn rethrow_independent_close(task: Task<Int>, nested: Task<Int>) -> () effects [concurrency]
+	defer rethrow_with_defer(task, 71)
+	join_shared_failure(nested)
+end
+
+fn rethrow_from_close(task: Task<Int>, plan: Http2SharedClose) -> () effects [concurrency]
+	match plan
+		Rethrow => join_shared_failure(task)
+		RethrowWithDefer(count) => rethrow_with_defer(task, count)
+		RethrowWithNestedDefer(nested) => begin
+			defer rethrow_independent_close(task, nested)
+			join_shared_failure(task)
+		end
 	end
 end
 
@@ -528,7 +557,7 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 		dict_insert(dict_insert(current, key, int_to_string(attempt)), "http2_attempts", trace)
 	end
 	let first_shared_read = match stream_close
-		SharedWorkerFailure(_) => begins(operation, "read") and attempt == 1
+		SharedWorkerFailure(_, _) => begins(operation, "read") and attempt == 1
 		_ => false
 	end
 	if server and operation == "accept" and enabled(current, "http2_fail_accept")
@@ -560,8 +589,12 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 				let _ = 1 << count
 				success("", "", "")
 			end
-			SharedWorkerFailure(task) => begin
-				join_shared_failure(task)
+			SharedWorkerFailure(task, close_plan) => begin
+				if operation == "close_stream"
+					rethrow_from_close(task, close_plan)
+				else
+					join_shared_failure(task)
+				end
 				failure(subject, "", "", "forced_failure", "before_operation", 0, 0, 0, "shared join should rethrow")
 			end
 		end

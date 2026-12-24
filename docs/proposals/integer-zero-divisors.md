@@ -45,14 +45,12 @@ callers that need recoverable computation outcomes should return those values.
 ### Cleanup at callers of join
 
 The standard [HTTP/2 services](../specification/http2.md#connection-drivers-and-services)
-already attempt to close owned resources when join propagates a worker failure,
-even if the service task receives cancellation after that failure is observed.
-Their close diagnostics stay with the specific service propagation, not the
-worker's shared outcome. Audit other standard-library callers for resources they release only on
-returned outcomes. When the failure classification changes, verify that newly
-propagated HTTP/2 worker failures use the abrupt cleanup path rather than the
-returned join-error path. Failures in the wait observer are not observations of
-the service's worker result and remain outside that cleanup boundary.
+already attempt to close owned resources when they observe a worker failure
+that propagates today. Audit other standard-library callers for resources they
+release only on returned outcomes. When the failure classification changes,
+verify that newly propagated HTTP/2 worker failures take the existing abrupt
+cleanup path and retain service-local related failures. A failing wait
+observer remains outside that cleanup boundary.
 
 ## Planned acceptance
 

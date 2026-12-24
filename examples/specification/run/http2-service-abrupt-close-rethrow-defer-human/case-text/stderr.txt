@@ -1,3 +1,4 @@
 invalid shift count 67 for operator `<<`; expected a value between 0 and 63
 related cleanup failure: invalid shift count 68 for operator `<<`; expected a value between 0 and 63
+related cleanup failure: invalid shift count 71 for operator `<<`; expected a value between 0 and 63
 related cleanup failure: invalid shift count 65 for operator `<<`; expected a value between 0 and 63

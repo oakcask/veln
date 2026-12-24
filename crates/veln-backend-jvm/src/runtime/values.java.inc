@@ -316,7 +316,7 @@
             }
         }
 
-        private RuntimeFailure copyForHttp2Propagation() {
+        private RuntimeFailure copyForPropagation() {
             // Preserve the concrete diagnostic data, not just the message.
             if (this instanceof LocatedOperatorFailure operator) {
                 return new LocatedOperatorFailure(operator);

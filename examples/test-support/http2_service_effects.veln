@@ -117,6 +117,14 @@ pub fn spawn_shared_shift() -> Task<Int> effects [concurrency]
 	task::spawn_with(shared_shift, 67)
 end
 
+fn independent_shift(count: Int) -> Int
+	1 << count
+end
+
+pub fn spawn_independent_shift() -> Task<Int> effects [concurrency]
+	task::spawn_with(independent_shift, 70)
+end
+
 fn unexpected_abrupt_callback(event: Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String>
 	Err("unexpected worker callback")
 end
@@ -133,25 +141,25 @@ fn serve_shared_shift(state: { tx : Sender<Dict<String, String>>, rx : Receiver<
 	end
 end
 
-pub fn run_shared_shift_service(shared: Task<Int>) -> Result<(), String> effects [concurrency, fs, net, time, stdio]
+pub fn run_shared_shift_service(shared: Task<Int>, close_plan: fake_effects::Http2SharedClose) -> Result<(), String> effects [concurrency, fs, net, time, stdio]
 	let state = fake_effects::create_state({ "runtime": "production-loopback" })
 	handle serve_shared_shift(state) with
-		fake_effects::http2_abrupt_close_network(state, Some(shared)),
+		fake_effects::http2_abrupt_close_network(state, Some({ task: shared, close_plan: close_plan })),
 		net::system()
 	end
 end
 
-fn run_signalling_service(context: { shared : Task<Int>, done : Sender<()> }) -> Result<(), String> effects [concurrency, fs, net, time, stdio]
+fn run_signalling_service(context: { shared : Task<Int>, done : Sender<()>, close_plan : fake_effects::Http2SharedClose }) -> Result<(), String> effects [concurrency, fs, net, time, stdio]
 	defer
 		let _ = channel::send(context.done, ())
 	end
-	run_shared_shift_service(context.shared)
+	run_shared_shift_service(context.shared, context.close_plan)
 end
 
 ## Wait for the first service's unwind without joining it or seeing its failure.
-pub fn await_first_shared_shift_service(shared: Task<Int>) -> () effects [concurrency, fs, net, time, stdio]
+pub fn await_first_shared_shift_service(shared: Task<Int>, close_plan: fake_effects::Http2SharedClose) -> () effects [concurrency, fs, net, time, stdio]
 	let done = channel::bounded<()>(1)
-	let _ = task::spawn_with(run_signalling_service, { shared: shared, done: done.tx })
+	let _ = task::spawn_with(run_signalling_service, { shared: shared, done: done.tx, close_plan: close_plan })
 	let _ = channel::recv(done.rx)
 	stdio::println("first service unwound")
 end

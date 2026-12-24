@@ -944,7 +944,7 @@
     private static RuntimeFailure closeHttp2AfterWorkerFailure(RuntimeFailure workerFailure, Object stream, Object listener) {
         // Other joins can read the same failure from the worker's future.
         // This propagation owns its cleanup notes, not the task's outcome.
-        RuntimeFailure primary = workerFailure.copyForHttp2Propagation();
+        RuntimeFailure primary = workerFailure.copyForPropagation();
         TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
         if (cancellation != null) cancellation.beginFailureCleanup();
         try {
@@ -962,11 +962,14 @@
     private static void closeAfterWorkerFailure(
         RuntimeFailure primary, RuntimeFailure workerFailure, String operation, Object resource
     ) {
+        CloseFailureScope scope = new CloseFailureScope();
         try {
             // This is the same ownership-checked dispatch as the source net facade.
             perform("std::net::IO", operation, new Object[] { resource });
         } catch (Throwable cleanup) {
-            attachCleanupFailure(primary, workerFailure, cleanup);
+            scope.attachCloseFailure(primary, workerFailure, cleanup);
+        } finally {
+            scope.restore();
         }
     }
 

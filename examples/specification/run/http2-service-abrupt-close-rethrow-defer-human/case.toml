@@ -1,6 +1,6 @@
-# JVM join/unwind and CLI diagnostic contract: an independent service joining
-# the same worker keeps its pre-existing cleanup note and only this service's
-# listener close failure. Read and stream close rethrow the same primary.
+# JVM join/unwind and human CLI diagnostic contract: retain the worker's
+# primary failure and print its defer, the close's defer, and the listener
+# close failure in that order, without repeating the rethrown primary.
 command = ["run", "main", "main.veln", "fixture_effects.veln", "fake_effects.veln", "http2_service_effects.veln"]
 exit = 1
 

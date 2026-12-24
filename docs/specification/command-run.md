@@ -274,7 +274,7 @@ as the first of two divisor arguments. It checks the diagnostic and operation
 note for the first division on the line, and the output before failure and
 from cleanup. The human cases at
 `examples/specification/run/http2-service-abrupt-close-ordered-human/` and
-`examples/specification/run/http2-service-abrupt-close-same-human/` check
+`examples/specification/run/http2-service-abrupt-close-rethrow-defer-human/` check
 which related lines follow the worker diagnostic on stderr.
 The
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
