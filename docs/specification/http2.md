@@ -463,13 +463,14 @@ locations, payload, and existing related notes. A close that returns `Err(NetErr
 does not add a note or prevent a remaining close attempt. An abrupt close
 follows the existing
 [deferred-cleanup failure ordering](execution.md#runtime-readiness-and-host-boundaries).
-If a close rejoins a failed task, directly or through a task spawned for the
-close, it does not repeat the worker diagnostic or a related note already
-contributed by that same failure. New notes from the close's unwind appear
-before notes from the next close. Independently raised failures remain
-distinct even when their messages match. An ordinary `defer` can still
-contribute more than one snapshot of an unrelated failure; these notes
-retain their order and are not deduplicated by the service propagation.
+A close failure does not repeat the original worker diagnostic or its existing
+related notes. This applies even when a close failure contains a rejoin of the
+worker inside its own related notes. Omitting a repeated diagnostic does not
+omit any new notes nested under it. New notes from the close's unwind retain
+their order and appear before notes from the next close. Independently raised
+failures remain distinct even when their messages match. If two ordinary
+`defer` registrations in a close report the same unrelated task failure, both
+related notes appear.
 
 Close notes and notes added by an enclosing unwind to this propagation do
 not change the original worker's stored outcome. This also holds when an
@@ -1010,6 +1011,10 @@ and
 [`http2-service-abrupt-close-ordered-json`](../../examples/specification/run/http2-service-abrupt-close-ordered-json/)
 cases check the worker's original diagnostic and related close failures in
 attempt order in both CLI modes. The
+[`nested worker rejoin`](../../examples/specification/run/http2-service-abrupt-close-nested-worker-rejoin-json/)
+and [`repeated defer`](../../examples/specification/run/http2-service-abrupt-close-repeated-defer-json/)
+cases distinguish a re-imported worker diagnostic from separate notes about
+an unrelated task failure. The
 `examples/specification/run/http2-service-abrupt-outer-unwind-isolation-json/case.toml`
 checks that a separate join still sees only the worker's own notes after the
 service failure is attached to another failure. The

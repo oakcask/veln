@@ -1,20 +1,44 @@
     public static Throwable attachCleanupFailure(Throwable primary, Throwable cleanup) {
-        if (primary == cleanup) return primary;
-        boolean inHttp2Close = activeHttp2Close() != null;
-        // Distinct RuntimeFailures share an origin only when the HTTP/2
-        // boundary forced a copy. An ordinary direct rethrow is handled above.
-        boolean rejoinedCopy = primary instanceof RuntimeFailure failure
-            && failure.diagnosticOrigin == runtimeFailureOrigin(cleanup);
-        CleanupDiagnostic diagnostic = cleanupDiagnostic(primary, cleanup, inHttp2Close || rejoinedCopy);
         if (primary instanceof RuntimeFailure failure
-            && (diagnostic.containsHttp2Cleanup || failure.containsHttp2Cleanup)) {
-            // An ordinary defer can wrap a service failure under a different
-            // primary and later attach that whole tree to a shared failure.
+            && failure.diagnosticOrigin == runtimeFailureOrigin(cleanup)) {
+            return attachCleanupFailure(primary, cleanup, failure.http2WorkerOrigins);
+        }
+        return attachCleanupFailure(primary, cleanup, null);
+    }
+
+    private static Throwable attachCleanupFailure(
+        Throwable primary, Throwable cleanup, java.util.Set<Object> workerOrigins
+    ) {
+        if (primary == cleanup) return primary;
+        CleanupDiagnostic diagnostic = cleanupDiagnostic(primary, cleanup);
+        java.util.List<Throwable> retained = null;
+        if (workerOrigins != null) {
+            // Filter only the incoming close or direct rejoin. The worker's
+            // original notes stay intact, as do unrelated defer snapshots.
+            java.util.List<Throwable> notes = cleanupRelatedFailures(primary, new Throwable[] { diagnostic });
+            if (notes.removeIf(note -> workerOrigins.contains(runtimeFailureOrigin(note)))) {
+                if (notes.isEmpty()) return primary;
+                retained = notes;
+            }
+        }
+        if (primary instanceof RuntimeFailure failure
+            && (activeHttp2Close() != null || diagnostic.containsHttp2Cleanup || failure.containsHttp2Cleanup)) {
+            // A close can unwind through a previously joined task failure.
+            // An enclosing defer can also nest a service failure under a
+            // different shared failure. Do not change either stored outcome.
             RuntimeFailure writable = failure.publishedTaskFailure ? failure.copyForHttp2Unwind() : failure;
             writable.containsHttp2Cleanup = true;
             primary = writable;
         }
-        primary.addSuppressed(diagnostic);
+        if (retained == null) {
+            primary.addSuppressed(diagnostic);
+        } else {
+            // Keep every new note where it was visited, even when one of its
+            // ancestors repeated the worker. Do not change shared snapshots.
+            for (Throwable note : retained) {
+                primary.addSuppressed(CleanupDiagnostic.retained(note));
+            }
+        }
         return primary;
     }
 
@@ -24,23 +48,21 @@
         return null;
     }
 
-    private static boolean isHttp2WorkerPropagation(Throwable failure) {
-        return failure instanceof RuntimeFailure runtime && runtime.http2WorkerPropagation;
-    }
-
-    private static boolean hasHttp2Cleanup(Throwable failure, Throwable[] direct) {
-        if (failure instanceof RuntimeFailure runtime && runtime.containsHttp2Cleanup) return true;
-        for (Throwable note : direct) {
-            if (note instanceof CleanupDiagnostic diagnostic && diagnostic.containsHttp2Cleanup) return true;
+    private static java.util.Set<Object> http2WorkerOrigins(RuntimeFailure worker) {
+        java.util.Set<Object> origins = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        origins.add(worker.diagnosticOrigin);
+        for (Throwable note : cleanupRelatedFailures(worker)) {
+            Object origin = runtimeFailureOrigin(note);
+            if (origin != null) origins.add(origin);
         }
-        return false;
+        return java.util.Collections.unmodifiableSet(origins);
     }
 
-    private static CleanupDiagnostic cleanupDiagnostic(Throwable primary, Throwable cleanup, boolean http2Unwind) {
+    private static CleanupDiagnostic cleanupDiagnostic(Throwable primary, Throwable cleanup) {
         java.util.IdentityHashMap<Throwable, CleanupDiagnostic> converted =
             new java.util.IdentityHashMap<Throwable, CleanupDiagnostic>();
         java.util.ArrayDeque<Throwable> pending = new java.util.ArrayDeque<Throwable>();
-        CleanupDiagnostic diagnostic = new CleanupDiagnostic(cleanup, http2Unwind);
+        CleanupDiagnostic diagnostic = new CleanupDiagnostic(cleanup);
         converted.put(cleanup, diagnostic);
         pending.push(cleanup);
         while (!pending.isEmpty()) {
@@ -55,7 +77,7 @@
                 }
                 CleanupDiagnostic nestedDiagnostic = converted.get(nested);
                 if (nestedDiagnostic == null) {
-                    nestedDiagnostic = new CleanupDiagnostic(nested, http2Unwind);
+                    nestedDiagnostic = new CleanupDiagnostic(nested);
                     diagnostic.containsHttp2Cleanup |= nestedDiagnostic.containsHttp2Cleanup;
                     converted.put(nested, nestedDiagnostic);
                     pending.push(nested);
@@ -68,15 +90,28 @@
 
     private static final class CleanupDiagnostic extends Throwable {
         private final Object origin;
-        private final boolean http2Note;
-        // A snapshot root also records HTTP/2 notes anywhere below it.
+        // Set only on a leaf projected from a filtered branch. It still
+        // represents the same defer snapshot if that snapshot appears elsewhere.
+        private final CleanupDiagnostic originalSnapshot;
         private boolean containsHttp2Cleanup;
 
-        private CleanupDiagnostic(Throwable source, boolean http2Unwind) {
+        private CleanupDiagnostic(Throwable source) {
             super(source.getMessage(), null, true, false);
             this.origin = runtimeFailureOrigin(source);
-            this.http2Note = http2Unwind || isHttp2WorkerPropagation(source);
-            this.containsHttp2Cleanup = http2Note;
+            this.originalSnapshot = null;
+            this.containsHttp2Cleanup = source instanceof RuntimeFailure failure && failure.containsHttp2Cleanup;
+        }
+
+        private static CleanupDiagnostic retained(Throwable source) {
+            CleanupDiagnostic note = (CleanupDiagnostic) source;
+            return new CleanupDiagnostic(note.originalSnapshot == null ? note : note.originalSnapshot);
+        }
+
+        private CleanupDiagnostic(CleanupDiagnostic originalSnapshot) {
+            super(originalSnapshot.getMessage(), null, false, false);
+            this.origin = originalSnapshot.origin;
+            this.originalSnapshot = originalSnapshot;
+            this.containsHttp2Cleanup = true;
         }
     }
 
@@ -165,42 +200,35 @@
     }
 
     private static java.util.List<Throwable> cleanupRelatedFailures(Throwable failure) {
+        return cleanupRelatedFailures(failure, failure.getSuppressed());
+    }
+
+    private static java.util.List<Throwable> cleanupRelatedFailures(Throwable primary, Throwable[] direct) {
         java.util.ArrayList<Throwable> related = new java.util.ArrayList<Throwable>();
         java.util.ArrayDeque<Throwable> pending = new java.util.ArrayDeque<Throwable>();
-        java.util.Set<Throwable> visited = java.util.Collections.newSetFromMap(
-            new java.util.IdentityHashMap<Throwable, Boolean>()
-        );
-        visited.add(failure);
-        Throwable[] direct = failure.getSuppressed();
-        java.util.Set<Object> reportedOrigins = hasHttp2Cleanup(failure, direct)
-            ? java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Object, Boolean>())
-            : null;
-        if (reportedOrigins != null) reportedOrigins.add(runtimeFailureOrigin(failure));
-        for (int index = direct.length - 1; index >= 0; index -= 1) {
-            pending.push(direct[index]);
-        }
+        java.util.Set<Throwable> visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        java.util.Set<Throwable> reported = null;
+        visited.add(primary);
+        pushCleanupNotes(pending, direct);
         while (!pending.isEmpty()) {
             Throwable next = pending.pop();
-            if (!visited.add(next)) {
-                continue;
+            if (!visited.add(next)) continue;
+            Throwable snapshot = next;
+            if (next instanceof CleanupDiagnostic diagnostic && diagnostic.originalSnapshot != null) {
+                snapshot = diagnostic.originalSnapshot;
+                if (reported == null) {
+                    reported = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+                    reported.addAll(related);
+                }
             }
-            // Only a diagnostic introduced by HTTP/2 cleanup may omit its
-            // message on rethrow. Ordinary snapshots keep their identity and
-            // order, and every snapshot still contributes its new notes.
-            if (reportsCleanupMessage(next, reportedOrigins)) related.add(next);
-            Throwable[] nested = next.getSuppressed();
-            for (int index = nested.length - 1; index >= 0; index -= 1) {
-                pending.push(nested[index]);
-            }
+            if (reported == null || reported.add(snapshot)) related.add(next);
+            pushCleanupNotes(pending, next.getSuppressed());
         }
         return related;
     }
 
-    private static boolean reportsCleanupMessage(Throwable next, java.util.Set<Object> reportedOrigins) {
-        if (reportedOrigins == null) return true;
-        Object origin = runtimeFailureOrigin(next);
-        if (origin == null || reportedOrigins.add(origin)) return true;
-        return !(next instanceof CleanupDiagnostic diagnostic && diagnostic.http2Note);
+    private static void pushCleanupNotes(java.util.ArrayDeque<Throwable> pending, Throwable[] notes) {
+        for (int index = notes.length - 1; index >= 0; index -= 1) pending.push(notes[index]);
     }
 
     private static void recordCleanupFailures(java.util.List<Throwable> failures) {

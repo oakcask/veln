@@ -1,0 +1,13 @@
+use fake_effects
+use http2_service_effects
+
+fn intermediary(shared: Task<Int>) -> Int effects [concurrency]
+	defer fake_effects::join_shared_failure(shared)
+	1 << (60 + 10)
+end
+
+pub fn run_server() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
+	let shared = http2_service_effects::spawn_shared_shift()
+	let nested = task::spawn_with(intermediary, shared)
+	http2_service_effects::run_shared_shift_service(shared, fake_effects::Http2SharedClose::RethrowWithNestedDefer(nested))
+end

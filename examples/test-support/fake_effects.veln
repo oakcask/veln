@@ -526,6 +526,7 @@ pub type Http2SharedClose
 	pub RethrowWithDefer(count: Int)
 	pub RethrowInChildWithDefer(count: Int)
 	pub RethrowWithNestedDefer(nested: Task<Int>)
+	pub FailWithRepeatedDefer(nested: Task<Int>)
 end
 
 ## A shared task makes the first read and first stream close throw the same failure.
@@ -568,6 +569,13 @@ fn rethrow_from_close(task: Task<Int>, plan: Http2SharedClose) -> () effects [co
 		RethrowWithNestedDefer(nested) => begin
 			defer rethrow_independent_close(task, nested)
 			join_shared_failure(task)
+		end
+		FailWithRepeatedDefer(nested) => begin
+			defer join_shared_failure(nested)
+			defer join_shared_failure(nested)
+			let count = 69
+			let _ = 1 << count
+			()
 		end
 	end
 end
