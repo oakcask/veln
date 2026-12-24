@@ -70,9 +70,11 @@ esac
 
 # Building the veln-sema unit-test binary can exceed the CI memory guard
 # with two concurrent LLVM codegen jobs, even without coverage.
+guard_args=()
 if [[ " $packages " == *" veln-sema "* ]]; then
   command+=(--build-jobs 1)
+  guard_args+=(--sema-nextest)
 fi
 
 # A selected maintenance package can have no tests; its build must still pass.
-exec bash scripts/ci-run "${command[@]}" --locked "${scope[@]}" --no-tests pass "$@"
+exec bash scripts/ci-run "${guard_args[@]}" "${command[@]}" --locked "${scope[@]}" --no-tests pass "$@"

@@ -35,6 +35,7 @@ for (const [suite, packages, scope, buildArgs = []] of [
       const result = runSuite([suite, coverage, packages, ...testArgs]);
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(result.stdout.split("\0").slice(0, -1), [
+        ...(buildArgs.length ? ["--sema-nextest"] : []),
         ...command, "--locked", ...scope, "--no-tests", "pass", ...testArgs,
       ]);
     });

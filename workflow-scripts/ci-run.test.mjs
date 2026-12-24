@@ -56,6 +56,17 @@ for (const jobs of [undefined, "", "99"]) {
   });
 }
 
+test("leaves more time for serial semantic builds without lifting the memory cap", () => {
+  const result = runCiCommand(["--sema-nextest", "cargo", "nextest", "run", "-p", "veln-sema"], {
+    VELN_AGENT_TIMEOUT: "99h",
+    VELN_AGENT_MEMORY_MB: "99999",
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.split("\n").slice(2, 4), ["660s", "4096"]);
+  assert.ok(result.stdout.endsWith("<cargo><nextest><run><-p><veln-sema>\n"));
+});
+
 test("preserves literal arguments and the guarded command's exit status", () => {
   const result = runCiCommand(["probe", "two words", "*", "--literal"], {
     CI_RUN_TEST_EXIT: "23",
@@ -66,9 +77,11 @@ test("preserves literal arguments and the guarded command's exit status", () => 
 });
 
 test("rejects a missing command", () => {
-  const result = runCiCommand([]);
+  for (const args of [[], ["--sema-nextest"]]) {
+    const result = runCiCommand(args);
 
-  assert.equal(result.status, 64);
-  assert.equal(result.stdout, "");
-  assert.match(result.stderr, /usage: bash scripts\/ci-run/);
+    assert.equal(result.status, 64);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /usage: bash scripts\/ci-run/);
+  }
 });

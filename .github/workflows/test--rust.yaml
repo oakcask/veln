@@ -66,7 +66,8 @@ jobs:
     needs: plan-test-shards
     if: needs.plan-test-shards.outputs.has_tests == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Leave setup and artifact time outside the semantic suite's 11-minute guard.
+    timeout-minutes: ${{ contains(format(' {0} ', matrix.packages), ' veln-sema ') && 13 || 10 }}
     strategy:
       fail-fast: false
       # Leave account-wide runner slots for doctests and other workflows.
