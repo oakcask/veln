@@ -1,7 +1,7 @@
 ---
 role: reference
 authority: normative
-update-when: The standard-library test placement or helper naming policy, CLI integration harness discovery inventory, manifest grammar, common JSON assertion operations, file assertion operations, binary-fixture schema-reference resolution, structured JSON-RPC input directives, interactive protocol response references, identity selectors, source-derived ranges, interactive MCP cursor directive, decoded LSP or MCP JSON Pointer token model, decoded MCP JSONL output assertion model, scoped Veln effect fixture support, fixture command timeout or process-tree termination behavior, fixture diagnostics, semantic case baseline, saved-navigation cross-adapter conformance contract or executable evidence, manifest authoring policy, case-text fixture sidecar or fixed-offset source fixture checkout convention, workspace-file URI directive convention, or source-error guard evidence changes.
+update-when: The standard-library test placement or helper naming policy, CLI integration harness discovery inventory, manifest grammar, common JSON assertion operations, file assertion operations, binary-fixture schema-reference resolution, structured JSON-RPC input directives, interactive protocol response references, identity selectors, source-derived ranges, interactive MCP cursor directive, decoded LSP or MCP JSON Pointer token model, decoded MCP JSONL output assertion model, scoped Veln effect fixture support, fixture command timeout or process-tree termination behavior, fixture diagnostics, semantic case baseline, saved-navigation cross-adapter conformance contract or executable evidence, manifest authoring policy, case-text fixture sidecar or fixed-offset source fixture checkout convention, workspace-file URI directive convention, source-error guard evidence, or debugger evidence for JVM HTTP/2 join cancellation and observer failure changes.
 ---
 
 # Toolchain Test Harness
@@ -857,10 +857,11 @@ failure to exercise:
   failure. Use `Rethrow` for a direct rethrow or `RethrowWithDefer(count)`
   to add a distinct diagnostic while the stream close unwinds. Use
   `RethrowInChildWithDefer(count)` to perform that unwind in a child task
-  that the close joins. Use `RethrowWithNestedDefer(nested)` to rejoin a
-  different failing task in that unwind. This last plan lets cases check both
-  the order of nested diagnostics and that a later join of the other task
-  does not report them.
+  that the close joins. Use `RethrowWithNestedDefer(nested)` to join a
+  different failing task while the close unwinds. A second defer rejoins the
+  original task during that nested unwind and adds a distinct note. The cases
+  can check that the note follows the different failure and that a later
+  ordinary join of the nested task does not report the close's new note.
 
 Register `print_http2_attempts` as deferred cleanup inside the `net::system()`
 scope to capture service attempts before the owner scope attempts its own

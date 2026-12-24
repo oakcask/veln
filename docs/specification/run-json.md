@@ -572,16 +572,20 @@ Java 25 major version separately.
 
 The HTTP/2 server unwind fixture in
 `examples/specification/run/http2-service-abrupt-join-cleanup-json/case.toml`
-logs both service close attempts in captured `stdout`. It checks a located
-remainder failure as primary and only the abrupt listener-close failure as a
-related cleanup failure. The
+logs both service close attempts in captured `stdout`. It checks the primary
+remainder failure and its human-readable location in captured `stderr`, and
+that only the abrupt listener-close failure adds a related cleanup entry. The
 [`same-failure`](../../examples/specification/run/http2-service-abrupt-close-same-json/)
 and [`ordered-failures`](../../examples/specification/run/http2-service-abrupt-close-ordered-json/)
 cases distinguish rethrowing the primary failure from attaching two other
-close failures in attempt order. The case at
+close failures in attempt order. The ordered case also checks the structured
+operator location and span. The case at
 `examples/specification/run/http2-service-abrupt-close-child-defer-json/`
 checks that `error.related` includes a close child task's new defer failure
-without repeating the worker's primary failure or its existing note.
+without repeating the worker's primary failure or its existing note. The
+[`nested close unwind`](../../examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/)
+checks that a close failure's nested rethrow of the primary adds only the
+new note, before the listener-close failure.
 `examples/specification/run/http2-service-abrupt-outer-defer-rejoin-json/`
 checks that an enclosing defer does not add a duplicate worker diagnostic but
 still adds a distinct failure with identical text.

@@ -1,7 +1,7 @@
 ---
 role: specification
 authority: normative
-update-when: The veln run command selection, analysis or execution gate, entry argument, runtime diagnostic, stdout, or JSON behavior changes.
+update-when: The veln run command selection, analysis or execution gate, entry argument, runtime diagnostic, stdout, JSON behavior, or checked human run diagnostic evidence changes.
 specification-coverage: usage=#run-command; behavior=#analysis-and-execution-gates; limits=#limits
 ---
 
@@ -277,7 +277,10 @@ from cleanup. The human cases at
 `examples/specification/run/http2-service-abrupt-close-ordered-human/` and
 `examples/specification/run/http2-service-abrupt-close-rethrow-defer-human/` check
 which related lines follow the worker diagnostic on stderr, including a new
-note from a close child task that rejoins the failed worker.
+note from a close child task that rejoins the failed worker. The
+[`nested close unwind`](../../examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-human/)
+checks that the stderr sequence omits the rethrown primary message but keeps
+new notes from that rethrow after the distinct close failure.
 The
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case checks a deep recursive mismatch path through the JSON command boundary.

@@ -1755,6 +1755,10 @@ Expected types flow into holes and subexpressions from:
 - `match` arm results, `if` branch results, and constructor payload bindings
 - record pattern field bindings in `match` arms and `let` statements
 
+An expected result does not select the signature of every compiler-known
+call. See the [private HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table)
+for operand-driven inference through a nested `task::spawn`.
+
 A concrete result from an accepted explicit generic call can determine an
 omitted private return type and an unannotated caller local. Neither position
 requires an expected type from another use. A valid callback annotation inside

@@ -373,8 +373,11 @@ connection result or the earlier failure. If the service loop returns an
 error, the service attempts one listener close and does not accept another
 connection. A typed listener-close error replaces the preceding service
 result, including a stream-close error, while retaining its accepted count.
-The exported `net::accept` operation has no clean-end result, so listener
-exhaustion is not a successful service outcome.
+If the stream close after a returned join fails abruptly instead of returning
+`Err(NetError)`, the failure propagates without a service listener-close
+attempt or another accept. The enclosing owner scope can still release the
+resources. The exported `net::accept` operation has no clean-end result, so
+listener exhaustion is not a successful service outcome.
 
 If the service's join propagates an observed worker failure instead of
 returning a result, `serve_tcp` attempts to close the accepted stream and then
@@ -433,7 +436,11 @@ stream-close error replaces an earlier client outcome and retains its completed
 count. The service keeps ownership of connected streams; the duplex adapter
 does not close them. A pure response handler leaves only
 `net::IO` and `concurrency` on the service expression. A handler with callback
-effects adds that callback row to the same expression.
+effects adds that callback row to the same expression. The response callback
+runs in the service after a successful join, not in the worker. If the callback
+fails abruptly rather than returning an error, the failure propagates without a
+service close or a later request. The enclosing owner scope can still release
+the stream.
 
 If the client's join propagates an observed worker failure instead of
 returning a result, the client attempts to close the current stream once
@@ -1011,8 +1018,9 @@ cases check the JVM join/unwind boundary and the CLI diagnostics. Their traces
 show the owning provider's attempts before its scope performs fallback cleanup.
 The JVM cancellation tests in
 `crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` repeat those
-assertions when cancellation interrupts the service before protected cleanup
-starts. The first stream close must complete an interruptible rendezvous.
+assertions when cancellation is pending on the service after join selects the
+worker failure but before protected cleanup starts. The first stream close
+must complete an interruptible rendezvous.
 The server variant also requests cancellation at stream-close entry and checks
 that it does not interrupt the protected service. The pending-worker schedule
 in `examples/specification/run/http2-service-join-wait-cancellation-json/`

@@ -1004,9 +1004,11 @@ related failure at the same level. Human `run` prints the resulting sequence
 as related cleanup lines;
 [run JSON](run-json.md#runtime-failures) exposes it in `error.related`.
 When the JVM instead prints a host stack trace, the suppressed failures stay
-in that output. Task cancellation waits for the task worker to leave its
-cleanup regions before join reports cancellation. See
-[Effects](effects.md#effect-labels) for the effect boundary during unwinding.
+in that output. `task::cancel` requests cancellation without waiting for
+cleanup. `task::join` waits for the worker to leave its cleanup regions before
+reporting the worker's cancellation. Cancellation of the task performing the
+join can instead unwind that task without waiting for the worker. See the
+[join outcome rules](effects.md#concurrency-calls).
 The backend transfers a successful `begin` value only after that region's
 cleanup completes.
 
