@@ -1,6 +1,4 @@
 use super::*;
-use crate::effect_rows::EffectRowSubstitutions;
-use crate::types::admission::{self, Admission};
 
 impl FunctionChecker<'_> {
     pub(super) fn io_provider_state_operation(&self, callee: &Expr) -> Option<String> {
@@ -64,54 +62,6 @@ impl FunctionChecker<'_> {
         let diagnostics_before = self.diagnostics.len();
         actual.0 = self.infer_expr(arg, Some(&expected));
         actual.1 = self.diagnostics.len() == diagnostics_before;
-    }
-
-    pub(super) fn check_io_provider_state_arguments(
-        &mut self,
-        inferred: &[InferredCallArgument<'_>],
-        origin: &CallOrigin,
-        valid_arity: bool,
-        rows: &EffectRowSubstitutions,
-    ) -> Option<Admission> {
-        let valid_arguments = self.check_inferred_call_arguments(inferred, origin, rows, None);
-        let admission = admission::admit(
-            valid_arity,
-            inferred.iter().all(|(_, _, _, valid)| *valid),
-            inferred
-                .iter()
-                .map(|(_, expected, actual, _)| (&expected.ty, actual)),
-            rows,
-            &self.environment.adts,
-        );
-        #[cfg(test)]
-        admission::assert_agreement("host body", valid_arity && valid_arguments, &admission);
-        let _ = valid_arguments;
-        #[cfg(feature = "typing-oracle")]
-        if let Some(body) = self.observations.as_mut() {
-            body.decision(
-                origin,
-                valid_arity,
-                admission.as_ref(),
-                inferred
-                    .iter()
-                    .map(|(arg, _, actual, valid)| (*arg, actual, *valid)),
-            );
-        }
-        admission
-    }
-
-    pub(super) fn record_io_provider_state_type(
-        &mut self,
-        expr: &Expr,
-        callee: &Expr,
-        return_type: &Type,
-    ) -> bool {
-        let Ok(ground) = crate::semantic_model::GroundType::try_from(return_type.clone()) else {
-            self.reject_incomplete_call_fact(callee);
-            return false;
-        };
-        self.checked_call_types.state.insert(expr.node_id, ground);
-        true
     }
 }
 
