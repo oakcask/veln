@@ -117,6 +117,15 @@ pub fn spawn_shared_shift() -> Task<Int> effects [concurrency]
 	task::spawn_with(shared_shift, 67)
 end
 
+fn shared_shift_with_cleanup(related: Task<Int>) -> Int effects [concurrency]
+	defer fake_effects::join_shared_failure(related)
+	1 << (60 + 7)
+end
+
+pub fn spawn_shared_shift_with_cleanup(related: Task<Int>) -> Task<Int> effects [concurrency]
+	task::spawn_with(shared_shift_with_cleanup, related)
+end
+
 fn independent_shift(count: Int) -> Int
 	1 << count
 end

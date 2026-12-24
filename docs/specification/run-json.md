@@ -82,10 +82,12 @@ with the complete operator-expression span.
 Each recorded cleanup failure contributes one object with
 `kind: "cleanup_failure"` and its runtime `message`. The array uses the
 [cleanup diagnostic order](execution.md#runtime-readiness-and-host-boundaries):
-entries for nested failures follow the failure they are related to, with no
-nested array. If the entry returns an `Err(JoinError)` that carries cleanup
-failures, the report keeps `error.kind: "result"` and lists those failures
-in `related`. Suppressed cleanup failures printed only by the JVM
+entries for nested failures follow their parent failure in a flat sequence.
+If a failure has already appeared, its message is not repeated, but any new
+nested failures still appear at that point in the sequence. If the entry
+returns an `Err(JoinError)` that carries cleanup failures, the report keeps
+`error.kind: "result"` and lists those failures in `related`. Suppressed
+cleanup failures printed only by the JVM
 stay in captured `stderr`; they do not add objects to `related`. The array is
 empty when the failure contributes no related note.
 
@@ -173,8 +175,8 @@ close-attempt order. A join of the same worker outside that service does
 not report that service's close failures. If an enclosing `defer` rejoins the
 worker during the service's unwind, `error.related` does not repeat the worker's
 message or its existing notes. The same rule applies to a rejoin during a
-close's nested unwind: the already-primary message is omitted without dropping
-new related failures from that rethrow. A subsequent owner-scope cleanup
+close's nested unwind, including a rethrow of a failure the worker already
+reported as a related note. A subsequent owner-scope cleanup
 failure is reported separately under the rule above.
 
 A contract failure has `error.kind: "contract"` and details:
@@ -584,8 +586,9 @@ operator location and span. The case at
 checks that `error.related` includes a close child task's new defer failure
 without repeating the worker's primary failure or its existing note. The
 [`nested close unwind`](../../examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/)
-checks that a close failure's nested rethrow of the primary adds only the
-new note, before the listener-close failure.
+checks that a close failure's nested unwind repeats neither the primary nor
+an existing related note. It still reports the new note before the
+listener-close failure.
 `examples/specification/run/http2-service-abrupt-outer-defer-rejoin-json/`
 checks that an enclosing defer does not add a duplicate worker diagnostic but
 still adds a distinct failure with identical text.

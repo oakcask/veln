@@ -279,8 +279,9 @@ from cleanup. The human cases at
 which related lines follow the worker diagnostic on stderr, including a new
 note from a close child task that rejoins the failed worker. The
 [`nested close unwind`](../../examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-human/)
-checks that the stderr sequence omits the rethrown primary message but keeps
-new notes from that rethrow after the distinct close failure.
+checks that stderr preserves the primary location and does not repeat the
+primary or an existing related message. The new note from the nested unwind
+still appears before the listener-close failure.
 The
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case checks a deep recursive mismatch path through the JSON command boundary.

@@ -1,0 +1,27 @@
+fn shift(count: Int) -> Int
+	1 << count
+end
+
+fn rejoin(task: Task<Int>) -> () effects [concurrency]
+	let _ = task::join(task)
+end
+
+fn reject(value: Bool) -> ()
+require value
+	()
+end
+
+fn worker(shared: Task<Int>) -> () effects [concurrency]
+	defer rejoin(shared)
+	defer
+		let _ = shift(71)
+	end
+	defer rejoin(shared)
+	reject(false)
+end
+
+pub fn main() -> Result<(), JoinError> effects [concurrency]
+	let shared = task::spawn_with(shift, 70)
+	let failed = task::spawn_with(worker, shared)
+	task::join(failed)
+end

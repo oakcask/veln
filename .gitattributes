@@ -19,3 +19,4 @@ examples/specification/check/integer-zero-divisor-contextual-evidence/main.veln 
 examples/specification/check/integer-zero-divisor-try-evidence/main.veln text eol=lf
 examples/specification/check/integer-zero-divisor-control-flow/main.veln text eol=lf
 examples/specification/run/http2-service-abrupt-close-ordered-json/main.veln text eol=lf
+examples/test-support/http2_service_effects.veln text eol=lf

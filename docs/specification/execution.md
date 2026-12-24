@@ -989,19 +989,18 @@ cleanup has run. If a contract failure, runtime failure, or cancellation was
 already primary, it remains primary. Distinct cleanup failures are attached
 in execution order as related failures.
 
-If a `defer` rejoins a task and propagates the same failure already being
-unwound, it does not add a second copy of the primary diagnostic. It adds
-only related failures that are not already attached. This also applies when
-one propagation has additional cleanup notes from an
-[HTTP/2 service](http2.md#connection-drivers-and-services). If a related failure
-itself carries the rethrown primary as a note, the JVM omits that note's
-message but still reports its new related failures in order. An independently
-raised failure is distinct even if its diagnostic text matches the primary.
-
 When the JVM renders a Veln diagnostic, it reports each related failure before
 failures attached during its unwind. Those nested notes appear before the next
-related failure at the same level. Human `run` prints the resulting sequence
-as related cleanup lines;
+related failure at the same level. A task failure that propagates more than
+once contributes its message only at its first occurrence, whether as the
+primary failure or as a related note. If a later occurrence carries new
+cleanup failures, the JVM reports them where the repeated message would have
+appeared.
+An independently raised failure is distinct even if its diagnostic text
+matches. This rule also applies to notes from an
+[HTTP/2 service](http2.md#connection-drivers-and-services) close and to notes
+carried by a returned `Err(JoinError)`. Human `run` prints the resulting
+sequence as related cleanup lines;
 [run JSON](run-json.md#runtime-failures) exposes it in `error.related`.
 When the JVM instead prints a host stack trace, the suppressed failures stay
 in that output. `task::cancel` requests cancellation without waiting for
@@ -1857,6 +1856,12 @@ than degrading it to a generic rendered result value.
   [`http2-service-abrupt-outer-defer-rejoin-json`](../../examples/specification/run/http2-service-abrupt-outer-defer-rejoin-json/)
   distinguishes a rejoin of the original worker after service cleanup from a
   join of a different worker whose failure has the same text.
+- The ordinary defer rejoins in
+  [`deferred-cleanup-rejoin-runtime-json`](../../examples/specification/run/deferred-cleanup-rejoin-runtime-json/)
+  and
+  [`deferred-cleanup-rejoin-contract-json`](../../examples/specification/run/deferred-cleanup-rejoin-contract-json/)
+  check that separate unwinds can observe the same failure without reporting
+  it twice, both for a propagated runtime failure and for a returned join error.
 - Cancellation ordering and related cleanup failures are checked by
   [`deferred-cleanup-task-cancellation`](../../examples/specification/run/deferred-cleanup-task-cancellation/),
   [`deferred-cleanup-task-cancellation-failure-human`](../../examples/specification/run/deferred-cleanup-task-cancellation-failure-human/),

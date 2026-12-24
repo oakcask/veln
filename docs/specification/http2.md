@@ -465,12 +465,12 @@ replace the worker failure, add a related diagnostic, or skip the remaining
 close attempts. An abrupt close adds related failures after the worker's
 existing related failures, in close-attempt order. A close that rethrows the
 same worker failure, directly or through a child task it joins, adds only new
-related failures. This also holds when a separate failure in deferred work
-has the rethrown worker failure among its own related notes: the service
-reports that separate failure and any new notes from the rethrow, but does
-not repeat the worker's primary diagnostic. All notes from that close appear
-before failures from the next close. The service preserves the worker's diagnostic
-and does not return a typed `NetworkFailure` or `JoinFailure`.
+related failures. If nested deferred work rethrows a failure the worker
+already carried as a related note, its message is not repeated either. New
+notes from that unwind still appear before failures from the next close,
+according to the [execution cleanup rules](execution.md#runtime-readiness-and-host-boundaries).
+The service preserves the worker's diagnostic and does not return a typed
+`NetworkFailure` or `JoinFailure`.
 
 Cleanup diagnostics from a service close belong to that service invocation,
 even when a close delegates its work to a child task. If the close or its
@@ -1038,8 +1038,9 @@ reports only the worker's own note. The case at
 checks that a second service reports only its own close failures in addition
 to the worker's own note. The nested-defer human and JSON cases at
 `examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-*`
-check that both formats omit a rethrow of the primary while keeping new notes
-from its unwind in order. The later plain join in
+check that both formats preserve the primary location, omit repeated messages
+for the primary and for an existing related failure, and keep the new note
+from the nested unwind before the listener-close failure. The later plain join in
 `examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`
 checks that the other task's stored failure does not gain those notes.
 The [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/)

@@ -171,22 +171,26 @@
     private static java.util.List<Throwable> cleanupRelatedFailures(Throwable failure) {
         java.util.ArrayList<Throwable> related = new java.util.ArrayList<Throwable>();
         java.util.ArrayDeque<Throwable> pending = new java.util.ArrayDeque<Throwable>();
-        java.util.Set<Throwable> seen = java.util.Collections.newSetFromMap(
+        java.util.Set<Throwable> visited = java.util.Collections.newSetFromMap(
             new java.util.IdentityHashMap<Throwable, Boolean>()
         );
-        seen.add(failure);
+        java.util.Set<Object> reportedOrigins = java.util.Collections.newSetFromMap(
+            new java.util.IdentityHashMap<Object, Boolean>()
+        );
+        visited.add(failure);
+        reportedOrigins.add(failureOrigin(failure));
         Throwable[] direct = failure.getSuppressed();
         for (int index = direct.length - 1; index >= 0; index -= 1) {
             pending.push(direct[index]);
         }
         while (!pending.isEmpty()) {
             Throwable next = pending.pop();
-            if (!seen.add(next)) {
+            if (!visited.add(next)) {
                 continue;
             }
-            // A snapshot may already contain a rethrow of this primary under
-            // a distinct failure. Skip its message, not its cleanup notes.
-            if (!sameFailureOrigin(failure, next)) {
+            // Separate snapshots of one failure can carry different notes.
+            // Report its message once, but traverse each snapshot's children.
+            if (reportedOrigins.add(failureOrigin(next))) {
                 related.add(next);
             }
             Throwable[] nested = next.getSuppressed();

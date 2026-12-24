@@ -1,5 +1,5 @@
-# JVM join/unwind and human CLI diagnostic contract: report a nested
-# cleanup failure in order while omitting the already-primary rethrow.
+# JVM join/unwind and human CLI diagnostic contract: omit rethrows of both
+# the primary (67) and the existing note (70), but report the new note (71).
 command = ["run", "main", "main.veln", "fixture_effects.veln", "fake_effects.veln", "http2_service_effects.veln"]
 exit = 1
 
