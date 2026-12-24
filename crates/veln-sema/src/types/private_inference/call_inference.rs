@@ -143,6 +143,15 @@ fn infer_private_non_constructor_call(
     if let Some(return_type) = private_declared_call_return(segments, context) {
         return PrivateExprInference::successful(return_type.clone());
     }
+    if let Some(signature) = crate::call_resolution::type_stdio_call_signature(segments, callee) {
+        return infer_private_fixed_call(
+            &signature.params,
+            signature.variadic.as_ref(),
+            signature.return_type,
+            args,
+            context,
+        );
+    }
     infer_private_prelude_call(segments, args, expected, context).unwrap_or_else(|| {
         // A missing callee is not an incomplete lexical monotype. Retain an
         // unknown for recovery, but do not admit the containing argument.

@@ -98,37 +98,61 @@ fn http2_join_adapter_checks_direct_calls() {
 #[test]
 fn http2_join_adapter_infers_private_result_and_effects_in_core() {
     let result = CoreType::result(CoreType::int(), CoreType::named("JoinError", Vec::new()));
-    for (case, setup, params, call) in [
-        ("typed handle", "", PARAMS, CALL.to_owned()),
+    for (case, setup, params, call, stdio) in [
+        ("typed handle", "", PARAMS, CALL.to_owned(), false),
         (
             "explicit spawn item",
             "fn work() -> Int\n 1\nend\n",
             "stream: NetStream",
             adapter_call("task::spawn<Int>(work), stream, None"),
+            false,
         ),
         (
             "implicit spawn item",
             "fn work() -> Int\n 1\nend\n",
             "stream: NetStream",
             adapter_call("task::spawn(work), stream, None"),
+            false,
         ),
         (
             "implicit spawn_with item",
             "fn work(n: Int) -> Int\n n\nend\n",
             "stream: NetStream",
             adapter_call("task::spawn_with(work, 1), stream, None"),
+            false,
         ),
         (
             "spawn item through a worker block",
             "fn work() -> Int\n 1\nend\n",
             "stream: NetStream",
             adapter_call("begin\n let worker = task::spawn(work)\n worker\nend, stream, None"),
+            false,
+        ),
+        (
+            "stdio in worker block",
+            "",
+            PARAMS,
+            adapter_call("begin\n stdio::println(\"evaluated\")\n worker\nend, stream, None"),
+            true,
+        ),
+        (
+            "stdio in stream block",
+            "",
+            PARAMS,
+            adapter_call("worker, begin\n stdio::println(\"evaluated\")\n stream\nend, None"),
+            true,
+        ),
+        (
+            "stdio in contextual listener block",
+            "",
+            PARAMS,
+            adapter_call("worker, stream, begin\n stdio::println(\"evaluated\")\n None\nend"),
+            true,
         ),
     ] {
-        let module = adapter_caller(
-            veln_stdlib::PACKAGE_NAME,
-            &format!("{setup}fn direct({params})\n let joined = {call}\n joined\nend\n"),
-        );
+        let definitions =
+            format!("{setup}fn direct({params})\n let joined = {call}\n joined\nend\n");
+        let module = adapter_caller(veln_stdlib::PACKAGE_NAME, &definitions);
         let diagnostics = analyze_surface_module(&module);
         assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
         let lowered = lower_checked_surface_module(&module);
@@ -146,8 +170,37 @@ fn http2_join_adapter_infers_private_result_and_effects_in_core() {
         assert_eq!(direct.return_type, result, "{case}");
         let mut effects = direct.effects.clone();
         effects.sort();
-        assert_eq!(effects, ["concurrency", "std::net::IO"], "{case}");
+        let expected_effects = if stdio {
+            &["concurrency", "std::net::IO", "stdio"][..]
+        } else {
+            &["concurrency", "std::net::IO"][..]
+        };
+        assert_eq!(effects, expected_effects, "{case}");
         assert_lowered_adapter_binding(case, &direct.body[0], &result);
+
+        let arguments = if params == PARAMS {
+            "worker, stream, listener"
+        } else {
+            "stream"
+        };
+        let effects_clause = if stdio { " effects [stdio]" } else { "" };
+        let wrapper = adapter_caller(
+            veln_stdlib::PACKAGE_NAME,
+            &format!(
+                "{definitions}pub fn wrapper({params}) -> {RESULT}{effects_clause}\n direct({arguments})\nend\n"
+            ),
+        );
+        let diagnostics = analyze_surface_module(&wrapper);
+        assert_eq!(diagnostics.len(), 2, "{case}: {diagnostics:#?}");
+        for label in ["std::net::IO", "concurrency"] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| {
+                    diagnostic.id == "effect.missing_public"
+                        && diagnostic.message.contains(&format!("`{label}`"))
+                }),
+                "{case}: expected missing `{label}`; got {diagnostics:#?}"
+            );
+        }
     }
 }
 
@@ -234,6 +287,13 @@ fn http2_join_adapter_rejects_wrong_types_without_charging_invocation_effects() 
             "effectful worker",
             "number(), stream, listener",
             "Task<",
+            &["stdio"][..],
+        ),
+        (
+            "typed worker tail after a rejected stdio call",
+            "begin\n stdio::println(1)\n worker\nend, stream, \
+             begin\n stdio::println(\"listener\")\n listener\nend",
+            "String",
             &["stdio"][..],
         ),
         (

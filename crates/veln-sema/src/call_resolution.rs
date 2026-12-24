@@ -163,19 +163,27 @@ fn type_name_path_call_signature(
     }
 }
 
+pub(crate) fn type_stdio_call_signature(
+    segments: &[String],
+    callee: &Expr,
+) -> Option<TypeCallSignature> {
+    let origin = stdio_signature(segments, callee)?;
+    Some(TypeCallSignature {
+        params: vec![Type::string()].into(),
+        variadic: None,
+        return_type: Type::unit(),
+        origin,
+    })
+}
+
 fn type_effect_call_signature(
     callee: &Expr,
     segments: &[String],
     expected: Option<&Type>,
     handle_type: Option<&Type>,
 ) -> Option<TypeCallSignature> {
-    if let Some(origin) = stdio_signature(segments, callee) {
-        return Some(TypeCallSignature {
-            params: vec![Type::string()].into(),
-            variadic: None,
-            return_type: Type::unit(),
-            origin,
-        });
+    if let Some(signature) = type_stdio_call_signature(segments, callee) {
+        return Some(signature);
     }
     if let Some(origin) = concurrency_origin(segments, callee) {
         let (params, return_type) =
