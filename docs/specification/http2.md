@@ -447,8 +447,11 @@ handler-polymorphic and do not select a host network provider.
 
 ### Propagated worker failures
 
-For both services, this cleanup starts only after join obtains a worker
-outcome that it propagates as a failure. An abrupt failure in the
+Both services use the [public join failure classification](effects.md#concurrency-calls)
+for observed worker outcomes. For example, an invalid shift or an `Int`
+remainder by zero propagates and starts this cleanup. A worker contract
+failure, `Int` division by zero, or observed worker cancellation produces a
+returned join error instead. An abrupt failure in the
 [`TaskJoin::waiting` observer](effects.md#scoped-host-adapters) or cancellation
 that unwinds the waiting service before it obtains the outcome does not
 start these close attempts. Abrupt failures elsewhere, such as in server
@@ -467,9 +470,12 @@ prevent the server from attempting the listener close.
 | Returns `Ok(())` or `Err(NetError)` | Adds no related note. |
 | Fails abruptly | Adds related notes in [cleanup execution order](execution.md#cleanup-failure-diagnostics), subject to the filtering rule below. |
 
-Each abrupt close omits failures already represented by the worker's primary
-diagnostic or by the related notes the worker had when join observed its
-outcome. This also applies to a repeated failure nested under a different
+Each abrupt close omits a Veln runtime failure if the same failure is
+already represented by the worker's primary diagnostic or by a related note
+the worker had when join observed its outcome. Matching message text does not
+make two failures the same. A note without a Veln runtime failure identity,
+such as a note from a contract failure, does not participate in this filter.
+A repeated runtime failure is omitted even when nested under a different
 cleanup failure. New notes nested under an omitted note retain their original
 order. The stream close's notes precede the listener close's notes. This
 filter does not merge separate notes about another worker that distinct
@@ -492,8 +498,7 @@ The service does not retry a close. Any fallback cleanup by the
 [owner scope](standard-library-networking.md#network-operation-boundary) is
 separate and uses ordinary unwind rules. A later join can report a note
 added by that independent cleanup without reporting notes added by the
-service. The service path does not return a typed `NetworkFailure` or
-`JoinFailure` and does not change the [`task::join` failure classification](effects.md#concurrency-calls).
+service. This abrupt path does not return a typed `NetworkFailure` or `JoinFailure`.
 If join returns `Err(JoinError)`, the service instead uses its existing typed
 `JoinFailure` path and typed close-error precedence.
 

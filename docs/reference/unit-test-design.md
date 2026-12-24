@@ -176,9 +176,7 @@ independently. Fewer lines do not establish a faster build.
   without incremental compilation under the test profile. Compare the same
   test targets before and after the prototype, including linking and peak
   memory. Keep instrumentation, toolchain and parallelism fixed. Run builds
-  serially. In CI, a suite that explicitly selects `veln-sema` uses one
-  nextest build job, with or without coverage, to stay within the build
-  memory limit. The build job limit does not reduce test execution parallelism.
+  serially.
 - **Execution:** Sum nextest JUnit testcase durations by binary across shards.
   Estimate saved work from removable inputs separately from avoided process
   launches and fixture initializations. Do not count startup twice when using
@@ -212,6 +210,21 @@ and failed trials with reasons, and consecutive misses. Compare repeated CI
 build and execution measurements with the baseline as changes land. End the
 rollout when candidates run out or ten consecutive mapped families miss the
 criteria. Before stopping, revisit misses that a new helper could change.
+
+### CI nextest limits
+
+With or without coverage, a CI nextest suite that explicitly selects
+`veln-sema`, including a package group, uses one build job to stay within the
+memory limit. The build job limit does not reduce test execution parallelism.
+
+| Suite | Guard for build and tests combined | GitHub Actions job limit |
+| --- | --- | --- |
+| Selects `veln-sema` | 11 minutes | 13 minutes |
+| Other nextest suites | 9 minutes | 10 minutes |
+
+Both use the same 4 GiB memory guard. The job limit leaves time outside the
+command guard for setup and artifact handling. These are CI limits, not the
+manual review budgets below.
 
 ### Review budgets
 

@@ -80,6 +80,18 @@ the argument with `constraint: "call_argument"`. Assigning the checked
 `Option<Int>` result of `int::from_float` to an `Int` binding reports
 `type.mismatch` at the initializer with `constraint: "assignable"`.
 
+Calling the [private HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table)
+with the wrong number of arguments reports `core.call_arity_mismatch` at the
+complete call expression. The details contain `phase: "type"`,
+`reason: "call_arity_mismatch"`, and the call expression's `node_id`.
+`details.facts.expected_argument_count` is `3`, and `actual_argument_count`
+is the supplied count. There is no related declaration note for this intrinsic.
+The semantic regression in
+`crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
+checks the diagnostic ID and count message. The producer in
+`crates/veln-sema/src/analysis/body/prelude_calls.rs` defines the structured
+fields.
+
 A function type binder that shadows a visible type reports
 `name.type_parameter_shadow` at the binder. Its details identify the
 `name_resolution` phase, `function_type_parameter` boundary, binder `name`,

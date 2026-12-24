@@ -21,9 +21,9 @@ also states it.
   observed worker failures so both propagate the remaining non-cancellation
   failures. The
   [HTTP/2 services](../specification/http2.md#propagated-worker-failures)
-  already clean up owned resources for failures that propagate today. Verify
-  that newly propagated failures take the existing cleanup path, and audit
-  other resource-owning join callers.
+  already attempt to close owned resources for failures that propagate today.
+  Verify that newly propagated failures take the existing cleanup path, and
+  audit other resource-owning join callers.
 - [Never Results and Process Termination](process-exit-divergence.md): add the
   `Never` bottom type and retain non-returning results through process exits,
   wrappers, function values, inference, and published interfaces, without

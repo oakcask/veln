@@ -210,8 +210,8 @@ points to the innermost unmatched opener. A fixed-width Unicode escape that is
 cut short by end of input, LF, or CRLF fails on the line where that escape
 begins.
 
-The table-driven `manifest_*` tests in `toolchain_harness.rs` are the
-executable evidence for string forms, escapes, folding, quote runs,
+The table-driven `manifest_*` tests in the `toolchain_harness` test target
+are the executable evidence for string forms, escapes, folding, quote runs,
 indentation and closing delimiters, physical-newline equivalence, schema
 selected string arrays, field-directed containers, trailing tokens, and exact
 error lines. The complete harness target checks existing cases against their
@@ -362,10 +362,10 @@ manifest loading before skip evaluation, fixture copying, or command startup.
 Failures identify the indexed message when the malformed input follows a
 complete preceding array element. Failures identify the JSON value position
 when a parsed value supplies that context. The `manifest_jsonrpc_*` tests in
-`toolchain_harness.rs` are the executable evidence for the accepted envelope
-matrix, exact framing, recursive expansion, resource boundaries, and lifecycle
-ordering. Existing `stdin`, `stdin_file`, and raw `.raw` framing cases keep
-their prior behavior.
+the `toolchain_harness` test target are the executable evidence for the accepted
+envelope matrix, exact framing, recursive expansion, resource boundaries, and
+lifecycle ordering. Existing `stdin`, `stdin_file`, and raw `.raw` framing
+cases keep their prior behavior.
 
 Use repeatable `[[lsp_assert]]` sections to check decoded JSON-RPC messages
 from `veln lsp` stdout. Each section selects exactly one response with `id`, or
@@ -443,8 +443,9 @@ not hide later command-result failures for the same run. Repeated invocations
 decode and assert their own streams; failures are reported by run and manifest
 assertion order. The
 `decoded_lsp_*`, `raw_stdout_and_decoded_lsp_*`, and
-`repeated_run_failures_*` tests in `toolchain_harness.rs` cover the transport,
-selector, pointer, operation, independence, and aggregation boundaries.
+`repeated_run_failures_*` tests in the `toolchain_harness` test target cover
+the transport, selector, pointer, operation, independence, and aggregation
+boundaries.
 
 The `publish-diagnostics`, `semantic-tokens`,
 `semantic-tokens-unsaved-change`,
@@ -561,11 +562,12 @@ results retain each adapter's existing placement policy: LSP prepends the
 declaration, while MCP includes it in the URI-and-range sort before pagination.
 
 The `decoded_mcp_jsonl_*` and `manifest_mcp_assertions_*` tests in
-`toolchain_harness.rs` cover MCP JSONL decoding, ID selection, pointer
-escaping, equality, ordered arrays, length, missing paths, dynamic workspace
-URIs, and rejection boundaries. The `definition-workspace` MCP specification
-case uses decoded MCP assertions for response IDs 3 through 11 and keeps raw
-stdout fragments only for incidental initialization and tool discovery text.
+the `toolchain_harness` test target cover MCP JSONL decoding, ID selection,
+pointer escaping, equality, ordered arrays, length, missing paths, dynamic
+workspace URIs, and rejection boundaries. The `definition-workspace` MCP
+specification case uses decoded MCP assertions for response IDs 3 through 11
+and keeps raw stdout fragments only for incidental initialization and tool
+discovery text.
 The `rename-*` MCP specification cases use decoded assertions for exact edit
 locations and ordering, domain failures, empty boundary results, and
 state-preservation checks. The saved-workspace case also uses JSON sidecars to
@@ -770,10 +772,10 @@ points into shared fixture source, pin that source rather than its copy in
 the case project. The `case-text/` rule does not apply to source files outside
 that directory.
 
-The `manifest_sidecar_*` tests in `toolchain_harness.rs` are the executable
-evidence for sidecar path grammar, link rejection, operand cardinality, UTF-8
-validation before skip evaluation, exact text comparison, snapshot timing, and
-lifecycle ordering.
+The `manifest_sidecar_*` tests in the `toolchain_harness` test target are the
+executable evidence for sidecar path grammar, link rejection, operand
+cardinality, UTF-8 validation before skip evaluation, exact text comparison,
+snapshot timing, and lifecycle ordering.
 
 Use `[[binary_fixture]]` and `[[output_chunk_list]]` only for test-owned binary
 fixture evidence. Binary fixture records compare named program-output lines

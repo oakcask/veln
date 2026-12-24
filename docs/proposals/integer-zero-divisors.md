@@ -40,9 +40,9 @@ computation outcomes should return those values.
 
 The [HTTP/2 services](../specification/http2.md#propagated-worker-failures)
 already attempt to close owned resources for worker failures that propagate
-today. The private HTTP/2 join adapter classifies observed worker failures
-separately from public `task::join`. Apply the proposed classification to
-both boundaries. Verify that newly propagated failures take the existing
+today. The private HTTP/2 join adapter and public `task::join` implement the
+same classification at separate boundaries. Apply the proposed classification
+to both. Verify that newly propagated failures take the existing
 HTTP/2 cleanup path, retain their category and available locations, and keep
 service cleanup notes local to each propagation. Keep the existing controls
 for failures that propagate today. Audit other standard-library join callers
@@ -63,7 +63,8 @@ for resources they release only on returned outcomes.
 The task result signature is unchanged; the changed join failure projection
 is a runtime boundary, not a new typing rule. Require independent JVM evidence
 for contract and host failures, nested joins, cancellation/interruption
-controls, and cleanup preservation. Update existing task companions that
+controls, and cleanup preservation. Check each newly propagated failure
+category at both join boundaries. Update existing task companions that
 currently expect a contract failure to become a join error. Companion coverage
 does not replace the independently identified host-boundary cases above.
 Use a binding-sourced zero for the JVM division-through-join regression so
