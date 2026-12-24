@@ -8,7 +8,8 @@
     private static final ThreadLocal<Http2CloseScope> HTTP2_CLOSE_SCOPE = new ThreadLocal<>();
 
     // A Veln task spawned by a close handler inherits diagnostic isolation,
-    // but not cancellation protection. It stops inheriting when the attempt ends.
+    // but not cancellation protection. The scope spans all close attempts for
+    // this worker failure so one close can hand a child off to the next.
     private static final class Http2CloseScope {
         private final Http2CloseScope parent;
         private volatile boolean active = true;
@@ -976,15 +977,20 @@
         RuntimeFailure primary = workerFailure.copyForHttp2Unwind();
         primary.http2WorkerOrigins = http2WorkerOrigins(primary);
         primary.containsHttp2Cleanup = true;
+        Http2CloseScope scope = new Http2CloseScope(activeHttp2Close());
         TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
         if (cancellation != null) cancellation.beginFailureCleanup();
         try {
+            HTTP2_CLOSE_SCOPE.set(scope);
             primary = closeAfterWorkerFailure(primary, "close_stream", stream);
             Option listening = (Option) listener;
             if (listening.some) {
                 primary = closeAfterWorkerFailure(primary, "close_listener", listening.value);
             }
         } finally {
+            scope.active = false;
+            if (scope.parent == null) HTTP2_CLOSE_SCOPE.remove();
+            else HTTP2_CLOSE_SCOPE.set(scope.parent);
             if (cancellation != null) cancellation.endFailureCleanup();
         }
         return primary;
@@ -993,17 +999,11 @@
     private static RuntimeFailure closeAfterWorkerFailure(
         RuntimeFailure primary, String operation, Object resource
     ) {
-        Http2CloseScope scope = new Http2CloseScope(activeHttp2Close());
-        HTTP2_CLOSE_SCOPE.set(scope);
         try {
             // This is the same ownership-checked dispatch as the source net facade.
             perform("std::net::IO", operation, new Object[] { resource });
         } catch (Throwable cleanup) {
             return (RuntimeFailure) attachCleanupFailure(primary, cleanup, primary.http2WorkerOrigins);
-        } finally {
-            scope.active = false;
-            if (scope.parent == null) HTTP2_CLOSE_SCOPE.remove();
-            else HTTP2_CLOSE_SCOPE.set(scope.parent);
         }
         return primary;
     }

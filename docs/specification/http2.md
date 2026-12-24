@@ -484,10 +484,12 @@ filter does not merge separate notes about another worker that distinct
 
 Service close notes belong to this propagation, not to the worker's stored
 outcome. A separate join does not report notes added by the service, and a
-later service invocation reports its own close failures. The isolation also
-applies if the close delegates to a child task or joins a different worker:
-service close notes do not enter the stored outcomes of tasks joined during
-the close.
+later service invocation reports its own close failures. The isolation covers
+both server close attempts as one cleanup sequence. This includes failures
+that propagate through listener close from a child task started by stream
+close. The service reports such failures under the filtering rule above
+without changing the stored outcome of another task the child joined. The
+same isolation applies when a close joins a worker directly.
 
 When an enclosing `defer` propagates a service failure, the ordinary cleanup
 diagnostic rules apply whether the primary failure or the failure from the
@@ -1048,6 +1050,11 @@ service API behavior:
   case observes a note from the owner fallback but none from the service:
   `examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`
   and `examples/specification/run/http2-service-abrupt-shared-worker-after-cleanup-json/`.
+- The close-handoff cases check both diagnostics when a child task passes
+  from stream close to listener close. Both verify the same ordered provider
+  trace with no later accept:
+  `examples/specification/run/http2-service-abrupt-close-handoff-json/case.toml`
+  and `examples/specification/run/http2-service-abrupt-close-handoff-independent-join-json/case.toml`.
 - The [JVM debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
   check when cancellation is shielded and when cancellation or a failing
   wait observer prevents the service from entering worker-failure cleanup.

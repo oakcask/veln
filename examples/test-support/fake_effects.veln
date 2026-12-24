@@ -521,11 +521,16 @@ pub handler http2_join_wait_network(state: { tx : Sender<Dict<String, String>>, 
 	end
 end
 
+pub type Http2CloseHandoff
+	pub Http2CloseHandoff(child: Task<Int>, release: Sender<()>)
+end
+
 pub type Http2SharedClose
 	pub Rethrow
 	pub RethrowWithDefer(count: Int)
 	pub RethrowInChildWithDefer(count: Int)
 	pub RethrowInChildWithOwnerRetry(count: Int, owner_count: Int)
+	pub RethrowAcrossCloses(nested: Task<Int>, send: Sender<Http2CloseHandoff>, receive: Receiver<Http2CloseHandoff>)
 	pub RethrowWithNestedDefer(nested: Task<Int>)
 	pub FailWithRepeatedDefer(nested: Task<Int>, rejoin_as_primary: Bool)
 end
@@ -559,6 +564,29 @@ fn rethrow_shared_in_child(task: Task<Int>, count: Int) -> () effects [concurren
 	join_shared_failure(child)
 end
 
+fn rethrow_after_release(context: { task : Task<Int>, release : Receiver<()> }) -> Int effects [concurrency]
+	let _ = channel::recv(context.release)
+	rethrow_with_defer(context.task, 71)
+	0
+end
+
+fn hand_off_close_child(nested: Task<Int>, send: Sender<Http2CloseHandoff>) -> () effects [concurrency]
+	let release = channel::bounded<()>(1)
+	let child = task::spawn_with(rethrow_after_release, { task: nested, release: release.rx })
+	let _ = channel::send(send, Http2CloseHandoff(child, release.tx))
+	()
+end
+
+fn join_close_child(receive: Receiver<Http2CloseHandoff>) -> () effects [concurrency]
+	match channel::recv(receive)
+		Some(Http2CloseHandoff(child, release)) => begin
+			let _ = channel::send(release, ())
+			join_shared_failure(child)
+		end
+		None => ()
+	end
+end
+
 fn rethrow_independent_close(task: Task<Int>, nested: Task<Int>) -> () effects [concurrency]
 	defer rethrow_with_defer(task, 71)
 	join_shared_failure(nested)
@@ -570,6 +598,7 @@ fn rethrow_from_close(task: Task<Int>, plan: Http2SharedClose) -> () effects [co
 		RethrowWithDefer(count) => rethrow_with_defer(task, count)
 		RethrowInChildWithDefer(count) => rethrow_shared_in_child(task, count)
 		RethrowInChildWithOwnerRetry(count, _) => rethrow_shared_in_child(task, count)
+		RethrowAcrossCloses(nested, send, _) => hand_off_close_child(nested, send)
 		RethrowWithNestedDefer(nested) => begin
 			defer rethrow_independent_close(task, nested)
 			join_shared_failure(task)
@@ -635,19 +664,26 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 				let _ = 1 << count
 				success("", "", "")
 			end
-			SharedWorkerFailure(task, close_plan) => begin
-				if operation == "close_stream"
-					rethrow_from_close(task, close_plan)
-				else
-					join_shared_failure(task)
+			SharedWorkerFailure(task, close_plan) => if operation == "close_stream"
+				rethrow_from_close(task, close_plan)
+				match close_plan
+					RethrowAcrossCloses(_, _, _) => success("", "", "")
+					_ => failure(subject, "", "", "forced_failure", "before_operation", 0, 0, 0, "shared join should rethrow")
 				end
+			else
+				join_shared_failure(task)
 				failure(subject, "", "", "forced_failure", "before_operation", 0, 0, 0, "shared join should rethrow")
 			end
 		end
 	else if server and operation == "close_listener" and attempt == 1
 		put(state, recorded)
-		let count = 65
-		let _ = 1 << count
+		match stream_close
+			SharedWorkerFailure(_, RethrowAcrossCloses(_, _, receive)) => join_close_child(receive)
+			_ => begin
+				let count = 65
+				let _ = 1 << count
+			end
+		end
 		success("", "", "")
 	else if not server and begins(operation, "read") and attempt == 2
 		put(state, recorded)
