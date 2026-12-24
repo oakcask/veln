@@ -459,26 +459,31 @@ close handler that spawns a separate task does not shield that task from its
 own cancellation. The protection ends before the enclosing unwind resumes.
 
 The worker failure remains primary, with its original category, available
-locations, payload, and existing related notes. A close that returns `Err(NetError)`
-does not add a note or prevent a remaining close attempt. An abrupt close
-follows the existing
-[deferred-cleanup failure ordering](execution.md#runtime-readiness-and-host-boundaries).
-A close failure does not repeat the original worker diagnostic or its existing
-related notes. This applies even when a close failure contains a rejoin of the
-worker inside its own related notes. Omitting a repeated diagnostic does not
-omit any new notes nested under it. New notes from the close's unwind retain
-their order and appear before notes from the next close. Independently raised
-failures remain distinct even when their messages match. If two ordinary
-`defer` registrations in a close report the same unrelated task failure, both
-related notes appear.
+locations, payload, and existing related notes. A failed stream close does not
+prevent the server from attempting the listener close.
 
-Close notes and notes added by an enclosing unwind to this propagation do
-not change the original worker's stored outcome. This also holds when an
-enclosing `defer` attaches the service failure to a different primary
-failure. An enclosing `defer` that rejoins the same worker does not add
-a second copy of the primary diagnostic to the service propagation. A
-distinct failure with the same message still contributes its own note. An
-independent join of the original worker sees only the worker's own notes.
+| Close outcome | Effect on the propagating diagnostic |
+| --- | --- |
+| Returns `Ok(())` or `Err(NetError)` | Adds no related note. |
+| Fails abruptly | Adds related notes in [cleanup execution order](execution.md#runtime-readiness-and-host-boundaries), subject to the filtering rule below. |
+
+Each abrupt close omits failures already represented by the worker's primary
+diagnostic or by the related notes the worker had when join observed its
+outcome. This also applies to a repeated failure nested under a different
+cleanup failure. New notes nested under an omitted note retain their original
+order. The stream close's notes precede the listener close's notes. Matching
+messages do not make independently raised failures the same failure. If two
+ordinary `defer` registrations in a close report the same unrelated task
+failure, both notes appear.
+
+Close notes belong to this propagation, not to the stored task outcome. A
+separate join of the same worker still observes its original failure and
+related notes. A later service invocation that observes that worker's failure
+starts with the same original notes and reports its own close failures. This
+isolation also holds when an unwind with an enclosing `defer` attaches the
+service failure to another primary failure. If an enclosing `defer` instead
+rejoins the original worker while the service is unwinding, it does not add
+another copy of that worker's primary diagnostic.
 
 The service does not retry a close; any fallback cleanup by the
 [owner scope](standard-library-networking.md#network-operation-boundary) is
@@ -1001,34 +1006,30 @@ public effect boundary. The
 case is the control for a worker contract failure that still returns a typed
 `JoinFailure`.
 
-The `examples/specification/run/http2-service-abrupt-join-cleanup-json/case.toml`
-and `examples/specification/run/http2-client-service-abrupt-reuse-cleanup-json/case.toml`
-run cases check the JVM join/unwind boundary and the original CLI diagnostic.
-Scoped network fakes record the service's close attempts before any owner
-fallback cleanup. The
-[`http2-service-abrupt-close-ordered-human`](../../examples/specification/run/http2-service-abrupt-close-ordered-human/)
-and
-[`http2-service-abrupt-close-ordered-json`](../../examples/specification/run/http2-service-abrupt-close-ordered-json/)
-cases check the worker's original diagnostic and related close failures in
-attempt order in both CLI modes. The
-[`nested worker rejoin`](../../examples/specification/run/http2-service-abrupt-close-nested-worker-rejoin-json/)
-and [`repeated defer`](../../examples/specification/run/http2-service-abrupt-close-repeated-defer-json/)
-cases distinguish a re-imported worker diagnostic from separate notes about
-an unrelated task failure. The
-`examples/specification/run/http2-service-abrupt-outer-unwind-isolation-json/case.toml`
-checks that a separate join still sees only the worker's own notes after the
-service failure is attached to another failure. The
-`examples/specification/run/http2-service-abrupt-close-child-defer-json/case.toml`
-checks that a new cleanup note is kept when a close delegates the rethrow to
-a child task. The
-`examples/specification/run/http2-service-abrupt-outer-defer-rejoin-json/case.toml`
-checks that an enclosing defer can rejoin the worker without repeating its
-diagnostic, while two preexisting snapshots of an unrelated failure remain
-distinct. The JVM integration cases in
-`crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` check that the
-close attempts are shielded from cancellation after the worker failure is
-selected, and that neither a pre-outcome cancellation nor a failing wait
-observer starts those attempts.
+The JVM join boundary and its CLI diagnostics are checked separately from
+service API behavior:
+
+- The server and reused-client unwind cases observe service close attempts
+  before any owner fallback cleanup:
+  `examples/specification/run/http2-service-abrupt-join-cleanup-json/` and
+  `examples/specification/run/http2-client-service-abrupt-reuse-cleanup-json/`.
+- The ordered-close cases preserve the worker's original diagnostic and list
+  close failures in attempt order in both modes:
+  `examples/specification/run/http2-service-abrupt-close-ordered-human/` and
+  `examples/specification/run/http2-service-abrupt-close-ordered-json/`.
+- The nested-rejoin and repeated-defer cases distinguish incoming repetitions
+  of the worker's diagnostic and notes from new close failures and independent
+  defer registrations:
+  `examples/specification/run/http2-service-abrupt-close-nested-worker-rejoin-json/`,
+  `examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/`,
+  and `examples/specification/run/http2-service-abrupt-close-repeated-defer-json/`.
+- The second-service and outer-unwind cases check that close notes do not leak
+  into a later service invocation or a later ordinary join:
+  `examples/specification/run/http2-service-abrupt-close-rethrow-defer-second-service-json/`
+  and `examples/specification/run/http2-service-abrupt-outer-unwind-isolation-json/`.
+- The [JVM debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
+  check when cancellation is shielded and when cancellation or a failing
+  wait observer prevents the service from entering worker-failure cleanup.
 
 The CLI protocol suites cover command diagnostics rather than adapter API
 permutations. Representative frame, connection, and HPACK inputs live under

@@ -2055,12 +2055,23 @@ independently of the result context. The [`task_cancel_signature` and
 check cancellation and error classification from the task operand and the
 fixed error signature, respectively.
 
-`task::join` waits for completion and returns `Ok(value)` when the task returns
-normally. Cancellation, interruption, contract failure, and another
-non-runtime task failure return `Err(JoinError)`. An ordinary runtime failure
-from the task crosses the join boundary as that runtime failure instead of
-becoming a join error. Failure message text does not change this
-classification. If a task fails because of `Int` division by zero,
+`task::join` waits for the worker. If the worker returns a value, join returns
+`Ok(value)`, including `Ok(Err(error))` for an application result, unless a
+cancellation request has been recorded for the worker. Such a request takes
+precedence over a returned value and yields a cancelled `Err(JoinError)`.
+An observed worker cancellation also yields a cancelled `Err(JoinError)`.
+A worker contract failure or another worker failure outside the ordinary
+Veln runtime-failure boundary yields a non-cancelled `Err(JoinError)`.
+An ordinary runtime failure from the worker propagates as that failure, even
+if cancellation was requested for the worker. Failure message text does not
+change this classification.
+
+If the join wait is interrupted without delivering cancellation to the
+waiting task, join returns a non-cancelled `Err(JoinError)`. If the wait
+delivers cooperative cancellation to the waiting task itself, that task
+unwinds through its own cleanup instead of returning a join result.
+
+If a task fails because of `Int` division by zero,
 `task::join` returns a non-cancelled `Err(JoinError)` without emitting a
 division diagnostic. This applies even to a division that would produce a
 [located diagnostic](execution.md#runtime-readiness-and-host-boundaries) if it
@@ -2075,13 +2086,16 @@ that obtains the error still contributes its own effects. The
 companion tests in `crates/veln-stdlib/veln/host_effects.test.veln` exercise
 this distinction with cancellation and contract failure.
 
-`task::cancel` requests cancellation by interrupting the task and returns
-`()`. The first call that observes an incomplete task claims cancellation
+`task::cancel` requests cancellation and returns `()` without waiting for the
+task. The first call that observes an incomplete task claims cancellation
 atomically. Concurrent or later calls do not send another interruption,
-including while the task is running deferred cleanup. A call that observes an already completed
-task has no effect. Cancellation is cooperative at the JVM runtime boundary,
-and [execution](execution.md#runtime-readiness-and-host-boundaries) specifies
-cleanup completion before `task::join` reports cancellation.
+including while the task is running deferred cleanup. A call that observes an
+already completed task has no effect. The JVM normally interrupts the worker
+when it records the request. It can defer the interruption during
+[protected HTTP/2 close attempts](http2.md#propagated-worker-failures).
+Cancellation is cooperative, and
+[execution](execution.md#runtime-readiness-and-host-boundaries) specifies
+cleanup completion before `task::join` reports worker cancellation.
 
 Executable-command reachability also follows bare and `use`-alias qualified
 function declaration values in reachable expressions, public function aliases,
@@ -2170,6 +2184,12 @@ described in the network and time sections.
   and [`declared effect`](../../examples/specification/check/generic-cross-package-source-identity-effect-declared/)
   cases verify public effect requirements through real dependency loading with
   equal package-relative source names and call positions.
+- Task join classification: `crates/veln-backend-jvm/test-support/JoinReturnedValueHarness.java`
+  checks ordinary and nested result values and work that returns normally
+  after a cancellation request. The
+  [HTTP/2 debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
+  distinguish cancellation of the waiter from cancellation during protected
+  close attempts.
 - Compiler-known signatures: `crates/veln-sema/src/standard_symbols/`.
 - Imported nominal payload identity through channel endpoint fields:
   [`inferred-call import tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/imports.rs)
