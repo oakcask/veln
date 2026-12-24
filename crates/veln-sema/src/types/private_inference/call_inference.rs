@@ -8,7 +8,7 @@ use constructor_calls::infer_private_constructor_call;
 
 mod fixed_arguments;
 use fixed_arguments::{
-    infer_private_fixed_call, infer_private_input_call, infer_private_monomorphic_arguments,
+    infer_private_fixed_call, infer_private_http2_join_call, infer_private_monomorphic_arguments,
 };
 
 mod ordinary_calls;
@@ -346,11 +346,6 @@ fn infer_private_prelude_call(
             signature, args, expected, context,
         ));
     }
-    if matches!(segments, [module, name] if module == "task" && name == "spawn") {
-        return Some(infer_private_input_call(args, context, |job| {
-            crate::effects::task_spawn_signature(expected, job, None)
-        }));
-    }
     let (params, return_type) = match segments {
         [name] => crate::prelude::prelude_signature(name, expected)?,
         _ => {
@@ -368,11 +363,7 @@ fn infer_private_prelude_call(
     };
     if matches!(segments, [_, name] if name == crate::standard_symbols::HTTP2_JOIN_WITH_NETWORK_CLEANUP)
     {
-        return Some(infer_private_input_call(
-            args,
-            context,
-            crate::effects::http2_join_signature,
-        ));
+        return Some(infer_private_http2_join_call(args, context));
     }
     Some(infer_private_fixed_call(
         &params,

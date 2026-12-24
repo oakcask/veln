@@ -17,7 +17,7 @@ mod concurrency;
 
 pub(crate) use concurrency::{
     HTTP2_JOIN_ARITY, concurrency_signature, core_concurrency_signature, http2_join_signature,
-    is_receive_or_selection, receive_evidence, task_spawn_signature,
+    is_receive_or_selection, receive_evidence,
 };
 
 pub(crate) const KNOWN_EFFECT_LABELS: &[&str] = &[

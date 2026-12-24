@@ -18,15 +18,15 @@ pub(super) fn infer_private_fixed_call(
 
 // Infer the evidence operand once, without a result-derived expectation.
 // The entire call, including this operand, commits only after admission.
-pub(super) fn infer_private_input_call(
+pub(super) fn infer_private_http2_join_call(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
-    signature: impl FnOnce(Option<&Type>) -> (Vec<Type>, Type),
 ) -> PrivateExprInference {
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
     let first = args.first().map(|arg| context.infer_outcome(arg, None));
-    let (params, result) = signature(first.as_ref().map(|outcome| &outcome.ty));
+    let (params, result) =
+        crate::effects::http2_join_signature(first.as_ref().map(|outcome| &outcome.ty));
     let recovery_only =
         finish_private_monomorphic_arguments(&params, None, args, context, failures, first);
     PrivateExprInference {

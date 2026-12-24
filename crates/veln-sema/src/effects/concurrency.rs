@@ -368,7 +368,7 @@ fn task_signature<T: SignatureType>(
     explicit_context: Option<&T>,
 ) -> Option<(Vec<T>, T)> {
     match name {
-        "spawn" => Some(task_spawn_signature(expected, handle_type, explicit_item)),
+        "spawn" => task_spawn_signature(expected, handle_type, explicit_item),
         "spawn_with" => {
             task_spawn_with_signature(expected, handle_type, explicit_item, explicit_context)
         }
@@ -378,20 +378,20 @@ fn task_signature<T: SignatureType>(
     }
 }
 
-pub(crate) fn task_spawn_signature<T: SignatureType>(
+fn task_spawn_signature<T: SignatureType>(
     expected: Option<&T>,
     handle_type: Option<&T>,
     explicit_item: Option<&T>,
-) -> (Vec<T>, T) {
+) -> Option<(Vec<T>, T)> {
     let item = inferred_task_item(expected, handle_type, explicit_item);
-    (
+    Some((
         vec![T::function(
             Vec::new(),
             item.clone(),
             function_effects(handle_type),
         )],
         T::named("Task", vec![item]),
-    )
+    ))
 }
 
 fn task_spawn_with_signature<T: SignatureType>(

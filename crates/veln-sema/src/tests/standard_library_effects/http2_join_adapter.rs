@@ -105,11 +105,10 @@ fn http2_join_adapter_infers_private_result_and_effects_in_core() {
         ),
         (
             "explicit spawn item",
-            private_spawn_caller("task::spawn<Int>(work)"),
-        ),
-        (
-            "inferred spawn item",
-            private_spawn_caller("task::spawn(work)"),
+            "fn work() -> Int\n 1\nend\n\
+             fn direct(stream: NetStream)\n\
+              let joined = prelude_builtin::http2_join_with_network_cleanup(task::spawn<Int>(work), stream, None)\n\
+              joined\nend\n".to_string(),
         ),
     ] {
         let module = adapter_caller(veln_stdlib::PACKAGE_NAME, &definitions);
@@ -147,20 +146,15 @@ fn http2_join_adapter_infers_private_result_and_effects_in_core() {
     }
 }
 
-fn private_spawn_caller(handle: &str) -> String {
-    format!(
-        "fn work() -> Int\n 1\nend\n\
-         fn direct(stream: NetStream)\n\
-          let joined = prelude_builtin::http2_join_with_network_cleanup({handle}, stream, None)\n\
-          joined\nend\n"
-    )
-}
-
 #[test]
-fn http2_join_adapter_rejects_an_ill_typed_inferred_spawn() {
+fn http2_join_adapter_rejects_a_non_task_operand() {
     let module = adapter_caller(
         veln_stdlib::PACKAGE_NAME,
-        &private_spawn_caller("task::spawn(1)"),
+        &format!(
+            "fn direct(stream: NetStream) -> {RESULT}\n\
+              prelude_builtin::http2_join_with_network_cleanup(1, stream, None)\n\
+             end\n"
+        ),
     );
     let diagnostics = analyze_surface_module(&module);
     assert!(

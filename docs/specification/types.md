@@ -1757,7 +1757,7 @@ Expected types flow into holes and subexpressions from:
 
 An expected result does not select the signature of every compiler-known
 call. See the [private HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table)
-for operand-driven inference through a nested `task::spawn`.
+for inference from a typed task operand.
 
 A concrete result from an accepted explicit generic call can determine an
 omitted private return type and an unannotated caller local. Neither position
