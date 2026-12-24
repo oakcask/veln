@@ -482,7 +482,7 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 	let current = take(state)
 	let key = join(["http2_attempts:", operation])
 	let attempt = number(current, key) + 1
-	let recorded = if begins(operation, "resolve")
+	let recorded: Dict<String, String> = if begins(operation, "resolve")
 		current
 	else
 		let trace = join([get(current, "http2_attempts"), operation, " ", subject, "\n"])
