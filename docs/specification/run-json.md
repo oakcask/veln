@@ -77,8 +77,8 @@ fallback can add `runtime.invalid_shift_count` details when the primary
 message matches the invalid-shift message format.
 
 Every structured `error` includes a `related` array. A zero-divisor remainder
-failure and a located division or shift failure include an `operation` note
-with the complete operator-expression span.
+failure and a located division or shift failure put the `operation` note with
+the complete operator-expression span before any cleanup notes.
 Each cleanup failure reported under the
 [execution cleanup rules](execution.md#runtime-readiness-and-host-boundaries)
 contributes one object with `kind: "cleanup_failure"` and its runtime
@@ -167,13 +167,12 @@ a host stack trace, the suppressed failure stays in captured `stderr`.
 
 When a worker failure propagates through an [HTTP/2 service join](http2.md#connection-drivers-and-services)
 and reaches the entry boundary, it remains the primary runtime failure, with
-its available locations. `error.related` preserves the worker's existing
-cleanup failures before the service's `cleanup_failure` entries, in
-close-attempt order. A join of the same worker outside that service does
-not report that service's close failures. New related notes from a repeated
-failure, including a rejoin during an enclosing `defer` or a close's nested
-unwind, appear in the same flat sequence. A subsequent owner-scope cleanup
-failure is reported separately under the rule above.
+its available locations. `error.related` includes the worker's existing
+cleanup notes and any notes from this service's close attempts or the caller's
+unwind, in [execution cleanup order](execution.md#runtime-readiness-and-host-boundaries).
+If owner-scope cleanup also fails, its failure contributes a cleanup note
+under the rule above. A separate join of the original worker does not report
+cleanup failures from the service or its caller.
 
 A contract failure has `error.kind: "contract"` and details:
 

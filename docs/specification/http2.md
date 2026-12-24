@@ -462,23 +462,19 @@ start them, even if the observer propagates the same failure as the worker.
 
 On the abrupt worker path, a close that returns `Err(NetError)` does not
 replace the worker failure, add a related diagnostic, or skip the remaining
-close attempts. An abrupt close adds related failures after the worker's
-existing related failures, in close-attempt order. A close that rethrows the
-same worker failure, directly or through a child task it joins, adds only new
-related failures. If nested deferred work rethrows a failure the worker
-already carried as a related note, its message is not repeated either. New
-notes from that unwind still appear before failures from the next close,
-according to the [execution cleanup rules](execution.md#runtime-readiness-and-host-boundaries).
+close attempts. An abrupt close can add related failures after the worker's
+existing notes, in close-attempt order. If the close rejoins the failed
+worker, directly or through a child task, the
+[execution cleanup rules](execution.md#runtime-readiness-and-host-boundaries)
+report only new notes from that unwind before failures from the next close.
 The service preserves the worker's diagnostic and does not return a typed
 `NetworkFailure` or `JoinFailure`.
 
-Cleanup diagnostics from a service close belong to that service invocation,
-even when a close delegates its work to a child task. They do not change a
-stored task outcome. This applies even when an enclosing `defer` attaches the
-service failure to a different failure. A later plain join still observes the
-task's original failure and related notes. A second service that observes the
-same worker failure adds only its own close diagnostics. Rejoins during unwind
-follow the [execution cleanup rules](execution.md#runtime-readiness-and-host-boundaries).
+Cleanup diagnostics from a service close belong to that service's
+propagation. An enclosing `defer` can add notes to it or attach it to another
+failure, without changing the original worker's stored outcome. A later plain
+join of the worker sees the worker's own notes. A second service that observes
+the same worker failure adds only its own close diagnostics to those notes.
 
 The service does not retry a close. The enclosing [`net::system()` owner scope](standard-library-networking.md#network-operation-boundary)
 can still retry cleanup for a resource whose close did not confirm release.

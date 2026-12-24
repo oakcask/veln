@@ -986,15 +986,20 @@ unwind in reverse lexical nesting order.
 Every registered cleanup runs even when an earlier cleanup fails. If the
 region was successful, the first cleanup failure becomes primary after all
 cleanup has run. If a contract failure, runtime failure, or cancellation was
-already primary, it remains primary. Cleanup failures are recorded in
-execution order.
+already primary, it remains primary. A cleanup that propagates the same
+failure as the primary does not add a related note for that failure. New
+notes from that cleanup still follow notes already recorded on the primary.
 
-For a Veln diagnostic, a related failure precedes the failures from its own
-unwind. Those nested failures precede the next related failure at the same
-level. Within one diagnostic, each originating failure contributes its
-message only once, at its first occurrence as the primary failure or as a
-related note. A repeated occurrence, such as a rejoin of an already failed
-task, can still contribute new nested failures at that point in the sequence.
+For a Veln diagnostic, a related failure precedes the notes from its own
+unwind. Those nested notes precede the next related failure at the same
+level. A failure observed again through `task::join` has the same origin even
+if the new propagation carries different cleanup notes. Each origin
+contributes its message only at its first occurrence as the primary failure
+or as a related note. A repeated occurrence can still contribute new nested
+notes at that point in the sequence. For example, if a cleanup fails and its
+own defer rejoins the task responsible for the primary failure, a new note
+from that rejoin is reported after the cleanup's failure, not at the start
+of the related notes.
 Independently raised failures remain distinct even when their messages match.
 
 This rule applies to [HTTP/2 service](http2.md#connection-drivers-and-services)
@@ -1009,9 +1014,11 @@ in that output.
 `task::join` waits for the worker to leave its cleanup regions before
 reporting the worker's cancellation. When a worker failure propagates through
 join, cleanup in the joining task can add notes to that propagation without
-changing the worker's stored failure or its notes. Another join of the same
-worker observes the worker's original outcome. Cancellation of the task
-performing the join can instead unwind that task without waiting for the worker.
+changing the worker's stored failure or its notes. If the joining task itself
+fails with that propagation, its own joiners observe those added notes. A
+join that reads the original worker's outcome still observes only that
+worker's failure and its notes. Cancellation of the task performing the join
+can instead unwind that task without waiting for the worker.
 See the [join outcome rules](effects.md#concurrency-calls).
 The backend transfers a successful `begin` value only after that region's
 cleanup completes.
