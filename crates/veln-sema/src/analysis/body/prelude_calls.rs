@@ -79,23 +79,12 @@ impl<'a> FunctionChecker<'a> {
         let checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
 
-        let task = self.infer_expr(worker, None);
-        if !task.contains_unknown()
-            && self
-                .incomplete_http2_workers
-                .get_or_init(|| {
-                    self.environment
-                        .incomplete_http2_workers(self.function, &self.resolution_uses)
-                })
-                .contains(&worker.node_id)
-        {
-            self.diagnostics.push(incomplete_http2_argument(worker));
-        }
+        let task = self.infer_http2_join_worker(worker);
         let (params, result) = http2_join_signature(Some(&task));
         let actuals = self.check_http2_join_arguments(callee, args, &params, task);
         let annotations_accepted = self.end_annotation_query(annotations_before);
         let divisor_refused = self.divisor_refusals.evaluations != divisor_before;
-        let admission = crate::types::admission::admit(
+        let admitted = crate::types::admission::admit(
             true,
             diagnostics_before == self.diagnostics.len()
                 && rejected_before == self.rejected_call_applications
@@ -105,14 +94,31 @@ impl<'a> FunctionChecker<'a> {
             params.iter().zip(&actuals),
             &Default::default(),
             &self.environment.adts,
-        );
-        self.finish_call_argument_transaction(checked_before, admission.is_some());
-        if admission.is_some() {
+        )
+        .is_some();
+        self.finish_call_argument_transaction(checked_before, admitted);
+        if admitted {
             self.record_prelude_call_effects(segments, callee, args.len());
         } else if divisor_refused {
             self.retain_call_divisor_refusal(expr);
         }
         result
+    }
+
+    fn infer_http2_join_worker(&mut self, worker: &Expr) -> Type {
+        let task = self.infer_expr(worker, None);
+        if !task.contains_unknown()
+            && self
+                .incomplete_http2_workers
+                .get_or_insert_with(|| {
+                    self.environment
+                        .incomplete_http2_workers(self.function, &self.resolution_uses)
+                })
+                .contains(&worker.node_id)
+        {
+            self.diagnostics.push(incomplete_http2_argument(worker));
+        }
+        task
     }
 
     fn check_http2_join_arguments(

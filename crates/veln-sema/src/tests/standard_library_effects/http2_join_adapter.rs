@@ -147,20 +147,24 @@ fn http2_join_adapter_infers_private_result_and_effects_in_core() {
         let mut effects = direct.effects.clone();
         effects.sort();
         assert_eq!(effects, ["concurrency", "std::net::IO"], "{case}");
-        let CoreStmtKind::Let { expr, .. } = &direct.body[0].kind else {
-            panic!("{case}: expected call without a result annotation");
-        };
-        assert_eq!(expr.ty, result, "{case}");
-        assert!(
-            matches!(
-                &expr.kind,
-                CoreExprKind::Call {
-                    target: CoreCallTarget::PreludeBuiltin(name), ..
-                } if name == "http2_join_with_network_cleanup"
-            ),
-            "{case}"
-        );
+        assert_lowered_adapter_binding(case, &direct.body[0], &result);
     }
+}
+
+fn assert_lowered_adapter_binding(case: &str, binding: &veln_core::CoreStmt, result: &CoreType) {
+    let CoreStmtKind::Let { expr, .. } = &binding.kind else {
+        panic!("{case}: expected call without a result annotation");
+    };
+    assert_eq!(&expr.ty, result, "{case}");
+    assert!(
+        matches!(
+            &expr.kind,
+            CoreExprKind::Call {
+                target: CoreCallTarget::PreludeBuiltin(name), ..
+            } if name == "http2_join_with_network_cleanup"
+        ),
+        "{case}"
+    );
 }
 
 #[test]

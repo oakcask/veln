@@ -17,17 +17,9 @@ pub(in crate::types::private_inference) fn infer_private_http2_join_call(
     let first = args.first().map(|arg| infer_worker(arg.borrow(), context));
     let (params, result) = http2_join_signature(first.as_ref().map(|outcome| &outcome.ty));
     let arity_matches = args.len() == HTTP2_JOIN_ARITY;
-    if arity_matches
-        && first.as_ref().is_some_and(|outcome| {
-            matches!(&outcome.ty, Type::Unknown)
-                || matches!(&outcome.ty, Type::Named { name, args, .. }
-                    if name == "Task" && args.len() == 1 && args[0].contains_unknown())
-        })
-        && let Some(incomplete) = &mut context.bindings.incomplete_http2_workers
-    {
-        incomplete.insert(args[0].borrow().node_id);
-    }
-    if !arity_matches {
+    if arity_matches {
+        record_incomplete_worker(&args[0], first.as_ref(), context.bindings);
+    } else {
         *context.failures += 1;
     }
     let arguments = check_fixed_private_arguments(&params, None, None, args, context, first);
@@ -54,6 +46,22 @@ pub(in crate::types::private_inference) fn infer_private_http2_join_call(
         ..PrivateExprInference::successful(result)
     };
     (outcome, admission.map(|admission| (params, admission)))
+}
+
+fn record_incomplete_worker(
+    worker: &impl Borrow<Expr>,
+    outcome: Option<&PrivateExprInference>,
+    bindings: &mut PrivateBindings,
+) {
+    if let Some(incomplete) = &mut bindings.incomplete_http2_workers
+        && outcome.is_some_and(|outcome| {
+            matches!(&outcome.ty, Type::Unknown)
+                || matches!(&outcome.ty, Type::Named { name, args, .. }
+                    if name == "Task" && args.len() == 1 && args[0].contains_unknown())
+        })
+    {
+        incomplete.insert(worker.borrow().node_id);
+    }
 }
 
 fn infer_worker(
