@@ -3033,5 +3033,14 @@ renders the corresponding primary messages and related notes. Diagnostic
 details are extensible by family, so consumers must tolerate omitted and newly
 added detail keys.
 
+## References
+
 The envelope implementation is `crates/veln-diagnostics/src/envelope.rs`;
 family producers and focused CLI assertions provide the executable contract.
+
+For the private HTTP/2 join adapter, the arity producer in
+`crates/veln-sema/src/analysis/body/prelude_calls.rs` sets the call span and
+argument counts without a declaration note. The semantic regression in
+`crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
+checks the diagnostic ID, message, and effect behavior. It does not check the
+serialized span, count fields, or related array for that adapter.

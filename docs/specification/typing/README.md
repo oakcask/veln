@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#running-the-check; behavior=#assignment-rules; limits=#scope-and-failures
-update-when: The executable typing rules, resolved term shapes, rule IDs, fixture outcomes, fact wire schema, certificate coverage, rule projection format, or local verification commands change.
+update-when: The executable typing rules, resolved term shapes, rule IDs, fixture outcomes, fact wire schema, compiler comparison scope or certificate coverage, rule projection format, or local verification commands change.
 ---
 
 # Executable typing model
@@ -1467,10 +1467,8 @@ when an opaque runtime type identity conflicts with a source declaration,
 the comparison remains unsupported. The rule checks the invocation, not
 waiting, cancellation or any runtime outcome. It does not cover the
 [private HTTP/2 join adapter](../prelude-helpers.md#compiler-known-descriptor-table).
-Rust semantic tests check that adapter's fixed arity, argument-derived result,
-and `std::net::IO` and `concurrency` invocation effects. A wrong-arity call
-adds neither invocation effect, but its arguments can still contribute
-their own effects. The Rust tests are not executable model certificates.
+That adapter is checked by Rust semantic tests, not executable model
+certificates.
 
 ### Task cancellation invocations
 

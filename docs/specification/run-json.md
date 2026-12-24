@@ -170,8 +170,10 @@ and reaches the entry boundary, it remains the primary runtime failure, with
 its available locations. `error.related` preserves the worker's existing
 cleanup failures before the service's `cleanup_failure` entries, in
 close-attempt order. A join of the same worker outside that service does
-not report that service's close failures. A subsequent owner-scope cleanup
-failure is reported separately under the rule above.
+not report that service's close failures. If an enclosing `defer` rejoins the
+worker during the service's unwind, `error.related` does not repeat the worker's
+message or its existing notes. A subsequent owner-scope cleanup failure is
+reported separately under the rule above.
 
 A contract failure has `error.kind: "contract"` and details:
 
@@ -574,7 +576,10 @@ related cleanup failure. The
 [`same-failure`](../../examples/specification/run/http2-service-abrupt-close-same-json/)
 and [`ordered-failures`](../../examples/specification/run/http2-service-abrupt-close-ordered-json/)
 cases distinguish rethrowing the primary failure from attaching two other
-close failures in attempt order. The example at
-`examples/specification/run/http2-service-abrupt-close-rethrow-defer-json/`
-checks that `error.related` includes a close's new defer failure without
-repeating the worker's primary failure or its existing note.
+close failures in attempt order. The case at
+`examples/specification/run/http2-service-abrupt-close-child-defer-json/`
+checks that `error.related` includes a close child task's new defer failure
+without repeating the worker's primary failure or its existing note.
+`examples/specification/run/http2-service-abrupt-outer-defer-rejoin-json/`
+checks that an enclosing defer does not add a duplicate worker diagnostic but
+still adds a distinct failure with identical text.

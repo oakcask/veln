@@ -467,9 +467,9 @@ child rejoins an already failed task, the close's new diagnostics do not
 become part of that task's stored outcome. A later plain join still observes
 the task's original failure and related notes. A second service that observes
 the same worker failure adds only its own close diagnostics. If an enclosing
-`defer` rejoins the worker while the service failure unwinds, it does not
-repeat the worker's message or its existing notes. A distinct failure is
-still reported even if its message is identical.
+`defer` rejoins the worker while the service failure unwinds, the
+[execution cleanup rules](execution.md#runtime-readiness-and-host-boundaries)
+apply to that rethrow.
 
 The service does not retry a close. The enclosing [`net::system()` owner scope](standard-library-networking.md#network-operation-boundary)
 can still retry cleanup for a resource whose close did not confirm release.
@@ -1015,10 +1015,14 @@ and `examples/specification/run/http2-service-abrupt-close-rethrow-defer-human/`
 show the child task's defer failure between the worker's existing note and
 the listener-close failure. The later plain join in
 `examples/specification/run/http2-service-abrupt-shared-worker-after-cleanup-json/`
-reports only the worker's own note. The enclosing defer in
-`examples/specification/run/http2-service-abrupt-outer-defer-rejoin-json/`
-distinguishes a rethrow of the same worker failure from an independent
-failure with identical text.
+reports only the worker's own note. The case at
+`examples/specification/run/http2-service-abrupt-close-rethrow-defer-second-service-json/`
+checks that a second service reports only its own close failures in addition
+to the worker's own note. The cases at
+`examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/`
+and `examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`
+check nested diagnostic order and preservation of the other task's stored
+failure.
 The [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/)
 case checks that a failing wait observer does not attempt service closes.
 Its JDI variant ensures the worker has already published the same failure

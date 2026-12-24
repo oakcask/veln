@@ -1,7 +1,7 @@
 ---
 role: reference
 authority: normative
-update-when: Rust unit or integration test design, standard-library companion tables, case replacement evidence, test source accounting, test build or nextest timing budgets, or CI coverage collection changes.
+update-when: Rust unit or integration test design, standard-library companion tables, case replacement evidence, test source accounting, test build or nextest timing budgets, or CI test-build parallelism or coverage collection changes.
 ---
 
 # Unit Test Design
@@ -176,7 +176,9 @@ independently. Fewer lines do not establish a faster build.
   without incremental compilation under the test profile. Compare the same
   test targets before and after the prototype, including linking and peak
   memory. Keep instrumentation, toolchain and parallelism fixed. Run builds
-  serially.
+  serially. In CI, a suite that explicitly selects `veln-sema` uses one
+  nextest build job, with or without coverage, to stay within the build
+  memory limit. The build job limit does not reduce test execution parallelism.
 - **Execution:** Sum nextest JUnit testcase durations by binary across shards.
   Estimate saved work from removable inputs separately from avoided process
   launches and fixture initializations. Do not count startup twice when using

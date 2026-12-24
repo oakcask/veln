@@ -276,7 +276,8 @@ note for the first division on the line, and the output before failure and
 from cleanup. The human cases at
 `examples/specification/run/http2-service-abrupt-close-ordered-human/` and
 `examples/specification/run/http2-service-abrupt-close-rethrow-defer-human/` check
-which related lines follow the worker diagnostic on stderr.
+which related lines follow the worker diagnostic on stderr, including a new
+note from a close child task that rejoins the failed worker.
 The
 [`schema-runtime-recursive-source-adt-validation`](../../examples/specification/run/schema-runtime-recursive-source-adt-validation/)
 case checks a deep recursive mismatch path through the JSON command boundary.

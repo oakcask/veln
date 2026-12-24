@@ -986,11 +986,20 @@ unwind in reverse lexical nesting order.
 Every registered cleanup runs even when an earlier cleanup fails. If the
 region was successful, the first cleanup failure becomes primary after all
 cleanup has run. If a contract failure, runtime failure, or cancellation was
-already primary, it remains primary and cleanup failures are attached in
-execution order as related failures. When the JVM renders a Veln diagnostic,
-it reports each related failure before failures attached during its unwind.
-Those nested notes appear before the next related failure at the same level.
-Human `run` prints the resulting sequence as related cleanup lines;
+already primary, it remains primary. Distinct cleanup failures are attached
+in execution order as related failures.
+
+If a `defer` rejoins a task and propagates the same failure already being
+unwound, it does not add a second copy of the primary diagnostic. It adds
+only related failures that are not already attached. This also applies when
+one propagation has additional cleanup notes from an
+[HTTP/2 service](http2.md#connection-drivers-and-services). An independently
+raised failure is distinct even if its diagnostic text matches the primary.
+
+When the JVM renders a Veln diagnostic, it reports each related failure before
+failures attached during its unwind. Those nested notes appear before the next
+related failure at the same level. Human `run` prints the resulting sequence
+as related cleanup lines;
 [run JSON](run-json.md#runtime-failures) exposes it in `error.related`.
 When the JVM instead prints a host stack trace, the suppressed failures stay
 in that output. Task cancellation waits for the task worker to leave its
@@ -1837,6 +1846,13 @@ than degrading it to a generic rendered result value.
   [`deferred-cleanup-failure-order-human`](../../examples/specification/run/deferred-cleanup-failure-order-human/)
   and
   [`deferred-cleanup-failure-order-json`](../../examples/specification/run/deferred-cleanup-failure-order-json/).
+- The plain repeated join in
+  [`http2-service-abrupt-shared-worker-control-json`](../../examples/specification/run/http2-service-abrupt-shared-worker-control-json/)
+  runs without a service and reports the worker's failure and its cleanup note
+  once. The enclosing `defer` in
+  [`http2-service-abrupt-outer-defer-rejoin-json`](../../examples/specification/run/http2-service-abrupt-outer-defer-rejoin-json/)
+  distinguishes a rejoin of the original worker after service cleanup from a
+  join of a different worker whose failure has the same text.
 - Cancellation ordering and related cleanup failures are checked by
   [`deferred-cleanup-task-cancellation`](../../examples/specification/run/deferred-cleanup-task-cancellation/),
   [`deferred-cleanup-task-cancellation-failure-human`](../../examples/specification/run/deferred-cleanup-task-cancellation-failure-human/),
