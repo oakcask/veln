@@ -1,0 +1,21 @@
+fn shift(count: Int) -> Int
+	1 << count
+end
+
+fn rejoin_with_cleanup(shared: Task<Int>) -> () effects [concurrency]
+	defer
+		let _ = shift(71)
+	end
+	let _ = task::join(shared)
+end
+
+fn fail_with_nested_rejoin(shared: Task<Int>) -> () effects [concurrency]
+	defer rejoin_with_cleanup(shared)
+	let _ = shift(70)
+end
+
+pub fn main() -> () effects [concurrency]
+	let shared = task::spawn_with(shift, 67)
+	defer fail_with_nested_rejoin(shared)
+	let _ = task::join(shared)
+end

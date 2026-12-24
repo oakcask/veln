@@ -1007,9 +1007,12 @@ in that output.
 
 `task::cancel` requests cancellation without waiting for cleanup.
 `task::join` waits for the worker to leave its cleanup regions before
-reporting the worker's cancellation. Cancellation of the task performing the
-join can instead unwind that task without waiting for the worker. See the
-[join outcome rules](effects.md#concurrency-calls).
+reporting the worker's cancellation. When a worker failure propagates through
+join, cleanup in the joining task can add notes to that propagation without
+changing the worker's stored failure or its notes. Another join of the same
+worker observes the worker's original outcome. Cancellation of the task
+performing the join can instead unwind that task without waiting for the worker.
+See the [join outcome rules](effects.md#concurrency-calls).
 The backend transfers a successful `begin` value only after that region's
 cleanup completes.
 
@@ -1864,6 +1867,8 @@ than degrading it to a generic rendered result value.
   [`deferred-cleanup-rejoin-contract-json`](../../examples/specification/run/deferred-cleanup-rejoin-contract-json/)
   check that separate unwinds can observe the same failure without reporting
   it twice, both for a propagated runtime failure and for a returned join error.
+  The [`nested defer rejoin`](../../examples/specification/run/deferred-cleanup-rejoin-nested-order-json/)
+  checks that a failure precedes a new note raised by a rejoin during its unwind.
 - Cancellation ordering and related cleanup failures are checked by
   [`deferred-cleanup-task-cancellation`](../../examples/specification/run/deferred-cleanup-task-cancellation/),
   [`deferred-cleanup-task-cancellation-failure-human`](../../examples/specification/run/deferred-cleanup-task-cancellation-failure-human/),

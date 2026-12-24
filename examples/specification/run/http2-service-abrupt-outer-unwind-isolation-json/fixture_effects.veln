@@ -1,0 +1,30 @@
+use fake_effects
+use http2_service_effects
+use stdio
+
+fn fail_after_registering_service(shared: Task<Int>, count: Int) -> () effects [concurrency, fs, net, time, stdio]
+	defer
+		let _ = http2_service_effects::run_shared_shift_service(shared, fake_effects::Http2SharedClose::RethrowWithDefer(71))
+	end
+	let _ = 1 << count
+end
+
+fn unwind_and_signal(context: { shared : Task<Int>, done : Sender<()> }) -> () effects [concurrency, fs, net, time, stdio]
+	defer
+		let _ = channel::send(context.done, ())
+	end
+	defer fail_after_registering_service(context.shared, 70)
+	fake_effects::join_shared_failure(context.shared)
+end
+
+pub fn join_worker() -> Int effects [concurrency, fs, net, time, stdio]
+	let shared = http2_service_effects::spawn_shared_shift()
+	let done = channel::bounded<()>(1)
+	let _ = task::spawn_with(unwind_and_signal, { shared: shared, done: done.tx })
+	let _ = channel::recv(done.rx)
+	stdio::println("outer task unwound")
+	match task::join(shared)
+		Ok(value) => value
+		Err(_) => -1
+	end
+end

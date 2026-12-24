@@ -473,14 +473,12 @@ The service preserves the worker's diagnostic and does not return a typed
 `NetworkFailure` or `JoinFailure`.
 
 Cleanup diagnostics from a service close belong to that service invocation,
-even when a close delegates its work to a child task. If the close or its
-child rejoins an already failed task, the close's new diagnostics do not
-become part of that task's stored outcome. A later plain join still observes
-the task's original failure and related notes. A second service that observes
-the same worker failure adds only its own close diagnostics. If an enclosing
-`defer` rejoins the worker while the service failure unwinds, the
-[execution cleanup rules](execution.md#runtime-readiness-and-host-boundaries)
-apply to that rethrow.
+even when a close delegates its work to a child task. They do not change a
+stored task outcome. This applies even when an enclosing `defer` attaches the
+service failure to a different failure. A later plain join still observes the
+task's original failure and related notes. A second service that observes the
+same worker failure adds only its own close diagnostics. Rejoins during unwind
+follow the [execution cleanup rules](execution.md#runtime-readiness-and-host-boundaries).
 
 The service does not retry a close. The enclosing [`net::system()` owner scope](standard-library-networking.md#network-operation-boundary)
 can still retry cleanup for a resource whose close did not confirm release.
@@ -1042,7 +1040,10 @@ check that both formats preserve the primary location, omit repeated messages
 for the primary and for an existing related failure, and keep the new note
 from the nested unwind before the listener-close failure. The later plain join in
 `examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`
-checks that the other task's stored failure does not gain those notes.
+checks that the other task's stored failure does not gain those notes. The
+[`outer-unwind isolation case`](../../examples/specification/run/http2-service-abrupt-outer-unwind-isolation-json/)
+checks the worker's original outcome after a caller attaches a service failure
+under a different failure.
 The [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/)
 case checks that a failing wait observer does not attempt service closes.
 Its JDI variant ensures the worker has already published the same failure

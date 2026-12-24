@@ -38,6 +38,10 @@
         private TaskCancellationFailure() {
             super("task cancelled");
         }
+
+        private TaskCancellationFailure(TaskCancellationFailure original) {
+            super(original);
+        }
     }
 
     private static void throwTaskCancellationIfRequested() {
@@ -63,14 +67,16 @@
         TaskCancellation cancellation,
         java.util.concurrent.Callable<Object> action
     ) {
-        boolean isolateCloseFailures = CLOSE_FAILURE_OWNER.get() != null;
         return new java.util.concurrent.FutureTask<Object>(() -> {
             CURRENT_TASK_CANCELLATION.set(cancellation);
-            if (isolateCloseFailures) CLOSE_FAILURE_OWNER.set(new Object());
             try {
                 return action.call();
+            } catch (RuntimeFailure failure) {
+                // The future shares this exception with every joiner. Unwinding
+                // after a join must not write notes into that stored outcome.
+                failure.publishedTaskFailure = true;
+                throw failure;
             } finally {
-                if (isolateCloseFailures) CLOSE_FAILURE_OWNER.remove();
                 CURRENT_TASK_CANCELLATION.remove();
             }
         });
@@ -945,16 +951,14 @@
     }
 
     private static RuntimeFailure closeHttp2AfterWorkerFailure(RuntimeFailure workerFailure, Object stream, Object listener) {
-        // Other joins can read the same failure from the worker's future.
-        // This propagation owns its cleanup notes, not the task's outcome.
-        RuntimeFailure primary = workerFailure.copyForPropagation(CLOSE_FAILURE_OWNER.get());
+        RuntimeFailure primary = workerFailure;
         TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
         if (cancellation != null) cancellation.beginFailureCleanup();
         try {
-            closeAfterWorkerFailure(primary, "close_stream", stream);
+            primary = closeAfterWorkerFailure(primary, "close_stream", stream);
             Option listening = (Option) listener;
             if (listening.some) {
-                closeAfterWorkerFailure(primary, "close_listener", listening.value);
+                primary = closeAfterWorkerFailure(primary, "close_listener", listening.value);
             }
         } finally {
             if (cancellation != null) cancellation.endFailureCleanup();
@@ -962,20 +966,16 @@
         return primary;
     }
 
-    private static void closeAfterWorkerFailure(
+    private static RuntimeFailure closeAfterWorkerFailure(
         RuntimeFailure primary, String operation, Object resource
     ) {
-        Object previousOwner = CLOSE_FAILURE_OWNER.get();
-        CLOSE_FAILURE_OWNER.set(new Object());
         try {
             // This is the same ownership-checked dispatch as the source net facade.
             perform("std::net::IO", operation, new Object[] { resource });
         } catch (Throwable cleanup) {
-            attachCleanupFailure(primary, cleanup, true);
-        } finally {
-            if (previousOwner == null) CLOSE_FAILURE_OWNER.remove();
-            else CLOSE_FAILURE_OWNER.set(previousOwner);
+            return (RuntimeFailure) attachCleanupFailure(primary, cleanup);
         }
+        return primary;
     }
 
     private static JoinErrorValue joinError(String message) {

@@ -301,39 +301,39 @@
 
     public static class RuntimeFailure extends RuntimeException {
         private final Object diagnosticOrigin;
-        private final Object closeFailureOwner;
+        private volatile boolean publishedTaskFailure;
 
         protected RuntimeFailure(String message) {
             super(legacyTransportFailureMessage(message, null));
             this.diagnosticOrigin = new Object();
-            this.closeFailureOwner = null;
         }
 
         protected RuntimeFailure(String message, Throwable cause) {
             super(legacyTransportFailureMessage(message, cause), cause);
             this.diagnosticOrigin = new Object();
-            this.closeFailureOwner = null;
         }
 
-        private RuntimeFailure(RuntimeFailure original, Object owner) {
+        private RuntimeFailure(RuntimeFailure original) {
             super(original.getMessage(), original.getCause());
             this.diagnosticOrigin = original.diagnosticOrigin;
-            this.closeFailureOwner = owner;
             setStackTrace(original.getStackTrace());
             for (Throwable related : original.getSuppressed()) {
                 addSuppressed(related);
             }
         }
 
-        private RuntimeFailure copyForPropagation(Object owner) {
+        private RuntimeFailure copyForPropagation() {
             // Preserve the concrete diagnostic data, not just the message.
             if (this instanceof LocatedOperatorFailure operator) {
-                return new LocatedOperatorFailure(operator, owner);
+                return new LocatedOperatorFailure(operator);
             }
             if (this instanceof TransportFailure transport) {
-                return new TransportFailure(transport, owner);
+                return new TransportFailure(transport);
             }
-            return new RuntimeFailure(this, owner);
+            if (this instanceof TaskCancellationFailure cancellation) {
+                return new TaskCancellationFailure(cancellation);
+            }
+            return new RuntimeFailure(this);
         }
     }
 
@@ -355,8 +355,8 @@
         private final int operationEndColumn;
         private final int operationEndOffset;
 
-        private LocatedOperatorFailure(LocatedOperatorFailure original, Object owner) {
-            super(original, owner);
+        private LocatedOperatorFailure(LocatedOperatorFailure original) {
+            super(original);
             this.id = original.id;
             this.operator = original.operator;
             this.actual = original.actual;
@@ -442,8 +442,8 @@
         private final Boolean ownershipCommitted;
         private final String platformCause;
 
-        private TransportFailure(TransportFailure original, Object owner) {
-            super(original, owner);
+        private TransportFailure(TransportFailure original) {
+            super(original);
             this.operation = original.operation;
             this.category = original.category;
             this.localEndpoint = original.localEndpoint;

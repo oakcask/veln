@@ -1,19 +1,8 @@
-    // Each close attempt and each task it spawns has its own write ownership.
-    private static final ThreadLocal<Object> CLOSE_FAILURE_OWNER = new ThreadLocal<>();
-
     public static Throwable attachCleanupFailure(Throwable primary, Throwable cleanup) {
-        return attachCleanupFailure(primary, cleanup, false);
-    }
-
-    private static Throwable attachCleanupFailure(
-        Throwable primary, Throwable cleanup, boolean primaryIsLocal
-    ) {
         if (cleanup == primary) return primary;
-        Object owner = CLOSE_FAILURE_OWNER.get();
-        if (primary instanceof RuntimeFailure failure && sameFailureOrigin(primary, cleanup)) {
+        if (primary instanceof RuntimeFailure && sameFailureOrigin(primary, cleanup)) {
             // A copy can cross a task boundary or meet the original again in
             // an enclosing defer. Join the note lists, not the primary messages.
-            boolean writable = primaryIsLocal || (owner != null && failure.closeFailureOwner == owner);
             Throwable[] related = cleanup.getSuppressed();
             if (related.length == 0) return primary;
             var seen = java.util.Collections.newSetFromMap(
@@ -22,19 +11,20 @@
             java.util.Collections.addAll(seen, primary.getSuppressed());
             for (Throwable note : related) {
                 if (!seen.add(note)) continue;
-                if (!writable) {
-                    primary = failure.copyForPropagation(owner);
-                    writable = true;
-                }
+                primary = writableFailure(primary);
                 primary.addSuppressed(note);
             }
             return primary;
         }
-        if (!primaryIsLocal && owner != null && primary instanceof RuntimeFailure failure
-            && !(failure instanceof TaskCancellationFailure) && failure.closeFailureOwner != owner) {
-            primary = failure.copyForPropagation(owner);
-        }
+        primary = writableFailure(primary);
         primary.addSuppressed(cleanupDiagnostic(cleanup));
+        return primary;
+    }
+
+    private static Throwable writableFailure(Throwable primary) {
+        if (primary instanceof RuntimeFailure failure && failure.publishedTaskFailure) {
+            return failure.copyForPropagation();
+        }
         return primary;
     }
 

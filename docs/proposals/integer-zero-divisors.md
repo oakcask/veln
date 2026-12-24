@@ -48,7 +48,8 @@ The standard [HTTP/2 services](../specification/http2.md#connection-drivers-and-
 already attempt to close owned resources on worker failures that propagate
 today and keep close diagnostics separate from stored task failures. When the
 failure classification changes, verify that newly propagated HTTP/2 worker
-failures take the existing abrupt cleanup path and preserve diagnostic ownership.
+failures take that existing path and that the
+[cleanup notes remain local to each propagation](../specification/execution.md#runtime-readiness-and-host-boundaries).
 Keep the current controls for already-propagating failures. Cancellation of the
 waiting service before it observes the worker outcome and failure in its wait
 observer remain outside that cleanup boundary. Audit other standard-library
