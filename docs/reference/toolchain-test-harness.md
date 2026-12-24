@@ -856,9 +856,11 @@ failure to exercise:
   first read and the first stream close join that task and rethrow the same
   failure. Use `Rethrow` for a direct rethrow or `RethrowWithDefer(count)`
   to add a distinct diagnostic while the stream close unwinds. Use
-  `RethrowWithNestedDefer(nested)` to rejoin a different failing task in
-  that unwind. This last plan lets cases check both the order of nested
-  diagnostics and that a later join of the other task does not report them.
+  `RethrowInChildWithDefer(count)` to perform that unwind in a child task
+  that the close joins. Use `RethrowWithNestedDefer(nested)` to rejoin a
+  different failing task in that unwind. This last plan lets cases check both
+  the order of nested diagnostics and that a later join of the other task
+  does not report them.
 
 Register `print_http2_attempts` as deferred cleanup inside the `net::system()`
 scope to capture service attempts before the owner scope attempts its own

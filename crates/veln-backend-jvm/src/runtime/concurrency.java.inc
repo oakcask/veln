@@ -63,11 +63,14 @@
         TaskCancellation cancellation,
         java.util.concurrent.Callable<Object> action
     ) {
+        boolean isolateCloseFailures = CLOSE_FAILURE_OWNER.get() != null;
         return new java.util.concurrent.FutureTask<Object>(() -> {
             CURRENT_TASK_CANCELLATION.set(cancellation);
+            if (isolateCloseFailures) CLOSE_FAILURE_OWNER.set(new Object());
             try {
                 return action.call();
             } finally {
+                if (isolateCloseFailures) CLOSE_FAILURE_OWNER.remove();
                 CURRENT_TASK_CANCELLATION.remove();
             }
         });
@@ -944,14 +947,14 @@
     private static RuntimeFailure closeHttp2AfterWorkerFailure(RuntimeFailure workerFailure, Object stream, Object listener) {
         // Other joins can read the same failure from the worker's future.
         // This propagation owns its cleanup notes, not the task's outcome.
-        RuntimeFailure primary = workerFailure.copyForPropagation();
+        RuntimeFailure primary = workerFailure.copyForPropagation(CLOSE_FAILURE_OWNER.get());
         TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
         if (cancellation != null) cancellation.beginFailureCleanup();
         try {
-            closeAfterWorkerFailure(primary, workerFailure, "close_stream", stream);
+            closeAfterWorkerFailure(primary, "close_stream", stream);
             Option listening = (Option) listener;
             if (listening.some) {
-                closeAfterWorkerFailure(primary, workerFailure, "close_listener", listening.value);
+                closeAfterWorkerFailure(primary, "close_listener", listening.value);
             }
         } finally {
             if (cancellation != null) cancellation.endFailureCleanup();
@@ -960,16 +963,18 @@
     }
 
     private static void closeAfterWorkerFailure(
-        RuntimeFailure primary, RuntimeFailure workerFailure, String operation, Object resource
+        RuntimeFailure primary, String operation, Object resource
     ) {
-        CloseFailureScope scope = new CloseFailureScope();
+        Object previousOwner = CLOSE_FAILURE_OWNER.get();
+        CLOSE_FAILURE_OWNER.set(new Object());
         try {
             // This is the same ownership-checked dispatch as the source net facade.
             perform("std::net::IO", operation, new Object[] { resource });
         } catch (Throwable cleanup) {
-            scope.attachCloseFailure(primary, workerFailure, cleanup);
+            attachCleanupFailure(primary, cleanup, true);
         } finally {
-            scope.restore();
+            if (previousOwner == null) CLOSE_FAILURE_OWNER.remove();
+            else CLOSE_FAILURE_OWNER.set(previousOwner);
         }
     }
 

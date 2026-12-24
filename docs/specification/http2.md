@@ -454,21 +454,22 @@ start them, even if the observer propagates the same failure as the worker.
 On the abrupt worker path, a close that returns `Err(NetError)` does not
 replace the worker failure, add a related diagnostic, or skip the remaining
 close attempts. An abrupt close adds related failures after the worker's
-existing related failures, in close-attempt order. If the close directly
-rethrows the service worker's failure, it contributes only the new failures
-from cleanup in that close. It does not add a second primary message or
-repeat the worker's existing notes. If a distinct failure occurs in the
-close or its deferred work, that failure is reported before the failures
-from unwinding it, and all are reported before failures from the next close.
-The service preserves the worker's diagnostic and does not return a typed
-`NetworkFailure` or `JoinFailure`.
+existing related failures, in close-attempt order. A close that rethrows the
+same worker failure, directly or through a child task it joins, adds only new
+related failures. A distinct failure in the close or its deferred work is
+reported before failures from unwinding it. All those notes appear before
+failures from the next close. The service preserves the worker's diagnostic
+and does not return a typed `NetworkFailure` or `JoinFailure`.
 
-Cleanup diagnostics from a service close belong to that service invocation.
-This includes failures from deferred work in the close after joining another
-failed task. The new diagnostics do not become part of either task's stored
-outcome. A later plain join still observes that task's original failure and
-related notes. A second service that observes the same worker failure adds
-only its own close diagnostics.
+Cleanup diagnostics from a service close belong to that service invocation,
+even when a close delegates its work to a child task. If the close or its
+child rejoins an already failed task, the close's new diagnostics do not
+become part of that task's stored outcome. A later plain join still observes
+the task's original failure and related notes. A second service that observes
+the same worker failure adds only its own close diagnostics. If an enclosing
+`defer` rejoins the worker while the service failure unwinds, it does not
+repeat the worker's message or its existing notes. A distinct failure is
+still reported even if its message is identical.
 
 The service does not retry a close. The enclosing [`net::system()` owner scope](standard-library-networking.md#network-operation-boundary)
 can still retry cleanup for a resource whose close did not confirm release.
@@ -1008,19 +1009,16 @@ assertions when cancellation interrupts the service before protected cleanup
 starts. The first stream close must complete an interruptible rendezvous.
 The server variant also requests cancellation at stream-close entry and checks
 that it does not interrupt the protected service.
-The examples at
-`examples/specification/run/http2-service-abrupt-close-rethrow-defer-json/`
+The cases at
+`examples/specification/run/http2-service-abrupt-close-child-defer-json/`
 and `examples/specification/run/http2-service-abrupt-close-rethrow-defer-human/`
-show a close's defer failure between the worker's existing related failure
-and a later listener-close failure, without repeating the primary. The
-plain join in `examples/specification/run/http2-service-abrupt-shared-worker-after-cleanup-json/`
-retains only the worker's own related failures. The second service in
-`examples/specification/run/http2-service-abrupt-close-rethrow-defer-second-service-json/`
-adds only its own close failures. The examples at
-`examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/`
-and `examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`
-check that nested defer failures keep their order under the failure that
-caused the unwind and do not change another task's stored failure.
+show the child task's defer failure between the worker's existing note and
+the listener-close failure. The later plain join in
+`examples/specification/run/http2-service-abrupt-shared-worker-after-cleanup-json/`
+reports only the worker's own note. The enclosing defer in
+`examples/specification/run/http2-service-abrupt-outer-defer-rejoin-json/`
+distinguishes a rethrow of the same worker failure from an independent
+failure with identical text.
 The [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/)
 case checks that a failing wait observer does not attempt service closes.
 Its JDI variant ensures the worker has already published the same failure

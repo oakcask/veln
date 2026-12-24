@@ -300,31 +300,40 @@
     }
 
     public static class RuntimeFailure extends RuntimeException {
+        private final Object diagnosticOrigin;
+        private final Object closeFailureOwner;
+
         protected RuntimeFailure(String message) {
             super(legacyTransportFailureMessage(message, null));
+            this.diagnosticOrigin = new Object();
+            this.closeFailureOwner = null;
         }
 
         protected RuntimeFailure(String message, Throwable cause) {
             super(legacyTransportFailureMessage(message, cause), cause);
+            this.diagnosticOrigin = new Object();
+            this.closeFailureOwner = null;
         }
 
-        private RuntimeFailure(RuntimeFailure original) {
+        private RuntimeFailure(RuntimeFailure original, Object owner) {
             super(original.getMessage(), original.getCause());
+            this.diagnosticOrigin = original.diagnosticOrigin;
+            this.closeFailureOwner = owner;
             setStackTrace(original.getStackTrace());
             for (Throwable related : original.getSuppressed()) {
                 addSuppressed(related);
             }
         }
 
-        private RuntimeFailure copyForPropagation() {
+        private RuntimeFailure copyForPropagation(Object owner) {
             // Preserve the concrete diagnostic data, not just the message.
             if (this instanceof LocatedOperatorFailure operator) {
-                return new LocatedOperatorFailure(operator);
+                return new LocatedOperatorFailure(operator, owner);
             }
             if (this instanceof TransportFailure transport) {
-                return new TransportFailure(transport);
+                return new TransportFailure(transport, owner);
             }
-            return new RuntimeFailure(this);
+            return new RuntimeFailure(this, owner);
         }
     }
 
@@ -346,8 +355,8 @@
         private final int operationEndColumn;
         private final int operationEndOffset;
 
-        private LocatedOperatorFailure(LocatedOperatorFailure original) {
-            super(original);
+        private LocatedOperatorFailure(LocatedOperatorFailure original, Object owner) {
+            super(original, owner);
             this.id = original.id;
             this.operator = original.operator;
             this.actual = original.actual;
@@ -433,8 +442,8 @@
         private final Boolean ownershipCommitted;
         private final String platformCause;
 
-        private TransportFailure(TransportFailure original) {
-            super(original);
+        private TransportFailure(TransportFailure original, Object owner) {
+            super(original, owner);
             this.operation = original.operation;
             this.category = original.category;
             this.localEndpoint = original.localEndpoint;

@@ -1,63 +1,51 @@
-    private static final ThreadLocal<CloseFailureScope> CLOSE_FAILURE_SCOPE = new ThreadLocal<>();
-
-    // A close can rejoin a task and unwind on the exact failure in its future.
-    // Copy on attachment and rethrow that copy, so each unwind keeps its own
-    // diagnostic tree even when separate deferred computations rejoin a task.
-    private static final class CloseFailureScope {
-        private final CloseFailureScope previous = CLOSE_FAILURE_SCOPE.get();
-        private final java.util.IdentityHashMap<Throwable, CloseFailureCopy> copies =
-            new java.util.IdentityHashMap<>();
-
-        private CloseFailureScope() {
-            CLOSE_FAILURE_SCOPE.set(this);
-        }
-
-        private Throwable attach(Throwable primary, Throwable cleanup) {
-            CloseFailureCopy copy = copies.get(primary);
-            Throwable original = copy == null ? primary : copy.original();
-            if (cleanup == primary || cleanup == original) return primary;
-            if (copy == null && primary instanceof RuntimeFailure failure
-                && !(failure instanceof TaskCancellationFailure)) {
-                primary = failure.copyForPropagation();
-                copies.put(primary, new CloseFailureCopy(original, primary.getSuppressed().length));
-            }
-            attachCloseFailure(primary, original, cleanup);
-            return primary;
-        }
-
-        private void attachCloseFailure(Throwable primary, Throwable original, Throwable cleanup) {
-            if (cleanup == primary || cleanup == original) return;
-            CloseFailureCopy copy = copies.get(cleanup);
-            if (copy != null && copy.original() == original) {
-                // A rethrow adds only the new notes from that unwind.
-                Throwable[] notes = cleanup.getSuppressed();
-                for (int i = copy.inheritedNotes(); i < notes.length; i++) {
-                    primary.addSuppressed(notes[i]);
-                }
-            } else {
-                primary.addSuppressed(cleanupDiagnostic(primary, original, cleanup));
-            }
-        }
-
-        private void restore() {
-            if (previous == null) CLOSE_FAILURE_SCOPE.remove();
-            else CLOSE_FAILURE_SCOPE.set(previous);
-        }
-    }
-
-    private record CloseFailureCopy(Throwable original, int inheritedNotes) {}
+    // Each close attempt and each task it spawns has its own write ownership.
+    private static final ThreadLocal<Object> CLOSE_FAILURE_OWNER = new ThreadLocal<>();
 
     public static Throwable attachCleanupFailure(Throwable primary, Throwable cleanup) {
+        return attachCleanupFailure(primary, cleanup, false);
+    }
+
+    private static Throwable attachCleanupFailure(
+        Throwable primary, Throwable cleanup, boolean primaryIsLocal
+    ) {
         if (cleanup == primary) return primary;
-        CloseFailureScope scope = CLOSE_FAILURE_SCOPE.get();
-        if (scope != null) return scope.attach(primary, cleanup);
-        primary.addSuppressed(cleanupDiagnostic(primary, primary, cleanup));
+        Object owner = CLOSE_FAILURE_OWNER.get();
+        if (sameFailureOrigin(primary, cleanup)) {
+            // A copy can cross a task boundary or meet the original again in
+            // an enclosing defer. Join the note lists, not the primary messages.
+            RuntimeFailure failure = (RuntimeFailure) primary;
+            boolean writable = primaryIsLocal || (owner != null && failure.closeFailureOwner == owner);
+            Throwable[] related = cleanup.getSuppressed();
+            if (related.length == 0) return primary;
+            var seen = java.util.Collections.newSetFromMap(
+                new java.util.IdentityHashMap<Throwable, Boolean>()
+            );
+            java.util.Collections.addAll(seen, primary.getSuppressed());
+            for (Throwable note : related) {
+                if (!seen.add(note)) continue;
+                if (!writable) {
+                    primary = failure.copyForPropagation(owner);
+                    writable = true;
+                }
+                primary.addSuppressed(note);
+            }
+            return primary;
+        }
+        if (!primaryIsLocal && owner != null && primary instanceof RuntimeFailure failure
+            && !(failure instanceof TaskCancellationFailure) && failure.closeFailureOwner != owner) {
+            primary = failure.copyForPropagation(owner);
+        }
+        primary.addSuppressed(cleanupDiagnostic(primary, cleanup));
         return primary;
     }
 
-    private static CleanupDiagnostic cleanupDiagnostic(
-        Throwable primary, Throwable original, Throwable cleanup
-    ) {
+    private static boolean sameFailureOrigin(Throwable first, Throwable second) {
+        return first == second
+            || (first instanceof RuntimeFailure left && second instanceof RuntimeFailure right
+                && left.diagnosticOrigin == right.diagnosticOrigin);
+    }
+
+    private static CleanupDiagnostic cleanupDiagnostic(Throwable primary, Throwable cleanup) {
         java.util.IdentityHashMap<Throwable, CleanupDiagnostic> converted =
             new java.util.IdentityHashMap<Throwable, CleanupDiagnostic>();
         java.util.ArrayDeque<Throwable> pending = new java.util.ArrayDeque<Throwable>();
@@ -68,7 +56,7 @@
             Throwable source = pending.pop();
             CleanupDiagnostic target = converted.get(source);
             for (Throwable nested : source.getSuppressed()) {
-                if (nested == original || nested == primary) {
+                if (sameFailureOrigin(nested, primary)) {
                     continue;
                 }
                 if (nested instanceof CleanupDiagnostic) {

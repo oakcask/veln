@@ -3,7 +3,7 @@ use http2_service_effects
 
 pub fn join_worker() -> Int effects [concurrency, fs, net, time, stdio]
 	let shared = http2_service_effects::spawn_shared_shift()
-	http2_service_effects::await_first_shared_shift_service(shared, fake_effects::Http2SharedClose::RethrowWithDefer(71))
+	http2_service_effects::await_first_shared_shift_service(shared, fake_effects::Http2SharedClose::RethrowInChildWithDefer(71))
 	match task::join(shared)
 		Ok(value) => value
 		Err(_) => -1

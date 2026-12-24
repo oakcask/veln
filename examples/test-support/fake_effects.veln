@@ -508,6 +508,7 @@ end
 pub type Http2SharedClose
 	pub Rethrow
 	pub RethrowWithDefer(count: Int)
+	pub RethrowInChildWithDefer(count: Int)
 	pub RethrowWithNestedDefer(nested: Task<Int>)
 end
 
@@ -530,6 +531,11 @@ fn rethrow_with_defer(task: Task<Int>, count: Int) -> () effects [concurrency]
 	join_shared_failure(task)
 end
 
+fn rethrow_with_defer_in_child(context: { task : Task<Int>, count : Int }) -> Int effects [concurrency]
+	rethrow_with_defer(context.task, context.count)
+	0
+end
+
 fn rethrow_independent_close(task: Task<Int>, nested: Task<Int>) -> () effects [concurrency]
 	defer rethrow_with_defer(task, 71)
 	join_shared_failure(nested)
@@ -539,6 +545,10 @@ fn rethrow_from_close(task: Task<Int>, plan: Http2SharedClose) -> () effects [co
 	match plan
 		Rethrow => join_shared_failure(task)
 		RethrowWithDefer(count) => rethrow_with_defer(task, count)
+		RethrowInChildWithDefer(count) => begin
+			let child = task::spawn_with(rethrow_with_defer_in_child, { task: task, count: count })
+			join_shared_failure(child)
+		end
 		RethrowWithNestedDefer(nested) => begin
 			defer rethrow_independent_close(task, nested)
 			join_shared_failure(task)

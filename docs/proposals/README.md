@@ -19,9 +19,9 @@ also states it.
 - [Propagate Task Failures Through Join](integer-zero-divisors.md):
   propagate the remaining non-cancellation failures through joins and audit
   other callers. [HTTP/2 ownership cleanup](../specification/http2.md#connection-drivers-and-services)
-  is implemented for observed worker failures that already propagate. The
-  remaining work includes applying that cleanup path to newly propagated
-  division, contract, and other non-cancellation failures.
+  and service-local close diagnostics are implemented for observed worker
+  failures that already propagate. Verify that newly propagated division,
+  contract, and other non-cancellation failures use the existing cleanup path.
 - [Never Results and Process Termination](process-exit-divergence.md): add the
   `Never` bottom type and retain non-returning results through process exits,
   wrappers, function values, inference, and published interfaces, without
