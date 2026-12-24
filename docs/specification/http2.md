@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#public-modules; behavior=#core-domains-and-transitions; limits=#shutdown
-update-when: The HTTP/2 standard-module API, protocol behavior, diagnostics, or checked HTTP/2 evidence changes.
+update-when: The HTTP/2 standard-module API, protocol behavior, service ownership or join cleanup, diagnostics, or checked HTTP/2 evidence changes.
 ---
 
 # HTTP/2 Standard Modules
@@ -442,13 +442,13 @@ later request or reconnect.
 
 For both services, an abrupt worker failure remains primary. Once the join
 has observed that failure and will propagate it, delivery of the service task's
-cancellation is deferred until after the specified close attempts. An
-interrupted wait that does not observe the worker failure does not take this
-cleanup path. An abrupt failure in the
-[`TaskJoin::waiting` observer](effects.md#scoped-host-adapters) does not take
-it either, even if the observer and the worker both propagate the same failure
-from another task. The service must observe its own worker's failed result to
-start abrupt worker cleanup.
+cancellation is deferred until after the specified close attempts. If the wait
+is interrupted before observing the worker's failure, it follows the ordinary
+[join interruption rules](effects.md#concurrency-calls): a returned join error
+uses the typed cleanup path, but cancellation that unwinds the waiting service
+does not start these worker-failure close attempts. An abrupt failure in the
+[`TaskJoin::waiting` observer](effects.md#scoped-host-adapters) also does not
+start them, even if the observer propagates the same failure as the worker.
 
 On the abrupt worker path, the service continues cleanup if a close returns
 `Err(NetError)` and does not return `NetworkFailure` or `JoinFailure`. A close

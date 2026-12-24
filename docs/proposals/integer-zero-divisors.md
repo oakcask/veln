@@ -26,12 +26,13 @@ does not determine the category.
 This rule also applies when a task fails while joining another failed task.
 
 Normal completion returns `Ok(value)`, including `Ok(Err(error))` when the
-task's value is itself a `Result::Err`. Task cancellation and interruption of
-the join wait retain their existing `Err(JoinError)` outcomes and cancellation
-classification. The existing cooperative cancellation and cleanup rules still
-apply. When join observes a non-cancellation failure, a cancellation request
-alone must not relabel it as cancellation; this does not require a task that
-has already reached a cancellation outcome to execute further user code.
+task's value is itself a `Result::Err`. A cancelled worker and an interrupted
+wait that returns retain their distinct `Err(JoinError)` outcomes. Cancellation
+of the task performing the join still unwinds that task when delivered; it is
+not a returned join error. When join observes a non-cancellation worker
+failure, a cancellation request alone must not relabel it as cancellation.
+This does not require a task that has already reached a cancellation outcome
+to execute further user code.
 
 Contract failures currently become join errors, as do host failures outside
 the ordinary runtime-failure class. Their propagation is part of this target,
@@ -57,7 +58,8 @@ the service's worker result and remain outside that cleanup boundary.
 | Join a job with a contract failure or a non-cancellation host failure; retain invalid shift as an already-propagating runtime control | Propagate the failure with its original category and available location and cleanup context; do not return a join error. Failure-message spelling cannot change the outcome. | Contract/runtime execution examples and focused JVM host-boundary tests |
 | A task joins a failed child, and its caller joins that task | Preserve the original failure across both joins; preserve cleanup context and do not execute user code following either failed join. | JVM nested-task integration with cleanup and prior-output controls |
 | An HTTP/2 server worker fails a contract after accepting a stream | Observe the original contract failure at command exit instead of a typed `JoinFailure`. It takes the existing abrupt cleanup path, so the server attempts to close the stream, then the listener, and does not accept again. | Change the classification control in `http2-service-join-failure-json` when contracts propagate and retain the current abrupt cleanup evidence |
-| A task returns an application `Err`, completes normally, is cancelled, or its join wait is interrupted | Preserve `Ok(Err(error))`, `Ok(value)`, and the existing cancellation/interruption join errors, respectively. An observed non-cancellation failure is not relabeled solely because cancellation was requested. | Task outcome and controlled cancellation/interruption integration cases |
+| A task returns an application `Err` or another value | Preserve `Ok(Err(error))` or `Ok(value)`. | Task outcome controls |
+| The worker is cancelled, a host interrupt wakes the wait without delivering task cancellation, or cancellation is delivered to the waiting task | Preserve the cancelled worker's join error, the non-cancelled interrupted join error, and the waiting task's unwind, respectively. Do not relabel an observed non-cancellation worker failure solely because cancellation was requested. | Controlled cancellation and interruption integration cases |
 | `1.0 / 0.0`, and zero in contract and schema arithmetic | Preserve arithmetic admission and evaluation rules; failures crossing join follow the task failure boundary above. | Float, contract, and schema controls |
 
 The task result signature is unchanged; the changed join failure projection

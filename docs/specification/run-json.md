@@ -163,10 +163,12 @@ failure is already primary, it remains primary. The cleanup failure appears
 in `related` when the JVM renders a Veln diagnostic. If the JVM instead prints
 a host stack trace, the suppressed failure stays in captured `stderr`.
 
-When a worker failure propagates through an [HTTP/2 service join](http2.md#connection-drivers-and-services),
-the report keeps that failure and its available locations. A service close
-that fails abruptly adds a `cleanup_failure` to `error.related`. A service
-close that returns `Err(NetError)` does not itself add a related note.
+When a worker failure propagates through an [HTTP/2 service join](http2.md#connection-drivers-and-services)
+and reaches the entry boundary, it remains the primary runtime failure, with
+its available locations. An abrupt service close failure appears as a
+`cleanup_failure` in `error.related` in close-attempt order. A service close
+that returns `Err(NetError)` does not itself add a related note. A subsequent
+owner-scope cleanup failure is reported separately under the rule above.
 
 A contract failure has `error.kind: "contract"` and details:
 

@@ -45,7 +45,7 @@ check invocation effects separately from argument evaluation. For a fixed
 call with a closed written nominal row, they can use resolved labels from the
 selected declaration without observing its body.
 
-Implemented effect labels are:
+Implemented coarse built-in effect labels are:
 
 - `stdio`
 - `fs`
@@ -56,13 +56,15 @@ Implemented effect labels are:
 - `process`
 - `concurrency`
 
-Function and test `effects [...]` declarations may name these labels. A
-declaration that names any other effect reports `effect.unknown` at the
-unknown effect label. The checker currently infers `stdio`, `fs`,
-`net`, `time`, `process`, and `concurrency` from compiler-known calls. The
-other labels are reserved coarse-grained public boundary labels for source
-compatibility. The [explicit numeric conversions](standard-library-numeric-constants.md)
-are pure: their invocation contributes no effect labels. Evaluation of a
+Function and test `effects [...]` declarations may name these labels and
+resolved nominal effects. An unknown effect label reports `effect.unknown`.
+Compiler-known calls infer the coarse labels `stdio`, `fs`, `net`, `time`,
+`process`, and `concurrency`; the other coarse labels are reserved. A
+compiler-known call can also require a resolved nominal effect: the
+[private HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table)
+requires `std::net::IO` alongside `concurrency`. The
+[explicit numeric conversions](standard-library-numeric-constants.md) are
+pure: their invocation contributes no effect labels. Evaluation of a
 conversion argument still contributes any effects required by that argument.
 
 An accepted explicit or inferred ordinary-type instance retains
@@ -1751,13 +1753,13 @@ socket operations use real host sockets, and chunk-only receive/send operations
 use host standard input/output. Environment variables and system
 properties do not select fake results.
 
-`TaskJoin::waiting()` is called immediately before `task::join` waits for a
-task that is incomplete at the join boundary. An installed handler may record
-or synchronize that boundary; its result does not replace the join outcome.
-No operation is performed when the task is already complete, and without a
-handler the join waits with no observation callback. This hook makes task
-waiting observable without changing production task scheduling or selecting
-test behavior through process state.
+The join boundary used by `task::join` and the [HTTP/2 services](http2.md#connection-drivers-and-services)
+calls `TaskJoin::waiting()` if the task is incomplete when checked for
+observation and a handler is installed. The observer runs before the join
+reads the worker's result. Its normal return does not replace that result.
+If the observer fails abruptly, join propagates the observer's failure
+without reading the worker's result. A task that is already complete at the
+check, or a join with no installed observer, does not call `waiting()`.
 
 `ObservationExporter::write(destination, line, diagnostic)` receives the
 resolved `stderr` or `file:<path>` target, the exact newline-terminated
@@ -2103,15 +2105,14 @@ inference, hidden frame counts are zero.
 
 ## Limits
 
-Effect inference is conservative at source boundaries: compiler-known calls and
-reachable helpers contribute only the coarse labels listed above, while unknown
-or user-defined effects remain in exported signatures and are rejected at
-`veln run` or `veln test` entry points. Runtime transport, deadline,
-cancellation, channel, and task failures remain runtime outcomes; they do not
-become schema or codec diagnostics. The public effect surface does not promise
-TLS, ALPN, or an application protocol, and source-visible handles must follow
-the close and cancellation ownership rules described in the network and time
-sections.
+Effect inference at source boundaries retains the coarse and resolved nominal
+labels required by calls. A runnable entry cannot retain an unhandled nominal
+effect: the [entry gate](#effect-labels) accepts only supported coarse effects.
+Runtime transport, deadline, cancellation, channel, and task failures remain
+runtime outcomes; they do not become schema or codec diagnostics. The public
+effect surface does not promise TLS, ALPN, or an application protocol, and
+source-visible handles must follow the close and cancellation ownership rules
+described in the network and time sections.
 
 ## References
 

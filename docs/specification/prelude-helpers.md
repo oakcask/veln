@@ -60,12 +60,12 @@ public conversions are ordinary declarations in the exported numeric modules,
 not prelude helpers. The [numeric module specification](standard-library-numeric-constants.md)
 owns their public signatures and rounding and truncation rules.
 
-The private `http2_join_with_network_cleanup` adapter takes a `Task<T>`, a
-stream, and an optional listener. Its return type is `Result<T, JoinError>`
-with `T` taken from the task argument. A call requires `std::net::IO` and
-`concurrency`. When join returns a result, the adapter returns it unchanged
-without closing either resource. The adapter is available only through the
-[private compiler lookup route](source-less-lookup.md#lookup-consumers).
+The private `http2_join_with_network_cleanup` adapter takes `Task<T>`,
+`NetStream`, and `Option<NetListener>`. It returns `Result<T, JoinError>` with
+`T` inferred from the task argument, not from the expected result type. A call
+requires `std::net::IO` and `concurrency`. If join returns a result, the
+adapter returns it unchanged and does not close either resource. The adapter
+is available only through the [private compiler lookup route](source-less-lookup.md#lookup-consumers).
 The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
 owns the observable cleanup behavior when join propagates a worker failure.
 
@@ -990,6 +990,7 @@ payload can be replaced with Object, a host resource, or erased payload.
 | Atomic state, `std::io_provider` | Public `state`/`update` are contextual facades preserving the nominal `State<T>`, callback context, replacement and result; not ordinary binder normalization | Owner-resolved state evidence and checked state allocation facts; private/effect queries preserve the same typed boundary | Standard source facade and private state callback adapter; `standard_library_effects::lowering_and_types::io_provider` and `io_provider.test.veln` |
 | Private IO dispatch and resource adapters | Only standard owners can call the descriptor adapters; wrappers fix nominal effect/operation and resource ABI, supplying the result context | Contextual dispatch/state/resource signatures and wrapper/handler annotations | Private host adapters, not new public helpers; filesystem/IO integration and io-provider companion tests |
 | Private network, filesystem, observation and metric adapters | Descriptor-owned fixed ABI; genuinely contextual results come from their wrapper/handler contract | Contextual host signatures and fixed argument checks, not generic inference defaults | Private host boundaries; standard-library effect tests and scoped Veln support plus real-host integration |
+| Private HTTP/2 join adapter | Standard-package-only call returns `Result<T, JoinError>` with `std::net::IO` and `concurrency` | The task operand supplies `T`; result context does not choose it | Direct intrinsic call; semantic tests check argument-derived result typing, both effects and checked-core lowering |
 | Effect-row forwarding utilities | Explicit effect-row schemes retain their existing supported result/callback contract; no implicit ordinary/effect-row joint inference is added | Existing explicit-call/row substitutions, callable selection and effect acceptance | Source calls/callback boundaries; generic scheme-alias and effect-row regressions |
 
 For queries, `vec_len([])`, `list_is_empty(Nil)`, and
@@ -1039,3 +1040,5 @@ behavior rather than timings or allocation counts.
   `crates/veln-stdlib/veln/bytes.veln`.
 - Descriptor and lookup metadata: `crates/veln-sema/src/standard_symbols/` and
   `crates/veln-sema/src/source_less_lookup.rs`.
+- Private HTTP/2 join call typing and inferred core effects:
+  `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`.

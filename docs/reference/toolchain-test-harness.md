@@ -861,10 +861,13 @@ assertions with two controlled schedules:
   [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/).
   The launcher stops the waiting observer before its nested join, then waits
   for the service worker to finish with the same failure as the shared task.
-  The CLI result must retain the observer diagnostic without service close
-  attempts or related close failures in the owner-scope snapshot.
+  The snapshot must show no service close attempts. The CLI result must keep
+  the observer diagnostic without adding related service close failures.
 
 The JDI tests require confirmation that the requested handshake completed.
+Run all three tests with
+`bash scripts/agent-test -p veln-cli --test toolchain_harness join_cancellation::`
+on Unix with JDK 25 or newer.
 
 The HTTP/2 service support
 creates fresh operation-trace state and supplies scripted accept, stream I/O,
