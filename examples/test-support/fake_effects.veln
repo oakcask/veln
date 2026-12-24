@@ -473,9 +473,15 @@ pub fn print_http2_attempts(state: { tx : Sender<Dict<String, String>>, rx : Rec
 	stdio::print(get(current, "http2_attempts"))
 end
 
+type Http2StreamClose
+	TypedCloseError
+	ShiftCloseFailure
+	SharedWorkerFailure(task: Task<Int>)
+end
+
 ## Fail only the first close attempt so owner release can finish after the snapshot.
 pub handler http2_abrupt_join_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, server: Bool) for host_effects::Network effects [concurrency, fs]
-	request(operation, subject, bytes, remaining_ms, cancelled) => request_http2_abrupt_join(state, server, operation, subject, bytes, remaining_ms, cancelled)
+	request(operation, subject, bytes, remaining_ms, cancelled) => request_http2_abrupt_join(state, server, TypedCloseError, operation, subject, bytes, remaining_ms, cancelled)
 end
 
 ## The nested joins must not run the service's wait observer if the shared task is still running.
@@ -495,11 +501,23 @@ pub handler http2_join_observer_network(state: { tx : Sender<Dict<String, String
 		join_shared_failure(shared)
 		failure(subject, "", "", "forced_failure", "before_operation", 0, 0, 0, "shared join should rethrow")
 	else
-		request_http2_abrupt_join(state, true, operation, subject, bytes, remaining_ms, cancelled)
+		request_http2_abrupt_join(state, true, TypedCloseError, operation, subject, bytes, remaining_ms, cancelled)
 	end
 end
 
-fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, server: Bool, operation: String, subject: String, bytes: ByteChunk, remaining: Int, cancelled: Bool) -> { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String } effects [concurrency, fs]
+## A shared task makes the first read and first stream close throw the same failure.
+## Without a shared task, the stream and listener close faults are independent shifts.
+pub handler http2_abrupt_close_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, shared: Option<Task<Int>>) for host_effects::Network effects [concurrency, fs]
+	request(operation, subject, bytes, remaining_ms, cancelled) => begin
+		let stream_close = match shared
+			Some(task) => SharedWorkerFailure(task)
+			None => ShiftCloseFailure
+		end
+		request_http2_abrupt_join(state, true, stream_close, operation, subject, bytes, remaining_ms, cancelled)
+	end
+end
+
+fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, server: Bool, stream_close: Http2StreamClose, operation: String, subject: String, bytes: ByteChunk, remaining: Int, cancelled: Bool) -> { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String } effects [concurrency, fs]
 	let current = take(state)
 	let key = join(["http2_attempts:", operation])
 	let attempt = number(current, key) + 1
@@ -509,14 +527,29 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 		let trace = join([get(current, "http2_attempts"), operation, " ", subject, "\n"])
 		dict_insert(dict_insert(current, key, int_to_string(attempt)), "http2_attempts", trace)
 	end
+	let first_shared_read = match stream_close
+		SharedWorkerFailure(_) => begins(operation, "read") and attempt == 1
+		_ => false
+	end
 	if server and operation == "accept" and enabled(current, "http2_fail_accept")
 		put(state, recorded)
 		let count = 66
 		let _ = 1 << count
 		success("", "", "")
-	else if operation == "close_stream" and attempt == 1
+	else if first_shared_read or (operation == "close_stream" and attempt == 1)
 		put(state, recorded)
-		failure(subject, local(recorded, subject), peer(recorded, subject), "forced_failure", "before_operation", 0, 0, 0, "fixture close failure")
+		match stream_close
+			TypedCloseError => failure(subject, local(recorded, subject), peer(recorded, subject), "forced_failure", "before_operation", 0, 0, 0, "fixture close failure")
+			ShiftCloseFailure => begin
+				let count = 69
+				let _ = 1 << count
+				success("", "", "")
+			end
+			SharedWorkerFailure(task) => begin
+				join_shared_failure(task)
+				failure(subject, "", "", "forced_failure", "before_operation", 0, 0, 0, "shared join should rethrow")
+			end
+		end
 	else if server and operation == "close_listener" and attempt == 1
 		put(state, recorded)
 		let count = 65

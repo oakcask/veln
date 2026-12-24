@@ -14,6 +14,15 @@ fn http2_client_service_abrupt_reuse_cleanup_json_cancelled_at_rethrow() {
 }
 
 #[test]
+fn http2_service_abrupt_join_cleanup_json_cancelled_during_close() {
+    run_with_join_handshake(
+        "http2-service-abrupt-join-cleanup-json",
+        "cancel-during-close",
+        "cancel_main",
+    );
+}
+
+#[test]
 fn http2_service_abrupt_join_observer_json_after_worker_failure() {
     // Reuse the plain CLI case, but finish publishing the worker's identical
     // failure before the observer joins the shared task. Only this variant

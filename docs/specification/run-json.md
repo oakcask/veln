@@ -165,10 +165,12 @@ a host stack trace, the suppressed failure stays in captured `stderr`.
 
 When a worker failure propagates through an [HTTP/2 service join](http2.md#connection-drivers-and-services)
 and reaches the entry boundary, it remains the primary runtime failure, with
-its available locations. An abrupt service close failure appears as a
-`cleanup_failure` in `error.related` in close-attempt order. A service close
-that returns `Err(NetError)` does not itself add a related note. A subsequent
-owner-scope cleanup failure is reported separately under the rule above.
+its available locations. If a service close rethrows the primary failure
+itself, it adds no related diagnostic. Each other abrupt service close failure
+appears as a `cleanup_failure` in `error.related` in close-attempt order. A
+service close that returns `Err(NetError)` does not itself add a related note.
+A subsequent owner-scope cleanup failure is reported separately under the
+rule above.
 
 A contract failure has `error.kind: "contract"` and details:
 
@@ -567,4 +569,8 @@ The HTTP/2 server unwind fixture in
 `examples/specification/run/http2-service-abrupt-join-cleanup-json/case.toml`
 logs both service close attempts in captured `stdout`. It checks a located
 remainder failure as primary and only the abrupt listener-close failure as a
-related cleanup failure.
+related cleanup failure. The
+[`same-failure`](../../examples/specification/run/http2-service-abrupt-close-same-json/)
+and [`ordered-failures`](../../examples/specification/run/http2-service-abrupt-close-ordered-json/)
+cases distinguish rethrowing the primary failure from attaching two other
+close failures in attempt order.

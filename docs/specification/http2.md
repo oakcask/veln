@@ -451,9 +451,10 @@ does not start these worker-failure close attempts. An abrupt failure in the
 start them, even if the observer propagates the same failure as the worker.
 
 On the abrupt worker path, the service continues cleanup if a close returns
-`Err(NetError)` and does not return `NetworkFailure` or `JoinFailure`. A close
-that itself fails abruptly is attached to the primary failure in attempt order,
-using the same failure precedence as
+`Err(NetError)` and does not return `NetworkFailure` or `JoinFailure`. If a
+close rethrows the primary failure itself, it adds no related diagnostic.
+Other abrupt close failures are attached in close-attempt order, using the
+same failure precedence as
 [deferred cleanup](execution.md#runtime-readiness-and-host-boundaries).
 The service does not retry a close. The enclosing [`net::system()` owner scope](standard-library-networking.md#network-operation-boundary)
 can still retry cleanup for a resource whose close did not confirm release.
@@ -989,7 +990,9 @@ cases check the JVM join/unwind boundary and the CLI diagnostics. Their traces
 show the owning provider's attempts before its scope performs fallback cleanup.
 The JVM cancellation tests in
 `crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` repeat those
-assertions after a cancellation request at the join rethrow.
+assertions when cancellation is requested before protected cleanup starts.
+The server variant also requests cancellation at stream-close entry and checks
+that it does not interrupt the protected service.
 The [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/)
 case checks that a failing wait observer does not attempt service closes.
 Its JDI variant ensures the worker has already published the same failure

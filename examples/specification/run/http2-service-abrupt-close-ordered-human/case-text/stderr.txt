@@ -1,0 +1,4 @@
+main.veln:7:14: error[runtime.remainder_by_zero]: remainder divisor is zero
+  note: main.veln:7:10: Remainder operation is here.
+related cleanup failure: invalid shift count 69 for operator `<<`; expected a value between 0 and 63
+related cleanup failure: invalid shift count 65 for operator `<<`; expected a value between 0 and 63

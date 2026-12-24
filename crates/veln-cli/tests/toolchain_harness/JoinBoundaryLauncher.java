@@ -81,20 +81,23 @@ public class JoinBoundaryLauncher {
         var ready = next(vm, deadline, ClassPrepareEvent.class, "VelnRuntime class preparation");
         requests.deleteEventRequest(prepare);
         switch (variant) {
-            case "cancel" -> cancelAtWorkerCleanup(vm, deadline, ready);
+            case "cancel" -> cancelAtWorkerCleanup(vm, deadline, ready, false);
+            case "cancel-during-close" -> cancelAtWorkerCleanup(vm, deadline, ready, true);
             case "observer" -> waitForFailedWorkerBeforeObserverJoin(vm, deadline, ready);
             default -> throw new IllegalArgumentException("unknown join boundary variant: " + variant);
         }
     }
 
-    private static void cancelAtWorkerCleanup(VirtualMachine vm, long deadline, Hit<ClassPrepareEvent> ready)
-        throws Exception {
+    private static void cancelAtWorkerCleanup(
+        VirtualMachine vm, long deadline, Hit<ClassPrepareEvent> ready, boolean duringClose
+    ) throws Exception {
         var requests = vm.eventRequestManager();
         var runtime = ready.event().referenceType();
         Method cleanup = method(runtime, "closeHttp2AfterWorkerFailure", CLEANUP_ARGUMENTS);
         Method cancel = method(runtime, "taskCancel", TASK_ARGUMENT);
-        // The failure is selected, but the helper has not yet guarded cleanup against cancellation.
-        var cleanupGate = breakpoint(cleanup.locationOfCodeIndex(0), null);
+        // Stop either before the guard starts or inside it, at the first owned close.
+        Method gate = duringClose ? method(runtime, "netSystemCloseStream", TASK_ARGUMENT) : cleanup;
+        var cleanupGate = breakpoint(gate.locationOfCodeIndex(0), null);
         var cancelGate = breakpoint(cancel.locationOfCodeIndex(0), null);
         ready.set().resume();
 
@@ -108,6 +111,10 @@ public class JoinBoundaryLauncher {
         var parent = cancelHit.event().thread();
         var task = (ObjectReference) parent.frame(0).getArgumentValues().getFirst();
         var service = cleanupHit.event().thread();
+        if (duringClose) {
+            require(service.frames().stream().anyMatch(frame -> frame.location().method().equals(cleanup)),
+                "stream close must originate in protected worker failure cleanup");
+        }
         require(!parent.equals(service) && field(task, "thread").equals(service),
             "taskCancel must target the service stopped at the worker cleanup entry");
         var cancellation = (ObjectReference) field(task, "cancellation");
@@ -128,6 +135,15 @@ public class JoinBoundaryLauncher {
                 require(((BooleanValue) field(cancellation, "requested")).value(),
                     "taskCancel returned without requesting cancellation of the suspended service");
                 requests.deleteEventRequest(exit);
+                if (duringClose) {
+                    // Read the flag without a JDI method invocation, which resumes
+                    // the service and can consume the interrupt before the query.
+                    var thread = vm.classesByName("java.lang.Thread").getFirst();
+                    var interruptFlag = thread.fieldByName("interrupted");
+                    require(interruptFlag != null, "expected the JDK Thread.interrupted field for the join gate");
+                    var interrupted = (BooleanValue) service.getValue(interruptFlag);
+                    require(!interrupted.value(), "taskCancel interrupted the service during protected stream close");
+                }
                 cleanupHit.set().resume();
                 returned.set().resume();
                 return;

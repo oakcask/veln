@@ -852,10 +852,52 @@
     }
 
     public static Object taskJoin(Object task) {
-        return awaitTask((Task) task, null);
+        Task handle = (Task) task;
+        HandlerFrame observer = findHandler(TASK_JOIN_EFFECT);
+        if (observer != null && !handle.future.isDone()) {
+            invokeHandler(observer, "waiting", new Object[] {});
+        }
+        try {
+            Object value = handle.future.get();
+            return handle.cancellationRequested.get() ? err(joinError("cancelled")) : ok(value);
+        } catch (InterruptedException interrupted) {
+            throwTaskCancellationIfRequested();
+            Thread.currentThread().interrupt();
+            return err(joinError("interrupted"));
+        } catch (java.util.concurrent.ExecutionException failed) {
+            Throwable cause = failed.getCause();
+            if (cause instanceof ContractFailure) {
+                return err(new JoinErrorValue("failed", cleanupRelatedFailures(cause)));
+            }
+            if (cause instanceof TaskCancellationFailure) {
+                return err(new JoinErrorValue("cancelled", cleanupRelatedFailures(cause)));
+            }
+            if (cause instanceof RuntimeFailure) {
+                throw (RuntimeFailure) cause;
+            }
+            return err(joinError("failed"));
+        } catch (java.util.concurrent.CancellationException cancelled) {
+            boolean interrupted = false;
+            while (true) {
+                try {
+                    handle.thread.join();
+                    break;
+                } catch (InterruptedException waitingInterrupted) {
+                    throwTaskCancellationIfRequested();
+                    interrupted = true;
+                }
+            }
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return err(joinError("cancelled"));
+        }
     }
 
-    private static Object awaitTask(Task handle, java.util.function.Consumer<RuntimeFailure> onWorkerFailure) {
+    // Keep the public join unchanged. Only this adapter can commit HTTP/2
+    // cleanup at the point where the join actually observes a worker failure.
+    public static Object http2JoinWithNetworkCleanup(Object task, Object stream, Object listener) {
+        Task handle = (Task) task;
         HandlerFrame observer = findHandler(TASK_JOIN_EFFECT);
         if (observer != null && !handle.future.isDone()) {
             invokeHandler(observer, "waiting", new Object[] {});
@@ -878,7 +920,7 @@
             if (cause instanceof RuntimeFailure failure) {
                 // Only this wait's result can commit abrupt worker cleanup.
                 // The waiting observer runs outside the result boundary.
-                if (onWorkerFailure != null) onWorkerFailure.accept(failure);
+                closeHttp2AfterWorkerFailure(failure, stream, listener);
                 throw failure;
             }
             return err(joinError("failed"));
@@ -898,10 +940,6 @@
             }
             return err(joinError("cancelled"));
         }
-    }
-
-    public static Object http2JoinWithNetworkCleanup(Object task, Object stream, Object listener) {
-        return awaitTask((Task) task, failure -> closeHttp2AfterWorkerFailure(failure, stream, listener));
     }
 
     private static void closeHttp2AfterWorkerFailure(RuntimeFailure failure, Object stream, Object listener) {
