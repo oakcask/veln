@@ -170,8 +170,11 @@ reaches the entry boundary as the primary failure, the report has
 lists the worker's existing cleanup notes. The close notes that remain after
 the service filters repetitions follow as `cleanup_failure` objects. If
 cleanup propagates the service failure while a different failure is primary,
-that failure still determines the report kind and details. If the worker
-failure is already primary,
+that failure still determines the report kind and details. When the JVM
+renders a Veln diagnostic for that primary failure, the report includes the
+attached service failure and its notes in `related`. If the JVM prints a host
+stack trace instead, the suppressed exceptions stay in captured `stderr` and
+are not projected into `related`. If the worker failure is already primary,
 [only new cleanup notes](execution.md#cleanup-failure-diagnostics) are appended
 to `related`; the worker diagnostic is not added as a related object.
 If a later, separate join propagates the stored failure of the service worker

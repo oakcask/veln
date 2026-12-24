@@ -86,11 +86,14 @@ complete call expression. The details contain `phase: "type"`,
 `reason: "call_arity_mismatch"`, and the call expression's `node_id`.
 `details.facts.expected_argument_count` is `3`, and `actual_argument_count`
 is the supplied count. There is no related declaration note for this intrinsic.
-The semantic regression in
+A mismatched argument reports `type.mismatch` at the argument. An
+independently incomplete worker reports `type.call_inference_incomplete` at
+the worker argument, with `phase: "type_check"`. Supplying explicit type
+arguments to the adapter reports `name.unresolved`. The semantic tests in
 `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
-checks the diagnostic ID and count message. The producer in
-`crates/veln-sema/src/analysis/body/prelude_calls.rs` defines the structured
-fields.
+check the diagnostic IDs and the arity count message. The producer in
+`crates/veln-sema/src/analysis/body/prelude_calls.rs` defines the adapter's
+structured arity and incomplete-type details.
 
 A function type binder that shadows a visible type reports
 `name.type_parameter_shadow` at the binder. Its details identify the

@@ -62,23 +62,34 @@ owns their public signatures and rounding and truncation rules.
 
 The private `prelude_builtin::http2_join_with_network_cleanup` adapter is
 available only through the [private compiler lookup route](source-less-lookup.md#lookup-consumers).
-It requires three arguments: `Task<T>`, `NetStream`, and `Option<NetListener>`,
-in that order. It returns `Result<T, JoinError>` with `T` inferred from the
-task argument, not from the expected result type. A complete `Task<T>` operand
+It requires three value arguments: `Task<T>`, `NetStream`, and
+`Option<NetListener>`, in that order. The call does not accept explicit type
+arguments. It returns `Result<T, JoinError>` with `T` inferred from the task
+argument, not from the expected result type. A complete `Task<T>` operand
 suffices even when a private caller omits its return type and binds the result
-without an annotation. For a job that returns `Int`, either `task::spawn(work)`
-or `task::spawn<Int>(work)` directly in the worker argument supplies `Task<Int>`.
-This does not complete the type of a worker produced by a separate binding or
-function whose inferred type is already incomplete. An operand of a different
-type, such as `Int`, or one whose task item remains unresolved is rejected
-during surface checking, even when the expected result specifies the item type.
-The second and third arguments must be assignable to `NetStream` and
-`Option<NetListener>`, respectively.
-Only an admitted invocation requires `std::net::IO` and `concurrency`. Wrong
-arity (`core.call_arity_mismatch`) or rejected argument types do not contribute
-these invocation effects, including to the inferred signature of a private
-caller. Argument expressions are still checked for their own effects.
-The [semantic adapter tests](../../crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs)
+without an annotation.
+
+For an `Int`-returning job, the worker argument can supply `Task<Int>` using
+`task::spawn(work)`, `task::spawn<Int>(work)`, or `task::spawn_with(work, 1)`
+for a job with an `Int` parameter. This also works when the spawn is in a
+block within the worker argument and that block yields the spawned task.
+This inference is local to the adapter's worker argument. It does not complete
+a worker from an earlier binding or a separate function whose inferred type
+is already incomplete. A non-task operand or a task whose item type remains
+unresolved is rejected during surface checking, even when the expected result
+specifies the item type. The second and third arguments must be assignable to
+`NetStream` and `Option<NetListener>`, respectively.
+
+Only an admitted invocation requires `std::net::IO` and `concurrency`. An
+unresolved type-applied call, wrong arity, or rejected argument does not add
+those invocation effects to the caller's requirements, including an inferred
+private signature. The arguments are still checked for their own effects.
+For example, if the stream has the wrong type but a listener expression is
+valid using the expected `Option<NetListener>` type, the listener expression
+still contributes its own effects. See the
+[diagnostic details](diagnostics-json.md#diagnostic-families) for rejected arguments.
+The semantic tests in
+`crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
 check surface admission, Core result types, and effect inference at this
 private compiler boundary.
 If join returns a result, the adapter returns it unchanged and does not close

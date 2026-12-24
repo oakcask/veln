@@ -62,8 +62,10 @@ Compiler-known calls can require the coarse labels `stdio`, `fs`, `net`,
 `time`, `process`, and `concurrency`. A private call can also require a
 resolved nominal effect: the
 [HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table)
-requires `std::net::IO` as well as `concurrency`. The other built-in labels
-are reserved coarse-grained public boundary labels for source compatibility.
+requires `std::net::IO` as well as `concurrency` only after its arguments are
+admitted. Argument evaluation has its own effect requirements even when the
+adapter call is rejected. The other built-in labels are reserved coarse-grained
+public boundary labels for source compatibility.
 The [explicit numeric conversions](standard-library-numeric-constants.md)
 are pure: their invocation contributes no effect labels. Evaluation of a
 conversion argument still contributes any effects required by that argument.
@@ -1757,11 +1759,12 @@ properties do not select fake results.
 `TaskJoin::waiting()` is called immediately before `task::join` waits for a
 task that is incomplete at the join boundary. An installed handler may record
 or synchronize that boundary. If the handler returns normally, its result
-does not replace the join outcome.
+does not replace the join outcome. If the handler fails abruptly, that failure
+propagates before join observes the worker's outcome. It does not become an
+`Err(JoinError)` from this join.
 No operation is performed when the task is already complete, and without a
 handler the join waits with no observation callback. The HTTP/2 services use
-this same hook. If the observer fails abruptly, the service has not obtained
-an outcome from the join and does not start its
+this same hook; an abrupt observer failure does not start their
 [worker-failure cleanup](http2.md#propagated-worker-failures).
 
 `ObservationExporter::write(destination, line, diagnostic)` receives the

@@ -851,8 +851,10 @@ install the production `net::system()` handler for `net::IO` and place the
 host-network fixture outside it without replacing the production handler.
 
 For abrupt HTTP/2 join cases, scoped host-network fakes in
-`examples/test-support/fake_effects.veln` can return a typed close error or
-raise a close failure, including a rethrow through a child task. The
+`examples/test-support/fake_effects.veln` can return a low-level failure reply
+or fail abruptly during close. The production `net::system()` handler
+translates the failure reply to `Err(NetError)` at the `net::IO` boundary.
+An abrupt failure can instead propagate through a child task. The
 `RethrowAcrossCloses` plan starts a child during stream close and uses a
 channel to pass its join handle to listener close, which releases the child
 before joining it. Use this plan to check diagnostic isolation across
@@ -867,7 +869,9 @@ selecting the failed worker's outcome, and during protected close. It also
 coordinates a wait observer that throws the same failure as the worker.
 The launcher records a marker when the requested debugger handshake succeeds.
 The Rust harness checks that marker in addition to the CLI case's trace and
-diagnostic assertions.
+diagnostic assertions. In Rust CI, look for the `join_cancellation::` tests in
+the `package-veln-cli` suite. The `toolchain` suite selects only generated
+`generated_toolchain_cases::` tests, not these handwritten debugger tests.
 
 The HTTP/2 service support
 creates fresh operation-trace state and supplies scripted accept, stream I/O,
