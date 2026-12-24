@@ -13,7 +13,6 @@ use crate::effect_rows::{
     call_bound_effect_row, instantiate_effect_rows, instantiate_effect_rows_in_type,
     mask_call_bound_effect_row, solve_call_bound_effect_row,
 };
-use crate::effects::prelude_effect_origin;
 use crate::schema::primitives::lowercase_schema_primitive;
 use crate::source_less_lookup::qualified_symbol;
 use crate::types::signatures::{
@@ -656,7 +655,8 @@ pub(crate) use patterns_and_exhaustiveness::{
     ConstructorPatternScanWork, reset_constructor_pattern_scan_work,
     take_constructor_pattern_scan_work,
 };
-mod prelude_and_unresolved_calls;
+mod call_lookup;
+mod prelude_calls;
 mod recovery_helpers;
 mod remainder_diagnostics;
 use recovery_helpers::*;
