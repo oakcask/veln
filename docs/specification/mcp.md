@@ -1245,9 +1245,13 @@ performs no documentation generation and preserves prior lists, search
 candidates, and exact reads. Elapsed time is reported only as supporting
 evidence, not as a threshold. The checked embedded standard-library
 package-documentation bundle and generator contract are maintained by
-`tools/veln-repo-mcp-standard-library-docs/`; bundle validation and MCP resource
-transcripts check that generator-contract changes rotate exact documentation
-URIs without rotating the package snapshot. Checked rename transcripts cover
+`tools/veln-repo-mcp-standard-library-docs/`. Run
+`cargo run --locked -p veln-repo-mcp-standard-library-docs -- . check-fresh`
+to check that the bundle matches the embedded standard sources, including
+snapshot changes to private implementations that are not declaration resources.
+Bundle validation and MCP resource transcripts check that generator-contract
+changes rotate exact documentation URIs without rotating the package snapshot.
+Checked rename transcripts cover
 saved workspace results, supported symbol classes, recovery identities,
 unsupported boundaries, and anonymous boundaries under
 `examples/specification/mcp/rename-*`.

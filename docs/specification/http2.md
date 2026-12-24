@@ -429,9 +429,11 @@ request.
 On the first returned request-send, protocol, callback, or join failure,
 `request_endpoint_sequence` returns `Http2ClientServiceFailure` with the
 completed request count and attempts one close of the retained stream. A connect,
-duplex read, duplex write, replacement close, or final close failure returns
-`NetworkFailure` with the unchanged `net::NetError` and the
-completed count at that boundary. On the returned-result path, a typed
+duplex read, duplex write, replacement close, or final close that returns a
+`NetError` produces `NetworkFailure` with the unchanged error and the completed
+count at that boundary. An abrupt replacement or final close propagates its
+failure instead of returning `NetworkFailure`. An abrupt replacement close
+also prevents the next connection attempt. On the returned-result path, a typed
 stream-close error replaces an earlier client outcome and retains its completed
 count. The service keeps ownership of connected streams; the duplex adapter
 does not close them. A pure response handler leaves only
@@ -458,7 +460,8 @@ does not return `JoinFailure`, attempt a service close, or continue to the
 next connection or request. Any cleanup by the owner scope is separate.
 An abrupt failure in the
 [`TaskJoin::waiting` observer](effects.md#scoped-host-adapters) also does not
-start them, even if the observer propagates the same failure as the worker.
+start the service close attempts, even if the observer propagates the same
+failure as the worker.
 
 On the abrupt worker path, a close that returns `Err(NetError)` does not
 replace the worker failure, add a related diagnostic, or skip the remaining

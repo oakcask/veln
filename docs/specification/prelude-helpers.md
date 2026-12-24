@@ -66,8 +66,12 @@ It requires three arguments: `Task<T>`, `NetStream`, and `Option<NetListener>`,
 in that order. It returns `Result<T, JoinError>` with `T` inferred from the
 task argument, not from the expected result type. A complete `Task<T>` operand
 suffices even when a private caller omits its return type and binds the result
-without an annotation. An operand of a different type, such as `Int`, is
-rejected. An invocation requires `std::net::IO` and `concurrency`. A call with
+without an annotation. For example, `task::spawn<Int>(work)` can supply a
+`Task<Int>` operand for a job that returns `Int`. The adapter does not use its
+expected result to infer the item type of a nested `task::spawn` call and does
+not extend public spawn inference. An operand of a different type, such as
+`Int`, is rejected even when the expected result specifies the item type.
+An invocation requires `std::net::IO` and `concurrency`. A call with
 the wrong number of arguments reports `core.call_arity_mismatch` and
 contributes neither invocation effect. Its argument expressions are still
 checked for their own effects.

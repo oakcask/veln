@@ -888,9 +888,9 @@ assertions with four controlled schedules:
 - During protected cleanup, the launcher stops the server at the stream-close
   entry inside worker-failure cleanup. After the `cancel_main` parent has
   requested cancellation of that service, the launcher checks that the
-  service is not interrupted before resuming it. In both cancellation
-  schedules, the trace snapshot runs in the parent while the owner scope is
-  still active.
+  service is not interrupted before resuming it. For this schedule and the
+  one that cancels before protected cleanup, the trace snapshot runs in the
+  parent while the owner scope is still active.
 - The observer variant uses the fixture at
   [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/).
   The launcher stops the waiting observer before its nested join, then waits
