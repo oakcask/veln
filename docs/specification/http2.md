@@ -479,11 +479,11 @@ failure, both notes appear.
 Close notes belong to this propagation, not to the stored task outcome. A
 separate join of the same worker still observes its original failure and
 related notes. A later service invocation that observes that worker's failure
-starts with the same original notes and reports its own close failures. If a
-close handler joins a different worker whose failure propagates, cleanup
-failures from that unwind do not change what a later join of that worker
-reports. This also holds if the handler delegates the close work to a child
-task and joins it.
+starts with the same original notes and reports its own close failures.
+Delegating a close that rejoins the original worker to a child task also
+leaves the worker's stored outcome unchanged. If a close handler joins a
+different worker whose failure propagates, cleanup failures from that unwind
+do not change what a later join of that worker reports.
 
 This isolation also holds when an enclosing `defer` attaches the service
 failure to another primary failure. If an enclosing `defer` instead rejoins
@@ -1032,8 +1032,10 @@ service API behavior:
   into a later service invocation or a later ordinary join:
   `examples/specification/run/http2-service-abrupt-close-rethrow-defer-second-service-json/`
   and `examples/specification/run/http2-service-abrupt-outer-unwind-isolation-json/`.
-  The independent-worker case checks isolation when a task joined during close
-  fails: `examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`.
+  The independent-worker and delegated-close cases check later joins of a
+  different worker and the original worker, respectively:
+  `examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`
+  and `examples/specification/run/http2-service-abrupt-shared-worker-after-cleanup-json/`.
 - The [JVM debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
   check when cancellation is shielded and when cancellation or a failing
   wait observer prevents the service from entering worker-failure cleanup.
