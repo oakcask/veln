@@ -854,10 +854,11 @@ failure to exercise:
 - `http2_abrupt_close_network` with `None` raises distinct failures on the
   first stream and listener closes. With a shared task in the plan, the
   first read and the first stream close join that task and rethrow the same
-  failure. The plan can also register a failing `defer` in the stream close
-  to distinguish a new close diagnostic from the rethrow itself. The nested
-  plan joins a different failing task during that unwind to check diagnostic
-  order and isolation from both task outcomes.
+  failure. Use `Rethrow` for a direct rethrow or `RethrowWithDefer(count)`
+  to add a distinct diagnostic while the stream close unwinds. Use
+  `RethrowWithNestedDefer(nested)` to rejoin a different failing task in
+  that unwind. This last plan lets cases check both the order of nested
+  diagnostics and that a later join of the other task does not report them.
 
 Register `print_http2_attempts` as deferred cleanup inside the `net::system()`
 scope to capture service attempts before the owner scope attempts its own

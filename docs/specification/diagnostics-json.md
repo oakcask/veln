@@ -73,6 +73,12 @@ contract. The checked
 `examples/specification/check/cancellation-token-authority-json/` examples fix
 the primary span and diagnostic projection.
 
+For the [private HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table),
+a wrong argument count reports `core.call_arity_mismatch` at the complete call.
+`details.facts.expected_argument_count` is `3`, and
+`details.facts.actual_argument_count` is the number of supplied arguments.
+There is no related declaration note for this compiler-known call.
+
 The [explicit numeric conversions](standard-library-numeric-constants.md) use
 ordinary call and assignment diagnostics. Passing a `Float` to
 `float::from_int` or an `Int` to `int::from_float` reports `type.mismatch` at

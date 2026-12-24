@@ -988,8 +988,10 @@ region was successful, the first cleanup failure becomes primary after all
 cleanup has run. If a contract failure, runtime failure, or cancellation was
 already primary, it remains primary and cleanup failures are attached in
 execution order as related failures. When the JVM renders a Veln diagnostic,
-human `run` prints ordered related cleanup lines and
-[run JSON](run-json.md#runtime-failures) exposes them in `error.related`.
+it reports each related failure before failures attached during its unwind.
+Those nested notes appear before the next related failure at the same level.
+Human `run` prints the resulting sequence as related cleanup lines;
+[run JSON](run-json.md#runtime-failures) exposes it in `error.related`.
 When the JVM instead prints a host stack trace, the suppressed failures stay
 in that output. Task cancellation waits for the task worker to leave its
 cleanup regions before join reports cancellation. See
@@ -1283,10 +1285,10 @@ streams and request tasks. Both services use the standard network duplex
 adapter under the caller's `net::IO` handler.
 
 The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
-defines the cleanup boundary for a returned join result and for a worker
-failure that unwinds through join. In the latter case, the service's close
-attempts run before it propagates the original failure, even when cancellation
-of the service task is pending.
+distinguishes a returned join result from a runtime failure propagated from
+the worker's completed outcome. Only the latter triggers the protected close
+attempts. Those attempts run before the service propagates the worker's
+diagnostic and do not add notes to a task's stored failure.
 
 `request_endpoint_sequence_tcp` preserves that service contract and installs
 `net::system()` for its client scope. Its callers supply host `net`, `time`,

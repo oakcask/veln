@@ -454,20 +454,21 @@ start them, even if the observer propagates the same failure as the worker.
 On the abrupt worker path, a close that returns `Err(NetError)` does not
 replace the worker failure, add a related diagnostic, or skip the remaining
 close attempts. An abrupt close adds related failures after the worker's
-existing related failures, in close-attempt order. If the close rethrows the
-worker's own primary failure, the rethrow adds no diagnostic and does not
-repeat the worker's existing notes. New failures from deferred work while
-that close unwinds still appear at that close's position, before the next
-close's failures. This follows the failure precedence of
-[deferred cleanup](execution.md#runtime-readiness-and-host-boundaries).
+existing related failures, in close-attempt order. If the close directly
+rethrows the service worker's failure, it contributes only the new failures
+from cleanup in that close. It does not add a second primary message or
+repeat the worker's existing notes. If a distinct failure occurs in the
+close or its deferred work, that failure is reported before the failures
+from unwinding it, and all are reported before failures from the next close.
 The service preserves the worker's diagnostic and does not return a typed
 `NetworkFailure` or `JoinFailure`.
 
-The added close diagnostics belong to this service invocation, not to the
-worker's stored outcome. A plain join of the same worker still propagates
-only the worker's original diagnostic and related failures. If a second
-service observes that same worker failure, its propagation adds only its own
-close failures to the worker's original related failures.
+Cleanup diagnostics from a service close belong to that service invocation.
+This includes failures from deferred work in the close after joining another
+failed task. The new diagnostics do not become part of either task's stored
+outcome. A later plain join still observes that task's original failure and
+related notes. A second service that observes the same worker failure adds
+only its own close diagnostics.
 
 The service does not retry a close. The enclosing [`net::system()` owner scope](standard-library-networking.md#network-operation-boundary)
 can still retry cleanup for a resource whose close did not confirm release.

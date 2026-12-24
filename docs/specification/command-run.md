@@ -180,8 +180,9 @@ protocol failures use the diagnostic shapes routed by [run JSON](run-json.md).
 
 When the JVM renders a Veln diagnostic, it prints each related cleanup failure
 on stderr as `related cleanup failure: MESSAGE` after the primary diagnostic
-and any location notes, in cleanup execution order. The
-[HTTP/2 service specification](http2.md#connection-drivers-and-services)
+and any location notes, using the
+[cleanup diagnostic order](execution.md#runtime-readiness-and-host-boundaries).
+The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
 defines which service close failures add related diagnostics when a worker
 failure propagates through join.
 If the entry returns an `Err(JoinError)` that carries cleanup failures, the CLI

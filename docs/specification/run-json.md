@@ -80,10 +80,12 @@ Every structured `error` includes a `related` array. A zero-divisor remainder
 failure and a located division or shift failure include an `operation` note
 with the complete operator-expression span.
 Each recorded cleanup failure contributes one object with
-`kind: "cleanup_failure"` and its runtime `message`. Objects retain cleanup
-execution order. If the entry returns an `Err(JoinError)` that carries
-cleanup failures, the report keeps `error.kind: "result"` and lists those
-failures in `related`. Suppressed cleanup failures printed only by the JVM
+`kind: "cleanup_failure"` and its runtime `message`. The array uses the
+[cleanup diagnostic order](execution.md#runtime-readiness-and-host-boundaries):
+entries for nested failures follow the failure they are related to, with no
+nested array. If the entry returns an `Err(JoinError)` that carries cleanup
+failures, the report keeps `error.kind: "result"` and lists those failures
+in `related`. Suppressed cleanup failures printed only by the JVM
 stay in captured `stderr`; they do not add objects to `related`. The array is
 empty when the failure contributes no related note.
 
