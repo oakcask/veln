@@ -426,14 +426,26 @@ error from connect, duplex read or write, replacement close, or final close
 returns `NetworkFailure` with the unchanged `net::NetError` and the completed
 count at that boundary. A typed stream-close error replaces an earlier
 client outcome and retains its completed count. The service owns the
-connected streams; the duplex adapter does not close them. A pure response handler leaves only
-`net::IO` and `concurrency` on the service expression. A handler with callback
-effects adds that callback row to the same expression.
+connected streams; the duplex adapter does not close them. A pure response
+handler leaves only `net::IO` and `concurrency` on the service expression. A
+handler with callback effects adds that callback row to the same expression.
 
 If join propagates an observed worker failure, `request_endpoint_sequence`
 attempts one close through the current stream's owning provider, whether the
 stream was newly connected or reused. It does not send a later request or
 reconnect.
+
+Applications that want the host TCP implementation call
+`http2::connection::request_endpoint_sequence_tcp(endpoint, requests,
+handler)`. It preserves the same request sequence, response callback, result,
+failure, reuse, and cleanup behavior. It installs `net::system()` for the
+owned client scope, so callers do not supply a `net::IO` handler. A pure
+response handler leaves the host `net`, `time`, and `concurrency` effects on
+the expression. Callback effects are added to that set. The direct client
+service, connection drivers, duplex adapter, and TCP server remain
+handler-polymorphic and do not select a host network provider.
+
+### Propagated worker failures
 
 For both services, this cleanup starts only after join obtains a worker
 outcome that it propagates as a failure. An abrupt failure in the
@@ -442,8 +454,9 @@ that unwinds the waiting service before it obtains the outcome does not
 start these close attempts. Abrupt failures elsewhere, such as in server
 accept or the client response callback, are also outside this join boundary.
 Once the service has selected the worker failure for propagation, task
-cancellation does not interrupt the close attempts. This protection does not
-extend to the rest of unwinding.
+cancellation of the service task does not interrupt its close attempts. A
+close handler that spawns a separate task does not shield that task from its
+own cancellation. The protection ends before the enclosing unwind resumes.
 
 The worker failure remains primary, with its original category, available
 locations, payload, and existing related notes. A close that returns `Err(NetError)`
@@ -452,9 +465,11 @@ follows the existing
 [deferred-cleanup failure ordering](execution.md#runtime-readiness-and-host-boundaries).
 If a close rejoins a failed task, directly or through a task spawned for the
 close, it does not repeat the worker diagnostic or a related note already
-contributed by that same failure. New notes from the close's unwind appear before notes from
-the next close. Independently raised failures remain distinct even when their
-messages match. This does not change how unrelated cleanup notes are reported.
+contributed by that same failure. New notes from the close's unwind appear
+before notes from the next close. Independently raised failures remain
+distinct even when their messages match. An ordinary `defer` can still
+contribute more than one snapshot of an unrelated failure; these notes
+retain their order and are not deduplicated by the service propagation.
 
 Close notes and notes added by an enclosing unwind to this propagation do
 not change the original worker's stored outcome. This also holds when an
@@ -470,16 +485,6 @@ separate. This path does not return a typed `NetworkFailure` or `JoinFailure`
 and does not change the [`task::join` failure classification](effects.md#concurrency-calls).
 If join returns `Err(JoinError)`, the service instead uses its existing typed
 `JoinFailure` path and typed close-error precedence.
-
-Applications that want the host TCP implementation call
-`http2::connection::request_endpoint_sequence_tcp(endpoint, requests,
-handler)`. It preserves the same request sequence, response callback, result,
-failure, reuse, and cleanup behavior. It installs `net::system()` for the
-owned client scope, so callers do not supply a `net::IO` handler. A pure
-response handler leaves the host `net`, `time`, and `concurrency` effects on
-the expression. Callback effects are added to that set. The direct client
-service, connection drivers, duplex adapter, and TCP server remain
-handler-polymorphic and do not select a host network provider.
 
 ## Shutdown
 
@@ -1000,6 +1005,11 @@ and `examples/specification/run/http2-client-service-abrupt-reuse-cleanup-json/c
 run cases check the JVM join/unwind boundary and the original CLI diagnostic.
 Scoped network fakes record the service's close attempts before any owner
 fallback cleanup. The
+[`http2-service-abrupt-close-ordered-human`](../../examples/specification/run/http2-service-abrupt-close-ordered-human/)
+and
+[`http2-service-abrupt-close-ordered-json`](../../examples/specification/run/http2-service-abrupt-close-ordered-json/)
+cases check the worker's original diagnostic and related close failures in
+attempt order in both CLI modes. The
 `examples/specification/run/http2-service-abrupt-outer-unwind-isolation-json/case.toml`
 checks that a separate join still sees only the worker's own notes after the
 service failure is attached to another failure. The

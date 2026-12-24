@@ -994,6 +994,8 @@ When the JVM instead prints a host stack trace, the suppressed failures stay
 in that output. Task cancellation waits for the task worker to leave its
 cleanup regions before join reports cancellation. See
 [Effects](effects.md#effect-labels) for the effect boundary during unwinding.
+The [HTTP/2 service specification](http2.md#propagated-worker-failures)
+defines the related-note rules specific to HTTP/2 worker-failure cleanup.
 The backend transfers a successful `begin` value only after that region's
 cleanup completes.
 

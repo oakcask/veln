@@ -84,8 +84,11 @@ Each recorded cleanup failure contributes one object with
 execution order. If the entry returns an `Err(JoinError)` that carries
 cleanup failures, the report keeps `error.kind: "result"` and lists those
 failures in `related`. Suppressed cleanup failures printed only by the JVM
-stay in captured `stderr`; they do not add objects to `related`. The array is
-empty when the failure contributes no related note.
+stay in captured `stderr`; they do not add objects to `related`. For a
+[propagated HTTP/2 worker failure](http2.md#propagated-worker-failures), the
+report has `error.kind: "runtime"` and retains the worker's diagnostic
+fields. Reported close failures add `cleanup_failure` notes, not a separate
+result error. The array is empty when the failure contributes no related note.
 
 ## Static diagnostic gate
 

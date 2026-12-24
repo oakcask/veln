@@ -45,7 +45,7 @@ check invocation effects separately from argument evaluation. For a fixed
 call with a closed written nominal row, they can use resolved labels from the
 selected declaration without observing its body.
 
-Implemented effect labels are:
+The built-in coarse effect labels are:
 
 - `stdio`
 - `fs`
@@ -56,12 +56,15 @@ Implemented effect labels are:
 - `process`
 - `concurrency`
 
-Function and test `effects [...]` declarations may name these labels. A
-declaration that names any other effect reports `effect.unknown` at the
-unknown effect label. The checker currently infers `stdio`, `fs`,
-`net`, `time`, `process`, and `concurrency` from compiler-known calls. The
-other labels are reserved coarse-grained public boundary labels for source
-compatibility. The [explicit numeric conversions](standard-library-numeric-constants.md)
+Function and test `effects [...]` declarations may name these built-in labels
+or resolve a nominal effect. An unknown effect label reports `effect.unknown`.
+Compiler-known calls can require the coarse labels `stdio`, `fs`, `net`,
+`time`, `process`, and `concurrency`. A private call can also require a
+resolved nominal effect: the
+[HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table)
+requires `std::net::IO` as well as `concurrency`. The other built-in labels
+are reserved coarse-grained public boundary labels for source compatibility.
+The [explicit numeric conversions](standard-library-numeric-constants.md)
 are pure: their invocation contributes no effect labels. Evaluation of a
 conversion argument still contributes any effects required by that argument.
 
@@ -1753,11 +1756,13 @@ properties do not select fake results.
 
 `TaskJoin::waiting()` is called immediately before `task::join` waits for a
 task that is incomplete at the join boundary. An installed handler may record
-or synchronize that boundary; its result does not replace the join outcome.
+or synchronize that boundary. If the handler returns normally, its result
+does not replace the join outcome.
 No operation is performed when the task is already complete, and without a
-handler the join waits with no observation callback. This hook makes task
-waiting observable without changing production task scheduling or selecting
-test behavior through process state.
+handler the join waits with no observation callback. The HTTP/2 services use
+this same hook. If the observer fails abruptly, the service has not obtained
+an outcome from the join and does not start its
+[worker-failure cleanup](http2.md#propagated-worker-failures).
 
 `ObservationExporter::write(destination, line, diagnostic)` receives the
 resolved `stderr` or `file:<path>` target, the exact newline-terminated
@@ -2097,9 +2102,6 @@ inference, hidden frame counts are zero.
 
 ## Limits
 
-Compiler-known calls can require coarse effects. A private call can also
-require a resolved nominal effect, such as `std::net::IO` on the
-[HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table).
 A runnable entry cannot retain an unhandled nominal effect.
 Runtime transport, deadline, cancellation, channel, and task failures remain
 runtime outcomes; they do not become schema or codec diagnostics. The public

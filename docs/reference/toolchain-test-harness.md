@@ -856,9 +856,10 @@ On Unix with JDK 25 or newer, run the join-boundary tests with
 `bash scripts/agent-test -p veln-cli --test toolchain_harness join_cancellation::`.
 The JDI launcher controls cancellation while awaiting the worker, just after
 selecting the failed worker's outcome, and during protected close. It also
-coordinates a wait observer that throws the same failure as the worker. It
-checks the requested debugger handshake before applying the CLI case's
-assertions to the trace and diagnostic.
+coordinates a wait observer that throws the same failure as the worker.
+The launcher records a marker when the requested debugger handshake succeeds.
+The Rust harness checks that marker in addition to the CLI case's trace and
+diagnostic assertions.
 
 The HTTP/2 service support
 creates fresh operation-trace state and supplies scripted accept, stream I/O,
