@@ -555,3 +555,10 @@ executes a generated classfile. The
 case checks the runner-error envelope and absence of entry launch when the
 selected runtime reports `25_0`. Backend tests check the generated classfile's
 Java 25 major version separately.
+
+The HTTP/2 server unwind case in
+`examples/specification/run/http2-service-abrupt-join-cleanup-json/case.toml`
+checks that a worker's located remainder failure remains the primary runtime
+error across join. The report retains both close attempts in captured
+`stdout` and lists the abrupt listener-close failure as `cleanup_failure` in
+`error.related`. The typed stream-close error adds no cleanup note.

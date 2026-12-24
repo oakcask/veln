@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#runtime-readiness-and-host-boundaries; behavior=#runtime-readiness-and-host-boundaries; limits=#cleanup-limits
-update-when: The source-checking boundary for ordinary Int division or remainder, checked-core readiness, typed-IR readiness, module immutable-value execution, source-visible runtime or binary-schema codec behavior, JVM backend, or execution evidence contract changes.
+update-when: The source-checking boundary for ordinary Int division or remainder, checked-core readiness, typed-IR readiness, module immutable-value execution, source-visible runtime or binary-schema codec behavior, HTTP/2 service ownership or cleanup on execution failure, JVM backend, or execution evidence contract changes.
 ---
 
 # Execution Boundary
@@ -1278,12 +1278,12 @@ connection-state, and service contracts are specified in [http2.md](http2.md).
 
 `serve_connection` maps one callback boundary to the HTTP/2 driver and
 preserves the callback effect row. `serve_tcp` owns the listener, accepted
-streams, and connection tasks, closes each owned stream once, closes the
-listener after the first failure, and stops accepting after the first network,
-application, or join failure. The TCP service uses the standard network duplex
-adapter under the caller's `net::IO` handler. Its typed network failure retains
-the accepted count. On a returned result, a later typed cleanup failure
-replaces the earlier outcome.
+streams, and connection tasks. It uses the standard network duplex adapter
+under the caller's `net::IO` handler. It stops accepting after the first
+network, application, or join failure. When join returns, the service attempts
+one close for the accepted stream. If the service loop returns a failure,
+the service attempts to close the listener. A typed cleanup failure replaces
+the earlier outcome and retains the accepted count.
 
 `request_endpoint_sequence`
 owns each client stream and task, reuses a connection only while the core

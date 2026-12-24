@@ -41,17 +41,17 @@ callers that need recoverable computation outcomes should return those values.
 ### Cleanup at callers of join
 
 The standard [HTTP/2 services](../specification/http2.md#connection-drivers-and-services)
-already clean up owned resources on failures that join propagates. This does
-not change which failures join propagates. Audit other standard-library callers
-for resources they release only on returned outcomes. As join classification
-changes, verify that newly propagated failures take the abrupt cleanup path
-rather than the typed join-error path.
+already attempt to close owned resources on failures that join propagates.
+Audit other standard-library callers for resources they release only on
+returned outcomes. As join classification changes, verify that newly
+propagated failures take the abrupt cleanup path rather than the typed
+join-error path.
 
 ## Planned acceptance
 
 | Case | Required observation | Evidence |
 | --- | --- | --- |
-| Join a job that divides or takes the remainder by zero read from a binding | Propagate the original located failure through `task::join`; do not return `Err(JoinError)`. Joining a normally completed or cancelled job keeps its existing outcome. | JVM task integration with prior output and cleanup controls |
+| Join a job that divides by zero read from a binding; retain remainder by zero as an already-propagating control | Propagate the original located failure through `task::join`; do not return `Err(JoinError)`. Joining a normally completed or cancelled job keeps its existing outcome. | JVM task integration with prior output and cleanup controls |
 | Join a job with a contract failure or a non-cancellation host failure; retain invalid shift as an already-propagating runtime control | Propagate the failure with its original category and available location and cleanup context; do not return a join error. Failure-message spelling cannot change the outcome. | Contract/runtime execution examples and focused JVM host-boundary tests |
 | A task joins a failed child, and its caller joins that task | Preserve the original failure across both joins; preserve cleanup context and do not execute user code following either failed join. | JVM nested-task integration with cleanup and prior-output controls |
 | An HTTP/2 server worker fails a contract after accepting a stream | Observe the original contract failure at command exit instead of a typed `JoinFailure`. It takes the existing abrupt cleanup path, so the server attempts to close the stream, then the listener, and does not accept again. | Change the classification control in `http2-service-join-failure-json` when contracts propagate and retain the current abrupt cleanup evidence |

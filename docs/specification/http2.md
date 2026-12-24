@@ -358,18 +358,19 @@ service. Spawned tasks inherit that handler, so accepted-stream operations use
 the same provider. The public effect boundary is
 `[std::net::IO, concurrency, ...E]`.
 
-For each accepted stream, `serve_tcp` spawns one connection task with that
-stream as explicit context, joins the task, and closes the stream once. The
-accepted count increases only after `net::accept` returns a stream. It counts
-every stream returned during the service invocation, including streams whose
-earlier connection task and stream close completed. The service accepts the
-next stream only after the current task and stream close succeed.
+For each accepted stream, `serve_tcp` spawns one connection task and joins it.
+The accepted count increases only after `net::accept` returns a stream. It
+counts every stream returned during the service invocation, including streams
+whose earlier connection task and stream close completed. The service accepts
+the next stream only after the current task and stream close succeed.
+
 An accept, duplex-adapter read or write, stream-close, or listener-close error
 returns `NetworkFailure` with the count at that boundary and the
 unchanged `net::NetError`; transport errors are not classified as application
-or join failures. On a returned application, protocol, or join failure, the
-service closes the failed stream and then the listener once and does not accept
-or write a later connection response. A typed stream-close error replaces
+or join failures. If join returns a result, the service attempts one stream
+close. On a returned application, protocol, or join failure, it also attempts
+one listener close after the stream close and does not accept another
+connection. A typed stream-close error replaces
 either a successful connection result or that earlier failure. A typed
 listener-close error replaces the preceding service result, including a
 stream-close error, while retaining its accepted count. The exported
@@ -422,7 +423,7 @@ request.
 
 On the first returned request-send, protocol, callback, or join failure,
 `request_endpoint_sequence` returns `Http2ClientServiceFailure` with the
-completed request count and closes the retained stream once. A connect,
+completed request count and attempts one close of the retained stream. A connect,
 duplex read, duplex write, replacement close, or final close failure returns
 `NetworkFailure` with the unchanged `net::NetError` and the
 completed count at that boundary. On the returned-result path, a typed
@@ -440,11 +441,13 @@ later request or reconnect.
 For both services, an abrupt worker failure remains primary. The service
 continues cleanup if a close returns `Err(NetError)` and does not return
 `NetworkFailure` or `JoinFailure` for this path. A close that itself fails
-abruptly is reported as a related cleanup failure, in cleanup order, under
-the [deferred-cleanup rules](execution.md#runtime-readiness-and-host-boundaries).
-Only failures that [`task::join` already propagates](effects.md#concurrency-calls)
-take this path. A worker failure that join returns as `Err(JoinError)` still
-uses the typed `JoinFailure` path and its typed close-error precedence.
+abruptly is attached to the primary failure in cleanup order under the
+[deferred-cleanup rules](execution.md#runtime-readiness-and-host-boundaries).
+The service does not retry a close. The enclosing [`net::system()` owner scope](standard-library-networking.md#network-operation-boundary)
+can still retry cleanup for a resource whose close did not confirm release.
+This cleanup does not change the [`task::join` failure classification](effects.md#concurrency-calls).
+A returned `Err(JoinError)` still uses the typed `JoinFailure` path and its
+typed close-error precedence.
 
 Applications that want the host TCP implementation call
 `http2::connection::request_endpoint_sequence_tcp(endpoint, requests,
@@ -952,8 +955,9 @@ bounded iteration across thousands of completed connections with
 The same companion covers client connect, stream I/O, and cleanup network
 failures, completed-request counts, exact connection-preface, SETTINGS, and
 request writes in operation order, and cleanup precedence including after the
-first write fails. `connection_client_test.veln` supplies the
-client-side host-network script.
+first write fails. It checks that a single close follows both requests when
+they complete on the same stream.
+`connection_client_test.veln` supplies the client-side host-network script.
 The checked
 [`http2-client-service-effect-row`](../../examples/specification/check/http2-client-service-effect-row/)
 case covers the public client effect boundary. The
