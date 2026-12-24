@@ -377,8 +377,8 @@ operation has no clean-end result, so listener exhaustion is not a successful
 service outcome.
 
 If join propagates an observed worker failure, `serve_tcp` attempts to close
-the accepted stream and then the listener, once each through their owning
-provider. It does not accept another connection.
+the accepted stream and then the listener, once each. It does not accept
+another connection.
 
 `http2::connection::Http2ClientRequest` is the immutable public client request
 value. The implemented request shape is
@@ -431,9 +431,8 @@ handler leaves only `net::IO` and `concurrency` on the service expression. A
 handler with callback effects adds that callback row to the same expression.
 
 If join propagates an observed worker failure, `request_endpoint_sequence`
-attempts one close through the current stream's owning provider, whether the
-stream was newly connected or reused. It does not send a later request or
-reconnect.
+attempts one close of the current stream, whether it was newly connected or
+reused. It does not send a later request or reconnect.
 
 Applications that want the host TCP implementation call
 `http2::connection::request_endpoint_sequence_tcp(endpoint, requests,
@@ -461,6 +460,12 @@ cancellation of the service task does not interrupt its close attempts. A
 close handler that spawns a separate task does not shield that task from its
 own cancellation. The protection ends before the enclosing unwind resumes.
 
+A close attempt uses the active `net::IO` handler, with the ordinary
+[network ownership checks](standard-library-networking.md#network-operation-boundary).
+For a system-owned resource, a different active handler results in
+`InvalidResource` without closing the resource. The attempt does not switch
+to the owning handler.
+
 The worker failure remains primary, with its original category, available
 locations, payload, and existing related notes. A failed stream close does not
 prevent the server from attempting the listener close.
@@ -468,7 +473,7 @@ prevent the server from attempting the listener close.
 | Close outcome | Effect on the propagating diagnostic |
 | --- | --- |
 | Returns `Ok(())` or `Err(NetError)` | Adds no related note. |
-| Fails abruptly | Adds related notes in [cleanup execution order](execution.md#cleanup-failure-diagnostics), subject to the filtering rule below. |
+| Fails abruptly | Adds related notes in [cleanup diagnostic order](execution.md#cleanup-failure-diagnostics), subject to the filtering rule below. |
 
 Each abrupt close omits a Veln runtime failure if the same failure is
 already represented by the worker's primary diagnostic or by a related note

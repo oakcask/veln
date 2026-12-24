@@ -1515,9 +1515,13 @@ stdio::eprintln(text: String) -> () effects [stdio]
 
 The [rules `runtime_stdio_print`, `runtime_stdio_println`,
 `runtime_stdio_eprint` and `runtime_stdio_eprintln`](typing/README.md#fixed-stdio-invocations)
-check direct invocation against these signatures. Direct calls to these
-functions infer the `stdio` effect. Function signatures
-also carry effects inferred from their bodies, so a public function or test that
+check direct invocation against these signatures. Private type inference uses
+these same fixed signatures: a call must supply one argument assignable to
+`String`. A rejected call does not establish that its enclosing expression is
+well typed, even if the call has a recovery type of `()`.
+
+An accepted direct call infers `stdio`. Function signatures also carry effects
+inferred from their bodies, so a public function or test that
 calls a private helper whose body reaches `stdio` must declare `stdio` even when
 the helper omitted its own `effects` clause. Pure public functions and tests
 omit the clause; an explicit empty declaration is rejected. Function-body effect inference

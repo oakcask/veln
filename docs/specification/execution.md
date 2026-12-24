@@ -988,8 +988,8 @@ unwind in reverse lexical nesting order.
 Every registered cleanup runs even when an earlier cleanup fails. If the
 region was successful, the first cleanup failure becomes primary after all
 cleanup has run. If a contract failure, runtime failure, or cancellation was
-already primary, it remains primary. Cleanup failures are attached in
-execution order as related failures.
+already primary, it remains primary. Failures from successive cleanup
+attempts attach to the primary in the order of those attempts.
 
 If cleanup propagates the same Veln runtime failure as the primary failure,
 the unwind does not attach that failure to itself. It keeps the existing
@@ -998,9 +998,12 @@ Distinct notes added by separate cleanup registrations are not merged just
 because they describe the same failure. Equal messages do not make
 independently raised failures the same failure.
 
-When the JVM renders a Veln diagnostic, human `run` prints ordered related
-cleanup lines and
-[run JSON](run-json.md#runtime-failures) exposes them in `error.related`.
+When the JVM renders a Veln diagnostic, it reports each attached failure
+before its nested cleanup notes. It reports those notes before moving to the
+next sibling failure. The order reflects which failure each note belongs to,
+not a single execution timeline. Human `run` prints the related cleanup lines
+in this order, and [run JSON](run-json.md#runtime-failures) exposes them in
+`error.related` in the same order.
 When the JVM instead prints a host stack trace, the suppressed failures stay
 in that output. Join waits for the cancelled worker to leave its cleanup
 regions before reporting worker cancellation. See
@@ -1846,6 +1849,8 @@ than degrading it to a generic rendered result value.
   [`deferred-cleanup-failure-order-human`](../../examples/specification/run/deferred-cleanup-failure-order-human/)
   and
   [`deferred-cleanup-failure-order-json`](../../examples/specification/run/deferred-cleanup-failure-order-json/).
+- `examples/specification/run/http2-service-abrupt-close-handoff-json/` checks
+  that an attached failure appears before its nested cleanup note.
 - `examples/specification/run/http2-service-abrupt-outer-primary-same-json/`
   checks that the primary diagnostic and its existing note are not attached
   again when a `defer` propagates a copy with new close notes.

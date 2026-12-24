@@ -86,12 +86,20 @@ those invocation effects to the caller's requirements, including an inferred
 private signature. The arguments are still checked for their own effects.
 For example, if the stream has the wrong type but a listener expression is
 valid using the expected `Option<NetListener>` type, the listener expression
-still contributes its own effects. See the
-[diagnostic details](diagnostics-json.md#diagnostic-families) for rejected arguments.
-The semantic tests in
-`crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
-check surface admission, Core result types, and effect inference at this
-private compiler boundary.
+still contributes its own effects.
+
+Any of the three arguments can be a block that calls
+[`stdio::println`](effects.md#stdio-calls) with a `String` before yielding a
+value of the required type. When all arguments are admitted, an unhandled
+call in that block adds `stdio` to the two adapter effects in the inferred
+private signature. The checker reports both adapter effects as missing on a
+public caller that declares only `stdio` and handles neither of them. If a
+block instead calls `stdio::println(1)`, a correctly typed tail does not make
+that argument admissible. The adapter contributes neither invocation effect, but
+an accepted `stdio` call in a sibling argument still contributes `stdio`.
+See the [diagnostic details](diagnostics-json.md#diagnostic-families) for
+rejected arguments.
+
 If join returns a result, the adapter returns it unchanged and does not close
 either resource.
 The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
@@ -1069,5 +1077,6 @@ behavior rather than timings or allocation counts.
   `crates/veln-stdlib/veln/bytes.veln`.
 - Descriptor and lookup metadata: `crates/veln-sema/src/standard_symbols/` and
   `crates/veln-sema/src/source_less_lookup.rs`.
-- Private HTTP/2 join call typing and inferred core effects:
+- Private HTTP/2 join admission, Core result types, and effect inference
+  through private and public callers:
   `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`.
