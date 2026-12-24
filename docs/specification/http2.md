@@ -473,27 +473,33 @@ outcome. This also applies to a repeated failure nested under a different
 cleanup failure. New notes nested under an omitted note retain their original
 order. The stream close's notes precede the listener close's notes. Matching
 messages do not make independently raised failures the same failure. If two
-ordinary `defer` registrations in a close report the same unrelated task
-failure, both notes appear.
+ordinary `defer` registrations in a close have attached separate notes for
+an unrelated task failure, both notes remain. If the close body itself
+already fails with that task's failure, those defers cannot attach it to
+itself.
 
-Close notes belong to this propagation, not to the stored task outcome. A
-separate join of the same worker still observes its original failure and
-related notes. A later service invocation that observes that worker's failure
-starts with the same original notes and reports its own close failures.
-Delegating a close that rejoins the original worker to a child task also
-leaves the worker's stored outcome unchanged. If a close handler joins a
-different worker whose failure propagates, cleanup failures from that unwind
-do not change what a later join of that worker reports.
+Service close notes belong to this propagation, not to the worker's stored
+outcome. A separate join does not report notes added by the service, and a
+later service invocation reports its own close failures. The isolation also
+applies if the close delegates to a child task or joins a different worker:
+service close notes do not enter the stored outcomes of tasks joined during
+the close.
 
-This isolation also holds when an enclosing `defer` attaches the service
-failure to another primary failure. If an enclosing `defer` instead rejoins
-the original worker while the service is unwinding, it does not add another
-copy of that worker's primary diagnostic.
+An enclosing `defer` can attach the service failure to a different primary
+failure without adding the service notes to either stored outcome. If the
+failure from a `defer` is the same as the primary failure, the unwind does
+not attach the primary diagnostic to itself. This holds whether the primary
+failure or the failure from the `defer` carries the service notes. The
+unwind keeps existing related notes once and adds new notes from the
+incoming failure in cleanup order. Separate `defer` registrations that
+already attached separate notes are not treated as the same note.
 
-The service does not retry a close; any fallback cleanup by the
+The service does not retry a close. Any fallback cleanup by the
 [owner scope](standard-library-networking.md#network-operation-boundary) is
-separate. This path does not return a typed `NetworkFailure` or `JoinFailure`
-and does not change the [`task::join` failure classification](effects.md#concurrency-calls).
+separate and uses ordinary unwind rules. A later join can report a note
+added by that independent cleanup without reporting notes added by the
+service. The service path does not return a typed `NetworkFailure` or
+`JoinFailure` and does not change the [`task::join` failure classification](effects.md#concurrency-calls).
 If join returns `Err(JoinError)`, the service instead uses its existing typed
 `JoinFailure` path and typed close-error precedence.
 
@@ -1028,12 +1034,19 @@ service API behavior:
   `examples/specification/run/http2-service-abrupt-close-nested-worker-rejoin-json/`,
   `examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/`,
   and `examples/specification/run/http2-service-abrupt-close-repeated-defer-json/`.
+  The `http2-service-abrupt-close-repeated-rejoin-json` control uses the
+  close's primary failure in both defers instead.
+- The `http2-service-abrupt-outer-primary-*-json` cases check related-note
+  order when the service and the enclosing unwind share the primary failure,
+  or when the unwind attaches a different service failure and then rejoins
+  its own primary worker.
 - The second-service and outer-unwind cases check that close notes do not leak
   into a later service invocation or a later ordinary join:
   `examples/specification/run/http2-service-abrupt-close-rethrow-defer-second-service-json/`
   and `examples/specification/run/http2-service-abrupt-outer-unwind-isolation-json/`.
   The independent-worker and delegated-close cases check later joins of a
-  different worker and the original worker, respectively:
+  different worker and the original worker, respectively. The delegated-close
+  case observes a note from the owner fallback but none from the service:
   `examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`
   and `examples/specification/run/http2-service-abrupt-shared-worker-after-cleanup-json/`.
 - The [JVM debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)

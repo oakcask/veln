@@ -525,8 +525,9 @@ pub type Http2SharedClose
 	pub Rethrow
 	pub RethrowWithDefer(count: Int)
 	pub RethrowInChildWithDefer(count: Int)
+	pub RethrowInChildWithOwnerRetry(count: Int, owner_count: Int)
 	pub RethrowWithNestedDefer(nested: Task<Int>)
-	pub FailWithRepeatedDefer(nested: Task<Int>)
+	pub FailWithRepeatedDefer(nested: Task<Int>, rejoin_as_primary: Bool)
 end
 
 ## A shared task makes the first read and first stream close throw the same failure.
@@ -553,6 +554,11 @@ fn rethrow_with_defer_in_child(context: { task : Task<Int>, count : Int }) -> In
 	0
 end
 
+fn rethrow_shared_in_child(task: Task<Int>, count: Int) -> () effects [concurrency]
+	let child = task::spawn_with(rethrow_with_defer_in_child, { task: task, count: count })
+	join_shared_failure(child)
+end
+
 fn rethrow_independent_close(task: Task<Int>, nested: Task<Int>) -> () effects [concurrency]
 	defer rethrow_with_defer(task, 71)
 	join_shared_failure(nested)
@@ -562,20 +568,22 @@ fn rethrow_from_close(task: Task<Int>, plan: Http2SharedClose) -> () effects [co
 	match plan
 		Rethrow => join_shared_failure(task)
 		RethrowWithDefer(count) => rethrow_with_defer(task, count)
-		RethrowInChildWithDefer(count) => begin
-			let child = task::spawn_with(rethrow_with_defer_in_child, { task: task, count: count })
-			join_shared_failure(child)
-		end
+		RethrowInChildWithDefer(count) => rethrow_shared_in_child(task, count)
+		RethrowInChildWithOwnerRetry(count, _) => rethrow_shared_in_child(task, count)
 		RethrowWithNestedDefer(nested) => begin
 			defer rethrow_independent_close(task, nested)
 			join_shared_failure(task)
 		end
-		FailWithRepeatedDefer(nested) => begin
+		FailWithRepeatedDefer(nested, rejoin_as_primary) => begin
 			defer join_shared_failure(nested)
 			defer join_shared_failure(nested)
-			let count = 69
-			let _ = 1 << count
-			()
+			if rejoin_as_primary
+				join_shared_failure(nested)
+			else
+				let count = 69
+				let _ = 1 << count
+				()
+			end
 		end
 	end
 end
@@ -647,9 +655,26 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 		let _ = 1 << count
 		success("", "", "")
 	else
-		let changed = network_transition(recorded, operation, subject, bytes, remaining, cancelled)
-		put(state, changed.state)
-		changed.result
+		let owner_retry = if operation == "close_stream" and attempt == 2
+			match stream_close
+				SharedWorkerFailure(task, RethrowInChildWithOwnerRetry(_, count)) => Some({ task: task, count: count })
+				_ => None
+			end
+		else
+			None
+		end
+		match owner_retry
+			Some(retry) => begin
+				put(state, recorded)
+				rethrow_shared_in_child(retry.task, retry.count)
+				failure(subject, "", "", "forced_failure", "before_operation", 0, 0, 0, "shared join should rethrow")
+			end
+			_ => begin
+				let changed = network_transition(recorded, operation, subject, bytes, remaining, cancelled)
+				put(state, changed.state)
+				changed.result
+			end
+		end
 	end
 end
 

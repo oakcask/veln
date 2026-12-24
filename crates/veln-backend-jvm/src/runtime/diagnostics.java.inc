@@ -1,8 +1,4 @@
     public static Throwable attachCleanupFailure(Throwable primary, Throwable cleanup) {
-        if (primary instanceof RuntimeFailure failure
-            && failure.diagnosticOrigin == runtimeFailureOrigin(cleanup)) {
-            return attachCleanupFailure(primary, cleanup, failure.http2WorkerOrigins);
-        }
         return attachCleanupFailure(primary, cleanup, null);
     }
 
@@ -13,13 +9,17 @@
         CleanupDiagnostic diagnostic = cleanupDiagnostic(primary, cleanup);
         java.util.List<Throwable> retained = null;
         if (workerOrigins != null) {
-            // Filter only the incoming close or direct rejoin. The worker's
+            // Filter only the incoming close. The worker's
             // original notes stay intact, as do unrelated defer snapshots.
             java.util.List<Throwable> notes = cleanupRelatedFailures(primary, new Throwable[] { diagnostic });
             if (notes.removeIf(note -> workerOrigins.contains(runtimeFailureOrigin(note)))) {
                 if (notes.isEmpty()) return primary;
                 retained = notes;
             }
+        } else if (primary instanceof RuntimeFailure failure
+            && failure.diagnosticOrigin == runtimeFailureOrigin(cleanup)) {
+            retained = newCleanupNotes(primary, diagnostic);
+            if (retained.isEmpty()) return primary;
         }
         if (primary instanceof RuntimeFailure failure
             && (activeHttp2Close() != null || diagnostic.containsHttp2Cleanup || failure.containsHttp2Cleanup)) {
@@ -40,6 +40,17 @@
             }
         }
         return primary;
+    }
+
+    private static java.util.List<Throwable> newCleanupNotes(Throwable primary, CleanupDiagnostic rejoin) {
+        // Copies of the same failure must not self-attach. Merge only new
+        // related snapshots, not distinct defer registrations by failure origin.
+        java.util.List<Throwable> notes = cleanupRelatedFailures(primary, rejoin.getSuppressed());
+        if (notes.isEmpty()) return notes;
+        java.util.Set<Throwable> reported = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (Throwable note : cleanupRelatedFailures(primary)) reported.add(cleanupSnapshot(note));
+        notes.removeIf(note -> !reported.add(cleanupSnapshot(note)));
+        return notes;
     }
 
     private static Object runtimeFailureOrigin(Throwable failure) {
@@ -213,18 +224,22 @@
         while (!pending.isEmpty()) {
             Throwable next = pending.pop();
             if (!visited.add(next)) continue;
-            Throwable snapshot = next;
-            if (next instanceof CleanupDiagnostic diagnostic && diagnostic.originalSnapshot != null) {
-                snapshot = diagnostic.originalSnapshot;
-                if (reported == null) {
-                    reported = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-                    reported.addAll(related);
-                }
+            Throwable snapshot = cleanupSnapshot(next);
+            if (snapshot != next && reported == null) {
+                reported = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+                reported.addAll(related);
             }
             if (reported == null || reported.add(snapshot)) related.add(next);
             pushCleanupNotes(pending, next.getSuppressed());
         }
         return related;
+    }
+
+    private static Throwable cleanupSnapshot(Throwable note) {
+        if (note instanceof CleanupDiagnostic diagnostic && diagnostic.originalSnapshot != null) {
+            return diagnostic.originalSnapshot;
+        }
+        return note;
     }
 
     private static void pushCleanupNotes(java.util.ArrayDeque<Throwable> pending, Throwable[] notes) {
