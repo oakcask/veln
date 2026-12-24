@@ -11,6 +11,7 @@ import com.sun.jdi.event.BreakpointEvent;
 import com.sun.jdi.event.ClassPrepareEvent;
 import com.sun.jdi.event.Event;
 import com.sun.jdi.event.EventSet;
+import com.sun.jdi.event.ExceptionEvent;
 import com.sun.jdi.event.MethodExitEvent;
 import com.sun.jdi.event.ThreadDeathEvent;
 import com.sun.jdi.event.VMStartEvent;
@@ -27,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 public class JoinBoundaryLauncher {
     private static final String RUNTIME = "VelnRuntime";
     private static final String TASK_ARGUMENT = "(Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String HTTP2_JOIN_ARGUMENTS = "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String CLEANUP_ARGUMENTS = "(LVelnRuntime$RuntimeFailure;Ljava/lang/Object;Ljava/lang/Object;)LVelnRuntime$RuntimeFailure;";
     private static final long TIMEOUT_MILLIS = 12_000;
 
@@ -82,6 +84,7 @@ public class JoinBoundaryLauncher {
         requests.deleteEventRequest(prepare);
         switch (variant) {
             case "cancel" -> cancelAtWorkerCleanup(vm, deadline, ready, false);
+            case "cancel-waiter" -> cancelWaitingForWorker(vm, deadline, ready);
             case "cancel-during-close" -> cancelAtWorkerCleanup(vm, deadline, ready, true);
             case "observer" -> waitForFailedWorkerBeforeObserverJoin(vm, deadline, ready);
             default -> throw new IllegalArgumentException("unknown join boundary variant: " + variant);
@@ -150,6 +153,60 @@ public class JoinBoundaryLauncher {
         }
     }
 
+    private static void cancelWaitingForWorker(VirtualMachine vm, long deadline, Hit<ClassPrepareEvent> ready)
+        throws Exception {
+        var requests = vm.eventRequestManager();
+        var runtime = ready.event().referenceType();
+        var adapter = method(runtime, "http2JoinWithNetworkCleanup", HTTP2_JOIN_ARGUMENTS);
+        var cancel = method(runtime, "taskCancel", TASK_ARGUMENT);
+        var adapterGate = breakpoint(adapter.locationOfCodeIndex(0), null);
+        var cancelGate = breakpoint(cancel.locationOfCodeIndex(0), null);
+        ready.set().resume();
+
+        // The fixture's join observer signals the parent only after adapter entry.
+        var entered = next(vm, deadline, BreakpointEvent.class, "HTTP/2 join adapter entry");
+        require(entered.event().request().equals(adapterGate), "expected adapter entry before taskCancel");
+        var service = entered.event().thread();
+        var worker = (ObjectReference) service.frame(0).getArgumentValues().getFirst();
+        var future = (ObjectReference) field(worker, "future");
+        requests.deleteEventRequest(adapterGate);
+        entered.set().resume();
+
+        var cancelling = next(vm, deadline, BreakpointEvent.class, "taskCancel entry");
+        require(cancelling.event().request().equals(cancelGate), "expected the parent's taskCancel call");
+        var parent = cancelling.event().thread();
+        var target = (ObjectReference) parent.frame(0).getArgumentValues().getFirst();
+        require(!parent.equals(service) && field(target, "thread").equals(service) && !target.equals(worker),
+            "taskCancel must target the waiting service, not the gated worker");
+        requests.deleteEventRequest(cancelGate);
+
+        // Hold the parent until FutureTask.get actually parks the service on
+        // this worker. The worker's fake read cannot complete before teardown.
+        var blocker = vm.classesByName("java.lang.Thread").getFirst().fieldByName("parkBlocker");
+        require(blocker != null, "expected the JDK Thread.parkBlocker field for the join wait gate");
+        while (service.status() != ThreadReference.THREAD_STATUS_WAIT || !future.equals(service.getValue(blocker))) {
+            remainingMillis(deadline, "service parked on its worker future");
+        }
+
+        var throwsInRuntime = requests.createExceptionRequest(null, true, true);
+        throwsInRuntime.addClassFilter(runtime);
+        throwsInRuntime.addThreadFilter(service);
+        throwsInRuntime.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+        throwsInRuntime.enable();
+        cancelling.set().resume();
+        var thrown = next(vm, deadline, ExceptionEvent.class, "service cancellation unwinding the join");
+        require(thrown.event().exception().referenceType().name().equals("VelnRuntime$TaskCancellationFailure")
+                && service.frames().stream().anyMatch(frame -> frame.location().method().equals(adapter)),
+            "the wait must throw task cancellation from the adapter, not return a typed join error");
+        var workerCancellation = (ObjectReference) field(worker, "cancellation");
+        require(!((BooleanValue) field(workerCancellation, "requested")).value()
+                && field(future, "state").equals(future.referenceType().getValue(
+                    future.referenceType().fieldByName("NEW"))),
+            "the worker must remain incomplete and uncancelled while the service unwinds");
+        requests.deleteEventRequest(throwsInRuntime);
+        thrown.set().resume();
+    }
+
     private static boolean interrupted(ThreadReference thread) {
         var type = thread.virtualMachine().classesByName("java.lang.Thread").getFirst();
         var flag = type.fieldByName("interrupted");
@@ -162,8 +219,7 @@ public class JoinBoundaryLauncher {
     ) throws Exception {
         var requests = vm.eventRequestManager();
         var runtime = ready.event().referenceType();
-        var adapter = method(runtime, "http2JoinWithNetworkCleanup",
-            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;");
+        var adapter = method(runtime, "http2JoinWithNetworkCleanup", HTTP2_JOIN_ARGUMENTS);
         var adapterGate = breakpoint(adapter.locationOfCodeIndex(0), null);
         ready.set().resume();
 

@@ -23,6 +23,15 @@ fn http2_service_abrupt_join_cleanup_json_cancelled_during_close() {
 }
 
 #[test]
+fn http2_service_cancelled_while_waiting_for_worker() {
+    run_with_join_handshake(
+        "http2-service-join-wait-cancellation-json",
+        "cancel-waiter",
+        "main",
+    );
+}
+
+#[test]
 fn http2_service_abrupt_join_observer_json_after_worker_failure() {
     // Reuse the plain CLI case, but finish publishing the worker's identical
     // failure before the observer joins the shared task. Only this variant

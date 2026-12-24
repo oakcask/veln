@@ -97,29 +97,77 @@ fn http2_join_adapter_checks_direct_calls() {
 
 #[test]
 fn http2_join_adapter_infers_private_result_and_effects_in_core() {
+    let result = CoreType::result(CoreType::int(), CoreType::named("JoinError", Vec::new()));
+    for (case, definitions) in [
+        (
+            "typed handle",
+            format!("fn direct({PARAMS})\n let joined = {CALL}\n joined\nend\n"),
+        ),
+        (
+            "explicit spawn item",
+            private_spawn_caller("task::spawn<Int>(work)"),
+        ),
+        (
+            "inferred spawn item",
+            private_spawn_caller("task::spawn(work)"),
+        ),
+    ] {
+        let module = adapter_caller(veln_stdlib::PACKAGE_NAME, &definitions);
+        let diagnostics = analyze_surface_module(&module);
+        assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
+        let lowered = lower_checked_surface_module(&module);
+        assert!(
+            lowered.diagnostics.is_empty(),
+            "{case}: {:#?}",
+            lowered.diagnostics
+        );
+        let core = lowered.core.expect("direct caller lowers to Core");
+        let direct = core
+            .functions
+            .iter()
+            .find(|f| f.name.rsplit("::").next() == Some("direct"))
+            .unwrap();
+        assert_eq!(direct.return_type, result, "{case}");
+        let mut effects = direct.effects.clone();
+        effects.sort();
+        assert_eq!(effects, ["concurrency", "std::net::IO"], "{case}");
+        let CoreStmtKind::Let { expr, .. } = &direct.body[0].kind else {
+            panic!("{case}: expected call without a result annotation");
+        };
+        assert_eq!(expr.ty, result, "{case}");
+        assert!(
+            matches!(
+                &expr.kind,
+                CoreExprKind::Call {
+                    target: CoreCallTarget::PreludeBuiltin(name), ..
+                } if name == "http2_join_with_network_cleanup"
+            ),
+            "{case}"
+        );
+    }
+}
+
+fn private_spawn_caller(handle: &str) -> String {
+    format!(
+        "fn work() -> Int\n 1\nend\n\
+         fn direct(stream: NetStream)\n\
+          let joined = prelude_builtin::http2_join_with_network_cleanup({handle}, stream, None)\n\
+          joined\nend\n"
+    )
+}
+
+#[test]
+fn http2_join_adapter_rejects_an_ill_typed_inferred_spawn() {
     let module = adapter_caller(
         veln_stdlib::PACKAGE_NAME,
-        &format!("fn direct({PARAMS})\n let joined = {CALL}\n joined\nend\n"),
+        &private_spawn_caller("task::spawn(1)"),
     );
-    let lowered = lower_checked_surface_module(&module);
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("direct caller lowers to Core");
-    let direct = &core.functions[0];
-    let result = CoreType::result(CoreType::int(), CoreType::named("JoinError", Vec::new()));
-    assert_eq!(direct.return_type, result);
-    let mut effects = direct.effects.clone();
-    effects.sort();
-    assert_eq!(effects, ["concurrency", "std::net::IO"]);
-    let CoreStmtKind::Let { expr, .. } = &direct.body[0].kind else {
-        panic!("expected call without a result annotation");
-    };
-    assert_eq!(expr.ty, result);
-    assert!(matches!(
-        &expr.kind,
-        CoreExprKind::Call {
-            target: CoreCallTarget::PreludeBuiltin(name), ..
-        } if name == "http2_join_with_network_cleanup"
-    ));
+    let diagnostics = analyze_surface_module(&module);
+    assert!(
+        diagnostics.iter().any(|d| d.id == "type.mismatch"),
+        "{diagnostics:#?}"
+    );
+    assert!(lower_checked_surface_module(&module).core.is_none());
 }
 
 #[test]

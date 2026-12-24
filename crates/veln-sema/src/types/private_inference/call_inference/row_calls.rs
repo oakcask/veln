@@ -17,7 +17,7 @@ pub(super) fn infer_private_row_call(
     let before = *context.failures;
     context.bindings.begin_inference_transaction();
     let mut arguments =
-        check_fixed_private_arguments(params, variadic, Some(row), args, context, false);
+        check_fixed_private_arguments(params, variadic, Some(row), args, context, None);
     if let Some(first) = args.first() {
         replay_private_row_comparisons(first, Some(row), &mut arguments.comparisons, context);
     }

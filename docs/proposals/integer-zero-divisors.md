@@ -49,8 +49,10 @@ already attempt to close owned resources on worker failures that propagate
 today and keep close diagnostics separate from stored task failures. When the
 failure classification changes, verify that newly propagated HTTP/2 worker
 failures take the existing abrupt cleanup path and preserve diagnostic ownership.
-Keep a failing wait observer outside that boundary. Audit other
-standard-library callers for resources they release only on returned outcomes.
+Keep the current controls for already-propagating failures. Cancellation of the
+waiting service before it observes the worker outcome and failure in its wait
+observer remain outside that cleanup boundary. Audit other standard-library
+callers for resources they release only on returned outcomes.
 
 ## Planned acceptance
 

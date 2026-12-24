@@ -993,7 +993,9 @@ If a `defer` rejoins a task and propagates the same failure already being
 unwound, it does not add a second copy of the primary diagnostic. It adds
 only related failures that are not already attached. This also applies when
 one propagation has additional cleanup notes from an
-[HTTP/2 service](http2.md#connection-drivers-and-services). An independently
+[HTTP/2 service](http2.md#connection-drivers-and-services). If a related failure
+itself carries the rethrown primary as a note, the JVM omits that note's
+message but still reports its new related failures in order. An independently
 raised failure is distinct even if its diagnostic text matches the primary.
 
 When the JVM renders a Veln diagnostic, it reports each related failure before

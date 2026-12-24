@@ -505,6 +505,22 @@ pub handler http2_join_observer_network(state: { tx : Sender<Dict<String, String
 	end
 end
 
+## Hold the worker after recording its read, without holding the trace state.
+pub handler http2_join_wait_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, ready: Sender<()>, read_gate: Receiver<()>) for host_effects::Network effects [concurrency, fs]
+	request(operation, subject, bytes, remaining_ms, cancelled) => begin
+		let current = take(state)
+		let attempt = number(current, join(["http2_attempts:", operation])) + 1
+		let recorded = record_http2_attempt(current, operation, subject, attempt)
+		let changed = network_transition(recorded, operation, subject, bytes, remaining_ms, cancelled)
+		put(state, changed.state)
+		if begins(operation, "read")
+			let _ = channel::send(ready, ())
+			let _ = channel::recv(read_gate)
+		end
+		changed.result
+	end
+end
+
 pub type Http2SharedClose
 	pub Rethrow
 	pub RethrowWithDefer(count: Int)
@@ -556,16 +572,20 @@ fn rethrow_from_close(task: Task<Int>, plan: Http2SharedClose) -> () effects [co
 	end
 end
 
+fn record_http2_attempt(state: Dict<String, String>, operation: String, subject: String, attempt: Int) -> Dict<String, String>
+	if begins(operation, "resolve")
+		state
+	else
+		let trace = join([get(state, "http2_attempts"), operation, " ", subject, "\n"])
+		dict_insert(dict_insert(state, join(["http2_attempts:", operation]), int_to_string(attempt)), "http2_attempts", trace)
+	end
+end
+
 fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, server: Bool, stream_close: Http2StreamClose, operation: String, subject: String, bytes: ByteChunk, remaining: Int, cancelled: Bool) -> { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String } effects [concurrency, fs]
 	let current = take(state)
 	let key = join(["http2_attempts:", operation])
 	let attempt = number(current, key) + 1
-	let recorded: Dict<String, String> = if begins(operation, "resolve")
-		current
-	else
-		let trace = join([get(current, "http2_attempts"), operation, " ", subject, "\n"])
-		dict_insert(dict_insert(current, key, int_to_string(attempt)), "http2_attempts", trace)
-	end
+	let recorded = record_http2_attempt(current, operation, subject, attempt)
 	let first_shared_read = match stream_close
 		SharedWorkerFailure(_, _) => begins(operation, "read") and attempt == 1
 		_ => false

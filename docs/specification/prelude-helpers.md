@@ -64,8 +64,10 @@ The private `prelude_builtin::http2_join_with_network_cleanup` adapter is
 available only through the [private compiler lookup route](source-less-lookup.md#lookup-consumers).
 It requires three arguments: `Task<T>`, `NetStream`, and `Option<NetListener>`,
 in that order. It returns `Result<T, JoinError>` with `T` inferred from the
-task argument, not from the expected result type. An invocation requires
-`std::net::IO` and `concurrency`. A call with the wrong number of arguments
+task argument, not from the expected result type. A direct `task::spawn(work)`
+argument can supply `T` from the job's result without a type application or an
+annotation on the adapter result. An invocation requires `std::net::IO` and
+`concurrency`. A call with the wrong number of arguments
 reports `core.call_arity_mismatch` and contributes neither invocation effect.
 Its argument expressions are still checked for their own effects.
 If join returns a result, the adapter returns it unchanged and does not close

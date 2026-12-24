@@ -172,8 +172,10 @@ cleanup failures before the service's `cleanup_failure` entries, in
 close-attempt order. A join of the same worker outside that service does
 not report that service's close failures. If an enclosing `defer` rejoins the
 worker during the service's unwind, `error.related` does not repeat the worker's
-message or its existing notes. A subsequent owner-scope cleanup failure is
-reported separately under the rule above.
+message or its existing notes. The same rule applies to a rejoin during a
+close's nested unwind: the already-primary message is omitted without dropping
+new related failures from that rethrow. A subsequent owner-scope cleanup
+failure is reported separately under the rule above.
 
 A contract failure has `error.kind: "contract"` and details:
 

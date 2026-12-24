@@ -866,8 +866,14 @@ Register `print_http2_attempts` as deferred cleanup inside the `net::system()`
 scope to capture service attempts before the owner scope attempts its own
 fallback cleanup. The Unix JDI tests in
 `crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` reuse the CLI
-assertions with three controlled schedules:
+assertions with four controlled schedules:
 
+- While the worker is incomplete, the scoped fake holds its read at a gate.
+  The launcher waits until the service is parked on that worker's future,
+  then allows the parent to cancel only the service. It checks that the wait
+  throws task cancellation with the worker still pending. In
+  `examples/specification/run/http2-service-join-wait-cancellation-json/`, the
+  owner-scope trace shows neither a service close nor a later accept.
 - Before protected cleanup, the launcher stops the service after it selects
   the worker failure for propagation. The launcher lets the `cancel_main`
   parent cancel that service before resuming it. The launcher confirms that
@@ -889,7 +895,7 @@ assertions with three controlled schedules:
   the observer diagnostic without adding related service close failures.
 
 The JDI tests require confirmation that the requested handshake completed.
-Run the four tests with
+Run the five tests with
 `bash scripts/agent-test -p veln-cli --test toolchain_harness join_cancellation::`
 on Unix with JDK 25 or newer.
 

@@ -446,8 +446,10 @@ attempts, does not interrupt those attempts. This protection applies only to
 these closes, not to the rest of unwinding. If the wait is interrupted before
 observing the worker's failure, it follows the ordinary
 [join interruption rules](effects.md#concurrency-calls): a returned join error
-uses the typed cleanup path, but cancellation that unwinds the waiting service
-does not start these worker-failure close attempts. An abrupt failure in the
+uses the typed cleanup path. If cancellation unwinds the waiting service, it
+does not return `JoinFailure`, attempt a service close, or continue to the
+next connection or request. Any cleanup by the owner scope is separate.
+An abrupt failure in the
 [`TaskJoin::waiting` observer](effects.md#scoped-host-adapters) also does not
 start them, even if the observer propagates the same failure as the worker.
 
@@ -456,9 +458,11 @@ replace the worker failure, add a related diagnostic, or skip the remaining
 close attempts. An abrupt close adds related failures after the worker's
 existing related failures, in close-attempt order. A close that rethrows the
 same worker failure, directly or through a child task it joins, adds only new
-related failures. A distinct failure in the close or its deferred work is
-reported before failures from unwinding it. All those notes appear before
-failures from the next close. The service preserves the worker's diagnostic
+related failures. This also holds when a separate failure in deferred work
+has the rethrown worker failure among its own related notes: the service
+reports that separate failure and any new notes from the rethrow, but does
+not repeat the worker's primary diagnostic. All notes from that close appear
+before failures from the next close. The service preserves the worker's diagnostic
 and does not return a typed `NetworkFailure` or `JoinFailure`.
 
 Cleanup diagnostics from a service close belong to that service invocation,
@@ -984,7 +988,9 @@ The same companion covers client connect, stream I/O, and cleanup network
 failures, completed-request counts, exact connection-preface, SETTINGS, and
 request writes in operation order, and cleanup precedence including after the
 first write fails. It checks that a single close follows both requests when
-they complete on the same stream.
+they complete on the same stream. When a join returns an error on the reused
+stream, it checks that any close error takes precedence, both outcomes report
+one completed request, and the third request is not started.
 `connection_client_test.veln` supplies the client-side host-network script.
 The checked
 [`http2-client-service-effect-row`](../../examples/specification/check/http2-client-service-effect-row/)
@@ -1008,7 +1014,11 @@ The JVM cancellation tests in
 assertions when cancellation interrupts the service before protected cleanup
 starts. The first stream close must complete an interruptible rendezvous.
 The server variant also requests cancellation at stream-close entry and checks
-that it does not interrupt the protected service.
+that it does not interrupt the protected service. The pending-worker schedule
+in `examples/specification/run/http2-service-join-wait-cancellation-json/`
+cancels only the waiting service. It checks that the wait unwinds rather than
+returning and that the trace before owner cleanup has no service close or
+second accept.
 The cases at
 `examples/specification/run/http2-service-abrupt-close-child-defer-json/`
 and `examples/specification/run/http2-service-abrupt-close-rethrow-defer-human/`
@@ -1018,11 +1028,12 @@ the listener-close failure. The later plain join in
 reports only the worker's own note. The case at
 `examples/specification/run/http2-service-abrupt-close-rethrow-defer-second-service-json/`
 checks that a second service reports only its own close failures in addition
-to the worker's own note. The cases at
-`examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/`
-and `examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`
-check nested diagnostic order and preservation of the other task's stored
-failure.
+to the worker's own note. The nested-defer human and JSON cases at
+`examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-*`
+check that both formats omit a rethrow of the primary while keeping new notes
+from its unwind in order. The later plain join in
+`examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`
+checks that the other task's stored failure does not gain those notes.
 The [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/)
 case checks that a failing wait observer does not attempt service closes.
 Its JDI variant ensures the worker has already published the same failure

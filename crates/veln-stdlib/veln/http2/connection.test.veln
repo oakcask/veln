@@ -556,6 +556,11 @@ fn client_two_requests() -> Result<List<Http2ClientRequest>, String>
 	Ok(list_cons(request, list_cons(request, list_nil())))
 end
 
+fn client_three_requests() -> Result<List<Http2ClientRequest>, String>
+	let request = http2::connection::client_bodyless_request(client_request_headers()?)
+	Ok(list_cons(request, list_cons(request, list_cons(request, list_nil()))))
+end
+
 fn run_client_service<effect E>(mode: String, requests: List<Http2ClientRequest>, handler: fn(Http2ClientResponse) -> Result<(), String> effects [...E]) -> Result<{ result : Result<(), Http2ClientServiceFailure>, trace : List<{operation:String, bytes:ByteChunk}> }, String> effects [net, time, concurrency, ...E]
 	let responses = channel::bounded<List<ByteChunk>>(1)
 	let _ = channel::send(responses.tx, client_responses(mode)?)
@@ -721,6 +726,31 @@ end
 
 fn client_trace_operation(event: { operation : String, bytes : ByteChunk }) -> String
 	event.operation
+end
+
+test client_service_preserves_join_failure_on_reused_stream() -> Result<(), String> effects [net, time, concurrency]
+	match run_client_service("later-join-failure", client_three_requests()?, accept_client_response)?
+		{ result: Err(Http2ClientServiceFailure::JoinFailure(1, _)), trace: trace } => if client_reused_trace_matches(trace)
+			Ok(())
+		else
+			Err("HTTP/2 client did not close the reused stream once after the second read and stop before the third request")
+		end
+		_ => Err("HTTP/2 client did not return JoinFailure with one completed request after successful close")
+	end
+end
+
+test client_service_cleanup_failure_overrides_join_failure_on_reused_stream() -> Result<(), String> effects [net, time, concurrency]
+	match run_client_service("later-join-close-failure", client_three_requests()?, accept_client_response)?
+		{ result: Err(Http2ClientServiceFailure::NetworkFailure(1, net::NetError("close_stream", None, Some("192.0.2.20:443"), net::ConnectionReset, message))), trace: trace } => if client_reused_trace_matches(trace)
+			match string_split_once(message, "scripted client close failure")
+				Some(_) => Ok(())
+				None => Err(string::concat("HTTP/2 client close error lost the scripted cause: ", message))
+			end
+		else
+			Err("HTTP/2 client did not attempt one close of the reused stream after the second read and stop before the third request")
+		end
+		_ => Err("HTTP/2 client did not return the original close error as NetworkFailure with one completed request")
+	end
 end
 
 test client_service_cleanup_failure_overrides_callback_failure() -> Result<(), String> effects [net, time, concurrency]

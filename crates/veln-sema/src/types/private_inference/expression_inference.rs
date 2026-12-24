@@ -605,8 +605,16 @@ impl PrivateSignatureInferContext<'_, '_> {
     ) -> PrivateExprInference {
         let expected_is_admitted = self.expected_is_admitted;
         self.expected_is_admitted = false;
-        let mut outcome = self.infer_outcome(expr, Some(expected));
+        let outcome = self.infer_outcome(expr, Some(expected));
         self.expected_is_admitted = expected_is_admitted;
+        self.check_expected_outcome(outcome, expected)
+    }
+
+    pub(super) fn check_expected_outcome(
+        &mut self,
+        mut outcome: PrivateExprInference,
+        expected: &Type,
+    ) -> PrivateExprInference {
         let rejected_here = outcome.ty != Type::Unknown
             && !crate::type_relations::is_assignable_with_registry(
                 expected,

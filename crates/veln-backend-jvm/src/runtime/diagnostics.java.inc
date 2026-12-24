@@ -10,10 +10,9 @@
     ) {
         if (cleanup == primary) return primary;
         Object owner = CLOSE_FAILURE_OWNER.get();
-        if (sameFailureOrigin(primary, cleanup)) {
+        if (primary instanceof RuntimeFailure failure && sameFailureOrigin(primary, cleanup)) {
             // A copy can cross a task boundary or meet the original again in
             // an enclosing defer. Join the note lists, not the primary messages.
-            RuntimeFailure failure = (RuntimeFailure) primary;
             boolean writable = primaryIsLocal || (owner != null && failure.closeFailureOwner == owner);
             Throwable[] related = cleanup.getSuppressed();
             if (related.length == 0) return primary;
@@ -35,37 +34,38 @@
             && !(failure instanceof TaskCancellationFailure) && failure.closeFailureOwner != owner) {
             primary = failure.copyForPropagation(owner);
         }
-        primary.addSuppressed(cleanupDiagnostic(primary, cleanup));
+        primary.addSuppressed(cleanupDiagnostic(cleanup));
         return primary;
     }
 
     private static boolean sameFailureOrigin(Throwable first, Throwable second) {
-        return first == second
-            || (first instanceof RuntimeFailure left && second instanceof RuntimeFailure right
-                && left.diagnosticOrigin == right.diagnosticOrigin);
+        return failureOrigin(first) == failureOrigin(second);
     }
 
-    private static CleanupDiagnostic cleanupDiagnostic(Throwable primary, Throwable cleanup) {
+    private static Object failureOrigin(Throwable failure) {
+        if (failure instanceof RuntimeFailure runtime) return runtime.diagnosticOrigin;
+        if (failure instanceof CleanupDiagnostic diagnostic) return diagnostic.origin;
+        return failure;
+    }
+
+    private static CleanupDiagnostic cleanupDiagnostic(Throwable cleanup) {
         java.util.IdentityHashMap<Throwable, CleanupDiagnostic> converted =
             new java.util.IdentityHashMap<Throwable, CleanupDiagnostic>();
         java.util.ArrayDeque<Throwable> pending = new java.util.ArrayDeque<Throwable>();
-        CleanupDiagnostic diagnostic = new CleanupDiagnostic(cleanup.getMessage());
+        CleanupDiagnostic diagnostic = new CleanupDiagnostic(cleanup);
         converted.put(cleanup, diagnostic);
         pending.push(cleanup);
         while (!pending.isEmpty()) {
             Throwable source = pending.pop();
             CleanupDiagnostic target = converted.get(source);
             for (Throwable nested : source.getSuppressed()) {
-                if (sameFailureOrigin(nested, primary)) {
-                    continue;
-                }
                 if (nested instanceof CleanupDiagnostic) {
                     target.addSuppressed(nested);
                     continue;
                 }
                 CleanupDiagnostic nestedDiagnostic = converted.get(nested);
                 if (nestedDiagnostic == null) {
-                    nestedDiagnostic = new CleanupDiagnostic(nested.getMessage());
+                    nestedDiagnostic = new CleanupDiagnostic(nested);
                     converted.put(nested, nestedDiagnostic);
                     pending.push(nested);
                 }
@@ -76,8 +76,11 @@
     }
 
     private static final class CleanupDiagnostic extends Throwable {
-        private CleanupDiagnostic(String message) {
-            super(message, null, true, false);
+        private final Object origin;
+
+        private CleanupDiagnostic(Throwable source) {
+            super(source.getMessage(), null, true, false);
+            this.origin = failureOrigin(source);
         }
     }
 
@@ -181,7 +184,11 @@
             if (!seen.add(next)) {
                 continue;
             }
-            related.add(next);
+            // A snapshot may already contain a rethrow of this primary under
+            // a distinct failure. Skip its message, not its cleanup notes.
+            if (!sameFailureOrigin(failure, next)) {
+                related.add(next);
+            }
             Throwable[] nested = next.getSuppressed();
             for (int index = nested.length - 1; index >= 0; index -= 1) {
                 pending.push(nested[index]);
