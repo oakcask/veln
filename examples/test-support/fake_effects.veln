@@ -478,6 +478,27 @@ pub handler http2_abrupt_join_network(state: { tx : Sender<Dict<String, String>>
 	request(operation, subject, bytes, remaining_ms, cancelled) => request_http2_abrupt_join(state, server, operation, subject, bytes, remaining_ms, cancelled)
 end
 
+## The nested joins must not run the service's wait observer if the shared task is still running.
+handler ignore_join_wait() for host_effects::TaskJoin
+	waiting() => ()
+end
+
+pub fn join_shared_failure(shared: Task<Int>) -> () effects [concurrency]
+	let _ = handle task::join(shared) with ignore_join_wait()
+	()
+end
+
+## Gate the worker in its first read, then give it the same failure as the observer.
+pub handler http2_join_observer_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, shared: Task<Int>, read_gate: Receiver<()>) for host_effects::Network effects [concurrency, fs]
+	request(operation, subject, bytes, remaining_ms, cancelled) => if begins(operation, "read")
+		let _ = channel::recv(read_gate)
+		join_shared_failure(shared)
+		failure(subject, "", "", "forced_failure", "before_operation", 0, 0, 0, "shared join should rethrow")
+	else
+		request_http2_abrupt_join(state, true, operation, subject, bytes, remaining_ms, cancelled)
+	end
+end
+
 fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, server: Bool, operation: String, subject: String, bytes: ByteChunk, remaining: Int, cancelled: Bool) -> { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String } effects [concurrency, fs]
 	let current = take(state)
 	let key = join(["http2_attempts:", operation])

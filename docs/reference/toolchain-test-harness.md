@@ -849,13 +849,22 @@ host-network fixture outside it without replacing the production handler.
 For abrupt HTTP/2 join cases, the shared `http2_abrupt_join_network` handler
 can fail the first close attempt. Register `print_http2_attempts` as deferred
 cleanup inside the `net::system()` scope to capture service attempts before
-the owner scope attempts its own fallback cleanup. The Unix JVM cancellation
-tests in `crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` reuse
-the same CLI assertions with `cancel_main`. The test launcher pauses the
-service task just before `taskJoin` rethrows the worker failure. It lets the
-parent call `task::cancel` before resuming the service. Without that handshake
-the cancellation variant fails. The trace snapshot runs in the parent while
-the owner scope is still active.
+the owner scope attempts its own fallback cleanup. The Unix JDI tests in
+`crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` reuse the CLI
+assertions with two controlled schedules:
+
+- The cancellation variants use `cancel_main`. After the service selects the
+  worker failure for propagation but before it starts protected cleanup, the
+  launcher lets the parent call `task::cancel`. The trace snapshot runs in
+  the parent while the owner scope is still active.
+- The observer variant uses the fixture at
+  [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/).
+  The launcher stops the waiting observer before its nested join, then waits
+  for the service worker to finish with the same failure as the shared task.
+  The CLI result must retain the observer diagnostic without service close
+  attempts or related close failures in the owner-scope snapshot.
+
+The JDI tests require confirmation that the requested handshake completed.
 
 The HTTP/2 service support
 creates fresh operation-trace state and supplies scripted accept, stream I/O,

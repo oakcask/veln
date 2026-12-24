@@ -1,0 +1,43 @@
+# JVM join/unwind and CLI diagnostic contract: an abrupt wait observer can
+# rethrow the same failure as the worker without observing the worker's result.
+# It must not start service cleanup or add that cleanup's related diagnostic.
+# The JDI variant forces both tasks to share the already-published failure.
+command = ["run", "--json", "main", "main.veln", "fixture_effects.veln", "fake_effects.veln"]
+exit = 1
+
+[requires]
+jdk = true
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "failed"
+
+[[json_assert]]
+path = "stdout"
+equals_file = "case-text/stdout.txt"
+
+[[json_assert]]
+path = "error.kind"
+equals = "runtime"
+
+[[json_assert]]
+path = "error.details.id"
+equals = "runtime.invalid_shift_count"
+
+[[json_assert]]
+path = "error.details.actual_count"
+equals = 67
+
+[[json_assert]]
+path = "error.related"
+length = 0
+
+[[json_assert]]
+path = "stderr"
+contains = "invalid shift count 67 for operator `<<`; expected a value between 0 and 63"

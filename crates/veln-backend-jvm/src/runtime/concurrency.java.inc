@@ -852,7 +852,10 @@
     }
 
     public static Object taskJoin(Object task) {
-        Task handle = (Task) task;
+        return awaitTask((Task) task, null);
+    }
+
+    private static Object awaitTask(Task handle, java.util.function.Consumer<RuntimeFailure> onWorkerFailure) {
         HandlerFrame observer = findHandler(TASK_JOIN_EFFECT);
         if (observer != null && !handle.future.isDone()) {
             invokeHandler(observer, "waiting", new Object[] {});
@@ -872,8 +875,11 @@
             if (cause instanceof TaskCancellationFailure) {
                 return err(new JoinErrorValue("cancelled", cleanupRelatedFailures(cause)));
             }
-            if (cause instanceof RuntimeFailure) {
-                throw (RuntimeFailure) cause;
+            if (cause instanceof RuntimeFailure failure) {
+                // Only this wait's result can commit abrupt worker cleanup.
+                // The waiting observer runs outside the result boundary.
+                if (onWorkerFailure != null) onWorkerFailure.accept(failure);
+                throw failure;
             }
             return err(joinError("failed"));
         } catch (java.util.concurrent.CancellationException cancelled) {
@@ -895,27 +901,20 @@
     }
 
     public static Object http2JoinWithNetworkCleanup(Object task, Object stream, Object listener) {
+        return awaitTask((Task) task, failure -> closeHttp2AfterWorkerFailure(failure, stream, listener));
+    }
+
+    private static void closeHttp2AfterWorkerFailure(RuntimeFailure failure, Object stream, Object listener) {
+        TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
+        if (cancellation != null) cancellation.beginFailureCleanup();
         try {
-            return taskJoin(task);
-        } catch (RuntimeFailure failure) {
-            // Only a failure observed from this worker commits service cleanup.
-            // An interrupted wait or a failure in the waiting observer is not that outcome.
-            Task worker = (Task) task;
-            if (worker.future.state() == java.util.concurrent.Future.State.FAILED
-                && worker.future.exceptionNow() == failure) {
-                TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
-                if (cancellation != null) cancellation.beginFailureCleanup();
-                try {
-                    closeAfterWorkerFailure(failure, "close_stream", stream);
-                    Option listening = (Option) listener;
-                    if (listening.some) {
-                        closeAfterWorkerFailure(failure, "close_listener", listening.value);
-                    }
-                } finally {
-                    if (cancellation != null) cancellation.endFailureCleanup();
-                }
+            closeAfterWorkerFailure(failure, "close_stream", stream);
+            Option listening = (Option) listener;
+            if (listening.some) {
+                closeAfterWorkerFailure(failure, "close_listener", listening.value);
             }
-            throw failure;
+        } finally {
+            if (cancellation != null) cancellation.endFailureCleanup();
         }
     }
 

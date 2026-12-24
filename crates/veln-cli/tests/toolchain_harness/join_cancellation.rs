@@ -1,7 +1,7 @@
 use super::*;
 
-const TOOL_DIR: &str = ".veln-join-cancellation";
-const COMPLETION_MARKER: &str = "join-cancellation-complete";
+const TOOL_DIR: &str = ".veln-join-boundary";
+const COMPLETION_MARKER: &str = "join-boundary-complete";
 
 #[test]
 fn http2_service_abrupt_join_cleanup_json_cancelled_at_rethrow() {
@@ -13,9 +13,25 @@ fn http2_client_service_abrupt_reuse_cleanup_json_cancelled_at_rethrow() {
     run_cancelled_at_rethrow("http2-client-service-abrupt-reuse-cleanup-json");
 }
 
+#[test]
+fn http2_service_abrupt_join_observer_json_after_worker_failure() {
+    // Reuse the plain CLI case, but finish publishing the worker's identical
+    // failure before the observer joins the shared task. Only this variant
+    // forces the JVM ordering that used to make exception identity ambiguous.
+    run_with_join_handshake(
+        "http2-service-abrupt-join-observer-json",
+        "observer",
+        "main",
+    );
+}
+
 fn run_cancelled_at_rethrow(case: &str) {
     // The same JVM unwind and CLI diagnostic assertions must hold after the
     // worker failure has been selected for propagation, even under cancellation.
+    run_with_join_handshake(case, "cancel", "cancel_main");
+}
+
+fn run_with_join_handshake(case: &str, variant: &str, jdi_entry: &str) {
     runtime_generated_inventory_barrier();
     let case_dir = toolchain_case_path(&format!("../../examples/specification/run/{case}"));
     run_case_with_setup(
@@ -28,15 +44,15 @@ fn run_cancelled_at_rethrow(case: &str) {
             assert_eq!(
                 (run.as_str(), json.as_str(), entry.as_str()),
                 ("run", "--json", "main"),
-                "{case}: only the `main` entry may change for the JDI variant"
+                "{case}: the JDI variant must start from the case's `run --json main` command"
             );
-            *entry = "cancel_main".to_string();
-            install_jdi_launcher(project);
+            *entry = jdi_entry.to_string();
+            install_jdi_launcher(project, variant);
         },
         |context, root| {
             fs::remove_file(root.join(TOOL_DIR).join(COMPLETION_MARKER)).unwrap_or_else(|error| {
                 panic!(
-                    "{}: no JDI cancellation handshake recorded ({error}); check that the fixture cancels the service at the taskJoin rethrow before joining it",
+                    "{}: no JDI {variant} handshake recorded ({error}); check the JVM output and join gate",
                     context.label()
                 )
             });
@@ -44,7 +60,7 @@ fn run_cancelled_at_rethrow(case: &str) {
     );
 }
 
-fn install_jdi_launcher(project: &mut TestProject) {
+fn install_jdi_launcher(project: &mut TestProject, variant: &str) {
     let tool_dir = project.root.join(TOOL_DIR);
     fs::create_dir(&tool_dir).expect("JDI fixture tool directory should be created");
     let real_java = find_host_tool("java")
@@ -53,8 +69,8 @@ fn install_jdi_launcher(project: &mut TestProject) {
         .expect("host Java launcher should resolve");
     install_real_tool(&tool_dir, "real-java", &real_java);
     fs::write(
-        tool_dir.join("JoinCancellationLauncher.java"),
-        include_str!("JoinCancellationLauncher.java"),
+        tool_dir.join("JoinBoundaryLauncher.java"),
+        include_str!("JoinBoundaryLauncher.java"),
     )
     .expect("JDI launcher source should be copied");
     let wrapper = tool_dir.join("java");
@@ -66,7 +82,7 @@ set -eu
 tools=${{0%/*}}
 java="$tools/real-java"
 if [ "$#" = 1 ] && [ "$1" = -version ]; then exec "$java" "$@"; fi
-exec "$java" --add-modules jdk.jdi "$tools/JoinCancellationLauncher.java" "$java" "$tools/{COMPLETION_MARKER}" "$@"
+exec "$java" --add-modules jdk.jdi "$tools/JoinBoundaryLauncher.java" "$java" "$tools/{COMPLETION_MARKER}" "{variant}" "$@"
 "#
         ),
     )

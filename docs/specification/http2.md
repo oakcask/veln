@@ -442,12 +442,16 @@ later request or reconnect.
 
 For both services, an abrupt worker failure remains primary. Once the join
 has observed that failure and will propagate it, delivery of the service task's
-cancellation is deferred until after the specified close attempts. If the join
-wait is interrupted instead of observing the failure, or the
-[`TaskJoin::waiting` observer](effects.md#scoped-host-adapters) fails, this
-abrupt worker cleanup path does not run. On the abrupt worker path, the
-service continues cleanup if a close returns `Err(NetError)` and does not
-return `NetworkFailure` or `JoinFailure`. A close
+cancellation is deferred until after the specified close attempts. An
+interrupted wait that does not observe the worker failure does not take this
+cleanup path. An abrupt failure in the
+[`TaskJoin::waiting` observer](effects.md#scoped-host-adapters) does not take
+it either, even if the observer and the worker both propagate the same failure
+from another task. The service must observe its own worker's failed result to
+start abrupt worker cleanup.
+
+On the abrupt worker path, the service continues cleanup if a close returns
+`Err(NetError)` and does not return `NetworkFailure` or `JoinFailure`. A close
 that itself fails abruptly is attached to the primary failure in attempt order,
 using the same failure precedence as
 [deferred cleanup](execution.md#runtime-readiness-and-host-boundaries).
@@ -986,6 +990,10 @@ show the owning provider's attempts before its scope performs fallback cleanup.
 The JVM cancellation tests in
 `crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` repeat those
 assertions after a cancellation request at the join rethrow.
+The [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/)
+case checks that a failing wait observer does not attempt service closes.
+Its JDI variant ensures the worker has already published the same failure
+that the observer is about to propagate.
 The [`http2-service-abrupt-accept-json`](../../examples/specification/run/http2-service-abrupt-accept-json/)
 case distinguishes an abrupt accept from a worker failure:
 only listen and accept appear before owner release, and the accept failure has
