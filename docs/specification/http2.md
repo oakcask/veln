@@ -479,11 +479,16 @@ failure, both notes appear.
 Close notes belong to this propagation, not to the stored task outcome. A
 separate join of the same worker still observes its original failure and
 related notes. A later service invocation that observes that worker's failure
-starts with the same original notes and reports its own close failures. This
-isolation also holds when an unwind with an enclosing `defer` attaches the
-service failure to another primary failure. If an enclosing `defer` instead
-rejoins the original worker while the service is unwinding, it does not add
-another copy of that worker's primary diagnostic.
+starts with the same original notes and reports its own close failures. If a
+close handler joins a different worker whose failure propagates, cleanup
+failures from that unwind do not change what a later join of that worker
+reports. This also holds if the handler delegates the close work to a child
+task and joins it.
+
+This isolation also holds when an enclosing `defer` attaches the service
+failure to another primary failure. If an enclosing `defer` instead rejoins
+the original worker while the service is unwinding, it does not add another
+copy of that worker's primary diagnostic.
 
 The service does not retry a close; any fallback cleanup by the
 [owner scope](standard-library-networking.md#network-operation-boundary) is
@@ -1027,6 +1032,8 @@ service API behavior:
   into a later service invocation or a later ordinary join:
   `examples/specification/run/http2-service-abrupt-close-rethrow-defer-second-service-json/`
   and `examples/specification/run/http2-service-abrupt-outer-unwind-isolation-json/`.
+  The independent-worker case checks isolation when a task joined during close
+  fails: `examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`.
 - The [JVM debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
   check when cancellation is shielded and when cancellation or a failing
   wait observer prevents the service from entering worker-failure cleanup.

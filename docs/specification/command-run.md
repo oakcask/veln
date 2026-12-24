@@ -181,13 +181,15 @@ protocol failures use the diagnostic shapes routed by [run JSON](run-json.md).
 When the JVM renders a Veln diagnostic, it prints related cleanup failures
 after the primary diagnostic in cleanup execution order. If the entry returns
 an `Err(JoinError)` that carries cleanup failures, the CLI appends those
-failures to the human result report in the same order. On a
-propagated HTTP/2 worker failure, human output prints the worker's primary
-diagnostic first, then the worker's existing related notes, then any new
-close-related notes in close execution order. The service filters repetitions
-from the close-related notes as specified in
-[Propagated worker failures](http2.md#propagated-worker-failures). Runtime trace
-files remain isolated to this invocation.
+failures to the human result report in the same order. Runtime trace files
+remain isolated to this invocation.
+
+If a [propagated HTTP/2 worker failure](http2.md#propagated-worker-failures)
+reaches the entry boundary as the primary failure, human output prints the
+worker's diagnostic and its existing related notes, then the close notes
+that remain after the service filters repetitions. If another failure is
+already primary, the worker failure and its notes are related to that
+failure instead.
 
 An excluded constructor returned by explicit schema runtime validation reports
 `schema.variant_refinement_mismatch` at the exact supplied byte offset. A

@@ -167,6 +167,12 @@ trace is absent or empty. The example at
 `examples/specification/test/integer-division-zero-json/case.toml` checks the
 failure details and aggregate stderr without a stdio trace.
 
+A [propagated HTTP/2 worker failure](http2.md#propagated-worker-failures)
+that reaches the test runner as the primary failure is a general runtime
+failure. The worker diagnostic and its cleanup notes are not separate fields
+in the failure record. If the JVM prints them, they are part of the aggregate
+stderr event when the stdio trace is absent or empty.
+
 When a test or doctest returns `Err(value)`, the record has `kind: "result"`.
 Its `details` use `kind: "result"` and `phase: "runtime"` and include `value`,
 the formatted returned error value.

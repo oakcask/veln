@@ -84,12 +84,8 @@ Each recorded cleanup failure contributes one object with
 execution order. If the entry returns an `Err(JoinError)` that carries
 cleanup failures, the report keeps `error.kind: "result"` and lists those
 failures in `related`. Suppressed cleanup failures printed only by the JVM
-stay in captured `stderr`; they do not add objects to `related`. For a
-[propagated HTTP/2 worker failure](http2.md#propagated-worker-failures), the
-report has `error.kind: "runtime"` and retains the worker's diagnostic
-fields. The close notes that remain after the service filters repetitions
-appear as `cleanup_failure` objects, not as a separate result error. The array
-is empty when the failure contributes no related note.
+stay in captured `stderr`; they do not add objects to `related`. The array is
+empty when the failure contributes no related note.
 
 ## Static diagnostic gate
 
@@ -166,6 +162,15 @@ lifecycle phase, or commit facts from an individual close attempt. If another
 failure is already primary, it remains primary. The cleanup failure appears
 in `related` when the JVM renders a Veln diagnostic. If the JVM instead prints
 a host stack trace, the suppressed failure stays in captured `stderr`.
+
+If a [propagated HTTP/2 worker failure](http2.md#propagated-worker-failures)
+reaches the entry boundary as the primary failure, the report has
+`error.kind: "runtime"` and retains the worker's diagnostic fields. The
+`related` array starts with the `operation` note if the failure has one, then
+lists the worker's existing cleanup notes. The close notes that remain after
+the service filters repetitions follow as `cleanup_failure` objects. If
+another failure is already primary, that failure still determines the report
+kind and details.
 
 A contract failure has `error.kind: "contract"` and details:
 
