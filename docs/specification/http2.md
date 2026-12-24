@@ -484,21 +484,24 @@ filter does not merge separate notes about another worker that distinct
 
 Service close notes belong to this propagation, not to the worker's stored
 outcome. A separate join does not report notes added by the service, and a
-later service invocation reports its own close failures. The isolation covers
-both server close attempts as one cleanup sequence. This includes failures
-that propagate through listener close from a child task started by stream
-close. The service reports such failures under the filtering rule above
-without changing the stored outcome of another task the child joined. The
-same isolation applies when a close joins a worker directly.
+later service invocation reports its own close failures. This isolation also
+protects the stored outcomes of other tasks joined during the close attempts.
+On the server, stream close can start a child task, return normally, and leave
+listener close to join the child. If the child joins an independent failed
+worker and adds a note while unwinding, that failure and note enter the
+service diagnostic as listener-close failures, subject to the filter above.
+A separate join of the independent worker does not report the child's added
+note from service cleanup.
 
 When an enclosing `defer` propagates a service failure, the ordinary cleanup
 diagnostic rules apply whether the primary failure or the failure from the
 `defer` carries the service notes. Attaching a different service failure or
 merging new notes for the same failure leaves stored task outcomes unchanged.
 
-The service does not retry a close. Any fallback cleanup by the
-[owner scope](standard-library-networking.md#network-operation-boundary) is
-separate and uses ordinary unwind rules. A later join can report a note
+The service does not retry a close. The close sequence ends before any
+fallback cleanup by the
+[owner scope](standard-library-networking.md#network-operation-boundary).
+That fallback uses ordinary unwind rules. A later join can report a note
 added by that independent cleanup without reporting notes added by the
 service. This abrupt path does not return a typed `NetworkFailure` or `JoinFailure`.
 If join returns `Err(JoinError)`, the service instead uses its existing typed
@@ -1050,11 +1053,13 @@ service API behavior:
   case observes a note from the owner fallback but none from the service:
   `examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`
   and `examples/specification/run/http2-service-abrupt-shared-worker-after-cleanup-json/`.
-- The close-handoff cases check both diagnostics when a child task passes
-  from stream close to listener close. Both verify the same ordered provider
-  trace with no later accept:
+- The close-handoff service report in
   `examples/specification/run/http2-service-abrupt-close-handoff-json/case.toml`
-  and `examples/specification/run/http2-service-abrupt-close-handoff-independent-join-json/case.toml`.
+  checks that the child's failure and defer note follow the service worker's
+  existing note. The separate join in
+  `examples/specification/run/http2-service-abrupt-close-handoff-independent-join-json/case.toml`
+  checks that the independent worker's failure has no added notes. Both
+  cases check stream close before listener close and no later accept.
 - The [JVM debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
   check when cancellation is shielded and when cancellation or a failing
   wait observer prevents the service from entering worker-failure cleanup.

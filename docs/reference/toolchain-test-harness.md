@@ -852,7 +852,11 @@ host-network fixture outside it without replacing the production handler.
 
 For abrupt HTTP/2 join cases, scoped host-network fakes in
 `examples/test-support/fake_effects.veln` can return a typed close error or
-raise a close failure, including a rethrow through a child task. Register
+raise a close failure, including a rethrow through a child task. The
+`RethrowAcrossCloses` plan starts a child during stream close and uses a
+channel to pass its join handle to listener close, which releases the child
+before joining it. Use this plan to check diagnostic isolation across
+both closes without relying on scheduler timing. Register
 `print_http2_attempts` as deferred cleanup inside the `net::system()` scope
 so the trace distinguishes service close attempts from owner fallback.
 

@@ -1268,9 +1268,11 @@ For a concurrent stream service that drains in acceptance order, retain each
 accepted `NetStream` with its `Task<Result<HandlerOutput, String>>`, then join
 that list in order and close each owned stream. To stop after a handler or join
 failure, the service must explicitly cancel and join pending tasks and close
-their streams. This orchestration belongs to the source program; task failure
-or cancellation does not automatically close caller-owned listeners,
-streams, standard input, or undo completed writes.
+their streams. Public `task::join` does not close caller-owned listeners,
+streams, or standard input when a worker fails or is cancelled. It does not
+undo completed writes. The standard HTTP/2 services have a separate
+[join cleanup boundary](http2.md#propagated-worker-failures); it applies only
+to resources owned by the service when an observed worker failure propagates.
 
 `transport::net::net_stream(stream)` adapts a caller-owned `net::Stream` to the
 `DuplexStream` interface and retains `net::IO`. `read_chunk()` returns

@@ -174,6 +174,9 @@ that failure still determines the report kind and details. If the worker
 failure is already primary,
 [only new cleanup notes](execution.md#cleanup-failure-diagnostics) are appended
 to `related`; the worker diagnostic is not added as a related object.
+If a later, separate join propagates the stored failure of the service worker
+or a task joined during close, its report does not include notes added by the
+service.
 
 A contract failure has `error.kind: "contract"` and details:
 

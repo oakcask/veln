@@ -69,7 +69,8 @@ suffices even when a private caller omits its return type and binds the result
 without an annotation. For example, `task::spawn<Int>(work)` can supply a
 `Task<Int>` operand for a job that returns `Int`. An operand of a different
 type, such as `Int`, is rejected even when the expected result specifies the
-item type.
+item type. The compiler checks the second argument against `NetStream` and
+the third against `Option<NetListener>`.
 An invocation requires `std::net::IO` and `concurrency`. A call with
 the wrong number of arguments reports `core.call_arity_mismatch` and
 contributes neither invocation effect. Its argument expressions are still
@@ -125,12 +126,13 @@ purposes: bare helper names resolve when no local declaration shadows them and
 no written import creates an ambiguity, and `prelude::name` selects the
 standard helper explicitly. Project analysis resolves those calls to the
 package function declaration and lowers reachable Veln bodies as ordinary
-functions with collision-resistant internal names. Only calls spelled through
-`prelude_builtin::*` inside the package remain prelude intrinsics. The compiler
-adapter assigns expected types only to public helper names declared by the
-package. Direct low-level surface analysis without project loading retains the
-descriptor fallback. Most helpers do not infer effects; explicitly effectful
-standard helpers infer the effects declared by their public prelude signature.
+functions with collision-resistant internal names. A call to a private
+`prelude_builtin::*` adapter inside the package remains intrinsic. For
+source-backed prelude helpers, the compiler uses the public package
+signatures to check arguments. Direct low-level surface analysis without
+project loading retains the descriptor fallback. Most public helpers are
+pure; explicitly effectful helpers contribute the effects in their public
+prelude signatures.
 No `List`/`Vec` conversion helpers are part of this public helper set; names
 such as `list_to_vec` or `vec_to_list` resolve only when user declarations put
 them in scope.
