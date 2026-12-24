@@ -169,15 +169,18 @@ reaches the entry boundary as the primary failure, the report has
 `error.kind: "runtime"` and retains the worker's diagnostic fields. The
 `related` array starts with the `operation` note if the failure has one, then
 lists the worker's existing cleanup notes. The close notes that remain after
-the service filters repetitions follow as `cleanup_failure` objects. If
-cleanup propagates the service failure while a different failure is primary,
-that failure still determines the report kind and details. When the JVM
-renders a Veln diagnostic for that primary failure, the report includes the
-attached service failure and its notes in `related`. If the JVM prints a host
-stack trace instead, the suppressed exceptions stay in captured `stderr` and
-are not projected into `related`. If the worker failure is already primary,
-[only new cleanup notes](execution.md#cleanup-failure-diagnostics) are appended
-to `related`; the worker diagnostic is not added as a related object.
+the service filters repetitions follow as `cleanup_failure` objects. Distinct
+notes can produce identical objects in the array; the projection does not
+merge them by message. If cleanup propagates the service failure while a
+different failure is primary, that failure still determines the report kind
+and details. When the JVM renders a Veln diagnostic for that primary failure,
+the report includes the attached service failure and its notes in `related`.
+If the JVM prints a host stack trace instead, the suppressed exceptions stay
+in captured `stderr` and are not projected into `related`. If the enclosing
+unwind already has the same worker failure as primary, the worker diagnostic
+is not added as a related object. The report appends
+[only new cleanup notes](execution.md#cleanup-failure-diagnostics) after the
+existing notes.
 If a later, separate join propagates the stored failure of the service worker
 or a task joined during close, its report does not include notes added by the
 service.

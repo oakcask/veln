@@ -188,8 +188,9 @@ trace files remain isolated to this invocation.
 If a [propagated HTTP/2 worker failure](http2.md#propagated-worker-failures)
 is primary at the entry boundary, human output prints the worker's diagnostic
 and its existing related notes, then the close notes that remain after the
-service filters repetitions. If cleanup propagates the service failure while
-a different failure is primary, the primary failure determines the rendering.
+service filters repetitions. Distinct notes can print identical lines. If
+cleanup propagates the service failure while a different failure is primary,
+the primary failure determines the rendering.
 A Veln diagnostic includes the attached service failure and its notes as
 related cleanup lines. If the JVM prints a host stack trace instead, the
 attached failures appear as suppressed exceptions in that trace. If the

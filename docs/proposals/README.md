@@ -17,9 +17,9 @@ also states it.
 ## Ready
 
 - [Propagate Task Failures Through Join](integer-zero-divisors.md):
-  align how public `task::join` and the private HTTP/2 join adapter classify
-  observed worker failures so both propagate the remaining non-cancellation
-  failures. The
+  extend the shared worker-failure classification at both public `task::join`
+  and the private HTTP/2 join adapter so the remaining non-cancellation
+  failures propagate. The
   [HTTP/2 services](../specification/http2.md#propagated-worker-failures)
   already attempt to close owned resources for failures that propagate today.
   Verify that newly propagated failures use that cleanup path without changing

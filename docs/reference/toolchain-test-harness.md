@@ -18,8 +18,9 @@ reference for test organization, not a source for command behavior.
 
 ## Read When
 
-- Add a case under `toolchain_cases/` when behavior must be checked through the
-  public CLI.
+- When a behavior must be checked through the public CLI, use the
+  [placement policy](#test-placement-policy) for cases in
+  `crates/veln-cli/tests/toolchain_cases/` or `examples/specification/`.
 - Change this harness when a manifest needs a reusable assertion shape, command
   environment, repeated invocation, or fixture setup rule.
 - JVM backend fixtures exercise the implemented bytecode path by default.

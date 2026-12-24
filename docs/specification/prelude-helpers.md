@@ -89,14 +89,18 @@ valid using the expected `Option<NetListener>` type, the listener expression
 still contributes its own effects.
 
 A block argument can call a typed builtin before yielding a value of the
-required type. Builtin signatures apply in both public bodies and inferred
-private bodies. For example, `stdio::println("evaluated")` adds `stdio`, and
-`time::monotonic_ms()` adds `time`, to the two adapter effects when the
-arguments are admitted. `task::cancel(worker)` adds no extra label because
-both calls already require `concurrency`. If a block calls
-`stdio::println(1)` instead, a correctly typed tail does not make that
-argument admissible. The adapter contributes neither invocation effect, but
-an accepted `stdio` call in a sibling argument still contributes `stdio`.
+required type. The call's parameter types apply in both public bodies and
+inferred private bodies. For example, `stdio::println("evaluated")` adds
+`stdio`, and `time::monotonic_ms()` adds `time`, to the two adapter effects
+when the arguments are admitted. `task::cancel(worker)` requires `concurrency`,
+which is already present if the adapter invocation is admitted.
+
+A correctly typed block tail does not make up for a rejected call earlier in
+the block. For example, if the worker block creates a channel with
+`channel::bounded<Int>(1)` then tries to send a `String` on its sender,
+`channel::send` rejects that item. The adapter does not add `std::net::IO` or
+`concurrency`. The channel creation still contributes `concurrency`, and an
+accepted `stdio` call in a sibling argument still contributes `stdio`.
 See the [diagnostic details](diagnostics-json.md#diagnostic-families) for
 rejected arguments.
 

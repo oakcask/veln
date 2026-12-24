@@ -476,20 +476,21 @@ prevent the server from attempting the listener close.
 | Fails abruptly | Adds related notes in [cleanup diagnostic order](execution.md#cleanup-failure-diagnostics), subject to the filtering rule below. |
 
 The worker's existing notes come first, followed by stream-close notes and
-then listener-close notes. If a close propagates the primary worker failure
-again, the service does not attach that failure to itself. This also applies
-when the primary failure occurs inside a close's related notes. The service
-omits copies of notes already reported but keeps new notes nested under an
-omitted failure, in their original order. A separate cleanup attempt can
-record a new note for a failure already mentioned in a worker note. Both
-notes are reported, even if they refer to the same failed task and have the
-same message. Distinct `defer` registrations inside a close follow the
-[ordinary cleanup diagnostic rules](execution.md#cleanup-failure-diagnostics).
+then listener-close notes. When adding notes from a close:
 
-Service close notes belong to this propagation, not to the worker's stored
-outcome. A separate join does not report notes added by the service, and a
-later service invocation reports its own close failures. This isolation also
-protects the stored outcomes of other tasks joined during the close attempts.
+- Omit a repeat of the primary worker failure, even if it occurs inside the
+  close's related notes.
+- Omit copies of notes already retained from the worker or from a close.
+  Keep any new notes nested under an omitted failure in their original order.
+- Keep distinct notes. For example, if the worker's unwind and a defer inside
+  stream close each join the same other failed task, both notes can appear
+  with the same message. Distinct `defer` registrations inside a close follow
+  the [ordinary cleanup diagnostic rules](execution.md#cleanup-failure-diagnostics).
+
+Service close notes belong to this propagation, not to the stored outcome of
+an observed task. A separate join of the original worker or of a task joined
+during close does not acquire notes added by the service. A later service
+invocation reports its own close failures.
 On the server, stream close can start a child task, return normally, and leave
 listener close to join the child. If the child joins an independent failed
 worker and adds a note while unwinding, that failure and note enter the
@@ -1038,13 +1039,16 @@ service API behavior:
   close failures in attempt order in both modes:
   `examples/specification/run/http2-service-abrupt-close-ordered-human/` and
   `examples/specification/run/http2-service-abrupt-close-ordered-json/`.
-- The nested and direct rethrow cases distinguish a copy of the worker's
-  existing note from a new note recorded by a close that joins the same
-  failed task. See
-  `examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/`
-  and `examples/specification/run/http2-service-abrupt-close-rethrow-worker-note-json/`.
+- The rethrow cases distinguish a copy of the worker's existing note from a
+  new note recorded by a close that joins the same failed task. The nested
+  case checks both human and JSON output in
+  `examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-human/`
+  and `examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/`.
+  The direct case is in
+  `examples/specification/run/http2-service-abrupt-close-rethrow-worker-note-json/`.
   The repeated-defer controls distinguish separate registrations that join
-  another failed task from repeats that rejoin the primary failure.
+  another failed task from defers that rejoin the task whose failure is
+  already primary for the close itself.
 - The `http2-service-abrupt-outer-primary-*-json` cases check related-note
   order when the service and the enclosing unwind share the primary failure,
   or when the unwind attaches a different service failure and then rejoins
