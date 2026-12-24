@@ -182,10 +182,12 @@ When the JVM renders a Veln diagnostic, it prints related cleanup failures
 after the primary diagnostic in cleanup execution order. If the entry returns
 an `Err(JoinError)` that carries cleanup failures, the CLI appends those
 failures to the human result report in the same order. On a
-[propagated HTTP/2 worker failure](http2.md#propagated-worker-failures), the
-worker diagnostic stays primary. Only the close notes that remain after the
-service filters repetitions follow it. Runtime trace files remain isolated to
-this invocation.
+propagated HTTP/2 worker failure, human output prints the worker's primary
+diagnostic first, then the worker's existing related notes, then any new
+close-related notes in close execution order. The service filters repetitions
+from the close-related notes as specified in
+[Propagated worker failures](http2.md#propagated-worker-failures). Runtime trace
+files remain isolated to this invocation.
 
 An excluded constructor returned by explicit schema runtime validation reports
 `schema.variant_refinement_mismatch` at the exact supplied byte offset. A

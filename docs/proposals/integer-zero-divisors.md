@@ -38,13 +38,15 @@ computation outcomes should return those values.
 
 ### Cleanup at callers of join
 
-The [HTTP/2 services](../specification/http2.md#connection-drivers-and-services)
-already attempt to close owned resources when an observed worker failure
-propagates. Verify that newly propagated failures use that same path,
-retain their category and available locations, and keep service cleanup
-notes local to each propagation. Keep the existing controls for failures
-that propagate today. Audit other standard-library join callers for
-resources they release only on returned outcomes.
+The [HTTP/2 services](../specification/http2.md#propagated-worker-failures)
+already attempt to close owned resources for worker failures that propagate
+today. The private HTTP/2 join adapter classifies observed worker failures
+separately from public `task::join`. Apply the proposed classification to
+both boundaries. Verify that newly propagated failures take the existing
+HTTP/2 cleanup path, retain their category and available locations, and keep
+service cleanup notes local to each propagation. Keep the existing controls
+for failures that propagate today. Audit other standard-library join callers
+for resources they release only on returned outcomes.
 
 ## Planned acceptance
 

@@ -17,11 +17,13 @@ also states it.
 ## Ready
 
 - [Propagate Task Failures Through Join](integer-zero-divisors.md):
-  propagate the remaining non-cancellation failures through joins and audit
-  other resource-owning callers. The
-  [HTTP/2 services](../specification/http2.md#connection-drivers-and-services)
-  already clean up for failures that propagate today; verify that newly
-  propagated failures take the same path.
+  align how public `task::join` and the private HTTP/2 join adapter classify
+  observed worker failures so both propagate the remaining non-cancellation
+  failures. The
+  [HTTP/2 services](../specification/http2.md#propagated-worker-failures)
+  already clean up owned resources for failures that propagate today. Verify
+  that newly propagated failures take the existing cleanup path, and audit
+  other resource-owning join callers.
 - [Never Results and Process Termination](process-exit-divergence.md): add the
   `Never` bottom type and retain non-returning results through process exits,
   wrappers, function values, inference, and published interfaces, without
