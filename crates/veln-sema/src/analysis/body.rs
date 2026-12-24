@@ -143,6 +143,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     binding_inference_transactions: Vec<BindingInferenceTransaction>,
     // Collect incomplete argument contexts once before nested completion.
     retry_generic_arguments: bool,
+    incomplete_http2_workers: std::cell::OnceCell<BTreeSet<veln_ast::NodeId>>,
     lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
     constant_integers: crate::operator_rules::ConstantIntegers,
     module_initializer: bool,
@@ -554,6 +555,7 @@ impl<'a> FunctionChecker<'a> {
             bindings: Vec::new(),
             binding_inference_transactions: Vec::new(),
             retry_generic_arguments: true,
+            incomplete_http2_workers: std::cell::OnceCell::new(),
             lexical_numeric_shapes: Default::default(),
             constant_integers,
             module_initializer: false,

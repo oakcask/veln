@@ -228,6 +228,7 @@ pub(super) fn infer_private_body_type(
         numeric_shapes: Default::default(),
         divisor_refusals: Default::default(),
         numeric_shape_only: false,
+        infer_http2_worker: false,
         effect_declarations: None,
         accepted: true,
         in_defer: false,

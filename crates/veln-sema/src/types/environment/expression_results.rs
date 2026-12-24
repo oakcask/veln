@@ -6,6 +6,16 @@ use crate::types::private_inference::{
 };
 
 impl TypeEnvironment {
+    pub(crate) fn incomplete_http2_workers(
+        &self,
+        function: &Function,
+        uses: &[UseDecl],
+    ) -> BTreeSet<veln_ast::NodeId> {
+        self.numeric_shape_types()
+            .arguments
+            .incomplete_http2_workers(function, uses, &self.adts)
+    }
+
     pub(crate) fn expression_result_facts(
         &self,
         expr: &Expr,

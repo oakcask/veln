@@ -6,7 +6,9 @@ use super::effect_inference::EffectsByFunction;
 use super::*;
 
 use crate::adt::registry::AdtRegistry;
-use crate::effects::{is_stdio_call, prelude_effects, standard_library_effects};
+use crate::effects::{HTTP2_JOIN_ARITY, is_stdio_call, prelude_effects, standard_library_effects};
+use crate::source_less_lookup::prelude_builtin_module;
+use crate::standard_symbols::HTTP2_JOIN_WITH_NETWORK_CLEANUP;
 
 #[derive(Clone)]
 pub(super) struct ExprEffectContext<'a> {
@@ -375,8 +377,12 @@ impl ExprEffectCollector<'_, '_, '_> {
             )?;
             self.push_all(&effects);
             Some(call)
-        } else {
+        } else if matches!(callee.kind, ExprKind::NamePath { .. }) || !is_http2_join_path(segments)
+        {
             self.collect_named_call_effects(segments, args, expected)
+        } else {
+            // This private compiler adapter has no written type-argument form.
+            None
         }
     }
 
@@ -440,6 +446,9 @@ impl ExprEffectCollector<'_, '_, '_> {
         } else if let Some(effects) =
             prelude_effects(segments, args.len(), self.context.current_package)
         {
+            if is_http2_join_path(segments) {
+                return self.collect_http2_join_effects(args, effects);
+            }
             for effect in effects {
                 push_unique_effect(self.inferred, effect);
             }
@@ -466,6 +475,35 @@ impl ExprEffectCollector<'_, '_, '_> {
             }
         }
         None
+    }
+
+    fn collect_http2_join_effects(
+        &mut self,
+        args: EffectCallArguments<'_>,
+        effects: &[&str],
+    ) -> Option<EffectCallContext> {
+        let mut arguments = args.iter();
+        let arguments: [&Expr; HTTP2_JOIN_ARITY] =
+            [arguments.next()?, arguments.next()?, arguments.next()?];
+        let mut bindings = capture_private_bindings(arguments, self.context.bindings);
+        if let Some((mut params, admission)) =
+            checked_http2_join_effect_context(&arguments, &mut bindings, self.context)
+        {
+            for effect in effects {
+                push_unique_effect(self.inferred, effect);
+            }
+            params[0] = Type::Unknown;
+            return Some(EffectCallContext::admitted(
+                params.into(),
+                Some(bindings),
+                &admission,
+            ));
+        }
+        // A rejected invocation keeps the fixed contexts for evaluating its
+        // arguments, but does not publish scratch completions or effects.
+        let (mut params, _) = crate::effects::http2_join_signature::<Type>(None);
+        params[0] = Type::Unknown;
+        Some(EffectCallContext::parameters(params.into()))
     }
 
     fn collect_builtin_call_effects(
@@ -657,4 +695,9 @@ fn ordered_handler_effects(
         }
     }
     retained
+}
+
+fn is_http2_join_path(segments: &[String]) -> bool {
+    matches!(segments, [module, name]
+        if module == prelude_builtin_module() && name == HTTP2_JOIN_WITH_NETWORK_CLEANUP)
 }

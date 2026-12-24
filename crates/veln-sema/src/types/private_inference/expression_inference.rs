@@ -103,6 +103,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         accepted: true,
         in_defer: effect_declarations.is_some_and(|declarations| declarations.in_defer),
         numeric_shape_only,
+        infer_http2_worker: false,
         effect_declarations,
     };
     // The initial expression needs the same lexical numeric region as a
@@ -393,6 +394,9 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(super) divisor_refusals: DivisorRefusalCounts,
     pub(super) in_defer: bool,
     pub(super) numeric_shape_only: bool,
+    // Only the HTTP/2 adapter's independently checked worker operand enables
+    // job-derived items for implicit spawn calls in that expression.
+    pub(super) infer_http2_worker: bool,
 }
 
 impl PrivateSignatureInferContext<'_, '_> {

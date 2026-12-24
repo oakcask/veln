@@ -66,15 +66,21 @@ It requires three arguments: `Task<T>`, `NetStream`, and `Option<NetListener>`,
 in that order. It returns `Result<T, JoinError>` with `T` inferred from the
 task argument, not from the expected result type. A complete `Task<T>` operand
 suffices even when a private caller omits its return type and binds the result
-without an annotation. For example, `task::spawn<Int>(work)` can supply a
-`Task<Int>` operand for a job that returns `Int`. An operand of a different
-type, such as `Int`, is rejected even when the expected result specifies the
-item type. The compiler checks the second argument against `NetStream` and
-the third against `Option<NetListener>`.
-An invocation requires `std::net::IO` and `concurrency`. A call with
-the wrong number of arguments reports `core.call_arity_mismatch` and
-contributes neither invocation effect. Its argument expressions are still
-checked for their own effects.
+without an annotation. For a job that returns `Int`, either `task::spawn(work)`
+or `task::spawn<Int>(work)` directly in the worker argument supplies `Task<Int>`.
+This does not complete the type of a worker produced by a separate binding or
+function whose inferred type is already incomplete. An operand of a different
+type, such as `Int`, or one whose task item remains unresolved is rejected
+during surface checking, even when the expected result specifies the item type.
+The second and third arguments must be assignable to `NetStream` and
+`Option<NetListener>`, respectively.
+Only an admitted invocation requires `std::net::IO` and `concurrency`. Wrong
+arity (`core.call_arity_mismatch`) or rejected argument types do not contribute
+these invocation effects, including to the inferred signature of a private
+caller. Argument expressions are still checked for their own effects.
+The [semantic adapter tests](../../crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs)
+check surface admission, Core result types, and effect inference at this
+private compiler boundary.
 If join returns a result, the adapter returns it unchanged and does not close
 either resource.
 The [HTTP/2 service specification](http2.md#connection-drivers-and-services)

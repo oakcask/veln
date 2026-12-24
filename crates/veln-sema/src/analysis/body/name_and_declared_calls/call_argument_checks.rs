@@ -177,7 +177,7 @@ impl FunctionChecker<'_> {
         (admission, divisor_refused)
     }
 
-    fn finish_call_argument_transaction(
+    pub(in crate::analysis::body) fn finish_call_argument_transaction(
         &mut self,
         checked_before: crate::semantic_model::FunctionCallTypes,
         accepted: bool,

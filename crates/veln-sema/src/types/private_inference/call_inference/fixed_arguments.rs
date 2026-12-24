@@ -16,25 +16,6 @@ pub(super) fn infer_private_fixed_call(
     }
 }
 
-// Infer the evidence operand once, without a result-derived expectation.
-// The entire call, including this operand, commits only after admission.
-pub(super) fn infer_private_http2_join_call(
-    args: &[Expr],
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> PrivateExprInference {
-    let failures = *context.failures;
-    context.bindings.begin_inference_transaction();
-    let first = args.first().map(|arg| context.infer_outcome(arg, None));
-    let (params, result) =
-        crate::effects::http2_join_signature(first.as_ref().map(|outcome| &outcome.ty));
-    let recovery_only =
-        finish_private_monomorphic_arguments(&params, None, args, context, failures, first);
-    PrivateExprInference {
-        recovery_only,
-        ..PrivateExprInference::successful(result)
-    }
-}
-
 // Argument admission owns the transaction independently of fixed-result shape
 // discovery. A rejected argument must not complete a preceding scratch local.
 pub(super) fn infer_private_monomorphic_arguments(
@@ -48,10 +29,10 @@ pub(super) fn infer_private_monomorphic_arguments(
     finish_private_monomorphic_arguments(params, variadic, args, context, failures, None)
 }
 
-fn finish_private_monomorphic_arguments(
+pub(super) fn finish_private_monomorphic_arguments(
     params: &[Type],
     variadic: Option<&Type>,
-    args: &[Expr],
+    args: &[impl std::borrow::Borrow<Expr>],
     context: &mut PrivateSignatureInferContext<'_, '_>,
     failures: usize,
     first: Option<PrivateExprInference>,
@@ -86,7 +67,7 @@ fn finish_private_monomorphic_arguments(
 pub(super) fn private_arity_matches(
     params: &[Type],
     variadic: Option<&Type>,
-    args: &[Expr],
+    args: &[impl std::borrow::Borrow<Expr>],
 ) -> bool {
     args.len() >= params.len() && (variadic.is_some() || args.len() == params.len())
 }
@@ -127,7 +108,7 @@ pub(super) fn check_fixed_private_arguments<'a>(
     params: &'a [Type],
     variadic: Option<&'a Type>,
     row: Option<&str>,
-    args: &[Expr],
+    args: &[impl std::borrow::Borrow<Expr>],
     context: &mut PrivateSignatureInferContext<'_, '_>,
     mut first: Option<PrivateExprInference>,
 ) -> FixedPrivateArguments<'a> {
@@ -138,6 +119,7 @@ pub(super) fn check_fixed_private_arguments<'a>(
         divisor_refused: false,
     };
     for (index, arg) in args.iter().enumerate() {
+        let arg = arg.borrow();
         let Some(param) = params.get(index).or(variadic) else {
             checked.note_refusal(&context.infer_outcome(arg, None));
             continue;

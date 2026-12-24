@@ -44,12 +44,9 @@ impl<'a> FunctionChecker<'a> {
         let ExprKind::NamePath { segments, .. } = &callee.kind else {
             return None;
         };
-        let mut resolved = self.resolve_prelude_call(segments, args, expected)?;
-        if resolved.name == HTTP2_JOIN_WITH_NETWORK_CLEANUP && args.len() != HTTP2_JOIN_ARITY {
-            self.diagnostics
-                .push(http2_join_arity_diagnostic(expr, args.len()));
-            self.infer_unconstrained_arguments(args);
-            return Some(Type::Unknown);
+        let resolved = self.resolve_prelude_call(segments, args, expected)?;
+        if resolved.name == HTTP2_JOIN_WITH_NETWORK_CLEANUP {
+            return Some(self.infer_http2_join_call(expr, callee, segments, args));
         }
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = &mut self.observations {
@@ -58,8 +55,97 @@ impl<'a> FunctionChecker<'a> {
         }
 
         self.record_prelude_call_effects(segments, callee, args.len());
-        self.infer_and_check_prelude_arguments(callee, args, &mut resolved);
+        self.infer_and_check_prelude_arguments(callee, args, &resolved);
         Some(resolved.return_type)
+    }
+
+    fn infer_http2_join_call(
+        &mut self,
+        expr: &Expr,
+        callee: &Expr,
+        segments: &[String],
+        args: &[Expr],
+    ) -> Type {
+        let [worker, _, _] = args else {
+            self.diagnostics
+                .push(http2_join_arity_diagnostic(expr, args.len()));
+            self.infer_unconstrained_arguments(args);
+            return Type::Unknown;
+        };
+        let diagnostics_before = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
+        let divisor_before = self.divisor_refusals.evaluations;
+        let annotations_before = self.begin_annotation_query();
+        let checked_before = std::mem::take(&mut self.checked_call_types);
+        self.begin_binding_inference_transaction();
+
+        let task = self.infer_expr(worker, None);
+        if !task.contains_unknown()
+            && self
+                .incomplete_http2_workers
+                .get_or_init(|| {
+                    self.environment
+                        .incomplete_http2_workers(self.function, &self.resolution_uses)
+                })
+                .contains(&worker.node_id)
+        {
+            self.diagnostics.push(incomplete_http2_argument(worker));
+        }
+        let (params, result) = http2_join_signature(Some(&task));
+        let actuals = self.check_http2_join_arguments(callee, args, &params, task);
+        let annotations_accepted = self.end_annotation_query(annotations_before);
+        let divisor_refused = self.divisor_refusals.evaluations != divisor_before;
+        let admission = crate::types::admission::admit(
+            true,
+            diagnostics_before == self.diagnostics.len()
+                && rejected_before == self.rejected_call_applications
+                && annotations_accepted
+                && !divisor_refused
+                && actuals.iter().all(|ty| !ty.contains_unknown()),
+            params.iter().zip(&actuals),
+            &Default::default(),
+            &self.environment.adts,
+        );
+        self.finish_call_argument_transaction(checked_before, admission.is_some());
+        if admission.is_some() {
+            self.record_prelude_call_effects(segments, callee, args.len());
+        } else if divisor_refused {
+            self.retain_call_divisor_refusal(expr);
+        }
+        result
+    }
+
+    fn check_http2_join_arguments(
+        &mut self,
+        callee: &Expr,
+        args: &[Expr],
+        params: &[Type],
+        task: Type,
+    ) -> Vec<Type> {
+        let mut task = Some(task);
+        let mut actuals = Vec::with_capacity(HTTP2_JOIN_ARITY);
+        for (arg, param) in args.iter().zip(params) {
+            let expected = prelude_argument_expected(callee, param);
+            let actual = task
+                .take()
+                .unwrap_or_else(|| self.infer_expr(arg, Some(&expected)));
+            self.check_assignable(arg, param, &actual, &expected, "call_argument");
+            let (refused, divisor_refused) = self.lexical_argument_refusal(arg, param);
+            if refused {
+                self.rejected_call_applications += 1;
+            }
+            if divisor_refused {
+                self.divisor_refusals.evaluations += 1;
+            }
+            if actual.contains_unknown()
+                && is_assignable_with_registry(param, &actual, &self.environment.adts)
+                && !refused
+            {
+                self.diagnostics.push(incomplete_http2_argument(arg));
+            }
+            actuals.push(actual);
+        }
+        actuals
     }
 
     fn resolve_prelude_call(
@@ -138,32 +224,38 @@ impl<'a> FunctionChecker<'a> {
         &mut self,
         callee: &Expr,
         args: &[Expr],
-        resolved: &mut ResolvedPreludeCall,
+        resolved: &ResolvedPreludeCall,
     ) {
         for (index, arg) in args.iter().enumerate() {
-            let task_handle = if index == 0 && resolved.name == HTTP2_JOIN_WITH_NETWORK_CLEANUP {
-                // Infer the handle without a result-derived expectation, even
-                // when the shallow query did not resolve the item type.
-                let actual = self.infer_expr(arg, None);
-                (resolved.params, resolved.return_type) = http2_join_signature(Some(&actual));
-                Some(actual)
-            } else {
-                None
-            };
             let Some(param_type) = resolved.params.get(index) else {
                 self.infer_expr(arg, None);
                 continue;
             };
-            let expected = ExpectedType {
-                ty: param_type.clone(),
-                source: ExpectedTypeSource::Inferred,
-                origin_node_id: callee.node_id,
-                origin_span: Some(callee.span.clone()),
-                declaration_span: None,
-                origin_message: "Prelude helper parameter type inferred here.",
-            };
-            let actual = task_handle.unwrap_or_else(|| self.infer_expr(arg, Some(&expected)));
+            let expected = prelude_argument_expected(callee, param_type);
+            let actual = self.infer_expr(arg, Some(&expected));
             self.check_prelude_argument_assignable(&resolved.name, index, arg, &expected, &actual);
         }
+    }
+}
+
+fn incomplete_http2_argument(arg: &Expr) -> Diagnostic {
+    Diagnostic::new(
+        "type.call_inference_incomplete",
+        Severity::Error,
+        DiagnosticKind::Type,
+        "HTTP/2 join argument has an unresolved type",
+        Some(arg.span.clone()),
+        JsonValue::object([("phase", JsonValue::string("type_check"))]),
+    )
+}
+
+fn prelude_argument_expected(callee: &Expr, param: &Type) -> ExpectedType {
+    ExpectedType {
+        ty: param.clone(),
+        source: ExpectedTypeSource::Inferred,
+        origin_node_id: callee.node_id,
+        origin_span: Some(callee.span.clone()),
+        declaration_span: None,
+        origin_message: "Prelude helper parameter type inferred here.",
     }
 }

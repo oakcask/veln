@@ -42,6 +42,7 @@ pub(crate) struct PrivateBindings {
     // Caller scope survives lexical subsets; it is not the invoked scheme owner.
     caller: Option<FunctionKey>,
     caller_type_parameters: Option<std::rc::Rc<TypeParameterIdentityContext<'static>>>,
+    pub(super) incomplete_http2_workers: Option<BTreeSet<veln_ast::NodeId>>,
     pub(super) return_context: Option<std::sync::Arc<PrivateReturnContext>>,
     pub(in crate::types) match_refinements: MatchRefinements,
     values: Vec<Binding>,
@@ -150,6 +151,7 @@ impl PrivateBindings {
             type_write_revision: 0,
             caller: None,
             caller_type_parameters: None,
+            incomplete_http2_workers: None,
             return_context: None,
             match_refinements: MatchRefinements::from_bindings(&values),
             defer_captures: DeferCaptures::default(),
