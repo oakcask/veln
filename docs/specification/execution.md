@@ -1278,26 +1278,15 @@ connection-state, and service contracts are specified in [http2.md](http2.md).
 
 `serve_connection` maps one callback boundary to the HTTP/2 driver and
 preserves the callback effect row. `serve_tcp` owns the listener, accepted
-streams, and connection tasks. It uses the standard network duplex adapter
-under the caller's `net::IO` handler. It stops accepting after the first
-network, application, or join failure. When join returns, the service attempts
-one close for the accepted stream. If the service loop returns a failure,
-the service attempts to close the listener. A typed cleanup failure replaces
-the earlier outcome and retains the accepted count.
+streams, and connection tasks. `request_endpoint_sequence` owns its client
+streams and request tasks. Both services use the standard network duplex
+adapter under the caller's `net::IO` handler.
 
-`request_endpoint_sequence`
-owns each client stream and task, reuses a connection only while the core
-state is open and peer stream capacity remains, otherwise closes and
-reconnects. Returned callback, protocol, and join failures are typed service
-failures; connect, stream I/O, and stream-cleanup failures are typed network
-failures that retain the originating `NetError` and completed-request count.
-On a returned result, a typed cleanup failure replaces an earlier client
-outcome without changing that count. The client and its spawned tasks use the
-caller's `net::IO` handler.
-
-Both services [attempt to close their owned resources](http2.md#connection-drivers-and-services)
-when join propagates a worker failure abruptly, without replacing that failure
-with a typed result.
+The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
+defines the cleanup boundary for a returned join result and for a worker
+failure that unwinds through join. In the latter case, the service's close
+attempts run before it propagates the original failure, even when cancellation
+of the service task is pending.
 
 `request_endpoint_sequence_tcp` preserves that service contract and installs
 `net::system()` for its client scope. Its callers supply host `net`, `time`,

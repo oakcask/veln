@@ -45,9 +45,9 @@ already attempt to close owned resources when join propagates a worker failure,
 even if the service task receives cancellation after that failure is observed.
 No HTTP/2 cleanup implementation remains for the currently propagated cases.
 Audit other standard-library callers for resources they release only on
-returned outcomes. When the join classification changes, verify that newly
-propagated failures take the abrupt cleanup path rather than the typed
-join-error path.
+returned outcomes. The current HTTP/2 path is limited to failures that join
+already propagates. Extend it to cover the newly propagated worker failures,
+and verify that they take that path rather than the typed join-error path.
 
 ## Planned acceptance
 

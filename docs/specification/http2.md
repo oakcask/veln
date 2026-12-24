@@ -368,23 +368,21 @@ An accept, duplex-adapter read or write, stream-close, or listener-close error
 returns `NetworkFailure` with the count at that boundary and the
 unchanged `net::NetError`; transport errors are not classified as application
 or join failures. If join returns a result, the service attempts one stream
-close. On a returned application, protocol, or join failure, it also attempts
-one listener close after the stream close and does not accept another
-connection. A typed stream-close error replaces
-either a successful connection result or that earlier failure. A typed
+close. A typed stream-close error replaces the successful connection result or
+the earlier failure. If the service loop returns an error, the service attempts
+one listener close and does not accept another connection. A typed
 listener-close error replaces the preceding service result, including a
 stream-close error, while retaining its accepted count. The exported
-`net::accept` operation has no clean-end result, so a running TCP service
-terminates with its first service or network failure rather than using listener
-exhaustion as success.
+`net::accept` operation has no clean-end result, so listener exhaustion is not
+a successful service outcome.
 
 If a worker failure propagates abruptly through `task::join`, the service
 attempts to close the accepted stream and then the listener, once each,
 through their owning provider. It does not accept another connection. An abrupt
-failure in `accept` does not enter this cleanup path, even if an earlier
-connection finished. The service does not close the listener in that case;
-the enclosing owner scope can still release it. A typed accept error still
-uses the returned-result path and attempts listener close.
+failure in `accept` is outside the worker join boundary. The service does not
+close the listener in that case; the enclosing owner scope can still release
+it. A typed accept error still uses the returned-result path and attempts
+listener close.
 
 `http2::connection::Http2ClientRequest` is the immutable public client request
 value. The implemented request shape is
@@ -443,14 +441,16 @@ whether that stream was newly connected or reused. It does not dispatch a
 later request or reconnect.
 
 For both services, an abrupt worker failure remains primary. Once the join
-has observed that failure and will propagate it, cancellation of the service
-task does not skip the specified close attempts. Cancellation or interruption
-before the join observes the worker failure retains the existing behavior of
-the join wait. The service continues cleanup if a close returns `Err(NetError)`
-and does not return `NetworkFailure` or `JoinFailure` on the abrupt worker path.
-A close that itself fails abruptly is attached to the primary failure in
-cleanup order under the
-[deferred-cleanup rules](execution.md#runtime-readiness-and-host-boundaries).
+has observed that failure and will propagate it, delivery of the service task's
+cancellation is deferred until after the specified close attempts. If the join
+wait is interrupted instead of observing the failure, or the
+[`TaskJoin::waiting` observer](effects.md#scoped-host-adapters) fails, this
+abrupt worker cleanup path does not run. On the abrupt worker path, the
+service continues cleanup if a close returns `Err(NetError)` and does not
+return `NetworkFailure` or `JoinFailure`. A close
+that itself fails abruptly is attached to the primary failure in attempt order,
+using the same failure precedence as
+[deferred cleanup](execution.md#runtime-readiness-and-host-boundaries).
 The service does not retry a close. The enclosing [`net::system()` owner scope](standard-library-networking.md#network-operation-boundary)
 can still retry cleanup for a resource whose close did not confirm release.
 This cleanup does not change the [`task::join` failure classification](effects.md#concurrency-calls).

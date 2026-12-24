@@ -163,6 +163,11 @@ failure is already primary, it remains primary. The cleanup failure appears
 in `related` when the JVM renders a Veln diagnostic. If the JVM instead prints
 a host stack trace, the suppressed failure stays in captured `stderr`.
 
+When a worker failure propagates through an [HTTP/2 service join](http2.md#connection-drivers-and-services),
+the report keeps that failure and its available locations. A service close
+that fails abruptly adds a `cleanup_failure` to `error.related`. A service
+close that returns `Err(NetError)` does not itself add a related note.
+
 A contract failure has `error.kind: "contract"` and details:
 
 | Field | Values |
@@ -556,9 +561,8 @@ case checks the runner-error envelope and absence of entry launch when the
 selected runtime reports `25_0`. Backend tests check the generated classfile's
 Java 25 major version separately.
 
-The HTTP/2 server unwind case in
+The HTTP/2 server unwind fixture in
 `examples/specification/run/http2-service-abrupt-join-cleanup-json/case.toml`
-checks that a worker's located remainder failure remains the primary runtime
-error across join. The report retains both close attempts in captured
-`stdout` and lists the abrupt listener-close failure as `cleanup_failure` in
-`error.related`. The typed stream-close error adds no cleanup note.
+logs both service close attempts in captured `stdout`. It checks a located
+remainder failure as primary and only the abrupt listener-close failure as a
+related cleanup failure.

@@ -35,7 +35,8 @@ The descriptor-backed subset covers stdio effect metadata, concurrency effect
 metadata, minimal `fs`, `time`, and `process` intrinsics, observation-export
 adapters, private network host adapters, private filesystem IO adapters,
 private production metric-index adapters, private numeric conversion adapters,
-and opaque network and filesystem IO resource type identities.
+the private HTTP/2 join adapter, and opaque network and filesystem IO resource
+type identities.
 The private filesystem IO adapter surface and its runtime-readiness boundary
 are specified by
 [Standard-library filesystem and byte IO](standard-library-filesystem-io.md).
@@ -58,6 +59,14 @@ standard-package source, through the reserved `prelude_builtin` route. The
 public conversions are ordinary declarations in the exported numeric modules,
 not prelude helpers. The [numeric module specification](standard-library-numeric-constants.md)
 owns their public signatures and rounding and truncation rules.
+
+The private `http2_join_with_network_cleanup` adapter takes a `Task<T>`, a
+stream, and an optional listener. When join returns a `Result<T, JoinError>`,
+the adapter returns it unchanged and does not close either resource. The
+standard-package wrapper declares `std::net::IO` and `concurrency`. The adapter
+is available only through the [private compiler lookup route](source-less-lookup.md#lookup-consumers).
+The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
+owns the observable cleanup behavior when join propagates a worker failure.
 
 Public network operations are ordinary declarations in the exported
 `std::net` module, not compiler-known descriptors. The resource descriptors

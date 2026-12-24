@@ -2051,16 +2051,19 @@ check cancellation and error classification from the task operand and the
 fixed error signature, respectively.
 
 `task::join` waits for completion and returns `Ok(value)` when the task returns
-normally. Cancellation, interruption, contract failure, and another
-non-runtime task failure return `Err(JoinError)`. An ordinary runtime failure
-from the task crosses the join boundary as that runtime failure instead of
+normally. A cancelled worker, a contract failure, or another non-runtime
+worker failure produces `Err(JoinError)`. An ordinary runtime failure from
+the worker crosses the join boundary as that runtime failure instead of
 becoming a join error. Failure message text does not change this
 classification. If a task fails because of `Int` division by zero,
 `task::join` returns a non-cancelled `Err(JoinError)` without emitting a
 division diagnostic. This applies even to a division that would produce a
 [located diagnostic](execution.md#runtime-readiness-and-host-boundaries) if it
 reached the entry boundary as the primary failure. Remainder-by-zero and
-invalid-shift failures use the ordinary runtime-failure boundary.
+invalid-shift failures use the ordinary runtime-failure boundary. An
+interrupted wait can return a non-cancelled `Err(JoinError)`. If interruption
+instead delivers cancellation to the task performing the join, that task
+unwinds rather than returning a join result.
 
 `task::join_error_is_cancelled` takes the `JoinError` value, not the task
 handle. It returns `true` for a cancelled join outcome and `false` for other
@@ -2070,11 +2073,14 @@ that obtains the error still contributes its own effects. The
 companion tests in `crates/veln-stdlib/veln/host_effects.test.veln` exercise
 this distinction with cancellation and contract failure.
 
-`task::cancel` requests cancellation by interrupting the task and returns
-`()`. The first call that observes an incomplete task claims cancellation
-atomically. Concurrent or later calls do not send another interruption,
-including while the task is running deferred cleanup. A call that observes an already completed
-task has no effect. Cancellation is cooperative at the JVM runtime boundary,
+`task::cancel` requests cancellation and returns `()` without waiting for the
+task to finish. The first call that observes an incomplete task claims
+cancellation atomically. Concurrent or later calls do not send another
+interruption. A call that observes an already completed task has no effect.
+The request normally interrupts the task. The [HTTP/2 service join boundary](http2.md#connection-drivers-and-services)
+defers cancellation delivery during close attempts after observing a worker
+failure. This exception does not make ordinary deferred cleanup immune to
+task interruption. Cancellation is cooperative at the JVM runtime boundary,
 and [execution](execution.md#runtime-readiness-and-host-boundaries) specifies
 cleanup completion before `task::join` reports cancellation.
 
