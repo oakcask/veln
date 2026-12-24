@@ -37,7 +37,7 @@ pub(crate) fn prelude_signature_with_input(
 ) -> Option<(Vec<Type>, Type)> {
     let descriptor = prelude_symbol(name)?;
     let expected = ExpectedPreludeParts::from_expected_and_input(expected, input);
-    surface_prelude_signature(descriptor, &expected)
+    surface_prelude_signature(descriptor, &expected, input)
 }
 
 pub(crate) fn qualified_prelude_builtin_signature_with_input(
@@ -62,7 +62,7 @@ pub(crate) fn qualified_prelude_builtin_signature_with_input_in_package(
     }
     let descriptor = compiler_adapter_symbol_in_package(name, current_package)?;
     let expected = ExpectedPreludeParts::from_expected_and_input(expected, input);
-    let (params, return_type) = surface_prelude_signature(descriptor, &expected)?;
+    let (params, return_type) = surface_prelude_signature(descriptor, &expected, input)?;
     Some((name.clone(), params, return_type))
 }
 

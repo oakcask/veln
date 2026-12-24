@@ -142,12 +142,12 @@ fn prelude_effect_lookup_consumes_published_standard_module_key() {
 
     with_source_less_lookup_provider_set_for_test(provider_set, || {
         assert!(
-            crate::effects::prelude_effects(&path("prelude", "stream_adapter_accept_loop"))
+            crate::effects::prelude_effects(&path("prelude", "stream_adapter_accept_loop"), None)
                 .is_none(),
             "effect lookup must not use a registry-external prelude key"
         );
         assert_eq!(
-            crate::effects::prelude_effects(&path("stdlib", "stream_adapter_accept_loop")),
+            crate::effects::prelude_effects(&path("stdlib", "stream_adapter_accept_loop"), None),
             Some(&["net", "concurrency"][..]),
             "effect lookup should consume the published prelude key"
         );

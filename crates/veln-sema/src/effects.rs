@@ -4,7 +4,9 @@ use veln_core::CoreType;
 
 use crate::adt::type_operations as adt;
 use crate::semantic_model::{CallOrigin, Type};
-use crate::source_less_lookup::qualified_symbol;
+use crate::source_less_lookup::{
+    compiler_adapter_symbol_in_package, prelude_builtin_module, qualified_symbol,
+};
 use crate::standard_symbols::{
     StandardSignature, StandardSymbolDescriptor, StandardType, effect_strings,
 };
@@ -13,7 +15,8 @@ use crate::type_lowering::core_type;
 mod concurrency;
 
 pub(crate) use concurrency::{
-    concurrency_signature, core_concurrency_signature, is_receive_or_selection, receive_evidence,
+    concurrency_signature, core_concurrency_signature, http2_join_signature,
+    is_receive_or_selection, receive_evidence,
 };
 
 pub(crate) const KNOWN_EFFECT_LABELS: &[&str] = &[
@@ -186,8 +189,12 @@ pub(crate) fn standard_library_effects(segments: &[String]) -> Option<&'static [
     Some(symbol.effects)
 }
 
-pub(crate) fn prelude_effect_origin(segments: &[String], callee: &Expr) -> Option<CallOrigin> {
-    let effects = prelude_effects(segments)?;
+pub(crate) fn prelude_effect_origin(
+    segments: &[String],
+    callee: &Expr,
+    current_package: Option<&str>,
+) -> Option<CallOrigin> {
+    let effects = prelude_effects(segments, current_package)?;
     let symbol = prelude_effect_symbol(segments)?;
     Some(CallOrigin {
         #[cfg(feature = "typing-oracle")]
@@ -207,7 +214,10 @@ pub(crate) fn prelude_effect_origin(segments: &[String], callee: &Expr) -> Optio
     })
 }
 
-pub(crate) fn prelude_effects(segments: &[String]) -> Option<&'static [&'static str]> {
+pub(crate) fn prelude_effects(
+    segments: &[String],
+    current_package: Option<&str>,
+) -> Option<&'static [&'static str]> {
     match segments {
         [name] if name == "stream_adapter_drain_actions" => Some(NET_CONCURRENCY_EFFECTS),
         [name] if name == "stream_adapter_accept_loop" => Some(NET_CONCURRENCY_EFFECTS),
@@ -231,6 +241,10 @@ pub(crate) fn prelude_effects(segments: &[String]) -> Option<&'static [&'static 
                 && name == "stream_adapter_drain_actions_until_cancellable" =>
         {
             Some(NET_TIME_CONCURRENCY_EFFECTS)
+        }
+        [module, name] if module == prelude_builtin_module() => {
+            let descriptor = compiler_adapter_symbol_in_package(name, current_package)?;
+            (!descriptor.effects.is_empty()).then_some(descriptor.effects)
         }
         _ => None,
     }

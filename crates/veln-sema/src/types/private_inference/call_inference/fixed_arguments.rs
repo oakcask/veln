@@ -16,6 +16,20 @@ pub(super) fn infer_private_fixed_call(
     }
 }
 
+pub(super) fn infer_private_http2_join_call(
+    params: &[Type],
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    let checked = check_private_monomorphic_arguments(params, None, args, context, true);
+    let handle = checked.comparisons.first().map(|(_, actual)| actual);
+    let (_, result) = crate::effects::http2_join_signature(handle);
+    PrivateExprInference {
+        recovery_only: checked.result_refusal(),
+        ..PrivateExprInference::successful(result)
+    }
+}
+
 // Argument admission owns the transaction independently of fixed-result shape
 // discovery. A rejected argument must not complete a preceding scratch local.
 pub(super) fn infer_private_monomorphic_arguments(
@@ -24,13 +38,30 @@ pub(super) fn infer_private_monomorphic_arguments(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> crate::semantic_model::ResultRecovery {
+    check_private_monomorphic_arguments(params, variadic, args, context, false).result_refusal()
+}
+
+fn check_private_monomorphic_arguments<'a>(
+    params: &'a [Type],
+    variadic: Option<&'a Type>,
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+    infer_first_without_context: bool,
+) -> FixedPrivateArguments<'a> {
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
     let arity_matches = private_arity_matches(params, variadic, args);
     if !arity_matches {
         *context.failures += 1;
     }
-    let arguments = check_fixed_private_arguments(params, variadic, None, args, context);
+    let arguments = check_fixed_private_arguments(
+        params,
+        variadic,
+        None,
+        args,
+        context,
+        infer_first_without_context,
+    );
     let accepted = arity_matches && arguments.complete && *context.failures == failures;
     // A refusal already diagnosed by name/type-application validation may not
     // increment this query's failure counter. It still rejects the whole call
@@ -50,7 +81,7 @@ pub(super) fn infer_private_monomorphic_arguments(
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
     }
-    arguments.result_refusal()
+    arguments
 }
 
 pub(super) fn private_arity_matches(
@@ -99,6 +130,7 @@ pub(super) fn check_fixed_private_arguments<'a>(
     row: Option<&str>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
+    infer_first_without_context: bool,
 ) -> FixedPrivateArguments<'a> {
     let mut checked = FixedPrivateArguments {
         comparisons: Vec::with_capacity(args.len()),
@@ -111,7 +143,9 @@ pub(super) fn check_fixed_private_arguments<'a>(
             checked.note_refusal(&context.infer_outcome(arg, None));
             continue;
         };
-        let outcome = if let Some(row) = row {
+        let outcome = if index == 0 && infer_first_without_context {
+            context.infer_outcome(arg, None)
+        } else if let Some(row) = row {
             let masked = crate::effect_rows::mask_call_bound_effect_row(param, row);
             context.infer_expected_outcome(arg, &masked)
         } else {

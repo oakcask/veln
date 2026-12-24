@@ -437,7 +437,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             let (effects, call) = instantiate_local_call_effect_rows(name, args, self.context)?;
             self.push_all(&effects);
             return Some(call);
-        } else if let Some(effects) = prelude_effects(segments) {
+        } else if let Some(effects) = prelude_effects(segments, self.context.current_package) {
             for effect in effects {
                 push_unique_effect(self.inferred, effect);
             }

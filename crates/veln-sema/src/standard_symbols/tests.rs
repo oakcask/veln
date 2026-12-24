@@ -69,12 +69,17 @@ fn descriptor_table_carries_prelude_purity_metadata() {
 }
 
 #[test]
-fn compiler_adapter_descriptors_carry_pure_metadata() {
+fn compiler_adapter_descriptors_carry_effect_metadata_and_preserve_visibility() {
     for name in COMPILER_ADAPTER_NAMES.iter().copied() {
         let symbol = compiler_adapter_symbol(name).expect("compiler adapter descriptor");
         assert_eq!(symbol.kind, StandardSymbolKind::Prelude);
         assert_eq!(symbol.name_class, SourceLessNameClass::Function);
-        assert!(symbol.effects.is_empty());
+        let effects: &[&str] = if name == HTTP2_JOIN_WITH_NETWORK_CLEANUP {
+            &["std::net::IO", "concurrency"]
+        } else {
+            &[]
+        };
+        assert_eq!(symbol.effects, effects, "{name}");
         assert_eq!(symbol.lowering, None);
         if private_compiler_adapter_name(name) {
             assert!(

@@ -7,7 +7,9 @@ mod constructor_calls;
 use constructor_calls::infer_private_constructor_call;
 
 mod fixed_arguments;
-use fixed_arguments::{infer_private_fixed_call, infer_private_monomorphic_arguments};
+use fixed_arguments::{
+    infer_private_fixed_call, infer_private_http2_join_call, infer_private_monomorphic_arguments,
+};
 
 mod ordinary_calls;
 use ordinary_calls::infer_private_ordinary_call;
@@ -359,6 +361,10 @@ fn infer_private_prelude_call(
             (params, result)
         }
     };
+    if matches!(segments, [_, name] if name == crate::standard_symbols::HTTP2_JOIN_WITH_NETWORK_CLEANUP)
+    {
+        return Some(infer_private_http2_join_call(&params, args, context));
+    }
     Some(infer_private_fixed_call(
         &params,
         None,

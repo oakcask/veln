@@ -3,13 +3,18 @@ use super::{
     StandardSymbolStability,
 };
 
-const fn source_prelude_symbol_descriptor(name: &'static str) -> StandardSymbolDescriptor {
+pub(crate) const HTTP2_JOIN_WITH_NETWORK_CLEANUP: &str = "http2_join_with_network_cleanup";
+
+const fn source_prelude_symbol_descriptor(
+    name: &'static str,
+    effects: &'static [&'static str],
+) -> StandardSymbolDescriptor {
     StandardSymbolDescriptor {
         module: None,
         name,
         name_class: SourceLessNameClass::Function,
         kind: StandardSymbolKind::Prelude,
-        effects: PURE_EFFECTS,
+        effects,
         lowering: None,
         signature: None,
         stability: StandardSymbolStability::CompatibilityOnly,
@@ -30,20 +35,22 @@ pub(crate) fn private_compiler_adapter_name(name: &str) -> bool {
         || name == "string_split_all"
         || name == "string_split_last"
         || name == "byte_decode_http2_frame"
-        || name == "http2_join_with_network_cleanup"
+        || name == HTTP2_JOIN_WITH_NETWORK_CLEANUP
         || name.starts_with("http2_protocol_")
         || name.starts_with("http2_peer_limit_")
         || name.starts_with("hpack_fixture_")
 }
 
 macro_rules! compiler_adapter_symbol_set {
-    ($($name:literal),+ $(,)?) => {
+    ($($name:expr $(=> $effects:expr)?),+ $(,)?) => {
         #[cfg(test)]
         pub(super) const COMPILER_ADAPTER_NAMES: &[&str] = &[$($name),+];
         pub(crate) const COMPILER_ADAPTER_SYMBOLS: &[StandardSymbolDescriptor] = &[
-            $(source_prelude_symbol_descriptor($name)),+
+            $(source_prelude_symbol_descriptor($name, compiler_adapter_symbol_set!(@effects $($effects)?))),+
         ];
     };
+    (@effects) => { PURE_EFFECTS };
+    (@effects $effects:expr) => { $effects };
 }
 
 compiler_adapter_symbol_set! {
@@ -62,7 +69,7 @@ compiler_adapter_symbol_set! {
     "production_metric_index_insert",
     "production_metric_index_work",
     "production_metric_index_reset_work",
-    "http2_join_with_network_cleanup",
+    HTTP2_JOIN_WITH_NETWORK_CLEANUP => &["std::net::IO", "concurrency"],
     "net_system_resolve",
     "net_system_listen",
     "net_system_connect",

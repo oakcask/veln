@@ -61,10 +61,11 @@ not prelude helpers. The [numeric module specification](standard-library-numeric
 owns their public signatures and rounding and truncation rules.
 
 The private `http2_join_with_network_cleanup` adapter takes a `Task<T>`, a
-stream, and an optional listener. When join returns a `Result<T, JoinError>`,
-the adapter returns it unchanged and does not close either resource. The
-standard-package wrapper declares `std::net::IO` and `concurrency`. The adapter
-is available only through the [private compiler lookup route](source-less-lookup.md#lookup-consumers).
+stream, and an optional listener. Its return type is `Result<T, JoinError>`
+with `T` taken from the task argument. A call requires `std::net::IO` and
+`concurrency`. When join returns a result, the adapter returns it unchanged
+without closing either resource. The adapter is available only through the
+[private compiler lookup route](source-less-lookup.md#lookup-consumers).
 The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
 owns the observable cleanup behavior when join propagates a worker failure.
 

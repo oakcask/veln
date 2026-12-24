@@ -1,6 +1,8 @@
 use super::*;
+use crate::effects::http2_join_signature;
 use crate::semantic_model::TypeArgs;
 use crate::source_less_lookup::standard_module;
+use crate::standard_symbols::HTTP2_JOIN_WITH_NETWORK_CLEANUP;
 use veln_ast::NameClass;
 
 struct ResolvedPreludeCall {
@@ -19,7 +21,7 @@ impl<'a> FunctionChecker<'a> {
         let ExprKind::NamePath { segments, .. } = &callee.kind else {
             return None;
         };
-        let resolved = self.resolve_prelude_call(segments, args, expected)?;
+        let mut resolved = self.resolve_prelude_call(segments, args, expected)?;
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = &mut self.observations {
             body.prelude_helpers
@@ -27,7 +29,7 @@ impl<'a> FunctionChecker<'a> {
         }
 
         self.record_prelude_call_effects(segments, callee);
-        self.infer_and_check_prelude_arguments(callee, args, &resolved);
+        self.infer_and_check_prelude_arguments(callee, args, &mut resolved);
         Some(resolved.return_type)
     }
 
@@ -80,7 +82,9 @@ impl<'a> FunctionChecker<'a> {
     }
 
     fn record_prelude_call_effects(&mut self, segments: &[String], callee: &Expr) {
-        if let Some(origin) = prelude_effect_origin(segments, callee) {
+        if let Some(origin) =
+            prelude_effect_origin(segments, callee, self.function.package_name.as_deref())
+        {
             for effect in &origin.effects {
                 self.inferred_effects.push(EffectUse {
                     effect: effect.clone(),
@@ -97,9 +101,18 @@ impl<'a> FunctionChecker<'a> {
         &mut self,
         callee: &Expr,
         args: &[Expr],
-        resolved: &ResolvedPreludeCall,
+        resolved: &mut ResolvedPreludeCall,
     ) {
         for (index, arg) in args.iter().enumerate() {
+            let task_handle = if index == 0 && resolved.name == HTTP2_JOIN_WITH_NETWORK_CLEANUP {
+                // Infer the handle without a result-derived expectation, even
+                // when the shallow query did not resolve the item type.
+                let actual = self.infer_expr(arg, None);
+                (resolved.params, resolved.return_type) = http2_join_signature(Some(&actual));
+                Some(actual)
+            } else {
+                None
+            };
             let Some(param_type) = resolved.params.get(index) else {
                 self.infer_expr(arg, None);
                 continue;
@@ -112,7 +125,7 @@ impl<'a> FunctionChecker<'a> {
                 declaration_span: None,
                 origin_message: "Prelude helper parameter type inferred here.",
             };
-            let actual = self.infer_expr(arg, Some(&expected));
+            let actual = task_handle.unwrap_or_else(|| self.infer_expr(arg, Some(&expected)));
             self.check_prelude_argument_assignable(&resolved.name, index, arg, &expected, &actual);
         }
     }

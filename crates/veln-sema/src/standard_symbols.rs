@@ -11,7 +11,7 @@ mod qualified_descriptors;
 #[cfg(test)]
 use compiler_adapter_support::COMPILER_ADAPTER_NAMES;
 pub(crate) use compiler_adapter_support::{
-    COMPILER_ADAPTER_SYMBOLS, private_compiler_adapter_name,
+    COMPILER_ADAPTER_SYMBOLS, HTTP2_JOIN_WITH_NETWORK_CLEANUP, private_compiler_adapter_name,
 };
 pub(crate) use qualified_descriptors::QUALIFIED_SYMBOLS;
 

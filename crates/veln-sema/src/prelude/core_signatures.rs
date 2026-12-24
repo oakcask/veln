@@ -10,10 +10,11 @@ use super::filesystem_signatures::core_filesystem_signature;
 use super::source_signatures::compiler_adapter_callback_signature;
 use super::surface_signatures::numeric_conversion_signature;
 use crate::adt::type_operations as adt;
+use crate::effects::http2_join_signature;
 use crate::source_less_lookup::{
     compiler_adapter_symbol_in_package, prelude_builtin_module, prelude_symbol, standard_module,
 };
-use crate::standard_symbols::StandardSymbolDescriptor;
+use crate::standard_symbols::{HTTP2_JOIN_WITH_NETWORK_CLEANUP, StandardSymbolDescriptor};
 use crate::type_lowering::core_type;
 
 pub(crate) fn core_prelude_signature(
@@ -32,39 +33,26 @@ fn core_compiler_adapter_signature(
 ) -> Option<(CoreCallTarget, Vec<CoreType>, CoreType)> {
     // Probe platform signatures without cloning a collection expectation.
     let context = expected.unwrap_or(&CoreType::Unknown);
-    let signature = core_platform_signature(descriptor.name, context)
-        .or_else(|| core_scalar_signature(descriptor.name))
-        .or_else(|| core_collection_signature(descriptor.name, expected, first))
-        .or_else(|| compiler_adapter_core_callback_signature(descriptor))?;
+    let (params, result) = if descriptor.name == HTTP2_JOIN_WITH_NETWORK_CLEANUP {
+        http2_join_signature(first)
+    } else {
+        core_platform_signature(descriptor.name, context)
+            .or_else(|| core_scalar_signature(descriptor.name))
+            .or_else(|| core_collection_signature(descriptor.name, expected, first))
+            .or_else(|| compiler_adapter_core_callback_signature(descriptor))?
+    };
     Some((
         CoreCallTarget::PreludeBuiltin(descriptor.name.to_string()),
-        signature.0,
-        signature.1,
+        params,
+        result,
     ))
 }
 
 fn core_platform_signature(name: &str, expected: &CoreType) -> Option<(Vec<CoreType>, CoreType)> {
-    core_http2_join_signature(name, expected)
-        .or_else(|| core_observation_export_signature(name, expected))
+    core_observation_export_signature(name, expected)
         .or_else(|| core_production_metric_index_signature(name))
         .or_else(|| core_net_system_signature(name, expected))
         .or_else(|| core_filesystem_signature(name, expected))
-}
-
-fn core_http2_join_signature(name: &str, expected: &CoreType) -> Option<(Vec<CoreType>, CoreType)> {
-    if name != "http2_join_with_network_cleanup" {
-        return None;
-    }
-    let value =
-        adt::core_result_parts(expected).map_or(CoreType::Unknown, |(value, _)| value.clone());
-    Some((
-        vec![
-            CoreType::named("Task", vec![value]),
-            CoreType::named("NetStream", vec![]),
-            adt::core_option_type(CoreType::named("NetListener", vec![])),
-        ],
-        expected.clone(),
-    ))
 }
 
 fn core_scalar_signature(name: &str) -> Option<(Vec<CoreType>, CoreType)> {

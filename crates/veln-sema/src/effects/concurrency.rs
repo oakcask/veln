@@ -372,7 +372,7 @@ fn task_signature<T: SignatureType>(
         "spawn_with" => {
             task_spawn_with_signature(expected, handle_type, explicit_item, explicit_context)
         }
-        "join" => task_join_signature(handle_type),
+        "join" => Some(task_join_signature(handle_type)),
         "cancel" => Some((vec![T::named("Task", vec![T::unknown()])], T::unit())),
         _ => None,
     }
@@ -439,15 +439,22 @@ fn inferred_task_item<T: SignatureType>(
         .unwrap_or_else(T::unknown)
 }
 
-fn task_join_signature<T: SignatureType>(handle_type: Option<&T>) -> Option<(Vec<T>, T)> {
+fn task_join_signature<T: SignatureType>(handle_type: Option<&T>) -> (Vec<T>, T) {
     let item = handle_type
         .and_then(|ty| ty.named_argument("Task"))
         .cloned()
         .unwrap_or_else(T::unknown);
-    Some((
+    (
         vec![T::named("Task", vec![item.clone()])],
         T::result(item, T::named("JoinError", Vec::new())),
-    ))
+    )
+}
+
+pub(crate) fn http2_join_signature<T: SignatureType>(handle_type: Option<&T>) -> (Vec<T>, T) {
+    let (mut params, result) = task_join_signature(handle_type);
+    params.push(T::named("NetStream", Vec::new()));
+    params.push(T::option(T::named("NetListener", Vec::new())));
+    (params, result)
 }
 
 fn function_effects<T: SignatureType>(ty: Option<&T>) -> Vec<String> {
