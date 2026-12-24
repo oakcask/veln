@@ -367,14 +367,19 @@ next stream only after the current task and stream close succeed.
 An accept, duplex-adapter read or write, stream-close, or listener-close error
 returns `NetworkFailure` with the count at that boundary and the
 unchanged `net::NetError`; transport errors are not classified as application
-or join failures. On an application, protocol, or join failure, the service
-closes the failed stream and then the listener once and does not accept or
-write a later connection response. A stream-close error replaces either a
-successful connection result or that earlier failure. A listener-close error
-replaces the preceding service result, including a stream-close error, while
-retaining its accepted count. The exported `net::accept` operation has no
-clean-end result, so a running TCP service terminates with its first service
-or network failure rather than using listener exhaustion as success.
+or join failures. On a returned application, protocol, or join failure, the
+service closes the failed stream and then the listener once and does not accept
+or write a later connection response. A typed stream-close error replaces
+either a successful connection result or that earlier failure. A typed
+listener-close error replaces the preceding service result, including a
+stream-close error, while retaining its accepted count. The exported
+`net::accept` operation has no clean-end result, so a running TCP service
+terminates with its first service or network failure rather than using listener
+exhaustion as success.
+
+If a worker failure propagates abruptly through `task::join`, the service
+attempts to close the accepted stream and then the listener, once each,
+through their owning provider. It does not accept another connection.
 
 `http2::connection::Http2ClientRequest` is the immutable public client request
 value. The implemented request shape is
@@ -415,17 +420,31 @@ capacity is not reusable. When the retained connection is not reusable, the
 service closes that stream once before connecting a new stream for the next
 request.
 
-On the first request-send, protocol, callback, or join failure,
+On the first returned request-send, protocol, callback, or join failure,
 `request_endpoint_sequence` returns `Http2ClientServiceFailure` with the
 completed request count and closes the retained stream once. A connect,
 duplex read, duplex write, replacement close, or final close failure returns
 `NetworkFailure` with the unchanged `net::NetError` and the
-completed count at that boundary. If stream cleanup fails after an earlier
-client outcome, the cleanup network failure replaces that outcome and retains
-its completed count. The service keeps ownership of connected streams; the
-duplex adapter does not close them. A pure response handler leaves only
+completed count at that boundary. On the returned-result path, a typed
+stream-close error replaces an earlier client outcome and retains its completed
+count. The service keeps ownership of connected streams; the duplex adapter
+does not close them. A pure response handler leaves only
 `net::IO` and `concurrency` on the service expression. A handler with callback
 effects adds that callback row to the same expression.
+
+If a worker failure propagates abruptly through `task::join`, the client
+attempts to close the current stream once through its owning provider,
+whether that stream was newly connected or reused. It does not dispatch a
+later request or reconnect.
+
+For both services, an abrupt worker failure remains primary. The service
+continues cleanup if a close returns `Err(NetError)` and does not return
+`NetworkFailure` or `JoinFailure` for this path. A close that itself fails
+abruptly is reported as a related cleanup failure, in cleanup order, under
+the [deferred-cleanup rules](execution.md#runtime-readiness-and-host-boundaries).
+Only failures that [`task::join` already propagates](effects.md#concurrency-calls)
+take this path. A worker failure that join returns as `Err(JoinError)` still
+uses the typed `JoinFailure` path and its typed close-error precedence.
 
 Applications that want the host TCP implementation call
 `http2::connection::request_endpoint_sequence_tcp(endpoint, requests,
@@ -946,6 +965,12 @@ The checked
 case exposes the accepted count after a completed connection. The adjacent
 `http2-service-*-failure` run cases expose typed callback, join, protocol, and
 network failures, while the `http2-service-*-effect-row` check cases cover the
-public effect boundary. The CLI protocol suites cover command diagnostics
+public effect boundary. The checked
+[`http2-service-abrupt-join-cleanup-json`](../../examples/specification/run/http2-service-abrupt-join-cleanup-json/)
+and
+[`http2-client-service-abrupt-reuse-cleanup-json`](../../examples/specification/run/http2-client-service-abrupt-reuse-cleanup-json/)
+cases check the JVM join/unwind boundary and the CLI diagnostics. Their traces
+show the owning provider's attempts before its scope performs fallback cleanup.
+The CLI protocol suites cover command diagnostics
 rather than adapter API permutations. Representative frame, connection, and
 HPACK inputs live under `examples/specification/`.

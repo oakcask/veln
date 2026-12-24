@@ -1,0 +1,6 @@
+listen 127.0.0.1:0
+accept 127.0.0.1:0
+write production-stream-1
+read production-stream-1
+close_stream production-stream-1
+close_listener 127.0.0.1:0

@@ -3,6 +3,7 @@ use transport
 use transport::net
 use net
 use http2::core
+use io_provider
 
 pub type Http2ConnectionFailure
 	pub TransportFailure(error: net::NetError)
@@ -97,7 +98,15 @@ pub fn serve_connection<effect E>(handler: fn(Http2ApplicationEvent) -> Result<L
 end
 
 pub fn serve_tcp<effect E>(listener: net::Listener, handler: fn(Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String> effects [...E]) -> Result<(), Http2ServiceFailure> effects [net::IO, concurrency, ...E]
-	service_finish(listener, service_accept_next(listener, 0, handler))
+	let close_pending = io_provider::state(true)
+	defer
+		if io_provider::update(close_pending, false, replace_close_pending)
+			let _ = net::close_listener(listener)
+		end
+	end
+	let result = service_accept_next(listener, 0, handler)
+	let _ = io_provider::update(close_pending, false, replace_close_pending)
+	service_finish(listener, result)
 end
 
 pub fn client_bodyless_request(headers: HeaderList) -> Http2ClientRequest
@@ -233,7 +242,7 @@ end
 
 fn service_accept_next<effect E>(listener: net::Listener, accepted: Int, handler: fn(Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String> effects [...E]) -> Result<(), Http2ServiceFailure> effects [net::IO, concurrency, ...E]
 	match net::accept(listener)
-		Ok(stream) => match service_run_one(stream, service_spawn_connection(stream, handler), accepted + 1)
+		Ok(stream) => match service_run_one(stream, accepted + 1, handler)
 			Ok(_) => service_accept_next(listener, accepted + 1, handler)
 			Err(failure) => Err(failure)
 		end
@@ -241,12 +250,28 @@ fn service_accept_next<effect E>(listener: net::Listener, accepted: Int, handler
 	end
 end
 
-fn service_run_one(stream: net::Stream, worker: Task<Result<CoreConnectionState, Http2ApplicationBoundaryFailure>>, accepted: Int) -> Result<(), Http2ServiceFailure> effects [net::IO, concurrency]
-	match task::join(worker)
+fn service_run_one<effect E>(stream: net::Stream, accepted: Int, handler: fn(Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String> effects [...E]) -> Result<(), Http2ServiceFailure> effects [net::IO, concurrency, ...E]
+	let close_pending = io_provider::state(true)
+	defer close_pending_stream(stream, close_pending)
+	let result = task::join(service_spawn_connection(stream, handler))
+	let _ = io_provider::update(close_pending, false, replace_close_pending)
+	match result
 		Ok(Ok(_)) => service_close_after_success(stream, accepted)
 		Ok(Err(failure)) => service_fail_close(stream, service_application_failure(accepted, failure))
 		Err(_) => service_fail_close(stream, Http2ServiceFailure::JoinFailure(accepted, "failed"))
 	end
+end
+
+## The ordinary path takes over cleanup when join returns a value, including Err.
+## During unwind, discard a typed close error and let abrupt failures escape.
+fn close_pending_stream(stream: net::Stream, close_pending: io_provider::State<Bool>) -> () effects [net::IO, concurrency]
+	if io_provider::update(close_pending, false, replace_close_pending)
+		let _ = net::close_stream(stream)
+	end
+end
+
+fn replace_close_pending(pending: Bool, next: Bool) -> { state : Bool, result : Bool }
+	{ state: next, result: pending }
 end
 
 fn service_application_failure(accepted: Int, failure: Http2ApplicationBoundaryFailure) -> Http2ServiceFailure
@@ -332,8 +357,14 @@ fn client_service_initial_state() -> Result<CoreConnectionState, Http2ClientServ
 end
 
 fn client_run_one<effect E>(endpoint: net::Address, stream: NetStream, state: CoreConnectionState, reused: Bool, request: Http2ClientRequest, tail: List<Http2ClientRequest>, completed: Int, handler: fn(Http2ClientResponse) -> Result<(), String> effects [...E]) -> Result<(), Http2ClientServiceFailure> effects [net::IO, concurrency, ...E]
-	let worker = client_spawn_request(stream, state, reused, request)
-	match task::join(worker)
+	let outcome = begin
+		let close_pending = io_provider::state(true)
+		defer close_pending_stream(stream, close_pending)
+		let result = task::join(client_spawn_request(stream, state, reused, request))
+		let _ = io_provider::update(close_pending, false, replace_close_pending)
+		result
+	end
+	match outcome
 		Ok(Ok(result)) => client_handle_response(endpoint, stream, result, tail, completed, handler)
 		Ok(Err(failure)) => client_fail_close(stream, client_connection_task_failure(completed, failure))
 		Err(_) => client_fail_close(stream, Http2ClientServiceFailure::JoinFailure(completed, "failed"))

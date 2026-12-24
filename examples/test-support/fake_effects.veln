@@ -1,4 +1,5 @@
 use host_effects from "std"
+use stdio
 
 pub fn create_state(configuration: Dict<String, String>) -> { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> } effects [concurrency]
 	let state = channel::bounded<Dict<String, String>>(1)
@@ -463,6 +464,48 @@ end
 
 pub handler network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }) for host_effects::Network effects [concurrency, fs]
 	request(operation, subject, bytes, remaining_ms, cancelled) => request_network(state, operation, subject, bytes, remaining_ms, cancelled)
+end
+
+## Snapshot the service attempts inside the owner scope, before fallback release.
+pub fn print_http2_attempts(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }) -> () effects [concurrency, stdio]
+	let current = take(state)
+	put(state, current)
+	stdio::print(get(current, "http2_attempts"))
+end
+
+## Fail only the first close attempt so owner release can finish after the snapshot.
+pub handler http2_abrupt_join_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, server: Bool) for host_effects::Network effects [concurrency, fs]
+	request(operation, subject, bytes, remaining_ms, cancelled) => request_http2_abrupt_join(state, server, operation, subject, bytes, remaining_ms, cancelled)
+end
+
+fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, server: Bool, operation: String, subject: String, bytes: ByteChunk, remaining: Int, cancelled: Bool) -> { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String } effects [concurrency, fs]
+	let current = take(state)
+	let key = join(["http2_attempts:", operation])
+	let attempt = number(current, key) + 1
+	let recorded = if begins(operation, "resolve")
+		current
+	else
+		let trace = join([get(current, "http2_attempts"), operation, " ", subject, "\n"])
+		dict_insert(dict_insert(current, key, int_to_string(attempt)), "http2_attempts", trace)
+	end
+	if operation == "close_stream" and attempt == 1
+		put(state, recorded)
+		failure(subject, local(recorded, subject), peer(recorded, subject), "forced_failure", "before_operation", 0, 0, 0, "fixture close failure")
+	else if server and operation == "close_listener" and attempt == 1
+		put(state, recorded)
+		let count = 65
+		let _ = 1 << count
+		success("", "", "")
+	else if not server and begins(operation, "read") and attempt == 2
+		put(state, recorded)
+		let count = 64
+		let _ = 1 << count
+		success("", "", "")
+	else
+		let changed = network_transition(recorded, operation, subject, bytes, remaining, cancelled)
+		put(state, changed.state)
+		changed.result
+	end
 end
 
 pub handler clock(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }) for host_effects::Clock effects [concurrency]

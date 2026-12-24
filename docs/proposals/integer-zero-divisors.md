@@ -1,6 +1,6 @@
 ---
 role: proposal
-update-when: The proposed task failure propagation, ownership cleanup, cancellation distinction, or verification boundary changes, or the current Int zero-divisor admission, runtime diagnostics, or preservation evidence changes.
+update-when: The proposed task failure propagation, remaining caller audit, cancellation distinction, or verification boundary changes, or the current Int zero-divisor admission, runtime diagnostics, or preservation evidence changes.
 ---
 
 # Propagate Task Failures Through Join
@@ -40,32 +40,21 @@ callers that need recoverable computation outcomes should return those values.
 
 ### Cleanup at callers of join
 
-A caller that owns a resource across a join must not rely on a returned
-`JoinError` to release it on a propagated failure. The standard HTTP/2
-[server and client](../specification/http2.md#connection-drivers-and-services)
-currently release their streams in the returned-result path. On a propagated
-worker failure, the server attempts to close the accepted stream and then the
-listener, once each, through the provider that owns them. It does not accept
-another stream. The client attempts to close its current stream once, including
-when it reused that stream. It does not dispatch another request. Neither
-service returns a typed `JoinFailure` for a propagated worker failure.
-
-The worker failure remains primary even if a close fails. A returned
-`Err(NetError)` from a close cannot turn the abrupt path into a returned
-`NetworkFailure` or prevent remaining cleanup. An abrupt cleanup failure
-follows the existing [deferred-cleanup failure ordering](../specification/execution.md#runtime-readiness-and-host-boundaries).
-This does not change the precedence of typed close errors when the service
-returns a result, including when join returns a cancellation error.
+The standard [HTTP/2 services](../specification/http2.md#connection-drivers-and-services)
+already clean up owned resources on failures that join propagates. This does
+not change which failures join propagates. Audit other standard-library callers
+for resources they release only on returned outcomes. As join classification
+changes, verify that newly propagated failures take the abrupt cleanup path
+rather than the typed join-error path.
 
 ## Planned acceptance
 
 | Case | Required observation | Evidence |
 | --- | --- | --- |
 | Join a job that divides or takes the remainder by zero read from a binding | Propagate the original located failure through `task::join`; do not return `Err(JoinError)`. Joining a normally completed or cancelled job keeps its existing outcome. | JVM task integration with prior output and cleanup controls |
-| Join a job with a contract failure, another ordinary runtime failure such as an invalid shift, or a non-cancellation host failure | Propagate the failure with its original category and available location and cleanup context; do not return a join error. Failure-message spelling cannot change the outcome. | Contract/runtime execution examples and focused JVM host-boundary tests |
+| Join a job with a contract failure or a non-cancellation host failure; retain invalid shift as an already-propagating runtime control | Propagate the failure with its original category and available location and cleanup context; do not return a join error. Failure-message spelling cannot change the outcome. | Contract/runtime execution examples and focused JVM host-boundary tests |
 | A task joins a failed child, and its caller joins that task | Preserve the original failure across both joins; preserve cleanup context and do not execute user code following either failed join. | JVM nested-task integration with cleanup and prior-output controls |
-| An HTTP/2 server worker fails a contract after accepting a stream | Observe the original contract failure at command exit. The owning provider observes one stream close followed by one listener close, with no later accept. Repeat with a stream close that returns `Err(NetError)`; the listener close still runs and the contract failure stays primary. | Migrate the existing `http2-service-join-failure-json` case to assert the abrupt diagnostic and scoped fake provider trace |
-| An HTTP/2 client worker fails abruptly with a stream retained from an earlier request | The owning provider observes one close for that stream and no later request or reconnect; the worker failure stays primary even if close returns `Err(NetError)`. A returned task outcome still uses the existing typed error contract. | JVM join integration with scoped fake provider, a reused stream, and a pending later request |
+| An HTTP/2 server worker fails a contract after accepting a stream | Observe the original contract failure at command exit instead of a typed `JoinFailure`. It takes the existing abrupt cleanup path, so the server attempts to close the stream, then the listener, and does not accept again. | Change the classification control in `http2-service-join-failure-json` when contracts propagate and retain the current abrupt cleanup evidence |
 | A task returns an application `Err`, completes normally, is cancelled, or its join wait is interrupted | Preserve `Ok(Err(error))`, `Ok(value)`, and the existing cancellation/interruption join errors, respectively. An observed non-cancellation failure is not relabeled solely because cancellation was requested. | Task outcome and controlled cancellation/interruption integration cases |
 | `1.0 / 0.0`, and zero in contract and schema arithmetic | Preserve arithmetic admission and evaluation rules; failures crossing join follow the task failure boundary above. | Float, contract, and schema controls |
 
@@ -77,13 +66,12 @@ currently expect a contract failure to become a join error. Companion coverage
 does not replace the independently identified host-boundary cases above.
 Use a binding-sourced zero for the JVM division-through-join regression so
 it passes the current static divisor check and reaches the runtime boundary.
-Audit other standard-library joins for cleanup that previously depended on
-receiving a result. Update the current execution, effect, HTTP/2, and
-diagnostic specifications with the implemented runtime boundary.
+Update the current execution, effect, and diagnostic specifications with
+the implemented runtime boundary, and align the HTTP/2 join outcome reference.
 
 ## Readiness and completion
 
-The join outcome rules and caller cleanup are Ready. Verify that the
+The remaining join outcome rules and caller audit are Ready. Verify that the
 [existing located diagnostic](../specification/run-json.md#runtime-failures)
 survives a join with a binding-sourced divisor, independently of static
 admission. Passing the runtime acceptance checks and updating the current

@@ -703,13 +703,24 @@ end
 
 test client_service_cleanup_failure_preserves_completed_count() -> Result<(), String> effects [net, time, concurrency]
 	match run_client_service("success-close-failure", client_two_requests()?, accept_client_response)?
-		{ result: Err(failure), trace: trace } => if client_network_failure_matches(failure, 2, "close_stream") and client_trace_count(trace, "connect") == 1 and client_trace_count(trace, "read") == 2 and client_trace_count(trace, "close") == 1
+		{ result: Err(failure), trace: trace } => if client_network_failure_matches(failure, 2, "close_stream") and client_reused_trace_matches(trace)
 			Ok(())
 		else
-			Err("HTTP/2 client cleanup failure lost completed request progress")
+			Err("HTTP/2 client did not close once after both requests on the same connection or lost completed request progress")
 		end
 		_ => Err("HTTP/2 client ignored final cleanup failure")
 	end
+end
+
+fn client_reused_trace_matches(trace: List<{ operation : String, bytes : ByteChunk }>) -> Bool
+	match list_map(list_reverse(trace), client_trace_operation)
+		Cons("connect", Cons("write", Cons("write", Cons("write", Cons("read", Cons("write", Cons("read", Cons("close", Nil)))))))) => true
+		_ => false
+	end
+end
+
+fn client_trace_operation(event: { operation : String, bytes : ByteChunk }) -> String
+	event.operation
 end
 
 test client_service_cleanup_failure_overrides_callback_failure() -> Result<(), String> effects [net, time, concurrency]

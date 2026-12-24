@@ -17,8 +17,9 @@ also states it.
 ## Ready
 
 - [Propagate Task Failures Through Join](integer-zero-divisors.md):
-  propagate non-cancellation failures through joins and preserve ownership
-  cleanup at callers.
+  propagate the remaining non-cancellation failures through joins and audit
+  other callers. [HTTP/2 ownership cleanup](../specification/http2.md#connection-drivers-and-services)
+  already covers currently propagated failures; join classification is unchanged.
 - [Never Results and Process Termination](process-exit-divergence.md): add the
   `Never` bottom type and retain non-returning results through process exits,
   wrappers, function values, inference, and published interfaces, without
