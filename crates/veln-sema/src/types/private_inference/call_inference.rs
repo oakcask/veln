@@ -124,10 +124,20 @@ fn infer_private_non_constructor_call(
         context.accepted = false;
         return PrivateExprInference::successful(Type::Unknown);
     };
+    infer_private_name_path_call(segments, callee, args, expected, context)
+}
+
+fn infer_private_name_path_call(
+    segments: &[String],
+    callee: &Expr,
+    args: &[Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
     // A lexical value shadows every declaration/prelude, even when it is not
     // callable. Read the callable's result (which may itself be a function),
     // not the result of invoking a transported callback.
-    if let [name] = segments.as_slice()
+    if let [name] = segments
         && let Some(index) = context
             .bindings
             .iter()

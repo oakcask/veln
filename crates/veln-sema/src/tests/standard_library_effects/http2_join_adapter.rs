@@ -97,7 +97,6 @@ fn http2_join_adapter_checks_direct_calls() {
 
 #[test]
 fn http2_join_adapter_infers_private_result_and_effects_in_core() {
-    let result = CoreType::result(CoreType::int(), CoreType::named("JoinError", Vec::new()));
     for (case, setup, params, call, stdio) in [
         ("typed handle", "", PARAMS, CALL.to_owned(), false),
         (
@@ -152,55 +151,68 @@ fn http2_join_adapter_infers_private_result_and_effects_in_core() {
     ] {
         let definitions =
             format!("{setup}fn direct({params})\n let joined = {call}\n joined\nend\n");
-        let module = adapter_caller(veln_stdlib::PACKAGE_NAME, &definitions);
-        let diagnostics = analyze_surface_module(&module);
-        assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
-        let lowered = lower_checked_surface_module(&module);
-        assert!(
-            lowered.diagnostics.is_empty(),
-            "{case}: {:#?}",
-            lowered.diagnostics
-        );
-        let core = lowered.core.expect("direct caller lowers to Core");
-        let direct = core
-            .functions
-            .iter()
-            .find(|f| f.name.rsplit("::").next() == Some("direct"))
-            .unwrap();
-        assert_eq!(direct.return_type, result, "{case}");
-        let mut effects = direct.effects.clone();
-        effects.sort();
-        let expected_effects = if stdio {
-            &["concurrency", "std::net::IO", "stdio"][..]
-        } else {
-            &["concurrency", "std::net::IO"][..]
-        };
-        assert_eq!(effects, expected_effects, "{case}");
-        assert_lowered_adapter_binding(case, &direct.body[0], &result);
+        assert_private_adapter_signature(case, &definitions, stdio);
+        assert_public_caller_requires_adapter_effects(case, &definitions, params, stdio);
+    }
+}
 
-        let arguments = if params == PARAMS {
-            "worker, stream, listener"
-        } else {
-            "stream"
-        };
-        let effects_clause = if stdio { " effects [stdio]" } else { "" };
-        let wrapper = adapter_caller(
-            veln_stdlib::PACKAGE_NAME,
-            &format!(
-                "{definitions}pub fn wrapper({params}) -> {RESULT}{effects_clause}\n direct({arguments})\nend\n"
-            ),
+fn assert_private_adapter_signature(case: &str, definitions: &str, stdio: bool) {
+    let result = CoreType::result(CoreType::int(), CoreType::named("JoinError", Vec::new()));
+    let module = adapter_caller(veln_stdlib::PACKAGE_NAME, definitions);
+    let diagnostics = analyze_surface_module(&module);
+    assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
+    let lowered = lower_checked_surface_module(&module);
+    assert!(
+        lowered.diagnostics.is_empty(),
+        "{case}: {:#?}",
+        lowered.diagnostics
+    );
+    let core = lowered.core.expect("direct caller lowers to Core");
+    let direct = core
+        .functions
+        .iter()
+        .find(|f| f.name.rsplit("::").next() == Some("direct"))
+        .unwrap();
+    assert_eq!(direct.return_type, result, "{case}");
+    let mut effects = direct.effects.clone();
+    effects.sort();
+    let expected_effects = if stdio {
+        &["concurrency", "std::net::IO", "stdio"][..]
+    } else {
+        &["concurrency", "std::net::IO"][..]
+    };
+    assert_eq!(effects, expected_effects, "{case}");
+    assert_lowered_adapter_binding(case, &direct.body[0], &result);
+}
+
+fn assert_public_caller_requires_adapter_effects(
+    case: &str,
+    definitions: &str,
+    params: &str,
+    stdio: bool,
+) {
+    let arguments = if params == PARAMS {
+        "worker, stream, listener"
+    } else {
+        "stream"
+    };
+    let effects_clause = if stdio { " effects [stdio]" } else { "" };
+    let wrapper = adapter_caller(
+        veln_stdlib::PACKAGE_NAME,
+        &format!(
+            "{definitions}pub fn wrapper({params}) -> {RESULT}{effects_clause}\n direct({arguments})\nend\n"
+        ),
+    );
+    let diagnostics = analyze_surface_module(&wrapper);
+    assert_eq!(diagnostics.len(), 2, "{case}: {diagnostics:#?}");
+    for label in ["std::net::IO", "concurrency"] {
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.id == "effect.missing_public"
+                    && diagnostic.message.contains(&format!("`{label}`"))
+            }),
+            "{case}: expected missing `{label}`; got {diagnostics:#?}"
         );
-        let diagnostics = analyze_surface_module(&wrapper);
-        assert_eq!(diagnostics.len(), 2, "{case}: {diagnostics:#?}");
-        for label in ["std::net::IO", "concurrency"] {
-            assert!(
-                diagnostics.iter().any(|diagnostic| {
-                    diagnostic.id == "effect.missing_public"
-                        && diagnostic.message.contains(&format!("`{label}`"))
-                }),
-                "{case}: expected missing `{label}`; got {diagnostics:#?}"
-            );
-        }
     }
 }
 
