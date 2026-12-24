@@ -20,7 +20,7 @@ function runSuite(args, status = 0) {
   }
 }
 
-for (const [suite, packages, scope, coverageBuildArgs = []] of [
+for (const [suite, packages, scope, buildArgs = []] of [
   ["package-veln-sema", "veln-sema", ["-p", "veln-sema"], ["--build-jobs", "1"]],
   ["group-sema-example", "veln-project veln-sema", ["-p", "veln-project", "-p", "veln-sema"], ["--build-jobs", "1"]],
   ["toolchain", "veln-cli", ["-p", "veln-cli", "--test", "toolchain_harness"]],
@@ -28,8 +28,8 @@ for (const [suite, packages, scope, coverageBuildArgs = []] of [
   ["group-foundation-example", "veln-ast veln-source", ["-p", "veln-ast", "-p", "veln-source"]],
 ]) {
   for (const [coverage, command] of [
-    ["true", ["cargo", "llvm-cov", "--no-report", "nextest", ...coverageBuildArgs]],
-    ["false", ["cargo", "nextest", "run"]],
+    ["true", ["cargo", "llvm-cov", "--no-report", "nextest", ...buildArgs]],
+    ["false", ["cargo", "nextest", "run", ...buildArgs]],
   ]) {
     test(`${suite} selects the ${coverage === "true" ? "coverage" : "plain"} nextest command and Cargo targets`, () => {
       const result = runSuite([suite, coverage, packages, ...testArgs]);
