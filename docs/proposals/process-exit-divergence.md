@@ -30,9 +30,11 @@ conditions. It introduces neither a panic operation nor a new failure effect.
 
 Process status clamping, the unhandleable process effect, and host termination
 remain unchanged. `Never` does not guarantee cleanup when the host terminates.
-Runtime failure propagation through `task::join` is owned by the separate
-[task failure proposal](integer-zero-divisors.md); a result type does not select
-whether a failure is recoverable.
+A result type does not select whether a failure is recoverable. The
+[current `task::join` rules](../specification/effects.md#concurrency-calls)
+classify observed worker failures independently of the result type. The
+[task failure proposal](integer-zero-divisors.md) covers the remaining
+changes to that classification.
 
 ## Type identity and compatibility
 

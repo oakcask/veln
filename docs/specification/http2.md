@@ -364,17 +364,17 @@ counts every stream returned during the service invocation, including streams
 whose earlier connection task and stream close completed. The service accepts
 the next stream only after the current task and stream close succeed.
 
-An accept, duplex-adapter read or write, stream-close, or listener-close error
-returns `NetworkFailure` with the count at that boundary and the
-unchanged `net::NetError`; transport errors are not classified as application
-or join failures. If join returns a result, the service attempts one stream
-close. A typed stream-close error replaces the successful connection result or
-the earlier failure. If the service loop returns an error, the service attempts
-one listener close and does not accept another connection. A typed
-listener-close error replaces the preceding service result, including a
-stream-close error, while retaining its accepted count. The exported
-`net::accept` operation has no clean-end result, so listener exhaustion is not
-a successful service outcome.
+On the returned-result path, a `NetError` from accept, a duplex-adapter
+read or write, stream close, or listener close becomes `NetworkFailure` with
+the count at that boundary and the unchanged `net::NetError`; it does not
+become an application or join failure. If join returns a result, the service
+attempts one stream close. A typed stream-close error replaces the successful
+connection result or the earlier failure. If the service loop returns an
+error, the service attempts one listener close and does not accept another
+connection. A typed listener-close error replaces the preceding service
+result, including a stream-close error, while retaining its accepted count.
+The exported `net::accept` operation has no clean-end result, so listener
+exhaustion is not a successful service outcome.
 
 If the service's join propagates an observed worker failure instead of
 returning a result, `serve_tcp` attempts to close the accepted stream and then
@@ -451,16 +451,21 @@ does not start these worker-failure close attempts. An abrupt failure in the
 [`TaskJoin::waiting` observer](effects.md#scoped-host-adapters) also does not
 start them, even if the observer propagates the same failure as the worker.
 
-On the abrupt worker path, the service continues cleanup if a close returns
-`Err(NetError)` and does not return `NetworkFailure` or `JoinFailure`. If a
-close rethrows the primary failure itself, it adds no related diagnostic.
-Other abrupt close failures are attached in close-attempt order, after any
-existing related failures, using the same failure precedence as
-[deferred cleanup](execution.md#runtime-readiness-and-host-boundaries).
-The close diagnostics belong to that service's propagation of the failure.
-A separate join of the worker does not see them. Another service that joins
-the same failure preserves the worker's original diagnostic and related
-context but adds only its own close failures.
+On the abrupt worker path, a close that returns `Err(NetError)` does not
+replace the worker failure, add a related diagnostic, or skip the remaining
+close attempts. A close that rethrows the worker's own primary failure adds
+no related diagnostic either. Other abrupt close failures follow the worker's
+existing related failures in close-attempt order, using the same failure
+precedence as [deferred cleanup](execution.md#runtime-readiness-and-host-boundaries).
+The service preserves the worker's diagnostic and does not return a typed
+`NetworkFailure` or `JoinFailure`.
+
+The added close diagnostics belong to this service invocation, not to the
+worker's stored outcome. A plain join of the same worker still propagates
+only the worker's original diagnostic and related failures. If a second
+service observes that same worker failure, its propagation adds only its own
+close failures to the worker's original related failures.
+
 The service does not retry a close. The enclosing [`net::system()` owner scope](standard-library-networking.md#network-operation-boundary)
 can still retry cleanup for a resource whose close did not confirm release.
 This cleanup does not change the [`task::join` failure classification](effects.md#concurrency-calls).
@@ -999,9 +1004,12 @@ assertions when cancellation interrupts the service before protected cleanup
 starts. The first stream close must complete an interruptible rendezvous.
 The server variant also requests cancellation at stream-close entry and checks
 that it does not interrupt the protected service.
-The `http2-service-abrupt-shared-worker-after-cleanup-json` and
-`http2-service-abrupt-close-same-json` examples distinguish pre-existing
-worker cleanup context from service-local close diagnostics.
+The fixture at `examples/specification/run/http2-service-abrupt-shared-worker-after-cleanup-json/`
+checks that a plain join after a service unwinds preserves the worker's
+related failures. The fixture at `examples/specification/run/http2-service-abrupt-close-same-json/`
+checks that only the second service's listener-close failure follows the
+worker's existing related failure. The stream close that rethrows the primary
+failure does not add a note.
 The [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/)
 case checks that a failing wait observer does not attempt service closes.
 Its JDI variant ensures the worker has already published the same failure

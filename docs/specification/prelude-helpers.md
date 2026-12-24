@@ -60,15 +60,16 @@ public conversions are ordinary declarations in the exported numeric modules,
 not prelude helpers. The [numeric module specification](standard-library-numeric-constants.md)
 owns their public signatures and rounding and truncation rules.
 
-The private `http2_join_with_network_cleanup` adapter requires exactly three
-arguments: `Task<T>`, `NetStream`, and `Option<NetListener>`, in that order.
-It returns `Result<T, JoinError>` with `T` inferred from the task argument,
-not from the expected result type. An invocation requires `std::net::IO`
-and `concurrency`. A call rejected for the wrong number of arguments does
-not contribute these invocation effects; its argument expressions are still
-checked for their own effects. If join returns a result, the
-adapter returns it unchanged and does not close either resource. The adapter
-is available only through the [private compiler lookup route](source-less-lookup.md#lookup-consumers).
+The private `prelude_builtin::http2_join_with_network_cleanup` adapter is
+available only through the [private compiler lookup route](source-less-lookup.md#lookup-consumers).
+It requires three arguments: `Task<T>`, `NetStream`, and `Option<NetListener>`,
+in that order. It returns `Result<T, JoinError>` with `T` inferred from the
+task argument, not from the expected result type. An invocation requires
+`std::net::IO` and `concurrency`. A call with the wrong number of arguments
+reports `core.call_arity_mismatch` and contributes neither invocation effect.
+Its argument expressions are still checked for their own effects.
+If join returns a result, the adapter returns it unchanged and does not close
+either resource.
 The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
 owns the observable cleanup behavior when join propagates a worker failure.
 

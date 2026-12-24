@@ -165,12 +165,11 @@ a host stack trace, the suppressed failure stays in captured `stderr`.
 
 When a worker failure propagates through an [HTTP/2 service join](http2.md#connection-drivers-and-services)
 and reaches the entry boundary, it remains the primary runtime failure, with
-its available locations. If a service close rethrows the primary failure
-itself, it adds no related diagnostic. Each other abrupt service close failure
-appears as a `cleanup_failure` in `error.related` in close-attempt order. A
-service close that returns `Err(NetError)` does not itself add a related note.
-A subsequent owner-scope cleanup failure is reported separately under the
-rule above.
+its available locations. `error.related` preserves the worker's existing
+cleanup failures before the service's `cleanup_failure` entries, in
+close-attempt order. A join of the same worker outside that service does
+not report that service's close failures. A subsequent owner-scope cleanup
+failure is reported separately under the rule above.
 
 A contract failure has `error.kind: "contract"` and details:
 
