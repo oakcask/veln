@@ -465,18 +465,16 @@ prevent the server from attempting the listener close.
 | Close outcome | Effect on the propagating diagnostic |
 | --- | --- |
 | Returns `Ok(())` or `Err(NetError)` | Adds no related note. |
-| Fails abruptly | Adds related notes in [cleanup execution order](execution.md#runtime-readiness-and-host-boundaries), subject to the filtering rule below. |
+| Fails abruptly | Adds related notes in [cleanup execution order](execution.md#cleanup-failure-diagnostics), subject to the filtering rule below. |
 
 Each abrupt close omits failures already represented by the worker's primary
 diagnostic or by the related notes the worker had when join observed its
 outcome. This also applies to a repeated failure nested under a different
 cleanup failure. New notes nested under an omitted note retain their original
-order. The stream close's notes precede the listener close's notes. Matching
-messages do not make independently raised failures the same failure. If two
-ordinary `defer` registrations in a close have attached separate notes for
-an unrelated task failure, both notes remain. If the close body itself
-already fails with that task's failure, those defers cannot attach it to
-itself.
+order. The stream close's notes precede the listener close's notes. This
+filter does not merge separate notes about another worker that distinct
+`defer` registrations inside a close have attached. Those defers follow the
+[ordinary cleanup diagnostic rules](execution.md#cleanup-failure-diagnostics).
 
 Service close notes belong to this propagation, not to the worker's stored
 outcome. A separate join does not report notes added by the service, and a
@@ -485,14 +483,10 @@ applies if the close delegates to a child task or joins a different worker:
 service close notes do not enter the stored outcomes of tasks joined during
 the close.
 
-An enclosing `defer` can attach the service failure to a different primary
-failure without adding the service notes to either stored outcome. If the
-failure from a `defer` is the same as the primary failure, the unwind does
-not attach the primary diagnostic to itself. This holds whether the primary
-failure or the failure from the `defer` carries the service notes. The
-unwind keeps existing related notes once and adds new notes from the
-incoming failure in cleanup order. Separate `defer` registrations that
-already attached separate notes are not treated as the same note.
+When an enclosing `defer` propagates a service failure, the ordinary cleanup
+diagnostic rules apply whether the primary failure or the failure from the
+`defer` carries the service notes. Attaching a different service failure or
+merging new notes for the same failure leaves stored task outcomes unchanged.
 
 The service does not retry a close. Any fallback cleanup by the
 [owner scope](standard-library-networking.md#network-operation-boundary) is

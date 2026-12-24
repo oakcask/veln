@@ -169,8 +169,11 @@ reaches the entry boundary as the primary failure, the report has
 `related` array starts with the `operation` note if the failure has one, then
 lists the worker's existing cleanup notes. The close notes that remain after
 the service filters repetitions follow as `cleanup_failure` objects. If
-another failure is already primary, that failure still determines the report
-kind and details.
+cleanup propagates the service failure while a different failure is primary,
+that failure still determines the report kind and details. If the worker
+failure is already primary,
+[only new cleanup notes](execution.md#cleanup-failure-diagnostics) are appended
+to `related`; the worker diagnostic is not added as a related object.
 
 A contract failure has `error.kind: "contract"` and details:
 

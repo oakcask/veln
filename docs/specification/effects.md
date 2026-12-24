@@ -1379,7 +1379,7 @@ lexical nesting order. If restoring a handler frame fails while `?` is
 propagating an ordinary `Err` result, the cleanup failure interrupts that result
 propagation; enclosing cleanup registrations and handler frames still unwind.
 Cleanup failure precedence and task-cancellation behavior are specified by
-[execution.md](execution.md#runtime-readiness-and-host-boundaries).
+[cleanup failure diagnostics](execution.md#cleanup-failure-diagnostics).
 When a child task is created inside an ordered handler list, it inherits every
 active frame in the same outermost-first order. Operations for distinct nominal
 effects can reach both an inherited outer frame and an inherited inner frame;
@@ -2094,8 +2094,8 @@ already completed task has no effect. The JVM normally interrupts the worker
 when it records the request. It can defer the interruption during
 [protected HTTP/2 close attempts](http2.md#propagated-worker-failures).
 Cancellation is cooperative, and
-[execution](execution.md#runtime-readiness-and-host-boundaries) specifies
-cleanup completion before `task::join` reports worker cancellation.
+[execution](execution.md#cleanup-failure-diagnostics) specifies cleanup
+completion before `task::join` reports worker cancellation.
 
 Executable-command reachability also follows bare and `use`-alias qualified
 function declaration values in reachable expressions, public function aliases,

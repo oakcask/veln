@@ -139,12 +139,12 @@ fails every generated case with added or removed descriptors and directs the
 maintainer to rebuild the harness.
 
 The `runtime_inventory_barrier_*`, `toolchain_policy_preflight_*`, and
-`synthetic_policy_guard_*` tests in `toolchain_harness.rs` are the executable
-evidence for stale generated inventory, shared policy preflight, and
-before-lifecycle ordering. The stale generated inventory test exercises the
-generated-case entry path, so the production guard reaches the runtime
-inventory comparison before skip evaluation, fixture copying, resource loading,
-or command execution.
+`synthetic_policy_guard_*` tests in the `toolchain_harness` test target are
+the executable evidence for stale generated inventory, shared policy
+preflight, and before-lifecycle ordering. The stale generated inventory test
+exercises the generated-case entry path, so the production guard reaches the
+runtime inventory comparison before skip evaluation, fixture copying, resource
+loading, or command execution.
 
 Cases are grouped by command or behavior area. The harness owns command
 execution, fixture copying, exit-status checks, stream checks, JSON
@@ -765,8 +765,10 @@ For a case that asserts fixed byte offsets in a source span, pin each affected
 source file's intended checkout line endings in `.gitattributes`. For example,
 `examples/specification/check/integer-zero-divisor-control-flow/case.toml`
 asserts byte offsets for both the divisor and the related operation. It pins
-`main.veln` to LF because a CRLF checkout would shift both offsets. The
-`case-text/` rule does not apply to source files outside that directory.
+`main.veln` to LF because a CRLF checkout would shift both offsets. If a span
+points into shared fixture source, pin that source rather than its copy in
+the case project. The `case-text/` rule does not apply to source files outside
+that directory.
 
 The `manifest_sidecar_*` tests in `toolchain_harness.rs` are the executable
 evidence for sidecar path grammar, link rejection, operand cardinality, UTF-8

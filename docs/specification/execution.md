@@ -983,16 +983,27 @@ region and do not run blocks after the failing expression. Every path uses the
 registration-time snapshots. Cleanup registrations and effect-handler frames
 unwind in reverse lexical nesting order.
 
+### Cleanup failure diagnostics
+
 Every registered cleanup runs even when an earlier cleanup fails. If the
 region was successful, the first cleanup failure becomes primary after all
 cleanup has run. If a contract failure, runtime failure, or cancellation was
-already primary, it remains primary and cleanup failures are attached in
-execution order as related failures. When the JVM renders a Veln diagnostic,
-human `run` prints ordered related cleanup lines and
+already primary, it remains primary. Cleanup failures are attached in
+execution order as related failures.
+
+If cleanup propagates the same Veln runtime failure as the primary failure,
+the unwind does not attach that failure to itself. It keeps the existing
+related notes in order and appends only new notes from the incoming failure.
+Distinct notes added by separate cleanup registrations are not merged just
+because they describe the same failure. Equal messages do not make
+independently raised failures the same failure.
+
+When the JVM renders a Veln diagnostic, human `run` prints ordered related
+cleanup lines and
 [run JSON](run-json.md#runtime-failures) exposes them in `error.related`.
 When the JVM instead prints a host stack trace, the suppressed failures stay
-in that output. Task cancellation waits for the task worker to leave its
-cleanup regions before join reports cancellation. See
+in that output. Join waits for the cancelled worker to leave its cleanup
+regions before reporting worker cancellation. See
 [Effects](effects.md#effect-labels) for the effect boundary during unwinding.
 The [HTTP/2 service specification](http2.md#propagated-worker-failures)
 defines the related-note rules specific to HTTP/2 worker-failure cleanup.
@@ -1025,9 +1036,9 @@ handler list while preserving the specified dispatch and reply outcomes. The
 owns their source-visible dispatch and outcome contract. Cleanup registered by
 handler frames follows the same complete-list unwind. Every inner-to-outer
 cleanup runs after a successful body even when an inner cleanup fails; the
-first cleanup failure becomes primary and later failures are ordered related
-failures. An existing contract or runtime failure
-remains primary while every cleanup failure is attached in execution order.
+first cleanup failure becomes primary and later failures follow the
+[cleanup diagnostic rules](#cleanup-failure-diagnostics). An existing contract
+or runtime failure remains primary under those same rules.
 Only after the complete list unwinds does the surrounding handler become active
 again. The checked
 [`multiple-handler-cleanup-failure-precedence`](../../examples/specification/test/multiple-handler-cleanup-failure-precedence/)
@@ -1833,6 +1844,9 @@ than degrading it to a generic rendered result value.
   [`deferred-cleanup-failure-order-human`](../../examples/specification/run/deferred-cleanup-failure-order-human/)
   and
   [`deferred-cleanup-failure-order-json`](../../examples/specification/run/deferred-cleanup-failure-order-json/).
+- `examples/specification/run/http2-service-abrupt-outer-primary-same-json/`
+  checks that the primary diagnostic and its existing note are not attached
+  again when a `defer` propagates a copy with new close notes.
 - Cancellation ordering and related cleanup failures are checked by
   [`deferred-cleanup-task-cancellation`](../../examples/specification/run/deferred-cleanup-task-cancellation/),
   [`deferred-cleanup-task-cancellation-failure-human`](../../examples/specification/run/deferred-cleanup-task-cancellation-failure-human/),
