@@ -107,7 +107,7 @@ fn infer_private_non_constructor_call(
                 })
             })
             .unwrap_or_else(|| {
-                http2_join::record_unresolved_call_operand_effects(args, context);
+                http2_join::record_independent_operand_effects(args, context);
                 context.accepted = false;
                 PrivateExprInference::successful(Type::Unknown)
             });
@@ -173,10 +173,10 @@ fn infer_private_name_path_call(
     {
         return http2_join::replay_unresolved_spawn(segments, callee, args, expected, context);
     }
-    infer_private_prelude_call(segments, args, expected, context).unwrap_or_else(|| {
+    infer_private_prelude_call(segments, callee, args, expected, context).unwrap_or_else(|| {
         // A missing callee is not an incomplete lexical monotype. Retain an
         // unknown for recovery, but do not admit the containing argument.
-        http2_join::record_unresolved_call_operand_effects(args, context);
+        http2_join::record_independent_operand_effects(args, context);
         context.accepted = false;
         PrivateExprInference::successful(Type::Unknown)
     })
@@ -209,11 +209,15 @@ fn infer_private_compiler_known_call(
             ),
         )
     });
-    if annotations_accepted
-        && context.in_http2_join_arguments
-        && crate::effects::task_creation_call(segments)
-    {
-        return http2_join::infer_applied_spawn_argument_call(callee, args, expected, context);
+    if context.in_http2_join_arguments {
+        if !annotations_accepted {
+            // The caller will still check independent value operands, but
+            // a rejected type application cannot select a builtin signature.
+            return None;
+        }
+        return http2_join::infer_applied_argument_builtin(
+            segments, callee, args, expected, context,
+        );
     }
     context.bindings.begin_inference_transaction();
     let handle = args.first().map(|arg| context.infer(arg, None));
@@ -366,6 +370,7 @@ fn infer_private_known_signature_call(
 
 fn infer_private_prelude_call(
     segments: &[String],
+    callee: &Expr,
     args: &[Expr],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
@@ -392,8 +397,26 @@ fn infer_private_prelude_call(
     };
     if matches!(segments, [_, name] if name == crate::standard_symbols::HTTP2_JOIN_WITH_NETWORK_CLEANUP)
     {
-        let (outcome, _) = infer_private_http2_join_call(args, context);
+        let (outcome, _) = infer_private_http2_join_call(args, false, context);
         return Some(outcome);
+    }
+    if context.checked_http2_argument_calls.is_some()
+        && let Some(origin) = crate::effects::prelude_effect_origin(
+            segments,
+            callee,
+            args.len(),
+            context.current_package,
+        )
+    {
+        let signature = crate::call_resolution::TypeCallSignature {
+            params: params.into(),
+            variadic: None,
+            return_type,
+            origin,
+        };
+        return Some(http2_join::infer_fixed_argument_builtin(
+            callee, args, signature, context,
+        ));
     }
     Some(infer_private_fixed_call(
         &params,

@@ -2,7 +2,7 @@ use super::fixed_arguments::{check_fixed_private_arguments, finish_private_monom
 use super::*;
 use crate::call_resolution::{TypeCallSignature, type_effect_call_signature};
 use crate::effects::{
-    HTTP2_JOIN_ARITY, concurrency_effects, http2_join_signature, is_binary_select, is_stdio_call,
+    HTTP2_JOIN_ARITY, concurrency_effects, http2_join_signature, is_binary_select,
     receive_evidence, runtime_task_item, task_creation_call,
 };
 use std::borrow::Borrow;
@@ -11,6 +11,7 @@ use std::borrow::Borrow;
 // scratch binding completions nor invocation evidence on a rejected call.
 pub(in crate::types::private_inference) fn infer_private_http2_join_call(
     args: &[impl Borrow<Expr>],
+    has_type_arguments: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (
     PrivateExprInference,
@@ -22,7 +23,7 @@ pub(in crate::types::private_inference) fn infer_private_http2_join_call(
     // entries across the boundary, including for rejected invocations.
     let ordinary_shapes = context.independent_shapes.take();
     let numeric_shapes = std::mem::take(&mut context.numeric_shapes);
-    let (outcome, admission) = check_arguments(args, context);
+    let (outcome, admission) = check_arguments(args, has_type_arguments, context);
     context.independent_shapes = ordinary_shapes;
     context.numeric_shapes = numeric_shapes;
     context.in_http2_join_arguments = outer;
@@ -32,14 +33,15 @@ pub(in crate::types::private_inference) fn infer_private_http2_join_call(
 
 fn check_arguments(
     args: &[impl Borrow<Expr>],
+    has_type_arguments: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (
     PrivateExprInference,
     Option<(Vec<Type>, crate::types::admission::Admission)>,
 ) {
-    if args.len() != HTTP2_JOIN_ARITY {
-        // Match surface recovery: a wrong-arity call supplies no parameter
-        // context but its operands still carry their own evaluation effects.
+    if has_type_arguments || args.len() != HTTP2_JOIN_ARITY {
+        // Invalid call syntax supplies no parameter context, but the value
+        // operands still carry their own evaluation effects.
         collect_independent_argument_calls(args, &[], context);
         context.accepted = false;
         return (PrivateExprInference::rejected(Type::Unknown), None);
@@ -120,15 +122,43 @@ fn collect_independent_argument_calls(
 
 // The effect query needs admission facts for evaluations beneath a missing
 // callee. It must not let any of them complete bindings in the caller.
-pub(super) fn record_unresolved_call_operand_effects(
-    args: &[Expr],
+pub(super) fn record_independent_operand_effects(
+    args: &[impl Borrow<Expr>],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) {
     if context.checked_http2_argument_calls.is_some() {
         for arg in args {
-            infer_independent_argument(arg, None, context);
+            infer_independent_argument(arg.borrow(), None, context);
         }
     }
+}
+
+// Forget evidence that may depend on a sibling's rolled-back completion.
+// Only operands of this invocation are replayed; earlier statements keep
+// their facts. This runs only if the rejected call changed a binding.
+pub(super) fn recheck_rolled_back_operand_calls(
+    args: &[impl Borrow<Expr>],
+    params: &[Type],
+    variadic: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) {
+    let Some(calls) = &mut context.checked_http2_argument_calls else {
+        return;
+    };
+    fn forget(expr: &Expr, calls: &mut CheckedHttp2ArgumentCalls) {
+        calls.remove(&expr.node_id);
+        expr.for_each_child(&mut |child| forget(child, calls));
+    }
+    for arg in args {
+        forget(arg.borrow(), calls);
+    }
+    let failures = *context.failures;
+    let divisor_refusals = context.divisor_refusals;
+    for (index, arg) in args.iter().enumerate() {
+        infer_independent_argument(arg.borrow(), params.get(index).or(variadic), context);
+    }
+    *context.failures = failures;
+    context.divisor_refusals = divisor_refusals;
 }
 
 fn infer_independent_argument(
@@ -202,8 +232,23 @@ pub(super) fn infer_argument_builtin(
     // Endpoints give the shared signature a shape, not admission. Check
     // operands with the resolved parameters, even when the shape is known.
     // Detached shape queries must not recursively probe other endpoints.
-    let (first, second) = if !context.numeric_shape_only && concurrency_effects(segments).is_some()
-    {
+    let evidence = if concurrency_effects(segments).is_some() {
+        concurrency_argument_evidence(segments, args, context)
+    } else {
+        None
+    };
+    let signature = type_effect_call_signature(callee, segments, expected, evidence.as_ref())?;
+    Some(infer_fixed_argument_builtin(
+        callee, args, signature, context,
+    ))
+}
+
+fn concurrency_argument_evidence(
+    segments: &[String],
+    args: &[Expr],
+    context: &PrivateSignatureInferContext<'_, '_>,
+) -> Option<Type> {
+    let (first, second) = if !context.numeric_shape_only {
         let probe = |arg| context.probe_operand_shape(arg, true);
         (
             args.first().map(probe),
@@ -214,22 +259,12 @@ pub(super) fn infer_argument_builtin(
     } else {
         (None, None)
     };
-    let evidence = receive_evidence(segments, first.as_ref(), second.as_ref());
-    let signature = type_effect_call_signature(callee, segments, expected, evidence)?;
-    if is_stdio_call(segments) && context.checked_http2_argument_calls.is_some() {
-        return Some(infer_stdio_argument_call(callee, args, signature, context));
-    }
-    Some(infer_private_fixed_call(
-        &signature.params,
-        signature.variadic.as_ref(),
-        signature.return_type,
-        args,
-        context,
-    ))
+    receive_evidence(segments, first.as_ref(), second.as_ref()).cloned()
 }
 
-// Retain effect evidence only for an admitted stdio invocation.
-fn infer_stdio_argument_call(
+// Share the fixed-call check with private inference, retaining the selected
+// signature only when this invocation, not just its result shape, is admitted.
+pub(super) fn infer_fixed_argument_builtin(
     callee: &Expr,
     args: &[Expr],
     signature: TypeCallSignature,
@@ -253,7 +288,8 @@ fn infer_stdio_argument_call(
     outcome
 }
 
-pub(super) fn infer_applied_spawn_argument_call(
+pub(super) fn infer_applied_argument_builtin(
+    segments: &[String],
     callee: &Expr,
     args: &[Expr],
     expected: Option<&Type>,
@@ -264,15 +300,19 @@ pub(super) fn infer_applied_spawn_argument_call(
             context.canonicalize_annotation_type(ty)
         })
     };
-    // The annotation index validates each written type; the call shape
-    // also needs a supported number of type arguments.
-    signature(None, context)?;
-    Some(
+    let outcome = if task_creation_call(segments) {
+        // The annotation index validates each written type; the call shape
+        // also needs a supported number of type arguments.
+        signature(None, context)?;
         infer_spawn_argument_call(callee, args, context, |job, context| {
             signature(job, context).expect("validated task type application has a signature")
         })
-        .ty,
-    )
+    } else {
+        let evidence = concurrency_argument_evidence(segments, args, context);
+        let signature = signature(evidence.as_ref(), context)?;
+        infer_fixed_argument_builtin(callee, args, signature, context)
+    };
+    Some(outcome.ty)
 }
 
 fn infer_spawn_argument_call(

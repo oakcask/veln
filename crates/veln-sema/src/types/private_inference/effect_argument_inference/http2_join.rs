@@ -5,6 +5,7 @@ use crate::types::TypeParameterIdentityContext;
 // arguments, including the independent worker item and sibling completions.
 pub(in crate::types) fn checked_http2_join_effect_context(
     args: &[&Expr],
+    has_type_arguments: bool,
     bindings: &mut PrivateBindings,
     context: &crate::types::expression_effects::ExprEffectContext<'_>,
 ) -> (
@@ -45,7 +46,8 @@ pub(in crate::types) fn checked_http2_join_effect_context(
         accepted: true,
         in_defer: context.in_defer,
     };
-    let (_, admission) = call_inference::infer_private_http2_join_call(args, &mut query);
+    let (_, admission) =
+        call_inference::infer_private_http2_join_call(args, has_type_arguments, &mut query);
     (
         admission,
         query

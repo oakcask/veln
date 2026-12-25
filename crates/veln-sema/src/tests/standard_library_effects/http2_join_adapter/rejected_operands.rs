@@ -119,3 +119,33 @@ fn unresolved_calls_in_http2_join_operands_do_not_complete_bindings() {
         assert_eq!(checked.ir.is_some(), expected.is_empty());
     });
 }
+
+#[test]
+fn http2_join_adapter_rechecks_builtin_operands_after_binding_rollback() {
+    let cases = [
+        ("operand needs no sibling completion", "1", &["time"][..]),
+        ("independently rejected operand", "true", &[][..]),
+    ];
+    assert_source_cases(&cases, |value, effects| {
+        let call = adapter_call(&format!(
+            "begin\n let xs = []\n time::monotonic_ms(consume_int(xs), time::timeout_ms(begin\n \
+             let values: Vec<String> = xs\n {value}\n end))\n \
+             let keep: Vec<String> = xs\n worker\n end, stream, listener"
+        ));
+        let module = adapter_caller(
+            veln_stdlib::PACKAGE_NAME,
+            &format!(
+                "fn direct({PARAMS}) -> ()\n {call}\n ()\nend\n\
+                 fn consume_int(xs: Vec<Int>) -> ()\n ()\nend\n"
+            ),
+        );
+        let environment = TypeEnvironment::from_module(&module);
+        assert_eq!(
+            environment
+                .function_for(&module.functions[0])
+                .unwrap()
+                .effects,
+            effects
+        );
+    });
+}

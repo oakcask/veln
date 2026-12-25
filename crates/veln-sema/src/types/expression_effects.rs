@@ -382,8 +382,9 @@ impl ExprEffectCollector<'_, '_, '_> {
         {
             self.collect_named_call_effects(segments, args, expected)
         } else {
-            // This private compiler adapter has no written type-argument form.
-            None
+            // The adapter rejects written types but its value operands
+            // still need the scoped invocation evidence.
+            self.collect_http2_join_effects(args, true)
         }
     }
 
@@ -447,13 +448,10 @@ impl ExprEffectCollector<'_, '_, '_> {
         } else if is_http2_join_path(segments) {
             // Resolve private access independently of the argument count so
             // arity rejection doesn't bypass evaluation of supplied operands.
-            let adapter = crate::source_less_lookup::compiler_adapter_symbol_in_package(
-                crate::standard_symbols::HTTP2_JOIN_WITH_NETWORK_CLEANUP,
-                self.context.current_package,
-            )?;
-            return self.collect_http2_join_effects(args, adapter.effects);
-        } else if let Some(effects) =
-            prelude_effects(segments, args.len(), self.context.current_package)
+            return self.collect_http2_join_effects(args, false);
+        } else if self.context.http2_argument_calls.is_none()
+            && let Some(effects) =
+                prelude_effects(segments, args.len(), self.context.current_package)
         {
             for effect in effects {
                 push_unique_effect(self.inferred, effect);
@@ -488,13 +486,15 @@ impl ExprEffectCollector<'_, '_, '_> {
         segments: &[String],
         args: EffectCallArguments<'_>,
     ) -> bool {
-        let stdio = is_stdio_call(segments);
         if self.context.http2_argument_calls.is_some()
-            && (stdio || crate::effects::task_creation_call(segments))
+            && crate::source_less_lookup::qualified_symbol(segments).is_some()
         {
-            // No admitted invocation was recorded for this adapter argument
-            // call. Still traverse its operands for their evaluation effects.
-        } else if stdio {
+            // collect_call_effects already handled any admitted builtin.
+            // A missing fact isn't permission to use name-based effects.
+            // collect_call still visits every operand for its own effects.
+            return true;
+        }
+        if is_stdio_call(segments) {
             push_unique_effect(self.inferred, "stdio");
         } else if let Some(effects) = concurrency_effects_for_call(segments, args, self.context) {
             self.push_all(&effects);

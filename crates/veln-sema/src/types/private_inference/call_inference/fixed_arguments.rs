@@ -58,7 +58,17 @@ pub(super) fn finish_private_monomorphic_arguments(
     if admission.is_some() {
         context.bindings.commit_inference_transaction();
     } else {
+        let recheck = context.checked_http2_argument_calls.is_some()
+            && context.bindings.inference_transaction_has_changes();
         context.bindings.rollback_inference_transaction();
+        if recheck {
+            let (params, variadic) = if arity_matches {
+                (params, variadic)
+            } else {
+                (&[][..], None)
+            };
+            http2_join::recheck_rolled_back_operand_calls(args, params, variadic, context);
+        }
         context.accepted = false;
     }
     (arguments.result_refusal(), admission.is_some())
