@@ -461,14 +461,15 @@ start these close attempts. Abrupt failures elsewhere, such as in server
 accept or the client response callback, are also outside this join boundary.
 Once the service has selected the worker failure for propagation, pending
 cancellation does not prevent entry into an admitted close handler. When
-`net::system()` forwards that close to the resource's captured Network
+`net::system()` forwards that close to the resource's captured `Network`
 adapter, cancellation also does not prevent entry into that request handler.
-This entry rule does not skip subsequent cancellation checkpoints or
-interruptible waits. For example, cancellation can end a stream-close
-handler's channel wait without a sender. The server still attempts the
-listener close. The selected worker failure remains primary; cancellation
-that aborts a close is a related cleanup failure, not a replacement for the
-worker failure.
+This exception applies only to dispatch of the selected close and its
+forwarded request. It does not defer the interrupt or bypass later
+cancellation checkpoints, including those in other calls made by the
+handler. A stream-close handler blocked in an interruptible channel receive
+can therefore unwind on cancellation even if no sender releases it.
+Cancellation that aborts a close is a related cleanup failure, not a
+replacement for the selected worker failure.
 
 A close attempt uses the active `net::IO` handler, with the ordinary
 [network ownership checks](standard-library-networking.md#network-operation-boundary).
@@ -1076,8 +1077,11 @@ service API behavior:
   existing note. The separate join in
   `examples/specification/run/http2-service-abrupt-close-handoff-independent-join-json/case.toml`
   checks that the independent worker's failure has no added notes. When the
-  child finishes after service exit, the `http2-service-abrupt-close-child-after-exit-*-json`
-  cases check both the child's retained note and the unchanged worker outcome.
+  child finishes after service exit, the
+  `examples/specification/run/http2-service-abrupt-close-child-after-exit-join-json/`
+  case checks the child's retained note. The
+  `examples/specification/run/http2-service-abrupt-close-child-after-exit-independent-join-json/`
+  case checks the unchanged worker outcome.
 - The [JVM debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
   distinguish cancellation before worker failure selection, pending
   cancellation at close dispatch, and cancellation in an interruptible

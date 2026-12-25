@@ -96,9 +96,9 @@ available only through the [private compiler lookup route](source-less-lookup.md
 It requires three value arguments: `Task<T>`, `NetStream`, and
 `Option<NetListener>`, in that order. The call does not accept explicit type
 arguments. It returns `Result<T, JoinError>` with `T` inferred from the task
-argument, not from the expected result type. A complete `Task<T>` operand
-suffices even when a private caller omits its return type and binds the result
-without an annotation.
+argument, not from the expected result type. When private inference sees a
+complete `Task<T>` operand, the caller can omit its return type and bind the
+result without an annotation.
 
 For an `Int`-returning job, the worker argument can supply `Task<Int>` using
 `task::spawn(work)`, `task::spawn<Int>(work)`, or `task::spawn_with(work, 1)`

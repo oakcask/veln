@@ -158,11 +158,11 @@ itself fail the case.
 
 For a general runtime failure, the runner records `kind: "runtime"`,
 `details: {}`, and a message reporting the process exit status. Unlike
-[`veln run --json`](run-json.md#runtime-failures), it does not turn the JVM's
-stderr into structured failure details. This applies to located arithmetic
-diagnostics and to the worker diagnostic and close notes from a
-[propagated HTTP/2 worker failure](http2.md#propagated-worker-failures) reported
-as a general runtime failure. The [stdio events](#stdio-events) rule applies
+[`veln run --json`](run-json.md#runtime-failures), it does not project the JVM's
+runtime and cleanup diagnostic traces into this failure record. This applies
+to located arithmetic diagnostics and to the worker diagnostic and close
+notes from a [propagated HTTP/2 worker failure](http2.md#propagated-worker-failures)
+reported as a general runtime failure. The [stdio events](#stdio-events) rule applies
 to all captured stderr: diagnostic text appears in the aggregate stderr event
 only if the stdio trace is absent or empty. The example at
 `examples/specification/test/integer-division-zero-json/case.toml` checks this

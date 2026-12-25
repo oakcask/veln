@@ -171,9 +171,14 @@ reaches the entry boundary as the primary failure, the report has
 lists the worker's existing cleanup notes. The close notes that remain after
 the service filters repetitions follow as `cleanup_failure` objects. Distinct
 notes can produce identical objects in the array; the projection does not
-merge them by message. If cleanup propagates the service failure while a
-different failure is primary, that failure still determines the report kind
-and details. When the JVM renders a Veln diagnostic for that primary failure,
+merge them by message. If cancellation unwinds an interruptible close, the
+report still identifies the worker failure. The cancellation appears as a
+`cleanup_failure` object, before any note from the subsequent listener
+close.
+
+If cleanup propagates the service failure while a different failure is
+primary, that failure still determines the report kind and details. When
+the JVM renders a Veln diagnostic for that primary failure,
 the report includes the attached service failure and its notes in `related`.
 If the JVM prints a host stack trace instead, the suppressed exceptions stay
 in captured `stderr` and are not projected into `related`. If the enclosing

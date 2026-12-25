@@ -1519,8 +1519,11 @@ check direct invocation against these signatures: a call must supply one
 argument assignable to `String`. Private type inference also uses these fixed
 signatures within arguments of the
 [private HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter).
-A rejected call does not establish that its enclosing expression is well
-typed, even if the call has a recovery type of `()`.
+In those adapter arguments, effect inference adds the `stdio` invocation
+effect only for an admitted call. This rule does not change effect inference
+during error recovery at other call sites. A rejected call does not establish
+that its enclosing expression is well typed, even if the call has a recovery
+type of `()`.
 
 An accepted direct call infers `stdio`. Function signatures also carry effects
 inferred from their bodies, so a public function or test that
@@ -2195,11 +2198,12 @@ described in the network and time sections.
   cases verify public effect requirements through real dependency loading with
   equal package-relative source names and call positions.
 - Task join classification: `crates/veln-backend-jvm/test-support/JoinReturnedValueHarness.java`
-  checks ordinary and nested result values and work that returns normally
-  after a cancellation request. The
+  compares public join and the private HTTP/2 adapter for returned values,
+  worker cancellation, and interrupted waits. It checks that returned
+  outcomes do not trigger HTTP/2 closes. The
   [HTTP/2 debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
-  distinguish cancellation of the waiter from cancellation during protected
-  close attempts.
+  distinguish cancellation of the waiter from cancellation after selection of
+  a propagating worker failure, including interruption of a close handler.
 - Compiler-known signatures: `crates/veln-sema/src/standard_symbols/`.
 - Imported nominal payload identity through channel endpoint fields:
   [`inferred-call import tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/imports.rs)

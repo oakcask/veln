@@ -89,11 +89,19 @@ is the supplied count. There is no related declaration note for this intrinsic.
 A mismatched argument reports `type.mismatch` at the argument. An
 independently incomplete worker reports `type.call_inference_incomplete` at
 the worker argument, with `phase: "type_check"`. Supplying explicit type
-arguments to the adapter reports `name.unresolved`. The semantic tests in
+arguments to the adapter reports `name.unresolved`.
+
+A wrong-arity `stdio::println()` inside an adapter argument block does not
+contribute `stdio` to a private helper's inferred row. If the public wrapper
+declares all effects from independently admitted expressions, checked Core
+reports `core.call_arity_mismatch` at `stdio::println()`, not at the adapter
+call. If the wrapper omits an independently required effect, the surface
+check reports `effect.missing_public` for that effect before checked Core.
+
+The semantic tests in
 `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
-check the short and long arity failures against the parsed call's span and
-node identity, including the phase, reason, counts, and absence of a related
-note. They also check the incomplete worker's argument span and phase.
+check parsed spans, call identity, arity details, and the incomplete worker
+and nested `stdio` boundaries.
 
 A function type binder that shadows a visible type reports
 `name.type_parameter_shadow` at the binder. Its details identify the
