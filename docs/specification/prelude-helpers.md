@@ -121,18 +121,25 @@ and `Option<NetListener>`, respectively.
 
 Only an admitted invocation adds `std::net::IO` and `concurrency` to the
 caller's effect requirements, including an inferred private signature.
-Surface checking and argument effect inference give no parameter context to
-the arguments of a wrong-arity call. In a resolved three-argument call, the
-stream and listener keep their fixed parameter contexts even if another
-argument is rejected. For example, a listener
-expression can still use the expected `Option<NetListener>` type when the
-stream has the wrong type. Effects of independently valid argument
-expressions still count, but a rejected adapter call does not complete
-bindings in the caller. For example, a `stdio::println()` call in a worker
-block contributes no `stdio` because it is missing its `String` argument.
-A valid `time::monotonic_ms()` in a sibling argument still contributes
-`time`. Replacing the rejected call with `stdio::println("probe")` adds
-`stdio` and, if the adapter is admitted, the adapter's own effects.
+A wrong-arity adapter call supplies no parameter context to its arguments.
+Checking those arguments retains their independent evaluation effects and
+diagnostics, but does not commit binding completions or checked call facts.
+For example, if one argument passes an empty vector binding to a function
+that takes `Vec<Int>`, a later use of that binding can still complete it as
+`Vec<String>`. In a resolved three-argument call, the stream and listener
+keep their fixed parameter contexts even if a sibling argument is rejected.
+For example, a listener expression can still use `Option<NetListener>` as
+its expected type when the stream has the wrong type. A rejected call does
+not complete bindings in the caller.
+
+When a call inside an adapter argument has an unresolved callee, the effects
+of independently admitted expressions in its operands still count toward the
+private helper's inferred row. For example, `stdio::println("probe")` in an
+operand block of an unresolved call contributes `stdio`. A wrong-arity
+`stdio::println()` in that block contributes no `stdio`. Neither case
+admits the unresolved call or the adapter invocation. A valid
+`time::monotonic_ms()` in a sibling adapter argument still contributes
+`time` when the worker argument is rejected.
 
 A block in any argument can call a typed builtin before yielding its
 required value. Inside these arguments, `task::spawn` and `task::spawn_with`
@@ -1112,6 +1119,9 @@ behavior rather than timings or allocation counts.
   `crates/veln-sema/src/source_less_lookup.rs`.
 - The private HTTP/2 join semantic tests in
   `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
-  check worker admission, checked Core result types, and effect inference.
-  They distinguish independently complete workers from incomplete ones and
-  admitted argument effects from the adapter's own invocation effects.
+  and its submodules check worker admission, checked Core
+  result types, and effect inference. They distinguish operand effects from
+  the adapter's invocation effects, including when the adapter has the wrong
+  arity or an operand contains an unresolved call. They also check that
+  supplying too few or too many arguments leaves a caller binding available
+  for independent completion.

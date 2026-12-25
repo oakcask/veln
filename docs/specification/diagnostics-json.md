@@ -97,6 +97,11 @@ declares all effects from independently admitted expressions, checked Core
 reports `core.call_arity_mismatch` at `stdio::println()`, not at the adapter
 call. If the wrapper omits an independently required effect, the surface
 check reports `effect.missing_public` for that effect before checked Core.
+If a worker block calls an unresolved name, `name.unresolved` points at
+that callee and stops lowering before Core. An effect omitted from the
+wrapper is still reported if an independent operand of the unresolved call
+requires it, as with `stdio::println("probe")`. A wrong-arity
+`stdio::println()` in that operand does not trigger a missing `stdio` effect.
 
 The semantic tests in
 `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`

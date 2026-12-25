@@ -1,7 +1,7 @@
 ---
 role: specification
 authority: normative
-update-when: Veln effect labels, call-bound or context-free function effect-row inference, compiler-known call signatures, nominal handlers, or effect-boundary behavior changes.
+update-when: Veln effect labels, call-bound or context-free function effect-row inference, compiler-known call signatures, nominal handlers, effect-boundary behavior, or the checked JVM evidence for task join outcomes changes.
 specification-coverage: usage=#representative-usage; behavior=#effect-labels; limits=#limits
 ---
 
@@ -2198,9 +2198,13 @@ described in the network and time sections.
   cases verify public effect requirements through real dependency loading with
   equal package-relative source names and call positions.
 - Task join classification: `crates/veln-backend-jvm/test-support/JoinReturnedValueHarness.java`
-  compares public join and the private HTTP/2 adapter for returned values,
-  worker cancellation, and interrupted waits. It checks that returned
-  outcomes do not trigger HTTP/2 closes. The
+  compares public join and the private HTTP/2 adapter for returned values
+  (including an application `Err`), worker cancellation, and host-interrupted
+  waits. The scoped Veln network fake in the adjacent `join_returned_value.veln`
+  supplies a stream and listener owned by `net::system()`. The probe captures
+  the close trace before owner fallback. It expects no closes for returned
+  outcomes, with a stream-close then listener-close control when the adapter
+  propagates the worker's invalid-shift failure. The
   [HTTP/2 debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
   distinguish cancellation of the waiter from cancellation after selection of
   a propagating worker failure, including interruption of a close handler.

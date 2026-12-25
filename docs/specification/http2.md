@@ -1038,6 +1038,9 @@ case is the control for a worker contract failure that still returns a typed
 The JVM join boundary and its CLI diagnostics are checked separately from
 service API behavior:
 
+- The [JVM task join probe](effects.md#references) observes no service close
+  attempts for returned outcomes. A propagated worker failure triggers both
+  close attempts before owner fallback.
 - The server, new-client, and reused-client unwind cases observe service
   close attempts before owner fallback. The server continues to listener
   close after a typed stream-close error. See
