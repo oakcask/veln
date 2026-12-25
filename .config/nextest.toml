@@ -7,8 +7,10 @@ fail-fast = false
 test-threads = 2
 
 [[profile.ci.overrides]]
-# Saved-adapter conformance runs LSP and MCP child processes concurrently.
-filter = 'binary(=toolchain_harness) & (test(generated_toolchain_cases::) | test(saved_navigation_conformance::))'
+# Child-process harnesses already use their thread budget internally. Saved
+# adapter cases run LSP and MCP together; join cancellation runs a JDI launcher
+# and a separate debuggee VM.
+filter = 'binary(=toolchain_harness) & (test(generated_toolchain_cases::) | test(saved_navigation_conformance::) | test(join_cancellation::))'
 threads-required = 2
 
 [[profile.ci.overrides]]
