@@ -93,14 +93,16 @@ still contributes its own effects.
 A block in any of the three arguments can call a typed builtin before yielding
 its required value. Both public and inferred private bodies use the builtin's
 parameter types. Inside these arguments, `task::spawn` and `task::spawn_with`
-use the type and effect row of the job, including when a block or a declared
-operation supplies the job function. If `perform` supplies the job, the
-spawn expression requires both the operation's nominal effect and the job's
-effects, in addition to `concurrency`. For example, spawning a job with
-`stdio` in a stream block requires `stdio` even when the block yields the
-stream rather than the task.
-This argument checking does not extend private inference outside the adapter
-arguments.
+retain the selected job's effects, including when a block, a match on
+`channel::recv`, or a declared operation supplies the job function. For an
+ordinary generic job, a complete local `Task` annotation on the spawn result
+can select the job. The expected result of the adapter itself cannot supply
+that context. The job expression's evaluation effects are separate: if
+`perform` supplies the job, the spawn expression requires the operation's
+nominal effect as well as `concurrency` and the selected job's effects. These
+requirements reach public callers through an inferred private signature even
+when an argument block discards the task. This argument checking does not
+extend private inference outside the adapter arguments.
 
 A correctly typed block tail does not make up for a rejected call earlier in
 the block. For example, if the worker block creates a channel with

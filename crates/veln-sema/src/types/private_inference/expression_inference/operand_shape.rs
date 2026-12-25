@@ -29,6 +29,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             in_defer: self.in_defer,
             numeric_shape_only: true,
             in_http2_join_arguments: self.in_http2_join_arguments,
+            checked_http2_spawns: None,
         };
         query.infer_outcome(expr, None).ty
     }

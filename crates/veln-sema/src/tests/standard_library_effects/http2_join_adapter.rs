@@ -1,5 +1,5 @@
 use super::*;
-use crate::tests::support::{extend_surface_module, package_module};
+use crate::tests::support::{assert_source_cases, extend_surface_module, package_module};
 use crate::types::TypeEnvironment;
 use veln_ast::{BodyLineKind, Expr, ExprKind};
 use veln_diagnostics::JsonValue;
@@ -261,6 +261,109 @@ fn http2_join_adapter_uses_the_declared_operation_result() {
     }
 }
 
+#[test]
+fn http2_join_adapter_preserves_selected_spawn_effects_across_private_calls() {
+    const GENERIC_JOB: &str =
+        "fn empty<T>() -> Option<T> effects [stdio]\n stdio::println(\"job\")\n None\nend\n";
+    const PICK_JOB: &str = "fn pick(received: Option<fn() -> Int effects [stdio]>, fallback: fn() -> Int effects [stdio]) -> fn() -> Int effects [stdio] effects [time]\n time::monotonic_ms()\n match received\n Some(job) => job\n None => fallback\n end\nend\n";
+    const RECEIVER: &str =
+        ", rx: Receiver<fn() -> Int effects [stdio]>, fallback: fn() -> Int effects [stdio]";
+    let mut cases = Vec::new();
+    for (case, setup, inputs, forwarded, spawn, declared, missing, evaluation_effects) in [
+        (
+            "received job",
+            "",
+            RECEIVER,
+            ", rx, fallback",
+            "let launched: Task<Int> = task::spawn(match channel::recv(rx)\n Some(job) => job\n None => fallback\nend)",
+            "net::IO, concurrency",
+            "stdio",
+            &[][..],
+        ),
+        (
+            "generic job selected by a local Task annotation",
+            GENERIC_JOB,
+            "",
+            "",
+            "let launched: Task<Option<Int>> = task::spawn(empty)",
+            "stdio, concurrency",
+            "std::net::IO",
+            &[],
+        ),
+        (
+            "generic job selected by explicit spawn arguments",
+            GENERIC_JOB,
+            "",
+            "",
+            "let launched = task::spawn<Option<Int>>(empty)",
+            "stdio, concurrency",
+            "std::net::IO",
+            &[],
+        ),
+        (
+            "job-producing call evaluates independently of the job",
+            PICK_JOB,
+            RECEIVER,
+            ", rx, fallback",
+            "let launched: Task<Int> = task::spawn(pick(channel::recv(rx), fallback))",
+            "net::IO, concurrency, stdio",
+            "time",
+            &["time"],
+        ),
+    ] {
+        let params = format!("{PARAMS}{inputs}");
+        let call = adapter_call(&format!("worker, begin\n {spawn}\n stream\nend, listener"));
+        let body = format!("\n let joined = {call}\n joined\nend\n");
+        let complete_effects = ["net::IO", "concurrency", "stdio"]
+            .into_iter()
+            .chain(evaluation_effects.iter().copied())
+            .collect::<Vec<_>>()
+            .join(", ");
+        for (path, public) in [("public direct", true), ("private wrapper", false)] {
+            for (effects, required) in
+                [(declared, Some(missing)), (complete_effects.as_str(), None)]
+            {
+                let program = if public {
+                    format!("{setup}pub fn direct({params}) -> {RESULT} effects [{effects}]{body}")
+                } else {
+                    format!(
+                        "{setup}fn direct({params}) -> {RESULT}{body}\n\
+                         pub fn wrapper({params}) -> {RESULT} effects [{effects}]\n direct(worker, stream, listener{forwarded})\nend\n"
+                    )
+                };
+                cases.push((
+                    format!("{case}: {path}"),
+                    program,
+                    (required, evaluation_effects),
+                ));
+            }
+        }
+    }
+    let cases = cases
+        .iter()
+        .map(|(name, source, expected)| (name.as_str(), source.as_str(), *expected))
+        .collect::<Vec<_>>();
+    assert_source_cases(&cases, |source, (missing, evaluation_effects)| {
+        let module = adapter_caller(veln_stdlib::PACKAGE_NAME, source);
+        if let Some(missing) = missing {
+            let lowered = lower_checked_surface_module(&module);
+            assert!(lowered.core.is_none(), "expected absent `{missing}`");
+            assert!(
+                matches!(lowered.diagnostics.as_slice(), [d]
+                    if d.id == "effect.missing_public" && d.message.contains(&format!("`{missing}`"))),
+                "expected only missing `{missing}`, got {:#?}",
+                lowered.diagnostics,
+            );
+        } else {
+            let effects = ["stdio"]
+                .into_iter()
+                .chain(evaluation_effects.iter().copied())
+                .collect::<Vec<_>>();
+            assert_adapter_core("complete effect row", &module, &effects);
+        }
+    });
+}
+
 fn assert_private_adapter_signature(case: &str, definitions: &str, argument_effects: &[&str]) {
     let module = adapter_caller(veln_stdlib::PACKAGE_NAME, definitions);
     assert_adapter_core(case, &module, argument_effects);
@@ -396,6 +499,28 @@ fn http2_join_adapter_does_not_reinfer_an_independently_incomplete_worker() {
             "{case}"
         );
     }
+
+    let call = adapter_call("task::spawn(empty), stream, None");
+    let module = adapter_caller(
+        veln_stdlib::PACKAGE_NAME,
+        &format!(
+            "fn empty<T>() -> Option<T>\n None\nend\n\
+             fn direct(stream: NetStream) -> Result<Option<Int>, JoinError> effects [net::IO, concurrency]\n {call}\nend\n"
+        ),
+    );
+    let lowered = lower_checked_surface_module(&module);
+    assert!(
+        lowered.core.is_none(),
+        "the adapter's expected result cannot select the job"
+    );
+    assert!(
+        lowered
+            .diagnostics
+            .iter()
+            .any(|d| d.id == "type.call_inference_incomplete"),
+        "{:#?}",
+        lowered.diagnostics
+    );
 }
 
 #[test]
@@ -466,6 +591,12 @@ fn http2_join_adapter_rejects_wrong_types_without_charging_invocation_effects() 
             "begin\n let pair = channel::bounded<Int>(1)\n channel::send(pair.tx, \"wrong\")\n worker\nend, stream, \
              begin\n stdio::println(\"listener\")\n listener\nend",
             "Int",
+            &["concurrency", "stdio"][..],
+        ),
+        (
+            "selected spawn beside a rejected listener",
+            "worker, begin\n let launched: Task<Option<Int>> = task::spawn(make_none)\n stream\nend, 1",
+            "Option<NetListener>",
             &["concurrency", "stdio"][..],
         ),
         (
@@ -556,9 +687,18 @@ fn http2_join_adapter_written_type_arguments_do_not_charge_invocation_effects() 
 
 #[test]
 fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() {
+    let params = format!(
+        "{PARAMS}, rx: Receiver<fn() -> Int effects [stdio]>, fallback: fn() -> Int effects [stdio]"
+    );
     for (case, args, count, argument_effects) in [
         ("short", "worker, stream", 2, &[][..]),
         ("long", "worker, stream, listener, ()", 4, &[][..]),
+        (
+            "received job in a supplied argument",
+            "worker, begin\n let launched: Task<Int> = task::spawn(match channel::recv(rx)\n Some(job) => job\n None => fallback\nend)\n stream\nend",
+            2,
+            &["concurrency", "stdio"][..],
+        ),
         (
             "effectful extra argument",
             "worker, stream, listener, stdio::println(\"extra\")",
@@ -569,7 +709,7 @@ fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() 
         let call = adapter_call(args);
         let module = adapter_caller(
             veln_stdlib::PACKAGE_NAME,
-            &format!("pub fn direct({PARAMS}) -> ()\n {call}\n ()\nend\n"),
+            &format!("pub fn direct({params}) -> ()\n {call}\n ()\nend\n"),
         );
         let diagnostics = analyze_surface_module(&module);
         let arity = format!("call expects 3 argument(s), but got {count}");
@@ -578,9 +718,7 @@ fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() 
             .map(|d| d.id.as_str())
             .collect::<Vec<_>>();
         let mut expected = vec!["core.call_arity_mismatch"];
-        if !argument_effects.is_empty() {
-            expected.push("effect.missing_public");
-        }
+        expected.extend(argument_effects.iter().map(|_| "effect.missing_public"));
         assert_eq!(ids, expected, "{case}: {diagnostics:#?}");
         let diagnostic = &diagnostics[0];
         assert_eq!(diagnostic.message, arity, "{case}");
@@ -603,9 +741,9 @@ fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() 
             ]),
             "{case}"
         );
-        if !argument_effects.is_empty() {
+        for (diagnostic, effect) in diagnostics[1..].iter().zip(argument_effects) {
             assert!(
-                diagnostics[1].message.contains("`stdio`"),
+                diagnostic.message.contains(&format!("`{effect}`")),
                 "{case}: {diagnostics:#?}"
             );
         }
@@ -618,7 +756,7 @@ fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() 
         // check and runs even for a rejected body.
         let private = adapter_caller(
             veln_stdlib::PACKAGE_NAME,
-            &format!("fn direct({PARAMS}) -> ()\n {call}\n ()\nend\n"),
+            &format!("fn direct({params}) -> ()\n {call}\n ()\nend\n"),
         );
         let environment = TypeEnvironment::from_module(&private);
         let direct = environment.function_for(&private.functions[0]).unwrap();

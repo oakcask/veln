@@ -263,14 +263,7 @@ pub(super) fn result_facts_for_effect_expr(
         }),
         context.adts,
         context.retry_generic_arguments,
-        EffectArgumentDeclarations {
-            in_defer: context.in_defer,
-            value_environment: context.value_environment,
-            functions: EffectFunctionResolver::new(context),
-            effects: context.user_effects,
-            handlers: context.handlers,
-            companion_access_targets: context.companion_effect_access_targets,
-        },
+        context.argument_declarations(),
     )
 }
 
@@ -349,19 +342,7 @@ pub(super) fn concurrency_effects_for_call(
         .collect::<Vec<_>>();
     if crate::effects::task_creation_call(segments)
         && let Some(job) = args.iter().next()
-    {
-        if context.in_http2_join_arguments
-            && let Some(Type::Function {
-                effects: job_effects,
-                ..
-            }) = value_type_for_effect_expr(job, context)
-        {
-            // Read the selected function's row even when the operand is an
-            // expression (e.g. a block), not a function declaration name.
-            for effect in job_effects {
-                push_unique_effect(&mut effects, &effect);
-            }
-        } else if let Some(job_effects) = job.callee_name_path().and_then(|segments| {
+        && let Some(job_effects) = job.callee_name_path().and_then(|segments| {
             effects_for_callee_path(
                 segments,
                 context.uses,
@@ -371,10 +352,10 @@ pub(super) fn concurrency_effects_for_call(
                 context.effects_by_function,
                 context.companion_access_targets,
             )
-        }) {
-            for effect in job_effects {
-                push_unique_effect(&mut effects, effect);
-            }
+        })
+    {
+        for effect in job_effects {
+            push_unique_effect(&mut effects, effect);
         }
     }
     Some(effects)

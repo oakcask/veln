@@ -195,17 +195,6 @@ fn infer_private_compiler_known_call(
         return None;
     }
     crate::effects::concurrency_origin(segments, callee)?;
-    context.bindings.begin_inference_transaction();
-    let handle = args.first().map(|arg| context.infer(arg, None));
-    let Some(signature) = crate::call_resolution::type_applied_concurrency_signature(
-        callee,
-        expected,
-        handle.as_ref(),
-        |ty| context.canonicalize_annotation_type(ty),
-    ) else {
-        context.bindings.rollback_inference_transaction();
-        return None;
-    };
     // A concrete host-call recovery signature does not prove the written
     // type arguments resolved. Use the same owner-validated snapshot as
     // ordinary explicit calls, including caller-owned rigid binders.
@@ -218,6 +207,39 @@ fn infer_private_compiler_known_call(
             ),
         )
     });
+    if annotations_accepted
+        && context.in_http2_join_arguments
+        && crate::effects::task_creation_call(segments)
+    {
+        // The annotation index validates each written type; the call shape
+        // also needs a supported number of type arguments.
+        crate::call_resolution::type_applied_concurrency_signature(callee, expected, None, |ty| {
+            context.canonicalize_annotation_type(ty)
+        })?;
+        return Some(
+            http2_join::infer_spawn_argument_call(callee, args, context, |job, context| {
+                crate::call_resolution::type_applied_concurrency_signature(
+                    callee,
+                    expected,
+                    job,
+                    |ty| context.canonicalize_annotation_type(ty),
+                )
+                .expect("validated task type application has a signature")
+            })
+            .ty,
+        );
+    }
+    context.bindings.begin_inference_transaction();
+    let handle = args.first().map(|arg| context.infer(arg, None));
+    let Some(signature) = crate::call_resolution::type_applied_concurrency_signature(
+        callee,
+        expected,
+        handle.as_ref(),
+        |ty| context.canonicalize_annotation_type(ty),
+    ) else {
+        context.bindings.rollback_inference_transaction();
+        return None;
+    };
     infer_private_monomorphic_arguments(&signature.params, None, args, context);
     if annotations_accepted && context.accepted {
         context.bindings.commit_inference_transaction();

@@ -7,7 +7,10 @@ pub(in crate::types) fn checked_http2_join_effect_context(
     args: &[&Expr],
     bindings: &mut PrivateBindings,
     context: &crate::types::expression_effects::ExprEffectContext<'_>,
-) -> Option<(Vec<Type>, crate::types::admission::Admission)> {
+) -> (
+    Option<(Vec<Type>, crate::types::admission::Admission)>,
+    CheckedHttp2Spawns,
+) {
     let argument_types = context.argument_types.get_or_init(|| {
         CheckedEffectArgumentTypes::new(
             context
@@ -17,14 +20,7 @@ pub(in crate::types) fn checked_http2_join_effect_context(
             context.explicit_calls,
         )
     });
-    let declarations = EffectArgumentDeclarations {
-        in_defer: context.in_defer,
-        value_environment: context.value_environment,
-        functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(context),
-        effects: context.user_effects,
-        handlers: context.handlers,
-        companion_access_targets: context.companion_effect_access_targets,
-    };
+    let declarations = context.argument_declarations();
     let mut failures = 0;
     let type_parameters = bindings.caller_type_parameters();
     let mut query = PrivateSignatureInferContext {
@@ -44,11 +40,19 @@ pub(in crate::types) fn checked_http2_join_effect_context(
         divisor_refusals: Default::default(),
         numeric_shape_only: false,
         in_http2_join_arguments: false,
+        checked_http2_spawns: Some(Default::default()),
         effect_declarations: Some(&declarations),
         accepted: true,
         in_defer: context.in_defer,
     };
-    call_inference::infer_private_http2_join_call(args, &mut query).1
+    let (_, admission) = call_inference::infer_private_http2_join_call(args, &mut query);
+    (
+        admission,
+        query
+            .checked_http2_spawns
+            .take()
+            .expect("adapter effect query"),
+    )
 }
 
 impl CheckedEffectArgumentTypes {

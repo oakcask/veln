@@ -1,6 +1,6 @@
 use super::fixed_arguments::{check_fixed_private_arguments, finish_private_monomorphic_arguments};
 use super::*;
-use crate::call_resolution::type_effect_call_signature;
+use crate::call_resolution::{TypeCallSignature, type_effect_call_signature};
 use crate::effects::{
     HTTP2_JOIN_ARITY, concurrency_effects, http2_join_signature, is_binary_select,
     receive_evidence, task_creation_call,
@@ -17,6 +17,7 @@ pub(in crate::types::private_inference) fn infer_private_http2_join_call(
     Option<(Vec<Type>, crate::types::admission::Admission)>,
 ) {
     let outer = std::mem::replace(&mut context.in_http2_join_arguments, true);
+    let outer_spawns = isolate_spawn_evidence(context);
     // Shape caches have no adapter scope in their keys. Do not read or retain
     // entries across the boundary, including for rejected invocations.
     let ordinary_shapes = context.independent_shapes.take();
@@ -25,6 +26,7 @@ pub(in crate::types::private_inference) fn infer_private_http2_join_call(
     context.independent_shapes = ordinary_shapes;
     context.numeric_shapes = numeric_shapes;
     context.in_http2_join_arguments = outer;
+    restore_spawn_evidence(context, outer_spawns);
     (outcome, admission)
 }
 
@@ -35,6 +37,13 @@ fn check_arguments(
     PrivateExprInference,
     Option<(Vec<Type>, crate::types::admission::Admission)>,
 ) {
+    if args.len() != HTTP2_JOIN_ARITY && context.checked_http2_spawns.is_some() {
+        // Match surface recovery: a wrong-arity call supplies no parameter
+        // context but its operands still carry their own evaluation effects.
+        collect_independent_argument_spawns(args, &[], context);
+        context.accepted = false;
+        return (PrivateExprInference::rejected(Type::Unknown), None);
+    }
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
     let first = args
@@ -63,7 +72,16 @@ fn check_arguments(
     if admission.is_some() {
         context.bindings.commit_inference_transaction();
     } else {
+        let changed = context.bindings.inference_transaction_has_changes();
         context.bindings.rollback_inference_transaction();
+        if changed
+            && context
+                .checked_http2_spawns
+                .as_ref()
+                .is_some_and(|spawns| !spawns.is_empty())
+        {
+            collect_independent_argument_spawns(args, &params, context);
+        }
         context.accepted = false;
     }
     let outcome = PrivateExprInference {
@@ -71,6 +89,53 @@ fn check_arguments(
         ..PrivateExprInference::successful(result)
     };
     (outcome, admission.map(|admission| (params, admission)))
+}
+
+// After rollback, effects of a valid sibling still count, but not evidence
+// that required a different argument's uncommitted binding completion.
+fn collect_independent_argument_spawns(
+    args: &[impl Borrow<Expr>],
+    params: &[Type],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) {
+    context
+        .checked_http2_spawns
+        .as_mut()
+        .expect("adapter effect query")
+        .clear();
+    let failures = *context.failures;
+    let divisor_refusals = context.divisor_refusals;
+    for (index, arg) in args.iter().enumerate() {
+        let expected = if index == 0 { None } else { params.get(index) };
+        context.bindings.begin_inference_transaction();
+        context.infer_outcome(arg.borrow(), expected);
+        context.bindings.rollback_inference_transaction();
+    }
+    *context.failures = failures;
+    context.divisor_refusals = divisor_refusals;
+}
+
+fn isolate_spawn_evidence(
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<CheckedHttp2Spawns> {
+    let parent = context.checked_http2_spawns.take();
+    context.checked_http2_spawns = parent.as_ref().map(|_| Default::default());
+    parent
+}
+
+fn restore_spawn_evidence(
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+    parent: Option<CheckedHttp2Spawns>,
+) {
+    if let Some(mut parent) = parent {
+        parent.append(
+            context
+                .checked_http2_spawns
+                .as_mut()
+                .expect("spawn evidence scope"),
+        );
+        context.checked_http2_spawns = Some(parent);
+    }
 }
 
 fn record_incomplete_worker(
@@ -99,7 +164,13 @@ pub(super) fn infer_argument_builtin(
 ) -> Option<PrivateExprInference> {
     if task_creation_call(segments) {
         return Some(infer_spawn_argument_call(
-            segments, callee, args, expected, context,
+            callee,
+            args,
+            context,
+            |job, _| {
+                type_effect_call_signature(callee, segments, expected, job)
+                    .expect("builtin task creation has a signature")
+            },
         ));
     }
 
@@ -129,27 +200,19 @@ pub(super) fn infer_argument_builtin(
     ))
 }
 
-fn infer_spawn_argument_call(
-    segments: &[String],
+pub(super) fn infer_spawn_argument_call(
     callee: &Expr,
     args: &[Expr],
-    expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
+    signature_for_job: impl Fn(
+        Option<&Type>,
+        &PrivateSignatureInferContext<'_, '_>,
+    ) -> TypeCallSignature,
 ) -> PrivateExprInference {
-    // A job determines both the callable's types and its effect row. Use
-    // the checked operand, not a pure function-shaped default, and retain
-    // its admission and refusal facts when checking the whole spawn.
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
-    let job = args.first().map(|arg| context.infer_outcome(arg, None));
-    let signature = type_effect_call_signature(
-        callee,
-        segments,
-        expected,
-        job.as_ref().map(|outcome| &outcome.ty),
-    )
-    .expect("builtin task creation has a signature");
-    let recovery = finish_private_monomorphic_arguments(
+    let (job, signature) = select_spawn_job(args.first(), context, signature_for_job);
+    let (recovery, admitted) = finish_private_monomorphic_arguments(
         &signature.params,
         signature.variadic.as_ref(),
         args,
@@ -157,7 +220,58 @@ fn infer_spawn_argument_call(
         failures,
         job,
     );
-    PrivateExprInference::successful(signature.return_type).with_required_input_refusal(recovery)
+    let outcome = PrivateExprInference::successful(signature.return_type.clone())
+        .with_required_input_refusal(recovery);
+    if let Some(spawns) = &mut context.checked_http2_spawns {
+        if admitted {
+            spawns.insert(callee.node_id, signature);
+        } else {
+            spawns.remove(&callee.node_id);
+        }
+    }
+    outcome
+}
+
+fn select_spawn_job(
+    job: Option<&Expr>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+    signature_for_job: impl Fn(
+        Option<&Type>,
+        &PrivateSignatureInferContext<'_, '_>,
+    ) -> TypeCallSignature,
+) -> (Option<PrivateExprInference>, TypeCallSignature) {
+    let Some(job) = job else {
+        return (None, signature_for_job(None, context));
+    };
+    let failures = *context.failures;
+    let accepted = context.accepted;
+    let divisor_refusals = context.divisor_refusals;
+    context.bindings.begin_inference_transaction();
+    let parent_spawns = isolate_spawn_evidence(context);
+    let mut selected = context.infer_outcome(job, None);
+    let provisional = signature_for_job(Some(&selected.ty), context);
+    let retry = (!selected.is_complete_argument() || selected.ty.contains_unknown())
+        .then(|| &provisional.params[0])
+        .filter(|param| crate::call_resolution::generic::complete_function_context(param));
+    let signature = if let Some(param) = retry {
+        // A local Task annotation or explicit type application can select a
+        // generic job. The unselected probe is not argument evidence; check
+        // again with the complete parameter, keeping the job's own effect row.
+        context.bindings.rollback_inference_transaction();
+        *context.failures = failures;
+        context.accepted = accepted;
+        context.divisor_refusals = divisor_refusals;
+        if let Some(spawns) = &mut context.checked_http2_spawns {
+            spawns.clear();
+        }
+        selected = context.infer_outcome(job, Some(param));
+        signature_for_job(Some(&selected.ty), context)
+    } else {
+        context.bindings.commit_inference_transaction();
+        provisional
+    };
+    restore_spawn_evidence(context, parent_spawns);
+    (Some(selected), signature)
 }
 
 // The diagnostic replay recognizes the Task carrier from an earlier implicit

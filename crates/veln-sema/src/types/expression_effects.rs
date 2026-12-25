@@ -13,7 +13,7 @@ use crate::effects::{is_stdio_call, prelude_effects, standard_library_effects};
 #[derive(Clone)]
 pub(super) struct ExprEffectContext<'a> {
     pub(super) in_defer: bool,
-    pub(super) in_http2_join_arguments: bool,
+    pub(super) http2_spawns: Option<&'a CheckedHttp2Spawns>,
     pub(super) retry_generic_arguments: bool,
     // Scoped to a single argument query. Partial nested-call shapes remain
     // available to constraints, but cannot prove this argument was accepted.
@@ -33,6 +33,20 @@ pub(super) struct ExprEffectContext<'a> {
     pub(super) companion_effect_access_targets: &'a BTreeMap<String, CompanionAccessTarget>,
     pub(super) user_effects: &'a [EffectSignature],
     pub(super) handlers: &'a [HandlerSignature],
+}
+
+impl<'a> ExprEffectContext<'a> {
+    pub(super) fn argument_declarations(&self) -> EffectArgumentDeclarations<'a> {
+        EffectArgumentDeclarations {
+            in_defer: self.in_defer,
+            in_http2_join_arguments: self.http2_spawns.is_some(),
+            value_environment: self.value_environment,
+            functions: EffectFunctionResolver::new(self),
+            effects: self.user_effects,
+            handlers: self.handlers,
+            companion_access_targets: self.companion_effect_access_targets,
+        }
+    }
 }
 
 pub(super) fn handler_for_path<'a>(
@@ -306,10 +320,10 @@ impl ExprEffectCollector<'_, '_, '_> {
         // The capture belongs to this accepted invocation only. Rejected
         // calls still collect independent argument effects in the old state.
         let context = ExprEffectContext {
-            in_http2_join_arguments: self.context.in_http2_join_arguments
-                || call
-                    .as_ref()
-                    .is_some_and(EffectCallContext::http2_arguments),
+            http2_spawns: self
+                .context
+                .http2_spawns
+                .or_else(|| call.as_ref().and_then(EffectCallContext::http2_spawns)),
             bindings: call
                 .as_ref()
                 .and_then(|call| call.bindings())
@@ -339,6 +353,14 @@ impl ExprEffectCollector<'_, '_, '_> {
     ) -> Option<EffectCallContext> {
         self.context.bindings.record_defer_reference(callee);
         let segments = callee.callee_name_path()?;
+        if let Some(signature) = self
+            .context
+            .http2_spawns
+            .and_then(|spawns| spawns.get(&callee.node_id))
+        {
+            self.push_all(&signature.origin.effects);
+            return Some(EffectCallContext::parameters(signature.params.clone()));
+        }
         if effect_value_type_for_expr(callee, self.context).is_none()
             && let Some((_, call)) = effect_constructor_call(
                 callee,
@@ -448,12 +470,17 @@ impl ExprEffectCollector<'_, '_, '_> {
             let (effects, call) = instantiate_local_call_effect_rows(name, args, self.context)?;
             self.push_all(&effects);
             return Some(call);
+        } else if is_http2_join_path(segments) {
+            // Resolve private access independently of the argument count so
+            // arity rejection doesn't bypass evaluation of supplied operands.
+            let adapter = crate::source_less_lookup::compiler_adapter_symbol_in_package(
+                crate::standard_symbols::HTTP2_JOIN_WITH_NETWORK_CLEANUP,
+                self.context.current_package,
+            )?;
+            return self.collect_http2_join_effects(args, adapter.effects);
         } else if let Some(effects) =
             prelude_effects(segments, args.len(), self.context.current_package)
         {
-            if is_http2_join_path(segments) {
-                return self.collect_http2_join_effects(args, effects);
-            }
             for effect in effects {
                 push_unique_effect(self.inferred, effect);
             }
@@ -489,6 +516,11 @@ impl ExprEffectCollector<'_, '_, '_> {
     ) -> bool {
         if is_stdio_call(segments) {
             push_unique_effect(self.inferred, "stdio");
+        } else if self.context.http2_spawns.is_some()
+            && crate::effects::task_creation_call(segments)
+        {
+            // A checked adapter argument supplied no admitted spawn. Still
+            // traverse the operands for their own evaluation effects.
         } else if let Some(effects) = concurrency_effects_for_call(segments, args, self.context) {
             self.push_all(&effects);
         } else if let Some(effects) = standard_library_effects(segments) {

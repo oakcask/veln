@@ -62,6 +62,7 @@ impl TypeEnvironment {
     ) -> EffectArgumentDeclarations<'a> {
         EffectArgumentDeclarations {
             in_defer,
+            in_http2_join_arguments: false,
             value_environment: values,
             functions: EffectFunctionResolver::for_shape_query(
                 &self.functions,

@@ -26,7 +26,7 @@ pub(super) fn infer_private_monomorphic_arguments(
 ) -> crate::semantic_model::ResultRecovery {
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
-    finish_private_monomorphic_arguments(params, variadic, args, context, failures, None)
+    finish_private_monomorphic_arguments(params, variadic, args, context, failures, None).0
 }
 
 pub(super) fn finish_private_monomorphic_arguments(
@@ -36,7 +36,7 @@ pub(super) fn finish_private_monomorphic_arguments(
     context: &mut PrivateSignatureInferContext<'_, '_>,
     failures: usize,
     first: Option<PrivateExprInference>,
-) -> crate::semantic_model::ResultRecovery {
+) -> (crate::semantic_model::ResultRecovery, bool) {
     let arity_matches = private_arity_matches(params, variadic, args);
     if !arity_matches {
         *context.failures += 1;
@@ -61,7 +61,7 @@ pub(super) fn finish_private_monomorphic_arguments(
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
     }
-    arguments.result_refusal()
+    (arguments.result_refusal(), admission.is_some())
 }
 
 pub(super) fn private_arity_matches(
