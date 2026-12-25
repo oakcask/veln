@@ -1,7 +1,55 @@
-pub fn record_unexpected_close(trace: Sender<String>, resource: String) -> () effects [concurrency]
-	let _ = channel::send(trace, resource)
+use host_effects from "std"
+use net from "std"
+
+fn network_reply(status: String, value: String) -> { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String }
+	{ status: status, value: value, local: "127.0.0.1:8002", peer: "192.0.2.1:443", bytes: byte_chunk([]), resolved_endpoints: list_nil(), bytes_committed: 0, category: "io_failure", phase: "during_operation", input_committed: 0, output_committed: 0, ownership_committed: 0, cause: "unexpected join probe network operation" }
 end
 
-pub fn main() -> ()
+fn record_close(trace: { tx : Sender<List<String>>, rx : Receiver<List<String>> }, operation: String) -> () effects [concurrency]
+	let previous = option_unwrap_or(channel::recv(trace.rx), list_nil())
+	let _ = channel::send(trace.tx, list_cons(operation, previous))
+end
+
+# net::system() creates and owns both opaque resources. The host fake lets
+# the adapter's ownership-checked dispatch reach both close operations.
+handler close_trace(trace: { tx : Sender<List<String>>, rx : Receiver<List<String>> }) for host_effects::Network effects [concurrency]
+	request(operation, subject, bytes, remaining_ms, cancelled) => match operation
+		"listen" => network_reply("ok", "probe-listener")
+		"accept" => network_reply("ok", "probe-stream")
+		"close_stream" => begin
+			record_close(trace, "close_stream")
+			network_reply("ok", "")
+		end
+		"close_listener" => begin
+			record_close(trace, "close_listener")
+			network_reply("ok", "")
+		end
+		_ => network_reply("error", "")
+	end
+end
+
+pub fn probe_join(run: fn(net::Stream, net::Listener) -> () effects [net::IO, concurrency]) -> Result<List<String>, net::NetError> effects [concurrency, net, time]
+	let trace = channel::bounded<List<String>>(1)
+	let _ = channel::send(trace.tx, list_nil())
+	handle begin
+		let listener = net::listen(net::Address(net::Tcp4, "", 0))?
+		let stream = net::accept(listener)?
+		run(stream, listener)
+		# Snapshot before net::system() closes any resources left by the join.
+		let observed = option_unwrap_or(channel::recv(trace.rx), list_nil())
+		let _ = channel::send(trace.tx, observed)
+		Ok(list_reverse(observed))
+	end with
+		close_trace(trace),
+		net::system()
+	end
+end
+
+fn ignore_join(stream: net::Stream, listener: net::Listener) -> ()
 	()
+end
+
+pub fn main() -> () effects [concurrency, net, time]
+	# Keep the probe reachable for the Java entrypoint.
+	let _ = probe_join(ignore_join)
 end

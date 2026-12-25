@@ -102,7 +102,7 @@ fn jvm_runtime_join_boundaries_preserve_values_and_typed_errors_without_closing_
     if jdk_is_unavailable() {
         return;
     }
-    let ir = lower_to_ir(include_str!(
+    let ir = lower_with_standard_modules_to_ir(include_str!(
         "../../../test-support/join_returned_value.veln"
     ));
     let program = generate_classfiles_with_entry(&ir, "main");

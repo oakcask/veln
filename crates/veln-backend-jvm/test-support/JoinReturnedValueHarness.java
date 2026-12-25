@@ -8,6 +8,7 @@ public final class JoinReturnedValueHarness {
     private static final long TIMEOUT_SECONDS = 5;
 
     public static void main(String[] args) throws Exception {
+        checkCloseDispatch();
         checkJoins("ordinary value", spawn(() -> 7L), true, 7L);
         checkJoins("nested application Err", spawn(() -> VelnRuntime.err("application error")),
             true, VelnRuntime.err("application error"));
@@ -138,6 +139,11 @@ public final class JoinReturnedValueHarness {
         private final String method;
 
         Join(String method) { this.method = method; }
+
+        Object invoke(Object task, Object stream, Object listener) {
+            return this == PUBLIC ? VelnRuntime.taskJoin(task)
+                : VelnRuntime.http2JoinWithNetworkCleanup(task, stream, VelnRuntime.some(listener));
+        }
     }
 
     private static void checkJoins(String scenario, Object task, boolean ok, Object expected) {
@@ -147,27 +153,38 @@ public final class JoinReturnedValueHarness {
     private static void checkJoin(Join join, String scenario, Object task, boolean ok, Object expected,
                                   boolean interrupted) {
         String label = join + " / " + scenario;
-        var trace = VelnRuntime.channelBounded(2L);
-        var sender = VelnRuntime.recordField(trace, "tx");
-        // Use a scoped Veln probe to detect either close, even if a regression
-        // attempts cleanup and then still returns the expected typed result.
-        VelnRuntime.pushHandler("std::net::IO", new Object[] { "close_stream", "close_listener" },
-            new Object[] {
-                (VelnRuntime.Fn) ignored -> VelnProgram.fn_record_unexpected_close(sender, "stream"),
-                (VelnRuntime.Fn) ignored -> VelnProgram.fn_record_unexpected_close(sender, "listener")
-            }, new Object[0]);
-        Object value;
-        try {
-            value = join == Join.PUBLIC ? VelnRuntime.taskJoin(task)
-                : VelnRuntime.http2JoinWithNetworkCleanup(task, "stream", VelnRuntime.some("listener"));
+        checkProbe(label, VelnRuntime.listNil(), resources -> {
+            Object value = join.invoke(task, resources[0], resources[1]);
+            // Read and clear the flag before the Veln probe reads its trace.
             require(Thread.interrupted() == interrupted, label + ": unexpected host interruption state");
-        } finally {
-            VelnRuntime.popHandler();
-        }
-        VelnRuntime.channelClose(sender);
-        Object attempt = VelnRuntime.channelRecv(VelnRuntime.recordField(trace, "rx"));
-        require("None".equals(attempt.toString()), label + ": attempted close: " + attempt);
-        checkResult(label, value, ok, expected);
+            checkResult(label, value, ok, expected);
+            return VelnRuntime.UNIT;
+        });
+    }
+
+    private static void checkCloseDispatch() {
+        // A propagated failure must reach both close arms through the same
+        // owned-resource probe used for the no-close outcomes.
+        Object task = spawn(() -> VelnRuntime.shiftLeft(1L, 67L));
+        Object expected = VelnRuntime.listCons("close_stream",
+            VelnRuntime.listCons("close_listener", VelnRuntime.listNil()));
+        checkProbe("HTTP2 / propagated worker failure", expected, resources -> {
+            try {
+                Join.HTTP2.invoke(task, resources[0], resources[1]);
+                throw new AssertionError("worker failure returned instead of propagating");
+            } catch (VelnRuntime.RuntimeFailure failure) {
+                require(failure.getMessage().startsWith("invalid shift count 67"),
+                    "expected worker's shift failure, got " + failure);
+            }
+            return VelnRuntime.UNIT;
+        });
+    }
+
+    private static void checkProbe(String label, Object expected, VelnRuntime.Fn run) {
+        var probe = (VelnRuntime.Result) VelnProgram.fn_probe_join(run);
+        require(probe.isOk(), label + ": network probe failed: " + probe);
+        require(Boolean.TRUE.equals(VelnRuntime.equal(expected, probe.value())),
+            label + ": expected closes " + expected + ", got " + probe.value());
     }
 
     private static void checkResult(String label, Object value, boolean ok, Object expected) {
