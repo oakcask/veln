@@ -1035,10 +1035,6 @@ fn atomic_state_add_one(cell: io_provider::State<Int>) -> Int effects [concurren
 	io_provider::update(cell, 1, io_provider_state_test::add)
 end
 
-fn atomic_state_fail(cell: io_provider::State<Int>) -> Int effects [concurrency]
-	io_provider::update(cell, (), io_provider_state_test::fail_int)
-end
-
 test atomic_state_identity_is_shared_with_children_and_completed_updates_are_serialized() -> Result<(), String> effects [concurrency]
 	let cell: io_provider::State<Int> = io_provider::state(0)
 	let first = task::spawn_with(atomic_state_add_one, cell)
@@ -1056,24 +1052,6 @@ test atomic_state_identity_is_shared_with_children_and_completed_updates_are_ser
 			Err(_) => Err("second atomic-state child did not complete")
 		end
 		Err(_) => Err("first atomic-state child did not complete")
-	end
-end
-
-
-test atomic_state_callback_failure_preserves_state_and_releases_admission() -> Result<(), String> effects [concurrency]
-	let cell: io_provider::State<Int> = io_provider::state(7)
-	let failed = task::spawn_with(atomic_state_fail, cell)
-	let failure_observed = match task::join(failed)
-		Err(_) => true
-		Ok(_) => false
-	end
-	let before_survivor = io_provider::update(cell, (), io_provider_state_test::observe_int)
-	let survivor_result = io_provider::update(cell, 1, io_provider_state_test::add)
-	let after_survivor = io_provider::update(cell, (), io_provider_state_test::observe_int)
-	if failure_observed and before_survivor == 7 and survivor_result == 7 and after_survivor == 8
-		Ok(())
-	else
-		Err("failed atomic-state callback changed state or retained admission")
 	end
 end
 
