@@ -1035,6 +1035,31 @@ fn atomic_state_add_one(cell: io_provider::State<Int>) -> Int effects [concurren
 	io_provider::update(cell, 1, io_provider_state_test::add)
 end
 
+fn atomic_state_fail(cell: io_provider::State<Int>) -> Int effects [concurrency]
+	io_provider::update(cell, (), io_provider_state_test::fail_int)
+end
+
+fn atomic_state_join_failure(context: { cell : io_provider::State<Int>, observations : Sender<{ before : Int, survivor : Int, after : Int }>, returned : Sender<()> }) -> () effects [concurrency]
+	defer
+		let before = io_provider::update(context.cell, (), io_provider_state_test::observe_int)
+		let survivor = io_provider::update(context.cell, 1, io_provider_state_test::add)
+		let after = io_provider::update(context.cell, (), io_provider_state_test::observe_int)
+		let _ = channel::send(context.observations, {before: before, survivor: survivor, after: after})
+		()
+	end
+	let failed = task::spawn_with(atomic_state_fail, context.cell)
+	let _ = task::join(failed)
+	let _ = channel::send(context.returned, ())
+	()
+end
+
+fn atomic_state_join_did_not_return(returned: Receiver<()>) -> Bool effects [concurrency]
+	match channel::select_many_timeout(list_cons(returned, list_nil()), 0)
+		None => true
+		Some(_) => false
+	end
+end
+
 test atomic_state_identity_is_shared_with_children_and_completed_updates_are_serialized() -> Result<(), String> effects [concurrency]
 	let cell: io_provider::State<Int> = io_provider::state(0)
 	let first = task::spawn_with(atomic_state_add_one, cell)
@@ -1052,6 +1077,21 @@ test atomic_state_identity_is_shared_with_children_and_completed_updates_are_ser
 			Err(_) => Err("second atomic-state child did not complete")
 		end
 		Err(_) => Err("first atomic-state child did not complete")
+	end
+end
+
+test atomic_state_callback_failure_preserves_state_and_releases_admission() -> Result<(), String> effects [concurrency]
+	let cell: io_provider::State<Int> = io_provider::state(7)
+	let observations = channel::bounded<{ before : Int, survivor : Int, after : Int }>(1)
+	let returned = channel::bounded<()>(1)
+	let _ = task::spawn_with(atomic_state_join_failure, {cell: cell, observations: observations.tx, returned: returned.tx})
+	match channel::recv(observations.rx)
+		Some(observation) => if observation.before == 7 and observation.survivor == 7 and observation.after == 8 and atomic_state_join_did_not_return(returned.rx)
+			Ok(())
+		else
+			Err("failed atomic-state callback changed state, retained admission, or returned normally through task join")
+		end
+		None => Err("failed atomic-state callback did not run deferred public-state observations")
 	end
 end
 

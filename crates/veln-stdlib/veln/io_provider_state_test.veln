@@ -13,3 +13,8 @@ end
 pub fn observe_int(value: Int, ignored: ()) -> {state: Int, result: Int}
 	{state: value, result: value}
 end
+
+pub fn fail_int(value: Int, ignored: ()) -> {state: Int, result: Int}
+	require false
+	{state: value + 1, result: value}
+end

@@ -532,10 +532,11 @@ fn escaped() -> Result<net::Stream, net::NetError> effects [net::IO, time]
 end
 
 pub fn main() -> Result<(), net::NetError> effects [net, time, concurrency, stdio]
-	let _ = handle exercise() with net::system()?
 	let stream = handle escaped() with net::system()?
-	match handle net::close_stream(stream) with net::system()
+	let _ = match handle net::close_stream(stream) with net::system()
 		Err(net::NetError(_, _, _, net::InvalidResource, _)) => Ok(())
 		_ => Err(net::NetError("close_stream", None, None, net::Other, "escaped resource was accepted"))
-	end
+	end?
+	stdio::println("ownership rejection")
+	handle exercise() with net::system()
 end
