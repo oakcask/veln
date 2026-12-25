@@ -1471,8 +1471,9 @@ the comparison remains unsupported. The rule checks the invocation, not
 waiting, cancellation or any runtime outcome. It does not cover the
 [private HTTP/2 join adapter](../prelude-helpers.md#private-http2-join-adapter).
 The public rule does not certify the adapter's runtime task identity check,
-operand isolation after rejection, or combination of operand effects with
-its invocation row. The [adapter's semantic tests](../prelude-helpers.md#references)
+operand isolation after rejection, or the distinction between independently
+admitted operand effects and rejected builtin invocation effects. The
+[adapter's semantic tests](../prelude-helpers.md#references)
 check those boundaries without an executable model certificate.
 
 ### Task cancellation invocations

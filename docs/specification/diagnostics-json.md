@@ -92,14 +92,19 @@ otherwise match by name, the message says that a runtime `Task<T>` was
 expected. An independently incomplete runtime task reports
 `type.call_inference_incomplete` at the worker argument, with
 `phase: "type_check"`. Supplying explicit type arguments to the adapter reports
-`name.unresolved`.
+`name.unresolved`. That error can appear alongside `effect.missing_public`
+for an independently admitted argument effect. For example, an argument
+block that calls `time::monotonic_ms()` can require `time`; one that only
+calls `time::monotonic_ms(1)` does not.
 
-A wrong-arity `stdio::println()` inside an adapter argument block does not
-contribute `stdio` to a private helper's inferred row. If the public wrapper
-declares all effects from independently admitted expressions, checked Core
-reports `core.call_arity_mismatch` at `stdio::println()`, not at the adapter
-call. If the wrapper omits an independently required effect, the surface
-check reports `effect.missing_public` for that effect before checked Core.
+In an otherwise valid three-argument adapter call, a wrong-arity builtin in
+an argument block can pass the surface gate and then report
+`core.call_arity_mismatch` at the builtin call during checked Core lowering.
+For example, `time::monotonic_ms(1)` reports the arity error without an
+`effect.missing_public` for `time`. If the public wrapper omits an
+independently required effect, the surface check reports
+`effect.missing_public` for that effect before checked Core.
+
 If a worker argument contains a call to an unresolved name, `name.unresolved`
 points at the callee, including any written type arguments. That error
 prevents checked Core and typed IR. The surface check can still report

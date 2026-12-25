@@ -124,12 +124,13 @@ against `NetStream` and `Option<NetListener>`, respectively.
 
 Only an admitted invocation adds `std::net::IO` and `concurrency` to the
 caller's effect requirements, including an inferred private signature.
-A wrong-arity adapter call checks each supplied argument independently,
-without parameter context, including any extra arguments. It retains
-independent evaluation effects and diagnostics but does not commit binding
-completions or checked call facts. For example, if one argument passes an
-empty vector binding to a function that takes `Vec<Int>`, another argument
-or a statement after the call can still complete it as `Vec<String>`.
+An adapter call with the wrong number of value arguments or with explicit
+type arguments checks each supplied value argument independently, without
+parameter context. It retains independent evaluation effects and diagnostics
+but does not commit binding completions or admit the adapter invocation.
+For example, if one argument passes an empty vector binding to a function
+that takes `Vec<Int>`, another argument or a statement after the call can
+still complete it as `Vec<String>`.
 In a resolved three-argument call, the stream and listener keep their fixed
 parameter contexts even if a sibling argument is rejected.
 For example, a listener expression can still use `Option<NetListener>` as
@@ -146,8 +147,17 @@ operand. Neither the unresolved call nor the adapter invocation is admitted.
 An independently admitted `time::monotonic_ms()` in a sibling adapter argument
 still contributes `time` when the worker argument is rejected.
 
-A block in any argument can call a typed builtin before yielding its
-required value. Inside these arguments, `task::spawn` and `task::spawn_with`
+Inside an adapter argument, a qualified builtin contributes invocation
+effects only if checking admits the call. This includes builtins with
+written type arguments and compatibility `prelude_builtin::*` calls. A
+rejected builtin does not contribute its own effects, but calls in its
+operands can still contribute theirs. If rejection discards a tentative
+binding completion, a nested call contributes effects only if it can be
+admitted without that completion. For example, `time::monotonic_ms(1)`
+contributes no `time`; if its argument is a block that prints before
+yielding `1`, the admitted print still contributes `stdio`.
+
+Inside adapter arguments, `task::spawn` and `task::spawn_with`
 retain the selected job's effects even when the enclosing block discards the
 task handle. For example, a block, a match on `channel::recv`, or a declared
 operation can supply a job function with a `stdio` invocation effect. An
@@ -1125,8 +1135,8 @@ behavior rather than timings or allocation counts.
 - The private HTTP/2 join semantic tests in
   `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
   and its submodules check runtime task identity, checked Core result types,
-  and effect inference. The wrong-arity cases distinguish operand effects
-  from invocation effects and check independent binding completion. The
-  unresolved-call cases check retained diagnostics and effects and verify
-  that operand checking does not complete bindings for later statements.
+  and effect inference. Rejection cases distinguish effects retained from
+  admitted operands from effects excluded for rejected invocations. They
+  also check that tentative binding completions do not affect later
+  statements or retained effects.
   Run them with `bash scripts/agent-test -p veln-sema http2_join_adapter`.
