@@ -204,8 +204,8 @@ pub(super) fn prepare(
     expected: Option<&Type>,
     context: &PrivateSignatureInferContext<'_, '_>,
 ) -> Option<Box<ShapeQuery>> {
-    // Shape entries only replay the outcome, not the nested spawn facts.
-    if context.checked_http2_spawns.is_some()
+    // Shape entries only replay the outcome, not the nested argument-call facts.
+    if context.checked_http2_argument_calls.is_some()
         || context.retry_generic_arguments
         || !matches!(
             expr.kind,

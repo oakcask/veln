@@ -75,7 +75,7 @@ fn query_effect_call_argument(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
-    if context.http2_spawns.is_some()
+    if context.http2_argument_calls.is_some()
         && matches!(
             expr.kind,
             ExprKind::Call { .. }

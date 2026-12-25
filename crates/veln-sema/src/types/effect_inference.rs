@@ -55,7 +55,7 @@ fn effect_change(previous: &[String], inferred: &[String]) -> EffectChange {
 #[derive(Clone, Copy)]
 struct FunctionEffectContext<'a> {
     in_defer: bool,
-    http2_spawns: Option<&'a CheckedHttp2Spawns>,
+    http2_argument_calls: Option<&'a CheckedHttp2ArgumentCalls>,
     uses: &'a [UseDecl],
     adts: &'a AdtRegistry,
     value_environment: &'a EffectModuleValues<'a>,
@@ -80,7 +80,7 @@ impl FunctionEffectContext<'_> {
     ) -> ExprEffectContext<'a> {
         ExprEffectContext {
             in_defer: self.in_defer,
-            http2_spawns: self.http2_spawns,
+            http2_argument_calls: self.http2_argument_calls,
             retry_generic_arguments: true,
             incomplete_argument: None,
             uses: self.uses,
@@ -123,7 +123,7 @@ impl HandlerEffectContext<'_> {
     fn function_context(&self) -> FunctionEffectContext<'_> {
         FunctionEffectContext {
             in_defer: false,
-            http2_spawns: None,
+            http2_argument_calls: None,
             uses: self.uses,
             adts: self.adts,
             value_environment: self.value_environment,
@@ -400,7 +400,7 @@ impl<'a> EffectInference<'a> {
     fn function_context(&self) -> FunctionEffectContext<'_> {
         FunctionEffectContext {
             in_defer: false,
-            http2_spawns: None,
+            http2_argument_calls: None,
             uses: &self.uses,
             adts: &self.adts,
             value_environment: &self.value_environment,

@@ -105,13 +105,19 @@ For an `Int`-returning job, the worker argument can supply `Task<Int>` using
 for a job with an `Int` parameter. This also works when the spawn is in a
 block within the worker argument and that block yields the spawned task.
 A declared operation that returns `Task<Int>` can supply the worker through
-`perform`, either directly or through a local binding. If an earlier binding
-or a separate function has an independently incomplete task item, the call
-does not complete it. Reading that binding at the tail of a worker block does
-not change this rule. Surface checking rejects a non-task worker or an
-unresolved task item even when the expected result specifies the item type.
-The stream and listener arguments are checked against `NetStream` and
-`Option<NetListener>`, respectively.
+`perform` inside the worker argument. A private caller that omits its return
+type can also read an earlier `perform` binding annotated `Task<Int>`. An
+earlier unannotated `perform` binding can pass surface checking but leave the
+inferred result incomplete at the checked Core boundary (`core.type_incomplete`).
+A caller with an explicit return type can use an earlier unannotated binding
+when surface checking establishes the full task type.
+
+If an earlier binding or a separate function has an independently incomplete
+task item, the call does not complete it. Reading that binding at the tail of
+a worker block does not change this rule. Surface checking rejects a non-task
+worker or an unresolved task item even when the expected result specifies the
+item type. The stream and listener arguments are checked against `NetStream`
+and `Option<NetListener>`, respectively.
 
 Only an admitted invocation adds `std::net::IO` and `concurrency` to the
 caller's effect requirements, including an inferred private signature. A
@@ -121,7 +127,11 @@ contexts even if another argument is rejected. For example, a listener
 expression can still use the expected `Option<NetListener>` type when the
 stream has the wrong type. Effects of independently valid argument
 expressions still count, but a rejected adapter call does not complete
-bindings in the caller.
+bindings in the caller. For example, a `stdio::println()` call in a worker
+block contributes no `stdio` because it is missing its `String` argument.
+A valid `time::monotonic_ms()` in a sibling argument still contributes
+`time`. Replacing the rejected call with `stdio::println("probe")` adds
+`stdio` and, if the adapter is admitted, the adapter's own effects.
 
 A block in any argument can call a typed builtin before yielding its
 required value. Inside these arguments, `task::spawn` and `task::spawn_with`
@@ -1102,5 +1112,5 @@ behavior rather than timings or allocation counts.
 - The private HTTP/2 join semantic tests in
   `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
   check worker admission, checked Core result types, and effect inference.
-  They distinguish spawn-local job selection from an incomplete worker and
-  independently admitted spawn effects from the adapter's invocation effects.
+  They distinguish independently complete workers from incomplete ones and
+  admitted argument effects from the adapter's own invocation effects.

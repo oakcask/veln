@@ -2,7 +2,7 @@ use super::fixed_arguments::{check_fixed_private_arguments, finish_private_monom
 use super::*;
 use crate::call_resolution::{TypeCallSignature, type_effect_call_signature};
 use crate::effects::{
-    HTTP2_JOIN_ARITY, concurrency_effects, http2_join_signature, is_binary_select,
+    HTTP2_JOIN_ARITY, concurrency_effects, http2_join_signature, is_binary_select, is_stdio_call,
     receive_evidence, task_creation_call,
 };
 use std::borrow::Borrow;
@@ -17,7 +17,7 @@ pub(in crate::types::private_inference) fn infer_private_http2_join_call(
     Option<(Vec<Type>, crate::types::admission::Admission)>,
 ) {
     let outer = std::mem::replace(&mut context.in_http2_join_arguments, true);
-    let outer_spawns = isolate_spawn_evidence(context);
+    let outer_calls = isolate_argument_call_evidence(context);
     // Shape caches have no adapter scope in their keys. Do not read or retain
     // entries across the boundary, including for rejected invocations.
     let ordinary_shapes = context.independent_shapes.take();
@@ -26,7 +26,7 @@ pub(in crate::types::private_inference) fn infer_private_http2_join_call(
     context.independent_shapes = ordinary_shapes;
     context.numeric_shapes = numeric_shapes;
     context.in_http2_join_arguments = outer;
-    restore_spawn_evidence(context, outer_spawns);
+    restore_argument_call_evidence(context, outer_calls);
     (outcome, admission)
 }
 
@@ -37,10 +37,10 @@ fn check_arguments(
     PrivateExprInference,
     Option<(Vec<Type>, crate::types::admission::Admission)>,
 ) {
-    if args.len() != HTTP2_JOIN_ARITY && context.checked_http2_spawns.is_some() {
+    if args.len() != HTTP2_JOIN_ARITY && context.checked_http2_argument_calls.is_some() {
         // Match surface recovery: a wrong-arity call supplies no parameter
         // context but its operands still carry their own evaluation effects.
-        collect_independent_argument_spawns(args, &[], context);
+        collect_independent_argument_calls(args, &[], context);
         context.accepted = false;
         return (PrivateExprInference::rejected(Type::Unknown), None);
     }
@@ -91,24 +91,24 @@ fn finish_argument_transaction(
     context.bindings.rollback_inference_transaction();
     if changed
         && context
-            .checked_http2_spawns
+            .checked_http2_argument_calls
             .as_ref()
-            .is_some_and(|spawns| !spawns.is_empty())
+            .is_some_and(|calls| !calls.is_empty())
     {
-        collect_independent_argument_spawns(args, params, context);
+        collect_independent_argument_calls(args, params, context);
     }
     context.accepted = false;
 }
 
 // After rollback, effects of a valid sibling still count, but not evidence
 // that required a different argument's uncommitted binding completion.
-fn collect_independent_argument_spawns(
+fn collect_independent_argument_calls(
     args: &[impl Borrow<Expr>],
     params: &[Type],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) {
     context
-        .checked_http2_spawns
+        .checked_http2_argument_calls
         .as_mut()
         .expect("adapter effect query")
         .clear();
@@ -124,26 +124,26 @@ fn collect_independent_argument_spawns(
     context.divisor_refusals = divisor_refusals;
 }
 
-fn isolate_spawn_evidence(
+fn isolate_argument_call_evidence(
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<CheckedHttp2Spawns> {
-    let parent = context.checked_http2_spawns.take();
-    context.checked_http2_spawns = parent.as_ref().map(|_| Default::default());
+) -> Option<CheckedHttp2ArgumentCalls> {
+    let parent = context.checked_http2_argument_calls.take();
+    context.checked_http2_argument_calls = parent.as_ref().map(|_| Default::default());
     parent
 }
 
-fn restore_spawn_evidence(
+fn restore_argument_call_evidence(
     context: &mut PrivateSignatureInferContext<'_, '_>,
-    parent: Option<CheckedHttp2Spawns>,
+    parent: Option<CheckedHttp2ArgumentCalls>,
 ) {
     if let Some(mut parent) = parent {
         parent.append(
             context
-                .checked_http2_spawns
+                .checked_http2_argument_calls
                 .as_mut()
-                .expect("spawn evidence scope"),
+                .expect("adapter argument call evidence scope"),
         );
-        context.checked_http2_spawns = Some(parent);
+        context.checked_http2_argument_calls = Some(parent);
     }
 }
 
@@ -200,6 +200,24 @@ pub(super) fn infer_argument_builtin(
     };
     let evidence = receive_evidence(segments, first.as_ref(), second.as_ref());
     let signature = type_effect_call_signature(callee, segments, expected, evidence)?;
+    if is_stdio_call(segments) && context.checked_http2_argument_calls.is_some() {
+        let failures = *context.failures;
+        context.bindings.begin_inference_transaction();
+        let (recovery_only, admitted) = finish_private_monomorphic_arguments(
+            &signature.params,
+            signature.variadic.as_ref(),
+            args,
+            context,
+            failures,
+            None,
+        );
+        let outcome = PrivateExprInference {
+            recovery_only,
+            ..PrivateExprInference::successful(signature.return_type.clone())
+        };
+        record_argument_call(callee, signature, admitted, context);
+        return Some(outcome);
+    }
     Some(infer_private_fixed_call(
         &signature.params,
         signature.variadic.as_ref(),
@@ -253,14 +271,23 @@ fn infer_spawn_argument_call(
     );
     let outcome = PrivateExprInference::successful(signature.return_type.clone())
         .with_required_input_refusal(recovery);
-    if let Some(spawns) = &mut context.checked_http2_spawns {
+    record_argument_call(callee, signature, admitted, context);
+    outcome
+}
+
+fn record_argument_call(
+    callee: &Expr,
+    signature: TypeCallSignature,
+    admitted: bool,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) {
+    if let Some(calls) = &mut context.checked_http2_argument_calls {
         if admitted {
-            spawns.insert(callee.node_id, signature);
+            calls.insert(callee.node_id, signature);
         } else {
-            spawns.remove(&callee.node_id);
+            calls.remove(&callee.node_id);
         }
     }
-    outcome
 }
 
 fn select_spawn_job(
@@ -278,7 +305,7 @@ fn select_spawn_job(
     let accepted = context.accepted;
     let divisor_refusals = context.divisor_refusals;
     context.bindings.begin_inference_transaction();
-    let parent_spawns = isolate_spawn_evidence(context);
+    let parent_calls = isolate_argument_call_evidence(context);
     let mut selected = context.infer_outcome(job, None);
     let provisional = signature_for_job(Some(&selected.ty), context);
     let retry = (!selected.is_complete_argument() || selected.ty.contains_unknown())
@@ -292,8 +319,8 @@ fn select_spawn_job(
         *context.failures = failures;
         context.accepted = accepted;
         context.divisor_refusals = divisor_refusals;
-        if let Some(spawns) = &mut context.checked_http2_spawns {
-            spawns.clear();
+        if let Some(calls) = &mut context.checked_http2_argument_calls {
+            calls.clear();
         }
         selected = context.infer_outcome(job, Some(param));
         signature_for_job(Some(&selected.ty), context)
@@ -301,7 +328,7 @@ fn select_spawn_job(
         context.bindings.commit_inference_transaction();
         provisional
     };
-    restore_spawn_evidence(context, parent_spawns);
+    restore_argument_call_evidence(context, parent_calls);
     (Some(selected), signature)
 }
 

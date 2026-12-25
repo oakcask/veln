@@ -17,7 +17,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         let arguments = args.iter().collect::<Vec<_>>();
         let mut bindings =
             capture_private_bindings(arguments.iter().copied(), self.context.bindings);
-        let (admission, spawns) =
+        let (admission, calls) =
             checked_http2_join_effect_context(&arguments, &mut bindings, self.context);
         if let Some((mut params, admission)) = admission {
             for effect in effects {
@@ -26,7 +26,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             params[0] = Type::Unknown;
             return Some(
                 EffectCallContext::admitted(params.into(), Some(bindings), &admission)
-                    .with_http2_spawns(spawns),
+                    .with_http2_argument_calls(calls),
             );
         }
         // A rejected invocation keeps the fixed contexts for evaluating its
@@ -39,6 +39,6 @@ impl ExprEffectCollector<'_, '_, '_> {
         if let Some(worker) = params.first_mut() {
             *worker = Type::Unknown;
         }
-        Some(EffectCallContext::parameters(params.into()).with_http2_spawns(spawns))
+        Some(EffectCallContext::parameters(params.into()).with_http2_argument_calls(calls))
     }
 }

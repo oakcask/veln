@@ -1,5 +1,5 @@
 use super::*;
-use crate::tests::support::{extend_surface_module, package_module};
+use crate::tests::support::{assert_source_cases, extend_surface_module, package_module};
 use crate::types::TypeEnvironment;
 use veln_ast::{BodyLineKind, Expr, ExprKind};
 use veln_diagnostics::{Diagnostic, JsonValue};
@@ -344,6 +344,124 @@ fn http2_join_adapter_rejects_wrong_types_without_charging_invocation_effects() 
             );
         }
     }
+}
+
+#[test]
+fn http2_join_adapter_charges_only_admitted_stdio_inside_arguments() {
+    let cases = [
+        (
+            "missing println argument",
+            "stdio::println()",
+            "stream",
+            (&[][..], "", Some(0)),
+        ),
+        (
+            "missing println argument beside an independent evaluation",
+            "stdio::println()",
+            "begin\n time::monotonic_ms()\n stream\nend",
+            (&["time"][..], " effects [time]", Some(0)),
+        ),
+        (
+            "accepted println argument",
+            "stdio::println(\"probe\")",
+            "stream",
+            (
+                &["concurrency", "std::net::IO", "stdio"][..],
+                " effects [net::IO, concurrency, stdio]",
+                None,
+            ),
+        ),
+    ]
+    .map(|(case, println, stream, expected)| {
+        (
+            case,
+            adapter_call(&format!("begin\n {println}\n worker\nend, {stream}, None")),
+            expected,
+        )
+    });
+    let cases = cases
+        .each_ref()
+        .map(|(case, call, expected)| (*case, call.as_str(), *expected));
+    assert_source_cases(&cases, |call, (expected_effects, clause, arity)| {
+        const INPUTS: &str = "worker: Task<Int>, stream: NetStream";
+        let wrapper = |clause: &str| {
+            adapter_caller(
+                veln_stdlib::PACKAGE_NAME,
+                &format!(
+                    "fn direct({INPUTS}) -> ()\n {call}\n ()\nend\n\
+                 pub fn wrapper({INPUTS}) -> (){clause}\n direct(worker, stream)\nend\n"
+                ),
+            )
+        };
+        let module = wrapper("");
+        let environment = TypeEnvironment::from_module(&module);
+        let mut effects = environment
+            .function_for(&module.functions[0])
+            .unwrap()
+            .effects
+            .clone();
+        effects.sort_unstable();
+        assert_eq!(effects, expected_effects);
+
+        if !expected_effects.is_empty() {
+            let surface = analyze_surface_module(&module);
+            let checked = lower_checked_surface_module(&module);
+            for diagnostics in [&surface, &checked.diagnostics] {
+                assert_eq!(
+                    diagnostics.len(),
+                    expected_effects.len(),
+                    "{diagnostics:#?}"
+                );
+                for label in expected_effects {
+                    assert!(
+                        diagnostics.iter().any(|d| d.id == "effect.missing_public"
+                            && d.message.contains(&format!("`{label}`"))),
+                        "missing `{label}` in {diagnostics:#?}"
+                    );
+                }
+            }
+        }
+
+        // Declare only the effects of admitted calls. This leaves the wrapper
+        // unchanged for the isolated arity error.
+        let complete = if clause.is_empty() {
+            module
+        } else {
+            wrapper(clause)
+        };
+        let surface = analyze_surface_module(&complete);
+        assert!(surface.is_empty(), "{surface:#?}");
+        let checked = lower_checked_surface_module(&complete);
+        if let Some(count) = arity {
+            let ExprKind::Call { args, .. } = &adapter_call_expr(&complete, 0).kind else {
+                panic!("expected adapter call");
+            };
+            let ExprKind::Begin { body, .. } = &args[0].kind else {
+                panic!("expected worker argument block");
+            };
+            let BodyLineKind::Expr { expr } = &body[0].kind else {
+                panic!("expected println expression");
+            };
+            let [diagnostic] = checked.diagnostics.as_slice() else {
+                panic!(
+                    "expected only println arity, got {:#?}",
+                    checked.diagnostics
+                );
+            };
+            assert_eq!(diagnostic.id, "core.call_arity_mismatch");
+            assert_eq!(diagnostic.span.as_ref(), Some(&expr.span));
+            assert!(
+                diagnostic
+                    .message
+                    .contains(&format!("expects 1 argument(s), but got {count}")),
+                "{diagnostic:?}"
+            );
+            assert!(checked.ir.is_none());
+        } else {
+            assert!(checked.diagnostics.is_empty(), "{:#?}", checked.diagnostics);
+            assert!(checked.ir.is_some());
+        }
+    });
 }
 
 #[test]

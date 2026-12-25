@@ -9,7 +9,7 @@ pub(in crate::types) fn checked_http2_join_effect_context(
     context: &crate::types::expression_effects::ExprEffectContext<'_>,
 ) -> (
     Option<(Vec<Type>, crate::types::admission::Admission)>,
-    CheckedHttp2Spawns,
+    CheckedHttp2ArgumentCalls,
 ) {
     let argument_types = context.argument_types.get_or_init(|| {
         CheckedEffectArgumentTypes::new(
@@ -40,7 +40,7 @@ pub(in crate::types) fn checked_http2_join_effect_context(
         divisor_refusals: Default::default(),
         numeric_shape_only: false,
         in_http2_join_arguments: false,
-        checked_http2_spawns: Some(Default::default()),
+        checked_http2_argument_calls: Some(Default::default()),
         effect_declarations: Some(&declarations),
         accepted: true,
         in_defer: context.in_defer,
@@ -49,7 +49,7 @@ pub(in crate::types) fn checked_http2_join_effect_context(
     (
         admission,
         query
-            .checked_http2_spawns
+            .checked_http2_argument_calls
             .take()
             .expect("adapter effect query"),
     )

@@ -105,7 +105,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         in_defer: effect_declarations.is_some_and(|declarations| declarations.in_defer),
         numeric_shape_only,
         in_http2_join_arguments: effect_declarations.is_some_and(|d| d.in_http2_join_arguments),
-        checked_http2_spawns: None,
+        checked_http2_argument_calls: None,
         effect_declarations,
     };
     // The initial expression needs the same lexical numeric region as a
@@ -415,7 +415,7 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     // The adapter checks typed builtins and declared operations inside its
     // arguments without extending ordinary private inference elsewhere.
     pub(super) in_http2_join_arguments: bool,
-    pub(super) checked_http2_spawns: Option<CheckedHttp2Spawns>,
+    pub(super) checked_http2_argument_calls: Option<CheckedHttp2ArgumentCalls>,
 }
 
 impl PrivateSignatureInferContext<'_, '_> {

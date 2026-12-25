@@ -62,9 +62,9 @@ fn valid_value_binding_name(name: &str) -> bool {
     name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
 }
 
-// Selected task-creation calls inside one HTTP/2 adapter's arguments. The
-// callee id also identifies the invocation when its first argument is piped.
-pub(in crate::types) type CheckedHttp2Spawns =
+// Admitted stdio and task-creation calls inside HTTP/2 adapter arguments.
+// The callee id also identifies the invocation when its first argument is piped.
+pub(in crate::types) type CheckedHttp2ArgumentCalls =
     BTreeMap<veln_ast::NodeId, crate::call_resolution::TypeCallSignature>;
 
 type FunctionAstMap<'a> = BTreeMap<FunctionKey, &'a Function>;

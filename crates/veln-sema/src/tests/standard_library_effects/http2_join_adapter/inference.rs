@@ -118,30 +118,53 @@ fn http2_join_adapter_infers_private_result_and_effects_in_core() {
     }
 }
 
+const WORKER_SUPPLY: &str = "pub effect Supply\n worker() -> Task<Int>\nend\n";
+
 #[test]
 fn http2_join_adapter_uses_the_declared_operation_result() {
-    const SUPPLY: &str = "pub effect Supply\n worker() -> Task<Int>\nend\n";
-    for (case, prefix, worker) in [
-        ("direct perform worker", "", "perform Supply::worker()"),
+    let explicit = format!(
+        "pub fn direct(stream: NetStream) -> {RESULT} effects [Supply, net::IO, concurrency]"
+    );
+    const INFERRED: &str = "fn direct(stream: NetStream)";
+    for (case, declaration, prefix, worker) in [
         (
-            "previously bound perform worker",
+            "direct perform worker with an explicit return type",
+            explicit.as_str(),
+            "",
+            "perform Supply::worker()",
+        ),
+        (
+            "previously bound perform worker with an explicit return type",
+            explicit.as_str(),
             "let worker = perform Supply::worker()\n",
+            "worker",
+        ),
+        (
+            "direct perform worker with an inferred return type",
+            INFERRED,
+            "",
+            "perform Supply::worker()",
+        ),
+        (
+            "perform in a worker block with an inferred return type",
+            INFERRED,
+            "",
+            "begin\n perform Supply::worker()\nend",
+        ),
+        (
+            "previously annotated perform worker with an inferred return type",
+            INFERRED,
+            "let worker: Task<Int> = perform Supply::worker()\n",
             "worker",
         ),
     ] {
         let call = adapter_call(&format!("{worker}, stream, None"));
-        let public = adapter_caller(
-            veln_stdlib::PACKAGE_NAME,
-            &format!(
-                "{SUPPLY}pub fn direct(stream: NetStream) -> {RESULT} effects [Supply, net::IO, concurrency]\n {prefix} let joined = {call}\n joined\nend\n"
-            ),
+        assert_private_adapter_signature(
+            case,
+            &format!("{WORKER_SUPPLY}{declaration}\n {prefix} let joined = {call}\n joined\nend\n"),
+            &["std::caller::Supply"],
         );
-        assert_adapter_core(case, &public, &["std::caller::Supply"]);
     }
-    let wrapped = adapter_call("begin\n perform Supply::worker()\nend, stream, None");
-    let private =
-        format!("{SUPPLY}fn direct(stream: NetStream)\n let joined = {wrapped}\n joined\nend\n");
-    assert_private_adapter_signature("private perform worker", &private, &["std::caller::Supply"]);
 
     let job_setup = "pub effect Supply\n job() -> fn() -> Int effects [stdio]\nend\n";
     let spawn = adapter_call(
@@ -162,6 +185,37 @@ fn http2_join_adapter_uses_the_declared_operation_result() {
         );
         assert_adapter_core(case, &module, &["std::caller::Supply", "stdio"]);
     }
+}
+
+#[test]
+fn http2_join_adapter_does_not_infer_a_private_result_from_an_earlier_unannotated_perform() {
+    let call = adapter_call("worker, stream, None");
+    let module = adapter_caller(
+        veln_stdlib::PACKAGE_NAME,
+        &format!(
+            "{WORKER_SUPPLY}fn direct(stream: NetStream)\n let worker = perform Supply::worker()\n let joined = {call}\n joined\nend\n"
+        ),
+    );
+    let diagnostics = analyze_surface_module(&module);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.ir.is_none());
+    assert!(
+        matches!(lowered.diagnostics.as_slice(), [d] if d.id == "core.type_incomplete"),
+        "{:#?}",
+        lowered.diagnostics
+    );
+    let core = lowered
+        .core
+        .expect("surface checking preserves partial Core");
+    let direct = core
+        .functions
+        .iter()
+        .find(|f| f.name.rsplit("::").next() == Some("direct"))
+        .unwrap();
+    let partial_result =
+        CoreType::result(CoreType::Unknown, CoreType::named("JoinError", Vec::new()));
+    assert_eq!(direct.return_type, partial_result);
 }
 
 #[test]

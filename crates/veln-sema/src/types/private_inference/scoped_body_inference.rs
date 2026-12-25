@@ -231,7 +231,7 @@ pub(super) fn infer_private_body_type(
         divisor_refusals: Default::default(),
         numeric_shape_only: false,
         in_http2_join_arguments: false,
-        checked_http2_spawns: None,
+        checked_http2_argument_calls: None,
         effect_declarations,
         accepted: true,
         in_defer: false,

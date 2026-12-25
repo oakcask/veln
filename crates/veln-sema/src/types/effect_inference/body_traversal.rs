@@ -310,9 +310,10 @@ fn visit_nested_effect_regions(
                 call.complete_bindings(bindings);
             }
             let child_context = FunctionEffectContext {
-                http2_spawns: context
-                    .http2_spawns
-                    .or_else(|| call.as_ref().and_then(EffectCallContext::http2_spawns)),
+                http2_argument_calls: context.http2_argument_calls.or_else(|| {
+                    call.as_ref()
+                        .and_then(EffectCallContext::http2_argument_calls)
+                }),
                 ..*context
             };
             let mut visit_child = |child: &Expr, child_expected: Option<&Type>| {
