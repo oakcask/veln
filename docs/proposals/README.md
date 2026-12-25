@@ -21,8 +21,7 @@ also states it.
   and the private HTTP/2 join adapter so the remaining non-cancellation
   failures propagate. The
   [HTTP/2 services](../specification/http2.md#propagated-worker-failures)
-  already attempt to close owned resources for failures that propagate today,
-  even when a cancellation request aborts successive close waits.
+  already attempt to close owned resources for failures that propagate today.
   Verify that newly propagated failures use that cleanup path without changing
   the primary failure or related-note order. Audit other resource-owning join
   callers.

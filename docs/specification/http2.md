@@ -464,15 +464,19 @@ cancellation does not prevent entry into an admitted close handler. When
 `net::system()` forwards that close to the resource's captured `Network`
 adapter, cancellation also does not prevent entry into that request handler.
 This exception applies only to dispatch of the selected close and its
-forwarded request. It does not defer the interrupt or bypass later
-cancellation checkpoints, including those in other calls made by the
-handler. If cancellation is delivered during stream close, the same request
-remains observable at a cancellation checkpoint or interruptible wait in
-listener close. For example, one request can unwind channel receives in both
-closes even if no sender releases either wait. This rule does not make
-uninterruptible close code cancellable or change cancellation delivery
-outside the selected closes. Each close that unwinds on cancellation adds a
-related cleanup failure without replacing the selected worker failure.
+forwarded request. It does not mask cancellation in the handler body or in
+other calls made by the handler.
+
+If a cancellation request is first delivered during the stream close, the
+admitted listener close can observe the same request once at a cancellation
+checkpoint or interruptible wait. No second cancellation request is needed.
+For example, one request can unwind channel receives in both closes even if
+no sender releases either wait. A request already delivered before the
+stream close is not delivered again by this rule. Delivery to the listener
+close is scoped to that close, including its forwarded request; it does
+not carry over to fallback cleanup. Uninterruptible work is not made
+cancellable. Each close that unwinds on cancellation adds its own related
+cleanup failure without replacing the selected worker failure.
 
 A close attempt uses the active `net::IO` handler, with the ordinary
 [network ownership checks](standard-library-networking.md#network-operation-boundary).

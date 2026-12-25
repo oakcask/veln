@@ -134,13 +134,13 @@ not complete bindings in the caller.
 
 When a call inside an adapter argument has an unresolved callee, the effects
 of independently admitted expressions in its operands still count toward the
-private helper's inferred row. This includes calls with explicit type
-arguments. For example, `stdio::println("probe")` in an operand block of an
-unresolved call contributes `stdio`. A wrong-arity `stdio::println()` in that
-block contributes no `stdio`. Neither case admits the unresolved call or the
-adapter invocation. A valid
-`time::monotonic_ms()` in a sibling adapter argument still contributes
-`time` when the worker argument is rejected.
+private helper's inferred row, with or without written type arguments on the
+unresolved callee. For example, `stdio::println("probe")` in an operand block
+of `missing<Int>(...)` contributes `stdio`, but a wrong-arity
+`stdio::println()` in that block does not. The operand check neither commits
+binding completions nor admits the unresolved call or the adapter invocation.
+An independently admitted `time::monotonic_ms()` in a sibling adapter
+argument still contributes `time` when the worker argument is rejected.
 
 A block in any argument can call a typed builtin before yielding its
 required value. Inside these arguments, `task::spawn` and `task::spawn_with`

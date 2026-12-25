@@ -171,10 +171,10 @@ reaches the entry boundary as the primary failure, the report has
 lists the worker's existing cleanup notes. The close notes that remain after
 the service filters repetitions follow as `cleanup_failure` objects. Distinct
 notes can produce identical objects in the array; the projection does not
-merge them by message. If cancellation unwinds an interruptible close, the
-report still identifies the worker failure. The cancellation appears as a
-`cleanup_failure` object, before any note from the subsequent listener
-close.
+merge them by message. If one cancellation request unwinds both the stream
+and listener closes, the worker failure remains primary. The report adds one
+`cleanup_failure` object to `related` for each close, in stream-then-listener
+order, even though both have the message `task cancelled`.
 
 If cleanup propagates the service failure while a different failure is
 primary, that failure still determines the report kind and details. When
@@ -582,3 +582,7 @@ executes a generated classfile. The
 case checks the runner-error envelope and absence of entry launch when the
 selected runtime reports `25_0`. Backend tests check the generated classfile's
 Java 25 major version separately.
+
+The [JVM debugger harness](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
+checks the worker diagnostic and both cancellation notes with
+`examples/specification/run/http2-service-join-close-cancellation-json/case.toml`.
