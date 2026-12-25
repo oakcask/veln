@@ -1,0 +1,22 @@
+use stdio
+
+fn divide(divisor: Int) -> Int effects [stdio]
+	defer stdio::print("child cleanup|")
+	7 / divisor
+end
+
+fn join_child(divisor: Int) -> Result<Int, JoinError> effects [concurrency, stdio]
+	defer stdio::print("parent cleanup|")
+	let child = task::spawn_with(divide, divisor)
+	task::join(child)
+end
+
+pub fn main(divisor: Int) -> Result<(), JoinError> effects [concurrency, stdio]
+	defer stdio::print("main cleanup|")
+	stdio::print("before|")
+	let parent = task::spawn_with(join_child, divisor)
+	let joined = task::join(parent)?
+	let _ = joined?
+	stdio::print("after|")
+	Ok(())
+end

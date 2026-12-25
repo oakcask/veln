@@ -933,8 +933,10 @@ static capability and effect boundary.
 - Atomic state generic mismatch, invariant-cell, and pure-callback rejection:
   [`lowering_and_types.rs`](../../crates/veln-sema/src/tests/standard_library_effects/lowering_and_types.rs).
 - Atomic allocation identity, shared child identity, serialized completed
-  updates, publication, namespace-token handler capture, missing-handler slot
-  preservation, duplicate and wrong-owner rejection, closed-owner slot
+  updates, callback-failure state preservation and admission release through a
+  propagating public join, deferred observation after that failure, publication,
+  namespace-token handler capture, missing-handler slot preservation, duplicate
+  and wrong-owner rejection, closed-owner slot
   rejection, post-close read-only projection, and five-family registration and
   projection behavior, flat ordered-handler `UpdateFile` capture compared with
   its reversed-textual-order nested single-handler oracle, one outer-to-inner

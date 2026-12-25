@@ -327,11 +327,27 @@ fn require_propagated_failure(result: Result<(), net::NetError>) -> Result<(), n
 	end
 end
 
-fn require_runtime_unwind(result: Result<Int, JoinError>) -> Result<(), net::NetError>
-	match result
-		Err(_) => Ok(())
-		Ok(_) => Err(net::NetError("cleanup", None, None, net::Other, "runtime unwind task unexpectedly succeeded"))
+fn observe_runtime_unwind_cleanup(peer: net::Stream, listener: net::Listener) -> () effects [net::IO, time, stdio]
+	match net::read_with(peer, Some(time::deadline_after_ms(1000)), None)
+		Ok(net::ReadOutcome::End) => begin
+			let _ = net::close_stream(peer)
+			let _ = net::close_listener(listener)
+			stdio::println("scope cleanup")
+		end
+		_ => ()
 	end
+end
+
+fn exercise_runtime_unwind_cleanup() -> Result<(), net::NetError> effects [net::IO, net, time, concurrency, stdio]
+	let listener = net::listen(net::Address(net::Tcp4, "127.0.0.1", 0))?
+	let local = endpoint_address(net::listener_address(listener)?)?
+	let unwinding = task::spawn_with(connect_then_unwind, local)
+	let peer = net::accept_with(listener, Some(time::deadline_after_ms(1000)), None)?
+	defer
+		observe_runtime_unwind_cleanup(peer, listener)
+	end
+	let _ = task::join(unwinding)
+	Ok(())
 end
 
 fn blocked_accept_closed(context: { listener : net::Listener, ready : Sender<()> }) -> Result<(), net::NetError> effects [net::IO, time, concurrency]
@@ -466,12 +482,6 @@ fn exercise() -> Result<(), net::NetError> effects [net::IO, net, time, concurre
 	let failure_peer = net::accept_with(listener, Some(time::deadline_after_ms(1000)), None)?
 	let _ = require_end(net::read_with(failure_peer, Some(time::deadline_after_ms(1000)), None)?)?
 	let _ = net::close_stream(failure_peer)?
-	let unwinding = task::spawn_with(connect_then_unwind, local)
-	let unwind_peer = net::accept_with(listener, Some(time::deadline_after_ms(1000)), None)?
-	let _ = require_runtime_unwind(task::join(unwinding))?
-	let _ = require_end(net::read_with(unwind_peer, Some(time::deadline_after_ms(1000)), None)?)?
-	let _ = net::close_stream(unwind_peer)?
-	stdio::println("scope cleanup")
 	let closed_listener_address = closed_scoped_listener_address()?
 	let _ = require_connect_failure(net::connect_with(closed_listener_address, Some(time::deadline_after_ms(1000)), None))?
 	stdio::println("listener cleanup")
@@ -509,7 +519,8 @@ fn exercise() -> Result<(), net::NetError> effects [net::IO, net, time, concurre
 	let _ = net::close_listener(listener)?
 	let _ = net::close_listener(listener)?
 	stdio::println("confirmed close idempotence")
-	require_connect_failure(net::connect_with(local, Some(time::deadline_after_ms(1000)), None))
+	let _ = require_connect_failure(net::connect_with(local, Some(time::deadline_after_ms(1000)), None))?
+	exercise_runtime_unwind_cleanup()
 end
 
 fn escaped() -> Result<net::Stream, net::NetError> effects [net::IO, time]
@@ -521,10 +532,11 @@ fn escaped() -> Result<net::Stream, net::NetError> effects [net::IO, time]
 end
 
 pub fn main() -> Result<(), net::NetError> effects [net, time, concurrency, stdio]
-	let _ = handle exercise() with net::system()?
 	let stream = handle escaped() with net::system()?
-	match handle net::close_stream(stream) with net::system()
+	let _ = match handle net::close_stream(stream) with net::system()
 		Err(net::NetError(_, _, _, net::InvalidResource, _)) => Ok(())
 		_ => Err(net::NetError("close_stream", None, None, net::Other, "escaped resource was accepted"))
-	end
+	end?
+	stdio::println("ownership rejection")
+	handle exercise() with net::system()
 end

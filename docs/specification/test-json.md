@@ -151,10 +151,9 @@ aborts predicate evaluation without a Boolean result. If that failure reaches
 the test runner, the observed record describes a general runtime failure, not
 a violated contract. The same record kind applies when ordinary `Int`
 division or remainder receives zero at runtime, or when a shift receives a
-count outside `0..63`, and that failure reaches the runner. If
-[`task::join`](effects.md#concurrency-calls) returns
-`Err(JoinError)` for a worker's division by zero, that failure does not by
-itself fail the case.
+count outside `0..63`, and that failure reaches the runner. A worker's division
+by zero propagates through [`task::join`](effects.md#concurrency-calls). If it
+reaches the runner, the case observes the same general runtime failure.
 
 For a general runtime failure, the runner records `kind: "runtime"`,
 `details: {}`, and a message reporting the process exit status.

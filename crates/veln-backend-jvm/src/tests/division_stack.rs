@@ -103,7 +103,7 @@ fn inject_first_branch_zero_divisor(ir: &mut TypedProgram) {
 }
 
 #[test]
-fn deep_division_in_a_worker_returns_join_error_without_stack_exhaustion() {
+fn deep_division_in_a_worker_propagates_without_stack_exhaustion() {
     let ir = lower_to_ir(concat!(
         "fn recurse(n: Int, d: Int) -> Int\n",
         "  if n == 0\n    7 / d\n  else\n    1 + recurse(n - 1, d)\n  end\nend\n",
@@ -121,7 +121,7 @@ fn deep_division_in_a_worker_returns_join_error_without_stack_exhaustion() {
         "main",
         &[EntryArgType::Int, EntryArgType::Int],
     );
-    for (divisor, expected) in [("1", ["joined", "after"]), ("0", ["join error", "after"])] {
+    for (divisor, expected) in [("1", vec!["joined", "after"]), ("0", vec![])] {
         let output = run_jvm_program_with_java_args_when_java_is_available(
             "division-stack-task",
             &program,
@@ -136,8 +136,19 @@ fn deep_division_in_a_worker_returns_join_error_without_stack_exhaustion() {
         .expect("the Java 25 test runtime should be available");
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(output.status.success(), "divisor {divisor}: {stderr}");
-        assert_eq!(stderr, "", "divisor {divisor}");
+        assert_eq!(
+            output.status.success(),
+            divisor == "1",
+            "divisor {divisor}: {stderr}"
+        );
+        if divisor == "1" {
+            assert_eq!(stderr, "", "divisor {divisor}");
+        } else {
+            assert!(
+                stderr.contains("error[runtime.division_by_zero]"),
+                "{stderr}"
+            );
+        }
         assert!(!stdout.contains("StackOverflowError"), "divisor {divisor}");
         assert_eq!(
             stdout.contains("/ by zero"),

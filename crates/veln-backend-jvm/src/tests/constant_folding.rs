@@ -409,17 +409,17 @@ fn computed_shift_failures_retain_source_context() {
 }
 
 #[test]
-fn division_failure_retains_task_join_error_boundary() {
-    assert_division_join_error("immediate", "  divisor / (2 - 1)", true);
-    assert_division_join_error("binding", "  7 / divisor", false);
+fn division_failure_propagates_through_task_join() {
+    assert_division_join_failure("immediate", "  divisor / (2 - 1)", true, true);
+    assert_division_join_failure("binding", "  7 / divisor", false, true);
 }
 
 #[test]
-fn contract_predicate_division_failure_retains_task_join_error_boundary() {
-    assert_division_join_error("contract", "require 7 / divisor > 0\n  1", false);
+fn contract_predicate_division_failure_propagates_through_task_join() {
+    assert_division_join_failure("contract", "require 7 / divisor > 0\n  1", false, false);
 }
 
-fn assert_division_join_error(name: &str, body: &str, inject_zero: bool) {
+fn assert_division_join_failure(name: &str, body: &str, inject_zero: bool, located: bool) {
     let mut ir = lower_to_ir(&format!(
         concat!(
             "fn divide(divisor: Int) -> Int\n",
@@ -427,15 +427,7 @@ fn assert_division_join_error(name: &str, body: &str, inject_zero: bool) {
             "end\n",
             "pub fn main(divisor: Int) -> () effects [concurrency, stdio]\n",
             "  let worker = task::spawn_with(divide, divisor)\n",
-            "  let joined: Result<Int, JoinError> = task::join(worker)\n",
-            "  match joined\n",
-            "    Ok(_) => stdio::print(\"unexpected success|\")\n",
-            "    Err(error) => if task::join_error_is_cancelled(error)\n",
-            "      stdio::print(\"unexpected cancellation|\")\n",
-            "    else\n",
-            "      stdio::print(\"join error|\")\n",
-            "    end\n",
-            "  end\n",
+            "  let _ = task::join(worker)\n",
             "  stdio::print(\"after|\")\n",
             "end\n",
         ),
@@ -455,11 +447,17 @@ fn assert_division_join_error(name: &str, body: &str, inject_zero: bool) {
     };
 
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "{name}: {stderr}");
-    assert!(stderr.is_empty(), "{name}: {stderr}");
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        "join error|after|",
-        "{name}",
-    );
+    assert!(!output.status.success(), "{name}");
+    assert!(String::from_utf8_lossy(&output.stdout).is_empty(), "{name}");
+    if located {
+        assert!(
+            stderr.contains("error[runtime.division_by_zero]"),
+            "{name}: {stderr}"
+        );
+    } else {
+        assert!(
+            stderr.contains("java.lang.ArithmeticException: / by zero"),
+            "{name}: {stderr}"
+        );
+    }
 }

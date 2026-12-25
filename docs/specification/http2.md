@@ -451,11 +451,12 @@ handler-polymorphic and do not select a host network provider.
 
 ### Propagated worker failures
 
-Both services use the [public join failure classification](effects.md#concurrency-calls)
-for observed worker outcomes. For example, an invalid shift or an `Int`
-remainder by zero propagates and starts this cleanup. A worker contract
-failure, `Int` division by zero, or observed worker cancellation produces a
-returned join error instead. An abrupt failure in the
+Both services use their private join adapter for observed worker outcomes.
+Unlike the [public join classification](effects.md#concurrency-calls), this
+adapter currently propagates an invalid shift or `Int` remainder by zero but
+returns a join error for a worker contract failure or `Int` division by zero.
+Only a propagated failure starts this cleanup. An observed worker cancellation
+also produces a returned join error. An abrupt failure in the
 [`TaskJoin::waiting` observer](effects.md#scoped-host-adapters) or cancellation
 that unwinds the waiting service before it obtains the outcome does not
 start these close attempts. Abrupt failures elsewhere, such as in server

@@ -473,6 +473,29 @@ fn shutdown_buffered_task_observed(context: { exporter : BufferedJsonLinesExport
 	handle observe::shutdown_buffered(context.exporter) with observe_test::observe_join_wait(context.waiting)
 end
 
+fn shutdown_buffered_with_deferred_evidence(context: { exporter : BufferedJsonLinesExporter, reports : Sender<BufferedShutdownReport>, health : Sender<ExporterHealth>, waiting : Sender<()>, returned : Sender<()> }) -> () effects [concurrency]
+	defer
+		let report = observe::shutdown_buffered(context.exporter)
+		let health = observe::buffered_exporter_health(context.exporter)
+		let _ = channel::send(context.reports, report)
+		let _ = channel::send(context.health, health)
+		()
+	end
+	let _ = handle observe::shutdown_buffered(context.exporter) with observe_test::observe_join_wait(context.waiting)
+	let _ = channel::send(context.returned, ())
+	()
+end
+
+fn join_contract_failure_and_signal(context: { failed : Task<()>, events : Sender<String> }) -> () effects [concurrency]
+	defer
+		let _ = channel::send(context.events, "contract-propagated")
+		()
+	end
+	let _ = task::join(context.failed)
+	let _ = channel::send(context.events, "join-returned")
+	()
+end
+
 fn shutdown_buffered_task_observed_at_interruption(context: { exporter : BufferedJsonLinesExporter, waiting : Sender<()>, interrupted : Sender<()>, release : Receiver<()> }) -> BufferedShutdownReport effects [concurrency]
 	handle observe::shutdown_buffered_with_interruption_hook_for_test(context.exporter, observe_test::decision_barrier, context.interrupted, context.release) with observe_test::observe_join_wait(context.waiting)
 end
@@ -1626,6 +1649,13 @@ fn buffered_no_selected_line(value: Option<{ index : Int, value : String }>) -> 
 	end
 end
 
+fn buffered_no_selected_unit(value: Option<{ index : Int, value : () }>) -> Bool
+	match value
+		None => true
+		Some(_) => false
+	end
+end
+
 fn buffered_line_has_sequence_and_message(line: Option<String>, sequence: Int, message: String) -> Bool
 	match line
 		Some(value) => buffered_contains(value, string::concat(string::concat("\"sequence\":", int_to_string(sequence)), ",")) and buffered_contains(value, string::concat(string::concat("\"message\":\"", message), "\""))
@@ -1954,28 +1984,42 @@ end
 
 test buffered_record_contract_failure_accounts_unsettled_records_and_stops_later_writes() -> Result<(), String> effects [time, concurrency]
 	let lines = observe_test::export_lines(2)
-	let outcomes = channel::bounded<ExportWriteOutcome>(2)
+	let outcomes = channel::bounded<ExportWriteOutcome>(1)
+	let reports = channel::bounded<BufferedShutdownReport>(1)
+	let health = channel::bounded<ExporterHealth>(1)
+	let waiting = channel::bounded<()>(1)
+	let returned = channel::bounded<()>(1)
+	let propagation = channel::bounded<String>(2)
 	let constructed = handle new_buffered_failure_for_test(0, observe::DiagnosticDestination::Disabled) with observe_test::scheduled_exporter(lines.tx, outcomes.rx)
 	match constructed
 		observe::BufferedJsonLines(exporter) => begin
 			let first = handle observe::buffered_export_observation(exporter, buffered_log("contract")) with observe_test::clock(0)
 			let attempted = channel::recv(lines.rx)
 			let second = handle observe::buffered_export_observation(exporter, buffered_log("later")) with observe_test::clock(0)
-			# Keep the worker in the fake write until both records are admitted.
+			let shutdown = task::spawn_with(shutdown_buffered_with_deferred_evidence, { exporter: exporter, reports: reports.tx, health: health.tx, waiting: waiting.tx, returned: returned.tx })
+			let shutdown_waiting: Option<()> = channel::recv(waiting.rx)
+			let _ = task::spawn_with(join_contract_failure_and_signal, { failed: shutdown, events: propagation.tx })
 			let _ = channel::send(outcomes.tx, observe_test::ContractFailWrite)
-			let _ = channel::send(outcomes.tx, observe_test::AcceptWrite)
-			let report = observe::shutdown_buffered(exporter)
+			let frozen: Option<BufferedShutdownReport> = channel::recv(reports.rx)
+			let frozen_health: Option<ExporterHealth> = channel::recv(health.rx)
+			let propagated: Option<String> = channel::recv(propagation.rx)
+			let closed = handle observe::buffered_export_observation(exporter, buffered_log("after-contract")) with observe_test::clock(0)
+			let no_return: Option<{ index : Int, value : () }> = channel::select_many_timeout(list_cons(returned.rx, list_nil()), 0)
+			let no_join_return: Option<{ index : Int, value : String }> = channel::select_many_timeout(list_cons(propagation.rx, list_nil()), 0)
 			let no_more: Option<{ index : Int, value : String }> = channel::select_many_timeout(list_cons(lines.rx, list_nil()), 0)
 			match first
 				observe::Accepted => match second
-					observe::Accepted => match report
-						observe::BufferedShutdownReport(observe::Interrupted, observe::ExporterHealth(2, 0, 0, 0, observe::ProductionHealth(0, 0, 0)), observe::BufferedSummaryOutcome::NotAttempted) => if buffered_line_contains(attempted, "\"message\":\"contract\"")
-							match no_more
-								None => Ok(())
-								Some(_) => Err("contract-failing record continued to later buffered work")
+					observe::Accepted => match frozen
+						Some(observe::BufferedShutdownReport(observe::Interrupted, observe::ExporterHealth(2, 0, 0, 0, observe::ProductionHealth(0, 0, 0)), observe::BufferedSummaryOutcome::NotAttempted)) => match frozen_health
+							Some(observe::ExporterHealth(2, 0, 0, 0, observe::ProductionHealth(0, 0, 0))) => match closed
+								observe::Closed => if buffered_line_contains(attempted, "\"message\":\"contract\"") and buffered_unit_received(shutdown_waiting) and propagated == Some("contract-propagated") and buffered_no_selected_unit(no_return) and buffered_no_selected_line(no_join_return) and buffered_no_selected_line(no_more)
+									Ok(())
+								else
+									Err("contract-failing record returned through join or attempted later record or summary work")
+								end
+								_ => Err("contract-failing record did not close later admission")
 							end
-						else
-							Err("contract-failing record did not make its single destination attempt")
+							_ => Err("contract-failing record changed frozen exporter health")
 						end
 						_ => Err("contract-failing record did not account for every unsettled admission")
 					end
@@ -2090,46 +2134,43 @@ end
 test buffered_summary_contract_failure_freezes_rejected_interruption_without_retry() -> Result<(), String> effects [concurrency]
 	let lines = observe_test::export_lines(2)
 	let outcomes = channel::bounded<ExportWriteOutcome>(1)
-	let reports = channel::bounded<BufferedShutdownReport>(1)
-	let _ = channel::send(outcomes.tx, observe_test::ContractFailWrite)
+	let reports = channel::bounded<BufferedShutdownReport>(2)
+	let health = channel::bounded<ExporterHealth>(2)
+	let waiting = channel::bounded<()>(2)
+	let returned = channel::bounded<()>(2)
+	let propagation = channel::bounded<String>(2)
 	let constructed = handle new_buffered_failure_for_test(5, observe::DiagnosticDestination::StandardError) with observe_test::scheduled_exporter(lines.tx, outcomes.rx)
 	match constructed
 		observe::BufferedJsonLines(exporter) => begin
-			let shutdown = task::spawn_with(shutdown_buffered_and_send, { exporter: exporter, reports: reports.tx })
-			let selected: Option<{ index : Int, value : BufferedShutdownReport }> = channel::select_many_timeout(list_cons(reports.rx, list_nil()), 250)
-			let report = match selected
-				Some({ index: 0, value: report }) => report
-				Some(_) => Err("contract-failing buffered summary selected the wrong completion channel")?
-				None => begin
-					task::cancel(shutdown)
-					let _ = task::join(shutdown)
-					Err("contract-failing buffered summary did not restore state before the bounded guard")?
-				end
-			end
+			let first = task::spawn_with(shutdown_buffered_with_deferred_evidence, { exporter: exporter, reports: reports.tx, health: health.tx, waiting: waiting.tx, returned: returned.tx })
+			let first_waiting: Option<()> = channel::recv(waiting.rx)
 			let attempted = channel::recv(lines.rx)
-			let joined = task::join(shutdown)
+			let second = task::spawn_with(shutdown_buffered_with_deferred_evidence, { exporter: exporter, reports: reports.tx, health: health.tx, waiting: waiting.tx, returned: returned.tx })
+			let second_waiting: Option<()> = channel::recv(waiting.rx)
+			let _ = task::spawn_with(join_contract_failure_and_signal, { failed: first, events: propagation.tx })
+			let _ = channel::send(outcomes.tx, observe_test::ContractFailWrite)
+			let first_report: Option<BufferedShutdownReport> = channel::recv(reports.rx)
+			let second_report: Option<BufferedShutdownReport> = channel::recv(reports.rx)
+			let first_health: Option<ExporterHealth> = channel::recv(health.rx)
+			let second_health: Option<ExporterHealth> = channel::recv(health.rx)
+			let propagated: Option<String> = channel::recv(propagation.rx)
 			let repeated = observe::shutdown_buffered(exporter)
-			let health = observe::buffered_exporter_health(exporter)
+			let repeated_health = observe::buffered_exporter_health(exporter)
+			let no_return: Option<{ index : Int, value : () }> = channel::select_many_timeout(list_cons(returned.rx, list_nil()), 0)
+			let no_join_return: Option<{ index : Int, value : String }> = channel::select_many_timeout(list_cons(propagation.rx, list_nil()), 0)
 			let no_more: Option<{ index : Int, value : String }> = channel::select_many_timeout(list_cons(lines.rx, list_nil()), 0)
-			match report
-				observe::BufferedShutdownReport(observe::Interrupted, observe::ExporterHealth(5, 0, 0, 0, observe::ProductionHealth(0, 0, 0)), observe::BufferedSummaryOutcome::Rejected) => match joined
-					Ok(()) => match repeated
-						observe::BufferedShutdownReport(observe::Interrupted, observe::ExporterHealth(5, 0, 0, 0, observe::ProductionHealth(0, 0, 0)), observe::BufferedSummaryOutcome::Rejected) => match health
-							observe::ExporterHealth(5, 0, 0, 0, observe::ProductionHealth(0, 0, 0)) => if buffered_line_contains(attempted, "diagnostic:stderr:{\"schema_version\":1,\"kind\":\"exporter_health\",\"failed_exports\":5")
-								match no_more
-									None => Ok(())
-									Some(_) => Err("contract-failing buffered summary was retried")
-								end
-							else
-								Err("contract-failing buffered summary changed its attempted schema")
-							end
-							_ => Err("contract-failing buffered summary changed exporter health")
-						end
-						_ => Err("contract-failing buffered summary did not freeze its rejected interruption")
+			let expected_report = Some(observe::BufferedShutdownReport(observe::Interrupted, observe::ExporterHealth(5, 0, 0, 0, observe::ProductionHealth(0, 0, 0)), observe::BufferedSummaryOutcome::Rejected))
+			let expected_health = Some(observe::ExporterHealth(5, 0, 0, 0, observe::ProductionHealth(0, 0, 0)))
+			match repeated
+				observe::BufferedShutdownReport(observe::Interrupted, observe::ExporterHealth(5, 0, 0, 0, observe::ProductionHealth(0, 0, 0)), observe::BufferedSummaryOutcome::Rejected) => match repeated_health
+					observe::ExporterHealth(5, 0, 0, 0, observe::ProductionHealth(0, 0, 0)) => if first_report == expected_report and second_report == expected_report and first_health == expected_health and second_health == expected_health and buffered_unit_received(first_waiting) and buffered_unit_received(second_waiting) and buffered_line_contains(attempted, "diagnostic:stderr:{\"schema_version\":1,\"kind\":\"exporter_health\",\"failed_exports\":5") and propagated == Some("contract-propagated") and buffered_no_selected_unit(no_return) and buffered_no_selected_line(no_join_return) and buffered_no_selected_line(no_more)
+						Ok(())
+					else
+						Err("contract-failing summary returned through join, lost an observer, changed health, or retried")
 					end
-					Err(_) => Err("contract-failing buffered summary prevented shutdown task completion")
+					_ => Err("contract-failing summary changed frozen exporter health")
 				end
-				_ => Err("contract-failing buffered summary reported the wrong shutdown outcome")
+				_ => Err("contract-failing summary did not freeze its rejected interruption")
 			end
 		end
 		_ => Err("buffered summary contract failure exporter construction failed")
@@ -2673,16 +2714,26 @@ test interrupted_unsettled_accounting_saturates_failed_exports() -> Result<(), S
 	let maximum = 9223372036854775807
 	let lines = observe_test::export_lines(1)
 	let outcomes = channel::bounded<ExportWriteOutcome>(1)
-	let _ = channel::send(outcomes.tx, observe_test::ContractFailWrite)
+	let reports = channel::bounded<BufferedShutdownReport>(1)
+	let health = channel::bounded<ExporterHealth>(1)
+	let waiting = channel::bounded<()>(1)
+	let returned = channel::bounded<()>(1)
 	let constructed = handle new_buffered_failure_for_test(maximum, observe::DiagnosticDestination::Disabled) with observe_test::scheduled_exporter(lines.tx, outcomes.rx)
 	match constructed
 		observe::BufferedJsonLines(exporter) => begin
 			let admission = handle observe::buffered_export_observation(exporter, buffered_log("saturating interruption")) with observe_test::clock(0)
-			let report = observe::shutdown_buffered(exporter)
+			let attempted = channel::recv(lines.rx)
+			let _ = task::spawn_with(shutdown_buffered_with_deferred_evidence, { exporter: exporter, reports: reports.tx, health: health.tx, waiting: waiting.tx, returned: returned.tx })
+			let shutdown_waiting: Option<()> = channel::recv(waiting.rx)
+			let _ = channel::send(outcomes.tx, observe_test::ContractFailWrite)
+			let frozen: Option<BufferedShutdownReport> = channel::recv(reports.rx)
+			let frozen_health: Option<ExporterHealth> = channel::recv(health.rx)
+			let no_return: Option<{ index : Int, value : () }> = channel::select_many_timeout(list_cons(returned.rx, list_nil()), 0)
 			match admission
-				observe::Accepted => match report
-					observe::BufferedShutdownReport(observe::Interrupted, observe::ExporterHealth(9223372036854775807, 0, 0, 0, observe::ProductionHealth(0, 0, 0)), observe::BufferedSummaryOutcome::NotAttempted) => Ok(())
-					_ => Err("interrupted unsettled accounting overflowed failed exports")
+				observe::Accepted => if frozen == Some(observe::BufferedShutdownReport(observe::Interrupted, observe::ExporterHealth(maximum, 0, 0, 0, observe::ProductionHealth(0, 0, 0)), observe::BufferedSummaryOutcome::NotAttempted)) and frozen_health == Some(observe::ExporterHealth(maximum, 0, 0, 0, observe::ProductionHealth(0, 0, 0))) and buffered_line_contains(attempted, "\"message\":\"saturating interruption\"") and buffered_unit_received(shutdown_waiting) and buffered_no_selected_unit(no_return)
+					Ok(())
+				else
+					Err("interrupted unsettled accounting overflowed, changed frozen health, or returned normally")
 				end
 				_ => Err("saturating interruption record was not admitted")
 			end

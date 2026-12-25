@@ -419,9 +419,11 @@ resolution and socket results. The bounded
 `standard-library-network-system-handler` loopback case checks real JVM host
 integration for port-zero listening, addresses, byte transfer, peer end,
 deadline and cancellation reuse, half-close, ownership rejection, and
-peer-observed listener and stream cleanup after normal return, propagated
-failure, and runtime unwind. Same-direction `Busy` observations establish that
-the interrupted accept, read, and backpressured write operations are in flight.
+peer-observed listener and stream cleanup after normal return and a returned
+failure. It also checks peer-observed cleanup when a located division failure
+propagates through public task join to the command boundary. Same-direction
+`Busy` observations establish that the interrupted accept, read, and
+backpressured write operations are in flight.
 The JVM lifecycle harness also checks that resource creation racing with scope
 cleanup cannot publish a listener or stream after its owner closes and that an
 uncommitted retry does not clear earlier lifecycle uncertainty. It also counts

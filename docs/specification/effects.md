@@ -2075,23 +2075,25 @@ fixed error signature, respectively.
 cancellation request has been recorded for the worker. Such a request takes
 precedence over a returned value and yields a cancelled `Err(JoinError)`.
 An observed worker cancellation also yields a cancelled `Err(JoinError)`.
-A worker contract failure or another worker failure outside the ordinary
-Veln runtime-failure boundary yields a non-cancelled `Err(JoinError)`.
-An ordinary runtime failure from the worker propagates as that failure, even
-if cancellation was requested for the worker. Failure message text does not
-change this classification.
+Every observed non-cancellation worker failure propagates from join with its
+original category, available source location, and cleanup-related context.
+This includes contract failures, host failures, and Veln runtime failures.
+A recorded cancellation request does not relabel such a failure. Failure
+message text does not change this classification. If a worker fails while
+joining a failed child, the original failure propagates through both joins and
+code following either join does not execute.
 
 If the join wait is interrupted without delivering cancellation to the
 waiting task, join returns a non-cancelled `Err(JoinError)`. If the wait
 delivers cooperative cancellation to the waiting task itself, that task
 unwinds through its own cleanup instead of returning a join result.
 
-If a task fails because of `Int` division by zero,
-`task::join` returns a non-cancelled `Err(JoinError)` without emitting a
-division diagnostic. This applies even to a division that would produce a
-[located diagnostic](execution.md#runtime-readiness-and-host-boundaries) if it
-reached the entry boundary as the primary failure. Remainder-by-zero and
-invalid-shift failures use the ordinary runtime-failure boundary.
+If a task fails because a binding supplies zero to `Int` division,
+`task::join` propagates the located division failure. If it reaches the entry
+boundary, the original [located diagnostic](execution.md#runtime-readiness-and-host-boundaries)
+remains available. Remainder-by-zero, invalid-shift, and contract failures use
+the same non-cancellation propagation rule while retaining their own
+categories.
 
 `task::join_error_is_cancelled` takes the `JoinError` value, not the task
 handle. It returns `true` for a cancelled join outcome and `false` for other
@@ -2099,7 +2101,8 @@ join errors. It does not wait, dispatch to a handler, or change the error or
 any task. A pure function can classify an error it receives; an expression
 that obtains the error still contributes its own effects. The
 companion tests in `crates/veln-stdlib/veln/host_effects.test.veln` exercise
-this distinction with cancellation and contract failure.
+this distinction with cancellation and an application error that remains a
+task value.
 
 `task::cancel` requests cancellation and returns `()` without waiting for the
 task. The first call that observes an incomplete task claims cancellation
@@ -2200,12 +2203,15 @@ described in the network and time sections.
 - Task join classification: `crates/veln-backend-jvm/test-support/JoinReturnedValueHarness.java`
   compares public join and the private HTTP/2 adapter for returned values
   (including an application `Err`), worker cancellation, and host-interrupted
-  waits. The scoped Veln network fake in the adjacent `join_returned_value.veln`
-  supplies a stream and listener owned by `net::system()`. The probe captures
-  the close trace before owner fallback. It expects no closes for returned
-  outcomes, with a stream-close then listener-close control when the adapter
-  propagates the worker's invalid-shift failure. The focused observer case
-  checks that failure before worker-result selection performs no closes.
+  waits. Public join also checks category and context preservation for contract,
+  runtime, and host failures, the same host-failure identity through a nested
+  join, and a worker failure observed after a cancellation request. The scoped
+  Veln network fake in the adjacent `join_returned_value.veln` supplies a stream
+  and listener owned by `net::system()`. The probe captures the close trace
+  before owner fallback. It expects no closes for returned outcomes, with a
+  stream-close then listener-close control when the adapter propagates the
+  worker's invalid-shift failure. The focused observer case checks that failure
+  before worker-result selection performs no closes.
 - Compiler-known signatures: `crates/veln-sema/src/standard_symbols/`.
 - Imported nominal payload identity through channel endpoint fields:
   [`inferred-call import tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/imports.rs)
