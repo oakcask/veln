@@ -430,7 +430,7 @@ pub(super) fn skip_json_value(bytes: &[u8], offset: usize, stop: usize) -> Optio
         b'"' => skip_json_string(bytes, offset, stop),
         b'{' => skip_json_container(bytes, offset, stop, b'{', b'}'),
         b'[' => skip_json_container(bytes, offset, stop, b'[', b']'),
-        b'-' | b'0'..=b'9' => skip_json_number(bytes, offset),
+        b'-' | b'0'..=b'9' => json_number_lexeme_end(bytes, offset),
         b'n' if bytes.get(offset..offset + 4) == Some(b"null") => Some(offset + 4),
         b't' if bytes.get(offset..offset + 4) == Some(b"true") => Some(offset + 4),
         b'f' if bytes.get(offset..offset + 5) == Some(b"false") => Some(offset + 5),
@@ -488,42 +488,4 @@ pub(super) fn skip_json_string(bytes: &[u8], mut offset: usize, stop: usize) -> 
         }
     }
     None
-}
-
-pub(super) fn skip_json_number(bytes: &[u8], mut offset: usize) -> Option<usize> {
-    if bytes.get(offset) == Some(&b'-') {
-        offset += 1;
-    }
-    match bytes.get(offset)? {
-        b'0' => offset += 1,
-        b'1'..=b'9' => {
-            offset += 1;
-            while matches!(bytes.get(offset), Some(b'0'..=b'9')) {
-                offset += 1;
-            }
-        }
-        _ => return None,
-    }
-    if bytes.get(offset) == Some(&b'.') {
-        offset += 1;
-        if !matches!(bytes.get(offset), Some(b'0'..=b'9')) {
-            return None;
-        }
-        while matches!(bytes.get(offset), Some(b'0'..=b'9')) {
-            offset += 1;
-        }
-    }
-    if matches!(bytes.get(offset), Some(b'e' | b'E')) {
-        offset += 1;
-        if matches!(bytes.get(offset), Some(b'+' | b'-')) {
-            offset += 1;
-        }
-        if !matches!(bytes.get(offset), Some(b'0'..=b'9')) {
-            return None;
-        }
-        while matches!(bytes.get(offset), Some(b'0'..=b'9')) {
-            offset += 1;
-        }
-    }
-    Some(offset)
 }

@@ -27,6 +27,44 @@ pub fn parse_json_value(source: &str) -> Result<JsonValue, String> {
     }
 }
 
+pub fn json_number_lexeme_end(bytes: &[u8], mut offset: usize) -> Option<usize> {
+    if bytes.get(offset) == Some(&b'-') {
+        offset += 1;
+    }
+    match bytes.get(offset)? {
+        b'0' => offset += 1,
+        b'1'..=b'9' => {
+            offset += 1;
+            while matches!(bytes.get(offset), Some(b'0'..=b'9')) {
+                offset += 1;
+            }
+        }
+        _ => return None,
+    }
+    if bytes.get(offset) == Some(&b'.') {
+        offset += 1;
+        if !matches!(bytes.get(offset), Some(b'0'..=b'9')) {
+            return None;
+        }
+        while matches!(bytes.get(offset), Some(b'0'..=b'9')) {
+            offset += 1;
+        }
+    }
+    if matches!(bytes.get(offset), Some(b'e' | b'E')) {
+        offset += 1;
+        if matches!(bytes.get(offset), Some(b'+' | b'-')) {
+            offset += 1;
+        }
+        if !matches!(bytes.get(offset), Some(b'0'..=b'9')) {
+            return None;
+        }
+        while matches!(bytes.get(offset), Some(b'0'..=b'9')) {
+            offset += 1;
+        }
+    }
+    Some(offset)
+}
+
 pub fn source_span_to_json(span: &SourceSpan) -> JsonValue {
     JsonValue::object([
         ("file", JsonValue::string(span.file.as_str())),
@@ -285,43 +323,12 @@ impl<'a> JsonParser<'a> {
 
     fn parse_number(&mut self) -> Result<String, String> {
         let start = self.offset;
-        self.consume_byte(b'-');
-        match self.peek_byte() {
-            Some(b'0') => {
-                self.offset += 1;
-                if matches!(self.peek_byte(), Some(b'0'..=b'9')) {
-                    return Err("invalid JSON number".to_string());
-                }
-            }
-            Some(b'1'..=b'9') => {
-                while matches!(self.peek_byte(), Some(b'0'..=b'9')) {
-                    self.offset += 1;
-                }
-            }
-            _ => return Err("invalid JSON number".to_string()),
+        let end = json_number_lexeme_end(self.source.as_bytes(), start)
+            .ok_or_else(|| "invalid JSON number".to_string())?;
+        if matches!(self.source.as_bytes().get(end), Some(b'0'..=b'9')) {
+            return Err("invalid JSON number".to_string());
         }
-        if self.consume_byte(b'.') {
-            let fraction_start = self.offset;
-            while matches!(self.peek_byte(), Some(b'0'..=b'9')) {
-                self.offset += 1;
-            }
-            if self.offset == fraction_start {
-                return Err("invalid JSON number".to_string());
-            }
-        }
-        if matches!(self.peek_byte(), Some(b'e' | b'E')) {
-            self.offset += 1;
-            if matches!(self.peek_byte(), Some(b'+' | b'-')) {
-                self.offset += 1;
-            }
-            let exponent_start = self.offset;
-            while matches!(self.peek_byte(), Some(b'0'..=b'9')) {
-                self.offset += 1;
-            }
-            if self.offset == exponent_start {
-                return Err("invalid JSON number".to_string());
-            }
-        }
+        self.offset = end;
         Ok(self.source[start..self.offset].to_string())
     }
 
@@ -477,5 +484,27 @@ mod tests {
         let error = parse_json_value("{} []").expect_err("trailing input should fail");
 
         assert_eq!(error, "unexpected trailing JSON input");
+    }
+
+    #[test]
+    fn json_number_lexeme_end_preserves_number_grammar_boundaries() {
+        for (name, source, start, expected) in [
+            ("zero", "0", 0, Some(1)),
+            ("negative integer", "-42,", 0, Some(3)),
+            ("fraction and exponent", "-12.5e+3]", 0, Some(8)),
+            ("offset", "[17]", 1, Some(3)),
+            ("leading zero stops before next digit", "01", 0, Some(1)),
+            ("empty", "", 0, None),
+            ("sign without integer", "-", 0, None),
+            ("fraction without digit", "1.", 0, None),
+            ("exponent without digit", "1e+", 0, None),
+            ("non-number", "true", 0, None),
+        ] {
+            assert_eq!(
+                json_number_lexeme_end(source.as_bytes(), start),
+                expected,
+                "{name}"
+            );
+        }
     }
 }
