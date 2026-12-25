@@ -394,33 +394,7 @@ fn http2_join_adapter_charges_only_admitted_stdio_inside_arguments() {
             )
         };
         let module = wrapper("");
-        let environment = TypeEnvironment::from_module(&module);
-        let mut effects = environment
-            .function_for(&module.functions[0])
-            .unwrap()
-            .effects
-            .clone();
-        effects.sort_unstable();
-        assert_eq!(effects, expected_effects);
-
-        if !expected_effects.is_empty() {
-            let surface = analyze_surface_module(&module);
-            let checked = lower_checked_surface_module(&module);
-            for diagnostics in [&surface, &checked.diagnostics] {
-                assert_eq!(
-                    diagnostics.len(),
-                    expected_effects.len(),
-                    "{diagnostics:#?}"
-                );
-                for label in expected_effects {
-                    assert!(
-                        diagnostics.iter().any(|d| d.id == "effect.missing_public"
-                            && d.message.contains(&format!("`{label}`"))),
-                        "missing `{label}` in {diagnostics:#?}"
-                    );
-                }
-            }
-        }
+        assert_wrapper_effect_requirements(&module, expected_effects);
 
         // Declare only the effects of admitted calls. This leaves the wrapper
         // unchanged for the isolated arity error.
@@ -433,35 +407,66 @@ fn http2_join_adapter_charges_only_admitted_stdio_inside_arguments() {
         assert!(surface.is_empty(), "{surface:#?}");
         let checked = lower_checked_surface_module(&complete);
         if let Some(count) = arity {
-            let ExprKind::Call { args, .. } = &adapter_call_expr(&complete, 0).kind else {
-                panic!("expected adapter call");
-            };
-            let ExprKind::Begin { body, .. } = &args[0].kind else {
-                panic!("expected worker argument block");
-            };
-            let BodyLineKind::Expr { expr } = &body[0].kind else {
-                panic!("expected println expression");
-            };
-            let [diagnostic] = checked.diagnostics.as_slice() else {
-                panic!(
-                    "expected only println arity, got {:#?}",
-                    checked.diagnostics
-                );
-            };
-            assert_eq!(diagnostic.id, "core.call_arity_mismatch");
-            assert_eq!(diagnostic.span.as_ref(), Some(&expr.span));
-            assert!(
-                diagnostic
-                    .message
-                    .contains(&format!("expects 1 argument(s), but got {count}")),
-                "{diagnostic:?}"
-            );
+            assert_println_arity(&complete, &checked.diagnostics, count);
             assert!(checked.ir.is_none());
         } else {
             assert!(checked.diagnostics.is_empty(), "{:#?}", checked.diagnostics);
             assert!(checked.ir.is_some());
         }
     });
+}
+
+fn assert_wrapper_effect_requirements(module: &SurfaceModule, expected_effects: &[&str]) {
+    let environment = TypeEnvironment::from_module(module);
+    let mut effects = environment
+        .function_for(&module.functions[0])
+        .unwrap()
+        .effects
+        .clone();
+    effects.sort_unstable();
+    assert_eq!(effects, expected_effects);
+
+    if !expected_effects.is_empty() {
+        let surface = analyze_surface_module(module);
+        let checked = lower_checked_surface_module(module);
+        for diagnostics in [&surface, &checked.diagnostics] {
+            assert_eq!(
+                diagnostics.len(),
+                expected_effects.len(),
+                "{diagnostics:#?}"
+            );
+            for label in expected_effects {
+                assert!(
+                    diagnostics.iter().any(|d| d.id == "effect.missing_public"
+                        && d.message.contains(&format!("`{label}`"))),
+                    "missing `{label}` in {diagnostics:#?}"
+                );
+            }
+        }
+    }
+}
+
+fn assert_println_arity(module: &SurfaceModule, diagnostics: &[Diagnostic], count: i64) {
+    let ExprKind::Call { args, .. } = &adapter_call_expr(module, 0).kind else {
+        panic!("expected adapter call");
+    };
+    let ExprKind::Begin { body, .. } = &args[0].kind else {
+        panic!("expected worker argument block");
+    };
+    let BodyLineKind::Expr { expr } = &body[0].kind else {
+        panic!("expected println expression");
+    };
+    let [diagnostic] = diagnostics else {
+        panic!("expected only println arity, got {:#?}", diagnostics);
+    };
+    assert_eq!(diagnostic.id, "core.call_arity_mismatch");
+    assert_eq!(diagnostic.span.as_ref(), Some(&expr.span));
+    assert!(
+        diagnostic
+            .message
+            .contains(&format!("expects 1 argument(s), but got {count}")),
+        "{diagnostic:?}"
+    );
 }
 
 #[test]

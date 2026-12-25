@@ -120,10 +120,11 @@ item type. The stream and listener arguments are checked against `NetStream`
 and `Option<NetListener>`, respectively.
 
 Only an admitted invocation adds `std::net::IO` and `concurrency` to the
-caller's effect requirements, including an inferred private signature. A
-wrong-arity call gives its arguments no parameter context. In a resolved
-three-argument call, the stream and listener keep their fixed parameter
-contexts even if another argument is rejected. For example, a listener
+caller's effect requirements, including an inferred private signature.
+Surface checking and argument effect inference give no parameter context to
+the arguments of a wrong-arity call. In a resolved three-argument call, the
+stream and listener keep their fixed parameter contexts even if another
+argument is rejected. For example, a listener
 expression can still use the expected `Option<NetListener>` type when the
 stream has the wrong type. Effects of independently valid argument
 expressions still count, but a rejected adapter call does not complete

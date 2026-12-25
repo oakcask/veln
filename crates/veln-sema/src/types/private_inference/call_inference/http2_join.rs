@@ -201,22 +201,7 @@ pub(super) fn infer_argument_builtin(
     let evidence = receive_evidence(segments, first.as_ref(), second.as_ref());
     let signature = type_effect_call_signature(callee, segments, expected, evidence)?;
     if is_stdio_call(segments) && context.checked_http2_argument_calls.is_some() {
-        let failures = *context.failures;
-        context.bindings.begin_inference_transaction();
-        let (recovery_only, admitted) = finish_private_monomorphic_arguments(
-            &signature.params,
-            signature.variadic.as_ref(),
-            args,
-            context,
-            failures,
-            None,
-        );
-        let outcome = PrivateExprInference {
-            recovery_only,
-            ..PrivateExprInference::successful(signature.return_type.clone())
-        };
-        record_argument_call(callee, signature, admitted, context);
-        return Some(outcome);
+        return Some(infer_stdio_argument_call(callee, args, signature, context));
     }
     Some(infer_private_fixed_call(
         &signature.params,
@@ -225,6 +210,31 @@ pub(super) fn infer_argument_builtin(
         args,
         context,
     ))
+}
+
+// Retain effect evidence only for an admitted stdio invocation.
+fn infer_stdio_argument_call(
+    callee: &Expr,
+    args: &[Expr],
+    signature: TypeCallSignature,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    let failures = *context.failures;
+    context.bindings.begin_inference_transaction();
+    let (recovery_only, admitted) = finish_private_monomorphic_arguments(
+        &signature.params,
+        signature.variadic.as_ref(),
+        args,
+        context,
+        failures,
+        None,
+    );
+    let outcome = PrivateExprInference {
+        recovery_only,
+        ..PrivateExprInference::successful(signature.return_type.clone())
+    };
+    record_argument_call(callee, signature, admitted, context);
+    outcome
 }
 
 pub(super) fn infer_applied_spawn_argument_call(
