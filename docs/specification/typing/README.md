@@ -1467,8 +1467,10 @@ when an opaque runtime type identity conflicts with a source declaration,
 the comparison remains unsupported. The rule checks the invocation, not
 waiting, cancellation or any runtime outcome. It does not cover the
 [private HTTP/2 join adapter](../prelude-helpers.md#compiler-known-descriptor-table).
-That adapter is checked by Rust semantic tests, not executable model
-certificates.
+The public join rule does not certify how that adapter checks its argument
+expressions or combines their effects with its invocation row. The
+[semantic tests listed with the adapter](../prelude-helpers.md#references)
+check those boundaries without an executable model certificate.
 
 ### Task cancellation invocations
 

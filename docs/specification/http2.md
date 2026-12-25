@@ -366,7 +366,9 @@ stream closes have completed. The service accepts another stream only after
 the current task and stream close succeed.
 When join returns a result, the server attempts one stream close. On a
 returned application, protocol, or join failure, it then attempts one listener
-close and does not accept another connection. A typed error from accept,
+close and does not accept another connection. If both closes succeed after a
+returned join error, the service returns `JoinFailure` with the accepted count,
+including the stream whose task failed. A typed error from accept,
 duplex-adapter read or write, stream close, or listener close returns
 `NetworkFailure` with the count at that boundary and the unchanged
 `net::NetError`. A typed stream-close error replaces the connection result and
@@ -421,10 +423,12 @@ request.
 
 On the first returned request-send, protocol, callback, or join failure,
 `request_endpoint_sequence` returns `Http2ClientServiceFailure` with the
-completed request count and attempts one close of the retained stream. A typed
-error from connect, duplex read or write, replacement close, or final close
-returns `NetworkFailure` with the unchanged `net::NetError` and the completed
-count at that boundary. A typed stream-close error replaces an earlier
+completed request count and attempts one close of the retained stream. If the
+close succeeds after a returned join error, the service returns `JoinFailure`
+with the count unchanged and does not send another request or reconnect. A
+typed error from connect, duplex read or write, replacement close, or final
+close returns `NetworkFailure` with the unchanged `net::NetError` and the
+completed count at that boundary. A typed stream-close error replaces an earlier
 client outcome and retains its completed count. The service owns the
 connected streams; the duplex adapter does not close them. A pure response
 handler leaves only `net::IO` and `concurrency` on the service expression. A

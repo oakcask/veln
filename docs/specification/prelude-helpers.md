@@ -73,13 +73,14 @@ For an `Int`-returning job, the worker argument can supply `Task<Int>` using
 `task::spawn(work)`, `task::spawn<Int>(work)`, or `task::spawn_with(work, 1)`
 for a job with an `Int` parameter. This also works when the spawn is in a
 block within the worker argument and that block yields the spawned task.
-Only the worker argument determines the adapter's item type. A `perform`
-worker expression can supply that type from the selected operation's declared
-result. The adapter does not complete a worker from an earlier binding or a
-separate function whose inferred type is already incomplete. Surface checking
-rejects a non-task operand or a task whose item type remains unresolved, even
-when the expected result specifies the item type. The second and third arguments must be assignable to
-`NetStream` and `Option<NetListener>`, respectively.
+A declared operation that returns `Task<Int>` can supply the worker through
+`perform`, either directly or through a local binding. If an earlier binding
+or a separate function has an independently incomplete task item, the call
+does not complete it. Reading that binding at the tail of a worker block does
+not change this rule. Surface checking rejects a non-task worker or an
+unresolved task item even when the expected result specifies the item type.
+The stream and listener arguments are checked against `NetStream` and
+`Option<NetListener>`, respectively.
 
 Only an admitted invocation requires `std::net::IO` and `concurrency`. An
 unresolved type-applied call, wrong arity, or rejected argument does not add
@@ -91,12 +92,15 @@ still contributes its own effects.
 
 A block in any of the three arguments can call a typed builtin before yielding
 its required value. Both public and inferred private bodies use the builtin's
-parameter types. For `task::spawn` and `task::spawn_with`, these types include
-the job's effect row, whether the job is a function name or an expression
-that produces a function. Spawning a job with `stdio` in a stream block
-retains `stdio` on the caller even when the block yields the stream rather
-than the task. This argument checking does not extend private inference
-outside the adapter arguments.
+parameter types. Inside these arguments, `task::spawn` and `task::spawn_with`
+use the type and effect row of the job, including when a block or a declared
+operation supplies the job function. If `perform` supplies the job, the
+spawn expression requires both the operation's nominal effect and the job's
+effects, in addition to `concurrency`. For example, spawning a job with
+`stdio` in a stream block requires `stdio` even when the block yields the
+stream rather than the task.
+This argument checking does not extend private inference outside the adapter
+arguments.
 
 A correctly typed block tail does not make up for a rejected call earlier in
 the block. For example, if the worker block creates a channel with
@@ -1084,6 +1088,7 @@ behavior rather than timings or allocation counts.
   `crates/veln-stdlib/veln/bytes.veln`.
 - Descriptor and lookup metadata: `crates/veln-sema/src/standard_symbols/` and
   `crates/veln-sema/src/source_less_lookup.rs`.
-- Private HTTP/2 join admission, Core result types, and effect inference
-  through private and public callers:
+- Private HTTP/2 join semantic tests distinguish a worker supplied by a
+  declared operation from a prior binding with an incomplete task item. They
+  check admission, checked Core result types, and effect inference in
   `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`.
