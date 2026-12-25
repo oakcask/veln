@@ -97,11 +97,14 @@ fn jvm_runtime_concurrent_cancellation_preserves_cleanup_before_join_when_java_i
 }
 
 #[test]
-fn jvm_runtime_joins_a_returned_value_after_worker_cancellation_when_java_is_available() {
+fn jvm_runtime_join_boundaries_preserve_values_and_typed_errors_without_closing_when_java_is_available()
+ {
     if jdk_is_unavailable() {
         return;
     }
-    let ir = lower_to_ir("pub fn main() -> ()\n  ()\nend\n");
+    let ir = lower_to_ir(include_str!(
+        "../../../test-support/join_returned_value.veln"
+    ));
     let program = generate_classfiles_with_entry(&ir, "main");
     let output = run_java_runtime_harness(
         "runtime-join-returned-value",
@@ -116,7 +119,7 @@ fn jvm_runtime_joins_a_returned_value_after_worker_cancellation_when_java_is_ava
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "join classified a returned value after cancellation\n"
+        "both join boundaries preserved returned values and typed errors without closing resources\n"
     );
 }
 

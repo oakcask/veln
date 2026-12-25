@@ -459,10 +459,16 @@ returned join error instead. An abrupt failure in the
 that unwinds the waiting service before it obtains the outcome does not
 start these close attempts. Abrupt failures elsewhere, such as in server
 accept or the client response callback, are also outside this join boundary.
-Once the service has selected the worker failure for propagation, task
-cancellation of the service task does not interrupt its close attempts. A
-close handler that spawns a separate task does not shield that task from its
-own cancellation. The protection ends before the enclosing unwind resumes.
+Once the service has selected the worker failure for propagation, pending
+cancellation does not prevent entry into an admitted close handler. When
+`net::system()` forwards that close to the resource's captured Network
+adapter, cancellation also does not prevent entry into that request handler.
+This entry rule does not skip subsequent cancellation checkpoints or
+interruptible waits. For example, cancellation can end a stream-close
+handler's channel wait without a sender. The server still attempts the
+listener close. The selected worker failure remains primary; cancellation
+that aborts a close is a related cleanup failure, not a replacement for the
+worker failure.
 
 A close attempt uses the active `net::IO` handler, with the ordinary
 [network ownership checks](standard-library-networking.md#network-operation-boundary).
@@ -499,8 +505,9 @@ On the server, stream close can start a child task, return normally, and leave
 listener close to join the child. If the child joins an independent failed
 worker and adds a note while unwinding, that failure and note enter the
 service diagnostic as listener-close failures, subject to the filter above.
-A separate join of the independent worker does not report the child's added
-note from service cleanup.
+The child can also finish unwinding after the service exits. Its own join
+reports the note it added; a separate join of the independent worker does
+not. The child remains independently cancellable.
 
 When an enclosing `defer` propagates a service failure, the ordinary cleanup
 diagnostic rules apply whether the primary failure or the failure from the
@@ -1068,11 +1075,13 @@ service API behavior:
   checks that the child's failure and defer note follow the service worker's
   existing note. The separate join in
   `examples/specification/run/http2-service-abrupt-close-handoff-independent-join-json/case.toml`
-  checks that the independent worker's failure has no added notes. Both
-  cases check stream close before listener close and no later accept.
+  checks that the independent worker's failure has no added notes. When the
+  child finishes after service exit, the `http2-service-abrupt-close-child-after-exit-*-json`
+  cases check both the child's retained note and the unchanged worker outcome.
 - The [JVM debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
-  check when cancellation is shielded and when cancellation or a failing
-  wait observer prevents the service from entering worker-failure cleanup.
+  distinguish cancellation before worker failure selection, pending
+  cancellation at close dispatch, and cancellation in an interruptible
+  close. A failing wait observer is a separate non-selection control.
 
 The CLI protocol suites cover command diagnostics rather than adapter API
 permutations. Representative frame, connection, and HPACK inputs live under

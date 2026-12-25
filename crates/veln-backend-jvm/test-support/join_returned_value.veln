@@ -1,0 +1,7 @@
+pub fn record_unexpected_close(trace: Sender<String>, resource: String) -> () effects [concurrency]
+	let _ = channel::send(trace, resource)
+end
+
+pub fn main() -> ()
+	()
+end

@@ -37,8 +37,8 @@ equals = 67
 path = "error.details.count_span"
 equals = {
   "file": "http2_service_effects.veln",
-  "start": {"line": 122, "column": 7, "offset": 5684},
-  "end": {"line": 122, "column": 15, "offset": 5692}
+  "start": {"line": 123, "column": 7, "offset": 5712},
+  "end": {"line": 123, "column": 15, "offset": 5720}
 }
 
 [[json_assert]]
@@ -49,8 +49,8 @@ equals = [
     "message": "Operator `<<` is here.",
     "span": {
       "file": "http2_service_effects.veln",
-      "start": {"line": 122, "column": 2, "offset": 5679},
-      "end": {"line": 122, "column": 15, "offset": 5692}
+      "start": {"line": 123, "column": 2, "offset": 5707},
+      "end": {"line": 123, "column": 15, "offset": 5720}
     }
   },
   { "kind": "cleanup_failure", "message": "invalid shift count 70 for operator `<<`; expected a value between 0 and 63" },

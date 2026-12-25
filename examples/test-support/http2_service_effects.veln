@@ -1,4 +1,5 @@
 use fake_effects
+use host_effects from "std"
 use http2::connection from "std"
 use http2::core from "std"
 use net from "std"
@@ -171,4 +172,87 @@ pub fn await_first_shared_shift_service(shared: Task<Int>, close_plan: fake_effe
 	let _ = task::spawn_with(run_signalling_service, { shared: shared, done: done.tx, close_plan: close_plan })
 	let _ = channel::recv(done.rx)
 	stdio::println("first service unwound")
+end
+
+type LateCloseChild
+	LateCloseChild(worker: Task<Int>, entered_defer: Sender<()>, release: Receiver<()>, unwound: Sender<()>)
+end
+
+fn join_inside_late_close_child(child: LateCloseChild) -> Int effects [concurrency, stdio]
+	match child
+		LateCloseChild(worker, entered_defer, release, unwound) => begin
+			# Signal only after the inner unwind has attached the defer failure.
+			defer channel::close(unwound)
+			begin
+				defer
+					channel::close(entered_defer)
+					let _ = channel::recv(release)
+					stdio::println("child defer released")
+					let count = 71
+					let _ = 1 << count
+				end
+				let _ = task::join(worker)
+				stdio::println("child join returned")
+			end
+			0
+		end
+	end
+end
+
+handler late_close_handoff(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, worker: Task<Int>, child: LateCloseChild, child_entered: Receiver<()>, handoff: Sender<Task<Int>>) for host_effects::Network effects [concurrency, fs, stdio]
+	request(operation, subject, bytes, remaining_ms, cancelled) => begin
+		if operation == "listen" or operation == "accept" or operation == "write" or operation == "read" or operation == "close_stream" or operation == "close_listener"
+			stdio::println(operation)
+		end
+		if operation == "read"
+			let _ = task::join(worker)
+		else if operation == "close_stream"
+			let task = task::spawn_with(join_inside_late_close_child, child)
+			# Stream close cannot return until the child is unwinding the joined failure.
+			let _ = channel::recv(child_entered)
+			let _ = channel::send(handoff, task)
+		end
+		handle perform host_effects::Network::request(operation, subject, bytes, remaining_ms, cancelled) with fake_effects::network(state)
+	end
+end
+
+fn run_service_with_late_close_child(context: { child : LateCloseChild, child_entered : Receiver<()>, handoff : Sender<Task<Int>>, unwound : Sender<()> }) -> () effects [concurrency, fs, net, time, stdio]
+	# Signal after the service's close sequence and network owner scope unwind.
+	defer channel::close(context.unwound)
+	defer channel::close(context.handoff)
+	let state = fake_effects::create_state({ "runtime": "production-loopback" })
+	let worker = spawn_shared_shift()
+	handle begin
+		match net::listen(net::Address(net::Tcp4, "127.0.0.1", 0))
+			Ok(listener) => begin
+				let _ = http2::connection::serve_tcp(listener, unexpected_abrupt_callback)
+				stdio::println("service returned")
+			end
+			Err(_) => stdio::println("cannot seed listener")
+		end
+	end with
+		late_close_handoff(state, worker, context.child, context.child_entered, context.handoff),
+		net::system()
+	end
+end
+
+## Release the child only after the service unwinds and wait for the child's defer failure to attach.
+pub fn await_child_after_service(worker: Task<Int>) -> Option<Task<Int>> effects [concurrency, fs, net, time, stdio]
+	let entered_defer = channel::bounded<()>(1)
+	let release = channel::bounded<()>(1)
+	let child_unwound = channel::bounded<()>(1)
+	let service_unwound = channel::bounded<()>(1)
+	let handoff = channel::bounded<Task<Int>>(1)
+	let child = LateCloseChild(worker, entered_defer.tx, release.rx, child_unwound.tx)
+	let _ = task::spawn_with(run_service_with_late_close_child, { child: child, child_entered: entered_defer.rx, handoff: handoff.tx, unwound: service_unwound.tx })
+	let _ = channel::recv(service_unwound.rx)
+	stdio::println("service unwound")
+	channel::close(release.tx)
+	match channel::recv(handoff.rx)
+		Some(task) => begin
+			let _ = channel::recv(child_unwound.rx)
+			Some(task)
+		end
+		None => None
+	end
 end

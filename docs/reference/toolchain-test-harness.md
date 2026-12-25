@@ -872,8 +872,11 @@ bash scripts/agent-test -p veln-cli --test toolchain_harness join_cancellation::
 ```
 
 The JDI launcher controls cancellation while awaiting the worker, just after
-selecting the failed worker's outcome, and during protected close. It also
-coordinates a wait observer that throws the same failure as the worker.
+selecting the failed worker's outcome, and while stream close is blocked in
+an interruptible receive. The blocked channel has no sender; cancellation
+must unblock the receive before the service attempts listener close and
+propagates the selected worker failure. The launcher also coordinates a
+wait observer that throws the same failure as the worker.
 The launcher records a marker when the requested debugger handshake succeeds.
 The Rust harness checks that marker in addition to the CLI case's trace and
 diagnostic assertions. In Rust CI, look for the `join_cancellation::` tests in

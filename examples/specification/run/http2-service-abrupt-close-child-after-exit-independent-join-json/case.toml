@@ -1,0 +1,38 @@
+# JVM join/unwind and CLI diagnostic contract: after stream close's child
+# unwinds past service exit, an independent rejoin sees no child defer note.
+# The paired child-join case checks that the note is not discarded.
+command = ["run", "--json", "main", "main.veln", "fixture_effects.veln", "fake_effects.veln", "http2_service_effects.veln"]
+exit = 1
+
+[requires]
+jdk = true
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "failed"
+
+[[json_assert]]
+path = "stdout"
+equals_file = "case-text/stdout.txt"
+
+[[json_assert]]
+path = "error.kind"
+equals = "runtime"
+
+[[json_assert]]
+path = "error.details.id"
+equals = "runtime.invalid_shift_count"
+
+[[json_assert]]
+path = "error.details.actual_count"
+equals = 70
+
+[[json_assert]]
+path = "error.related"
+equals = []

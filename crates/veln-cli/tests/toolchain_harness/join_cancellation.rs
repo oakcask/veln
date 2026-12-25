@@ -14,11 +14,11 @@ fn http2_client_service_abrupt_reuse_cleanup_json_cancelled_at_rethrow() {
 }
 
 #[test]
-fn http2_service_abrupt_join_cleanup_json_cancelled_during_close() {
+fn http2_service_cancelled_while_waiting_in_stream_close() {
     run_with_join_handshake(
-        "http2-service-abrupt-join-cleanup-json",
+        "http2-service-join-close-cancellation-json",
         "cancel-during-close",
-        "cancel_main",
+        "main",
     );
 }
 

@@ -5,53 +5,48 @@
     private static final ThreadLocal<TaskCancellation> CURRENT_TASK_CANCELLATION =
         new ThreadLocal<TaskCancellation>();
 
-    private static final ThreadLocal<Http2CloseScope> HTTP2_CLOSE_SCOPE = new ThreadLocal<>();
+    // Close handlers and tasks spawned by them can unwind through published
+    // task failures. A child's isolation lasts for its own execution, not
+    // just until the service that spawned it finishes closing resources.
+    private static final ThreadLocal<Boolean> ISOLATE_HTTP2_CLOSE_DIAGNOSTICS = new ThreadLocal<>();
 
-    // A Veln task spawned by a close handler inherits diagnostic isolation,
-    // but not cancellation protection. The scope spans all close attempts for
-    // this worker failure so one close can hand a child off to the next.
-    private static final class Http2CloseScope {
-        private final Http2CloseScope parent;
-        private volatile boolean active = true;
-
-        private Http2CloseScope(Http2CloseScope parent) {
-            this.parent = parent;
-        }
-    }
-
-    private static Http2CloseScope activeHttp2Close() {
-        Http2CloseScope scope = HTTP2_CLOSE_SCOPE.get();
-        while (scope != null && !scope.active) scope = scope.parent;
-        return scope;
+    private static boolean isolateHttp2CloseDiagnostics() {
+        return ISOLATE_HTTP2_CLOSE_DIAGNOSTICS.get() != null;
     }
 
     private static final class TaskCancellation {
         private final java.util.concurrent.atomic.AtomicBoolean delivered =
             new java.util.concurrent.atomic.AtomicBoolean(false);
         private volatile boolean requested;
-        private int failureCleanupDepth;
-        private boolean deferredInterrupt;
+        // Read and written only by this task's thread.
+        private boolean enteringHttp2CloseProvider;
+        private Http2CloseDispatch http2CloseDispatch;
 
-        private synchronized void request(Thread worker) {
+        private void request(Thread worker) {
             requested = true;
-            if (failureCleanupDepth != 0) deferredInterrupt = true;
-            else worker.interrupt();
+            worker.interrupt();
         }
+    }
 
-        // Interlock with request(): a pending or newly arriving task interrupt
-        // must not cut short close handlers after the worker failure is primary.
-        private synchronized void beginFailureCleanup() {
-            if (failureCleanupDepth++ == 0 && requested) {
-                deferredInterrupt = Thread.interrupted();
-            }
-        }
+    private static final class Http2CloseDispatch {
+        private final HandlerFrame owner;
+        private final Object resource;
+        private boolean forwarded;
 
-        private synchronized void endFailureCleanup() {
-            if (--failureCleanupDepth == 0 && deferredInterrupt) {
-                deferredInterrupt = false;
-                Thread.currentThread().interrupt();
-            }
+        private Http2CloseDispatch(HandlerFrame owner, Object resource) {
+            this.owner = owner;
+            this.resource = resource;
         }
+    }
+
+    private static boolean takeHttp2CloseForwarding(HandlerFrame owner, Object resource) {
+        TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
+        Http2CloseDispatch close = cancellation == null ? null : cancellation.http2CloseDispatch;
+        if (close == null || close.owner != owner || close.resource != resource || close.forwarded) {
+            return false;
+        }
+        close.forwarded = true;
+        return true;
     }
 
     private static final class TaskCancellationFailure extends RuntimeFailure {
@@ -65,9 +60,11 @@
     }
 
     private static void throwTaskCancellationIfRequested() {
-        TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
+        throwTaskCancellationIfRequested(CURRENT_TASK_CANCELLATION.get());
+    }
+
+    private static void throwTaskCancellationIfRequested(TaskCancellation cancellation) {
         if (cancellation != null
-            && cancellation.failureCleanupDepth == 0
             && cancellation.requested
             && cancellation.delivered.compareAndSet(false, true)) {
             Thread.interrupted();
@@ -76,7 +73,27 @@
     }
 
     public static void taskCancellationCheckpoint() {
-        throwTaskCancellationIfRequested();
+        TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
+        if (cancellation != null && cancellation.enteringHttp2CloseProvider) {
+            // Enter the provider for this already-selected close even if
+            // cancellation is pending. Do not clear the interrupt or skip
+            // any later checkpoint or interruptible operation in its body.
+            cancellation.enteringHttp2CloseProvider = false;
+            return;
+        }
+        throwTaskCancellationIfRequested(cancellation);
+    }
+
+    private static Object callHttp2CloseProvider(Fn provider, Object[] args) {
+        TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
+        if (cancellation == null) return provider.call(args);
+        boolean previous = cancellation.enteringHttp2CloseProvider;
+        cancellation.enteringHttp2CloseProvider = true;
+        try {
+            return provider.call(args);
+        } finally {
+            cancellation.enteringHttp2CloseProvider = previous;
+        }
     }
 
     private static boolean taskCanBeCancelled() {
@@ -87,10 +104,10 @@
         TaskCancellation cancellation,
         java.util.concurrent.Callable<Object> action
     ) {
-        Http2CloseScope http2Close = activeHttp2Close();
+        boolean isolateDiagnostics = isolateHttp2CloseDiagnostics();
         return new java.util.concurrent.FutureTask<Object>(() -> {
             CURRENT_TASK_CANCELLATION.set(cancellation);
-            if (http2Close != null) HTTP2_CLOSE_SCOPE.set(http2Close);
+            if (isolateDiagnostics) ISOLATE_HTTP2_CLOSE_DIAGNOSTICS.set(Boolean.TRUE);
             try {
                 return action.call();
             } catch (RuntimeFailure failure) {
@@ -99,7 +116,7 @@
                 failure.publishedTaskFailure = true;
                 throw failure;
             } finally {
-                if (http2Close != null) HTTP2_CLOSE_SCOPE.remove();
+                if (isolateDiagnostics) ISOLATE_HTTP2_CLOSE_DIAGNOSTICS.remove();
                 CURRENT_TASK_CANCELLATION.remove();
             }
         });
@@ -976,21 +993,16 @@
     private static RuntimeFailure closeHttp2AfterWorkerFailure(RuntimeFailure workerFailure, Object stream, Object listener) {
         RuntimeFailure primary = workerFailure.copyForHttp2Unwind();
         primary.containsHttp2Cleanup = true;
-        Http2CloseScope scope = new Http2CloseScope(activeHttp2Close());
-        TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
-        if (cancellation != null) cancellation.beginFailureCleanup();
+        boolean alreadyIsolated = isolateHttp2CloseDiagnostics();
+        ISOLATE_HTTP2_CLOSE_DIAGNOSTICS.set(Boolean.TRUE);
         try {
-            HTTP2_CLOSE_SCOPE.set(scope);
             primary = closeAfterWorkerFailure(primary, "close_stream", stream);
             Option listening = (Option) listener;
             if (listening.some) {
                 primary = closeAfterWorkerFailure(primary, "close_listener", listening.value);
             }
         } finally {
-            scope.active = false;
-            if (scope.parent == null) HTTP2_CLOSE_SCOPE.remove();
-            else HTTP2_CLOSE_SCOPE.set(scope.parent);
-            if (cancellation != null) cancellation.endFailureCleanup();
+            if (!alreadyIsolated) ISOLATE_HTTP2_CLOSE_DIAGNOSTICS.remove();
         }
         return primary;
     }
@@ -1000,7 +1012,7 @@
     ) {
         try {
             // This is the same ownership-checked dispatch as the source net facade.
-            perform("std::net::IO", operation, new Object[] { resource });
+            performHttp2Close(operation, resource);
         } catch (Throwable cleanup) {
             return (RuntimeFailure) attachCleanupFailure(primary, cleanup, true);
         }

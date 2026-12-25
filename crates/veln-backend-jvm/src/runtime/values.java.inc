@@ -720,6 +720,10 @@
     }
 
     private static Object invokeHandler(HandlerFrame frame, String operation, Object[] args) {
+        return invokeHandler(frame, operation, args, false);
+    }
+
+    private static Object invokeHandler(HandlerFrame frame, String operation, Object[] args, boolean http2Close) {
         Fn provider = frame.providers.get(operation);
         if (provider == null) throw new IllegalStateException("missing effect operation " + operation);
         Object[] providerArgs = new Object[frame.context.length + args.length];
@@ -728,7 +732,7 @@
         HandlerFrame previous = INVOKED_HANDLER.get();
         INVOKED_HANDLER.set(frame);
         try {
-            return provider.call(providerArgs);
+            return http2Close ? callHttp2CloseProvider(provider, providerArgs) : provider.call(providerArgs);
         } finally {
             if (previous == null) INVOKED_HANDLER.remove();
             else INVOKED_HANDLER.set(previous);
@@ -736,6 +740,14 @@
     }
 
     public static Object perform(String effect, String operation, Object[] args) {
+        return perform(effect, operation, args, false);
+    }
+
+    private static Object performHttp2Close(String operation, Object resource) {
+        return perform("std::net::IO", operation, new Object[] { resource }, true);
+    }
+
+    private static Object perform(String effect, String operation, Object[] args, boolean http2Close) {
         HandlerFrame frame = findHandler(effect);
         if (frame == null) throw new IllegalStateException("unhandled effect operation " + effect + "::" + operation);
         Object providerFailure = ioProviderLexicalDispatchFailure(effect, operation, args, frame);
@@ -747,12 +759,26 @@
         if (admittedOwner == null) IO_PROVIDER_ADMISSION_OWNER.remove();
         else IO_PROVIDER_ADMISSION_OWNER.set(admittedOwner);
         try {
+            if (http2Close) return invokeHttp2CloseHandler(frame, operation, args);
             return invokeHandler(frame, operation, args);
         } finally {
             if (previous == null) IO_PROVIDER_ADMISSION_OWNER.remove();
             else IO_PROVIDER_ADMISSION_OWNER.set(previous);
         }
     }
+
+    private static Object invokeHttp2CloseHandler(HandlerFrame frame, String operation, Object[] args) {
+        TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
+        if (cancellation == null) return invokeHandler(frame, operation, args);
+        Http2CloseDispatch previous = cancellation.http2CloseDispatch;
+        cancellation.http2CloseDispatch = new Http2CloseDispatch(frame, args[0]);
+        try {
+            return invokeHandler(frame, operation, args, true);
+        } finally {
+            cancellation.http2CloseDispatch = previous;
+        }
+    }
+
     public static Result ok(Object value) {
         return Result.ok(value);
     }

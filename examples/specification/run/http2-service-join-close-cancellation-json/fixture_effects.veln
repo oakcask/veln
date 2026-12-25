@@ -1,0 +1,44 @@
+use fake_effects
+use http2::connection from "std"
+use http2::core from "std"
+use net from "std"
+use stdio
+
+fn fail_in_worker(event: Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String>
+	let zero = http2::core::application_event_stream_id(event) - 1
+	let _ = 1 % zero
+	Err("unreachable worker result")
+end
+
+fn serve(listener: net::Listener) -> () effects [net::IO, concurrency, stdio]
+	let _ = http2::connection::serve_tcp(listener, fail_in_worker)
+	stdio::println("service returned")
+end
+
+fn cancel_in_close(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, closes: fake_effects::Http2CloseTrace, ready: Receiver<()>) -> Result<(), String> effects [net::IO, concurrency, stdio]
+	defer fake_effects::print_http2_join_cancellation_attempts(state, closes)
+	match net::listen(net::Address(net::Tcp4, "127.0.0.1", 0))
+		Ok(listener) => begin
+			let service = task::spawn_with(serve, listener)
+			let _ = channel::recv(ready)
+			task::cancel(service)
+			let _ = task::join(service)
+			stdio::println("join returned")
+			Ok(())
+		end
+		Err(_) => Err("cannot seed listener")
+	end
+end
+
+pub fn run_server() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
+	let request = "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000006040000000000000500008000000003010500000001828784"
+	let state = fake_effects::create_state({ "runtime": "production-loopback", "production_reads_hex": request })
+	let ready = channel::bounded<()>(1)
+	## Only the receiver is retained: no task can send or close this channel.
+	let blocked = channel::bounded<()>(0).rx
+	let closes = fake_effects::create_http2_close_trace()
+	handle cancel_in_close(state, closes, ready.rx) with
+		fake_effects::http2_join_cancellation_network(state, closes, true, Some({ ready: ready.tx, blocked: blocked }), fake_effects::http2_close_ok_reply(), fake_effects::http2_close_error_reply()),
+		net::system()
+	end
+end

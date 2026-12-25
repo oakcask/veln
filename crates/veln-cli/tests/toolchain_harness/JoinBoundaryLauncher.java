@@ -1,6 +1,7 @@
 import com.sun.jdi.Bootstrap;
 import com.sun.jdi.BooleanValue;
 import com.sun.jdi.Location;
+import com.sun.jdi.LongValue;
 import com.sun.jdi.Method;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
@@ -83,24 +84,22 @@ public class JoinBoundaryLauncher {
         var ready = next(vm, deadline, ClassPrepareEvent.class, "VelnRuntime class preparation");
         requests.deleteEventRequest(prepare);
         switch (variant) {
-            case "cancel" -> cancelAtWorkerCleanup(vm, deadline, ready, false);
+            case "cancel" -> cancelAtWorkerCleanup(vm, deadline, ready);
             case "cancel-waiter" -> cancelWaitingForWorker(vm, deadline, ready);
-            case "cancel-during-close" -> cancelAtWorkerCleanup(vm, deadline, ready, true);
+            case "cancel-during-close" -> cancelDuringStreamClose(vm, deadline, ready);
             case "observer" -> waitForFailedWorkerBeforeObserverJoin(vm, deadline, ready);
             default -> throw new IllegalArgumentException("unknown join boundary variant: " + variant);
         }
     }
 
     private static void cancelAtWorkerCleanup(
-        VirtualMachine vm, long deadline, Hit<ClassPrepareEvent> ready, boolean duringClose
+        VirtualMachine vm, long deadline, Hit<ClassPrepareEvent> ready
     ) throws Exception {
         var requests = vm.eventRequestManager();
         var runtime = ready.event().referenceType();
         Method cleanup = method(runtime, "closeHttp2AfterWorkerFailure", CLEANUP_ARGUMENTS);
         Method cancel = method(runtime, "taskCancel", TASK_ARGUMENT);
-        // Stop either before the guard starts or inside it, at the first owned close.
-        Method gate = duringClose ? method(runtime, "netSystemCloseStream", TASK_ARGUMENT) : cleanup;
-        var cleanupGate = breakpoint(gate.locationOfCodeIndex(0), null);
+        var cleanupGate = breakpoint(cleanup.locationOfCodeIndex(0), null);
         var cancelGate = breakpoint(cancel.locationOfCodeIndex(0), null);
         ready.set().resume();
 
@@ -114,10 +113,6 @@ public class JoinBoundaryLauncher {
         var parent = cancelHit.event().thread();
         var task = (ObjectReference) parent.frame(0).getArgumentValues().getFirst();
         var service = cleanupHit.event().thread();
-        if (duringClose) {
-            require(service.frames().stream().anyMatch(frame -> frame.location().method().equals(cleanup)),
-                "stream close must originate in protected worker failure cleanup");
-        }
         require(!parent.equals(service) && field(task, "thread").equals(service),
             "taskCancel must target the service stopped at the worker cleanup entry");
         var cancellation = (ObjectReference) field(task, "cancellation");
@@ -140,17 +135,72 @@ public class JoinBoundaryLauncher {
                 requests.deleteEventRequest(exit);
                 // Read the Java flag without invoking a method on the suspended
                 // service. An invocation could consume the pending interrupt.
-                require(interrupted(service) != duringClose,
-                    duringClose ? "taskCancel interrupted the protected stream close"
-                                : "taskCancel did not interrupt the service before protection");
-                // The fixture's first close now tests the interruptible
-                // rendezvous without another debugger stop on this thread.
+                require(interrupted(service), "post-selection cancellation did not interrupt the service");
+                // Resume with cancellation pending before the first close dispatch.
                 cleanupHit.set().resume();
                 returned.set().resume();
                 return;
             }
             returned.set().resume();
         }
+    }
+
+    private static void cancelDuringStreamClose(VirtualMachine vm, long deadline, Hit<ClassPrepareEvent> ready)
+        throws Exception {
+        var requests = vm.eventRequestManager();
+        var runtime = ready.event().referenceType();
+        var cancel = method(runtime, "taskCancel", TASK_ARGUMENT);
+        var cleanup = method(runtime, "closeHttp2AfterWorkerFailure", CLEANUP_ARGUMENTS);
+        var close = method(runtime, "netSystemCloseStream", TASK_ARGUMENT);
+        var receive = method(runtime, "channelRecv", TASK_ARGUMENT);
+        var cancelGate = breakpoint(cancel.locationOfCodeIndex(0), null);
+        ready.set().resume();
+
+        // The scoped fake signals the parent after recording stream close and
+        // releasing the trace state. The parent never releases the close wait.
+        var cancelling = next(vm, deadline, BreakpointEvent.class, "taskCancel after stream close began");
+        require(cancelling.event().request().equals(cancelGate), "expected the parent's taskCancel call");
+        var parent = cancelling.event().thread();
+        var target = (ObjectReference) parent.frame(0).getArgumentValues().getFirst();
+        var service = (ThreadReference) field(target, "thread");
+        require(!parent.equals(service), "expected the parent to cancel the service");
+        requests.deleteEventRequest(cancelGate);
+        while (service.status() != ThreadReference.THREAD_STATUS_WAIT) {
+            remainingMillis(deadline, "stream-close handler blocked in channel receive");
+        }
+        service.suspend();
+        try {
+            var frames = service.frames();
+            require(service.status() == ThreadReference.THREAD_STATUS_WAIT
+                    && frames.stream().anyMatch(frame -> frame.location().method().equals(cleanup))
+                    && frames.stream().anyMatch(frame -> frame.location().method().equals(close)),
+                "service must be waiting inside its selected stream close");
+            var receiver = frames.stream().filter(frame -> frame.location().method().equals(receive))
+                .findFirst().orElseThrow(() -> new IllegalStateException("stream close must wait in channelRecv"));
+            var channel = (ObjectReference) field((ObjectReference) receiver.getArgumentValues().getFirst(), "channel");
+            require(((LongValue) field(channel, "capacity")).value() == 0
+                    && ((LongValue) field(channel, "waitingReceivers")).value() == 1
+                    && !((BooleanValue) field(channel, "closed")).value()
+                    && !((BooleanValue) field(channel, "hasRendezvousValue")).value(),
+                "stream close must be actually waiting on the empty rendezvous channel");
+            require(!((BooleanValue) field((ObjectReference) field(target, "cancellation"), "requested")).value(),
+                "service was already cancelled while entering stream close");
+        } finally {
+            service.resume();
+        }
+
+        var throwsInRuntime = requests.createExceptionRequest(null, true, true);
+        throwsInRuntime.addClassFilter(runtime);
+        throwsInRuntime.addThreadFilter(service);
+        throwsInRuntime.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+        throwsInRuntime.enable();
+        cancelling.set().resume();
+        var thrown = next(vm, deadline, ExceptionEvent.class, "task cancellation in the stream-close wait");
+        require(thrown.event().exception().referenceType().name().equals("VelnRuntime$TaskCancellationFailure")
+                && service.frames().stream().anyMatch(frame -> frame.location().method().equals(receive)),
+            "the stream-close wait must unwind through task cancellation");
+        requests.deleteEventRequest(throwsInRuntime);
+        thrown.set().resume();
     }
 
     private static void cancelWaitingForWorker(VirtualMachine vm, long deadline, Hit<ClassPrepareEvent> ready)

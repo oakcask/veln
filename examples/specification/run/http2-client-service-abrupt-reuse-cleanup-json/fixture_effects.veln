@@ -8,13 +8,12 @@ fn client(context: { requests : List<Http2ClientRequest>, callback : fn(Http2Cli
 	stdio::println("service returned")
 end
 
-fn client_under_owner(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, requests: List<Http2ClientRequest>, handler: fn(Http2ClientResponse) -> Result<(), String> effects [stdio], cancel_at_join: Bool, probe: Sender<()>) -> () effects [net::IO, concurrency, stdio]
-	defer fake_effects::print_http2_attempts(state)
+fn client_under_owner(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, closes: fake_effects::Http2CloseTrace, requests: List<Http2ClientRequest>, handler: fn(Http2ClientResponse) -> Result<(), String> effects [stdio], cancel_at_join: Bool) -> () effects [net::IO, concurrency, stdio]
+	defer fake_effects::print_http2_join_cancellation_attempts(state, closes)
 	let context = { requests: requests, callback: handler }
 	if cancel_at_join
-		let service = task::spawn_with<(), { requests : List<Http2ClientRequest>, callback : fn(Http2ClientResponse) -> Result<(), String> effects [stdio] }>(client, context)
+		let service = task::spawn_with<(), {requests:List<Http2ClientRequest>, callback:fn(Http2ClientResponse)->Result<(), String>effects[stdio]}>(client, context)
 		task::cancel(service)
-		let _ = channel::send(probe, ())
 		let _ = task::join(service)
 	else
 		client(context)
@@ -23,15 +22,9 @@ end
 
 pub fn run_client(requests: List<Http2ClientRequest>, handler: fn(Http2ClientResponse) -> Result<(), String> effects [stdio], cancel_at_join: Bool) -> () effects [concurrency, fs, net, time, stdio]
 	let state = fake_effects::create_state({ "runtime": "production-loopback", "production_reads_hex": "00000004000000000000000101050000000189" })
-	## Zero capacity forces the first close to make an interruptible wait.
-	let probe = channel::bounded<()>(0)
-	let close_probe = if cancel_at_join
-		Some(probe)
-	else
-		None
-	end
-	handle client_under_owner(state, requests, handler, cancel_at_join, probe.tx) with
-		fake_effects::http2_abrupt_join_network(state, false, close_probe),
+	let closes = fake_effects::create_http2_close_trace()
+	handle client_under_owner(state, closes, requests, handler, cancel_at_join) with
+		fake_effects::http2_join_cancellation_network(state, closes, false, None, fake_effects::http2_close_ok_reply(), fake_effects::http2_close_error_reply()),
 		net::system()
 	end
 end

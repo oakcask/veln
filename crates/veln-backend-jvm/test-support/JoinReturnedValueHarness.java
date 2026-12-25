@@ -1,12 +1,23 @@
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class JoinReturnedValueHarness {
-    public static void main(String[] args) throws Exception {
-        checkJoins(spawn(() -> 7L), false, 7L);
-        checkJoins(spawn(() -> VelnRuntime.err("application error")), false, "application error");
+    private static final long TIMEOUT_SECONDS = 5;
 
+    public static void main(String[] args) throws Exception {
+        checkJoins("ordinary value", spawn(() -> 7L), true, 7L);
+        checkJoins("nested application Err", spawn(() -> VelnRuntime.err("application error")),
+            true, VelnRuntime.err("application error"));
+        checkJoins("value returned after cancellation", returnAfterCancellation(), false, "cancelled");
+        checkJoins("worker unwound by cancellation", unwindOnCancellation(), false, "cancelled");
+        checkInterruptedWaits();
+        System.out.println("both join boundaries preserved returned values and typed errors without closing resources");
+    }
+
+    private static Object returnAfterCancellation() throws Exception {
         var started = new CountDownLatch(1);
         var beforeReturn = new Object();
         Object task;
@@ -19,42 +30,162 @@ public final class JoinReturnedValueHarness {
                     return 7L;
                 }
             });
-            require(started.await(5, TimeUnit.SECONDS), "worker did not start");
+            require(started.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), "value worker did not start");
             VelnRuntime.taskCancel(task);
         }
+        Object returned = future(task).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        require(Long.valueOf(7).equals(returned), "worker did not return 7 after cancellation: " + returned);
+        return task;
+    }
+
+    private static Object unwindOnCancellation() throws Exception {
+        var started = new CountDownLatch(1);
+        var unwound = new CountDownLatch(1);
+        var channel = VelnRuntime.channelBounded(0L);
+        var receiver = VelnRuntime.recordField(channel, "rx");
+        Object task = spawn(() -> {
+            started.countDown();
+            try {
+                return VelnRuntime.channelRecv(receiver);
+            } finally {
+                unwound.countDown();
+            }
+        });
+        try {
+            require(started.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), "cancellable worker did not start");
+            VelnRuntime.taskCancel(task);
+            Object returned = future(task).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            throw new AssertionError("cancellable worker returned normally: " + returned);
+        } catch (ExecutionException failure) {
+            require(failure.getCause().getClass().getName().equals("VelnRuntime$TaskCancellationFailure"),
+                "worker must unwind via task cancellation: " + failure.getCause());
+            require(unwound.getCount() == 0, "worker did not unwind before publishing its outcome");
+        } finally {
+            // Release the backing JVM thread if the cancellation assertion fails.
+            VelnRuntime.channelClose(VelnRuntime.recordField(channel, "tx"));
+        }
+        return task;
+    }
+
+    private static void checkInterruptedWaits() throws Exception {
+        var release = new CountDownLatch(1);
+        Object task = spawn(() -> {
+            try {
+                require(release.await(3 * TIMEOUT_SECONDS, TimeUnit.SECONDS), "worker was not released");
+                return 7L;
+            } catch (InterruptedException interrupted) {
+                throw new AssertionError("a host wait interrupt reached the worker", interrupted);
+            }
+        });
+        try {
+            for (Join join : Join.values()) {
+                var failure = new AtomicReference<Throwable>();
+                // This is a plain JVM waiter, not a Veln task. It gets an
+                // interrupt but no task cancellation request is made.
+                var waiter = new Thread(() -> {
+                    try {
+                        checkJoin(join, "host-interrupted wait", task, false, "interrupted", true);
+                    } catch (Throwable error) {
+                        failure.set(error);
+                    }
+                }, join.method + "-interruption-probe");
+                waiter.setDaemon(true);
+                waiter.start();
+                awaitParkedJoin(waiter, join);
+                waiter.interrupt();
+                waiter.join(TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS));
+                require(!waiter.isAlive(), join + " did not return after host interruption");
+                if (failure.get() != null) throw new AssertionError(join + " interrupted wait failed", failure.get());
+                require(!future(task).isDone(), join + " interrupted the worker instead of just its own wait");
+            }
+        } finally {
+            release.countDown();
+        }
+        checkJoins("worker released after host-interrupted waits", task, true, 7L);
+    }
+
+    private static void awaitParkedJoin(Thread waiter, Join join) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
+        while (waiter.isAlive() && System.nanoTime() < deadline) {
+            if (waiter.getState() == Thread.State.WAITING) {
+                boolean inJoin = false;
+                boolean inGet = false;
+                for (var frame : waiter.getStackTrace()) {
+                    inJoin |= frame.getClassName().equals("VelnRuntime") && frame.getMethodName().equals(join.method);
+                    inGet |= frame.getClassName().equals("java.util.concurrent.FutureTask")
+                        && frame.getMethodName().equals("get");
+                }
+                if (inJoin && inGet) return;
+            }
+            Thread.yield();
+        }
+        throw new AssertionError(join + " never parked on the incomplete worker's future");
+    }
+
+    private static Future<?> future(Object task) throws Exception {
         var field = task.getClass().getDeclaredField("future");
         field.setAccessible(true);
-        var future = (Future<?>) field.get(task);
-        require(Long.valueOf(7).equals(future.get(5, TimeUnit.SECONDS)),
-            "worker did not complete normally after the cancellation request");
-        checkJoins(task, true, 7L);
-        System.out.println("join classified a returned value after cancellation");
+        return (Future<?>) field.get(task);
     }
 
     private static Object spawn(java.util.function.Supplier<Object> job) {
-        return VelnRuntime.taskSpawn(new VelnRuntime.Fn() {
-            public Object call(Object... ignored) { return job.get(); }
-        });
+        return VelnRuntime.taskSpawn((VelnRuntime.Fn) ignored -> job.get());
     }
 
-    private static void checkJoins(Object task, boolean cancelled, Object expected) {
-        checkResult("public join", VelnRuntime.taskJoin(task), cancelled, expected);
-        // No owned resource is used when the worker returned a value.
-        checkResult("HTTP/2 join adapter", VelnRuntime.http2JoinWithNetworkCleanup(task, null, null),
-            cancelled, expected);
+    private enum Join {
+        PUBLIC("taskJoin"), HTTP2("http2JoinWithNetworkCleanup");
+
+        private final String method;
+
+        Join(String method) { this.method = method; }
     }
 
-    private static void checkResult(String join, Object value, boolean cancelled, Object expected) {
+    private static void checkJoins(String scenario, Object task, boolean ok, Object expected) {
+        for (Join join : Join.values()) checkJoin(join, scenario, task, ok, expected, false);
+    }
+
+    private static void checkJoin(Join join, String scenario, Object task, boolean ok, Object expected,
+                                  boolean interrupted) {
+        String label = join + " / " + scenario;
+        var trace = VelnRuntime.channelBounded(2L);
+        var sender = VelnRuntime.recordField(trace, "tx");
+        // Use a scoped Veln probe to detect either close, even if a regression
+        // attempts cleanup and then still returns the expected typed result.
+        VelnRuntime.pushHandler("std::net::IO", new Object[] { "close_stream", "close_listener" },
+            new Object[] {
+                (VelnRuntime.Fn) ignored -> VelnProgram.fn_record_unexpected_close(sender, "stream"),
+                (VelnRuntime.Fn) ignored -> VelnProgram.fn_record_unexpected_close(sender, "listener")
+            }, new Object[0]);
+        Object value;
+        try {
+            value = join == Join.PUBLIC ? VelnRuntime.taskJoin(task)
+                : VelnRuntime.http2JoinWithNetworkCleanup(task, "stream", VelnRuntime.some("listener"));
+            require(Thread.interrupted() == interrupted, label + ": unexpected host interruption state");
+        } finally {
+            VelnRuntime.popHandler();
+        }
+        VelnRuntime.channelClose(sender);
+        Object attempt = VelnRuntime.channelRecv(VelnRuntime.recordField(trace, "rx"));
+        require("None".equals(attempt.toString()), label + ": attempted close: " + attempt);
+        checkResult(label, value, ok, expected);
+    }
+
+    private static void checkResult(String label, Object value, boolean ok, Object expected) {
         var result = (VelnRuntime.Result) value;
-        if (cancelled) {
-            require(!result.isOk() && Boolean.TRUE.equals(VelnRuntime.taskJoinErrorIsCancelled(result.value())),
-                join + " must report worker cancellation, got " + result);
-        } else if (expected instanceof Long) {
-            require(result.isOk() && expected.equals(result.value()), join + " must return Ok(7), got " + result);
+        require(result.isOk() == ok, label + ": unexpected result kind: " + result);
+        if (!ok) {
+            require(result.value().getClass().getName().equals("VelnRuntime$JoinErrorValue"),
+                label + ": expected a typed JoinError, got " + result);
+            require(expected.equals(result.value().toString()),
+                label + ": expected Err(" + expected + "), got " + result);
+            require(Boolean.valueOf("cancelled".equals(expected)).equals(VelnRuntime.taskJoinErrorIsCancelled(result.value())),
+                label + ": unexpected cancellation classification: " + result);
+        } else if (expected instanceof VelnRuntime.Result applicationError) {
+            require(result.value() instanceof VelnRuntime.Result inner && !inner.isOk()
+                    && applicationError.value().equals(inner.value()),
+                label + ": expected nested application Err, got " + result);
         } else {
-            require(result.isOk() && result.value() instanceof VelnRuntime.Result inner
-                && !inner.isOk() && expected.equals(inner.value()),
-                join + " must preserve the nested application Err, got " + result);
+            require(expected.equals(result.value()), label + ": expected Ok(" + expected + "), got " + result);
         }
     }
 

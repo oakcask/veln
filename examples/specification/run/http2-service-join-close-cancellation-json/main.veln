@@ -1,0 +1,5 @@
+use fixture_effects
+
+pub fn main() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
+	fixture_effects::run_server()
+end

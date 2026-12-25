@@ -474,14 +474,81 @@ pub fn print_http2_attempts(state: { tx : Sender<Dict<String, String>>, rx : Rec
 end
 
 type Http2StreamClose
-	TypedCloseError(probe: Option<{ tx : Sender<()>, rx : Receiver<()> }>)
+	TypedCloseError
 	ShiftCloseFailure
 	SharedWorkerFailure(task: Task<Int>, close_plan: Http2SharedClose)
 end
 
 ## Fail only the first close attempt so owner release can finish after the snapshot.
-pub handler http2_abrupt_join_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, server: Bool, close_probe: Option<{ tx : Sender<()>, rx : Receiver<()> }>) for host_effects::Network effects [concurrency, fs]
-	request(operation, subject, bytes, remaining_ms, cancelled) => request_http2_abrupt_join(state, server, TypedCloseError(close_probe), operation, subject, bytes, remaining_ms, cancelled)
+pub handler http2_abrupt_join_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, server: Bool) for host_effects::Network effects [concurrency, fs]
+	request(operation, subject, bytes, remaining_ms, cancelled) => request_http2_abrupt_join(state, server, TypedCloseError, operation, subject, bytes, remaining_ms, cancelled)
+end
+
+pub type Http2CloseTrace
+	pub Http2CloseTrace(tx: Sender<{ trace : String, stream : Bool, listener : Bool }>, rx: Receiver<{ trace : String, stream : Bool, listener : Bool }>)
+end
+
+pub fn create_http2_close_trace() -> Http2CloseTrace effects [concurrency]
+	let trace = channel::bounded<{trace:String, stream:Bool, listener:Bool}>(1)
+	let _ = channel::send(trace.tx, { trace: "", stream: false, listener: false })
+	Http2CloseTrace(trace.tx, trace.rx)
+end
+
+pub fn print_http2_join_cancellation_attempts(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, closes: Http2CloseTrace) -> () effects [concurrency, stdio]
+	print_http2_attempts(state)
+	match closes
+		Http2CloseTrace(tx, rx) => match channel::recv(rx)
+			Some(current) => begin
+				let _ = channel::send(tx, current)
+				stdio::print(current.trace)
+			end
+			None => ()
+		end
+	end
+end
+
+## Build transport replies outside the service task. Its first operations
+## after close dispatch are the trace update, not helper entry checkpoints.
+pub handler http2_join_cancellation_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, closes: Http2CloseTrace, server: Bool, close_wait: Option<{ ready : Sender<()>, blocked : Receiver<()> }>, ok_reply: { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String }, error_reply: { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String }) for host_effects::Network effects [concurrency, fs]
+	request(operation, subject, bytes, remaining_ms, cancelled) => if operation == "close_stream" or operation == "close_listener"
+		match closes
+			Http2CloseTrace(tx, rx) => match channel::recv(rx)
+				Some(current) => begin
+					let stream = operation == "close_stream"
+					let line = string::concat(operation, string::concat(" ", string::concat(subject, "\n")))
+					let _ = channel::send(tx, { trace: string::concat(current.trace, line), stream: current.stream or stream, listener: current.listener or not stream })
+					if stream and not current.stream
+						match close_wait
+							Some(gate) => begin
+								let _ = channel::send(gate.ready, ())
+								let _ = channel::recv(gate.blocked)
+								()
+							end
+							None => ()
+						end
+						error_reply
+					else
+						if not stream and server and not current.listener
+							let count = 65
+							let _ = 1 << count
+						end
+						ok_reply
+					end
+				end
+				None => error_reply
+			end
+		end
+	else
+		request_http2_abrupt_join(state, server, TypedCloseError, operation, subject, bytes, remaining_ms, cancelled)
+	end
+end
+
+pub fn http2_close_ok_reply() -> { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String }
+	success("", "", "")
+end
+
+pub fn http2_close_error_reply() -> { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String }
+	failure("", "", "", "forced_failure", "before_operation", 0, 0, 0, "fixture close failure")
 end
 
 ## The nested joins must not run the service's wait observer if the shared task is still running.
@@ -501,7 +568,7 @@ pub handler http2_join_observer_network(state: { tx : Sender<Dict<String, String
 		join_shared_failure(shared)
 		failure(subject, "", "", "forced_failure", "before_operation", 0, 0, 0, "shared join should rethrow")
 	else
-		request_http2_abrupt_join(state, true, TypedCloseError(None), operation, subject, bytes, remaining_ms, cancelled)
+		request_http2_abrupt_join(state, true, TypedCloseError, operation, subject, bytes, remaining_ms, cancelled)
 	end
 end
 
@@ -647,25 +714,10 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 		let count = 66
 		let _ = 1 << count
 		success("", "", "")
-	else if first_shared_read or (operation == "close_stream" and attempt == 1)
+	else if first_shared_read or operation == "close_stream" and attempt == 1
 		put(state, recorded)
 		match stream_close
-			TypedCloseError(probe) => begin
-				match probe
-					Some(gate) => match channel::recv(gate.rx)
-						Some(_) => ()
-						None => begin
-							## Unblock the parent and make the failed rendezvous visible
-							## as a related failure without replacing the worker failure.
-							channel::close(gate.tx)
-							let interrupted_close = 70
-							let _ = 1 << interrupted_close
-						end
-					end
-					None => ()
-				end
-				failure(subject, local(recorded, subject), peer(recorded, subject), "forced_failure", "before_operation", 0, 0, 0, "fixture close failure")
-			end
+			TypedCloseError => failure(subject, local(recorded, subject), peer(recorded, subject), "forced_failure", "before_operation", 0, 0, 0, "fixture close failure")
 			ShiftCloseFailure => begin
 				let count = 69
 				let _ = 1 << count

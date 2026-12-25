@@ -23,7 +23,7 @@ end
 pub fn run_server() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
 	let state = fake_effects::create_state({ "runtime": "production-loopback", "http2_fail_accept": "1" })
 	handle serve(state) with
-		fake_effects::http2_abrupt_join_network(state, true, None),
+		fake_effects::http2_abrupt_join_network(state, true),
 		net::system()
 	end
 end

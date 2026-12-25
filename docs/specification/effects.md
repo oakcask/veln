@@ -2102,10 +2102,8 @@ this distinction with cancellation and contract failure.
 task. The first call that observes an incomplete task claims cancellation
 atomically. Concurrent or later calls do not send another interruption,
 including while the task is running deferred cleanup. A call that observes an
-already completed task has no effect. The JVM normally interrupts the worker
-when it records the request. It can defer the interruption during
-[protected HTTP/2 close attempts](http2.md#propagated-worker-failures).
-Cancellation is cooperative, and
+already completed task has no effect. The JVM interrupts the worker when it
+records the request. Cancellation is cooperative, and
 [execution](execution.md#cleanup-failure-diagnostics) specifies cleanup
 completion before `task::join` reports worker cancellation.
 

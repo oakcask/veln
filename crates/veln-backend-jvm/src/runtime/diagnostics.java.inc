@@ -25,7 +25,7 @@
             if (retained.isEmpty()) return primary;
         }
         if (primary instanceof RuntimeFailure failure
-            && (activeHttp2Close() != null || diagnostic.containsHttp2Cleanup || failure.containsHttp2Cleanup)) {
+            && (isolateHttp2CloseDiagnostics() || diagnostic.containsHttp2Cleanup || failure.containsHttp2Cleanup)) {
             // A close can unwind through a previously joined task failure.
             // An enclosing defer can also nest a service failure under a
             // different shared failure. Do not change either stored outcome.

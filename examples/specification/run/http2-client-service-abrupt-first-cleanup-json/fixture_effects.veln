@@ -11,7 +11,7 @@ end
 pub fn run_client(requests: List<Http2ClientRequest>, callback: fn(Http2ClientResponse) -> Result<(), String> effects [stdio]) -> () effects [concurrency, fs, net, time, stdio]
 	let state = fake_effects::create_state({ "runtime": "production-loopback", "http2_fail_first_client_read": "1" })
 	handle client_under_owner(state, requests, callback) with
-		fake_effects::http2_abrupt_join_network(state, false, None),
+		fake_effects::http2_abrupt_join_network(state, false),
 		net::system()
 	end
 end
