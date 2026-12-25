@@ -98,31 +98,9 @@ pub(super) fn infer_argument_builtin(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<PrivateExprInference> {
     if task_creation_call(segments) {
-        // A job determines both the callable's types and its effect row. Use
-        // the checked operand, not a pure function-shaped default, and retain
-        // its admission and refusal facts when checking the whole spawn.
-        let failures = *context.failures;
-        context.bindings.begin_inference_transaction();
-        let job = args.first().map(|arg| context.infer_outcome(arg, None));
-        let signature = type_effect_call_signature(
-            callee,
-            segments,
-            expected,
-            job.as_ref().map(|outcome| &outcome.ty),
-        )
-        .expect("builtin task creation has a signature");
-        let recovery = finish_private_monomorphic_arguments(
-            &signature.params,
-            signature.variadic.as_ref(),
-            args,
-            context,
-            failures,
-            job,
-        );
-        return Some(
-            PrivateExprInference::successful(signature.return_type)
-                .with_required_input_refusal(recovery),
-        );
+        return Some(infer_spawn_argument_call(
+            segments, callee, args, expected, context,
+        ));
     }
 
     // Endpoints give the shared signature a shape, not admission. Check
@@ -149,6 +127,37 @@ pub(super) fn infer_argument_builtin(
         args,
         context,
     ))
+}
+
+fn infer_spawn_argument_call(
+    segments: &[String],
+    callee: &Expr,
+    args: &[Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    // A job determines both the callable's types and its effect row. Use
+    // the checked operand, not a pure function-shaped default, and retain
+    // its admission and refusal facts when checking the whole spawn.
+    let failures = *context.failures;
+    context.bindings.begin_inference_transaction();
+    let job = args.first().map(|arg| context.infer_outcome(arg, None));
+    let signature = type_effect_call_signature(
+        callee,
+        segments,
+        expected,
+        job.as_ref().map(|outcome| &outcome.ty),
+    )
+    .expect("builtin task creation has a signature");
+    let recovery = finish_private_monomorphic_arguments(
+        &signature.params,
+        signature.variadic.as_ref(),
+        args,
+        context,
+        failures,
+        job,
+    );
+    PrivateExprInference::successful(signature.return_type).with_required_input_refusal(recovery)
 }
 
 // The diagnostic replay recognizes the Task carrier from an earlier implicit

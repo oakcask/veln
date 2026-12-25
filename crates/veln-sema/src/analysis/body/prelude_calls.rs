@@ -79,11 +79,7 @@ impl<'a> FunctionChecker<'a> {
         let checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
 
-        let outer = std::mem::replace(&mut self.in_http2_join_arguments, true);
-        let task = self.infer_http2_join_worker(worker);
-        let (params, result) = http2_join_signature(Some(&task));
-        let actuals = self.check_http2_join_arguments(callee, args, &params, task);
-        self.in_http2_join_arguments = outer;
+        let (params, actuals, result) = self.infer_http2_join_operands(callee, args, worker);
         let annotations_accepted = self.end_annotation_query(annotations_before);
         let divisor_refused = self.divisor_refusals.evaluations != divisor_before;
         let admitted = crate::types::admission::admit(
@@ -105,6 +101,20 @@ impl<'a> FunctionChecker<'a> {
             self.retain_call_divisor_refusal(expr);
         }
         result
+    }
+
+    fn infer_http2_join_operands(
+        &mut self,
+        callee: &Expr,
+        args: &[Expr],
+        worker: &Expr,
+    ) -> (Vec<Type>, Vec<Type>, Type) {
+        let outer = std::mem::replace(&mut self.in_http2_join_arguments, true);
+        let task = self.infer_http2_join_worker(worker);
+        let (params, result) = http2_join_signature(Some(&task));
+        let actuals = self.check_http2_join_arguments(callee, args, &params, task);
+        self.in_http2_join_arguments = outer;
+        (params, actuals, result)
     }
 
     fn infer_http2_join_worker(&mut self, worker: &Expr) -> Type {
