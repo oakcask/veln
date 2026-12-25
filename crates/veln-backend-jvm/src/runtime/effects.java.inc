@@ -699,14 +699,11 @@
     }
     private static String optionalEndpoint(String value) { return value.isEmpty() ? null : value; }
     private static Object rawNetworkRequest(HandlerFrame adapter, String operation, String subject, Object bytes, Object deadline, Object token) {
-        return rawNetworkRequest(adapter, operation, subject, bytes, deadline, token, false);
-    }
-    private static Object rawNetworkRequest(HandlerFrame adapter, String operation, String subject, Object bytes, Object deadline, Object token, boolean http2Close) {
         long remaining = deadline == null ? -1L : deadlineRemainingNanos(deadline) / 1000000L;
         return invokeHandler(adapter, "request", new Object[] {
             operation, subject, bytes, Long.valueOf(remaining),
             Boolean.valueOf(token != null && asCancelToken(token).cancelled)
-        }, http2Close);
+        });
     }
     private static RuntimeFailure networkReplyFailure(Object reply, String operation, String subject) {
         if (operation.equals("receive") || operation.equals("send"))
@@ -731,20 +728,10 @@
     }
     private static Object networkRequest(HandlerFrame adapter, String operation, String subject, Object bytes, Object deadline, Object token) {
         Object reply = rawNetworkRequest(adapter, operation, subject, bytes, deadline, token);
-        return checkedNetworkReply(reply, operation, subject);
-    }
-    private static Object checkedNetworkReply(Object reply, String operation, String subject) {
         if (replyText(reply, "status").equals("error")) {
             throw networkReplyFailure(reply, operation, subject);
         }
         return reply;
-    }
-    private static void netSystemCloseAdapter(HandlerFrame owner, Object resource, HandlerFrame adapter, String operation, String subject) {
-        // net::system is a forwarding provider. Admit the same selected close
-        // once at its captured Network adapter too, never a nested or fallback close.
-        boolean http2Close = takeHttp2CloseForwarding(owner, resource);
-        Object reply = rawNetworkRequest(adapter, operation, subject, emptyNetworkBytes(), null, null, http2Close);
-        checkedNetworkReply(reply, operation, subject);
     }
     private static Object listenerRequest(NetListener listener, String operation, Object deadline, Object token) {
         return networkRequest(listener.adapter, operation, listener.address, emptyNetworkBytes(), deadline, token);
@@ -1657,8 +1644,7 @@
         synchronized (listener.lifecycleLock) {
             if (listener.systemClosed) return ok(UNIT);
             try {
-                if (listener.adapter == null) netCloseListener(listener);
-                else netSystemCloseAdapter(owner, listener, listener.adapter, "close_listener", listener.address);
+                netCloseListener(listener);
                 listener.systemClosed = true;
                 listener.closeUncertain = false;
                 netSystemReleaseResource(owner, listener);
@@ -1814,8 +1800,7 @@
         synchronized (stream.lifecycleLock) {
             if (stream.systemClosed) return ok(UNIT);
             try {
-                if (stream.adapter == null) netCloseStream(stream);
-                else netSystemCloseAdapter(owner, stream, stream.adapter, "close_stream", stream.id);
+                netCloseStream(stream);
                 stream.systemClosed = true; stream.closeUncertain = false;
                 stream.readShutdown = true; stream.writeShutdown = true;
                 netSystemReleaseResource(owner, stream);

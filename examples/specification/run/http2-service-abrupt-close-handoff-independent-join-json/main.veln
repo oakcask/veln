@@ -1,5 +1,0 @@
-use fixture_effects
-
-pub fn main() -> Int effects [concurrency, fs, net, time, stdio]
-	fixture_effects::join_worker()
-end

@@ -134,10 +134,8 @@ shared [typed-IR folding boundary](types.md#closed-scalar-expression-folding).
 
 For a general runtime failure without a runtime expectation, human `test`
 prints `not ok NAME` to stdout and reports the process exit status on stderr.
-It does not replay the JVM's captured stderr. For example, it does not show
-the located division diagnostic or the close notes from a
-[propagated HTTP/2 worker failure](http2.md#propagated-worker-failures).
-See the [test JSON failure record](test-json.md#cases) and
+It does not replay the JVM's captured stderr, so it does not show the located
+division diagnostic. See the [test JSON failure record](test-json.md#cases) and
 [stdio events](test-json.md#stdio-events) for how `test --json` reports the same
 failure.
 When a doctest expects a runtime failure, the verdict depends on whether the

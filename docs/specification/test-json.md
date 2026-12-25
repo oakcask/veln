@@ -157,16 +157,15 @@ count outside `0..63`, and that failure reaches the runner. If
 itself fail the case.
 
 For a general runtime failure, the runner records `kind: "runtime"`,
-`details: {}`, and a message reporting the process exit status. Unlike
-[`veln run --json`](run-json.md#runtime-failures), it does not project the JVM's
-runtime and cleanup diagnostic traces into this failure record. This applies
-to located arithmetic diagnostics and to the worker diagnostic and close
-notes from a [propagated HTTP/2 worker failure](http2.md#propagated-worker-failures)
-reported as a general runtime failure. The [stdio events](#stdio-events) rule applies
-to all captured stderr: diagnostic text appears in the aggregate stderr event
-only if the stdio trace is absent or empty. The example at
-`examples/specification/test/integer-division-zero-json/case.toml` checks this
-fallback and the failure record using a located division diagnostic.
+`details: {}`, and a message reporting the process exit status.
+Unlike [`veln run --json`](run-json.md#runtime-failures), the test JSON boundary
+does not project `runtime.division_by_zero`, `runtime.remainder_by_zero`, or
+`runtime.invalid_shift_count` detail records. For an uncaught ordinary `Int`
+division by zero, the JVM writes the human-readable located failure to stderr.
+That diagnostic is included in the aggregate stderr event only if the stdio
+trace is absent or empty. The example at
+`examples/specification/test/integer-division-zero-json/case.toml` checks the
+failure details and aggregate stderr without a stdio trace.
 
 When a test or doctest returns `Err(value)`, the record has `kind: "result"`.
 Its `details` use `kind: "result"` and `phase: "runtime"` and include `value`,
@@ -292,8 +291,8 @@ list in observed operation order. If cleanup fails after a successful body,
 the observed failure record has `kind: "runtime"`. If a contract failure is
 already primary, the observed record keeps `kind: "contract"` while the case
 retains the cleanup events. The
-[cleanup failure rules](execution.md#cleanup-failure-diagnostics)
-define which failure stays primary. The checked
+[execution boundary](execution.md#runtime-readiness-and-host-boundaries)
+defines cleanup ordering and failure precedence. The checked
 [`multiple-handler-cleanup-failure-precedence`](../../examples/specification/test/multiple-handler-cleanup-failure-precedence/)
 case exercises both outcomes through serial `veln test --json` execution.
 When a spawned task is cancelled, output from its cleanup remains in the

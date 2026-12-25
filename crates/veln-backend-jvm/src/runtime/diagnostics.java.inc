@@ -1,126 +1,43 @@
-    public static Throwable attachCleanupFailure(Throwable primary, Throwable cleanup) {
-        return attachCleanupFailure(primary, cleanup, false);
+    public static void attachCleanupFailure(Throwable primary, Throwable cleanup) {
+        attachCleanupFailure(primary, primary, cleanup);
     }
 
-    private static Throwable attachCleanupFailure(
-        Throwable primary, Throwable cleanup, boolean http2Close
-    ) {
-        if (primary == cleanup) return primary;
-        CleanupDiagnostic diagnostic = cleanupDiagnostic(primary, cleanup);
-        java.util.List<Throwable> retained = null;
-        if (http2Close) {
-            // Walk every child before filtering. A copied note is redundant,
-            // but a new snapshot of the same failure is a new close note.
-            java.util.List<Throwable> notes = cleanupRelatedFailures(primary, new Throwable[] { diagnostic });
-            java.util.Set<Throwable> reported = reportedCleanupSnapshots(primary);
-            Object rootOrigin = runtimeFailureOrigin(primary);
-            if (notes.removeIf(note -> runtimeFailureOrigin(note) == rootOrigin
-                || !reported.add(cleanupSnapshot(note)))) {
-                if (notes.isEmpty()) return primary;
-                retained = notes;
-            }
-        } else if (primary instanceof RuntimeFailure failure
-            && failure.diagnosticOrigin == runtimeFailureOrigin(cleanup)) {
-            retained = newCleanupNotes(primary, diagnostic);
-            if (retained.isEmpty()) return primary;
+    private static void attachCleanupFailure(Throwable primary, Throwable original, Throwable cleanup) {
+        if (cleanup == original || cleanup == primary) {
+            return;
         }
-        if (primary instanceof RuntimeFailure failure
-            && (isolateHttp2CloseDiagnostics() || diagnostic.containsHttp2Cleanup || failure.containsHttp2Cleanup)) {
-            // A close can unwind through a previously joined task failure.
-            // An enclosing defer can also nest a service failure under a
-            // different shared failure. Do not change either stored outcome.
-            RuntimeFailure writable = failure.publishedTaskFailure ? failure.copyForHttp2Unwind() : failure;
-            writable.containsHttp2Cleanup = true;
-            primary = writable;
-        }
-        if (retained == null) {
-            primary.addSuppressed(diagnostic);
-        } else {
-            // Keep every new note where it was visited, even when one of its
-            // ancestors repeated the worker. Do not change shared snapshots.
-            for (Throwable note : retained) {
-                primary.addSuppressed(CleanupDiagnostic.retained(note));
-            }
-        }
-        return primary;
-    }
-
-    private static java.util.List<Throwable> newCleanupNotes(Throwable primary, CleanupDiagnostic rejoin) {
-        // Copies of the same failure must not self-attach. Merge only new
-        // related snapshots, not distinct defer registrations by failure origin.
-        java.util.List<Throwable> notes = cleanupRelatedFailures(primary, rejoin.getSuppressed());
-        if (notes.isEmpty()) return notes;
-        java.util.Set<Throwable> reported = reportedCleanupSnapshots(primary);
-        notes.removeIf(note -> !reported.add(cleanupSnapshot(note)));
-        return notes;
-    }
-
-    private static Object runtimeFailureOrigin(Throwable failure) {
-        if (failure instanceof RuntimeFailure runtime) return runtime.diagnosticOrigin;
-        if (failure instanceof CleanupDiagnostic diagnostic) return diagnostic.origin;
-        return null;
-    }
-
-    private static java.util.Set<Throwable> reportedCleanupSnapshots(Throwable primary) {
-        java.util.Set<Throwable> reported = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        for (Throwable note : cleanupRelatedFailures(primary)) reported.add(cleanupSnapshot(note));
-        return reported;
-    }
-
-    private static CleanupDiagnostic cleanupDiagnostic(Throwable primary, Throwable cleanup) {
         java.util.IdentityHashMap<Throwable, CleanupDiagnostic> converted =
             new java.util.IdentityHashMap<Throwable, CleanupDiagnostic>();
         java.util.ArrayDeque<Throwable> pending = new java.util.ArrayDeque<Throwable>();
-        CleanupDiagnostic diagnostic = new CleanupDiagnostic(cleanup);
+        CleanupDiagnostic diagnostic = new CleanupDiagnostic(cleanup.getMessage());
         converted.put(cleanup, diagnostic);
         pending.push(cleanup);
         while (!pending.isEmpty()) {
             Throwable source = pending.pop();
             CleanupDiagnostic target = converted.get(source);
             for (Throwable nested : source.getSuppressed()) {
-                if (nested == primary) continue;
-                if (nested instanceof CleanupDiagnostic note) {
-                    target.addSuppressed(note);
-                    diagnostic.containsHttp2Cleanup |= note.containsHttp2Cleanup;
+                if (nested == original || nested == primary) {
+                    continue;
+                }
+                if (nested instanceof CleanupDiagnostic) {
+                    target.addSuppressed(nested);
                     continue;
                 }
                 CleanupDiagnostic nestedDiagnostic = converted.get(nested);
                 if (nestedDiagnostic == null) {
-                    nestedDiagnostic = new CleanupDiagnostic(nested);
-                    diagnostic.containsHttp2Cleanup |= nestedDiagnostic.containsHttp2Cleanup;
+                    nestedDiagnostic = new CleanupDiagnostic(nested.getMessage());
                     converted.put(nested, nestedDiagnostic);
                     pending.push(nested);
                 }
                 target.addSuppressed(nestedDiagnostic);
             }
         }
-        return diagnostic;
+        primary.addSuppressed(diagnostic);
     }
 
     private static final class CleanupDiagnostic extends Throwable {
-        private final Object origin;
-        // Set only on a leaf projected from a filtered branch. It still
-        // represents the same defer snapshot if that snapshot appears elsewhere.
-        private final CleanupDiagnostic originalSnapshot;
-        private boolean containsHttp2Cleanup;
-
-        private CleanupDiagnostic(Throwable source) {
-            super(source.getMessage(), null, true, false);
-            this.origin = runtimeFailureOrigin(source);
-            this.originalSnapshot = null;
-            this.containsHttp2Cleanup = source instanceof RuntimeFailure failure && failure.containsHttp2Cleanup;
-        }
-
-        private static CleanupDiagnostic retained(Throwable source) {
-            CleanupDiagnostic note = (CleanupDiagnostic) source;
-            return new CleanupDiagnostic(note.originalSnapshot == null ? note : note.originalSnapshot);
-        }
-
-        private CleanupDiagnostic(CleanupDiagnostic originalSnapshot) {
-            super(originalSnapshot.getMessage(), null, false, false);
-            this.origin = originalSnapshot.origin;
-            this.originalSnapshot = originalSnapshot;
-            this.containsHttp2Cleanup = true;
+        private CleanupDiagnostic(String message) {
+            super(message, null, true, false);
         }
     }
 
@@ -209,39 +126,28 @@
     }
 
     private static java.util.List<Throwable> cleanupRelatedFailures(Throwable failure) {
-        return cleanupRelatedFailures(failure, failure.getSuppressed());
-    }
-
-    private static java.util.List<Throwable> cleanupRelatedFailures(Throwable primary, Throwable[] direct) {
         java.util.ArrayList<Throwable> related = new java.util.ArrayList<Throwable>();
         java.util.ArrayDeque<Throwable> pending = new java.util.ArrayDeque<Throwable>();
-        java.util.Set<Throwable> visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        java.util.Set<Throwable> reported = null;
-        visited.add(primary);
-        pushCleanupNotes(pending, direct);
+        java.util.Set<Throwable> seen = java.util.Collections.newSetFromMap(
+            new java.util.IdentityHashMap<Throwable, Boolean>()
+        );
+        seen.add(failure);
+        Throwable[] direct = failure.getSuppressed();
+        for (int index = direct.length - 1; index >= 0; index -= 1) {
+            pending.push(direct[index]);
+        }
         while (!pending.isEmpty()) {
             Throwable next = pending.pop();
-            if (!visited.add(next)) continue;
-            Throwable snapshot = cleanupSnapshot(next);
-            if (snapshot != next && reported == null) {
-                reported = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-                reported.addAll(related);
+            if (!seen.add(next)) {
+                continue;
             }
-            if (reported == null || reported.add(snapshot)) related.add(next);
-            pushCleanupNotes(pending, next.getSuppressed());
+            related.add(next);
+            Throwable[] nested = next.getSuppressed();
+            for (int index = nested.length - 1; index >= 0; index -= 1) {
+                pending.push(nested[index]);
+            }
         }
         return related;
-    }
-
-    private static Throwable cleanupSnapshot(Throwable note) {
-        if (note instanceof CleanupDiagnostic diagnostic && diagnostic.originalSnapshot != null) {
-            return diagnostic.originalSnapshot;
-        }
-        return note;
-    }
-
-    private static void pushCleanupNotes(java.util.ArrayDeque<Throwable> pending, Throwable[] notes) {
-        for (int index = notes.length - 1; index >= 0; index -= 1) pending.push(notes[index]);
     }
 
     private static void recordCleanupFailures(java.util.List<Throwable> failures) {

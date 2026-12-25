@@ -1,7 +1,7 @@
 ---
 role: reference
 authority: normative
-update-when: The standard-library test placement or helper naming policy, CLI integration harness discovery inventory, manifest grammar, common JSON assertion operations, file assertion operations, binary-fixture schema-reference resolution, structured JSON-RPC input directives, interactive protocol response references, identity selectors, source-derived ranges, interactive MCP cursor directive, decoded LSP or MCP JSON Pointer token model, decoded MCP JSONL output assertion model, scoped Veln effect fixture support, fixture command timeout or process-tree termination behavior, fixture diagnostics, semantic case baseline, saved-navigation cross-adapter conformance contract or executable evidence, manifest authoring policy, case-text fixture sidecar or fixed-offset source fixture checkout convention, workspace-file URI directive convention, source-error guard evidence, or debugger evidence for JVM HTTP/2 join cancellation and observer failure changes.
+update-when: The standard-library test placement or helper naming policy, CLI integration harness discovery inventory, manifest grammar, common JSON assertion operations, file assertion operations, binary-fixture schema-reference resolution, structured JSON-RPC input directives, interactive protocol response references, identity selectors, source-derived ranges, interactive MCP cursor directive, decoded LSP or MCP JSON Pointer token model, decoded MCP JSONL output assertion model, scoped Veln effect fixture support, fixture command timeout or process-tree termination behavior, fixture diagnostics, semantic case baseline, saved-navigation cross-adapter conformance contract or executable evidence, manifest authoring policy, case-text fixture sidecar or fixed-offset source fixture checkout convention, workspace-file URI directive convention, or source-error guard evidence changes.
 ---
 
 # Toolchain Test Harness
@@ -18,9 +18,8 @@ reference for test organization, not a source for command behavior.
 
 ## Read When
 
-- When a behavior must be checked through the public CLI, use the
-  [placement policy](#test-placement-policy) for cases in
-  `crates/veln-cli/tests/toolchain_cases/` or `examples/specification/`.
+- Add a case under `toolchain_cases/` when behavior must be checked through the
+  public CLI.
 - Change this harness when a manifest needs a reusable assertion shape, command
   environment, repeated invocation, or fixture setup rule.
 - JVM backend fixtures exercise the implemented bytecode path by default.
@@ -140,12 +139,12 @@ fails every generated case with added or removed descriptors and directs the
 maintainer to rebuild the harness.
 
 The `runtime_inventory_barrier_*`, `toolchain_policy_preflight_*`, and
-`synthetic_policy_guard_*` tests in the `toolchain_harness` test target are
-the executable evidence for stale generated inventory, shared policy
-preflight, and before-lifecycle ordering. The stale generated inventory test
-exercises the generated-case entry path, so the production guard reaches the
-runtime inventory comparison before skip evaluation, fixture copying, resource
-loading, or command execution.
+`synthetic_policy_guard_*` tests in `toolchain_harness.rs` are the executable
+evidence for stale generated inventory, shared policy preflight, and
+before-lifecycle ordering. The stale generated inventory test exercises the
+generated-case entry path, so the production guard reaches the runtime
+inventory comparison before skip evaluation, fixture copying, resource loading,
+or command execution.
 
 Cases are grouped by command or behavior area. The harness owns command
 execution, fixture copying, exit-status checks, stream checks, JSON
@@ -211,8 +210,8 @@ points to the innermost unmatched opener. A fixed-width Unicode escape that is
 cut short by end of input, LF, or CRLF fails on the line where that escape
 begins.
 
-The table-driven `manifest_*` tests in the `toolchain_harness` test target
-are the executable evidence for string forms, escapes, folding, quote runs,
+The table-driven `manifest_*` tests in `toolchain_harness.rs` are the
+executable evidence for string forms, escapes, folding, quote runs,
 indentation and closing delimiters, physical-newline equivalence, schema
 selected string arrays, field-directed containers, trailing tokens, and exact
 error lines. The complete harness target checks existing cases against their
@@ -363,10 +362,10 @@ manifest loading before skip evaluation, fixture copying, or command startup.
 Failures identify the indexed message when the malformed input follows a
 complete preceding array element. Failures identify the JSON value position
 when a parsed value supplies that context. The `manifest_jsonrpc_*` tests in
-the `toolchain_harness` test target are the executable evidence for the accepted
-envelope matrix, exact framing, recursive expansion, resource boundaries, and
-lifecycle ordering. Existing `stdin`, `stdin_file`, and raw `.raw` framing
-cases keep their prior behavior.
+`toolchain_harness.rs` are the executable evidence for the accepted envelope
+matrix, exact framing, recursive expansion, resource boundaries, and lifecycle
+ordering. Existing `stdin`, `stdin_file`, and raw `.raw` framing cases keep
+their prior behavior.
 
 Use repeatable `[[lsp_assert]]` sections to check decoded JSON-RPC messages
 from `veln lsp` stdout. Each section selects exactly one response with `id`, or
@@ -444,9 +443,8 @@ not hide later command-result failures for the same run. Repeated invocations
 decode and assert their own streams; failures are reported by run and manifest
 assertion order. The
 `decoded_lsp_*`, `raw_stdout_and_decoded_lsp_*`, and
-`repeated_run_failures_*` tests in the `toolchain_harness` test target cover
-the transport, selector, pointer, operation, independence, and aggregation
-boundaries.
+`repeated_run_failures_*` tests in `toolchain_harness.rs` cover the transport,
+selector, pointer, operation, independence, and aggregation boundaries.
 
 The `publish-diagnostics`, `semantic-tokens`,
 `semantic-tokens-unsaved-change`,
@@ -563,12 +561,11 @@ results retain each adapter's existing placement policy: LSP prepends the
 declaration, while MCP includes it in the URI-and-range sort before pagination.
 
 The `decoded_mcp_jsonl_*` and `manifest_mcp_assertions_*` tests in
-the `toolchain_harness` test target cover MCP JSONL decoding, ID selection,
-pointer escaping, equality, ordered arrays, length, missing paths, dynamic
-workspace URIs, and rejection boundaries. The `definition-workspace` MCP
-specification case uses decoded MCP assertions for response IDs 3 through 11
-and keeps raw stdout fragments only for incidental initialization and tool
-discovery text.
+`toolchain_harness.rs` cover MCP JSONL decoding, ID selection, pointer
+escaping, equality, ordered arrays, length, missing paths, dynamic workspace
+URIs, and rejection boundaries. The `definition-workspace` MCP specification
+case uses decoded MCP assertions for response IDs 3 through 11 and keeps raw
+stdout fragments only for incidental initialization and tool discovery text.
 The `rename-*` MCP specification cases use decoded assertions for exact edit
 locations and ordering, domain failures, empty boundary results, and
 state-preservation checks. The saved-workspace case also uses JSON sidecars to
@@ -768,15 +765,13 @@ For a case that asserts fixed byte offsets in a source span, pin each affected
 source file's intended checkout line endings in `.gitattributes`. For example,
 `examples/specification/check/integer-zero-divisor-control-flow/case.toml`
 asserts byte offsets for both the divisor and the related operation. It pins
-`main.veln` to LF because a CRLF checkout would shift both offsets. If a span
-points into shared fixture source, pin that source rather than its copy in
-the case project. The `case-text/` rule does not apply to source files outside
-that directory.
+`main.veln` to LF because a CRLF checkout would shift both offsets. The
+`case-text/` rule does not apply to source files outside that directory.
 
-The `manifest_sidecar_*` tests in the `toolchain_harness` test target are the
-executable evidence for sidecar path grammar, link rejection, operand
-cardinality, UTF-8 validation before skip evaluation, exact text comparison,
-snapshot timing, and lifecycle ordering.
+The `manifest_sidecar_*` tests in `toolchain_harness.rs` are the executable
+evidence for sidecar path grammar, link rejection, operand cardinality, UTF-8
+validation before skip evaluation, exact text comparison, snapshot timing, and
+lifecycle ordering.
 
 Use `[[binary_fixture]]` and `[[output_chunk_list]]` only for test-owned binary
 fixture evidence. Binary fixture records compare named program-output lines
@@ -851,46 +846,18 @@ event cannot be recorded. A case can therefore
 install the production `net::system()` handler for `net::IO` and place the
 host-network fixture outside it without replacing the production handler.
 
-For abrupt HTTP/2 join cases, scoped host-network fakes in
-`examples/test-support/fake_effects.veln` can return a low-level failure reply
-or fail abruptly during close. The production `net::system()` handler
-translates the failure reply to `Err(NetError)` at the `net::IO` boundary.
-An abrupt failure can instead propagate through a child task. The
-`RethrowAcrossCloses` plan starts a child during stream close and uses a
-channel to pass its join handle to listener close, which releases the child
-before joining it. Use this plan to check diagnostic isolation across
-both closes without relying on scheduler timing. Register
-`print_http2_attempts` as deferred cleanup inside the `net::system()` scope
-so the trace distinguishes service close attempts from owner fallback.
+For abrupt HTTP/2 join cases, the shared `http2_abrupt_join_network` handler
+can fail the first close attempt. Register `print_http2_attempts` as deferred
+cleanup inside the `net::system()` scope to capture service attempts before
+the owner scope attempts its own fallback cleanup. The Unix JDI test in
+`crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` uses the fixture at
+  [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/).
+The launcher stops the waiting observer before its nested join, then waits
+for the service worker to finish with the same failure as the shared task.
+The CLI result must retain the observer diagnostic without service close
+attempts or related close failures in the owner-scope snapshot.
 
-Run the join-boundary tests on Unix with JDK 25 or newer and permission to
-listen and connect on IPv4 loopback. The debugger listens on `127.0.0.1`
-for the debuggee to connect.
-
-```sh
-bash scripts/agent-test -p veln-cli --test toolchain_harness join_cancellation::
-```
-
-The JDI launcher controls three cancellation points:
-
-- While the service awaits the worker, cancellation unwinds the waiter
-  without selecting a worker failure or attempting service closes.
-- After the service selects a worker failure but before dispatch, pending
-  cancellation must not prevent entry into the selected close handlers.
-- While the stream-close handler is blocked in an interruptible channel
-  receive, issue one cancellation request. Both its receive and the
-  subsequent listener-close receive must unwind on cancellation without a
-  send, channel close, or second request. The in-owner trace checks both
-  close attempts in order. The CLI report keeps the selected worker failure
-  primary and lists both cancelled waits as related cleanup failures.
-
-The launcher also coordinates a wait observer that throws the same failure
-as the worker. It writes a completion marker only after the requested
-handshake and the debuggee's exit within the deadline. The Rust harness
-checks that marker in addition to the CLI case's trace and diagnostic
-assertions. In Rust CI, look for the `join_cancellation::` tests in
-the `package-veln-cli` suite. The `toolchain` suite selects only generated
-`generated_toolchain_cases::` tests, not these handwritten debugger tests.
+The JDI tests require confirmation that the requested handshake completed.
 
 The HTTP/2 service support
 creates fresh operation-trace state and supplies scripted accept, stream I/O,

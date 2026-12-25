@@ -460,25 +460,6 @@ returned join error instead. An abrupt failure in the
 that unwinds the waiting service before it obtains the outcome does not
 start these close attempts. Abrupt failures elsewhere, such as in server
 accept or the client response callback, are also outside this join boundary.
-Once the service has selected the worker failure for propagation, pending
-cancellation does not prevent entry into an admitted close handler. When
-`net::system()` forwards that close to the resource's captured `Network`
-adapter, cancellation also does not prevent entry into that request handler.
-This exception applies only to dispatch of the selected close and its
-forwarded request. It does not mask cancellation in the handler body or in
-other calls made by the handler.
-
-If a cancellation request is first delivered during the stream close, the
-admitted listener close can observe the same request once at a cancellation
-checkpoint or interruptible wait. No second cancellation request is needed.
-For example, one request can unwind channel receives in both closes even if
-no sender releases either wait. A request already delivered before the
-stream close is not delivered again by this rule. Delivery to the listener
-close is scoped to that close, including its forwarded request; it does
-not carry over to fallback cleanup. Uninterruptible work is not made
-cancellable. Each close that unwinds on cancellation adds its own related
-cleanup failure without replacing the selected worker failure.
-
 A close attempt uses the active `net::IO` handler, with the ordinary
 [network ownership checks](standard-library-networking.md#network-operation-boundary).
 For a system-owned resource, a different active handler results in
@@ -492,43 +473,18 @@ prevent the server from attempting the listener close.
 | Close outcome | Effect on the propagating diagnostic |
 | --- | --- |
 | Returns `Ok(())` or `Err(NetError)` | Adds no related note. |
-| Fails abruptly | Adds related notes in [cleanup diagnostic order](execution.md#cleanup-failure-diagnostics), subject to the filtering rule below. |
+| Fails abruptly | Adds a related note in [cleanup diagnostic order](execution.md#cleanup-failure-diagnostics). |
 
-The worker's existing notes come first, followed by stream-close notes and
-then listener-close notes. When adding notes from a close:
-
-- Omit a repeat of the primary worker failure, even if it occurs inside the
-  close's related notes.
-- Omit copies of notes already retained from the worker or from a close.
-  Keep any new notes nested under an omitted failure in their original order.
-- Keep distinct notes. For example, if the worker's unwind and a defer inside
-  stream close each join the same other failed task, both notes can appear
-  with the same message. Distinct `defer` registrations inside a close follow
-  the [ordinary cleanup diagnostic rules](execution.md#cleanup-failure-diagnostics).
-
-Service close notes belong to this propagation, not to the stored outcome of
-an observed task. A separate join of the original worker or of a task joined
-during close does not acquire notes added by the service. A later service
-invocation reports its own close failures.
-On the server, stream close can start a child task, return normally, and leave
-listener close to join the child. If the child joins an independent failed
-worker and adds a note while unwinding, that failure and note enter the
-service diagnostic as listener-close failures, subject to the filter above.
-The child can also finish unwinding after the service exits. Its own join
-reports the note it added; a separate join of the independent worker does
-not. The child remains independently cancellable.
-
-When an enclosing `defer` propagates a service failure, the ordinary cleanup
-diagnostic rules apply whether the primary failure or the failure from the
-`defer` carries the service notes. Attaching a different service failure or
-merging new notes for the same failure leaves stored task outcomes unchanged.
+The worker's existing notes come first, followed by a stream-close failure
+and then a listener-close failure when both closes fail abruptly. The service
+copies the observed worker failure before adding these notes, so cleanup does
+not change the stored task outcome.
 
 The service does not retry a close. The close sequence ends before any
 fallback cleanup by the
 [owner scope](standard-library-networking.md#network-operation-boundary).
-That fallback uses ordinary unwind rules. A later join can report a note
-added by that independent cleanup without reporting notes added by the
-service. This abrupt path does not return a typed `NetworkFailure` or `JoinFailure`.
+That fallback uses ordinary unwind rules. This abrupt path does not return a
+typed `NetworkFailure` or `JoinFailure`.
 If join returns `Err(JoinError)`, the service instead uses its existing typed
 `JoinFailure` path and typed close-error precedence.
 
@@ -1059,49 +1015,10 @@ service API behavior:
   close failures in attempt order in both modes:
   `examples/specification/run/http2-service-abrupt-close-ordered-human/` and
   `examples/specification/run/http2-service-abrupt-close-ordered-json/`.
-- The rethrow cases distinguish a copy of the worker's existing note from a
-  new note recorded by a close that joins the same failed task. The nested
-  case checks both human and JSON output in
-  `examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-human/`
-  and `examples/specification/run/http2-service-abrupt-close-rethrow-nested-defer-json/`.
-  The direct case is in
-  `examples/specification/run/http2-service-abrupt-close-rethrow-worker-note-json/`.
-  The repeated-defer controls distinguish separate registrations that join
-  another failed task from defers that rejoin the task whose failure is
-  already primary for the close itself.
-- The `http2-service-abrupt-outer-primary-*-json` cases check related-note
-  order when the service and the enclosing unwind share the primary failure,
-  or when the unwind attaches a different service failure and then rejoins
-  its own primary worker.
-- The second-service and outer-unwind cases check that close notes do not leak
-  into a later service invocation or a later ordinary join:
-  `examples/specification/run/http2-service-abrupt-close-rethrow-defer-second-service-json/`
-  and `examples/specification/run/http2-service-abrupt-outer-unwind-isolation-json/`.
-  The independent-worker and delegated-close cases check later joins of a
-  different worker and the original worker, respectively. The delegated-close
-  case observes a note from the owner fallback but none from the service:
-  `examples/specification/run/http2-service-abrupt-independent-worker-after-cleanup-json/`
-  and `examples/specification/run/http2-service-abrupt-shared-worker-after-cleanup-json/`.
-- The close-handoff service report in
-  `examples/specification/run/http2-service-abrupt-close-handoff-json/case.toml`
-  checks that the child's failure and defer note follow the service worker's
-  existing note. The separate join in
-  `examples/specification/run/http2-service-abrupt-close-handoff-independent-join-json/case.toml`
-  checks that the independent worker's failure has no added notes. When the
-  child finishes after service exit, the
-  `examples/specification/run/http2-service-abrupt-close-child-after-exit-join-json/`
-  case checks the child's retained note. The
-  `examples/specification/run/http2-service-abrupt-close-child-after-exit-independent-join-json/`
-  case checks the unchanged worker outcome.
-- The [JVM debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
-  distinguish cancellation before worker failure selection, pending
-  cancellation at close dispatch, and one cancellation request aborting
-  interruptible waits in successive closes. A failing wait observer is a
-  separate non-selection control. The successive-close case does not cover
-  cancellation delivered before stream close or owner fallback on the same
-  task. For those replay limits, review the close sequence in
-  `crates/veln-backend-jvm/src/runtime/concurrency.java.inc` and the handler exit
-  in `crates/veln-backend-jvm/src/runtime/values.java.inc`.
+- The focused JVM join probe distinguishes returned values, application
+  errors, worker cancellation, and interrupted waits from a selected worker
+  failure. The observer case confirms that a failing wait observer does not
+  start service cleanup.
 
 The CLI protocol suites cover command diagnostics rather than adapter API
 permutations. Representative frame, connection, and HPACK inputs live under

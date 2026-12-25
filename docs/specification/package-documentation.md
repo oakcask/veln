@@ -75,11 +75,7 @@ dependencies, local paths, URLs, tool metadata, unknown manifest fields, and
 environment-derived values. For example, the embedded `std` package catalog
 includes the [numeric conversions](standard-library-numeric-constants.md) as
 function declarations in the exported `num::float` and `num::int` modules. The
-private compiler adapters they call are not declaration resources. The private
-`http2::connection::join_with_network_cleanup` helper is likewise absent from
-the catalog. Its retained source bytes still contribute to the package
-snapshot, so changing that helper rotates the snapshot and documentation
-digests without publishing a declaration for it.
+private compiler adapters they call are not declaration resources.
 
 Catalog identity uses canonical result bytes and a `doc-digest`. Successful
 resources use stable `veln-doc:` URIs for index, module, declaration, and

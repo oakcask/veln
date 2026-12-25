@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#running-the-check; behavior=#assignment-rules; limits=#scope-and-failures
-update-when: The executable typing rules, resolved term shapes, rule IDs, fixture outcomes, fact wire schema, compiler comparison scope or certificate coverage, rule projection format, or local verification commands change.
+update-when: The executable typing rules, resolved term shapes, rule IDs, fixture outcomes, fact wire schema, certificate coverage, rule projection format, or local verification commands change.
 ---
 
 # Executable typing model
@@ -1453,10 +1453,7 @@ have types.
 The comparison does not cover unresolved or noncompact written type
 arguments, conflicting result contexts, incomplete jobs, nominal or open
 job rows, pipelines, deferred bodies, or effects that an enclosing handler
-or argument transaction can remove. In particular, these rules do not
-certify job selection or preservation of independent argument effects inside
-[a private HTTP/2 join call](../prelude-helpers.md#private-http2-join-adapter).
-They do not evaluate task creation or the job.
+or argument transaction can remove. It does not evaluate task creation or the job.
 
 ### Task join invocations
 
@@ -1468,13 +1465,7 @@ complete first argument, an extra argument fails the independent arity check
 and does not add an invocation effect. Without a complete task operand, or
 when an opaque runtime type identity conflicts with a source declaration,
 the comparison remains unsupported. The rule checks the invocation, not
-waiting, cancellation or any runtime outcome. It does not cover the
-[private HTTP/2 join adapter](../prelude-helpers.md#private-http2-join-adapter).
-The public rule does not certify the adapter's runtime task identity check,
-operand isolation after rejection, or the distinction between independently
-admitted operand effects and rejected builtin invocation effects. The
-[adapter's semantic tests](../prelude-helpers.md#references)
-check those boundaries without an executable model certificate.
+waiting, cancellation or any runtime outcome.
 
 ### Task cancellation invocations
 

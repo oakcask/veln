@@ -186,19 +186,12 @@ An effect-row binder alone does not impose this rule.
 
 A private function without an ordinary type binder may omit a parameter or
 return annotation only when local inference produces a concrete type for the
-omitted fact. When surface checking reports an unresolved private parameter
-or result type, it uses `type.private_inference_incomplete`. The JSON details
-identify whether the missing slot is a private parameter or private return,
-name private parameters, report the missing fact, and include the current
-inferred type.
-A result can also pass surface checking but still contain an unresolved type
-in checked Core. For example, the [private HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter)
-can leave an inferred result with an unresolved item type when the worker
-comes from an earlier unannotated `perform` binding. Checked Core then
-reports `core.type_incomplete` and does not produce typed IR.
-
-A function's effect requirements follow the [effect rules](effects.md#effect-labels):
-a public function must name every non-empty inferred effect, while a private
+omitted fact. If the checker still has `unknown`, it reports
+`type.private_inference_incomplete`. The JSON details identify whether the
+missing slot is a private parameter or private return, name private parameters,
+report the missing fact, and include the current inferred type. A function's
+effect requirements follow the [effect rules](effects.md#effect-labels): a
+public function must name every non-empty inferred effect, while a private
 function may infer its effect set. A pure public declaration omits the clause.
 Explicit empty `effects []` declaration clauses are rejected.
 
@@ -1761,13 +1754,6 @@ Expected types flow into holes and subexpressions from:
   their type-qualified and import-alias-qualified forms, and postfix `?`
 - `match` arm results, `if` branch results, and constructor payload bindings
 - record pattern field bindings in `match` arms and `let` statements
-
-The [private HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter)
-is a compiler-known boundary: its worker operand determines the result's
-item type. The expected result cannot complete an independently incomplete
-worker. A task creation call inside an adapter argument can use its own
-local context to select a job; this does not extend inference in the rest
-of the calling body.
 
 A concrete result from an accepted explicit generic call can determine an
 omitted private return type and an unannotated caller local. Neither position

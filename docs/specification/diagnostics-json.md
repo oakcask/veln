@@ -80,47 +80,6 @@ the argument with `constraint: "call_argument"`. Assigning the checked
 `Option<Int>` result of `int::from_float` to an `Int` binding reports
 `type.mismatch` at the initializer with `constraint: "assignable"`.
 
-Calling the [private HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter)
-with the wrong number of arguments reports `core.call_arity_mismatch` at the
-complete call expression. The details contain `phase: "type"`,
-`reason: "call_arity_mismatch"`, and the call expression's `node_id`.
-`details.facts.expected_argument_count` is `3`, and `actual_argument_count`
-is the supplied count. There is no related declaration note for this intrinsic.
-A mismatched argument reports `type.mismatch` at the argument with
-`details.constraint: "call_argument"`. If a source ADT named `Task` would
-otherwise match by name, the message says that a runtime `Task<T>` was
-expected. An independently incomplete runtime task reports
-`type.call_inference_incomplete` at the worker argument, with
-`phase: "type_check"`. Supplying explicit type arguments to the adapter reports
-`name.unresolved`. That error can appear alongside `effect.missing_public`
-for an independently admitted argument effect. For example, an argument
-block that calls `time::monotonic_ms()` can require `time`; one that only
-calls `time::monotonic_ms(1)` does not.
-
-In an otherwise valid three-argument adapter call, a wrong-arity builtin in
-an argument block can pass the surface gate and then report
-`core.call_arity_mismatch` at the builtin call during checked Core lowering.
-For example, `time::monotonic_ms(1)` reports the arity error without an
-`effect.missing_public` for `time`. If the public wrapper omits an
-independently required effect, the surface check reports
-`effect.missing_public` for that effect before checked Core.
-
-If a worker argument contains a call to an unresolved name, `name.unresolved`
-points at the callee, including any written type arguments. That error
-prevents checked Core and typed IR. The surface check can still report
-`effect.missing_public` for an effect inferred from an independently admitted
-operand of the unresolved call. For example, `stdio::println("probe")` in an
-operand of `missing<Int>(...)` can require `stdio` on the wrapper's effect
-row. A wrong-arity `stdio::println()` in that operand does not. A separate
-type mismatch in an operand can still be reported at that operand. The
-[adapter's argument rules](prelude-helpers.md#private-http2-join-adapter)
-explain what checking preserves after rejection.
-
-The semantic tests in
-`crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
-and its submodules check parsed spans, call identity, arity details, worker
-type failures, and nested diagnostics.
-
 A function type binder that shadows a visible type reports
 `name.type_parameter_shadow` at the binder. Its details identify the
 `name_resolution` phase, `function_type_parameter` boundary, binder `name`,

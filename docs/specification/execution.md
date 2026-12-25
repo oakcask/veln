@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#runtime-readiness-and-host-boundaries; behavior=#runtime-readiness-and-host-boundaries; limits=#cleanup-limits
-update-when: The source-checking boundary for ordinary Int division or remainder, checked-core readiness, typed-IR readiness, module immutable-value execution, source-visible runtime or binary-schema codec behavior, JVM backend, or execution evidence contract changes.
+update-when: The source-checking boundary for ordinary Int division or remainder, checked-core readiness, typed-IR readiness, module immutable-value execution, source-visible runtime or binary-schema codec behavior, HTTP/2 service ownership or cleanup on execution failure, JVM backend, or execution evidence contract changes.
 ---
 
 # Execution Boundary
@@ -988,28 +988,14 @@ unwind in reverse lexical nesting order.
 Every registered cleanup runs even when an earlier cleanup fails. If the
 region was successful, the first cleanup failure becomes primary after all
 cleanup has run. If a contract failure, runtime failure, or cancellation was
-already primary, it remains primary. Failures from successive cleanup
-attempts attach to the primary in the order of those attempts.
-
-If cleanup propagates the same Veln runtime failure as the primary failure,
-the unwind does not attach that failure to itself. It keeps the existing
-related notes in order and appends only new notes from the incoming failure.
-Distinct notes added by separate cleanup registrations are not merged just
-because they describe the same failure. Equal messages do not make
-independently raised failures the same failure.
-
-When the JVM renders a Veln diagnostic, it reports each attached failure
-before its nested cleanup notes. It reports those notes before moving to the
-next sibling failure. The order reflects which failure each note belongs to,
-not a single execution timeline. Human `run` prints the related cleanup lines
-in this order, and [run JSON](run-json.md#runtime-failures) exposes them in
-`error.related` in the same order.
+already primary, it remains primary and cleanup failures are attached in
+execution order as related failures. When the JVM renders a Veln diagnostic,
+human `run` prints ordered related cleanup lines and
+[run JSON](run-json.md#runtime-failures) exposes them in `error.related`.
 When the JVM instead prints a host stack trace, the suppressed failures stay
-in that output. Join waits for the cancelled worker to leave its cleanup
-regions before reporting worker cancellation. See
+in that output. Task cancellation waits for the task worker to leave its
+cleanup regions before join reports cancellation. See
 [Effects](effects.md#effect-labels) for the effect boundary during unwinding.
-The [HTTP/2 service specification](http2.md#propagated-worker-failures)
-defines the related-note rules specific to HTTP/2 worker-failure cleanup.
 The backend transfers a successful `begin` value only after that region's
 cleanup completes.
 
@@ -1039,9 +1025,9 @@ handler list while preserving the specified dispatch and reply outcomes. The
 owns their source-visible dispatch and outcome contract. Cleanup registered by
 handler frames follows the same complete-list unwind. Every inner-to-outer
 cleanup runs after a successful body even when an inner cleanup fails; the
-first cleanup failure becomes primary and later failures follow the
-[cleanup diagnostic rules](#cleanup-failure-diagnostics). An existing contract
-or runtime failure remains primary under those same rules.
+first cleanup failure becomes primary and later failures are ordered related
+failures. An existing contract or runtime failure
+remains primary while every cleanup failure is attached in execution order.
 Only after the complete list unwinds does the surrounding handler become active
 again. The checked
 [`multiple-handler-cleanup-failure-precedence`](../../examples/specification/test/multiple-handler-cleanup-failure-precedence/)
@@ -1271,11 +1257,9 @@ For a concurrent stream service that drains in acceptance order, retain each
 accepted `NetStream` with its `Task<Result<HandlerOutput, String>>`, then join
 that list in order and close each owned stream. To stop after a handler or join
 failure, the service must explicitly cancel and join pending tasks and close
-their streams. Public `task::join` does not close caller-owned listeners,
-streams, or standard input when a worker fails or is cancelled. It does not
-undo completed writes. The standard HTTP/2 services have a separate
-[join cleanup boundary](http2.md#propagated-worker-failures); it applies only
-to resources owned by the service when an observed worker failure propagates.
+their streams. This orchestration belongs to the source program; task failure
+or cancellation does not automatically close caller-owned listeners,
+streams, standard input, or undo completed writes.
 
 `transport::net::net_stream(stream)` adapts a caller-owned `net::Stream` to the
 `DuplexStream` interface and retains `net::IO`. `read_chunk()` returns
@@ -1298,9 +1282,12 @@ connection-state, and service contracts are specified in [http2.md](http2.md).
 preserves the callback effect row. `serve_tcp` owns the listener, accepted
 streams, and connection tasks. `request_endpoint_sequence` owns its client
 streams and request tasks. Both services use the standard network duplex
-adapter under the caller's `net::IO` handler. The
-[HTTP/2 service specification](http2.md#connection-drivers-and-services)
-defines their cleanup on returned results and on propagated worker failures.
+adapter under the caller's `net::IO` handler.
+
+The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
+defines the cleanup boundary for a returned join result and for a worker
+failure that unwinds through join. In the latter case, the service's close
+attempts run before it propagates the original failure.
 
 `request_endpoint_sequence_tcp` preserves that service contract and installs
 `net::system()` for its client scope. Its callers supply host `net`, `time`,
@@ -1849,11 +1836,6 @@ than degrading it to a generic rendered result value.
   [`deferred-cleanup-failure-order-human`](../../examples/specification/run/deferred-cleanup-failure-order-human/)
   and
   [`deferred-cleanup-failure-order-json`](../../examples/specification/run/deferred-cleanup-failure-order-json/).
-- `examples/specification/run/http2-service-abrupt-close-handoff-json/` checks
-  that an attached failure appears before its nested cleanup note.
-- `examples/specification/run/http2-service-abrupt-outer-primary-same-json/`
-  checks that the primary diagnostic and its existing note are not attached
-  again when a `defer` propagates a copy with new close notes.
 - Cancellation ordering and related cleanup failures are checked by
   [`deferred-cleanup-task-cancellation`](../../examples/specification/run/deferred-cleanup-task-cancellation/),
   [`deferred-cleanup-task-cancellation-failure-human`](../../examples/specification/run/deferred-cleanup-task-cancellation-failure-human/),

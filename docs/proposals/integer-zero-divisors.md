@@ -40,18 +40,17 @@ computation outcomes should return those values.
 
 The [HTTP/2 services](../specification/http2.md#propagated-worker-failures)
 already attempt to close owned resources for worker failures that propagate
-today. The worker failure stays primary, and close notes preserve the order
-of cleanup attempts without leaking into a separate join. The private HTTP/2
-join adapter and public `task::join` implement the same classification at
-separate boundaries.
+today. The server closes its accepted stream and listener in order, and the
+client closes its current stream, while the worker failure stays primary.
+Typed close errors do not stop the remaining cleanup, and abrupt close
+failures are retained in attempt order. The private HTTP/2 join adapter and
+public `task::join` remain separate classification boundaries.
 Apply the proposed classification to both. Verify that newly propagated
 failures take the existing HTTP/2 cleanup path, retain their category and
-available locations, and keep service cleanup notes local to each
-propagation. Keep the existing controls for failures that propagate today,
-including one cancellation request aborting interruptible waits in successive
-closes without replacing the selected worker failure. Audit other
+available locations, and preserve cleanup-note order. Audit other
 standard-library join callers for resources they release only on returned
-outcomes.
+outcomes. Nested joins and cancellation classification remain part of that
+future work, not the completed HTTP/2 cleanup slice.
 
 ## Planned acceptance
 

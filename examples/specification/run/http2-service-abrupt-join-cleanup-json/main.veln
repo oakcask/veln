@@ -10,14 +10,7 @@ fn fail_in_worker(event: Http2ApplicationEvent) -> Result<List<Http2ApplicationA
 end
 
 pub fn main() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
-	fixture_effects::run_server(fail_in_worker, false)?
-	stdio::println("service returned")
-	Ok(())
-end
-
-## The JVM launcher gates this cancel at the service's observed join failure.
-pub fn cancel_main() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
-	fixture_effects::run_server(fail_in_worker, true)?
+	fixture_effects::run_server(fail_in_worker)?
 	stdio::println("service returned")
 	Ok(())
 end

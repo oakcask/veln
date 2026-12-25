@@ -5,102 +5,34 @@
     private static final ThreadLocal<TaskCancellation> CURRENT_TASK_CANCELLATION =
         new ThreadLocal<TaskCancellation>();
 
-    // Close handlers and tasks spawned by them can unwind through published
-    // task failures. A child's isolation lasts for its own execution, not
-    // just until the service that spawned it finishes closing resources.
-    private static final ThreadLocal<Boolean> ISOLATE_HTTP2_CLOSE_DIAGNOSTICS = new ThreadLocal<>();
-
-    private static boolean isolateHttp2CloseDiagnostics() {
-        return ISOLATE_HTTP2_CLOSE_DIAGNOSTICS.get() != null;
-    }
-
     private static final class TaskCancellation {
         private final java.util.concurrent.atomic.AtomicBoolean delivered =
             new java.util.concurrent.atomic.AtomicBoolean(false);
         private volatile boolean requested;
-        // Read and written only by this task's thread.
-        private boolean enteringHttp2CloseProvider;
-        private boolean replayingHttp2CloseCancellation;
-        private Http2CloseDispatch http2CloseDispatch;
 
-        private boolean takeDelivery() {
-            if (!requested) return false;
-            if (delivered.compareAndSet(false, true)) return true;
-            if (!replayingHttp2CloseCancellation) return false;
-            replayingHttp2CloseCancellation = false;
-            return true;
-        }
-
-        private void request(Thread worker) {
+        private void request() {
             requested = true;
-            worker.interrupt();
         }
-    }
-
-    private static final class Http2CloseDispatch {
-        private final HandlerFrame owner;
-        private final Object resource;
-        private boolean forwarded;
-
-        private Http2CloseDispatch(HandlerFrame owner, Object resource) {
-            this.owner = owner;
-            this.resource = resource;
-        }
-    }
-
-    private static boolean takeHttp2CloseForwarding(HandlerFrame owner, Object resource) {
-        TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
-        Http2CloseDispatch close = cancellation == null ? null : cancellation.http2CloseDispatch;
-        if (close == null || close.owner != owner || close.resource != resource || close.forwarded) {
-            return false;
-        }
-        close.forwarded = true;
-        return true;
     }
 
     private static final class TaskCancellationFailure extends RuntimeFailure {
         private TaskCancellationFailure() {
             super("task cancelled");
         }
-
-        private TaskCancellationFailure(TaskCancellationFailure original) {
-            super(original);
-        }
     }
 
     private static void throwTaskCancellationIfRequested() {
-        throwTaskCancellationIfRequested(CURRENT_TASK_CANCELLATION.get());
-    }
-
-    private static void throwTaskCancellationIfRequested(TaskCancellation cancellation) {
-        if (cancellation != null && cancellation.takeDelivery()) {
+        TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
+        if (cancellation != null
+            && cancellation.requested
+            && cancellation.delivered.compareAndSet(false, true)) {
             Thread.interrupted();
             throw new TaskCancellationFailure();
         }
     }
 
     public static void taskCancellationCheckpoint() {
-        TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
-        if (cancellation != null && cancellation.enteringHttp2CloseProvider) {
-            // Enter the provider for this already-selected close even if
-            // cancellation is pending. Do not clear the interrupt or skip
-            // any later checkpoint or interruptible operation in its body.
-            cancellation.enteringHttp2CloseProvider = false;
-            return;
-        }
-        throwTaskCancellationIfRequested(cancellation);
-    }
-
-    private static Object callHttp2CloseProvider(Fn provider, Object[] args) {
-        TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
-        if (cancellation == null) return provider.call(args);
-        boolean previous = cancellation.enteringHttp2CloseProvider;
-        cancellation.enteringHttp2CloseProvider = true;
-        try {
-            return provider.call(args);
-        } finally {
-            cancellation.enteringHttp2CloseProvider = previous;
-        }
+        throwTaskCancellationIfRequested();
     }
 
     private static boolean taskCanBeCancelled() {
@@ -111,19 +43,11 @@
         TaskCancellation cancellation,
         java.util.concurrent.Callable<Object> action
     ) {
-        boolean isolateDiagnostics = isolateHttp2CloseDiagnostics();
         return new java.util.concurrent.FutureTask<Object>(() -> {
             CURRENT_TASK_CANCELLATION.set(cancellation);
-            if (isolateDiagnostics) ISOLATE_HTTP2_CLOSE_DIAGNOSTICS.set(Boolean.TRUE);
             try {
                 return action.call();
-            } catch (RuntimeFailure failure) {
-                // Only HTTP/2-derived unwinds use this bit to isolate notes
-                // from a failure shared by the future.
-                failure.publishedTaskFailure = true;
-                throw failure;
             } finally {
-                if (isolateDiagnostics) ISOLATE_HTTP2_CLOSE_DIAGNOSTICS.remove();
                 CURRENT_TASK_CANCELLATION.remove();
             }
         });
@@ -998,36 +922,26 @@
     }
 
     private static RuntimeFailure closeHttp2AfterWorkerFailure(RuntimeFailure workerFailure, Object stream, Object listener) {
-        RuntimeFailure primary = workerFailure.copyForHttp2Unwind();
-        primary.containsHttp2Cleanup = true;
-        boolean alreadyIsolated = isolateHttp2CloseDiagnostics();
-        ISOLATE_HTTP2_CLOSE_DIAGNOSTICS.set(Boolean.TRUE);
-        try {
-            TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
-            boolean canDeliverCancellation = cancellation != null && !cancellation.delivered.get();
-            primary = closeAfterWorkerFailure(primary, "close_stream", stream, false);
-            Option listening = (Option) listener;
-            if (listening.some) {
-                // Replay only a request first delivered during this cleanup.
-                boolean replayCancellation = canDeliverCancellation && cancellation.delivered.get();
-                primary = closeAfterWorkerFailure(primary, "close_listener", listening.value, replayCancellation);
-            }
-        } finally {
-            if (!alreadyIsolated) ISOLATE_HTTP2_CLOSE_DIAGNOSTICS.remove();
+        // Other joins can read the same failure from the worker's future.
+        // This propagation owns its cleanup notes, not the task's outcome.
+        RuntimeFailure primary = workerFailure.copyForHttp2Propagation();
+        closeAfterWorkerFailure(primary, workerFailure, "close_stream", stream);
+        Option listening = (Option) listener;
+        if (listening.some) {
+            closeAfterWorkerFailure(primary, workerFailure, "close_listener", listening.value);
         }
         return primary;
     }
 
-    private static RuntimeFailure closeAfterWorkerFailure(
-        RuntimeFailure primary, String operation, Object resource, boolean replayCancellation
+    private static void closeAfterWorkerFailure(
+        RuntimeFailure primary, RuntimeFailure workerFailure, String operation, Object resource
     ) {
         try {
             // This is the same ownership-checked dispatch as the source net facade.
-            performHttp2Close(operation, resource, replayCancellation);
+            perform("std::net::IO", operation, new Object[] { resource });
         } catch (Throwable cleanup) {
-            return (RuntimeFailure) attachCleanupFailure(primary, cleanup, true);
+            attachCleanupFailure(primary, workerFailure, cleanup);
         }
-        return primary;
     }
 
     private static JoinErrorValue joinError(String message) {
@@ -1042,7 +956,8 @@
         Task handle = (Task) task;
         if (!handle.future.isDone()
             && handle.cancellationRequested.compareAndSet(false, true)) {
-            handle.cancellation.request(handle.thread);
+            handle.cancellation.request();
+            handle.thread.interrupt();
         }
         return UNIT;
     }

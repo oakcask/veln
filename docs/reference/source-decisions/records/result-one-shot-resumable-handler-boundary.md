@@ -1,10 +1,6 @@
----
-role: reference
-authority: supporting
-update-when: The one-shot resumable-handler decision, its reconsideration criteria, or the current lexical-handler or HTTP/2 worker unwind specification route changes.
----
-
 # Discussion Result: One-Shot Resumable Handler Boundary
+
+Status: implemented
 
 ## Picked Question
 
@@ -19,10 +15,8 @@ the reconsideration gate below.
 
 Represent recoverable failure, deadline expiry, and cancellation as ordinary
 values. Keep stream, task, and cleanup ownership in the service or adapter that
-acquires those resources. Runtime failures that do not return a source value
-do not require source-visible resumptions. For current guarantees, see
-[registered cleanup on unwind](../../../specification/execution.md#cleanup-failure-diagnostics)
-and [HTTP/2 cleanup on propagated worker failure](../../../specification/http2.md#propagated-worker-failures).
+acquires those resources. Keep runtime failures that cannot return a source
+value as abrupt termination without a source cleanup guarantee.
 
 ## Evidence
 

@@ -1,7 +1,7 @@
 ---
 role: reference
 authority: normative
-update-when: Rust unit or integration test design, standard-library companion tables, case replacement evidence, test source accounting, test build or nextest timing budgets, or CI test-build parallelism or coverage collection changes.
+update-when: Rust unit or integration test design, standard-library companion tables, case replacement evidence, test source accounting, test build or nextest timing budgets, or CI coverage collection changes.
 ---
 
 # Unit Test Design
@@ -210,21 +210,6 @@ and failed trials with reasons, and consecutive misses. Compare repeated CI
 build and execution measurements with the baseline as changes land. End the
 rollout when candidates run out or ten consecutive mapped families miss the
 criteria. Before stopping, revisit misses that a new helper could change.
-
-### CI nextest limits
-
-With or without coverage, a CI nextest suite that explicitly selects
-`veln-sema`, including a package group, uses one build job to stay within the
-memory limit. The build job limit does not reduce test execution parallelism.
-
-| Suite | Guard for build and tests combined | GitHub Actions job limit |
-| --- | --- | --- |
-| Selects `veln-sema` | 11 minutes | 13 minutes |
-| Other nextest suites | 9 minutes | 10 minutes |
-
-Both use the same 4 GiB memory guard. The job limit leaves time outside the
-command guard for setup and artifact handling. These are CI limits, not the
-manual review budgets below.
 
 ### Review budgets
 

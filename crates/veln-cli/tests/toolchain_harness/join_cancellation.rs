@@ -4,52 +4,14 @@ const TOOL_DIR: &str = ".veln-join-boundary";
 const COMPLETION_MARKER: &str = "join-boundary-complete";
 
 #[test]
-fn http2_service_abrupt_join_cleanup_json_cancelled_at_rethrow() {
-    run_cancelled_at_rethrow("http2-service-abrupt-join-cleanup-json");
-}
-
-#[test]
-fn http2_client_service_abrupt_reuse_cleanup_json_cancelled_at_rethrow() {
-    run_cancelled_at_rethrow("http2-client-service-abrupt-reuse-cleanup-json");
-}
-
-#[test]
-fn http2_service_cancelled_while_waiting_in_stream_close() {
-    run_with_join_handshake(
-        "http2-service-join-close-cancellation-json",
-        "cancel-during-close",
-        "main",
-    );
-}
-
-#[test]
-fn http2_service_cancelled_while_waiting_for_worker() {
-    run_with_join_handshake(
-        "http2-service-join-wait-cancellation-json",
-        "cancel-waiter",
-        "main",
-    );
-}
-
-#[test]
 fn http2_service_abrupt_join_observer_json_after_worker_failure() {
     // Reuse the plain CLI case, but finish publishing the worker's identical
     // failure before the observer joins the shared task. Only this variant
     // forces the JVM ordering that used to make exception identity ambiguous.
-    run_with_join_handshake(
-        "http2-service-abrupt-join-observer-json",
-        "observer",
-        "main",
-    );
+    run_with_join_handshake("http2-service-abrupt-join-observer-json");
 }
 
-fn run_cancelled_at_rethrow(case: &str) {
-    // The same JVM unwind and CLI diagnostic assertions must hold after the
-    // worker failure has been selected for propagation, even under cancellation.
-    run_with_join_handshake(case, "cancel", "cancel_main");
-}
-
-fn run_with_join_handshake(case: &str, variant: &str, jdi_entry: &str) {
+fn run_with_join_handshake(case: &str) {
     runtime_generated_inventory_barrier();
     let case_dir = toolchain_case_path(&format!("../../examples/specification/run/{case}"));
     run_case_with_setup(
@@ -64,13 +26,12 @@ fn run_with_join_handshake(case: &str, variant: &str, jdi_entry: &str) {
                 ("run", "--json", "main"),
                 "{case}: the JDI variant must start from the case's `run --json main` command"
             );
-            *entry = jdi_entry.to_string();
-            install_jdi_launcher(project, variant);
+            install_jdi_launcher(project);
         },
         |context, root| {
             fs::remove_file(root.join(TOOL_DIR).join(COMPLETION_MARKER)).unwrap_or_else(|error| {
                 panic!(
-                    "{}: no JDI {variant} handshake recorded ({error}); check the JVM output and join gate",
+                    "{}: no JDI observer handshake recorded ({error}); check the JVM output and join gate",
                     context.label()
                 )
             });
@@ -78,7 +39,7 @@ fn run_with_join_handshake(case: &str, variant: &str, jdi_entry: &str) {
     );
 }
 
-fn install_jdi_launcher(project: &mut TestProject, variant: &str) {
+fn install_jdi_launcher(project: &mut TestProject) {
     let tool_dir = project.root.join(TOOL_DIR);
     fs::create_dir(&tool_dir).expect("JDI fixture tool directory should be created");
     let real_java = find_host_tool("java")
@@ -100,7 +61,7 @@ set -eu
 tools=${{0%/*}}
 java="$tools/real-java"
 if [ "$#" = 1 ] && [ "$1" = -version ]; then exec "$java" "$@"; fi
-exec "$java" --add-modules jdk.jdi "$tools/JoinBoundaryLauncher.java" "$java" "$tools/{COMPLETION_MARKER}" "{variant}" "$@"
+exec "$java" --add-modules jdk.jdi "$tools/JoinBoundaryLauncher.java" "$java" "$tools/{COMPLETION_MARKER}" "$@"
 "#
         ),
     )

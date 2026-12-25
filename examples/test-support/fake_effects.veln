@@ -476,88 +476,12 @@ end
 type Http2StreamClose
 	TypedCloseError
 	ShiftCloseFailure
-	SharedWorkerFailure(task: Task<Int>, close_plan: Http2SharedClose)
+	SharedWorkerFailure(task: Task<Int>)
 end
 
 ## Fail only the first close attempt so owner release can finish after the snapshot.
 pub handler http2_abrupt_join_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, server: Bool) for host_effects::Network effects [concurrency, fs]
 	request(operation, subject, bytes, remaining_ms, cancelled) => request_http2_abrupt_join(state, server, TypedCloseError, operation, subject, bytes, remaining_ms, cancelled)
-end
-
-pub type Http2CloseTrace
-	pub Http2CloseTrace(tx: Sender<{ trace : String, stream : Bool, listener : Bool }>, rx: Receiver<{ trace : String, stream : Bool, listener : Bool }>)
-end
-
-pub fn create_http2_close_trace() -> Http2CloseTrace effects [concurrency]
-	let trace = channel::bounded<{trace:String, stream:Bool, listener:Bool}>(1)
-	let _ = channel::send(trace.tx, { trace: "", stream: false, listener: false })
-	Http2CloseTrace(trace.tx, trace.rx)
-end
-
-pub fn print_http2_join_cancellation_attempts(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, closes: Http2CloseTrace) -> () effects [concurrency, stdio]
-	print_http2_attempts(state)
-	match closes
-		Http2CloseTrace(tx, rx) => match channel::recv(rx)
-			Some(current) => begin
-				let _ = channel::send(tx, current)
-				stdio::print(current.trace)
-			end
-			None => ()
-		end
-	end
-end
-
-## Build transport replies outside the service task. Its first operations
-## after close dispatch are the trace update, not helper entry checkpoints.
-pub handler http2_join_cancellation_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, closes: Http2CloseTrace, server: Bool, close_wait: Option<{ ready : Sender<()>, blocked : Receiver<()> }>, ok_reply: { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String }, error_reply: { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String }) for host_effects::Network effects [concurrency, fs]
-	request(operation, subject, bytes, remaining_ms, cancelled) => if operation == "close_stream" or operation == "close_listener"
-		match closes
-			Http2CloseTrace(tx, rx) => match channel::recv(rx)
-				Some(current) => begin
-					let stream = operation == "close_stream"
-					let line = string::concat(operation, string::concat(" ", string::concat(subject, "\n")))
-					let _ = channel::send(tx, { trace: string::concat(current.trace, line), stream: current.stream or stream, listener: current.listener or not stream })
-					if stream and not current.stream
-						match close_wait
-							Some(gate) => begin
-								let _ = channel::send(gate.ready, ())
-								let _ = channel::recv(gate.blocked)
-								()
-							end
-							None => ()
-						end
-						error_reply
-					else
-						if not stream and server and not current.listener
-							match close_wait
-								Some(gate) => begin
-									let _ = channel::recv(gate.blocked)
-									()
-								end
-								None => begin
-									let count = 65
-									let _ = 1 << count
-									()
-								end
-							end
-						end
-						ok_reply
-					end
-				end
-				None => error_reply
-			end
-		end
-	else
-		request_http2_abrupt_join(state, server, TypedCloseError, operation, subject, bytes, remaining_ms, cancelled)
-	end
-end
-
-pub fn http2_close_ok_reply() -> { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String }
-	success("", "", "")
-end
-
-pub fn http2_close_error_reply() -> { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String }
-	failure("", "", "", "forced_failure", "before_operation", 0, 0, 0, "fixture close failure")
 end
 
 ## The nested joins must not run the service's wait observer if the shared task is still running.
@@ -581,126 +505,15 @@ pub handler http2_join_observer_network(state: { tx : Sender<Dict<String, String
 	end
 end
 
-## Hold the worker after recording its read, without holding the trace state.
-pub handler http2_join_wait_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, ready: Sender<()>, read_gate: Receiver<()>) for host_effects::Network effects [concurrency, fs]
-	request(operation, subject, bytes, remaining_ms, cancelled) => begin
-		let current = take(state)
-		let attempt = number(current, join(["http2_attempts:", operation])) + 1
-		let recorded = record_http2_attempt(current, operation, subject, attempt)
-		let changed = network_transition(recorded, operation, subject, bytes, remaining_ms, cancelled)
-		put(state, changed.state)
-		if begins(operation, "read")
-			let _ = channel::send(ready, ())
-			let _ = channel::recv(read_gate)
-		end
-		changed.result
-	end
-end
-
-pub type Http2CloseHandoff
-	pub Http2CloseHandoff(child: Task<Int>, release: Sender<()>)
-end
-
-pub type Http2SharedClose
-	pub Rethrow
-	pub RethrowWithDefer(count: Int)
-	pub RethrowInChildWithDefer(count: Int)
-	pub RethrowInChildWithOwnerRetry(count: Int, owner_count: Int)
-	pub RethrowAcrossCloses(nested: Task<Int>, send: Sender<Http2CloseHandoff>, receive: Receiver<Http2CloseHandoff>)
-	pub RethrowIndependent(nested: Task<Int>)
-	pub RethrowWithNestedDefer(nested: Task<Int>)
-	pub FailWithRepeatedDefer(nested: Task<Int>, rejoin_as_primary: Bool)
-end
-
-## A shared task supplies the first read failure. The close plan can rethrow
-## that failure, propagate an independent failure, or register cleanup.
-pub handler http2_abrupt_close_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, shared: Option<{ task : Task<Int>, close_plan : Http2SharedClose }>) for host_effects::Network effects [concurrency, fs]
+## A shared task makes the first read and first stream close throw the same failure.
+## Without a shared task, the stream and listener close faults are independent shifts.
+pub handler http2_abrupt_close_network(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }, shared: Option<Task<Int>>) for host_effects::Network effects [concurrency, fs]
 	request(operation, subject, bytes, remaining_ms, cancelled) => begin
 		let stream_close = match shared
-			Some(plan) => SharedWorkerFailure(plan.task, plan.close_plan)
+			Some(task) => SharedWorkerFailure(task)
 			None => ShiftCloseFailure
 		end
 		request_http2_abrupt_join(state, true, stream_close, operation, subject, bytes, remaining_ms, cancelled)
-	end
-end
-
-fn rethrow_with_defer(task: Task<Int>, count: Int) -> () effects [concurrency]
-	defer
-		let _ = 1 << count
-	end
-	join_shared_failure(task)
-end
-
-fn rethrow_with_defer_in_child(context: { task : Task<Int>, count : Int }) -> Int effects [concurrency]
-	rethrow_with_defer(context.task, context.count)
-	0
-end
-
-fn rethrow_shared_in_child(task: Task<Int>, count: Int) -> () effects [concurrency]
-	let child = task::spawn_with(rethrow_with_defer_in_child, { task: task, count: count })
-	join_shared_failure(child)
-end
-
-fn rethrow_after_release(context: { task : Task<Int>, release : Receiver<()> }) -> Int effects [concurrency]
-	let _ = channel::recv(context.release)
-	rethrow_with_defer(context.task, 71)
-	0
-end
-
-fn hand_off_close_child(nested: Task<Int>, send: Sender<Http2CloseHandoff>) -> () effects [concurrency]
-	let release = channel::bounded<()>(1)
-	let child = task::spawn_with(rethrow_after_release, { task: nested, release: release.rx })
-	let _ = channel::send(send, Http2CloseHandoff(child, release.tx))
-	()
-end
-
-fn join_close_child(receive: Receiver<Http2CloseHandoff>) -> () effects [concurrency]
-	match channel::recv(receive)
-		Some(Http2CloseHandoff(child, release)) => begin
-			let _ = channel::send(release, ())
-			join_shared_failure(child)
-		end
-		None => ()
-	end
-end
-
-fn rethrow_independent_close(task: Task<Int>, nested: Task<Int>) -> () effects [concurrency]
-	defer rethrow_with_defer(task, 71)
-	join_shared_failure(nested)
-end
-
-fn rethrow_from_close(task: Task<Int>, plan: Http2SharedClose) -> () effects [concurrency]
-	match plan
-		Rethrow => join_shared_failure(task)
-		RethrowWithDefer(count) => rethrow_with_defer(task, count)
-		RethrowInChildWithDefer(count) => rethrow_shared_in_child(task, count)
-		RethrowInChildWithOwnerRetry(count, _) => rethrow_shared_in_child(task, count)
-		RethrowAcrossCloses(nested, send, _) => hand_off_close_child(nested, send)
-		RethrowIndependent(nested) => join_shared_failure(nested)
-		RethrowWithNestedDefer(nested) => begin
-			defer rethrow_independent_close(task, nested)
-			join_shared_failure(task)
-		end
-		FailWithRepeatedDefer(nested, rejoin_as_primary) => begin
-			defer join_shared_failure(nested)
-			defer join_shared_failure(nested)
-			if rejoin_as_primary
-				join_shared_failure(nested)
-			else
-				let count = 69
-				let _ = 1 << count
-				()
-			end
-		end
-	end
-end
-
-fn record_http2_attempt(state: Dict<String, String>, operation: String, subject: String, attempt: Int) -> Dict<String, String>
-	if begins(operation, "resolve")
-		state
-	else
-		let trace = join([get(state, "http2_attempts"), operation, " ", subject, "\n"])
-		dict_insert(dict_insert(state, join(["http2_attempts:", operation]), int_to_string(attempt)), "http2_attempts", trace)
 	end
 end
 
@@ -708,22 +521,22 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 	let current = take(state)
 	let key = join(["http2_attempts:", operation])
 	let attempt = number(current, key) + 1
-	let recorded = record_http2_attempt(current, operation, subject, attempt)
 	let client_failed_read = if enabled(current, "http2_fail_first_client_read")
 		1
 	else
 		2
 	end
+	let recorded: Dict<String, String> = if begins(operation, "resolve")
+		current
+	else
+		let trace = join([get(current, "http2_attempts"), operation, " ", subject, "\n"])
+		dict_insert(dict_insert(current, key, int_to_string(attempt)), "http2_attempts", trace)
+	end
 	let first_shared_read = match stream_close
-		SharedWorkerFailure(_, _) => begins(operation, "read") and attempt == 1
+		SharedWorkerFailure(_) => begins(operation, "read") and attempt == 1
 		_ => false
 	end
-	if server and operation == "accept" and enabled(current, "http2_fail_accept")
-		put(state, recorded)
-		let count = 66
-		let _ = 1 << count
-		success("", "", "")
-	else if first_shared_read or operation == "close_stream" and attempt == 1
+	if first_shared_read or (operation == "close_stream" and attempt == 1)
 		put(state, recorded)
 		match stream_close
 			TypedCloseError => failure(subject, local(recorded, subject), peer(recorded, subject), "forced_failure", "before_operation", 0, 0, 0, "fixture close failure")
@@ -732,26 +545,15 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 				let _ = 1 << count
 				success("", "", "")
 			end
-			SharedWorkerFailure(task, close_plan) => if operation == "close_stream"
-				rethrow_from_close(task, close_plan)
-				match close_plan
-					RethrowAcrossCloses(_, _, _) => success("", "", "")
-					_ => failure(subject, "", "", "forced_failure", "before_operation", 0, 0, 0, "shared join should rethrow")
-				end
-			else
+			SharedWorkerFailure(task) => begin
 				join_shared_failure(task)
 				failure(subject, "", "", "forced_failure", "before_operation", 0, 0, 0, "shared join should rethrow")
 			end
 		end
 	else if server and operation == "close_listener" and attempt == 1
 		put(state, recorded)
-		match stream_close
-			SharedWorkerFailure(_, RethrowAcrossCloses(_, _, receive)) => join_close_child(receive)
-			_ => begin
-				let count = 65
-				let _ = 1 << count
-			end
-		end
+		let count = 65
+		let _ = 1 << count
 		success("", "", "")
 	else if not server and begins(operation, "read") and attempt == client_failed_read
 		put(state, recorded)
@@ -759,26 +561,9 @@ fn request_http2_abrupt_join(state: { tx : Sender<Dict<String, String>>, rx : Re
 		let _ = 1 << count
 		success("", "", "")
 	else
-		let owner_retry = if operation == "close_stream" and attempt == 2
-			match stream_close
-				SharedWorkerFailure(task, RethrowInChildWithOwnerRetry(_, count)) => Some({ task: task, count: count })
-				_ => None
-			end
-		else
-			None
-		end
-		match owner_retry
-			Some(retry) => begin
-				put(state, recorded)
-				rethrow_shared_in_child(retry.task, retry.count)
-				failure(subject, "", "", "forced_failure", "before_operation", 0, 0, 0, "shared join should rethrow")
-			end
-			_ => begin
-				let changed = network_transition(recorded, operation, subject, bytes, remaining, cancelled)
-				put(state, changed.state)
-				changed.result
-			end
-		end
+		let changed = network_transition(recorded, operation, subject, bytes, remaining, cancelled)
+		put(state, changed.state)
+		changed.result
 	end
 end
 

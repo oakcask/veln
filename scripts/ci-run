@@ -1,22 +1,14 @@
 set -euo pipefail
 
-timeout=540s
-if [ "${1:-}" = --sema-nextest ]; then
-  # Serialized semantic test builds can consume over eight minutes before
-  # nextest starts; leave room for test execution without raising the memory cap.
-  timeout=660s
-  shift
-fi
-
 if [ "$#" -eq 0 ]; then
-  printf 'usage: bash scripts/ci-run [--sema-nextest] <command> [args...]\n' >&2
+  printf 'usage: bash scripts/ci-run <command> [args...]\n' >&2
   exit 64
 fi
 
 # Cargo jobserver tokens also bound concurrent LLVM code generation.
 # Instrumented semantic test builds must not use every available runner CPU.
 export CARGO_BUILD_JOBS=2
-export VELN_AGENT_TIMEOUT="$timeout"
+export VELN_AGENT_TIMEOUT=540s
 export VELN_AGENT_MEMORY_MB=4096
 export VELN_AGENT_JAVA_OPTIONS='-XX:+PerfDisableSharedMem -Xmx256m -XX:ActiveProcessorCount=2'
 

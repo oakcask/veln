@@ -1,7 +1,0 @@
-use http2_service_effects
-
-pub fn main() -> () effects [concurrency, fs, net, time, stdio]
-	let worker = http2_service_effects::spawn_independent_shift()
-	let _ = http2_service_effects::await_child_after_service(worker)
-	let _ = task::join(worker)
-end

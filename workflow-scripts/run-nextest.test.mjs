@@ -20,7 +20,7 @@ function runSuite(args, status = 0) {
   }
 }
 
-for (const [suite, packages, scope, buildArgs = []] of [
+for (const [suite, packages, scope, coverageBuildArgs = []] of [
   ["package-veln-sema", "veln-sema", ["-p", "veln-sema"], ["--build-jobs", "1"]],
   ["group-sema-example", "veln-project veln-sema", ["-p", "veln-project", "-p", "veln-sema"], ["--build-jobs", "1"]],
   ["toolchain", "veln-cli", ["-p", "veln-cli", "--test", "toolchain_harness"]],
@@ -28,14 +28,13 @@ for (const [suite, packages, scope, buildArgs = []] of [
   ["group-foundation-example", "veln-ast veln-source", ["-p", "veln-ast", "-p", "veln-source"]],
 ]) {
   for (const [coverage, command] of [
-    ["true", ["cargo", "llvm-cov", "--no-report", "nextest", ...buildArgs]],
-    ["false", ["cargo", "nextest", "run", ...buildArgs]],
+    ["true", ["cargo", "llvm-cov", "--no-report", "nextest", ...coverageBuildArgs]],
+    ["false", ["cargo", "nextest", "run"]],
   ]) {
     test(`${suite} selects the ${coverage === "true" ? "coverage" : "plain"} nextest command and Cargo targets`, () => {
       const result = runSuite([suite, coverage, packages, ...testArgs]);
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(result.stdout.split("\0").slice(0, -1), [
-        ...(buildArgs.length ? ["--sema-nextest"] : []),
         ...command, "--locked", ...scope, "--no-tests", "pass", ...testArgs,
       ]);
     });

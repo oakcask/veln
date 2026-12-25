@@ -322,12 +322,6 @@ bound cannot confirm closure, scope exit fails instead of reporting normal
 completion. Cleanup still attempts the owner's other resources before that
 failure. The resource never transfers to the restored outer handler.
 
-A service can explicitly close resources while the owner scope is still
-active. The [HTTP/2 join cleanup contract](http2.md#propagated-worker-failures)
-distinguishes those close attempts from the owner scope's fallback cleanup.
-The [HTTP/2 verification cases](http2.md#verification-references) include a
-trace of the service's attempts before owner cleanup.
-
 ## Limits And Errors
 
 Both helpers return `Err(NetError(... InvalidAddress ...))` when a port is less

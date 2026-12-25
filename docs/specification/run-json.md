@@ -80,9 +80,8 @@ Every structured `error` includes a `related` array. A zero-divisor remainder
 failure and a located division or shift failure include an `operation` note
 with the complete operator-expression span.
 Each recorded cleanup failure contributes one object with
-`kind: "cleanup_failure"` and its runtime `message`. Objects follow the
-[cleanup diagnostic order](execution.md#cleanup-failure-diagnostics).
-If the entry returns an `Err(JoinError)` that carries
+`kind: "cleanup_failure"` and its runtime `message`. Objects retain cleanup
+execution order. If the entry returns an `Err(JoinError)` that carries
 cleanup failures, the report keeps `error.kind: "result"` and lists those
 failures in `related`. Suppressed cleanup failures printed only by the JVM
 stay in captured `stderr`; they do not add objects to `related`. The array is
@@ -163,32 +162,6 @@ lifecycle phase, or commit facts from an individual close attempt. If another
 failure is already primary, it remains primary. The cleanup failure appears
 in `related` when the JVM renders a Veln diagnostic. If the JVM instead prints
 a host stack trace, the suppressed failure stays in captured `stderr`.
-
-If a [propagated HTTP/2 worker failure](http2.md#propagated-worker-failures)
-reaches the entry boundary as the primary failure, the report has
-`error.kind: "runtime"` and retains the worker's diagnostic fields. The
-`related` array starts with the `operation` note if the failure has one, then
-lists the worker's existing cleanup notes. The close notes that remain after
-the service filters repetitions follow as `cleanup_failure` objects. Distinct
-notes can produce identical objects in the array; the projection does not
-merge them by message. If one cancellation request unwinds both the stream
-and listener closes, the worker failure remains primary. The report adds one
-`cleanup_failure` object to `related` for each close, in stream-then-listener
-order, even though both have the message `task cancelled`.
-
-If cleanup propagates the service failure while a different failure is
-primary, that failure still determines the report kind and details. When
-the JVM renders a Veln diagnostic for that primary failure,
-the report includes the attached service failure and its notes in `related`.
-If the JVM prints a host stack trace instead, the suppressed exceptions stay
-in captured `stderr` and are not projected into `related`. If the enclosing
-unwind already has the same worker failure as primary, the worker diagnostic
-is not added as a related object. The report appends
-[only new cleanup notes](execution.md#cleanup-failure-diagnostics) after the
-existing notes.
-If a later, separate join propagates the stored failure of the service worker
-or a task joined during close, its report does not include notes added by the
-service.
 
 A contract failure has `error.kind: "contract"` and details:
 
@@ -582,7 +555,3 @@ executes a generated classfile. The
 case checks the runner-error envelope and absence of entry launch when the
 selected runtime reports `25_0`. Backend tests check the generated classfile's
 Java 25 major version separately.
-
-The [JVM debugger harness](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
-checks the worker diagnostic and both cancellation notes with
-`examples/specification/run/http2-service-join-close-cancellation-json/case.toml`.

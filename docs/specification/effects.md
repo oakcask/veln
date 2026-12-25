@@ -2108,9 +2108,7 @@ including while the task is running deferred cleanup. A call that observes an
 already completed task has no effect. The JVM interrupts the worker when it
 records the request. Cancellation is cooperative, and
 [execution](execution.md#cleanup-failure-diagnostics) specifies cleanup
-completion before `task::join` reports worker cancellation. In the private
-[HTTP/2 worker-failure cleanup](http2.md#propagated-worker-failures), a later
-close can observe the same request without another call to `task::cancel`.
+completion before `task::join` reports worker cancellation.
 
 Executable-command reachability also follows bare and `use`-alias qualified
 function declaration values in reachable expressions, public function aliases,
@@ -2206,11 +2204,8 @@ described in the network and time sections.
   supplies a stream and listener owned by `net::system()`. The probe captures
   the close trace before owner fallback. It expects no closes for returned
   outcomes, with a stream-close then listener-close control when the adapter
-  propagates the worker's invalid-shift failure. The
-  [HTTP/2 debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
-  distinguish cancellation of the waiter from cancellation after selection of
-  a propagating worker failure. They also check that one request can interrupt
-  waits in both selected closes.
+  propagates the worker's invalid-shift failure. The focused observer case
+  checks that failure before worker-result selection performs no closes.
 - Compiler-known signatures: `crates/veln-sema/src/standard_symbols/`.
 - Imported nominal payload identity through channel endpoint fields:
   [`inferred-call import tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/imports.rs)

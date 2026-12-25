@@ -1,9 +1,6 @@
 # JVM join/unwind and CLI diagnostic contract: a worker read fails abruptly
 # on the reused stream. Before owner exit, the provider observes one close
 # on that stream and no I/O for the third request; CLI projects the worker failure.
-# The JVM cancellation harness also runs these assertions against cancel_main.
-# The debugger requests cancellation after the worker failure is selected
-# and before close dispatch; the provider trace must still match.
 command = ["run", "--json", "main", "main.veln", "fixture_effects.veln", "fake_effects.veln"]
 exit = 1
 
@@ -39,7 +36,3 @@ equals = "runtime.invalid_shift_count"
 [[json_assert]]
 path = "error.details.actual_count"
 equals = 64
-
-[[json_assert]]
-path = "error.related"
-length = 0

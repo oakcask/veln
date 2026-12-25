@@ -23,11 +23,11 @@ fn standard_library_handler_references_keep_workspace_projects_isolated() {
     ));
     let standard_uri = embedded_standard_library_source_uri("net.veln");
     let connection_source = standard_source_text("http2/connection.veln");
-    assert!(
-        connection_source
-            .lines()
-            .any(|line| line.trim() == "handle request_endpoint_sequence(endpoint, requests, handler) with net::system()"),
-        "the embedded HTTP/2 source must contain a handler reference outside the workspace"
+    assert_eq!(
+        connection_source.lines().nth(111),
+        Some(
+            "\thandle request_endpoint_sequence(endpoint, requests, handler) with net::system()"
+        )
     );
     let connection_uri = embedded_standard_library_source_uri("http2/connection.veln");
     let connection_document = server.handle_message(&format!(

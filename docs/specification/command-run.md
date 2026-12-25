@@ -179,23 +179,10 @@ structured clause span is available in
 protocol failures use the diagnostic shapes routed by [run JSON](run-json.md).
 
 When the JVM renders a Veln diagnostic, it prints related cleanup failures
-after the primary diagnostic in
-[cleanup diagnostic order](execution.md#cleanup-failure-diagnostics).
-If the entry returns an `Err(JoinError)` that carries cleanup failures, the CLI
-appends those failures to the human result report in the same order. Runtime
-trace files remain isolated to this invocation.
-
-If a [propagated HTTP/2 worker failure](http2.md#propagated-worker-failures)
-is primary at the entry boundary, human output prints the worker's diagnostic
-and its existing related notes, then the close notes that remain after the
-service filters repetitions. Distinct notes can print identical lines. If
-cleanup propagates the service failure while a different failure is primary,
-the primary failure determines the rendering.
-A Veln diagnostic includes the attached service failure and its notes as
-related cleanup lines. If the JVM prints a host stack trace instead, the
-attached failures appear as suppressed exceptions in that trace. If the
-worker failure is already primary, it is printed once, and only new related
-notes are appended to its existing notes.
+after the primary diagnostic in cleanup execution order. If the entry returns
+an `Err(JoinError)` that carries cleanup failures, the CLI appends those
+failures to the human result report in the same order. Runtime trace files
+remain isolated to this invocation.
 
 An excluded constructor returned by explicit schema runtime validation reports
 `schema.variant_refinement_mismatch` at the exact supplied byte offset. A

@@ -99,8 +99,8 @@ discovery guidance; the linked subject pages own behavior and evidence.
   [agent-language-routing.md](agent-language-routing.md).
 - Canonical package virtual-source URIs, listing, and exact resolution:
   [package-virtual-sources.md](package-virtual-sources.md).
-- HTTP/2 frame, diagnostic, HPACK, and core modules, connection drivers, and
-  service ownership and join cleanup: [http2.md](http2.md).
+- Explicit HTTP/2 frame, diagnostic, HPACK, and core modules:
+  [http2.md](http2.md).
 - Exported integer and binary64 boundary constants, non-finite values, and
   explicit rounding and checked truncation between `Int` and `Float`:
   [standard-library-numeric-constants.md](standard-library-numeric-constants.md).

@@ -205,9 +205,8 @@ impl FunctionBytecodeEmitter<'_, '_> {
         code.invokestatic(
             &self.program.options.runtime_class,
             "attachCleanupFailure",
-            "(Ljava/lang/Throwable;Ljava/lang/Throwable;)Ljava/lang/Throwable;",
+            "(Ljava/lang/Throwable;Ljava/lang/Throwable;)V",
         );
-        code.astore(primary_failure);
     }
 
     pub(in super::super) fn push_handler_unwind(&mut self, code: &mut MethodCode) -> Option<usize> {
