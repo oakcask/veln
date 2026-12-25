@@ -20,7 +20,16 @@
         private volatile boolean requested;
         // Read and written only by this task's thread.
         private boolean enteringHttp2CloseProvider;
+        private boolean replayingHttp2CloseCancellation;
         private Http2CloseDispatch http2CloseDispatch;
+
+        private boolean takeDelivery() {
+            if (!requested) return false;
+            if (delivered.compareAndSet(false, true)) return true;
+            if (!replayingHttp2CloseCancellation) return false;
+            replayingHttp2CloseCancellation = false;
+            return true;
+        }
 
         private void request(Thread worker) {
             requested = true;
@@ -64,9 +73,7 @@
     }
 
     private static void throwTaskCancellationIfRequested(TaskCancellation cancellation) {
-        if (cancellation != null
-            && cancellation.requested
-            && cancellation.delivered.compareAndSet(false, true)) {
+        if (cancellation != null && cancellation.takeDelivery()) {
             Thread.interrupted();
             throw new TaskCancellationFailure();
         }
@@ -996,10 +1003,14 @@
         boolean alreadyIsolated = isolateHttp2CloseDiagnostics();
         ISOLATE_HTTP2_CLOSE_DIAGNOSTICS.set(Boolean.TRUE);
         try {
-            primary = closeAfterWorkerFailure(primary, "close_stream", stream);
+            TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
+            boolean canDeliverCancellation = cancellation != null && !cancellation.delivered.get();
+            primary = closeAfterWorkerFailure(primary, "close_stream", stream, false);
             Option listening = (Option) listener;
             if (listening.some) {
-                primary = closeAfterWorkerFailure(primary, "close_listener", listening.value);
+                // Replay only a request first delivered during this cleanup.
+                boolean replayCancellation = canDeliverCancellation && cancellation.delivered.get();
+                primary = closeAfterWorkerFailure(primary, "close_listener", listening.value, replayCancellation);
             }
         } finally {
             if (!alreadyIsolated) ISOLATE_HTTP2_CLOSE_DIAGNOSTICS.remove();
@@ -1008,11 +1019,11 @@
     }
 
     private static RuntimeFailure closeAfterWorkerFailure(
-        RuntimeFailure primary, String operation, Object resource
+        RuntimeFailure primary, String operation, Object resource, boolean replayCancellation
     ) {
         try {
             // This is the same ownership-checked dispatch as the source net facade.
-            performHttp2Close(operation, resource);
+            performHttp2Close(operation, resource, replayCancellation);
         } catch (Throwable cleanup) {
             return (RuntimeFailure) attachCleanupFailure(primary, cleanup, true);
         }

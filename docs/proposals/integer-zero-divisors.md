@@ -48,9 +48,10 @@ Apply the proposed classification to both. Verify that newly propagated
 failures take the existing HTTP/2 cleanup path, retain their category and
 available locations, and keep service cleanup notes local to each
 propagation. Keep the existing controls for failures that propagate today,
-including cancellation of an interruptible close without replacing the
-selected worker failure. Audit other standard-library join callers for
-resources they release only on returned outcomes.
+including one cancellation request aborting interruptible waits in successive
+closes without replacing the selected worker failure. Audit other
+standard-library join callers for resources they release only on returned
+outcomes.
 
 ## Planned acceptance
 

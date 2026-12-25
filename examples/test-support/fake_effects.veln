@@ -529,8 +529,17 @@ pub handler http2_join_cancellation_network(state: { tx : Sender<Dict<String, St
 						error_reply
 					else
 						if not stream and server and not current.listener
-							let count = 65
-							let _ = 1 << count
+							match close_wait
+								Some(gate) => begin
+									let _ = channel::recv(gate.blocked)
+									()
+								end
+								None => begin
+									let count = 65
+									let _ = 1 << count
+									()
+								end
+							end
 						end
 						ok_reply
 					end

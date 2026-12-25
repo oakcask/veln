@@ -195,12 +195,26 @@ public class JoinBoundaryLauncher {
         throwsInRuntime.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
         throwsInRuntime.enable();
         cancelling.set().resume();
-        var thrown = next(vm, deadline, ExceptionEvent.class, "task cancellation in the stream-close wait");
-        require(thrown.event().exception().referenceType().name().equals("VelnRuntime$TaskCancellationFailure")
-                && service.frames().stream().anyMatch(frame -> frame.location().method().equals(receive)),
-            "the stream-close wait must unwind through task cancellation");
-        requests.deleteEventRequest(throwsInRuntime);
-        thrown.set().resume();
+        var closeListener = method(runtime, "netSystemCloseListener", TASK_ARGUMENT);
+        ObjectReference previousFailure = null;
+        for (var expectedClose : List.of(close, closeListener)) {
+            String waitingFor = "task cancellation in the " + expectedClose.name() + " wait";
+            var thrown = next(vm, deadline, ExceptionEvent.class, waitingFor);
+            // The net system facade can rethrow the stream-close cancellation
+            // on its way out. Count only a new failure from the next wait.
+            while (thrown.event().exception().equals(previousFailure)) {
+                thrown.set().resume();
+                thrown = next(vm, deadline, ExceptionEvent.class, waitingFor);
+            }
+            var frames = service.frames();
+            require(thrown.event().exception().referenceType().name().equals("VelnRuntime$TaskCancellationFailure")
+                    && frames.stream().anyMatch(frame -> frame.location().method().equals(receive))
+                    && frames.stream().anyMatch(frame -> frame.location().method().equals(expectedClose)),
+                "expected " + waitingFor);
+            previousFailure = thrown.event().exception();
+            if (expectedClose.equals(closeListener)) requests.deleteEventRequest(throwsInRuntime);
+            thrown.set().resume();
+        }
     }
 
     private static void cancelWaitingForWorker(VirtualMachine vm, long deadline, Hit<ClassPrepareEvent> ready)

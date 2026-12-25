@@ -466,10 +466,13 @@ adapter, cancellation also does not prevent entry into that request handler.
 This exception applies only to dispatch of the selected close and its
 forwarded request. It does not defer the interrupt or bypass later
 cancellation checkpoints, including those in other calls made by the
-handler. A stream-close handler blocked in an interruptible channel receive
-can therefore unwind on cancellation even if no sender releases it.
-Cancellation that aborts a close is a related cleanup failure, not a
-replacement for the selected worker failure.
+handler. If cancellation is delivered during stream close, the same request
+remains observable at a cancellation checkpoint or interruptible wait in
+listener close. For example, one request can unwind channel receives in both
+closes even if no sender releases either wait. This rule does not make
+uninterruptible close code cancellable or change cancellation delivery
+outside the selected closes. Each close that unwinds on cancellation adds a
+related cleanup failure without replacing the selected worker failure.
 
 A close attempt uses the active `net::IO` handler, with the ordinary
 [network ownership checks](standard-library-networking.md#network-operation-boundary).
@@ -1087,8 +1090,9 @@ service API behavior:
   case checks the unchanged worker outcome.
 - The [JVM debugger tests](../reference/toolchain-test-harness.md#scoped-effect-fixtures)
   distinguish cancellation before worker failure selection, pending
-  cancellation at close dispatch, and cancellation in an interruptible
-  close. A failing wait observer is a separate non-selection control.
+  cancellation at close dispatch, and one cancellation request aborting
+  interruptible waits in successive closes. A failing wait observer is a
+  separate non-selection control.
 
 The CLI protocol suites cover command diagnostics rather than adapter API
 permutations. Representative frame, connection, and HPACK inputs live under

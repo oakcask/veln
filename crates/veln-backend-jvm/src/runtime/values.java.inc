@@ -739,15 +739,21 @@
         }
     }
 
+    private enum EffectDispatch {
+        ORDINARY, HTTP2_CLOSE, HTTP2_CLOSE_WITH_CANCELLATION
+    }
+
     public static Object perform(String effect, String operation, Object[] args) {
-        return perform(effect, operation, args, false);
+        return perform(effect, operation, args, EffectDispatch.ORDINARY);
     }
 
-    private static Object performHttp2Close(String operation, Object resource) {
-        return perform("std::net::IO", operation, new Object[] { resource }, true);
+    private static Object performHttp2Close(String operation, Object resource, boolean replayCancellation) {
+        EffectDispatch dispatch = replayCancellation
+            ? EffectDispatch.HTTP2_CLOSE_WITH_CANCELLATION : EffectDispatch.HTTP2_CLOSE;
+        return perform("std::net::IO", operation, new Object[] { resource }, dispatch);
     }
 
-    private static Object perform(String effect, String operation, Object[] args, boolean http2Close) {
+    private static Object perform(String effect, String operation, Object[] args, EffectDispatch dispatch) {
         HandlerFrame frame = findHandler(effect);
         if (frame == null) throw new IllegalStateException("unhandled effect operation " + effect + "::" + operation);
         Object providerFailure = ioProviderLexicalDispatchFailure(effect, operation, args, frame);
@@ -759,7 +765,10 @@
         if (admittedOwner == null) IO_PROVIDER_ADMISSION_OWNER.remove();
         else IO_PROVIDER_ADMISSION_OWNER.set(admittedOwner);
         try {
-            if (http2Close) return invokeHttp2CloseHandler(frame, operation, args);
+            if (dispatch != EffectDispatch.ORDINARY) {
+                return invokeHttp2CloseHandler(frame, operation, args,
+                    dispatch == EffectDispatch.HTTP2_CLOSE_WITH_CANCELLATION);
+            }
             return invokeHandler(frame, operation, args);
         } finally {
             if (previous == null) IO_PROVIDER_ADMISSION_OWNER.remove();
@@ -767,14 +776,29 @@
         }
     }
 
-    private static Object invokeHttp2CloseHandler(HandlerFrame frame, String operation, Object[] args) {
+    private static Object invokeHttp2CloseHandler(
+        HandlerFrame frame, String operation, Object[] args, boolean replayCancellation
+    ) {
         TaskCancellation cancellation = CURRENT_TASK_CANCELLATION.get();
         if (cancellation == null) return invokeHandler(frame, operation, args);
         Http2CloseDispatch previous = cancellation.http2CloseDispatch;
         cancellation.http2CloseDispatch = new Http2CloseDispatch(frame, args[0]);
+        Thread current = Thread.currentThread();
+        boolean addedInterrupt = replayCancellation && !current.isInterrupted();
+        if (replayCancellation) {
+            // Keep the task's original delivery consumed. The new provider
+            // scope can observe it once, even via a JVM wait whose cancellation
+            // check runs only after interruption. Forwarding shares this scope.
+            cancellation.replayingHttp2CloseCancellation = true;
+            if (addedInterrupt) current.interrupt();
+        }
         try {
             return invokeHandler(frame, operation, args, true);
         } finally {
+            if (replayCancellation) {
+                if (addedInterrupt && cancellation.replayingHttp2CloseCancellation) Thread.interrupted();
+                cancellation.replayingHttp2CloseCancellation = false;
+            }
             cancellation.http2CloseDispatch = previous;
         }
     }

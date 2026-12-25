@@ -878,10 +878,11 @@ The JDI launcher controls three cancellation points:
 - After the service selects a worker failure but before dispatch, pending
   cancellation must not prevent entry into the selected close handlers.
 - While the stream-close handler is blocked in an interruptible channel
-  receive, cancellation must unblock it without a send or channel close.
-  The in-scope trace must still show the listener close, and the report
-  must keep the selected worker failure primary and list the cancelled
-  wait as a cleanup failure.
+  receive, issue one cancellation request. Both its receive and the
+  subsequent listener-close receive must unwind on cancellation without a
+  send, channel close, or second request. The in-owner trace checks both
+  close attempts in order. The CLI report keeps the selected worker failure
+  primary and lists both cancelled waits as related cleanup failures.
 
 The launcher also coordinates a wait observer that throws the same failure
 as the worker. It writes a completion marker only after the requested
