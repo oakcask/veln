@@ -16,13 +16,13 @@ const BUILTIN_EFFECT_CASES: &[(&str, &str, BuiltinExpectation<'_>)] = &[
     (
         "missing println argument",
         "begin\n stdio::println()\n worker\nend, stream, None",
-        (&[][..], "", Some(InnerArity("stdio::println()", 1, 0))),
+        (&[], "", Some(InnerArity("stdio::println()", 1, 0))),
     ),
     (
         "missing println argument beside an independent evaluation",
         "begin\n stdio::println()\n worker\nend, begin\n time::monotonic_ms()\n stream\nend, None",
         (
-            &["time"][..],
+            &["time"],
             " effects [time]",
             Some(InnerArity("stdio::println()", 1, 0)),
         ),
@@ -31,7 +31,7 @@ const BUILTIN_EFFECT_CASES: &[(&str, &str, BuiltinExpectation<'_>)] = &[
         "accepted println argument",
         "begin\n stdio::println(\"probe\")\n worker\nend, stream, None",
         (
-            &["concurrency", "std::net::IO", "stdio"][..],
+            &["concurrency", "std::net::IO", "stdio"],
             " effects [net::IO, concurrency, stdio]",
             None,
         ),
@@ -39,38 +39,38 @@ const BUILTIN_EFFECT_CASES: &[(&str, &str, BuiltinExpectation<'_>)] = &[
     (
         "accepted println under an unresolved call",
         "begin\n missing(begin\n stdio::println(\"probe\")\n 1\nend)\n worker\nend, stream, None",
-        (&["stdio"][..], " effects [stdio]", Some(Unresolved)),
+        (&["stdio"], " effects [stdio]", Some(Unresolved)),
     ),
     (
         "missing println argument under an unresolved call",
         "begin\n missing(begin\n stdio::println()\n 1\nend)\n worker\nend, stream, None",
-        (&[][..], "", Some(Unresolved)),
+        (&[], "", Some(Unresolved)),
     ),
     (
         "accepted println under an unresolved explicit call",
         "begin\n missing<Int>(begin\n stdio::println(\"probe\")\n 1\nend)\n worker\nend, stream, None",
-        (&["stdio"][..], " effects [stdio]", Some(Unresolved)),
+        (&["stdio"], " effects [stdio]", Some(Unresolved)),
     ),
     (
         "missing println argument under an unresolved explicit call",
         "begin\n missing<Int>(begin\n stdio::println()\n 1\nend)\n worker\nend, stream, None",
-        (&[][..], "", Some(Unresolved)),
+        (&[], "", Some(Unresolved)),
     ),
     (
         "rejected builtin arity in a three-argument adapter",
         "begin\n time::monotonic_ms(1)\n worker\nend, stream, None",
-        (&[][..], "", Some(InnerArity("time::monotonic_ms(1)", 0, 1))),
+        (&[], "", Some(InnerArity("time::monotonic_ms(1)", 0, 1))),
     ),
     (
         "rejected builtin arity in a short adapter",
         "worker, time::monotonic_ms(1)",
-        (&[][..], "", Some(OuterArity(2))),
+        (&[], "", Some(OuterArity(2))),
     ),
     (
         "admitted builtin and adapter",
         "begin\n time::monotonic_ms()\n worker\nend, stream, None",
         (
-            &["concurrency", "std::net::IO", "time"][..],
+            &["concurrency", "std::net::IO", "time"],
             " effects [net::IO, concurrency, time]",
             None,
         ),
@@ -78,13 +78,13 @@ const BUILTIN_EFFECT_CASES: &[(&str, &str, BuiltinExpectation<'_>)] = &[
     (
         "admitted builtin in a short adapter",
         "worker, time::monotonic_ms()",
-        (&["time"][..], " effects [time]", Some(OuterArity(2))),
+        (&["time"], " effects [time]", Some(OuterArity(2))),
     ),
     (
         "admitted evaluation under a rejected builtin",
         "begin\n time::monotonic_ms(begin\n stdio::println(\"probe\")\n 1\nend)\n worker\nend, stream, None",
         (
-            &["stdio"][..],
+            &["stdio"],
             " effects [stdio]",
             Some(InnerArity(
                 "time::monotonic_ms(begin\n stdio::println(\"probe\")\n 1\nend)",
@@ -96,22 +96,18 @@ const BUILTIN_EFFECT_CASES: &[(&str, &str, BuiltinExpectation<'_>)] = &[
     (
         "rejected send item without another concurrency effect",
         "begin\n channel::send(tx, \"wrong\")\n worker\nend, stream, None",
-        (&[][..], "", Some(SendItemMismatch)),
+        (&[], "", Some(SendItemMismatch)),
     ),
     (
         "rejected explicitly typed builtin arity",
         "begin\n channel::bounded<Int>()\n worker\nend, stream, None",
-        (
-            &[][..],
-            "",
-            Some(InnerArity("channel::bounded<Int>()", 1, 0)),
-        ),
+        (&[], "", Some(InnerArity("channel::bounded<Int>()", 1, 0))),
     ),
     (
         "admitted explicitly typed builtin in a short adapter",
         "worker, channel::bounded<Int>(1)",
         (
-            &["concurrency"][..],
+            &["concurrency"],
             " effects [concurrency]",
             Some(OuterArity(2)),
         ),
@@ -120,7 +116,7 @@ const BUILTIN_EFFECT_CASES: &[(&str, &str, BuiltinExpectation<'_>)] = &[
         "admitted builtin under a wrong-arity generic invocation",
         "begin\n identity(time::monotonic_ms(), 0)\n worker\nend, stream, None",
         (
-            &["time"][..],
+            &["time"],
             " effects [time]",
             Some(SurfaceArity("identity(time::monotonic_ms(), 0)", 1, 2)),
         ),
@@ -129,7 +125,7 @@ const BUILTIN_EFFECT_CASES: &[(&str, &str, BuiltinExpectation<'_>)] = &[
         "rejected compatibility prelude builtin",
         "begin\n prelude_builtin::stream_adapter_drain_actions()\n worker\nend, stream, None",
         (
-            &[][..],
+            &[],
             "",
             Some(InnerArity(
                 "prelude_builtin::stream_adapter_drain_actions()",
@@ -142,7 +138,7 @@ const BUILTIN_EFFECT_CASES: &[(&str, &str, BuiltinExpectation<'_>)] = &[
         "admitted compatibility prelude builtin in a short adapter",
         "worker, prelude_builtin::stream_adapter_drain_actions(stream, on_input)",
         (
-            &["concurrency", "net"][..],
+            &["concurrency", "net"],
             " effects [net, concurrency]",
             Some(OuterArity(2)),
         ),
