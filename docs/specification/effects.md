@@ -2203,12 +2203,15 @@ described in the network and time sections.
 - Task join classification: `crates/veln-backend-jvm/test-support/JoinReturnedValueHarness.java`
   compares public join and the private HTTP/2 adapter for returned values
   (including an application `Err`), worker cancellation, and host-interrupted
-  waits. The scoped Veln network fake in the adjacent `join_returned_value.veln`
-  supplies a stream and listener owned by `net::system()`. The probe captures
-  the close trace before owner fallback. It expects no closes for returned
-  outcomes, with a stream-close then listener-close control when the adapter
-  propagates the worker's invalid-shift failure. The focused observer case
-  checks that failure before worker-result selection performs no closes.
+  waits. Public join also checks category and context preservation for contract,
+  runtime, and host failures, the same host-failure identity through a nested
+  join, and a worker failure observed after a cancellation request. The scoped
+  Veln network fake in the adjacent `join_returned_value.veln` supplies a stream
+  and listener owned by `net::system()`. The probe captures the close trace
+  before owner fallback. It expects no closes for returned outcomes, with a
+  stream-close then listener-close control when the adapter propagates the
+  worker's invalid-shift failure. The focused observer case checks that failure
+  before worker-result selection performs no closes.
 - Compiler-known signatures: `crates/veln-sema/src/standard_symbols/`.
 - Imported nominal payload identity through channel endpoint fields:
   [`inferred-call import tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/imports.rs)

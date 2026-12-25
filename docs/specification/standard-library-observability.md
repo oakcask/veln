@@ -823,8 +823,10 @@ process or machine termination can prevent it from running.
   restoration, independent state, ordered drain, repeated idle-to-wake stack
   use, concurrent shutdown, waiter interruption before worker startup, exact
   unsettled accounting, late record and summary completion, enabled accepted
-  final summary, completed-report, and repeated-shutdown coverage is in
-  `observe.test.veln`,
+  final summary, completed-report, repeated shutdown, contract-failure
+  propagation through a joining shutdown caller, frozen report and health
+  delivery to concurrent observers, and absence of a post-failure return or
+  retry is in `observe.test.veln`,
   with scoped destination and barrier
   support in
   [`observe_test.veln`](../../crates/veln-stdlib/veln/observe_test.veln).
