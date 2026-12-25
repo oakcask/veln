@@ -116,36 +116,35 @@ If an earlier binding or a separate function has an independently incomplete
 task item, the call does not complete it. Reading that binding at the tail of
 a worker block does not change this rule. Surface checking rejects a non-task
 worker or an unresolved task item even when the expected result specifies the
-item type. The worker must resolve to the opaque runtime task type. A source
-ADT named `Task` does not supply its item type or satisfy the worker parameter.
-This check runs before checked Core lowering, where the type name alone cannot
-distinguish those types. The stream and listener arguments are checked against `NetStream`
-and `Option<NetListener>`, respectively.
+item type. The worker must have the opaque runtime `Task<T>` type. A source
+ADT named `Task` does not supply `T` or satisfy this parameter, even if it
+has one type argument. This check does not change public `task::join` or
+ordinary assignability. The stream and listener arguments are checked
+against `NetStream` and `Option<NetListener>`, respectively.
 
 Only an admitted invocation adds `std::net::IO` and `concurrency` to the
 caller's effect requirements, including an inferred private signature.
-A wrong-arity adapter call supplies no parameter context to its arguments.
-Checking those arguments retains their independent evaluation effects and
-diagnostics, but does not commit binding completions or checked call facts.
-For example, if one argument passes an empty vector binding to a function
-that takes `Vec<Int>`, another argument or a statement after the call can
-still complete it as `Vec<String>`. In a resolved three-argument call, the stream and listener
-keep their fixed parameter contexts even if a sibling argument is rejected.
+A wrong-arity adapter call checks each supplied argument independently,
+without parameter context, including any extra arguments. It retains
+independent evaluation effects and diagnostics but does not commit binding
+completions or checked call facts. For example, if one argument passes an
+empty vector binding to a function that takes `Vec<Int>`, another argument
+or a statement after the call can still complete it as `Vec<String>`.
+In a resolved three-argument call, the stream and listener keep their fixed
+parameter contexts even if a sibling argument is rejected.
 For example, a listener expression can still use `Option<NetListener>` as
 its expected type when the stream has the wrong type. A rejected call does
 not complete bindings in the caller.
 
-When a call inside an adapter argument has an unresolved callee, the effects
-of independently admitted expressions in its operands still count toward the
-private helper's inferred row, with or without written type arguments on the
-unresolved callee. For example, `stdio::println("probe")` in an operand block
-of `missing<Int>(...)` contributes `stdio`, but a wrong-arity
-`stdio::println()` in that block does not. The operand check neither commits
-binding completions nor admits the unresolved call or the adapter invocation.
-If a `missing` operand temporarily completes an earlier binding, neither
-another operand nor the next statement inside the adapter argument sees that
-completion. An independently admitted `time::monotonic_ms()` in a sibling adapter
-argument still contributes `time` when the worker argument is rejected.
+The same independent operand checking applies to calls with an unresolved
+callee inside an adapter argument, with or without written type arguments.
+For example, `stdio::println("probe")` in an operand block of
+`missing<Int>(...)` contributes `stdio`, but a wrong-arity `stdio::println()`
+in that block does not. Neither another operand of `missing` nor the next
+statement in the adapter argument sees a binding completion from a `missing`
+operand. Neither the unresolved call nor the adapter invocation is admitted.
+An independently admitted `time::monotonic_ms()` in a sibling adapter argument
+still contributes `time` when the worker argument is rejected.
 
 A block in any argument can call a typed builtin before yielding its
 required value. Inside these arguments, `task::spawn` and `task::spawn_with`
@@ -1125,9 +1124,9 @@ behavior rather than timings or allocation counts.
   `crates/veln-sema/src/source_less_lookup.rs`.
 - The private HTTP/2 join semantic tests in
   `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
-  and its submodules check worker admission, checked Core
-  result types, and effect inference. They distinguish operand effects from
-  the adapter's invocation effects, including when the adapter has the wrong
-  arity or an operand contains an unresolved call. They also check that
-  supplying too few or too many arguments leaves a caller binding available
-  for independent completion.
+  and its submodules check runtime task identity, checked Core result types,
+  and effect inference. The wrong-arity cases distinguish operand effects
+  from invocation effects and check independent binding completion. The
+  unresolved-call cases check retained diagnostics and effects and verify
+  that operand checking does not complete bindings for later statements.
+  Run them with `bash scripts/agent-test -p veln-sema http2_join_adapter`.

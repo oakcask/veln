@@ -86,10 +86,13 @@ complete call expression. The details contain `phase: "type"`,
 `reason: "call_arity_mismatch"`, and the call expression's `node_id`.
 `details.facts.expected_argument_count` is `3`, and `actual_argument_count`
 is the supplied count. There is no related declaration note for this intrinsic.
-A mismatched argument reports `type.mismatch` at the argument. An
-independently incomplete worker reports `type.call_inference_incomplete` at
-the worker argument, with `phase: "type_check"`. Supplying explicit type
-arguments to the adapter reports `name.unresolved`.
+A mismatched argument reports `type.mismatch` at the argument with
+`details.constraint: "call_argument"`. If a source ADT named `Task` would
+otherwise match by name, the message says that a runtime `Task<T>` was
+expected. An independently incomplete runtime task reports
+`type.call_inference_incomplete` at the worker argument, with
+`phase: "type_check"`. Supplying explicit type arguments to the adapter reports
+`name.unresolved`.
 
 A wrong-arity `stdio::println()` inside an adapter argument block does not
 contribute `stdio` to a private helper's inferred row. If the public wrapper
@@ -103,12 +106,15 @@ prevents checked Core and typed IR. The surface check can still report
 `effect.missing_public` for an effect inferred from an independently admitted
 operand of the unresolved call. For example, `stdio::println("probe")` in an
 operand of `missing<Int>(...)` can require `stdio` on the wrapper's effect
-row. A wrong-arity `stdio::println()` in that operand does not.
+row. A wrong-arity `stdio::println()` in that operand does not. A separate
+type mismatch in an operand can still be reported at that operand. The
+[adapter's argument rules](prelude-helpers.md#private-http2-join-adapter)
+explain what checking preserves after rejection.
 
 The semantic tests in
 `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
-check parsed spans, call identity, arity details, and the incomplete worker
-and nested `stdio` boundaries.
+and its submodules check parsed spans, call identity, arity details, worker
+type failures, and nested diagnostics.
 
 A function type binder that shadows a visible type reports
 `name.type_parameter_shadow` at the binder. Its details identify the

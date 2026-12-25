@@ -60,10 +60,11 @@ The public routes are:
   service-owned listeners, client streams, tasks, and streams.
 
 Nested implementation modules below `http2::hpack` and `http2::core` are not
-package exports.
-The JVM adapter keeps its intrinsic link names private; source code calls only
-the module-qualified API. Diagnostic ids, human rendering, and
-`details.protocol_diagnostic` projections remain stable.
+package exports. Application source uses the module-qualified API. Embedded
+standard-package source can also call the
+[private HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter);
+it is not part of the application prelude. Diagnostic ids, human rendering,
+and `details.protocol_diagnostic` projections remain stable.
 
 ## Core domains and transitions
 
@@ -1096,7 +1097,11 @@ service API behavior:
   distinguish cancellation before worker failure selection, pending
   cancellation at close dispatch, and one cancellation request aborting
   interruptible waits in successive closes. A failing wait observer is a
-  separate non-selection control.
+  separate non-selection control. The successive-close case does not cover
+  cancellation delivered before stream close or owner fallback on the same
+  task. For those replay limits, review the close sequence in
+  `crates/veln-backend-jvm/src/runtime/concurrency.java.inc` and the handler exit
+  in `crates/veln-backend-jvm/src/runtime/values.java.inc`.
 
 The CLI protocol suites cover command diagnostics rather than adapter API
 permutations. Representative frame, connection, and HPACK inputs live under
