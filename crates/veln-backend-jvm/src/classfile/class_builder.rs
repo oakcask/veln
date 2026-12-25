@@ -182,7 +182,8 @@ fn serialize_method(
 ) -> Result<SerializedMethod, JvmBackendError> {
     let name = constant_pool.borrow_mut().utf8(&method.name);
     let descriptor = constant_pool.borrow_mut().utf8(&method.descriptor);
-    let exceptions = serialize_exception_handlers(constant_pool, &method.exceptions);
+    let (exception_count, exceptions) =
+        serialize_exception_handlers(constant_pool, &method.exceptions)?;
     let stack_map = stack_map::stack_map_table(constant_pool, class_name, method)?;
     Ok(SerializedMethod {
         access_flags: method.access_flags,
@@ -192,6 +193,7 @@ fn serialize_method(
         max_stack: method.max_stack as u16,
         max_locals: method.max_locals,
         code: method.code.clone(),
+        exception_count,
         exceptions,
         stack_map_name,
         stack_map,
@@ -201,16 +203,44 @@ fn serialize_method(
 fn serialize_exception_handlers(
     constant_pool: &Rc<RefCell<ConstantPool>>,
     handlers: &[ExceptionHandler],
-) -> Vec<SerializedExceptionHandler> {
-    handlers
+) -> Result<(u16, Vec<SerializedExceptionHandler>), JvmBackendError> {
+    let count = exception_table_count(handlers.len())?;
+    let serialized = handlers
         .iter()
-        .map(|handler| SerializedExceptionHandler {
-            start_pc: handler.start_pc,
-            end_pc: handler.end_pc,
-            handler_pc: handler.handler_pc,
-            catch_type: constant_pool.borrow_mut().class(&handler.catch_type),
+        .map(|handler| {
+            Ok(SerializedExceptionHandler {
+                start_pc: exception_table_pc(ExceptionTablePc::Start, handler.start_pc)?,
+                end_pc: exception_table_pc(ExceptionTablePc::End, handler.end_pc)?,
+                handler_pc: exception_table_pc(ExceptionTablePc::Handler, handler.handler_pc)?,
+                catch_type: constant_pool.borrow_mut().class(&handler.catch_type),
+            })
         })
-        .collect()
+        .collect::<Result<_, JvmBackendError>>()?;
+    Ok((count, serialized))
+}
+
+fn exception_table_count(len: usize) -> Result<u16, JvmBackendError> {
+    u16::try_from(len)
+        .map_err(|_| JvmBackendError::new("JVM method exception handler count exceeds 65535"))
+}
+
+#[derive(Clone, Copy)]
+enum ExceptionTablePc {
+    Start,
+    End,
+    Handler,
+}
+
+fn exception_table_pc(kind: ExceptionTablePc, pc: usize) -> Result<u16, JvmBackendError> {
+    u16::try_from(pc).map_err(|_| match kind {
+        ExceptionTablePc::Start => {
+            JvmBackendError::new("JVM exception handler start_pc exceeds 65535")
+        }
+        ExceptionTablePc::End => JvmBackendError::new("JVM exception handler end_pc exceeds 65535"),
+        ExceptionTablePc::Handler => {
+            JvmBackendError::new("JVM exception handler handler_pc exceeds 65535")
+        }
+    })
 }
 
 struct SerializedClass {
@@ -563,6 +593,55 @@ mod tests {
             assert_eq!(error.to_string(), expected, "{name}");
         }
     }
+
+    #[test]
+    fn exception_table_count_accepts_the_wire_limit_and_rejects_the_next_value() {
+        assert_eq!(
+            exception_table_count(usize::from(u16::MAX))
+                .expect("the classfile u2 limit should be representable"),
+            u16::MAX
+        );
+
+        let error = exception_table_count(usize::from(u16::MAX) + 1)
+            .expect_err("an exception table larger than u2 should fail");
+
+        assert_eq!(
+            error.to_string(),
+            "JVM method exception handler count exceeds 65535"
+        );
+    }
+
+    #[test]
+    fn exception_table_pc_accepts_the_wire_limit_and_rejects_the_next_value() {
+        for (name, kind, expected) in [
+            (
+                "start_pc",
+                ExceptionTablePc::Start,
+                "JVM exception handler start_pc exceeds 65535",
+            ),
+            (
+                "end_pc",
+                ExceptionTablePc::End,
+                "JVM exception handler end_pc exceeds 65535",
+            ),
+            (
+                "handler_pc",
+                ExceptionTablePc::Handler,
+                "JVM exception handler handler_pc exceeds 65535",
+            ),
+        ] {
+            assert_eq!(
+                exception_table_pc(kind, usize::from(u16::MAX))
+                    .unwrap_or_else(|error| panic!("{name}: {error}")),
+                u16::MAX,
+                "{name}"
+            );
+
+            let error = exception_table_pc(kind, usize::from(u16::MAX) + 1)
+                .expect_err("an exception table PC larger than u2 should fail");
+            assert_eq!(error.to_string(), expected, "{name}");
+        }
+    }
 }
 
 pub(super) struct FieldInfo {
@@ -604,6 +683,7 @@ struct SerializedMethod {
     max_stack: u16,
     max_locals: u16,
     code: Vec<u8>,
+    exception_count: u16,
     exceptions: Vec<SerializedExceptionHandler>,
     stack_map_name: u16,
     stack_map: Vec<u8>,
@@ -628,11 +708,11 @@ impl SerializedMethod {
         write_u16(out, self.max_locals);
         write_u32(out, self.code.len() as u32);
         out.extend_from_slice(&self.code);
-        write_u16(out, self.exceptions.len() as u16);
+        write_u16(out, self.exception_count);
         for exception in &self.exceptions {
-            write_u16(out, exception.start_pc as u16);
-            write_u16(out, exception.end_pc as u16);
-            write_u16(out, exception.handler_pc as u16);
+            write_u16(out, exception.start_pc);
+            write_u16(out, exception.end_pc);
+            write_u16(out, exception.handler_pc);
             write_u16(out, exception.catch_type);
         }
         if self.stack_map.len() > 2 {
@@ -655,8 +735,8 @@ pub(super) struct ExceptionHandler {
 }
 
 struct SerializedExceptionHandler {
-    start_pc: usize,
-    end_pc: usize,
-    handler_pc: usize,
+    start_pc: u16,
+    end_pc: u16,
+    handler_pc: u16,
     catch_type: u16,
 }
