@@ -2,8 +2,8 @@
 use super::*;
 use crate::call_resolution::generic::oracle_substitute;
 use crate::effect_rows::{
-    call_bound_effect_row, instantiate_effect_rows, instantiate_effect_rows_in_type,
-    solve_call_bound_effect_row,
+    EffectRowSubstitutions, call_bound_effect_row, instantiate_effect_rows,
+    instantiate_effect_rows_in_type, solve_call_bound_effect_row,
 };
 use crate::types::admission::admit;
 
@@ -68,6 +68,80 @@ impl Row {
     }
 }
 
+struct RowCall {
+    expected_actual_pairs: Vec<(Type, Type)>,
+    substituted_expected: Vec<Type>,
+    result: Type,
+    call_effects: Vec<String>,
+    has_arguments: bool,
+}
+
+impl RowCall {
+    fn new(prefix: Row, constraints: Option<(Row, Row, Row)>) -> Self {
+        let parameter = Type::resolved_named("T", "apply::T", vec![]);
+        let invocation = Row(prefix.0 | 8);
+        let formal = invocation.callback(parameter.clone());
+        let expected_actual_pairs = row_constraint_pairs(&formal, parameter, constraints);
+        let substituted_expected = expected_actual_pairs
+            .iter()
+            .map(|(expected, _)| oracle_substitute(expected, "apply::T", &Type::int()))
+            .collect();
+        // With no arguments, E is bound exclusively by the returned callback.
+        let result = oracle_substitute(&formal, "apply::T", &Type::int());
+        let call_effects = constraints.map_or_else(Vec::new, |_| invocation.effects());
+        Self {
+            expected_actual_pairs,
+            substituted_expected,
+            result,
+            call_effects,
+            has_arguments: constraints.is_some(),
+        }
+    }
+
+    fn comparisons(&self) -> impl Iterator<Item = (&Type, &Type)> {
+        self.substituted_expected
+            .iter()
+            .zip(self.expected_actual_pairs.iter().map(|(_, actual)| actual))
+    }
+
+    fn decode(&self, rows: &EffectRowSubstitutions) -> (Row, Row) {
+        let [(_, selected)] = rows.as_slice() else {
+            panic!("missing checked row")
+        };
+        let returned = instantiate_effect_rows_in_type(&self.result, rows);
+        let output = Row::encode(
+            returned
+                .function_effects()
+                .expect("missing result callback"),
+        );
+        if self.has_arguments {
+            let call = instantiate_effect_rows(&self.call_effects, rows);
+            assert_eq!(output.0, Row::encode(&call).0, "call and result disagree");
+        }
+        (Row::encode(selected), output)
+    }
+}
+
+fn row_constraint_pairs(
+    formal: &Type,
+    parameter: Type,
+    constraints: Option<(Row, Row, Row)>,
+) -> Vec<(Type, Type)> {
+    let Some((a, b, upper)) = constraints else {
+        return vec![];
+    };
+    let consumer = |ty| Type::function(vec![ty], Type::unit(), vec![]);
+    let mut pairs = [a, b]
+        .into_iter()
+        .map(|row| (formal.clone(), row.callback(Type::int())))
+        .collect::<Vec<_>>();
+    pairs.push((
+        consumer(Row(8).callback(parameter)),
+        consumer(upper.callback(Type::int())),
+    ));
+    pairs
+}
+
 impl Universe {
     /// Two positive callback positions and a negative occurrence under a
     /// consumer. The latter checks the candidate but cannot supply a lower bound.
@@ -76,44 +150,15 @@ impl Universe {
         prefix: Row,
         constraints: Option<(Row, Row, Row)>,
     ) -> Option<(Row, Row)> {
-        let parameter = Type::resolved_named("T", "apply::T", vec![]);
-        let invocation = Row(prefix.0 | 8);
-        let formal = invocation.callback(parameter.clone());
-        let consumer = |ty| Type::function(vec![ty], Type::unit(), vec![]);
-        let mut pairs = vec![];
-        if let Some((a, b, upper)) = constraints {
-            for row in [a, b] {
-                pairs.push((formal.clone(), row.callback(Type::int())));
-            }
-            pairs.push((
-                consumer(Row(8).callback(parameter)),
-                consumer(upper.callback(Type::int())),
-            ));
-        }
-        let fixed = pairs
-            .iter()
-            .map(|(expected, _)| oracle_substitute(expected, "apply::T", &Type::int()))
-            .collect::<Vec<_>>();
-        let comparisons = || fixed.iter().zip(pairs.iter().map(|(_, actual)| actual));
-        // The no-argument case binds E exclusively in the returned callback.
-        let result = oracle_substitute(&formal, "apply::T", &Type::int());
-        let effects = constraints.map_or_else(Vec::new, |_| invocation.effects());
-        let binder = call_bound_effect_row(&fixed, None, &result, &effects);
-        let solution = solve_call_bound_effect_row(binder.as_deref(), comparisons());
-        let proof = admit(true, true, comparisons(), &solution, &self.adts)?;
-        let [(_, selected)] = proof.rows().as_slice() else {
-            panic!("missing checked row")
-        };
-        let returned = instantiate_effect_rows_in_type(&result, proof.rows());
-        let output = Row::encode(
-            returned
-                .function_effects()
-                .expect("missing result callback"),
+        let call = RowCall::new(prefix, constraints);
+        let binder = call_bound_effect_row(
+            &call.substituted_expected,
+            None,
+            &call.result,
+            &call.call_effects,
         );
-        if constraints.is_some() {
-            let call = instantiate_effect_rows(&effects, proof.rows());
-            assert_eq!(output.0, Row::encode(&call).0, "call and result disagree");
-        }
-        Some((Row::encode(selected), output))
+        let solution = solve_call_bound_effect_row(binder.as_deref(), call.comparisons());
+        let proof = admit(true, true, call.comparisons(), &solution, &self.adts)?;
+        Some(call.decode(proof.rows()))
     }
 }
