@@ -130,7 +130,8 @@ lookup does not publish those names. The same boundary covers the bounded
 `io_provider_dispatch1` through `io_provider_dispatch3` adapters used only by
 the standard filesystem and byte facades, the `numeric_int_to_float` and
 `numeric_float_to_int` adapters used by the standard numeric modules, and
-`http2_join_with_network_cleanup` used by the standard HTTP/2 services.
+[`http2_join_with_network_cleanup`](prelude-helpers.md#private-http2-join-adapter)
+used by the standard HTTP/2 services.
 These routes keep private adapters out of the public prelude surface while
 allowing embedded standard-package source to resolve the reserved qualified
 route. Publishing a qualified key does not grant every package access to it.

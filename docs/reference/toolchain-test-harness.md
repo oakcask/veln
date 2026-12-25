@@ -863,8 +863,14 @@ both closes without relying on scheduler timing. Register
 `print_http2_attempts` as deferred cleanup inside the `net::system()` scope
 so the trace distinguishes service close attempts from owner fallback.
 
-On Unix with JDK 25 or newer, run the join-boundary tests with
-`bash scripts/agent-test -p veln-cli --test toolchain_harness join_cancellation::`.
+Run the join-boundary tests on Unix with JDK 25 or newer and permission to
+listen and connect on IPv4 loopback. The debugger listens on `127.0.0.1`
+for the debuggee to connect.
+
+```sh
+bash scripts/agent-test -p veln-cli --test toolchain_harness join_cancellation::
+```
+
 The JDI launcher controls cancellation while awaiting the worker, just after
 selecting the failed worker's outcome, and during protected close. It also
 coordinates a wait observer that throws the same failure as the worker.

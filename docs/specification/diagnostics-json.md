@@ -80,7 +80,7 @@ the argument with `constraint: "call_argument"`. Assigning the checked
 `Option<Int>` result of `int::from_float` to an `Int` binding reports
 `type.mismatch` at the initializer with `constraint: "assignable"`.
 
-Calling the [private HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table)
+Calling the [private HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter)
 with the wrong number of arguments reports `core.call_arity_mismatch` at the
 complete call expression. The details contain `phase: "type"`,
 `reason: "call_arity_mismatch"`, and the call expression's `node_id`.

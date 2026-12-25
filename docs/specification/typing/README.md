@@ -1453,7 +1453,10 @@ have types.
 The comparison does not cover unresolved or noncompact written type
 arguments, conflicting result contexts, incomplete jobs, nominal or open
 job rows, pipelines, deferred bodies, or effects that an enclosing handler
-or argument transaction can remove. It does not evaluate task creation or the job.
+or argument transaction can remove. In particular, these rules do not
+certify job selection or preservation of independent argument effects inside
+[a private HTTP/2 join call](../prelude-helpers.md#private-http2-join-adapter).
+They do not evaluate task creation or the job.
 
 ### Task join invocations
 
@@ -1466,7 +1469,7 @@ and does not add an invocation effect. Without a complete task operand, or
 when an opaque runtime type identity conflicts with a source declaration,
 the comparison remains unsupported. The rule checks the invocation, not
 waiting, cancellation or any runtime outcome. It does not cover the
-[private HTTP/2 join adapter](../prelude-helpers.md#compiler-known-descriptor-table).
+[private HTTP/2 join adapter](../prelude-helpers.md#private-http2-join-adapter).
 The public join rule does not certify how that adapter checks its argument
 expressions or combines their effects with its invocation row. The
 [semantic tests listed with the adapter](../prelude-helpers.md#references)

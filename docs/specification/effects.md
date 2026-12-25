@@ -61,7 +61,7 @@ or resolve a nominal effect. An unknown effect label reports `effect.unknown`.
 Compiler-known calls can require the coarse labels `stdio`, `fs`, `net`,
 `time`, `process`, and `concurrency`. A private call can also require a
 resolved nominal effect: the
-[HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table)
+[HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter)
 requires `std::net::IO` as well as `concurrency` only after its arguments are
 admitted. Argument evaluation has its own effect requirements even when the
 adapter call is rejected. The other built-in labels are reserved coarse-grained
@@ -1518,7 +1518,7 @@ The [rules `runtime_stdio_print`, `runtime_stdio_println`,
 check direct invocation against these signatures: a call must supply one
 argument assignable to `String`. Private type inference also uses these fixed
 signatures within arguments of the
-[private HTTP/2 join adapter](prelude-helpers.md#compiler-known-descriptor-table).
+[private HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter).
 A rejected call does not establish that its enclosing expression is well
 typed, even if the call has a recovery type of `()`.
 
@@ -2045,6 +2045,9 @@ expression does not retain `transport::DuplexStream` after handler
 replacement. Pure, effectful, and context jobs retain these declared effect
 rows. The [`task_spawn_signature` and `task_spawn_with_signature` rules](typing/README.md#task-creation-invocations)
 compare omitted applications with complete jobs and closed builtin rows.
+The [private HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter)
+specifies how task creation inside its arguments retains the selected job's
+invocation effects separately from evaluation of the job expression.
 
 The optional first explicit type argument fixes the task item type, and the
 optional second explicit type argument fixes the context parameter type for

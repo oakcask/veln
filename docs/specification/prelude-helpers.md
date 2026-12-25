@@ -35,8 +35,8 @@ The descriptor-backed subset covers stdio effect metadata, concurrency effect
 metadata, minimal `fs`, `time`, and `process` intrinsics, observation-export
 adapters, private network host adapters, private filesystem IO adapters,
 private production metric-index adapters, private numeric conversion adapters,
-the private HTTP/2 join adapter, and opaque network and filesystem IO resource
-type identities.
+the [private HTTP/2 join adapter](#private-http2-join-adapter), and opaque
+network and filesystem IO resource type identities.
 The private filesystem IO adapter surface and its runtime-readiness boundary
 are specified by
 [Standard-library filesystem and byte IO](standard-library-filesystem-io.md).
@@ -59,64 +59,6 @@ standard-package source, through the reserved `prelude_builtin` route. The
 public conversions are ordinary declarations in the exported numeric modules,
 not prelude helpers. The [numeric module specification](standard-library-numeric-constants.md)
 owns their public signatures and rounding and truncation rules.
-
-The private `prelude_builtin::http2_join_with_network_cleanup` adapter is
-available only through the [private compiler lookup route](source-less-lookup.md#lookup-consumers).
-It requires three value arguments: `Task<T>`, `NetStream`, and
-`Option<NetListener>`, in that order. The call does not accept explicit type
-arguments. It returns `Result<T, JoinError>` with `T` inferred from the task
-argument, not from the expected result type. A complete `Task<T>` operand
-suffices even when a private caller omits its return type and binds the result
-without an annotation.
-
-For an `Int`-returning job, the worker argument can supply `Task<Int>` using
-`task::spawn(work)`, `task::spawn<Int>(work)`, or `task::spawn_with(work, 1)`
-for a job with an `Int` parameter. This also works when the spawn is in a
-block within the worker argument and that block yields the spawned task.
-A declared operation that returns `Task<Int>` can supply the worker through
-`perform`, either directly or through a local binding. If an earlier binding
-or a separate function has an independently incomplete task item, the call
-does not complete it. Reading that binding at the tail of a worker block does
-not change this rule. Surface checking rejects a non-task worker or an
-unresolved task item even when the expected result specifies the item type.
-The stream and listener arguments are checked against `NetStream` and
-`Option<NetListener>`, respectively.
-
-Only an admitted invocation requires `std::net::IO` and `concurrency`. An
-unresolved type-applied call, wrong arity, or rejected argument does not add
-those invocation effects to the caller's requirements, including an inferred
-private signature. The arguments are still checked for their own effects.
-For example, if the stream has the wrong type but a listener expression is
-valid using the expected `Option<NetListener>` type, the listener expression
-still contributes its own effects.
-
-A block in any of the three arguments can call a typed builtin before yielding
-its required value. Both public and inferred private bodies use the builtin's
-parameter types. Inside these arguments, `task::spawn` and `task::spawn_with`
-retain the selected job's effects, including when a block, a match on
-`channel::recv`, or a declared operation supplies the job function. For an
-ordinary generic job, a complete local `Task` annotation on the spawn result
-can select the job. The expected result of the adapter itself cannot supply
-that context. The job expression's evaluation effects are separate: if
-`perform` supplies the job, the spawn expression requires the operation's
-nominal effect as well as `concurrency` and the selected job's effects. These
-requirements reach public callers through an inferred private signature even
-when an argument block discards the task. This argument checking does not
-extend private inference outside the adapter arguments.
-
-A correctly typed block tail does not make up for a rejected call earlier in
-the block. For example, if the worker block creates a channel with
-`channel::bounded<Int>(1)` then tries to send a `String` on its sender,
-`channel::send` rejects that item. The adapter does not add `std::net::IO` or
-`concurrency`. The channel creation still contributes `concurrency`, and an
-accepted `stdio` call in a sibling argument still contributes `stdio`.
-See the [diagnostic details](diagnostics-json.md#diagnostic-families) for
-rejected arguments.
-
-If join returns a result, the adapter returns it unchanged and does not close
-either resource.
-The [HTTP/2 service specification](http2.md#connection-drivers-and-services)
-owns the observable cleanup behavior when join propagates a worker failure.
 
 Public network operations are ordinary declarations in the exported
 `std::net` module, not compiler-known descriptors. The resource descriptors
@@ -146,6 +88,73 @@ the public `std::prelude::WallTime` alias. The descriptor therefore supplies
 record-field typing without creating a compiler-owned `WallTime` constructor.
 Its `time` effect and boundary behavior are specified in
 [effects.md](effects.md#network-and-time-boundary-calls).
+
+## Private HTTP/2 Join Adapter
+
+The private `prelude_builtin::http2_join_with_network_cleanup` adapter is
+available only through the [private compiler lookup route](source-less-lookup.md#lookup-consumers).
+It requires three value arguments: `Task<T>`, `NetStream`, and
+`Option<NetListener>`, in that order. The call does not accept explicit type
+arguments. It returns `Result<T, JoinError>` with `T` inferred from the task
+argument, not from the expected result type. A complete `Task<T>` operand
+suffices even when a private caller omits its return type and binds the result
+without an annotation.
+
+For an `Int`-returning job, the worker argument can supply `Task<Int>` using
+`task::spawn(work)`, `task::spawn<Int>(work)`, or `task::spawn_with(work, 1)`
+for a job with an `Int` parameter. This also works when the spawn is in a
+block within the worker argument and that block yields the spawned task.
+A declared operation that returns `Task<Int>` can supply the worker through
+`perform`, either directly or through a local binding. If an earlier binding
+or a separate function has an independently incomplete task item, the call
+does not complete it. Reading that binding at the tail of a worker block does
+not change this rule. Surface checking rejects a non-task worker or an
+unresolved task item even when the expected result specifies the item type.
+The stream and listener arguments are checked against `NetStream` and
+`Option<NetListener>`, respectively.
+
+Only an admitted invocation adds `std::net::IO` and `concurrency` to the
+caller's effect requirements, including an inferred private signature. A
+wrong-arity call gives its arguments no parameter context. In a resolved
+three-argument call, the stream and listener keep their fixed parameter
+contexts even if another argument is rejected. For example, a listener
+expression can still use the expected `Option<NetListener>` type when the
+stream has the wrong type. Effects of independently valid argument
+expressions still count, but a rejected adapter call does not complete
+bindings in the caller.
+
+A block in any argument can call a typed builtin before yielding its
+required value. Inside these arguments, `task::spawn` and `task::spawn_with`
+retain the selected job's effects even when the enclosing block discards the
+task handle. For example, a block, a match on `channel::recv`, or a declared
+operation can supply a job function with a `stdio` invocation effect. An
+ordinary generic job can be selected when explicit type arguments on the
+spawn or a local `Task` annotation provide a complete job parameter type.
+An expected result type on the adapter call cannot select the job.
+
+Evaluating the job expression can require effects of its own. For example,
+if a call requires `time` and returns a job that requires `stdio`, spawning
+that job requires `time`, `stdio`, and `concurrency`. If `perform` supplies
+the job, its nominal effect counts as an evaluation effect. These
+requirements reach public callers through an inferred private signature.
+If a sibling adapter argument is rejected, a spawn still contributes its
+effects if it can be admitted without a binding completion from the rejected
+adapter call. This argument checking does not extend private inference
+outside the adapter arguments.
+
+A correctly typed block tail does not make up for a rejected call earlier in
+the block. For example, if the worker block creates a channel with
+`channel::bounded<Int>(1)` then tries to send a `String` on its sender,
+`channel::send` rejects that item. The adapter does not add `std::net::IO` or
+`concurrency`. The channel creation still contributes `concurrency`, and an
+accepted `stdio` call in a sibling argument still contributes `stdio`.
+See the [diagnostic details](diagnostics-json.md#diagnostic-families) for
+rejected arguments.
+
+If join returns a result, the adapter returns it unchanged and does not close
+either resource.
+The [HTTP/2 service specification](http2.md#propagated-worker-failures)
+owns the observable cleanup behavior when join propagates a worker failure.
 
 ## Prelude Helpers
 
@@ -1090,7 +1099,8 @@ behavior rather than timings or allocation counts.
   `crates/veln-stdlib/veln/bytes.veln`.
 - Descriptor and lookup metadata: `crates/veln-sema/src/standard_symbols/` and
   `crates/veln-sema/src/source_less_lookup.rs`.
-- Private HTTP/2 join semantic tests distinguish a worker supplied by a
-  declared operation from a prior binding with an incomplete task item. They
-  check admission, checked Core result types, and effect inference in
-  `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`.
+- The private HTTP/2 join semantic tests in
+  `crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter.rs`
+  check worker admission, checked Core result types, and effect inference.
+  They distinguish spawn-local job selection from an incomplete worker and
+  independently admitted spawn effects from the adapter's invocation effects.
