@@ -81,6 +81,38 @@ fn validate_method_limits(methods: &[MethodInfo]) -> Result<(), JvmBackendError>
             "JVM method operand stack exceeds 65535 slots",
         ));
     }
+    for method in methods {
+        for handler in &method.exceptions {
+            validate_exception_handler(method.code.len(), handler)?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_exception_handler(
+    code_len: usize,
+    handler: &ExceptionHandler,
+) -> Result<(), JvmBackendError> {
+    if handler.start_pc >= handler.end_pc {
+        return Err(JvmBackendError::new(
+            "JVM exception handler start_pc must be before end_pc",
+        ));
+    }
+    if handler.start_pc >= code_len {
+        return Err(JvmBackendError::new(
+            "JVM exception handler start_pc is outside method code",
+        ));
+    }
+    if handler.end_pc > code_len {
+        return Err(JvmBackendError::new(
+            "JVM exception handler end_pc exceeds method code length",
+        ));
+    }
+    if handler.handler_pc >= code_len {
+        return Err(JvmBackendError::new(
+            "JVM exception handler handler_pc is outside method code",
+        ));
+    }
     Ok(())
 }
 
@@ -640,6 +672,65 @@ mod tests {
             let error = exception_table_pc(kind, usize::from(u16::MAX) + 1)
                 .expect_err("an exception table PC larger than u2 should fail");
             assert_eq!(error.to_string(), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn exception_handler_ranges_respect_method_code_boundaries() {
+        let code_len = 3;
+        for (name, start_pc, end_pc, handler_pc, expected) in [
+            ("valid end at code length", 0, code_len, code_len - 1, None),
+            (
+                "start at code length",
+                code_len,
+                code_len + 1,
+                0,
+                Some("JVM exception handler start_pc is outside method code"),
+            ),
+            (
+                "end after code length",
+                0,
+                code_len + 1,
+                0,
+                Some("JVM exception handler end_pc exceeds method code length"),
+            ),
+            (
+                "handler at code length",
+                0,
+                code_len,
+                code_len,
+                Some("JVM exception handler handler_pc is outside method code"),
+            ),
+            (
+                "empty protected range",
+                1,
+                1,
+                0,
+                Some("JVM exception handler start_pc must be before end_pc"),
+            ),
+            (
+                "reversed protected range",
+                2,
+                1,
+                0,
+                Some("JVM exception handler start_pc must be before end_pc"),
+            ),
+        ] {
+            let handler = ExceptionHandler {
+                start_pc,
+                end_pc,
+                handler_pc,
+                catch_type: JAVA_LANG_OBJECT.to_string(),
+            };
+
+            let result = validate_exception_handler(code_len, &handler);
+            match expected {
+                None => result.unwrap_or_else(|error| panic!("{name}: {error}")),
+                Some(message) => match result {
+                    Ok(()) => panic!("{name}: accepted invalid range"),
+                    Err(error) => assert_eq!(error.to_string(), message, "{name}"),
+                },
+            }
         }
     }
 }
