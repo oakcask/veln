@@ -2,6 +2,7 @@ use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
+use veln_diagnostics::json_number_lexeme_end;
 
 use crate::check_project;
 use crate::check_project::CaptureCache;
@@ -659,7 +660,7 @@ fn skip_json_value(bytes: &[u8], offset: usize) -> Option<usize> {
         b'"' => skip_json_string(bytes, offset),
         b'{' => skip_json_container(bytes, offset, b'{', b'}'),
         b'[' => skip_json_container(bytes, offset, b'[', b']'),
-        b'-' | b'0'..=b'9' => skip_json_number(bytes, offset),
+        b'-' | b'0'..=b'9' => json_number_lexeme_end(bytes, offset),
         b't' => bytes
             .get(offset..offset + 4)
             .is_some_and(|slice| slice == b"true")
@@ -715,44 +716,6 @@ fn skip_json_container(bytes: &[u8], mut offset: usize, open: u8, close: u8) -> 
         }
     }
     None
-}
-
-fn skip_json_number(bytes: &[u8], mut offset: usize) -> Option<usize> {
-    if bytes.get(offset) == Some(&b'-') {
-        offset += 1;
-    }
-    match bytes.get(offset)? {
-        b'0' => offset += 1,
-        b'1'..=b'9' => {
-            offset += 1;
-            while matches!(bytes.get(offset), Some(b'0'..=b'9')) {
-                offset += 1;
-            }
-        }
-        _ => return None,
-    }
-    if bytes.get(offset) == Some(&b'.') {
-        offset += 1;
-        if !matches!(bytes.get(offset), Some(b'0'..=b'9')) {
-            return None;
-        }
-        while matches!(bytes.get(offset), Some(b'0'..=b'9')) {
-            offset += 1;
-        }
-    }
-    if matches!(bytes.get(offset), Some(b'e' | b'E')) {
-        offset += 1;
-        if matches!(bytes.get(offset), Some(b'+' | b'-')) {
-            offset += 1;
-        }
-        if !matches!(bytes.get(offset), Some(b'0'..=b'9')) {
-            return None;
-        }
-        while matches!(bytes.get(offset), Some(b'0'..=b'9')) {
-            offset += 1;
-        }
-    }
-    Some(offset)
 }
 
 #[cfg(test)]
