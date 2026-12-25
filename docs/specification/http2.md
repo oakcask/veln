@@ -2,7 +2,7 @@
 role: specification
 authority: normative
 specification-coverage: usage=#public-modules; behavior=#core-domains-and-transitions; limits=#shutdown
-update-when: The HTTP/2 standard-module API, protocol behavior, diagnostics, or checked HTTP/2 evidence changes.
+update-when: The HTTP/2 standard-module API, protocol behavior, service ownership or join cleanup, diagnostics, or checked HTTP/2 evidence changes.
 ---
 
 # HTTP/2 Standard Modules
@@ -60,10 +60,11 @@ The public routes are:
   service-owned listeners, client streams, tasks, and streams.
 
 Nested implementation modules below `http2::hpack` and `http2::core` are not
-package exports.
-The JVM adapter keeps its intrinsic link names private; source code calls only
-the module-qualified API. Diagnostic ids, human rendering, and
-`details.protocol_diagnostic` projections remain stable.
+package exports. Application source uses the module-qualified API. Embedded
+standard-package source can also call the
+[private HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter);
+it is not part of the application prelude. Diagnostic ids, human rendering,
+and `details.protocol_diagnostic` projections remain stable.
 
 ## Core domains and transitions
 
@@ -359,22 +360,28 @@ the same provider. The public effect boundary is
 `[std::net::IO, concurrency, ...E]`.
 
 For each accepted stream, `serve_tcp` spawns one connection task with that
-stream as explicit context, joins the task, and closes the stream once. The
-accepted count increases only after `net::accept` returns a stream. It counts
-every stream returned during the service invocation, including streams whose
-earlier connection task and stream close completed. The service accepts the
-next stream only after the current task and stream close succeed.
-An accept, duplex-adapter read or write, stream-close, or listener-close error
-returns `NetworkFailure` with the count at that boundary and the
-unchanged `net::NetError`; transport errors are not classified as application
-or join failures. On an application, protocol, or join failure, the service
-closes the failed stream and then the listener once and does not accept or
-write a later connection response. A stream-close error replaces either a
-successful connection result or that earlier failure. A listener-close error
-replaces the preceding service result, including a stream-close error, while
-retaining its accepted count. The exported `net::accept` operation has no
-clean-end result, so a running TCP service terminates with its first service
-or network failure rather than using listener exhaustion as success.
+stream as explicit context and joins the task. The accepted count increases
+only after `net::accept` returns a stream. It counts every stream returned
+during the service invocation, including streams whose connection tasks and
+stream closes have completed. The service accepts another stream only after
+the current task and stream close succeed.
+When join returns a result, the server attempts one stream close. On a
+returned application, protocol, or join failure, it then attempts one listener
+close and does not accept another connection. If both closes succeed after a
+returned join error, the service returns `JoinFailure` with the accepted count,
+including the stream whose task failed. A typed error from accept,
+duplex-adapter read or write, stream close, or listener close returns
+`NetworkFailure` with the count at that boundary and the unchanged
+`net::NetError`. A typed stream-close error replaces the connection result and
+still leads to a listener close attempt. A typed listener-close error replaces
+the preceding service result while retaining its accepted count. A typed
+accept error also leads to a listener close attempt. The exported `net::accept`
+operation has no clean-end result, so listener exhaustion is not a successful
+service outcome.
+
+If join propagates an observed worker failure, `serve_tcp` attempts to close
+the accepted stream and then the listener, once each. It does not accept
+another connection.
 
 `http2::connection::Http2ClientRequest` is the immutable public client request
 value. The implemented request shape is
@@ -415,17 +422,22 @@ capacity is not reusable. When the retained connection is not reusable, the
 service closes that stream once before connecting a new stream for the next
 request.
 
-On the first request-send, protocol, callback, or join failure,
+On the first returned request-send, protocol, callback, or join failure,
 `request_endpoint_sequence` returns `Http2ClientServiceFailure` with the
-completed request count and closes the retained stream once. A connect,
-duplex read, duplex write, replacement close, or final close failure returns
-`NetworkFailure` with the unchanged `net::NetError` and the
-completed count at that boundary. If stream cleanup fails after an earlier
-client outcome, the cleanup network failure replaces that outcome and retains
-its completed count. The service keeps ownership of connected streams; the
-duplex adapter does not close them. A pure response handler leaves only
-`net::IO` and `concurrency` on the service expression. A handler with callback
-effects adds that callback row to the same expression.
+completed request count and attempts one close of the retained stream. If the
+close succeeds after a returned join error, the service returns `JoinFailure`
+with the count unchanged and does not send another request or reconnect. A
+typed error from connect, duplex read or write, replacement close, or final
+close returns `NetworkFailure` with the unchanged `net::NetError` and the
+completed count at that boundary. A typed stream-close error replaces an earlier
+client outcome and retains its completed count. The service owns the
+connected streams; the duplex adapter does not close them. A pure response
+handler leaves only `net::IO` and `concurrency` on the service expression. A
+handler with callback effects adds that callback row to the same expression.
+
+If join propagates an observed worker failure, `request_endpoint_sequence`
+attempts one close of the current stream, whether it was newly connected or
+reused. It does not send a later request or reconnect.
 
 Applications that want the host TCP implementation call
 `http2::connection::request_endpoint_sequence_tcp(endpoint, requests,
@@ -436,6 +448,45 @@ response handler leaves the host `net`, `time`, and `concurrency` effects on
 the expression. Callback effects are added to that set. The direct client
 service, connection drivers, duplex adapter, and TCP server remain
 handler-polymorphic and do not select a host network provider.
+
+### Propagated worker failures
+
+Both services use the [public join failure classification](effects.md#concurrency-calls)
+for observed worker outcomes. For example, an invalid shift or an `Int`
+remainder by zero propagates and starts this cleanup. A worker contract
+failure, `Int` division by zero, or observed worker cancellation produces a
+returned join error instead. An abrupt failure in the
+[`TaskJoin::waiting` observer](effects.md#scoped-host-adapters) or cancellation
+that unwinds the waiting service before it obtains the outcome does not
+start these close attempts. Abrupt failures elsewhere, such as in server
+accept or the client response callback, are also outside this join boundary.
+A close attempt uses the active `net::IO` handler, with the ordinary
+[network ownership checks](standard-library-networking.md#network-operation-boundary).
+For a system-owned resource, a different active handler results in
+`InvalidResource` without closing the resource. The attempt does not switch
+to the owning handler.
+
+The worker failure remains primary, with its original category, available
+locations, payload, and existing related notes. A failed stream close does not
+prevent the server from attempting the listener close.
+
+| Close outcome | Effect on the propagating diagnostic |
+| --- | --- |
+| Returns `Ok(())` or `Err(NetError)` | Adds no related note. |
+| Fails abruptly | Adds a related note in [cleanup diagnostic order](execution.md#cleanup-failure-diagnostics). |
+
+The worker's existing notes come first, followed by a stream-close failure
+and then a listener-close failure when both closes fail abruptly. The service
+copies the observed worker failure before adding these notes, so cleanup does
+not change the stored task outcome.
+
+The service does not retry a close. The close sequence ends before any
+fallback cleanup by the
+[owner scope](standard-library-networking.md#network-operation-boundary).
+That fallback uses ordinary unwind rules. This abrupt path does not return a
+typed `NetworkFailure` or `JoinFailure`.
+If join returns `Err(JoinError)`, the service instead uses its existing typed
+`JoinFailure` path and typed close-error precedence.
 
 ## Shutdown
 
@@ -925,16 +976,13 @@ The `core.test.veln` companion submits ordered HEADERS and DATA frame chunks
 through the network duplex adapter. It verifies that an ordinary low-level
 failure or a malformed committed count stops after the first frame attempt and
 preserves the projected network error.
-The `connection.test.veln` companion covers TCP service accept,
-stream I/O, stream-close, and listener-close failures on first and later
-accepted connections, cumulative accepted counts, cleanup precedence, and
-bounded iteration across thousands of completed connections with
-`connection_service_test.veln`.
-The same companion covers client connect, stream I/O, and cleanup network
-failures, completed-request counts, exact connection-preface, SETTINGS, and
-request writes in operation order, and cleanup precedence including after the
-first write fails. `connection_client_test.veln` supplies the
-client-side host-network script.
+The `connection.test.veln` companion checks the returned-outcome path with
+scoped network handlers. A returned server join error retains the accepted
+count and stops after one stream close followed by one listener close. A
+returned client join error while reusing a stream retains the completed
+request count, closes the stream once, and skips the next request. The
+companion also covers typed close-error precedence and bounded server
+iteration across thousands of completed connections.
 The checked
 [`http2-client-service-effect-row`](../../examples/specification/check/http2-client-service-effect-row/)
 case covers the public client effect boundary. The
@@ -946,6 +994,32 @@ The checked
 case exposes the accepted count after a completed connection. The adjacent
 `http2-service-*-failure` run cases expose typed callback, join, protocol, and
 network failures, while the `http2-service-*-effect-row` check cases cover the
-public effect boundary. The CLI protocol suites cover command diagnostics
-rather than adapter API permutations. Representative frame, connection, and
-HPACK inputs live under `examples/specification/`.
+public effect boundary. The
+[`http2-service-join-failure-json`](../../examples/specification/run/http2-service-join-failure-json/)
+case is the control for a worker contract failure that still returns a typed
+`JoinFailure`.
+
+The JVM join boundary and its CLI diagnostics are checked separately from
+service API behavior:
+
+- The [JVM task join probe](effects.md#references) observes no service close
+  attempts for returned outcomes. A propagated worker failure triggers both
+  close attempts before owner fallback.
+- The server, new-client, and reused-client unwind cases observe service
+  close attempts before owner fallback. The server continues to listener
+  close after a typed stream-close error. See
+  `examples/specification/run/http2-service-abrupt-join-cleanup-json/`,
+  `examples/specification/run/http2-client-service-abrupt-first-cleanup-json/`,
+  and `examples/specification/run/http2-client-service-abrupt-reuse-cleanup-json/`.
+- The ordered-close cases preserve the worker's original diagnostic and list
+  close failures in attempt order in both modes:
+  `examples/specification/run/http2-service-abrupt-close-ordered-human/` and
+  `examples/specification/run/http2-service-abrupt-close-ordered-json/`.
+- The focused JVM join probe distinguishes returned values, application
+  errors, worker cancellation, and interrupted waits from a selected worker
+  failure. The observer case confirms that a failing wait observer does not
+  start service cleanup.
+
+The CLI protocol suites cover command diagnostics rather than adapter API
+permutations. Representative frame, connection, and HPACK inputs live under
+`examples/specification/`.

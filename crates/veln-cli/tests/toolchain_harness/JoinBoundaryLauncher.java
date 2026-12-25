@@ -1,0 +1,188 @@
+import com.sun.jdi.Bootstrap;
+import com.sun.jdi.Location;
+import com.sun.jdi.Method;
+import com.sun.jdi.ObjectReference;
+import com.sun.jdi.ReferenceType;
+import com.sun.jdi.ThreadReference;
+import com.sun.jdi.Value;
+import com.sun.jdi.VirtualMachine;
+import com.sun.jdi.event.BreakpointEvent;
+import com.sun.jdi.event.ClassPrepareEvent;
+import com.sun.jdi.event.Event;
+import com.sun.jdi.event.EventSet;
+import com.sun.jdi.event.ThreadDeathEvent;
+import com.sun.jdi.event.VMStartEvent;
+import com.sun.jdi.request.BreakpointRequest;
+import com.sun.jdi.request.EventRequest;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+// Test-only scheduler for the CLI's otherwise unmodified JVM program.
+public class JoinBoundaryLauncher {
+    private static final String RUNTIME = "VelnRuntime";
+    private static final String TASK_ARGUMENT = "(Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final long TIMEOUT_MILLIS = 12_000;
+
+    public static void main(String[] args) throws Exception {
+        require(args.length >= 5 && args[2].equals("-cp") && args[4].equals("VelnEntry"),
+            "expected the CLI JVM launch arguments: -cp <class directory> VelnEntry");
+        int exit = run(args[0], Arrays.asList(args).subList(2, args.length));
+        Files.createFile(Path.of(args[1]));
+        System.exit(exit);
+    }
+
+    private static int run(String java, List<String> args) throws Exception {
+        var connector = Bootstrap.virtualMachineManager().listeningConnectors().stream()
+            .filter(candidate -> candidate.name().equals("com.sun.jdi.SocketListen"))
+            .findFirst().orElseThrow();
+        var options = connector.defaultArguments();
+        options.get("localAddress").setValue("127.0.0.1");
+        options.get("timeout").setValue(Long.toString(TIMEOUT_MILLIS));
+        String address = connector.startListening(options);
+        Process debuggee = null;
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TIMEOUT_MILLIS);
+        try {
+            // The debugger listens on loopback; server=n keeps JDWP banners out of stdout.
+            var command = new ArrayList<>(List.of(java,
+                "-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,address=" + address));
+            command.addAll(args);
+            debuggee = new ProcessBuilder(command).inheritIO().start();
+            handshake(connector.accept(options), deadline);
+            require(debuggee.waitFor(remainingMillis(deadline, "debuggee exit"), TimeUnit.MILLISECONDS),
+                "debuggee did not exit after the observer handshake");
+            return debuggee.exitValue();
+        } finally {
+            try {
+                if (debuggee != null && debuggee.isAlive()) {
+                    debuggee.destroyForcibly();
+                    require(debuggee.waitFor(2, TimeUnit.SECONDS), "could not reap the debuggee");
+                }
+            } finally {
+                connector.stopListening(options);
+            }
+        }
+    }
+
+    private static void handshake(VirtualMachine vm, long deadline) throws Exception {
+        var requests = vm.eventRequestManager();
+        var prepare = requests.createClassPrepareRequest();
+        prepare.addClassFilter(RUNTIME);
+        prepare.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+        prepare.enable();
+        next(vm, deadline, VMStartEvent.class, "debuggee start").set().resume();
+        var ready = next(vm, deadline, ClassPrepareEvent.class, "VelnRuntime class preparation");
+        requests.deleteEventRequest(prepare);
+        waitForFailedWorkerBeforeObserverJoin(vm, deadline, ready);
+    }
+
+    private static void waitForFailedWorkerBeforeObserverJoin(
+        VirtualMachine vm, long deadline, Hit<ClassPrepareEvent> ready
+    ) throws Exception {
+        var requests = vm.eventRequestManager();
+        var runtime = ready.event().referenceType();
+        var adapter = method(runtime, "http2JoinWithNetworkCleanup",
+            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;");
+        var adapterGate = breakpoint(adapter.locationOfCodeIndex(0), null);
+        ready.set().resume();
+
+        var entered = next(vm, deadline, BreakpointEvent.class, "HTTP/2 join adapter entry");
+        var service = entered.event().thread();
+        var worker = (ObjectReference) service.frame(0).getArgumentValues().getFirst();
+        var workerThread = (ThreadReference) field(worker, "thread");
+        var death = requests.createThreadDeathRequest();
+        death.addThreadFilter(workerThread);
+        death.setSuspendPolicy(EventRequest.SUSPEND_NONE);
+        death.enable();
+        var join = method(runtime, "taskJoin", TASK_ARGUMENT);
+        var observerGate = breakpoint(join.locationOfCodeIndex(0), service);
+        requests.deleteEventRequest(adapterGate);
+        entered.set().resume();
+
+        boolean workerFinished = false;
+        Hit<BreakpointEvent> observer = null;
+        ObjectReference shared = null;
+        while (!workerFinished || observer == null) {
+            var hit = next(vm, deadline, Event.class, "observer's nested join and service worker exit");
+            if (hit.event() instanceof ThreadDeathEvent died && died.request().equals(death)) {
+                workerFinished = true;
+                hit.set().resume();
+            } else if (hit.event() instanceof BreakpointEvent stopped && stopped.request().equals(observerGate)) {
+                var joined = (ObjectReference) service.frame(0).getArgumentValues().getFirst();
+                if (joined.equals(worker)) {
+                    // The previous adapter implementation called public taskJoin(worker) first.
+                    hit.set().resume();
+                } else {
+                    require(service.frames().stream().anyMatch(frame ->
+                            frame.location().declaringType().equals(runtime)
+                                && frame.location().method().name().equals("invokeHandler")),
+                        "the nested shared join must originate in the service's waiting observer");
+                    shared = joined;
+                    observer = new Hit<>(stopped, hit.set());
+                }
+            } else {
+                throw new IllegalStateException("unexpected event while gating the waiting observer: " + hit.event());
+            }
+        }
+        requests.deleteEventRequests(List.of(observerGate, death));
+
+        // Thread exit is after FutureTask publishes its result. Read both completed
+        // futures to prove that the old identity test will misclassify the observer.
+        var workerFailure = failedOutcome(worker, service);
+        var sharedFailure = failedOutcome(shared, service);
+        require(workerFailure.equals(sharedFailure),
+            "the HTTP/2 worker and observer's shared task must carry the identical failure");
+        observer.set().resume();
+    }
+
+    private static ObjectReference failedOutcome(ObjectReference task, ThreadReference observer) throws Exception {
+        var future = (ObjectReference) field(task, "future");
+        var exceptionNow = method(future.referenceType(), "exceptionNow", "()Ljava/lang/Throwable;");
+        return (ObjectReference) future.invokeMethod(observer, exceptionNow, List.of(),
+            ObjectReference.INVOKE_SINGLE_THREADED);
+    }
+
+    private static Method method(ReferenceType owner, String name, String signature) {
+        var methods = owner.methodsByName(name, signature);
+        require(methods.size() == 1,
+            "expected " + owner.name() + "." + name + signature + "; update the join boundary breakpoint");
+        return methods.getFirst();
+    }
+
+    private static BreakpointRequest breakpoint(Location location, ThreadReference thread) {
+        var request = location.virtualMachine().eventRequestManager().createBreakpointRequest(location);
+        if (thread != null) request.addThreadFilter(thread);
+        request.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+        request.enable();
+        return request;
+    }
+
+    private static Value field(ObjectReference object, String name) {
+        return object.getValue(object.referenceType().fieldByName(name));
+    }
+
+    private record Hit<E extends Event>(E event, EventSet set) {}
+
+    private static <E extends Event> Hit<E> next(VirtualMachine vm, long deadline, Class<E> type, String stage)
+        throws InterruptedException {
+        EventSet set = vm.eventQueue().remove(remainingMillis(deadline, stage));
+        require(set != null, "timed out waiting for " + stage + "; check the fixture and JDI gates");
+        require(set.size() == 1 && type.isInstance(set.iterator().next()),
+            "expected " + stage + " during the join boundary handshake, got " + set);
+        return new Hit<>(type.cast(set.iterator().next()), set);
+    }
+
+    private static long remainingMillis(long deadline, String stage) {
+        long remaining = deadline - System.nanoTime();
+        require(remaining > 0, "timed out waiting for " + stage + "; check the fixture and JDI gates");
+        // An event-queue timeout of zero would wait forever.
+        return Math.max(1, TimeUnit.NANOSECONDS.toMillis(remaining));
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new IllegalStateException(message);
+    }
+}

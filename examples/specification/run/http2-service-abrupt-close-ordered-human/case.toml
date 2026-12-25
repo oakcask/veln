@@ -1,0 +1,18 @@
+# JVM join/unwind and CLI diagnostic contract: both abrupt closes are tried
+# by the owning provider before fallback, and their failures appear in attempt
+# order after the worker's original located remainder failure.
+command = ["run", "main", "main.veln", "fixture_effects.veln", "fake_effects.veln"]
+exit = 1
+
+[requires]
+jdk = true
+
+[skip]
+platforms = ["windows"]
+reason = "the exact JVM stderr fixture uses Unix line endings; run JSON coverage is platform independent"
+
+[stdout]
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+equals_file = "case-text/stderr.txt"

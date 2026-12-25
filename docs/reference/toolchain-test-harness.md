@@ -845,6 +845,20 @@ operation. Production-loopback resolution records its event and fails if that
 event cannot be recorded. A case can therefore
 install the production `net::system()` handler for `net::IO` and place the
 host-network fixture outside it without replacing the production handler.
+
+For abrupt HTTP/2 join cases, the shared `http2_abrupt_join_network` handler
+can fail the first close attempt. Register `print_http2_attempts` as deferred
+cleanup inside the `net::system()` scope to capture service attempts before
+the owner scope attempts its own fallback cleanup. The Unix JDI test in
+`crates/veln-cli/tests/toolchain_harness/join_cancellation.rs` uses the fixture at
+  [`http2-service-abrupt-join-observer-json`](../../examples/specification/run/http2-service-abrupt-join-observer-json/).
+The launcher stops the waiting observer before its nested join, then waits
+for the service worker to finish with the same failure as the shared task.
+The CLI result must retain the observer diagnostic without service close
+attempts or related close failures in the owner-scope snapshot.
+
+The JDI tests require confirmation that the requested handshake completed.
+
 The HTTP/2 service support
 creates fresh operation-trace state and supplies scripted accept, stream I/O,
 stream-close, and listener-close outcomes through a scoped `net::IO` handler.

@@ -3,120 +3,7 @@ use crate::semantic_model::TypeArgs;
 use crate::source_less_lookup::standard_module;
 use veln_ast::NameClass;
 
-struct ResolvedPreludeCall {
-    name: String,
-    params: Vec<Type>,
-    return_type: Type,
-}
-
 impl<'a> FunctionChecker<'a> {
-    pub(super) fn infer_prelude_call(
-        &mut self,
-        callee: &Expr,
-        args: &[Expr],
-        expected: Option<&ExpectedType>,
-    ) -> Option<Type> {
-        let ExprKind::NamePath { segments, .. } = &callee.kind else {
-            return None;
-        };
-        let resolved = self.resolve_prelude_call(segments, args, expected)?;
-        #[cfg(feature = "typing-oracle")]
-        if let Some(body) = &mut self.observations {
-            body.prelude_helpers
-                .insert(callee.node_id, resolved.name.clone());
-        }
-
-        self.record_prelude_call_effects(segments, callee);
-        self.infer_and_check_prelude_arguments(callee, args, &resolved);
-        Some(resolved.return_type)
-    }
-
-    fn resolve_prelude_call(
-        &mut self,
-        segments: &[String],
-        args: &[Expr],
-        expected: Option<&ExpectedType>,
-    ) -> Option<ResolvedPreludeCall> {
-        let (name, params, return_type) = if let [name] = segments {
-            if self.bare_name_is_shadowed(name) || self.bare_prelude_import_is_ambiguous(name) {
-                return None;
-            }
-            let input_type = self.prelude_input_type(args, name);
-            let (params, return_type) = prelude_signature_with_input(
-                name,
-                expected.map(|expected| &expected.ty),
-                input_type.as_ref(),
-            )?;
-            (name.clone(), params, return_type)
-        } else if let Some((name, params, return_type)) = segments.last().and_then(|name| {
-            let input_type = self.prelude_input_type(args, name);
-            qualified_prelude_signature_with_input(
-                segments,
-                expected.map(|expected| &expected.ty),
-                input_type.as_ref(),
-            )
-        }) {
-            (name, params, return_type)
-        } else {
-            segments.last().and_then(|name| {
-                let input_type = self.prelude_input_type(args, name);
-                qualified_prelude_builtin_signature_with_input_in_package(
-                    segments,
-                    expected.map(|expected| &expected.ty),
-                    input_type.as_ref(),
-                    self.function.package_name.as_deref(),
-                )
-            })?
-        };
-        Some(ResolvedPreludeCall {
-            name,
-            params,
-            return_type,
-        })
-    }
-
-    fn prelude_input_type(&mut self, args: &[Expr], name: &str) -> Option<Type> {
-        prelude_input_arg(args, name).and_then(|arg| self.shallow_expr_type(arg))
-    }
-
-    fn record_prelude_call_effects(&mut self, segments: &[String], callee: &Expr) {
-        if let Some(origin) = prelude_effect_origin(segments, callee) {
-            for effect in &origin.effects {
-                self.inferred_effects.push(EffectUse {
-                    effect: effect.clone(),
-                    node_id: callee.node_id,
-                    span: callee.span.clone(),
-                    kind: "direct_call",
-                    symbol: origin.symbol.clone(),
-                });
-            }
-        }
-    }
-
-    fn infer_and_check_prelude_arguments(
-        &mut self,
-        callee: &Expr,
-        args: &[Expr],
-        resolved: &ResolvedPreludeCall,
-    ) {
-        for (index, arg) in args.iter().enumerate() {
-            let Some(param_type) = resolved.params.get(index) else {
-                self.infer_expr(arg, None);
-                continue;
-            };
-            let expected = ExpectedType {
-                ty: param_type.clone(),
-                source: ExpectedTypeSource::Inferred,
-                origin_node_id: callee.node_id,
-                origin_span: Some(callee.span.clone()),
-                declaration_span: None,
-                origin_message: "Prelude helper parameter type inferred here.",
-            };
-            let actual = self.infer_expr(arg, Some(&expected));
-            self.check_prelude_argument_assignable(&resolved.name, index, arg, &expected, &actual);
-        }
-    }
-
     pub(super) fn diagnose_method_call(
         &mut self,
         expr: &Expr,
@@ -206,7 +93,11 @@ impl<'a> FunctionChecker<'a> {
                 );
             }
         }
-        self.infer_unconstrained_arguments(args);
+        if self.in_http2_join_arguments {
+            self.infer_independent_rejected_arguments(args);
+        } else {
+            self.infer_unconstrained_arguments(args);
+        }
         Type::Unknown
     }
 

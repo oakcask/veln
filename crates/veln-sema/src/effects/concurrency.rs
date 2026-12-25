@@ -303,24 +303,26 @@ pub(crate) fn receive_evidence<'a, T: SignatureType>(
     first: Option<&'a T>,
     second: Option<&'a T>,
 ) -> Option<&'a T> {
-    match segments {
-        [module, name]
-            if module == "channel"
-                && name != "recv"
-                && is_receive_or_selection(name)
-                && !is_many_select(name) =>
-        {
-            first
-                .filter(|first| {
-                    receiver_item_type(Some(*first)).is_some_and(|item| !item.contains_unknown())
-                })
-                .or(second.filter(|second| {
-                    receiver_item_type(Some(*second)).is_some_and(|item| !item.contains_unknown())
-                }))
-                .or(first)
-        }
-        _ => first,
+    if is_binary_select(segments) {
+        first
+            .filter(|first| {
+                receiver_item_type(Some(*first)).is_some_and(|item| !item.contains_unknown())
+            })
+            .or(second.filter(|second| {
+                receiver_item_type(Some(*second)).is_some_and(|item| !item.contains_unknown())
+            }))
+            .or(first)
+    } else {
+        first
     }
+}
+
+pub(crate) fn is_binary_select(segments: &[String]) -> bool {
+    matches!(segments, [module, name]
+        if module == "channel"
+            && name != "recv"
+            && is_receive_or_selection(name)
+            && !is_many_select(name))
 }
 
 fn select_signature<T: SignatureType>(
@@ -372,7 +374,7 @@ fn task_signature<T: SignatureType>(
         "spawn_with" => {
             task_spawn_with_signature(expected, handle_type, explicit_item, explicit_context)
         }
-        "join" => task_join_signature(handle_type),
+        "join" => Some(task_join_signature(handle_type)),
         "cancel" => Some((vec![T::named("Task", vec![T::unknown()])], T::unit())),
         _ => None,
     }
@@ -439,15 +441,55 @@ fn inferred_task_item<T: SignatureType>(
         .unwrap_or_else(T::unknown)
 }
 
-fn task_join_signature<T: SignatureType>(handle_type: Option<&T>) -> Option<(Vec<T>, T)> {
+fn task_join_signature<T: SignatureType>(handle_type: Option<&T>) -> (Vec<T>, T) {
     let item = handle_type
         .and_then(|ty| ty.named_argument("Task"))
         .cloned()
         .unwrap_or_else(T::unknown);
-    Some((
+    (
         vec![T::named("Task", vec![item.clone()])],
         T::result(item, T::named("JoinError", Vec::new())),
-    ))
+    )
+}
+
+pub(crate) const HTTP2_JOIN_ARITY: usize = 3;
+
+// The compiler's opaque runtime handle currently uses the bare `Task`
+// identity. A source declaration may have the same display name but is not
+// evidence of a runtime handle; ordinary assignability permits that fallback.
+pub(crate) fn runtime_task_item(ty: &Type) -> Option<&Type> {
+    match ty {
+        Type::Named { identity, args, .. } if identity == "Task" => {
+            let [item] = args.as_slice() else { return None };
+            Some(item)
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn http2_join_signature(handle_type: Option<&Type>) -> (Vec<Type>, Type) {
+    http2_join_signature_for_item(handle_type.and_then(runtime_task_item))
+}
+
+pub(crate) fn core_http2_join_signature(
+    handle_type: Option<&CoreType>,
+) -> (Vec<CoreType>, CoreType) {
+    // Lowering only sees admitted calls: semantic checking validates the
+    // worker identity before lowering erases it from the Core type.
+    http2_join_signature_for_item(handle_type.and_then(|ty| ty.named_argument("Task")))
+}
+
+fn http2_join_signature_for_item<T: SignatureType>(item: Option<&T>) -> (Vec<T>, T) {
+    let item = item.cloned().unwrap_or_else(T::unknown);
+    let params: [T; HTTP2_JOIN_ARITY] = [
+        T::named("Task", vec![item.clone()]),
+        T::named("NetStream", Vec::new()),
+        T::option(T::named("NetListener", Vec::new())),
+    ];
+    (
+        params.into(),
+        T::result(item, T::named("JoinError", Vec::new())),
+    )
 }
 
 fn function_effects<T: SignatureType>(ty: Option<&T>) -> Vec<String> {

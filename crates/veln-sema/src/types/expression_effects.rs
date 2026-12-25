@@ -1,6 +1,9 @@
 mod dependencies;
+mod explicit_calls;
+mod http2_join;
 
 pub(super) use dependencies::collect_expr_effect_dependencies;
+use http2_join::is_http2_join_path;
 
 use super::effect_inference::EffectsByFunction;
 use super::*;
@@ -11,6 +14,7 @@ use crate::effects::{is_stdio_call, prelude_effects, standard_library_effects};
 #[derive(Clone)]
 pub(super) struct ExprEffectContext<'a> {
     pub(super) in_defer: bool,
+    pub(super) http2_argument_calls: Option<&'a CheckedHttp2ArgumentCalls>,
     pub(super) retry_generic_arguments: bool,
     // Scoped to a single argument query. Partial nested-call shapes remain
     // available to constraints, but cannot prove this argument was accepted.
@@ -30,6 +34,20 @@ pub(super) struct ExprEffectContext<'a> {
     pub(super) companion_effect_access_targets: &'a BTreeMap<String, CompanionAccessTarget>,
     pub(super) user_effects: &'a [EffectSignature],
     pub(super) handlers: &'a [HandlerSignature],
+}
+
+impl<'a> ExprEffectContext<'a> {
+    pub(super) fn argument_declarations(&self) -> EffectArgumentDeclarations<'a> {
+        EffectArgumentDeclarations {
+            in_defer: self.in_defer,
+            in_http2_join_arguments: self.http2_argument_calls.is_some(),
+            value_environment: self.value_environment,
+            functions: EffectFunctionResolver::new(self),
+            effects: self.user_effects,
+            handlers: self.handlers,
+            companion_access_targets: self.companion_effect_access_targets,
+        }
+    }
 }
 
 pub(super) fn handler_for_path<'a>(
@@ -303,6 +321,10 @@ impl ExprEffectCollector<'_, '_, '_> {
         // The capture belongs to this accepted invocation only. Rejected
         // calls still collect independent argument effects in the old state.
         let context = ExprEffectContext {
+            http2_argument_calls: self.context.http2_argument_calls.or_else(|| {
+                call.as_ref()
+                    .and_then(EffectCallContext::http2_argument_calls)
+            }),
             bindings: call
                 .as_ref()
                 .and_then(|call| call.bindings())
@@ -332,6 +354,14 @@ impl ExprEffectCollector<'_, '_, '_> {
     ) -> Option<EffectCallContext> {
         self.context.bindings.record_defer_reference(callee);
         let segments = callee.callee_name_path()?;
+        if let Some(signature) = self
+            .context
+            .http2_argument_calls
+            .and_then(|calls| calls.get(&callee.node_id))
+        {
+            self.push_all(&signature.origin.effects);
+            return Some(EffectCallContext::parameters(signature.params.clone()));
+        }
         if effect_value_type_for_expr(callee, self.context).is_none()
             && let Some((_, call)) = effect_constructor_call(
                 callee,
@@ -347,36 +377,14 @@ impl ExprEffectCollector<'_, '_, '_> {
                 effect_value_type_for_expr(callee, self.context)
             && !signature.type_parameters.is_empty()
         {
-            let Some(instance) = explicit_effect_instance(callee, self.context) else {
-                // Recover only the parameter-checking path admitted by the
-                // body, preserving individually known written substitutions.
-                let arguments = self.context.explicit_calls.recovery_arguments(
-                    callee,
-                    signature,
-                    self.context.current_module,
-                    self.context.current_package,
-                    self.context.bindings.caller(),
-                )?;
-                return Some(recovered_explicit_argument_context(
-                    signature,
-                    arguments,
-                    args.len(),
-                ));
-            };
-            if instance.target_name != signature.target_name {
-                return None;
-            }
-            let (effects, call) = instantiate_explicit_call_effects(
-                &instance,
-                signature,
-                args,
-                self.context,
-                expected,
-            )?;
-            self.push_all(&effects);
-            Some(call)
-        } else {
+            self.collect_explicit_generic_effects(callee, signature, args, expected)
+        } else if matches!(callee.kind, ExprKind::NamePath { .. }) || !is_http2_join_path(segments)
+        {
             self.collect_named_call_effects(segments, args, expected)
+        } else {
+            // The adapter rejects written types but its value operands
+            // still need the scoped invocation evidence.
+            self.collect_http2_join_effects(args, true)
         }
     }
 
@@ -437,7 +445,14 @@ impl ExprEffectCollector<'_, '_, '_> {
             let (effects, call) = instantiate_local_call_effect_rows(name, args, self.context)?;
             self.push_all(&effects);
             return Some(call);
-        } else if let Some(effects) = prelude_effects(segments) {
+        } else if is_http2_join_path(segments) {
+            // Resolve private access independently of the argument count so
+            // arity rejection doesn't bypass evaluation of supplied operands.
+            return self.collect_http2_join_effects(args, false);
+        } else if self.context.http2_argument_calls.is_none()
+            && let Some(effects) =
+                prelude_effects(segments, args.len(), self.context.current_package)
+        {
             for effect in effects {
                 push_unique_effect(self.inferred, effect);
             }
@@ -471,6 +486,14 @@ impl ExprEffectCollector<'_, '_, '_> {
         segments: &[String],
         args: EffectCallArguments<'_>,
     ) -> bool {
+        if self.context.http2_argument_calls.is_some()
+            && crate::source_less_lookup::qualified_symbol(segments).is_some()
+        {
+            // collect_call_effects already handled any admitted builtin.
+            // A missing fact isn't permission to use name-based effects.
+            // collect_call still visits every operand for its own effects.
+            return true;
+        }
         if is_stdio_call(segments) {
             push_unique_effect(self.inferred, "stdio");
         } else if let Some(effects) = concurrency_effects_for_call(segments, args, self.context) {

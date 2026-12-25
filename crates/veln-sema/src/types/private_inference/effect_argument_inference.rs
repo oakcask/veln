@@ -1,3 +1,6 @@
+mod http2_join;
+pub(in crate::types) use http2_join::checked_http2_join_effect_context;
+
 use super::*;
 use crate::types::effect_call_resolution::EffectModuleValues;
 
@@ -7,6 +10,7 @@ use crate::types::effect_call_resolution::EffectModuleValues;
 pub(crate) struct EffectArgumentDeclarations<'a> {
     // The caller's lexical cleanup scope, not the invoked callback's scope.
     pub(crate) in_defer: bool,
+    pub(crate) in_http2_join_arguments: bool,
     pub(crate) value_environment: &'a EffectModuleValues<'a>,
     pub(crate) functions: crate::types::effect_call_resolution::EffectFunctionResolver<'a>,
     pub(crate) effects: &'a [crate::types::signatures::EffectSignature],
@@ -381,6 +385,8 @@ pub(crate) fn infer_numeric_operand_shape(
             .unwrap_or_default(),
         divisor_refusals: Default::default(),
         numeric_shape_only: true,
+        in_http2_join_arguments: false,
+        checked_http2_argument_calls: None,
         effect_declarations: effect_declarations.as_ref(),
         accepted: true,
         in_defer: effect_declarations.is_some_and(|d| d.in_defer),
@@ -487,6 +493,8 @@ pub(crate) fn infer_checked_effect_call_instance(
         numeric_shapes: Default::default(),
         divisor_refusals: Default::default(),
         numeric_shape_only: false,
+        in_http2_join_arguments: effect_declarations.in_http2_join_arguments,
+        checked_http2_argument_calls: None,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
         in_defer: effect_declarations.in_defer,
@@ -530,6 +538,8 @@ pub(crate) fn infer_checked_effect_call_arguments(
         numeric_shapes: Default::default(),
         divisor_refusals: Default::default(),
         numeric_shape_only: false,
+        in_http2_join_arguments: effect_declarations.in_http2_join_arguments,
+        checked_http2_argument_calls: None,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
         in_defer: effect_declarations.in_defer,

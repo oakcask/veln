@@ -181,6 +181,7 @@ pub(crate) fn infer_private_function_tail_type(
         returns_by_path,
         adts,
         &mut failures,
+        None,
     );
     // A selected rejected value cannot determine the private return. An
     // aggregate can still have an independent type bound from clean members
@@ -211,6 +212,7 @@ pub(super) fn infer_private_body_type(
     returns_by_path: &BTreeMap<FunctionKey, Type>,
     adts: &AdtRegistry,
     failures: &mut usize,
+    effect_declarations: Option<&EffectArgumentDeclarations<'_>>,
 ) -> PrivateExprInference {
     let mut context = PrivateSignatureInferContext {
         current_module,
@@ -228,7 +230,9 @@ pub(super) fn infer_private_body_type(
         numeric_shapes: Default::default(),
         divisor_refusals: Default::default(),
         numeric_shape_only: false,
-        effect_declarations: None,
+        in_http2_join_arguments: false,
+        checked_http2_argument_calls: None,
+        effect_declarations,
         accepted: true,
         in_defer: false,
     };

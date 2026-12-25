@@ -4,16 +4,21 @@ use veln_core::CoreType;
 
 use crate::adt::type_operations as adt;
 use crate::semantic_model::{CallOrigin, Type};
-use crate::source_less_lookup::qualified_symbol;
+use crate::source_less_lookup::{
+    compiler_adapter_symbol_in_package, prelude_builtin_module, qualified_symbol,
+};
 use crate::standard_symbols::{
-    StandardSignature, StandardSymbolDescriptor, StandardType, effect_strings,
+    HTTP2_JOIN_WITH_NETWORK_CLEANUP, StandardSignature, StandardSymbolDescriptor, StandardType,
+    effect_strings,
 };
 use crate::type_lowering::core_type;
 
 mod concurrency;
 
 pub(crate) use concurrency::{
-    concurrency_signature, core_concurrency_signature, is_receive_or_selection, receive_evidence,
+    HTTP2_JOIN_ARITY, concurrency_signature, core_concurrency_signature, core_http2_join_signature,
+    http2_join_signature, is_binary_select, is_receive_or_selection, receive_evidence,
+    runtime_task_item,
 };
 
 pub(crate) const KNOWN_EFFECT_LABELS: &[&str] = &[
@@ -131,13 +136,16 @@ fn standard_type(spec: &StandardType) -> Option<Type> {
             standard_type(value)?,
             standard_type(error)?,
         )),
-        StandardType::Record(fields) => Some(Type::Record(
-            fields
-                .iter()
-                .map(|(name, ty)| Some(((*name).to_string(), standard_type(ty)?)))
-                .collect::<Option<Vec<_>>>()?,
-        )),
+        StandardType::Record(fields) => standard_record_type(fields),
     }
+}
+
+fn standard_record_type(fields: &[(&str, StandardType)]) -> Option<Type> {
+    let fields = fields
+        .iter()
+        .map(|(name, ty)| Some(((*name).to_string(), standard_type(ty)?)))
+        .collect::<Option<Vec<_>>>()?;
+    Some(Type::Record(fields))
 }
 
 #[cfg(test)]
@@ -159,7 +167,7 @@ pub(crate) fn is_concurrency_call(segments: &[String]) -> bool {
     qualified_symbol(segments).is_some_and(|symbol| symbol.effects.contains(&"concurrency"))
 }
 
-fn task_creation_call(segments: &[String]) -> bool {
+pub(crate) fn task_creation_call(segments: &[String]) -> bool {
     matches!(segments, [module, name] if module == "task" && matches!(name.as_str(), "spawn" | "spawn_with"))
 }
 
@@ -186,8 +194,13 @@ pub(crate) fn standard_library_effects(segments: &[String]) -> Option<&'static [
     Some(symbol.effects)
 }
 
-pub(crate) fn prelude_effect_origin(segments: &[String], callee: &Expr) -> Option<CallOrigin> {
-    let effects = prelude_effects(segments)?;
+pub(crate) fn prelude_effect_origin(
+    segments: &[String],
+    callee: &Expr,
+    argument_count: usize,
+    current_package: Option<&str>,
+) -> Option<CallOrigin> {
+    let effects = prelude_effects(segments, argument_count, current_package)?;
     let symbol = prelude_effect_symbol(segments)?;
     Some(CallOrigin {
         #[cfg(feature = "typing-oracle")]
@@ -207,7 +220,11 @@ pub(crate) fn prelude_effect_origin(segments: &[String], callee: &Expr) -> Optio
     })
 }
 
-pub(crate) fn prelude_effects(segments: &[String]) -> Option<&'static [&'static str]> {
+pub(crate) fn prelude_effects(
+    segments: &[String],
+    argument_count: usize,
+    current_package: Option<&str>,
+) -> Option<&'static [&'static str]> {
     match segments {
         [name] if name == "stream_adapter_drain_actions" => Some(NET_CONCURRENCY_EFFECTS),
         [name] if name == "stream_adapter_accept_loop" => Some(NET_CONCURRENCY_EFFECTS),
@@ -231,6 +248,15 @@ pub(crate) fn prelude_effects(segments: &[String]) -> Option<&'static [&'static 
                 && name == "stream_adapter_drain_actions_until_cancellable" =>
         {
             Some(NET_TIME_CONCURRENCY_EFFECTS)
+        }
+        [module, name] if module == prelude_builtin_module() => {
+            let descriptor = compiler_adapter_symbol_in_package(name, current_package)?;
+            if descriptor.name == HTTP2_JOIN_WITH_NETWORK_CLEANUP
+                && argument_count != HTTP2_JOIN_ARITY
+            {
+                return None;
+            }
+            (!descriptor.effects.is_empty()).then_some(descriptor.effects)
         }
         _ => None,
     }

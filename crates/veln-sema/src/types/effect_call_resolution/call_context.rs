@@ -11,6 +11,7 @@ pub(in crate::types) struct EffectCallContext {
     params: crate::semantic_model::TypeArgs,
     bindings: Option<PrivateBindings>,
     admission: Option<crate::types::admission::Admission>,
+    http2_argument_calls: Option<CheckedHttp2ArgumentCalls>,
 }
 
 impl EffectCallContext {
@@ -19,6 +20,7 @@ impl EffectCallContext {
             params,
             bindings: None,
             admission: None,
+            http2_argument_calls: None,
         }
     }
 
@@ -31,7 +33,20 @@ impl EffectCallContext {
             params,
             bindings,
             admission: Some(admission.clone()),
+            http2_argument_calls: None,
         }
+    }
+
+    pub(in crate::types) fn with_http2_argument_calls(
+        mut self,
+        calls: CheckedHttp2ArgumentCalls,
+    ) -> Self {
+        self.http2_argument_calls = Some(calls);
+        self
+    }
+
+    pub(in crate::types) fn http2_argument_calls(&self) -> Option<&CheckedHttp2ArgumentCalls> {
+        self.http2_argument_calls.as_ref()
     }
 
     pub(in crate::types) fn params(&self) -> &crate::semantic_model::TypeArgs {

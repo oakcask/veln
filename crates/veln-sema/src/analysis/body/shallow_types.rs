@@ -114,6 +114,22 @@ impl<'a> FunctionChecker<'a> {
                 .record_field(field)
                 .cloned(),
             ExprKind::List(items) => self.shallow_list_type(items, expected, locals),
+            ExprKind::Perform {
+                effect, operation, ..
+            } if self.in_http2_join_arguments => {
+                // The declaration supplies the operand's shape (for example a
+                // spawn job). The body check still admits the operation's args.
+                self.environment
+                    .user_effect_path_in_owner(
+                        effect,
+                        self.function.module_name.as_deref(),
+                        self.function.package_name.as_deref(),
+                    )?
+                    .operations
+                    .iter()
+                    .find(|candidate| candidate.name == *operation)
+                    .map(|signature| signature.return_type.clone())
+            }
             _ => None,
         }
     }

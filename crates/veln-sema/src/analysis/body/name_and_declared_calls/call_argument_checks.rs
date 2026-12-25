@@ -28,6 +28,21 @@ impl FunctionChecker<'_> {
         }
     }
 
+    // This call is already rejected. Keep operand diagnostics and effects,
+    // but discard completions and lowering facts before the next operand.
+    pub(in crate::analysis::body) fn infer_independent_rejected_arguments(
+        &mut self,
+        args: &[Expr],
+    ) {
+        for arg in args {
+            let previous = std::mem::take(&mut self.checked_call_types);
+            self.begin_binding_inference_transaction();
+            self.infer_expr(arg, None);
+            self.rollback_binding_inference_transaction();
+            self.finish_ordinary_checked_calls(previous, false);
+        }
+    }
+
     // Preserve accepted row instances for lowering. Reconstructing a declared
     // signature there would reintroduce its bound row into concrete callbacks.
     // The enclosing call transaction owns publication and rollback of this fact.
@@ -177,7 +192,7 @@ impl FunctionChecker<'_> {
         (admission, divisor_refused)
     }
 
-    fn finish_call_argument_transaction(
+    pub(in crate::analysis::body) fn finish_call_argument_transaction(
         &mut self,
         checked_before: crate::semantic_model::FunctionCallTypes,
         accepted: bool,

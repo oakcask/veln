@@ -69,16 +69,7 @@ pub(in crate::types::effect_call_resolution) fn callable_argument_comparisons<'a
             }),
             context.adts,
             context.retry_generic_arguments,
-            EffectArgumentDeclarations {
-                in_defer: context.in_defer,
-                value_environment: context.value_environment,
-                functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
-                    context,
-                ),
-                effects: context.user_effects,
-                handlers: context.handlers,
-                companion_access_targets: context.companion_effect_access_targets,
-            },
+            context.argument_declarations(),
         )?;
         for (index, actual) in actuals.into_iter().enumerate() {
             comparisons.push((params.get(index).or(variadic)?, actual));

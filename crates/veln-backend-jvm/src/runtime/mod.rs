@@ -40,6 +40,7 @@ runtime_method_table!(prelude_method, "vecLen", {
     "production_metric_index_insert" => "productionMetricIndexInsert",
     "production_metric_index_work" => "productionMetricIndexWork",
     "production_metric_index_reset_work" => "productionMetricIndexResetWork",
+    "http2_join_with_network_cleanup" => "http2JoinWithNetworkCleanup",
     "net_system_resolve" => "netSystemResolve",
     "net_system_listen" => "netSystemListen",
     "net_system_connect" => "netSystemConnect",

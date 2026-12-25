@@ -70,6 +70,9 @@ mod fixture_helpers;
 mod inventory_and_policy;
 #[path = "toolchain_harness/java_runtime_baseline.rs"]
 mod java_runtime_baseline;
+#[cfg(unix)]
+#[path = "toolchain_harness/join_cancellation.rs"]
+mod join_cancellation;
 #[path = "toolchain_harness/json_assertions.rs"]
 mod json_assertions;
 #[path = "toolchain_harness/json_number_semantics.rs"]

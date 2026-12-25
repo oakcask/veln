@@ -1,7 +1,7 @@
 ---
 role: specification
 authority: normative
-update-when: Veln effect labels, call-bound or context-free function effect-row inference, compiler-known call signatures, nominal handlers, or effect-boundary behavior changes.
+update-when: Veln effect labels, call-bound or context-free function effect-row inference, compiler-known call signatures, nominal handlers, effect-boundary behavior, or the checked JVM evidence for task join outcomes changes.
 specification-coverage: usage=#representative-usage; behavior=#effect-labels; limits=#limits
 ---
 
@@ -45,7 +45,7 @@ check invocation effects separately from argument evaluation. For a fixed
 call with a closed written nominal row, they can use resolved labels from the
 selected declaration without observing its body.
 
-Implemented effect labels are:
+The built-in coarse effect labels are:
 
 - `stdio`
 - `fs`
@@ -56,12 +56,17 @@ Implemented effect labels are:
 - `process`
 - `concurrency`
 
-Function and test `effects [...]` declarations may name these labels. A
-declaration that names any other effect reports `effect.unknown` at the
-unknown effect label. The checker currently infers `stdio`, `fs`,
-`net`, `time`, `process`, and `concurrency` from compiler-known calls. The
-other labels are reserved coarse-grained public boundary labels for source
-compatibility. The [explicit numeric conversions](standard-library-numeric-constants.md)
+Function and test `effects [...]` declarations may name these built-in labels
+or resolve a nominal effect. An unknown effect label reports `effect.unknown`.
+Compiler-known calls can require the coarse labels `stdio`, `fs`, `net`,
+`time`, `process`, and `concurrency`. A private call can also require a
+resolved nominal effect: the
+[HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter)
+requires `std::net::IO` as well as `concurrency` only after its arguments are
+admitted. Argument evaluation has its own effect requirements even when the
+adapter call is rejected. The other built-in labels are reserved coarse-grained
+public boundary labels for source compatibility.
+The [explicit numeric conversions](standard-library-numeric-constants.md)
 are pure: their invocation contributes no effect labels. Evaluation of a
 conversion argument still contributes any effects required by that argument.
 
@@ -1376,7 +1381,7 @@ lexical nesting order. If restoring a handler frame fails while `?` is
 propagating an ordinary `Err` result, the cleanup failure interrupts that result
 propagation; enclosing cleanup registrations and handler frames still unwind.
 Cleanup failure precedence and task-cancellation behavior are specified by
-[execution.md](execution.md#runtime-readiness-and-host-boundaries).
+[cleanup failure diagnostics](execution.md#cleanup-failure-diagnostics).
 When a child task is created inside an ordered handler list, it inherits every
 active frame in the same outermost-first order. Operations for distinct nominal
 effects can reach both an inherited outer frame and an inherited inner frame;
@@ -1510,9 +1515,18 @@ stdio::eprintln(text: String) -> () effects [stdio]
 
 The [rules `runtime_stdio_print`, `runtime_stdio_println`,
 `runtime_stdio_eprint` and `runtime_stdio_eprintln`](typing/README.md#fixed-stdio-invocations)
-check direct invocation against these signatures. Direct calls to these
-functions infer the `stdio` effect. Function signatures
-also carry effects inferred from their bodies, so a public function or test that
+check direct invocation against these signatures: a call must supply one
+argument assignable to `String`. Private type inference also uses these fixed
+signatures within arguments of the
+[private HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter).
+In those adapter arguments, effect inference adds the `stdio` invocation
+effect only for an admitted call. This rule does not change effect inference
+during error recovery at other call sites. A rejected call does not establish
+that its enclosing expression is well typed, even if the call has a recovery
+type of `()`.
+
+An accepted direct call infers `stdio`. Function signatures also carry effects
+inferred from their bodies, so a public function or test that
 calls a private helper whose body reaches `stdio` must declare `stdio` even when
 the helper omitted its own `effects` clause. Pure public functions and tests
 omit the clause; an explicit empty declaration is rejected. Function-body effect inference
@@ -1753,11 +1767,14 @@ properties do not select fake results.
 
 `TaskJoin::waiting()` is called immediately before `task::join` waits for a
 task that is incomplete at the join boundary. An installed handler may record
-or synchronize that boundary; its result does not replace the join outcome.
+or synchronize that boundary. If the handler returns normally, its result
+does not replace the join outcome. If the handler fails abruptly, that failure
+propagates before join observes the worker's outcome. It does not become an
+`Err(JoinError)` from this join.
 No operation is performed when the task is already complete, and without a
-handler the join waits with no observation callback. This hook makes task
-waiting observable without changing production task scheduling or selecting
-test behavior through process state.
+handler the join waits with no observation callback. The HTTP/2 services use
+this same hook; an abrupt observer failure does not start their
+[worker-failure cleanup](http2.md#propagated-worker-failures).
 
 `ObservationExporter::write(destination, line, diagnostic)` receives the
 resolved `stderr` or `file:<path>` target, the exact newline-terminated
@@ -2031,6 +2048,9 @@ expression does not retain `transport::DuplexStream` after handler
 replacement. Pure, effectful, and context jobs retain these declared effect
 rows. The [`task_spawn_signature` and `task_spawn_with_signature` rules](typing/README.md#task-creation-invocations)
 compare omitted applications with complete jobs and closed builtin rows.
+The [private HTTP/2 join adapter](prelude-helpers.md#private-http2-join-adapter)
+specifies how task creation inside its arguments retains the selected job's
+invocation effects separately from evaluation of the job expression.
 
 The optional first explicit type argument fixes the task item type, and the
 optional second explicit type argument fixes the context parameter type for
@@ -2050,12 +2070,23 @@ independently of the result context. The [`task_cancel_signature` and
 check cancellation and error classification from the task operand and the
 fixed error signature, respectively.
 
-`task::join` waits for completion and returns `Ok(value)` when the task returns
-normally. Cancellation, interruption, contract failure, and another
-non-runtime task failure return `Err(JoinError)`. An ordinary runtime failure
-from the task crosses the join boundary as that runtime failure instead of
-becoming a join error. Failure message text does not change this
-classification. If a task fails because of `Int` division by zero,
+`task::join` waits for the worker. If the worker returns a value, join returns
+`Ok(value)`, including `Ok(Err(error))` for an application result, unless a
+cancellation request has been recorded for the worker. Such a request takes
+precedence over a returned value and yields a cancelled `Err(JoinError)`.
+An observed worker cancellation also yields a cancelled `Err(JoinError)`.
+A worker contract failure or another worker failure outside the ordinary
+Veln runtime-failure boundary yields a non-cancelled `Err(JoinError)`.
+An ordinary runtime failure from the worker propagates as that failure, even
+if cancellation was requested for the worker. Failure message text does not
+change this classification.
+
+If the join wait is interrupted without delivering cancellation to the
+waiting task, join returns a non-cancelled `Err(JoinError)`. If the wait
+delivers cooperative cancellation to the waiting task itself, that task
+unwinds through its own cleanup instead of returning a join result.
+
+If a task fails because of `Int` division by zero,
 `task::join` returns a non-cancelled `Err(JoinError)` without emitting a
 division diagnostic. This applies even to a division that would produce a
 [located diagnostic](execution.md#runtime-readiness-and-host-boundaries) if it
@@ -2070,13 +2101,14 @@ that obtains the error still contributes its own effects. The
 companion tests in `crates/veln-stdlib/veln/host_effects.test.veln` exercise
 this distinction with cancellation and contract failure.
 
-`task::cancel` requests cancellation by interrupting the task and returns
-`()`. The first call that observes an incomplete task claims cancellation
+`task::cancel` requests cancellation and returns `()` without waiting for the
+task. The first call that observes an incomplete task claims cancellation
 atomically. Concurrent or later calls do not send another interruption,
-including while the task is running deferred cleanup. A call that observes an already completed
-task has no effect. Cancellation is cooperative at the JVM runtime boundary,
-and [execution](execution.md#runtime-readiness-and-host-boundaries) specifies
-cleanup completion before `task::join` reports cancellation.
+including while the task is running deferred cleanup. A call that observes an
+already completed task has no effect. The JVM interrupts the worker when it
+records the request. Cancellation is cooperative, and
+[execution](execution.md#cleanup-failure-diagnostics) specifies cleanup
+completion before `task::join` reports worker cancellation.
 
 Executable-command reachability also follows bare and `use`-alias qualified
 function declaration values in reachable expressions, public function aliases,
@@ -2097,15 +2129,12 @@ inference, hidden frame counts are zero.
 
 ## Limits
 
-Effect inference is conservative at source boundaries: compiler-known calls and
-reachable helpers contribute only the coarse labels listed above, while unknown
-or user-defined effects remain in exported signatures and are rejected at
-`veln run` or `veln test` entry points. Runtime transport, deadline,
-cancellation, channel, and task failures remain runtime outcomes; they do not
-become schema or codec diagnostics. The public effect surface does not promise
-TLS, ALPN, or an application protocol, and source-visible handles must follow
-the close and cancellation ownership rules described in the network and time
-sections.
+A runnable entry cannot retain an unhandled nominal effect.
+Runtime transport, deadline, cancellation, channel, and task failures remain
+runtime outcomes; they do not become schema or codec diagnostics. The public
+effect surface does not promise TLS, ALPN, or an application protocol, and
+source-visible handles must follow the close and cancellation ownership rules
+described in the network and time sections.
 
 ## References
 
@@ -2168,6 +2197,15 @@ sections.
   and [`declared effect`](../../examples/specification/check/generic-cross-package-source-identity-effect-declared/)
   cases verify public effect requirements through real dependency loading with
   equal package-relative source names and call positions.
+- Task join classification: `crates/veln-backend-jvm/test-support/JoinReturnedValueHarness.java`
+  compares public join and the private HTTP/2 adapter for returned values
+  (including an application `Err`), worker cancellation, and host-interrupted
+  waits. The scoped Veln network fake in the adjacent `join_returned_value.veln`
+  supplies a stream and listener owned by `net::system()`. The probe captures
+  the close trace before owner fallback. It expects no closes for returned
+  outcomes, with a stream-close then listener-close control when the adapter
+  propagates the worker's invalid-shift failure. The focused observer case
+  checks that failure before worker-result selection performs no closes.
 - Compiler-known signatures: `crates/veln-sema/src/standard_symbols/`.
 - Imported nominal payload identity through channel endpoint fields:
   [`inferred-call import tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/imports.rs)

@@ -1,0 +1,16 @@
+use fixture_effects
+use http2::connection from "std"
+use http2::core from "std"
+use stdio
+
+fn fail_in_worker(event: Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String>
+	let zero = http2::core::application_event_stream_id(event) - 1
+	let _ = 1 % zero
+	Err("unreachable worker result")
+end
+
+pub fn main() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
+	fixture_effects::run_server(fail_in_worker)?
+	stdio::println("service returned")
+	Ok(())
+end

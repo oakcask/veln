@@ -13,7 +13,6 @@ use crate::effect_rows::{
     call_bound_effect_row, instantiate_effect_rows, instantiate_effect_rows_in_type,
     mask_call_bound_effect_row, solve_call_bound_effect_row,
 };
-use crate::effects::prelude_effect_origin;
 use crate::schema::primitives::lowercase_schema_primitive;
 use crate::source_less_lookup::qualified_symbol;
 use crate::types::signatures::{
@@ -144,6 +143,8 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     binding_inference_transactions: Vec<BindingInferenceTransaction>,
     // Collect incomplete argument contexts once before nested completion.
     retry_generic_arguments: bool,
+    incomplete_http2_workers: Option<BTreeSet<veln_ast::NodeId>>,
+    in_http2_join_arguments: bool,
     lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
     constant_integers: crate::operator_rules::ConstantIntegers,
     module_initializer: bool,
@@ -555,6 +556,8 @@ impl<'a> FunctionChecker<'a> {
             bindings: Vec::new(),
             binding_inference_transactions: Vec::new(),
             retry_generic_arguments: true,
+            incomplete_http2_workers: None,
+            in_http2_join_arguments: false,
             lexical_numeric_shapes: Default::default(),
             constant_integers,
             module_initializer: false,
@@ -656,7 +659,8 @@ pub(crate) use patterns_and_exhaustiveness::{
     ConstructorPatternScanWork, reset_constructor_pattern_scan_work,
     take_constructor_pattern_scan_work,
 };
-mod prelude_and_unresolved_calls;
+mod call_lookup;
+mod prelude_calls;
 mod recovery_helpers;
 mod remainder_diagnostics;
 use recovery_helpers::*;

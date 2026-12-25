@@ -233,7 +233,7 @@ end
 
 fn service_accept_next<effect E>(listener: net::Listener, accepted: Int, handler: fn(Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String> effects [...E]) -> Result<(), Http2ServiceFailure> effects [net::IO, concurrency, ...E]
 	match net::accept(listener)
-		Ok(stream) => match service_run_one(stream, service_spawn_connection(stream, handler), accepted + 1)
+		Ok(stream) => match service_run_one(listener, stream, accepted + 1, handler)
 			Ok(_) => service_accept_next(listener, accepted + 1, handler)
 			Err(failure) => Err(failure)
 		end
@@ -241,12 +241,19 @@ fn service_accept_next<effect E>(listener: net::Listener, accepted: Int, handler
 	end
 end
 
-fn service_run_one(stream: net::Stream, worker: Task<Result<CoreConnectionState, Http2ApplicationBoundaryFailure>>, accepted: Int) -> Result<(), Http2ServiceFailure> effects [net::IO, concurrency]
-	match task::join(worker)
+fn service_run_one<effect E>(listener: net::Listener, stream: net::Stream, accepted: Int, handler: fn(Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String> effects [...E]) -> Result<(), Http2ServiceFailure> effects [net::IO, concurrency, ...E]
+	let result = join_with_network_cleanup(service_spawn_connection(stream, handler), stream, Some(listener))
+	match result
 		Ok(Ok(_)) => service_close_after_success(stream, accepted)
 		Ok(Err(failure)) => service_fail_close(stream, service_application_failure(accepted, failure))
 		Err(_) => service_fail_close(stream, Http2ServiceFailure::JoinFailure(accepted, "failed"))
 	end
+end
+
+## A value from join leaves cleanup to the caller. Only a propagated worker
+## failure closes the supplied resources inside the join boundary.
+fn join_with_network_cleanup<T>(worker: Task<T>, stream: net::Stream, listener: Option<net::Listener>) -> Result<T, JoinError> effects [net::IO, concurrency]
+	prelude_builtin::http2_join_with_network_cleanup(worker, stream, listener)
 end
 
 fn service_application_failure(accepted: Int, failure: Http2ApplicationBoundaryFailure) -> Http2ServiceFailure
@@ -332,8 +339,8 @@ fn client_service_initial_state() -> Result<CoreConnectionState, Http2ClientServ
 end
 
 fn client_run_one<effect E>(endpoint: net::Address, stream: NetStream, state: CoreConnectionState, reused: Bool, request: Http2ClientRequest, tail: List<Http2ClientRequest>, completed: Int, handler: fn(Http2ClientResponse) -> Result<(), String> effects [...E]) -> Result<(), Http2ClientServiceFailure> effects [net::IO, concurrency, ...E]
-	let worker = client_spawn_request(stream, state, reused, request)
-	match task::join(worker)
+	let outcome = join_with_network_cleanup(client_spawn_request(stream, state, reused, request), stream, None)
+	match outcome
 		Ok(Ok(result)) => client_handle_response(endpoint, stream, result, tail, completed, handler)
 		Ok(Err(failure)) => client_fail_close(stream, client_connection_task_failure(completed, failure))
 		Err(_) => client_fail_close(stream, Http2ClientServiceFailure::JoinFailure(completed, "failed"))

@@ -41,6 +41,11 @@ pub(in super::super) fn infer_private_ordinary_instance(
     // Even a shape query must be able to complete a referenced lexical
     // monotype from sibling bounds. This permission belongs to this call,
     // not to independent argument subtrees (which retain the no-retry budget).
+    if args.len() != signature.params.len() {
+        http2_join::record_independent_operand_effects(args, context);
+        *context.failures += 1;
+        return (None, ResultRecovery::default());
+    }
     let retry = context.retry_generic_arguments;
     let local_completion = if retry {
         Vec::new()
@@ -61,23 +66,19 @@ pub(in super::super) fn infer_private_ordinary_instance(
     context.bindings.begin_inference_transaction();
     let adts = context.adts;
     let mut rejected_arguments = vec![ResultRecovery::default(); args.len()];
-    let instance = (args.len() == signature.params.len())
-        .then(|| {
-            crate::call_resolution::generic::infer_instance_with_local_completion(
-                signature,
-                expected,
-                adts,
-                retry,
-                &local_completion,
-                |index, param, retry| {
-                    let (argument, recovery) =
-                        infer_private_instance_argument(args[index], param, retry, context);
-                    rejected_arguments[index] = recovery;
-                    argument
-                },
-            )
-        })
-        .flatten();
+    let instance = crate::call_resolution::generic::infer_instance_with_local_completion(
+        signature,
+        expected,
+        adts,
+        retry,
+        &local_completion,
+        |index, param, retry| {
+            let (argument, recovery) =
+                infer_private_instance_argument(args[index], param, retry, context);
+            rejected_arguments[index] = recovery;
+            argument
+        },
+    );
     if owns_shapes {
         context.independent_shapes = None;
     }

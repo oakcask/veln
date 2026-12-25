@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::source_less_lookup::{compiler_adapter_symbol, prelude_symbol, qualified_symbol};
+use crate::source_less_lookup::{
+    compiler_adapter_symbol, compiler_adapter_symbol_in_package, prelude_symbol, qualified_symbol,
+};
 
 fn path(module: &str, name: &str) -> Vec<String> {
     vec![module.to_string(), name.to_string()]
@@ -67,19 +69,29 @@ fn descriptor_table_carries_prelude_purity_metadata() {
 }
 
 #[test]
-fn compiler_adapter_descriptors_carry_pure_metadata() {
+fn compiler_adapter_descriptors_carry_effect_metadata_and_preserve_visibility() {
     for name in COMPILER_ADAPTER_NAMES.iter().copied() {
         let symbol = compiler_adapter_symbol(name).expect("compiler adapter descriptor");
         assert_eq!(symbol.kind, StandardSymbolKind::Prelude);
         assert_eq!(symbol.name_class, SourceLessNameClass::Function);
-        assert!(symbol.effects.is_empty());
+        let effects: &[&str] = if name == HTTP2_JOIN_WITH_NETWORK_CLEANUP {
+            &["std::net::IO", "concurrency"]
+        } else {
+            &[]
+        };
+        assert_eq!(symbol.effects, effects, "{name}");
         assert_eq!(symbol.lowering, None);
         if private_compiler_adapter_name(name) {
             assert!(
-                compiler_adapter_symbol(name).is_some(),
-                "prelude_builtin descriptor {name} should stay source-resolvable"
+                compiler_adapter_symbol_in_package(name, Some(veln_stdlib::PACKAGE_NAME)).is_some(),
+                "prelude_builtin descriptor {name} should resolve in the standard package"
             );
-            assert_eq!(prelude_symbol(name), None);
+            assert_eq!(
+                compiler_adapter_symbol_in_package(name, None),
+                None,
+                "{name}"
+            );
+            assert_eq!(prelude_symbol(name), None, "{name}");
         } else {
             assert_eq!(prelude_symbol(name), Some(symbol));
         }

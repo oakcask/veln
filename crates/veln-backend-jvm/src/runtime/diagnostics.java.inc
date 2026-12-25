@@ -1,5 +1,9 @@
     public static void attachCleanupFailure(Throwable primary, Throwable cleanup) {
-        if (primary == cleanup) {
+        attachCleanupFailure(primary, primary, cleanup);
+    }
+
+    private static void attachCleanupFailure(Throwable primary, Throwable original, Throwable cleanup) {
+        if (cleanup == original || cleanup == primary) {
             return;
         }
         java.util.IdentityHashMap<Throwable, CleanupDiagnostic> converted =
@@ -12,7 +16,7 @@
             Throwable source = pending.pop();
             CleanupDiagnostic target = converted.get(source);
             for (Throwable nested : source.getSuppressed()) {
-                if (nested == primary) {
+                if (nested == original || nested == primary) {
                     continue;
                 }
                 if (nested instanceof CleanupDiagnostic) {

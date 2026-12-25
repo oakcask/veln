@@ -68,6 +68,7 @@ fn effect_numeric_operand_shape_cached(
         context.adts,
         EffectArgumentDeclarations {
             in_defer: context.in_defer,
+            in_http2_join_arguments: false,
             value_environment: context.value_environment,
             functions: EffectFunctionResolver::new(context),
             effects: context.user_effects,
@@ -135,6 +136,7 @@ fn effect_stable_numeric_leaf_shape(leaf: &Expr, context: &ExprEffectContext<'_>
         context.adts,
         Some(EffectArgumentDeclarations {
             in_defer: context.in_defer,
+            in_http2_join_arguments: false,
             value_environment: context.value_environment,
             functions: EffectFunctionResolver::new(context),
             effects: context.user_effects,

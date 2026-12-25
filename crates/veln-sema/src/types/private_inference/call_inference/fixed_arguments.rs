@@ -26,11 +26,22 @@ pub(super) fn infer_private_monomorphic_arguments(
 ) -> crate::semantic_model::ResultRecovery {
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
+    finish_private_monomorphic_arguments(params, variadic, args, context, failures, None).0
+}
+
+pub(super) fn finish_private_monomorphic_arguments(
+    params: &[Type],
+    variadic: Option<&Type>,
+    args: &[impl std::borrow::Borrow<Expr>],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+    failures: usize,
+    first: Option<PrivateExprInference>,
+) -> (crate::semantic_model::ResultRecovery, bool) {
     let arity_matches = private_arity_matches(params, variadic, args);
     if !arity_matches {
         *context.failures += 1;
     }
-    let arguments = check_fixed_private_arguments(params, variadic, None, args, context);
+    let arguments = check_fixed_private_arguments(params, variadic, None, args, context, first);
     let accepted = arity_matches && arguments.complete && *context.failures == failures;
     // A refusal already diagnosed by name/type-application validation may not
     // increment this query's failure counter. It still rejects the whole call
@@ -47,16 +58,26 @@ pub(super) fn infer_private_monomorphic_arguments(
     if admission.is_some() {
         context.bindings.commit_inference_transaction();
     } else {
+        let recheck = context.checked_http2_argument_calls.is_some()
+            && context.bindings.inference_transaction_has_changes();
         context.bindings.rollback_inference_transaction();
+        if recheck {
+            let (params, variadic) = if arity_matches {
+                (params, variadic)
+            } else {
+                (&[][..], None)
+            };
+            http2_join::recheck_rolled_back_operand_calls(args, params, variadic, context);
+        }
         context.accepted = false;
     }
-    arguments.result_refusal()
+    (arguments.result_refusal(), admission.is_some())
 }
 
 pub(super) fn private_arity_matches(
     params: &[Type],
     variadic: Option<&Type>,
-    args: &[Expr],
+    args: &[impl std::borrow::Borrow<Expr>],
 ) -> bool {
     args.len() >= params.len() && (variadic.is_some() || args.len() == params.len())
 }
@@ -97,8 +118,9 @@ pub(super) fn check_fixed_private_arguments<'a>(
     params: &'a [Type],
     variadic: Option<&'a Type>,
     row: Option<&str>,
-    args: &[Expr],
+    args: &[impl std::borrow::Borrow<Expr>],
     context: &mut PrivateSignatureInferContext<'_, '_>,
+    mut first: Option<PrivateExprInference>,
 ) -> FixedPrivateArguments<'a> {
     let mut checked = FixedPrivateArguments {
         comparisons: Vec::with_capacity(args.len()),
@@ -107,11 +129,14 @@ pub(super) fn check_fixed_private_arguments<'a>(
         divisor_refused: false,
     };
     for (index, arg) in args.iter().enumerate() {
+        let arg = arg.borrow();
         let Some(param) = params.get(index).or(variadic) else {
             checked.note_refusal(&context.infer_outcome(arg, None));
             continue;
         };
-        let outcome = if let Some(row) = row {
+        let outcome = if let Some(outcome) = first.take() {
+            context.check_expected_outcome(outcome, param)
+        } else if let Some(row) = row {
             let masked = crate::effect_rows::mask_call_bound_effect_row(param, row);
             context.infer_expected_outcome(arg, &masked)
         } else {

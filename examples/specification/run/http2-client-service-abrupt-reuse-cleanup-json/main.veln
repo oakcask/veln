@@ -1,0 +1,25 @@
+use fixture_effects
+use http2::connection from "std"
+use http2::hpack from "std"
+use stdio
+
+fn requests() -> Result<List<Http2ClientRequest>, String>
+	let empty = http2::hpack::empty_header_list()
+	let path = http2::hpack::header_field(":path", byte_chunk_from_visible_ascii_string("/")?)
+	let scheme = http2::hpack::header_field(":scheme", byte_chunk_from_visible_ascii_string("https")?)
+	let method = http2::hpack::header_field(":method", byte_chunk_from_visible_ascii_string("GET")?)
+	let headers = http2::hpack::prepend_header_field(method, http2::hpack::prepend_header_field(scheme, http2::hpack::prepend_header_field(path, empty)))
+	let request = http2::connection::client_bodyless_request(headers)
+	Ok(list_cons(request, list_cons(request, list_cons(request, list_nil()))))
+end
+
+fn observe(response: Http2ClientResponse) -> Result<(), String> effects [stdio]
+	stdio::println(string::concat("response ", int_to_string(http2::connection::client_response_stream_id(response))))
+	Ok(())
+end
+
+pub fn main() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
+	fixture_effects::run_client(requests()?, observe)
+	stdio::println("service returned")
+	Ok(())
+end

@@ -75,6 +75,21 @@ fn query_effect_call_argument(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
+    if context.http2_argument_calls.is_some()
+        && matches!(
+            expr.kind,
+            ExprKind::Call { .. }
+                | ExprKind::Binary {
+                    op: veln_ast::BinaryOp::PipeGreater,
+                    ..
+                }
+        )
+    {
+        // For example, an admitted channel::recv can be an operand of an
+        // effectful call which evaluates to the spawn job. The usual effect
+        // query cannot type that builtin. Use the adapter's scoped rules.
+        return checked_effect_argument(expr, expected, context);
+    }
     match &expr.kind {
         ExprKind::SchemaDecode {
             schema,
@@ -178,45 +193,42 @@ fn type_for_contextual_effect_argument(
             (!ty.contains_unknown() || expected.contains_unknown())
                 && empty_record_dictionary_context(ty, Some(expected)).is_none()
         })
-        .or_else(|| {
-            infer_checked_effect_argument_type(
-                expr,
-                expected,
-                context.current_module,
-                context.current_package,
-                context.uses,
-                context.bindings,
-                context.argument_types.get_or_init(|| {
-                    CheckedEffectArgumentTypes::new(
-                        context
-                            .functions
-                            .iter()
-                            .map(crate::types::FunctionPublication::from),
-                        context.explicit_calls,
-                    )
-                }),
-                context.adts,
-                context.retry_generic_arguments,
-                EffectArgumentDeclarations {
-                    in_defer: context.in_defer,
-                    value_environment: context.value_environment,
-                    functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
-                        context,
-                    ),
-                    effects: context.user_effects,
-                    handlers: context.handlers,
-                    companion_access_targets: context.companion_effect_access_targets,
-                },
+        .or_else(|| checked_effect_argument(expr, expected, context))
+}
+
+fn checked_effect_argument(
+    expr: &Expr,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    infer_checked_effect_argument_type(
+        expr,
+        expected,
+        context.current_module,
+        context.current_package,
+        context.uses,
+        context.bindings,
+        context.argument_types.get_or_init(|| {
+            CheckedEffectArgumentTypes::new(
+                context
+                    .functions
+                    .iter()
+                    .map(crate::types::FunctionPublication::from),
+                context.explicit_calls,
             )
-            .map(|argument| {
-                if !argument.accepted
-                    && let Some(incomplete) = context.incomplete_argument
-                {
-                    incomplete.set(true);
-                }
-                argument.ty
-            })
-        })
+        }),
+        context.adts,
+        context.retry_generic_arguments,
+        context.argument_declarations(),
+    )
+    .map(|argument| {
+        if !argument.accepted
+            && let Some(incomplete) = context.incomplete_argument
+        {
+            incomplete.set(true);
+        }
+        argument.ty
+    })
 }
 
 fn type_for_effect_perform(
@@ -447,16 +459,7 @@ fn infer_effect_call_instance(
             }),
             context.adts,
             context.retry_generic_arguments,
-            EffectArgumentDeclarations {
-                in_defer: context.in_defer,
-                value_environment: context.value_environment,
-                functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
-                    context,
-                ),
-                effects: context.user_effects,
-                handlers: context.handlers,
-                companion_access_targets: context.companion_effect_access_targets,
-            },
+            context.argument_declarations(),
         )?;
         return Some((progress, Some(bindings)));
     }

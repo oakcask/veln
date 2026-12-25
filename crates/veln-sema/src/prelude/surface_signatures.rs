@@ -3,13 +3,18 @@ use super::{
     source_signatures::compiler_adapter_callback_signature,
 };
 use crate::adt::type_operations as adt;
+use crate::effects::http2_join_signature;
 use crate::semantic_model::Type;
-use crate::standard_symbols::StandardSymbolDescriptor;
+use crate::standard_symbols::{HTTP2_JOIN_WITH_NETWORK_CLEANUP, StandardSymbolDescriptor};
 
 pub(super) fn surface_prelude_signature(
     descriptor: &StandardSymbolDescriptor,
     expected: &ExpectedPreludeParts,
+    first: Option<&Type>,
 ) -> Option<(Vec<Type>, Type)> {
+    if descriptor.name == HTTP2_JOIN_WITH_NETWORK_CLEANUP {
+        return Some(http2_join_signature(first));
+    }
     prelude_observation_export_signature(descriptor.name, expected)
         .or_else(|| prelude_production_metric_index_signature(descriptor.name))
         .or_else(|| prelude_net_system_signature(descriptor.name, expected))

@@ -185,20 +185,13 @@ pub(super) fn visit_effect_expr(
         context.explicit_calls,
         context.adts,
         validate_completed,
-        EffectArgumentDeclarations {
-            in_defer: context.in_defer,
-            value_environment: context.value_environment,
-            functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
-                &context.expression_context(
-                    current_module,
-                    current_package,
-                    &PrivateBindings::without_builtin(Vec::new()),
-                ),
-            ),
-            effects: context.user_effects,
-            handlers: context.handlers,
-            companion_access_targets: context.companion_effect_access_targets,
-        },
+        context
+            .expression_context(
+                current_module,
+                current_package,
+                &PrivateBindings::without_builtin(Vec::new()),
+            )
+            .argument_declarations(),
     ) {
         bindings.commit_inference_transaction();
     } else {
@@ -316,6 +309,13 @@ fn visit_nested_effect_regions(
                 // known parameters, but complete_bindings then does nothing.
                 call.complete_bindings(bindings);
             }
+            let child_context = FunctionEffectContext {
+                http2_argument_calls: context.http2_argument_calls.or_else(|| {
+                    call.as_ref()
+                        .and_then(EffectCallContext::http2_argument_calls)
+                }),
+                ..*context
+            };
             let mut visit_child = |child: &Expr, child_expected: Option<&Type>| {
                 visit_nested_effect_regions(
                     child,
@@ -323,7 +323,7 @@ fn visit_nested_effect_regions(
                     child_expected,
                     current_module,
                     current_package,
-                    context,
+                    &child_context,
                     bindings,
                     handled_effects,
                     track_handled_effects,

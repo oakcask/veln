@@ -15,6 +15,19 @@ fn trace_contains(trace: List<{operation:String, bytes:ByteChunk}>, operation: S
 	end
 end
 
+fn client_stream_operation(operation: String, subject: String) -> String
+	if subject == "client-stream"
+		operation
+	else
+		string::concat(operation, " on wrong stream")
+	end
+end
+
+fn client_read_contract_failure() -> ByteChunk
+	require false
+	byte_chunk([])
+end
+
 pub handler scripted_network(mode: String, responses: { tx : Sender<List<ByteChunk>>, rx : Receiver<List<ByteChunk>> }, trace: { tx : Sender<List<{operation:String, bytes:ByteChunk}>>, rx : Receiver<List<{operation:String, bytes:ByteChunk}>> }) for host_effects::Network effects [concurrency]
 	request(operation, subject, bytes, remaining_ms, cancelled) => scripted_network_reply(mode, responses, trace, operation, subject, bytes)
 end
@@ -33,9 +46,11 @@ fn scripted_network_reply(mode: String, responses: { tx : Sender<List<ByteChunk>
 		end
 	else if operation == "read"
 		begin
-			let observed = trace_push(trace, "read", byte_chunk([]))
+			let observed = trace_push(trace, client_stream_operation("read", subject), byte_chunk([]))
 			if subject != "client-stream"
 				client_network_reply("error", "", byte_chunk([]), list_nil(), 0, "connection_reset", 0, "client used the wrong stream")
+			else if (mode == "later-join-failure" or mode == "later-join-close-failure") and trace_contains(observed, "read")
+				client_network_reply("ok", "", client_read_contract_failure(), list_nil(), 0, "", 0, "")
 			else if mode == "read-failure" or mode == "read-close-failure" or (mode == "later-read-failure" or mode == "later-read-close-failure") and trace_contains(observed, "read")
 				client_network_reply("error", "", byte_chunk([]), list_nil(), 0, "connection_reset", 0, "scripted client read failure")
 			else
@@ -53,7 +68,7 @@ fn scripted_network_reply(mode: String, responses: { tx : Sender<List<ByteChunk>
 		end
 	else if operation == "write"
 		begin
-			let observed = trace_push(trace, "write", bytes)
+			let observed = trace_push(trace, client_stream_operation("write", subject), bytes)
 			if subject != "client-stream"
 				client_network_reply("error", "", byte_chunk([]), list_nil(), 0, "connection_reset", 0, "client used the wrong stream")
 			else if mode == "write-failure" or mode == "write-close-failure" or (mode == "later-write-failure" or mode == "later-write-close-failure") and trace_contains(observed, "read")
@@ -64,10 +79,10 @@ fn scripted_network_reply(mode: String, responses: { tx : Sender<List<ByteChunk>
 		end
 	else if operation == "close_stream"
 		begin
-			let _ = trace_push(trace, "close", byte_chunk([]))
+			let _ = trace_push(trace, client_stream_operation("close", subject), byte_chunk([]))
 			if subject != "client-stream"
 				client_network_reply("error", "", byte_chunk([]), list_nil(), 0, "connection_reset", 1, "client used the wrong stream")
-			else if mode == "success-close-failure" or mode == "callback-close-failure" or mode == "read-close-failure" or mode == "write-close-failure" or mode == "replacement-close-failure" or mode == "later-read-close-failure" or mode == "later-write-close-failure"
+			else if mode == "success-close-failure" or mode == "callback-close-failure" or mode == "read-close-failure" or mode == "write-close-failure" or mode == "replacement-close-failure" or mode == "later-read-close-failure" or mode == "later-write-close-failure" or mode == "later-join-close-failure"
 				client_network_reply("error", "", byte_chunk([]), list_nil(), 0, "connection_reset", 1, "scripted client close failure")
 			else
 				client_network_reply("ok", "", byte_chunk([]), list_nil(), 0, "", 0, "")

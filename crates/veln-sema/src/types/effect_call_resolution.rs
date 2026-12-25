@@ -263,14 +263,7 @@ pub(super) fn result_facts_for_effect_expr(
         }),
         context.adts,
         context.retry_generic_arguments,
-        EffectArgumentDeclarations {
-            in_defer: context.in_defer,
-            value_environment: context.value_environment,
-            functions: EffectFunctionResolver::new(context),
-            effects: context.user_effects,
-            handlers: context.handlers,
-            companion_access_targets: context.companion_effect_access_targets,
-        },
+        context.argument_declarations(),
     )
 }
 
@@ -347,22 +340,19 @@ pub(super) fn concurrency_effects_for_call(
         .iter()
         .map(|effect| (*effect).to_string())
         .collect::<Vec<_>>();
-    if matches!(segments, [module, name] if module == "task" && matches!(name.as_str(), "spawn" | "spawn_with"))
-        && let Some(job_effects) = args
-            .iter()
-            .next()
-            .and_then(Expr::callee_name_path)
-            .and_then(|segments| {
-                effects_for_callee_path(
-                    segments,
-                    context.uses,
-                    context.current_module,
-                    context.current_package,
-                    context.bindings,
-                    context.effects_by_function,
-                    context.companion_access_targets,
-                )
-            })
+    if crate::effects::task_creation_call(segments)
+        && let Some(job) = args.iter().next()
+        && let Some(job_effects) = job.callee_name_path().and_then(|segments| {
+            effects_for_callee_path(
+                segments,
+                context.uses,
+                context.current_module,
+                context.current_package,
+                context.bindings,
+                context.effects_by_function,
+                context.companion_access_targets,
+            )
+        })
     {
         for effect in job_effects {
             push_unique_effect(&mut effects, effect);

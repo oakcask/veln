@@ -87,6 +87,12 @@ failures in `related`. Suppressed cleanup failures printed only by the JVM
 stay in captured `stderr`; they do not add objects to `related`. The array is
 empty when the failure contributes no related note.
 
+When an HTTP/2 service propagates an observed worker failure, that worker
+failure remains the primary `error` and abrupt service-close failures use these
+ordered `cleanup_failure` objects. The
+[HTTP/2 service specification](http2.md#propagated-worker-failures) defines
+which close attempts belong to that boundary.
+
 ## Static diagnostic gate
 
 An error diagnostic that fails one of the

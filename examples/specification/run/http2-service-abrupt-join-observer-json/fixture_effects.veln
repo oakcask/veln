@@ -1,0 +1,46 @@
+use fake_effects
+use host_effects from "std"
+use http2::connection from "std"
+use http2::core from "std"
+use net from "std"
+use stdio
+
+fn shift(count: Int) -> Int
+	1 << count
+end
+
+handler release_read_and_join(shared: Task<Int>, release_read: Sender<()>) for host_effects::TaskJoin effects [concurrency]
+	waiting() => begin
+		let _ = channel::send(release_read, ())
+		fake_effects::join_shared_failure(shared)
+	end
+end
+
+fn unexpected_callback(event: Http2ApplicationEvent) -> Result<List<Http2ApplicationAction>, String>
+	Err("unexpected worker callback")
+end
+
+fn serve(state: { tx : Sender<Dict<String, String>>, rx : Receiver<Dict<String, String>> }) -> Result<(), String> effects [net::IO, concurrency, stdio]
+	defer fake_effects::print_http2_attempts(state)
+	match net::listen(net::Address(net::Tcp4, "127.0.0.1", 0))
+		Ok(listener) => begin
+			let _ = http2::connection::serve_tcp(listener, unexpected_callback)
+			stdio::println("service returned")
+			Ok(())
+		end
+		Err(_) => Err("cannot seed listener")
+	end
+end
+
+pub fn run_server() -> Result<(), String> effects [concurrency, fs, net, time, stdio]
+	let state = fake_effects::create_state({ "runtime": "production-loopback" })
+	let shared = task::spawn_with(shift, 67)
+	# The rendezvous puts the first read after the server's write and before
+	# either nested join. Only the outer service wait can release that read.
+	let read_gate = channel::bounded<()>(0)
+	handle serve(state) with
+		fake_effects::http2_join_observer_network(state, shared, read_gate.rx),
+		net::system(),
+		release_read_and_join(shared, read_gate.tx)
+	end
+end

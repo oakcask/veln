@@ -80,6 +80,27 @@ the argument with `constraint: "call_argument"`. Assigning the checked
 `Option<Int>` result of `int::from_float` to an `Int` binding reports
 `type.mismatch` at the initializer with `constraint: "assignable"`.
 
+The private
+[`http2_join_with_network_cleanup` adapter](prelude-helpers.md#private-http2-join-adapter)
+reports `core.call_arity_mismatch` at the complete call when it does not receive
+three value arguments. Its details use `phase: "type"`,
+`reason: "call_arity_mismatch"`, the call `node_id`, and `facts` containing the
+expected and actual argument counts. A complete worker type that is not the
+opaque runtime `Task<T>` reports `type.mismatch` at that operand with
+`constraint: "call_argument"`; a same-named source ADT is described as not
+being the required runtime task. An independently incomplete runtime task
+operand instead reports `type.call_inference_incomplete` at the worker operand
+with `phase: "type_check"`.
+
+Each adapter operand retains its independent diagnostics when the adapter call
+is rejected. A rejected nested call therefore keeps its own name, arity, or
+type failure, but it cannot publish tentative local completion or invocation
+effects. Independently admitted evaluation in the same or a sibling operand
+can still produce its own diagnostic and `effect.missing_public`. The focused
+semantic regressions under
+`crates/veln-sema/src/tests/standard_library_effects/http2_join_adapter/`
+check these spans, detail fields, runtime-task identity, and rollback boundary.
+
 A function type binder that shadows a visible type reports
 `name.type_parameter_shadow` at the binder. Its details identify the
 `name_resolution` phase, `function_type_parameter` boundary, binder `name`,
