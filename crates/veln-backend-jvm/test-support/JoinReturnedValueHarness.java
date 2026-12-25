@@ -14,8 +14,9 @@ public final class JoinReturnedValueHarness {
             true, VelnRuntime.err("application error"));
         checkJoins("value returned after cancellation", returnAfterCancellation(), false, "cancelled");
         checkJoins("worker unwound by cancellation", unwindOnCancellation(), false, "cancelled");
+        checkPublicFailurePropagation();
         checkInterruptedWaits();
-        System.out.println("both join boundaries preserved returned values and typed errors without closing resources");
+        System.out.println("join boundaries preserved outcomes and public join propagated worker failures");
     }
 
     private static Object returnAfterCancellation() throws Exception {
@@ -103,6 +104,68 @@ public final class JoinReturnedValueHarness {
             release.countDown();
         }
         checkJoins("worker released after host-interrupted waits", task, true, 7L);
+    }
+
+    private static void checkPublicFailurePropagation() throws Exception {
+        var contract = expectPublicFailure("contract failure",
+            spawn(() -> VelnProgram.fn_fail_contract()));
+        require(contract.getClass().getName().equals("VelnRuntime$ContractFailure"),
+            "public join changed the contract failure category: " + contract);
+        require(contract.getMessage().contains("contract failure: require `false`"),
+            "public join lost contract failure context: " + contract);
+        var contractFailure = (VelnRuntime.ContractFailure) contract;
+        require(contractFailure.sourceFile.equals("main.veln")
+                && contractFailure.startLine == 53 && contractFailure.startColumn == 2,
+            "public join lost the contract source location: " + contractFailure.sourceFile + ":"
+                + contractFailure.startLine + ":" + contractFailure.startColumn);
+
+        var runtimeTask = spawn(() -> VelnRuntime.shiftLeft(1L, 67L));
+        var runtime = expectPublicFailure("runtime failure", runtimeTask);
+        require(runtime.getClass().getName().equals("VelnRuntime$RuntimeFailure"),
+            "public join changed the runtime failure category: " + runtime);
+        require(runtime.getMessage().startsWith("invalid shift count 67"),
+            "public join changed the runtime failure message: " + runtime);
+
+        var host = new IllegalStateException("task cancelled");
+        VelnRuntime.attachCleanupFailure(host, new IllegalArgumentException("cleanup marker"));
+        var observedHost = expectPublicFailure("host failure with cancellation-like text", spawn(() -> {
+            throw host;
+        }));
+        require(observedHost == host, "public join did not preserve host failure identity");
+        require(observedHost.getSuppressed().length == 1
+                && "cleanup marker".equals(observedHost.getSuppressed()[0].getMessage()),
+            "public join lost host failure cleanup context");
+
+        Object child = spawn(() -> { throw host; });
+        Object parent = spawn(() -> VelnRuntime.taskJoin(child));
+        require(expectPublicFailure("nested join", parent) == host,
+            "nested public join did not preserve the original failure");
+
+        var release = new Object();
+        var started = new CountDownLatch(1);
+        Object cancelledFailure;
+        synchronized (release) {
+            cancelledFailure = spawn(() -> {
+                started.countDown();
+                synchronized (release) { throw host; }
+            });
+            require(started.await(TIMEOUT_SECONDS, TimeUnit.SECONDS),
+                "failure-after-cancellation worker did not start");
+            VelnRuntime.taskCancel(cancelledFailure);
+        }
+        require(expectPublicFailure("failure after cancellation request", cancelledFailure) == host,
+            "a cancellation request relabeled an observed worker failure");
+    }
+
+    private static Throwable expectPublicFailure(String scenario, Object task) {
+        try {
+            VelnRuntime.taskJoin(task);
+            throw new AssertionError(scenario + ": worker failure returned instead of propagating");
+        } catch (AssertionError assertion) {
+            throw assertion;
+        } catch (Throwable failure) {
+            return failure;
+        }
     }
 
     private static void awaitParkedJoin(Thread waiter, Join join) {

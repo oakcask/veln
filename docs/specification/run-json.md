@@ -274,9 +274,11 @@ is the uncaught primary failure and no structured failure record is selected,
 `error.kind` is `"runtime"` and `error.details` follows the [runtime
 fallback](#envelope). Division in an ordinary function body still uses the
 located rule when the predicate calls that function. If
-[`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)` for the
-arithmetic failure and the caller completes normally, the report has no
-arithmetic error.
+the failure crosses [`task::join`](effects.md#concurrency-calls), the report
+keeps the same arithmetic category. A located ordinary division keeps its
+structured fields and related operation note across nested joins. The checked
+[`task join case`](../../examples/specification/run/task-join-worker-failure-json/)
+also retains prior output and cleanup output from every unwound scope.
 
 If integer remainder by zero is the uncaught primary failure, the run report
 has `status: "failed"`, `exit_code: 1`, and `error.kind: "runtime"`. Its details

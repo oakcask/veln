@@ -771,7 +771,12 @@ boundaries, not this located failure. The located failure does not apply to
 when captured stderr contains the diagnostic. If the operation fails in a
 child task, the
 [`task::join` contract](effects.md#concurrency-calls) governs what the caller
-observes when it joins that task.
+observes when it joins that task. A non-cancellation failure crosses each
+public join without losing its category, available location, or cleanup
+context. The checked
+[`nested join example`](../../examples/specification/run/task-join-worker-failure-json/)
+uses a binding-sourced zero and observes cleanup for the child, joining task,
+and entry scope before the located failure reaches the command boundary.
 
 Scalar `Float` comparisons at execution follow the
 [operator contract](types.md#operators-and-diagnostics), including its
@@ -1760,10 +1765,9 @@ than degrading it to a generic rendered result value.
   ordinary and contract arithmetic failures and worker join behavior
   in fresh interpreted JVMs on Linux x86-64. It also checks a located failure
   with throwable stack traces disabled.
-- `crates/veln-backend-jvm/src/tests/constant_folding.rs` checks that
-  the caller can continue with a non-cancelled join error whether
-  the worker divided in an ordinary expression or directly in a contract
-  predicate.
+- `crates/veln-backend-jvm/src/tests/constant_folding.rs` checks that worker
+  arithmetic failures propagate through public join, with located ordinary
+  division kept distinct from arithmetic inside a contract predicate.
 - The variadic run entry tests in
   [`entry_execution.rs`](../../crates/veln-backend-jvm/src/tests/basic_backend/entry_execution.rs)
   verify the exact method code limit on split and unsplit layouts. Both fail

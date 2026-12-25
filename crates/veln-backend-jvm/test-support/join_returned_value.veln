@@ -49,7 +49,14 @@ fn ignore_join(stream: net::Stream, listener: net::Listener) -> ()
 	()
 end
 
+pub fn fail_contract() -> ()
+	require false
+	()
+end
+
 pub fn main() -> () effects [concurrency, net, time]
 	# Keep the probe reachable for the Java entrypoint.
 	let _ = probe_join(ignore_join)
+	# Keep the contract worker reachable for the Java harness.
+	let _ = fail_contract
 end

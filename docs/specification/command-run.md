@@ -250,9 +250,9 @@ zero divisor and the arithmetic failure reaches the entry boundary as the
 uncaught primary failure, human mode forwards the JVM arithmetic error instead
 of a located division diagnostic or a violated-contract report. Suppressed
 cleanup failures appear in the JVM output, not as Veln related notes. If
-[`task::join`](effects.md#concurrency-calls) returns `Err(JoinError)` for that
-failure and the caller completes normally, the command does not report the
-arithmetic failure.
+the failure crosses [`task::join`](effects.md#concurrency-calls), it remains an
+arithmetic failure and the command reports it when it reaches the entry
+boundary.
 
 ## Limits
 

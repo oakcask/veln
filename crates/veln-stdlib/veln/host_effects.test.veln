@@ -157,16 +157,12 @@ test cancellation_owner_can_be_shared_between_tasks_without_joining_work() -> Re
 	expect_clock(left_ok and right_ok and observed and work_ok)
 end
 
-fn expect_classification(joined: Result<(), JoinError>, expected: Bool) -> Result<(), String>
+fn expect_cancelled(joined: Result<(), JoinError>) -> Result<(), String>
 	match joined
-		Err(error) => if task::join_error_is_cancelled(error) == expected and task::join_error_is_cancelled(error) == expected
+		Err(error) => if task::join_error_is_cancelled(error) and task::join_error_is_cancelled(error)
 			Ok(())
 		else
-			if expected
-				Err("cancelled join error did not consistently classify as cancellation")
-			else
-				Err("contract failure join error did not consistently classify as non-cancellation")
-			end
+			Err("cancelled join error did not consistently classify as cancellation")
 		end
 		Ok(_) => Err("expected a join error, got a successful task result")
 	end
@@ -177,9 +173,8 @@ fn sleep_until_cancelled(state: { ready : Sender<()>, blocked : Receiver<()> }) 
 	handle time::timeout_ms(1) with task_test::blocked_clock(state.ready, state.blocked)
 end
 
-fn fail_contract() -> ()
-	ensure false
-	()
+fn return_application_error() -> Result<(), String>
+	Err("application error")
 end
 
 test cancelled_join_error_can_be_classified_without_effects() -> Result<(), String> effects [time, concurrency]
@@ -191,11 +186,19 @@ test cancelled_join_error_can_be_classified_without_effects() -> Result<(), Stri
 	channel::close(blocker.tx)
 	let joined = task::join(worker)
 	match started
-		Some(_) => expect_classification(joined, true)
+		Some(_) => expect_cancelled(joined)
 		None => Err("task did not reach the scoped clock barrier")
 	end
 end
 
-test contract_failure_join_error_is_not_cancellation() -> Result<(), String> effects [concurrency]
-	expect_classification(task::join(task::spawn(fail_contract)), false)
+test application_error_remains_a_task_value() -> Result<(), String> effects [concurrency]
+	match task::join(task::spawn(return_application_error))
+		Ok(Err(message)) => if message == "application error"
+			Ok(())
+		else
+			Err("task changed the application error value")
+		end
+		Ok(Ok(_)) => Err("application error became a successful inner result")
+		Err(_) => Err("application error became a join error")
+	end
 end

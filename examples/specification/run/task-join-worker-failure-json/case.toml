@@ -1,0 +1,73 @@
+# Public task join must preserve a binding-sourced located division failure
+# through a nested join while every unwound scope runs its cleanup.
+command = ["run", "--json", "main", "main.veln", "--", "0"]
+exit = 1
+
+[requires]
+jdk = true
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "failed"
+
+[[json_assert]]
+path = "exit_code"
+equals = 1
+
+[[json_assert]]
+path = "stdout"
+equals = "before|child cleanup|parent cleanup|main cleanup|"
+
+[[json_assert]]
+path = "stderr"
+contains = "main.veln:5:6: error[runtime.division_by_zero]: division divisor is zero"
+
+[[json_assert]]
+path = "error.kind"
+equals = "runtime"
+
+[[json_assert]]
+path = "error.message"
+equals = "division divisor is zero"
+
+[[json_assert]]
+path = "error.details.id"
+equals = "runtime.division_by_zero"
+
+[[json_assert]]
+path = "error.details.divisor"
+equals = 0
+
+[[json_assert]]
+path = "error.details.divisor_span"
+equals = {
+  "file": "main.veln",
+  "start": {"line": 5, "column": 6, "offset": 101},
+  "end": {"line": 5, "column": 13, "offset": 108}
+}
+
+[[json_assert]]
+path = "error.details.operation_span"
+equals = {
+  "file": "main.veln",
+  "start": {"line": 5, "column": 2, "offset": 97},
+  "end": {"line": 5, "column": 13, "offset": 108}
+}
+
+[[json_assert]]
+path = "error.related"
+equals = [{
+  "kind": "operation",
+  "message": "Operator `/` is here.",
+  "span": {
+    "file": "main.veln",
+    "start": {"line": 5, "column": 2, "offset": 97},
+    "end": {"line": 5, "column": 13, "offset": 108}
+  }
+}]

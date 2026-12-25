@@ -119,7 +119,7 @@ fn jvm_runtime_join_boundaries_preserve_values_and_typed_errors_without_closing_
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "both join boundaries preserved returned values and typed errors without closing resources\n"
+        "join boundaries preserved outcomes and public join propagated worker failures\n"
     );
 }
 

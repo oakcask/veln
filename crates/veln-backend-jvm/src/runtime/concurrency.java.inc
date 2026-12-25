@@ -846,16 +846,10 @@
             return err(joinError("interrupted"));
         } catch (java.util.concurrent.ExecutionException failed) {
             Throwable cause = failed.getCause();
-            if (cause instanceof ContractFailure) {
-                return err(new JoinErrorValue("failed", cleanupRelatedFailures(cause)));
-            }
             if (cause instanceof TaskCancellationFailure) {
                 return err(new JoinErrorValue("cancelled", cleanupRelatedFailures(cause)));
             }
-            if (cause instanceof RuntimeFailure) {
-                throw (RuntimeFailure) cause;
-            }
-            return err(joinError("failed"));
+            return throwWorkerFailure(cause);
         } catch (java.util.concurrent.CancellationException cancelled) {
             boolean interrupted = false;
             while (true) {
@@ -874,8 +868,13 @@
         }
     }
 
-    // Keep the public join unchanged. Only this adapter can commit HTTP/2
-    // cleanup at the point where the join actually observes a worker failure.
+    private static <T extends Throwable> Object throwWorkerFailure(Throwable failure) throws T {
+        throw (T) failure;
+    }
+
+    // Keep this private adapter's classification separate from public join.
+    // Only this adapter can commit HTTP/2 cleanup at the point where it
+    // observes a worker failure.
     public static Object http2JoinWithNetworkCleanup(Object task, Object stream, Object listener) {
         Task handle = (Task) task;
         HandlerFrame observer = findHandler(TASK_JOIN_EFFECT);
