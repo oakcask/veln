@@ -116,7 +116,10 @@ If an earlier binding or a separate function has an independently incomplete
 task item, the call does not complete it. Reading that binding at the tail of
 a worker block does not change this rule. Surface checking rejects a non-task
 worker or an unresolved task item even when the expected result specifies the
-item type. The stream and listener arguments are checked against `NetStream`
+item type. The worker must resolve to the opaque runtime task type. A source
+ADT named `Task` does not supply its item type or satisfy the worker parameter.
+This check runs before checked Core lowering, where the type name alone cannot
+distinguish those types. The stream and listener arguments are checked against `NetStream`
 and `Option<NetListener>`, respectively.
 
 Only an admitted invocation adds `std::net::IO` and `concurrency` to the
@@ -125,8 +128,8 @@ A wrong-arity adapter call supplies no parameter context to its arguments.
 Checking those arguments retains their independent evaluation effects and
 diagnostics, but does not commit binding completions or checked call facts.
 For example, if one argument passes an empty vector binding to a function
-that takes `Vec<Int>`, a later use of that binding can still complete it as
-`Vec<String>`. In a resolved three-argument call, the stream and listener
+that takes `Vec<Int>`, another argument or a statement after the call can
+still complete it as `Vec<String>`. In a resolved three-argument call, the stream and listener
 keep their fixed parameter contexts even if a sibling argument is rejected.
 For example, a listener expression can still use `Option<NetListener>` as
 its expected type when the stream has the wrong type. A rejected call does
@@ -139,7 +142,9 @@ unresolved callee. For example, `stdio::println("probe")` in an operand block
 of `missing<Int>(...)` contributes `stdio`, but a wrong-arity
 `stdio::println()` in that block does not. The operand check neither commits
 binding completions nor admits the unresolved call or the adapter invocation.
-An independently admitted `time::monotonic_ms()` in a sibling adapter
+If a `missing` operand temporarily completes an earlier binding, neither
+another operand nor the next statement inside the adapter argument sees that
+completion. An independently admitted `time::monotonic_ms()` in a sibling adapter
 argument still contributes `time` when the worker argument is rejected.
 
 A block in any argument can call a typed builtin before yielding its

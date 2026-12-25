@@ -3,7 +3,7 @@ use super::*;
 use crate::call_resolution::{TypeCallSignature, type_effect_call_signature};
 use crate::effects::{
     HTTP2_JOIN_ARITY, concurrency_effects, http2_join_signature, is_binary_select, is_stdio_call,
-    receive_evidence, task_creation_call,
+    receive_evidence, runtime_task_item, task_creation_call,
 };
 use std::borrow::Borrow;
 
@@ -37,7 +37,7 @@ fn check_arguments(
     PrivateExprInference,
     Option<(Vec<Type>, crate::types::admission::Admission)>,
 ) {
-    if args.len() != HTTP2_JOIN_ARITY && context.checked_http2_argument_calls.is_some() {
+    if args.len() != HTTP2_JOIN_ARITY {
         // Match surface recovery: a wrong-arity call supplies no parameter
         // context but its operands still carry their own evaluation effects.
         collect_independent_argument_calls(args, &[], context);
@@ -49,17 +49,15 @@ fn check_arguments(
     let first = args
         .first()
         .map(|arg| context.infer_outcome(arg.borrow(), None));
-    let (params, result) = http2_join_signature(first.as_ref().map(|outcome| &outcome.ty));
-    let arity_matches = args.len() == HTTP2_JOIN_ARITY;
-    if arity_matches {
-        record_incomplete_worker(&args[0], first.as_ref(), context.bindings);
-    } else {
-        *context.failures += 1;
-    }
+    let worker_type = first.as_ref().map(|outcome| &outcome.ty);
+    let (params, result) = http2_join_signature(worker_type);
+    record_incomplete_worker(&args[0], first.as_ref(), context.bindings);
+    let runtime_worker = worker_type.and_then(runtime_task_item).is_some();
     let arguments = check_fixed_private_arguments(&params, None, None, args, context, first);
     let admission = crate::types::admission::admit(
-        arity_matches,
-        arguments.complete
+        true,
+        runtime_worker
+            && arguments.complete
             && *context.failures == failures
             && arguments
                 .types()
@@ -107,11 +105,9 @@ fn collect_independent_argument_calls(
     params: &[Type],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) {
-    context
-        .checked_http2_argument_calls
-        .as_mut()
-        .expect("adapter effect query")
-        .clear();
+    if let Some(calls) = &mut context.checked_http2_argument_calls {
+        calls.clear();
+    }
     let failures = *context.failures;
     let divisor_refusals = context.divisor_refusals;
     for (index, arg) in args.iter().enumerate() {
@@ -176,10 +172,9 @@ fn record_incomplete_worker(
     // Only a known Task shape proves an independently incomplete item. A
     // missing result shape in the replay cannot override the checked type.
     if let Some(incomplete) = &mut bindings.incomplete_http2_workers
-        && outcome.is_some_and(|outcome| {
-            matches!(&outcome.ty, Type::Named { name, args, .. }
-                if name == "Task" && args.len() == 1 && args[0].contains_unknown())
-        })
+        && outcome
+            .and_then(|outcome| runtime_task_item(&outcome.ty))
+            .is_some_and(Type::contains_unknown)
     {
         incomplete.insert(worker.borrow().node_id);
     }

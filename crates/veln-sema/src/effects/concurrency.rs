@@ -442,31 +442,54 @@ fn inferred_task_item<T: SignatureType>(
 }
 
 fn task_join_signature<T: SignatureType>(handle_type: Option<&T>) -> (Vec<T>, T) {
-    let (handle, result) = task_join_parameter_and_result(handle_type);
-    (vec![handle], result)
-}
-
-fn task_join_parameter_and_result<T: SignatureType>(handle_type: Option<&T>) -> (T, T) {
     let item = handle_type
         .and_then(|ty| ty.named_argument("Task"))
         .cloned()
         .unwrap_or_else(T::unknown);
     (
-        T::named("Task", vec![item.clone()]),
+        vec![T::named("Task", vec![item.clone()])],
         T::result(item, T::named("JoinError", Vec::new())),
     )
 }
 
 pub(crate) const HTTP2_JOIN_ARITY: usize = 3;
 
-pub(crate) fn http2_join_signature<T: SignatureType>(handle_type: Option<&T>) -> (Vec<T>, T) {
-    let (handle, result) = task_join_parameter_and_result(handle_type);
+// The compiler's opaque runtime handle currently uses the bare `Task`
+// identity. A source declaration may have the same display name but is not
+// evidence of a runtime handle; ordinary assignability permits that fallback.
+pub(crate) fn runtime_task_item(ty: &Type) -> Option<&Type> {
+    match ty {
+        Type::Named { identity, args, .. } if identity == "Task" => {
+            let [item] = args.as_slice() else { return None };
+            Some(item)
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn http2_join_signature(handle_type: Option<&Type>) -> (Vec<Type>, Type) {
+    http2_join_signature_for_item(handle_type.and_then(runtime_task_item))
+}
+
+pub(crate) fn core_http2_join_signature(
+    handle_type: Option<&CoreType>,
+) -> (Vec<CoreType>, CoreType) {
+    // Lowering only sees admitted calls: semantic checking validates the
+    // worker identity before lowering erases it from the Core type.
+    http2_join_signature_for_item(handle_type.and_then(|ty| ty.named_argument("Task")))
+}
+
+fn http2_join_signature_for_item<T: SignatureType>(item: Option<&T>) -> (Vec<T>, T) {
+    let item = item.cloned().unwrap_or_else(T::unknown);
     let params: [T; HTTP2_JOIN_ARITY] = [
-        handle,
+        T::named("Task", vec![item.clone()]),
         T::named("NetStream", Vec::new()),
         T::option(T::named("NetListener", Vec::new())),
     ];
-    (params.into(), result)
+    (
+        params.into(),
+        T::result(item, T::named("JoinError", Vec::new())),
+    )
 }
 
 fn function_effects<T: SignatureType>(ty: Option<&T>) -> Vec<String> {

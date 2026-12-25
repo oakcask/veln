@@ -16,8 +16,9 @@ use crate::type_lowering::core_type;
 mod concurrency;
 
 pub(crate) use concurrency::{
-    HTTP2_JOIN_ARITY, concurrency_signature, core_concurrency_signature, http2_join_signature,
-    is_binary_select, is_receive_or_selection, receive_evidence,
+    HTTP2_JOIN_ARITY, concurrency_signature, core_concurrency_signature, core_http2_join_signature,
+    http2_join_signature, is_binary_select, is_receive_or_selection, receive_evidence,
+    runtime_task_item,
 };
 
 pub(crate) const KNOWN_EFFECT_LABELS: &[&str] = &[

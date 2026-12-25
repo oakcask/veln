@@ -5,6 +5,7 @@ use veln_ast::{BodyLineKind, Expr, ExprKind};
 use veln_diagnostics::{Diagnostic, JsonValue};
 
 mod inference;
+mod rejected_operands;
 mod spawn_effects;
 
 const PARAMS: &str = "worker: Task<Int>, stream: NetStream, listener: Option<NetListener>";
@@ -569,10 +570,14 @@ fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() 
         "{PARAMS}, rx: Receiver<fn() -> Int effects [stdio]>, fallback: fn() -> Int effects [stdio]"
     );
     let cases = [
-        ("short", "worker, consume(xs)", (2, &[][..])),
+        (
+            "short with independently effectful second operand",
+            "consume_int(xs), consume_str(xs)",
+            (2, &["stdio"][..]),
+        ),
         (
             "long",
-            "worker, stream, listener, consume(xs)",
+            "worker, stream, listener, consume_int(xs)",
             (4, &[][..]),
         ),
         (
@@ -593,7 +598,8 @@ fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() 
                 veln_stdlib::PACKAGE_NAME,
                 &format!(
                     "{visibility}fn direct({params}) -> ()\n let xs = []\n {call}\n let keep: Vec<String> = xs\n ()\nend\n\
-                     fn consume(xs: Vec<Int>) -> ()\n ()\nend\n"
+                     fn consume_int(xs: Vec<Int>) -> ()\n ()\nend\n\
+                     fn consume_str(xs: Vec<String>) -> () effects [stdio]\n stdio::println(\"sibling\")\nend\n"
                 ),
             )
         };
@@ -601,6 +607,7 @@ fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() 
         let surface = analyze_surface_module(&module);
         let checked = lower_checked_surface_module(&module);
         assert!(checked.core.is_none());
+        assert!(checked.ir.is_none());
         let expr = adapter_call_expr(&module, 1);
         for diagnostics in [&surface, &checked.diagnostics] {
             assert_rejected_arity_diagnostics(args, diagnostics, expr, count, argument_effects);

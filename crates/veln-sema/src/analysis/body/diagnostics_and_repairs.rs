@@ -248,6 +248,33 @@ impl<'a> FunctionChecker<'a> {
         self.diagnostics.push(diagnostic);
     }
 
+    pub(super) fn push_http2_worker_mismatch(
+        &mut self,
+        expr: &Expr,
+        expected: &Type,
+        actual: &Type,
+        expected_source: &ExpectedType,
+    ) {
+        self.diagnostics.push(Diagnostic::new(
+            "type.mismatch",
+            Severity::Error,
+            DiagnosticKind::Type,
+            format!(
+                "expected a runtime `Task<T>`, but found `{}`",
+                actual.render()
+            ),
+            Some(expr.span.clone()),
+            self.type_mismatch_details(
+                expr,
+                expected,
+                actual,
+                expected_source,
+                "call_argument",
+                None,
+            ),
+        ));
+    }
+
     pub(super) fn push_type_mismatch_diagnostic(
         &mut self,
         expr: &Expr,

@@ -10,7 +10,7 @@ use super::filesystem_signatures::core_filesystem_signature;
 use super::source_signatures::compiler_adapter_callback_signature;
 use super::surface_signatures::numeric_conversion_signature;
 use crate::adt::type_operations as adt;
-use crate::effects::http2_join_signature;
+use crate::effects::core_http2_join_signature;
 use crate::source_less_lookup::{
     compiler_adapter_symbol_in_package, prelude_builtin_module, prelude_symbol, standard_module,
 };
@@ -34,7 +34,7 @@ fn core_compiler_adapter_signature(
     // Probe platform signatures without cloning a collection expectation.
     let context = expected.unwrap_or(&CoreType::Unknown);
     let (params, result) = if descriptor.name == HTTP2_JOIN_WITH_NETWORK_CLEANUP {
-        http2_join_signature(first)
+        core_http2_join_signature(first)
     } else {
         core_platform_signature(descriptor.name, context)
             .or_else(|| core_scalar_signature(descriptor.name))

@@ -93,7 +93,11 @@ impl<'a> FunctionChecker<'a> {
                 );
             }
         }
-        self.infer_unconstrained_arguments(args);
+        if self.in_http2_join_arguments {
+            self.infer_independent_rejected_arguments(args);
+        } else {
+            self.infer_unconstrained_arguments(args);
+        }
         Type::Unknown
     }
 

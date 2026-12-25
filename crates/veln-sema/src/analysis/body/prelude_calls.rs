@@ -1,5 +1,7 @@
 use super::*;
-use crate::effects::{HTTP2_JOIN_ARITY, http2_join_signature, prelude_effect_origin};
+use crate::effects::{
+    HTTP2_JOIN_ARITY, http2_join_signature, prelude_effect_origin, runtime_task_item,
+};
 use crate::standard_symbols::HTTP2_JOIN_WITH_NETWORK_CLEANUP;
 
 struct ResolvedPreludeCall {
@@ -46,7 +48,10 @@ impl<'a> FunctionChecker<'a> {
         };
         let resolved = self.resolve_prelude_call(segments, args, expected)?;
         if resolved.name == HTTP2_JOIN_WITH_NETWORK_CLEANUP {
-            return Some(self.infer_http2_join_call(expr, callee, segments, args));
+            let outer = std::mem::replace(&mut self.in_http2_join_arguments, true);
+            let ty = self.infer_http2_join_call(expr, callee, segments, args);
+            self.in_http2_join_arguments = outer;
+            return Some(ty);
         }
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = &mut self.observations {
@@ -66,17 +71,17 @@ impl<'a> FunctionChecker<'a> {
         segments: &[String],
         args: &[Expr],
     ) -> Type {
-        let checked_before = std::mem::take(&mut self.checked_call_types);
-        self.begin_binding_inference_transaction();
         let [worker, _, _] = args else {
             self.diagnostics
                 .push(http2_join_arity_diagnostic(expr, args.len()));
             // Analyze evaluation effects without supplying parameter context
             // or retaining operand completions from the rejected call.
-            self.infer_unconstrained_arguments(args);
-            self.finish_call_argument_transaction(checked_before, false);
+            self.infer_independent_rejected_arguments(args);
+            self.rejected_call_applications += 1;
             return Type::Unknown;
         };
+        let checked_before = std::mem::take(&mut self.checked_call_types);
+        self.begin_binding_inference_transaction();
         let diagnostics_before = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
         let divisor_before = self.divisor_refusals.evaluations;
@@ -91,6 +96,7 @@ impl<'a> FunctionChecker<'a> {
                 && rejected_before == self.rejected_call_applications
                 && annotations_accepted
                 && !divisor_refused
+                && runtime_task_item(&actuals[0]).is_some()
                 && actuals.iter().all(|ty| !ty.contains_unknown()),
             params.iter().zip(&actuals),
             &Default::default(),
@@ -112,11 +118,9 @@ impl<'a> FunctionChecker<'a> {
         args: &[Expr],
         worker: &Expr,
     ) -> (Vec<Type>, Vec<Type>, Type) {
-        let outer = std::mem::replace(&mut self.in_http2_join_arguments, true);
         let task = self.infer_http2_join_worker(worker);
         let (params, result) = http2_join_signature(Some(&task));
         let actuals = self.check_http2_join_arguments(callee, args, &params, task);
-        self.in_http2_join_arguments = outer;
         (params, actuals, result)
     }
 
@@ -149,12 +153,23 @@ impl<'a> FunctionChecker<'a> {
     ) -> Vec<Type> {
         let mut task = Some(task);
         let mut actuals = Vec::with_capacity(HTTP2_JOIN_ARITY);
-        for (arg, param) in args.iter().zip(params) {
+        for (index, (arg, param)) in args.iter().zip(params).enumerate() {
             let expected = prelude_argument_expected(callee, param);
             let actual = task
                 .take()
                 .unwrap_or_else(|| self.infer_expr(arg, Some(&expected)));
-            self.check_assignable(arg, param, &actual, &expected, "call_argument");
+            let assignable = is_assignable_with_registry(param, &actual, &self.environment.adts);
+            let wrong_worker_identity = index == 0
+                && assignable
+                && actual != Type::Unknown
+                && runtime_task_item(&actual).is_none();
+            if wrong_worker_identity {
+                if !self.expression_value_is_wholly_rejected(arg, param) {
+                    self.push_http2_worker_mismatch(arg, param, &actual, &expected);
+                }
+            } else if !assignable {
+                self.check_assignable(arg, param, &actual, &expected, "call_argument");
+            }
             let (refused, divisor_refused) = self.lexical_argument_refusal(arg, param);
             if refused {
                 self.rejected_call_applications += 1;
@@ -162,10 +177,7 @@ impl<'a> FunctionChecker<'a> {
             if divisor_refused {
                 self.divisor_refusals.evaluations += 1;
             }
-            if actual.contains_unknown()
-                && is_assignable_with_registry(param, &actual, &self.environment.adts)
-                && !refused
-            {
+            if actual.contains_unknown() && assignable && !wrong_worker_identity && !refused {
                 self.diagnostics.push(incomplete_http2_argument(arg));
             }
             actuals.push(actual);

@@ -32,7 +32,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         // A rejected invocation keeps the fixed contexts for evaluating its
         // arguments, but does not publish scratch completions or effects.
         let mut params = if args.len() == crate::effects::HTTP2_JOIN_ARITY {
-            http2_join_signature::<Type>(None).0
+            http2_join_signature(None).0
         } else {
             vec![Type::Unknown; args.len()]
         };
