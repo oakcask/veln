@@ -588,26 +588,9 @@ fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() 
         let surface = analyze_surface_module(&module);
         let checked = lower_checked_surface_module(&module);
         assert!(checked.core.is_none());
+        let expr = adapter_call_expr(&module, 1);
         for diagnostics in [&surface, &checked.diagnostics] {
-            let ids = diagnostics
-                .iter()
-                .map(|d| d.id.as_str())
-                .collect::<Vec<_>>();
-            let mut expected = vec!["core.call_arity_mismatch"];
-            expected.extend(argument_effects.iter().map(|_| "effect.missing_public"));
-            assert_eq!(ids, expected, "{diagnostics:#?}");
-            assert_adapter_arity_diagnostic(
-                args,
-                &diagnostics[0],
-                adapter_call_expr(&module, 1),
-                count,
-            );
-            for (diagnostic, effect) in diagnostics[1..].iter().zip(argument_effects) {
-                assert!(
-                    diagnostic.message.contains(&format!("`{effect}`")),
-                    "{diagnostics:#?}"
-                );
-            }
+            assert_rejected_arity_diagnostics(args, diagnostics, expr, count, argument_effects);
         }
 
         // The private signature effect walker is independent of the surface
@@ -617,6 +600,29 @@ fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() 
         let direct = environment.function_for(&private.functions[0]).unwrap();
         assert_eq!(direct.effects, argument_effects);
     });
+}
+
+fn assert_rejected_arity_diagnostics(
+    case: &str,
+    diagnostics: &[Diagnostic],
+    expr: &Expr,
+    count: i64,
+    argument_effects: &[&str],
+) {
+    let ids = diagnostics
+        .iter()
+        .map(|d| d.id.as_str())
+        .collect::<Vec<_>>();
+    let mut expected = vec!["core.call_arity_mismatch"];
+    expected.extend(argument_effects.iter().map(|_| "effect.missing_public"));
+    assert_eq!(ids, expected, "{case}: {diagnostics:#?}");
+    assert_adapter_arity_diagnostic(case, &diagnostics[0], expr, count);
+    for (diagnostic, effect) in diagnostics[1..].iter().zip(argument_effects) {
+        assert!(
+            diagnostic.message.contains(&format!("`{effect}`")),
+            "{case}: {diagnostics:#?}"
+        );
+    }
 }
 
 fn assert_adapter_arity_diagnostic(case: &str, diagnostic: &Diagnostic, expr: &Expr, count: i64) {
