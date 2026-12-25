@@ -66,18 +66,21 @@ impl<'a> FunctionChecker<'a> {
         segments: &[String],
         args: &[Expr],
     ) -> Type {
+        let checked_before = std::mem::take(&mut self.checked_call_types);
+        self.begin_binding_inference_transaction();
         let [worker, _, _] = args else {
             self.diagnostics
                 .push(http2_join_arity_diagnostic(expr, args.len()));
+            // Analyze evaluation effects without supplying parameter context
+            // or retaining operand completions from the rejected call.
             self.infer_unconstrained_arguments(args);
+            self.finish_call_argument_transaction(checked_before, false);
             return Type::Unknown;
         };
         let diagnostics_before = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
         let divisor_before = self.divisor_refusals.evaluations;
         let annotations_before = self.begin_annotation_query();
-        let checked_before = std::mem::take(&mut self.checked_call_types);
-        self.begin_binding_inference_transaction();
 
         let (params, actuals, result) = self.infer_http2_join_operands(callee, args, worker);
         let annotations_accepted = self.end_annotation_query(annotations_before);

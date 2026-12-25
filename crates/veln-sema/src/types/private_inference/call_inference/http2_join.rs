@@ -116,12 +116,33 @@ fn collect_independent_argument_calls(
     let divisor_refusals = context.divisor_refusals;
     for (index, arg) in args.iter().enumerate() {
         let expected = if index == 0 { None } else { params.get(index) };
-        context.bindings.begin_inference_transaction();
-        context.infer_outcome(arg.borrow(), expected);
-        context.bindings.rollback_inference_transaction();
+        infer_independent_argument(arg.borrow(), expected, context);
     }
     *context.failures = failures;
     context.divisor_refusals = divisor_refusals;
+}
+
+// The effect query needs admission facts for evaluations beneath a missing
+// callee. It must not let any of them complete bindings in the caller.
+pub(super) fn record_unresolved_call_operand_effects(
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) {
+    if context.checked_http2_argument_calls.is_some() {
+        for arg in args {
+            infer_independent_argument(arg, None, context);
+        }
+    }
+}
+
+fn infer_independent_argument(
+    arg: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) {
+    context.bindings.begin_inference_transaction();
+    context.infer_outcome(arg, expected);
+    context.bindings.rollback_inference_transaction();
 }
 
 fn isolate_argument_call_evidence(

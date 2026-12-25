@@ -353,13 +353,13 @@ fn http2_join_adapter_charges_only_admitted_stdio_inside_arguments() {
             "missing println argument",
             "stdio::println()",
             "stream",
-            (&[][..], "", Some(0)),
+            (&[][..], "", false, true),
         ),
         (
             "missing println argument beside an independent evaluation",
             "stdio::println()",
             "begin\n time::monotonic_ms()\n stream\nend",
-            (&["time"][..], " effects [time]", Some(0)),
+            (&["time"][..], " effects [time]", false, true),
         ),
         (
             "accepted println argument",
@@ -368,55 +368,83 @@ fn http2_join_adapter_charges_only_admitted_stdio_inside_arguments() {
             (
                 &["concurrency", "std::net::IO", "stdio"][..],
                 " effects [net::IO, concurrency, stdio]",
-                None,
+                false,
+                false,
             ),
         ),
+        (
+            "accepted println under an unresolved call",
+            "missing(begin\n stdio::println(\"probe\")\n 1\nend)",
+            "stream",
+            (&["stdio"][..], " effects [stdio]", true, false),
+        ),
+        (
+            "missing println argument under an unresolved call",
+            "missing(begin\n stdio::println()\n 1\nend)",
+            "stream",
+            (&[][..], "", true, false),
+        ),
     ]
-    .map(|(case, println, stream, expected)| {
+    .map(|(case, worker_setup, stream, expected)| {
         (
             case,
-            adapter_call(&format!("begin\n {println}\n worker\nend, {stream}, None")),
+            adapter_call(&format!(
+                "begin\n {worker_setup}\n worker\nend, {stream}, None"
+            )),
             expected,
         )
     });
     let cases = cases
         .each_ref()
         .map(|(case, call, expected)| (*case, call.as_str(), *expected));
-    assert_source_cases(&cases, |call, (expected_effects, clause, arity)| {
-        const INPUTS: &str = "worker: Task<Int>, stream: NetStream";
-        let wrapper = |clause: &str| {
-            adapter_caller(
-                veln_stdlib::PACKAGE_NAME,
-                &format!(
-                    "fn direct({INPUTS}) -> ()\n {call}\n ()\nend\n\
+    assert_source_cases(
+        &cases,
+        |call, (expected_effects, clause, unresolved, bad_arity)| {
+            const INPUTS: &str = "worker: Task<Int>, stream: NetStream";
+            let wrapper = |clause: &str| {
+                adapter_caller(
+                    veln_stdlib::PACKAGE_NAME,
+                    &format!(
+                        "fn direct({INPUTS}) -> ()\n {call}\n ()\nend\n\
                  pub fn wrapper({INPUTS}) -> (){clause}\n direct(worker, stream)\nend\n"
-                ),
-            )
-        };
-        let module = wrapper("");
-        assert_wrapper_effect_requirements(&module, expected_effects);
+                    ),
+                )
+            };
+            let module = wrapper("");
+            assert_wrapper_effect_requirements(&module, expected_effects, unresolved);
 
-        // Declare only the effects of admitted calls. This leaves the wrapper
-        // unchanged for the isolated arity error.
-        let complete = if clause.is_empty() {
-            module
-        } else {
-            wrapper(clause)
-        };
-        let surface = analyze_surface_module(&complete);
-        assert!(surface.is_empty(), "{surface:#?}");
-        let checked = lower_checked_surface_module(&complete);
-        if let Some(count) = arity {
-            assert_println_arity(&complete, &checked.diagnostics, count);
-            assert!(checked.ir.is_none());
-        } else {
-            assert!(checked.diagnostics.is_empty(), "{:#?}", checked.diagnostics);
-            assert!(checked.ir.is_some());
-        }
-    });
+            // With the inferred effects declared, only independent expression
+            // errors should remain. A name error stops lowering before Core.
+            let complete = if clause.is_empty() {
+                module
+            } else {
+                wrapper(clause)
+            };
+            let surface = analyze_surface_module(&complete);
+            let checked = lower_checked_surface_module(&complete);
+            if unresolved {
+                assert_unresolved_worker_operand(&complete, &surface);
+                assert_unresolved_worker_operand(&complete, &checked.diagnostics);
+                assert!(checked.ir.is_none());
+            } else {
+                assert!(surface.is_empty(), "{surface:#?}");
+                if bad_arity {
+                    assert_println_arity(&complete, &checked.diagnostics, 0);
+                    assert!(checked.ir.is_none());
+                } else {
+                    assert!(checked.diagnostics.is_empty(), "{:#?}", checked.diagnostics);
+                    assert!(checked.ir.is_some());
+                }
+            }
+        },
+    );
 }
 
-fn assert_wrapper_effect_requirements(module: &SurfaceModule, expected_effects: &[&str]) {
+fn assert_wrapper_effect_requirements(
+    module: &SurfaceModule,
+    expected_effects: &[&str],
+    unresolved: bool,
+) {
     let environment = TypeEnvironment::from_module(module);
     let mut effects = environment
         .function_for(&module.functions[0])
@@ -426,15 +454,18 @@ fn assert_wrapper_effect_requirements(module: &SurfaceModule, expected_effects: 
     effects.sort_unstable();
     assert_eq!(effects, expected_effects);
 
-    if !expected_effects.is_empty() {
+    if unresolved || !expected_effects.is_empty() {
         let surface = analyze_surface_module(module);
         let checked = lower_checked_surface_module(module);
         for diagnostics in [&surface, &checked.diagnostics] {
             assert_eq!(
                 diagnostics.len(),
-                expected_effects.len(),
+                expected_effects.len() + usize::from(unresolved),
                 "{diagnostics:#?}"
             );
+            if unresolved {
+                assert_unresolved_worker_operand(module, &diagnostics[..1]);
+            }
             for label in expected_effects {
                 assert!(
                     diagnostics.iter().any(|d| d.id == "effect.missing_public"
@@ -444,6 +475,27 @@ fn assert_wrapper_effect_requirements(module: &SurfaceModule, expected_effects: 
             }
         }
     }
+}
+
+fn assert_unresolved_worker_operand(module: &SurfaceModule, diagnostics: &[Diagnostic]) {
+    let ExprKind::Call { args, .. } = &adapter_call_expr(module, 0).kind else {
+        panic!("expected adapter call");
+    };
+    let ExprKind::Begin { body, .. } = &args[0].kind else {
+        panic!("expected worker argument block");
+    };
+    let BodyLineKind::Expr { expr } = &body[0].kind else {
+        panic!("expected call expression");
+    };
+    let ExprKind::Call { callee, .. } = &expr.kind else {
+        panic!("expected call to missing");
+    };
+    let [diagnostic] = diagnostics else {
+        panic!("expected only unresolved name, got {diagnostics:#?}");
+    };
+    assert_eq!(diagnostic.id, "name.unresolved");
+    assert_eq!(diagnostic.span.as_ref(), Some(&callee.span));
+    assert!(diagnostic.message.contains("missing"), "{diagnostic:?}");
 }
 
 fn assert_println_arity(module: &SurfaceModule, diagnostics: &[Diagnostic], count: i64) {
@@ -503,62 +555,68 @@ fn http2_join_adapter_rejects_wrong_arity_without_charging_invocation_effects() 
     let params = format!(
         "{PARAMS}, rx: Receiver<fn() -> Int effects [stdio]>, fallback: fn() -> Int effects [stdio]"
     );
-    for (case, args, count, argument_effects) in [
-        ("short", "worker, stream", 2, &[][..]),
-        ("long", "worker, stream, listener, ()", 4, &[][..]),
+    let cases = [
+        ("short", "worker, consume(xs)", (2, &[][..])),
+        (
+            "long",
+            "worker, stream, listener, consume(xs)",
+            (4, &[][..]),
+        ),
         (
             "received job in a supplied argument",
             "worker, begin\n let launched: Task<Int> = task::spawn(match channel::recv(rx)\n Some(job) => job\n None => fallback\nend)\n stream\nend",
-            2,
-            &["concurrency", "stdio"][..],
+            (2, &["concurrency", "stdio"][..]),
         ),
         (
             "effectful extra argument",
             "worker, stream, listener, stdio::println(\"extra\")",
-            4,
-            &["stdio"][..],
+            (4, &["stdio"][..]),
         ),
-    ] {
+    ];
+    assert_source_cases(&cases, |args, (count, argument_effects)| {
         let call = adapter_call(args);
-        let module = adapter_caller(
-            veln_stdlib::PACKAGE_NAME,
-            &format!("pub fn direct({params}) -> ()\n {call}\n ()\nend\n"),
-        );
-        let diagnostics = analyze_surface_module(&module);
-        let ids = diagnostics
-            .iter()
-            .map(|d| d.id.as_str())
-            .collect::<Vec<_>>();
-        let mut expected = vec!["core.call_arity_mismatch"];
-        expected.extend(argument_effects.iter().map(|_| "effect.missing_public"));
-        assert_eq!(ids, expected, "{case}: {diagnostics:#?}");
-        assert_adapter_arity_diagnostic(
-            case,
-            &diagnostics[0],
-            adapter_call_expr(&module, 0),
-            count,
-        );
-        for (diagnostic, effect) in diagnostics[1..].iter().zip(argument_effects) {
-            assert!(
-                diagnostic.message.contains(&format!("`{effect}`")),
-                "{case}: {diagnostics:#?}"
+        let caller = |visibility: &str| {
+            adapter_caller(
+                veln_stdlib::PACKAGE_NAME,
+                &format!(
+                    "{visibility}fn direct({params}) -> ()\n let xs = []\n {call}\n let keep: Vec<String> = xs\n ()\nend\n\
+                     fn consume(xs: Vec<Int>) -> ()\n ()\nend\n"
+                ),
+            )
+        };
+        let module = caller("pub ");
+        let surface = analyze_surface_module(&module);
+        let checked = lower_checked_surface_module(&module);
+        assert!(checked.core.is_none());
+        for diagnostics in [&surface, &checked.diagnostics] {
+            let ids = diagnostics
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>();
+            let mut expected = vec!["core.call_arity_mismatch"];
+            expected.extend(argument_effects.iter().map(|_| "effect.missing_public"));
+            assert_eq!(ids, expected, "{diagnostics:#?}");
+            assert_adapter_arity_diagnostic(
+                args,
+                &diagnostics[0],
+                adapter_call_expr(&module, 1),
+                count,
             );
+            for (diagnostic, effect) in diagnostics[1..].iter().zip(argument_effects) {
+                assert!(
+                    diagnostic.message.contains(&format!("`{effect}`")),
+                    "{diagnostics:#?}"
+                );
+            }
         }
-        assert!(
-            lower_checked_surface_module(&module).core.is_none(),
-            "{case}"
-        );
 
         // The private signature effect walker is independent of the surface
         // check and runs even for a rejected body.
-        let private = adapter_caller(
-            veln_stdlib::PACKAGE_NAME,
-            &format!("fn direct({params}) -> ()\n {call}\n ()\nend\n"),
-        );
+        let private = caller("");
         let environment = TypeEnvironment::from_module(&private);
         let direct = environment.function_for(&private.functions[0]).unwrap();
-        assert_eq!(direct.effects, argument_effects, "{case}");
-    }
+        assert_eq!(direct.effects, argument_effects);
+    });
 }
 
 fn assert_adapter_arity_diagnostic(case: &str, diagnostic: &Diagnostic, expr: &Expr, count: i64) {

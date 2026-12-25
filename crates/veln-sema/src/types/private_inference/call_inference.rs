@@ -175,6 +175,7 @@ fn infer_private_name_path_call(
     infer_private_prelude_call(segments, args, expected, context).unwrap_or_else(|| {
         // A missing callee is not an incomplete lexical monotype. Retain an
         // unknown for recovery, but do not admit the containing argument.
+        http2_join::record_unresolved_call_operand_effects(args, context);
         context.accepted = false;
         PrivateExprInference::successful(Type::Unknown)
     })
