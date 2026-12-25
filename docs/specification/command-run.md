@@ -184,6 +184,11 @@ an `Err(JoinError)` that carries cleanup failures, the CLI appends those
 failures to the human result report in the same order. Runtime trace files
 remain isolated to this invocation.
 
+An HTTP/2 service that propagates an observed worker failure uses this same
+ordering while keeping that worker failure primary; the service-specific close
+boundary is specified by
+[HTTP/2 propagated worker failures](http2.md#propagated-worker-failures).
+
 An excluded constructor returned by explicit schema runtime validation reports
 `schema.variant_refinement_mismatch` at the exact supplied byte offset. A
 negative supplied offset reports `schema.validation_offset_invalid` before

@@ -1755,6 +1755,16 @@ Expected types flow into holes and subexpressions from:
 - `match` arm results, `if` branch results, and constructor payload bindings
 - record pattern field bindings in `match` arms and `let` statements
 
+The private
+[`http2_join_with_network_cleanup` adapter](prelude-helpers.md#private-http2-join-adapter)
+has a narrower inference boundary than ordinary calls. Its runtime `Task<T>`
+operand determines `T`; the expected result does not. The adapter checks its
+three operands in one admission transaction. An admitted call commits
+compatible local completions, while a rejected call rolls them back and keeps
+only independently valid operand diagnostics and effects. This rule is scoped
+to adapter arguments and does not change ordinary call inference or
+assignability.
+
 A concrete result from an accepted explicit generic call can determine an
 omitted private return type and an unannotated caller local. Neither position
 requires an expected type from another use. A valid callback annotation inside
