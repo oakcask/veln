@@ -107,6 +107,7 @@ fn infer_private_non_constructor_call(
                 })
             })
             .unwrap_or_else(|| {
+                http2_join::record_unresolved_call_operand_effects(args, context);
                 context.accepted = false;
                 PrivateExprInference::successful(Type::Unknown)
             });

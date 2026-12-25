@@ -384,6 +384,18 @@ fn http2_join_adapter_charges_only_admitted_stdio_inside_arguments() {
             "stream",
             (&[][..], "", true, false),
         ),
+        (
+            "accepted println under an unresolved explicit call",
+            "missing<Int>(begin\n stdio::println(\"probe\")\n 1\nend)",
+            "stream",
+            (&["stdio"][..], " effects [stdio]", true, false),
+        ),
+        (
+            "missing println argument under an unresolved explicit call",
+            "missing<Int>(begin\n stdio::println()\n 1\nend)",
+            "stream",
+            (&[][..], "", true, false),
+        ),
     ]
     .map(|(case, worker_setup, stream, expected)| {
         (
@@ -425,6 +437,7 @@ fn http2_join_adapter_charges_only_admitted_stdio_inside_arguments() {
             if unresolved {
                 assert_unresolved_worker_operand(&complete, &surface);
                 assert_unresolved_worker_operand(&complete, &checked.diagnostics);
+                assert!(checked.core.is_none());
                 assert!(checked.ir.is_none());
             } else {
                 assert!(surface.is_empty(), "{surface:#?}");
