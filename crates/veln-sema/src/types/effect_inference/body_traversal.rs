@@ -316,6 +316,13 @@ fn visit_nested_effect_regions(
                 // known parameters, but complete_bindings then does nothing.
                 call.complete_bindings(bindings);
             }
+            let child_context = FunctionEffectContext {
+                in_http2_join_arguments: context.in_http2_join_arguments
+                    || call
+                        .as_ref()
+                        .is_some_and(EffectCallContext::http2_arguments),
+                ..*context
+            };
             let mut visit_child = |child: &Expr, child_expected: Option<&Type>| {
                 visit_nested_effect_regions(
                     child,
@@ -323,7 +330,7 @@ fn visit_nested_effect_regions(
                     child_expected,
                     current_module,
                     current_package,
-                    context,
+                    &child_context,
                     bindings,
                     handled_effects,
                     track_handled_effects,

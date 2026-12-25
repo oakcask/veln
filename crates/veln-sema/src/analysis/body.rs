@@ -144,6 +144,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     // Collect incomplete argument contexts once before nested completion.
     retry_generic_arguments: bool,
     incomplete_http2_workers: Option<BTreeSet<veln_ast::NodeId>>,
+    in_http2_join_arguments: bool,
     lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
     constant_integers: crate::operator_rules::ConstantIntegers,
     module_initializer: bool,
@@ -556,6 +557,7 @@ impl<'a> FunctionChecker<'a> {
             binding_inference_transactions: Vec::new(),
             retry_generic_arguments: true,
             incomplete_http2_workers: None,
+            in_http2_join_arguments: false,
             lexical_numeric_shapes: Default::default(),
             constant_integers,
             module_initializer: false,

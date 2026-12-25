@@ -1,8 +1,6 @@
 use super::call_site_resolution::private_payload_constructor;
 use super::*;
-use crate::call_resolution::type_effect_call_signature;
 use crate::effect_rows::call_bound_effect_row;
-use crate::effects::{concurrency_effects, is_binary_select, receive_evidence, task_creation_call};
 pub(super) use row_calls::replay_private_row_comparisons;
 
 mod constructor_calls;
@@ -163,11 +161,16 @@ fn infer_private_name_path_call(
         context.accepted = false;
         return PrivateExprInference::successful(Type::Unknown);
     }
-    if context.infer_http2_worker && task_creation_call(segments) {
-        return http2_join::infer_worker_spawn(segments, args, context);
-    }
-    if let Some(outcome) = infer_private_effect_call(segments, callee, args, expected, context) {
+    if context.in_http2_join_arguments
+        && let Some(outcome) =
+            http2_join::infer_argument_builtin(segments, callee, args, expected, context)
+    {
         return outcome;
+    }
+    if context.bindings.incomplete_http2_workers.is_some()
+        && crate::effects::task_creation_call(segments)
+    {
+        return http2_join::replay_unresolved_spawn(segments, callee, args, expected, context);
     }
     infer_private_prelude_call(segments, args, expected, context).unwrap_or_else(|| {
         // A missing callee is not an incomplete lexical monotype. Retain an
@@ -175,41 +178,6 @@ fn infer_private_name_path_call(
         context.accepted = false;
         PrivateExprInference::successful(Type::Unknown)
     })
-}
-
-fn infer_private_effect_call(
-    segments: &[String],
-    callee: &Expr,
-    args: &[Expr],
-    expected: Option<&Type>,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<PrivateExprInference> {
-    // Like the surface checker's shallow lookup, evidence supplies only a
-    // signature shape. Check all operands with that signature in the normal
-    // admission transaction. Do not recursively probe within a shape query.
-    let (first, second) = if !context.numeric_shape_only
-        && concurrency_effects(segments).is_some()
-        && !task_creation_call(segments)
-    {
-        let probe = |arg| context.probe_operand_shape(arg, true);
-        let first = args.first().map(probe);
-        let second = args
-            .get(1)
-            .filter(|_| is_binary_select(segments))
-            .map(probe);
-        (first, second)
-    } else {
-        (None, None)
-    };
-    let evidence = receive_evidence(segments, first.as_ref(), second.as_ref());
-    let signature = type_effect_call_signature(callee, segments, expected, evidence)?;
-    Some(infer_private_fixed_call(
-        &signature.params,
-        signature.variadic.as_ref(),
-        signature.return_type,
-        args,
-        context,
-    ))
 }
 
 // Compiler-known typed calls are not scheme instances, but their concrete

@@ -347,25 +347,34 @@ pub(super) fn concurrency_effects_for_call(
         .iter()
         .map(|effect| (*effect).to_string())
         .collect::<Vec<_>>();
-    if matches!(segments, [module, name] if module == "task" && matches!(name.as_str(), "spawn" | "spawn_with"))
-        && let Some(job_effects) = args
-            .iter()
-            .next()
-            .and_then(Expr::callee_name_path)
-            .and_then(|segments| {
-                effects_for_callee_path(
-                    segments,
-                    context.uses,
-                    context.current_module,
-                    context.current_package,
-                    context.bindings,
-                    context.effects_by_function,
-                    context.companion_access_targets,
-                )
-            })
+    if crate::effects::task_creation_call(segments)
+        && let Some(job) = args.iter().next()
     {
-        for effect in job_effects {
-            push_unique_effect(&mut effects, effect);
+        if context.in_http2_join_arguments
+            && let Some(Type::Function {
+                effects: job_effects,
+                ..
+            }) = value_type_for_effect_expr(job, context)
+        {
+            // Read the selected function's row even when the operand is an
+            // expression (e.g. a block), not a function declaration name.
+            for effect in job_effects {
+                push_unique_effect(&mut effects, &effect);
+            }
+        } else if let Some(job_effects) = job.callee_name_path().and_then(|segments| {
+            effects_for_callee_path(
+                segments,
+                context.uses,
+                context.current_module,
+                context.current_package,
+                context.bindings,
+                context.effects_by_function,
+                context.companion_access_targets,
+            )
+        }) {
+            for effect in job_effects {
+                push_unique_effect(&mut effects, effect);
+            }
         }
     }
     Some(effects)

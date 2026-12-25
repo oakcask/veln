@@ -79,9 +79,11 @@ impl<'a> FunctionChecker<'a> {
         let checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
 
+        let outer = std::mem::replace(&mut self.in_http2_join_arguments, true);
         let task = self.infer_http2_join_worker(worker);
         let (params, result) = http2_join_signature(Some(&task));
         let actuals = self.check_http2_join_arguments(callee, args, &params, task);
+        self.in_http2_join_arguments = outer;
         let annotations_accepted = self.end_annotation_query(annotations_before);
         let divisor_refused = self.divisor_refusals.evaluations != divisor_before;
         let admitted = crate::types::admission::admit(
@@ -106,8 +108,12 @@ impl<'a> FunctionChecker<'a> {
     }
 
     fn infer_http2_join_worker(&mut self, worker: &Expr) -> Type {
+        let diagnostics_before = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
         let task = self.infer_expr(worker, None);
         if !task.contains_unknown()
+            && diagnostics_before == self.diagnostics.len()
+            && rejected_before == self.rejected_call_applications
             && self
                 .incomplete_http2_workers
                 .get_or_insert_with(|| {

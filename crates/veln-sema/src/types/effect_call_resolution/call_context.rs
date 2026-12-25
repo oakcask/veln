@@ -11,6 +11,7 @@ pub(in crate::types) struct EffectCallContext {
     params: crate::semantic_model::TypeArgs,
     bindings: Option<PrivateBindings>,
     admission: Option<crate::types::admission::Admission>,
+    http2_arguments: bool,
 }
 
 impl EffectCallContext {
@@ -19,6 +20,7 @@ impl EffectCallContext {
             params,
             bindings: None,
             admission: None,
+            http2_arguments: false,
         }
     }
 
@@ -31,7 +33,17 @@ impl EffectCallContext {
             params,
             bindings,
             admission: Some(admission.clone()),
+            http2_arguments: false,
         }
+    }
+
+    pub(in crate::types) fn with_http2_arguments(mut self) -> Self {
+        self.http2_arguments = true;
+        self
+    }
+
+    pub(in crate::types) fn http2_arguments(&self) -> bool {
+        self.http2_arguments
     }
 
     pub(in crate::types) fn params(&self) -> &crate::semantic_model::TypeArgs {

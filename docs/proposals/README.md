@@ -17,7 +17,7 @@ also states it.
 ## Ready
 
 - [Propagate Task Failures Through Join](integer-zero-divisors.md):
-  extend the shared worker-failure classification at both public `task::join`
+  apply the proposed worker-failure classification at both public `task::join`
   and the private HTTP/2 join adapter so the remaining non-cancellation
   failures propagate. The
   [HTTP/2 services](../specification/http2.md#propagated-worker-failures)

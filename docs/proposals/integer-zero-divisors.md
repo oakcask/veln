@@ -77,11 +77,13 @@ to reflect the new classification and its effect on resource-owning callers.
 
 ## Readiness and completion
 
-The remaining join outcome changes and caller audit are Ready. Verify that the
+The remaining join outcome changes and caller audit are Ready.
+
+To complete the proposal, pass the runtime acceptance checks and update the
+current specifications. Verify that the
 [existing located diagnostic](../specification/run-json.md#runtime-failures)
 survives a join with a binding-sourced divisor, independently of static
-admission. Passing the runtime acceptance checks and updating the current
-specifications are completion conditions.
+admission.
 
 ## Related work
 

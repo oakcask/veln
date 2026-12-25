@@ -104,7 +104,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         accepted: true,
         in_defer: effect_declarations.is_some_and(|declarations| declarations.in_defer),
         numeric_shape_only,
-        infer_http2_worker: false,
+        in_http2_join_arguments: false,
         effect_declarations,
     };
     // The initial expression needs the same lexical numeric region as a
@@ -281,7 +281,23 @@ fn infer_private_effect_operation(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    let Some(operations) = context.effect_declarations else {
+    let declarations = context
+        .effect_declarations
+        .map(|decls| (decls.effects, decls.companion_access_targets))
+        .or_else(|| {
+            // Early body-return queries and the unresolved-worker replay
+            // already carry the nominal declarations for annotations. Use
+            // their operation signatures inside the adapter as well.
+            if !context.in_http2_join_arguments {
+                return None;
+            }
+            let decls = &context
+                .signatures_by_path?
+                .explicit_calls
+                .annotation_effects;
+            Some((decls.effects.as_slice(), &decls.companion_access_targets))
+        });
+    let Some((effects, companion_access_targets)) = declarations else {
         let mut outcome = PrivateExprInference::successful(Type::Unknown);
         for arg in args {
             outcome.recovery_only = outcome
@@ -295,8 +311,8 @@ fn infer_private_effect_operation(
         context.uses,
         context.current_module,
         context.current_package,
-        operations.effects,
-        operations.companion_access_targets,
+        effects,
+        companion_access_targets,
     )
     .and_then(|effect| {
         effect
@@ -395,9 +411,9 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(super) divisor_refusals: DivisorRefusalCounts,
     pub(super) in_defer: bool,
     pub(super) numeric_shape_only: bool,
-    // Only the HTTP/2 adapter's independently checked worker operand enables
-    // job-derived items for implicit spawn calls in that expression.
-    pub(super) infer_http2_worker: bool,
+    // The adapter checks typed builtins and declared operations inside its
+    // arguments without extending ordinary private inference elsewhere.
+    pub(super) in_http2_join_arguments: bool,
 }
 
 impl PrivateSignatureInferContext<'_, '_> {

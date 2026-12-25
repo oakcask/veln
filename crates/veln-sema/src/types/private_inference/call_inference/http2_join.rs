@@ -1,6 +1,10 @@
 use super::fixed_arguments::{check_fixed_private_arguments, finish_private_monomorphic_arguments};
 use super::*;
-use crate::effects::{HTTP2_JOIN_ARITY, concurrency_signature, http2_join_signature};
+use crate::call_resolution::type_effect_call_signature;
+use crate::effects::{
+    HTTP2_JOIN_ARITY, concurrency_effects, http2_join_signature, is_binary_select,
+    receive_evidence, task_creation_call,
+};
 use std::borrow::Borrow;
 
 // Infer the worker without a result-derived expectation. Publish neither
@@ -12,9 +16,30 @@ pub(in crate::types::private_inference) fn infer_private_http2_join_call(
     PrivateExprInference,
     Option<(Vec<Type>, crate::types::admission::Admission)>,
 ) {
+    let outer = std::mem::replace(&mut context.in_http2_join_arguments, true);
+    // Shape caches have no adapter scope in their keys. Do not read or retain
+    // entries across the boundary, including for rejected invocations.
+    let ordinary_shapes = context.independent_shapes.take();
+    let numeric_shapes = std::mem::take(&mut context.numeric_shapes);
+    let (outcome, admission) = check_arguments(args, context);
+    context.independent_shapes = ordinary_shapes;
+    context.numeric_shapes = numeric_shapes;
+    context.in_http2_join_arguments = outer;
+    (outcome, admission)
+}
+
+fn check_arguments(
+    args: &[impl Borrow<Expr>],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> (
+    PrivateExprInference,
+    Option<(Vec<Type>, crate::types::admission::Admission)>,
+) {
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
-    let first = args.first().map(|arg| infer_worker(arg.borrow(), context));
+    let first = args
+        .first()
+        .map(|arg| context.infer_outcome(arg.borrow(), None));
     let (params, result) = http2_join_signature(first.as_ref().map(|outcome| &outcome.ty));
     let arity_matches = args.len() == HTTP2_JOIN_ARITY;
     if arity_matches {
@@ -53,50 +78,96 @@ fn record_incomplete_worker(
     outcome: Option<&PrivateExprInference>,
     bindings: &mut PrivateBindings,
 ) {
+    // Only a known Task shape proves an independently incomplete item. A
+    // missing result shape in the replay cannot override the checked type.
     if let Some(incomplete) = &mut bindings.incomplete_http2_workers
         && outcome.is_some_and(|outcome| {
-            matches!(&outcome.ty, Type::Unknown)
-                || matches!(&outcome.ty, Type::Named { name, args, .. }
-                    if name == "Task" && args.len() == 1 && args[0].contains_unknown())
+            matches!(&outcome.ty, Type::Named { name, args, .. }
+                if name == "Task" && args.len() == 1 && args[0].contains_unknown())
         })
     {
         incomplete.insert(worker.borrow().node_id);
     }
 }
 
-fn infer_worker(
-    expr: &Expr,
+pub(super) fn infer_argument_builtin(
+    segments: &[String],
+    callee: &Expr,
+    args: &[Expr],
+    expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> PrivateExprInference {
-    let previous = std::mem::replace(&mut context.infer_http2_worker, true);
-    // The ordinary shape cache has no worker mode in its key. Do not consume
-    // or retain those entries when deriving an adapter-specific operand type.
-    let ordinary_shapes = context.independent_shapes.take();
-    let outcome = context.infer_outcome(expr, None);
-    context.independent_shapes = ordinary_shapes;
-    context.infer_http2_worker = previous;
-    outcome
+) -> Option<PrivateExprInference> {
+    if task_creation_call(segments) {
+        // A job determines both the callable's types and its effect row. Use
+        // the checked operand, not a pure function-shaped default, and retain
+        // its admission and refusal facts when checking the whole spawn.
+        let failures = *context.failures;
+        context.bindings.begin_inference_transaction();
+        let job = args.first().map(|arg| context.infer_outcome(arg, None));
+        let signature = type_effect_call_signature(
+            callee,
+            segments,
+            expected,
+            job.as_ref().map(|outcome| &outcome.ty),
+        )
+        .expect("builtin task creation has a signature");
+        let recovery = finish_private_monomorphic_arguments(
+            &signature.params,
+            signature.variadic.as_ref(),
+            args,
+            context,
+            failures,
+            job,
+        );
+        return Some(
+            PrivateExprInference::successful(signature.return_type)
+                .with_required_input_refusal(recovery),
+        );
+    }
+
+    // Endpoints give the shared signature a shape, not admission. Check
+    // operands with the resolved parameters, even when the shape is known.
+    // Detached shape queries must not recursively probe other endpoints.
+    let (first, second) = if !context.numeric_shape_only && concurrency_effects(segments).is_some()
+    {
+        let probe = |arg| context.probe_operand_shape(arg, true);
+        (
+            args.first().map(probe),
+            args.get(1)
+                .filter(|_| is_binary_select(segments))
+                .map(probe),
+        )
+    } else {
+        (None, None)
+    };
+    let evidence = receive_evidence(segments, first.as_ref(), second.as_ref());
+    let signature = type_effect_call_signature(callee, segments, expected, evidence)?;
+    Some(infer_private_fixed_call(
+        &signature.params,
+        signature.variadic.as_ref(),
+        signature.return_type,
+        args,
+        context,
+    ))
 }
 
-// Called after declaration lookup, only for implicit builtin spawn calls
-// encountered while computing the adapter's worker argument.
-pub(super) fn infer_worker_spawn(
+// The diagnostic replay recognizes the Task carrier from an earlier implicit
+// spawn, but must not use its job to complete the item. This fallback changes
+// neither ordinary private inference nor the checked local in the caller.
+pub(super) fn replay_unresolved_spawn(
     segments: &[String],
+    callee: &Expr,
     args: &[Expr],
+    expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    let failures = *context.failures;
-    context.bindings.begin_inference_transaction();
-    let job = args.first().map(|arg| context.infer_outcome(arg, None));
-    let (params, result) = concurrency_signature(
-        segments,
-        None,
-        job.as_ref().map(|outcome| &outcome.ty),
-        None,
-        None,
+    let signature = type_effect_call_signature(callee, segments, expected, None)
+        .expect("builtin task creation has a signature");
+    infer_private_fixed_call(
+        &signature.params,
+        signature.variadic.as_ref(),
+        signature.return_type,
+        args,
+        context,
     )
-    .expect("builtin task::spawn has a signature");
-    let recovery =
-        finish_private_monomorphic_arguments(&params, None, args, context, failures, job);
-    PrivateExprInference::successful(result).with_required_input_refusal(recovery)
 }

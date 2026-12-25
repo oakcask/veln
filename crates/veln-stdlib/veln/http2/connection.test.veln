@@ -356,6 +356,17 @@ test tcp_service_stream_cleanup_failure_overrides_protocol_failure() -> Result<(
 	end
 end
 
+test tcp_service_preserves_join_failure_after_successful_cleanup() -> Result<(), String> effects [net, time, concurrency]
+	match run_tcp_service("ordinary", application_request_chunk()?, join_failure_handler)?
+		{ result: Err(Http2ServiceFailure::JoinFailure(1, _)), trace: trace } => if service_cleanup_trace_matches(trace)
+			Ok(())
+		else
+			Err("HTTP/2 TCP service did not close the stream and then the listener once before stopping")
+		end
+		_ => Err("HTTP/2 TCP service did not return JoinFailure with one accepted connection")
+	end
+end
+
 test tcp_service_stream_cleanup_failure_overrides_join_failure() -> Result<(), String> effects [net, time, concurrency]
 	match run_tcp_service("join-close-failure", application_request_chunk()?, join_failure_handler)?
 		{ result: result, trace: trace } => if service_network_failure_matches(result, 1, "close_stream") and service_cleanup_trace_matches(trace)

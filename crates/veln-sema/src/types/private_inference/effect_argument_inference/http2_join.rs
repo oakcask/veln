@@ -43,7 +43,7 @@ pub(in crate::types) fn checked_http2_join_effect_context(
         numeric_shapes: Default::default(),
         divisor_refusals: Default::default(),
         numeric_shape_only: false,
-        infer_http2_worker: false,
+        in_http2_join_arguments: false,
         effect_declarations: Some(&declarations),
         accepted: true,
         in_defer: context.in_defer,
@@ -61,6 +61,7 @@ impl CheckedEffectArgumentTypes {
         function: &Function,
         uses: &[UseDecl],
         adts: &AdtRegistry,
+        declarations: EffectArgumentDeclarations<'_>,
     ) -> BTreeSet<veln_ast::NodeId> {
         let mut bindings = private_function_body_bindings(function, &self.signatures);
         bindings.incomplete_http2_workers = Some(BTreeSet::new());
@@ -77,6 +78,7 @@ impl CheckedEffectArgumentTypes {
             &self.returns,
             adts,
             &mut 0,
+            Some(&declarations),
         );
         bindings.incomplete_http2_workers.take().unwrap_or_default()
     }

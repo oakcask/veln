@@ -641,7 +641,7 @@ pub(crate) fn private_prelude_callback_call_references_slot(
             numeric_shapes: Default::default(),
             divisor_refusals: Default::default(),
             numeric_shape_only: false,
-            infer_http2_worker: false,
+            in_http2_join_arguments: false,
             effect_declarations: None,
             accepted: true,
             in_defer: false,

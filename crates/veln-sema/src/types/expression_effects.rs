@@ -13,6 +13,7 @@ use crate::effects::{is_stdio_call, prelude_effects, standard_library_effects};
 #[derive(Clone)]
 pub(super) struct ExprEffectContext<'a> {
     pub(super) in_defer: bool,
+    pub(super) in_http2_join_arguments: bool,
     pub(super) retry_generic_arguments: bool,
     // Scoped to a single argument query. Partial nested-call shapes remain
     // available to constraints, but cannot prove this argument was accepted.
@@ -305,6 +306,10 @@ impl ExprEffectCollector<'_, '_, '_> {
         // The capture belongs to this accepted invocation only. Rejected
         // calls still collect independent argument effects in the old state.
         let context = ExprEffectContext {
+            in_http2_join_arguments: self.context.in_http2_join_arguments
+                || call
+                    .as_ref()
+                    .is_some_and(EffectCallContext::http2_arguments),
             bindings: call
                 .as_ref()
                 .and_then(|call| call.bindings())

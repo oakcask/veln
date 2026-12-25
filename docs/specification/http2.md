@@ -1000,16 +1000,13 @@ The `core.test.veln` companion submits ordered HEADERS and DATA frame chunks
 through the network duplex adapter. It verifies that an ordinary low-level
 failure or a malformed committed count stops after the first frame attempt and
 preserves the projected network error.
-The `connection.test.veln` companion covers TCP service accept,
-stream I/O, stream-close, and listener-close failures on first and later
-accepted connections, cumulative accepted counts, cleanup precedence, and
-bounded iteration across thousands of completed connections with
-`connection_service_test.veln`.
-The same companion covers client connect, stream I/O, and cleanup network
-failures, completed-request counts, exact connection-preface, SETTINGS, and
-request writes in operation order, and cleanup precedence including after the
-first write fails. `connection_client_test.veln` supplies the
-client-side host-network script.
+The `connection.test.veln` companion checks the returned-outcome path with
+scoped network handlers. A returned server join error retains the accepted
+count and stops after one stream close followed by one listener close. A
+returned client join error while reusing a stream retains the completed
+request count, closes the stream once, and skips the next request. The
+companion also covers typed close-error precedence and bounded server
+iteration across thousands of completed connections.
 The checked
 [`http2-client-service-effect-row`](../../examples/specification/check/http2-client-service-effect-row/)
 case covers the public client effect boundary. The

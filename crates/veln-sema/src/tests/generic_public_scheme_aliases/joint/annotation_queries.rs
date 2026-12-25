@@ -82,6 +82,7 @@ fn assert_annotation_queries(
     let effect_access = BTreeMap::new();
     let context = ExprEffectContext {
         in_defer: false,
+        in_http2_join_arguments: false,
         retry_generic_arguments: true,
         incomplete_argument: None,
         uses: &environment.uses,

@@ -25,16 +25,15 @@ impl ExprEffectCollector<'_, '_, '_> {
                 push_unique_effect(self.inferred, effect);
             }
             params[0] = Type::Unknown;
-            return Some(EffectCallContext::admitted(
-                params.into(),
-                Some(bindings),
-                &admission,
-            ));
+            return Some(
+                EffectCallContext::admitted(params.into(), Some(bindings), &admission)
+                    .with_http2_arguments(),
+            );
         }
         // A rejected invocation keeps the fixed contexts for evaluating its
         // arguments, but does not publish scratch completions or effects.
         let (mut params, _) = http2_join_signature::<Type>(None);
         params[0] = Type::Unknown;
-        Some(EffectCallContext::parameters(params.into()))
+        Some(EffectCallContext::parameters(params.into()).with_http2_arguments())
     }
 }

@@ -151,6 +151,33 @@ fn http2_join_adapter_infers_private_result_and_effects_in_core() {
             &["stdio"],
         ),
         (
+            "effectful spawn in stream block",
+            "fn work() -> Int effects [stdio]\n stdio::println(\"job\")\n 1\nend\n",
+            PARAMS,
+            adapter_call(
+                "worker, begin\n let launched: Task<Int> = task::spawn(work)\n stream\nend, listener",
+            ),
+            &["stdio", "concurrency"],
+        ),
+        (
+            "effectful spawn_with in listener block",
+            "fn work(n: Int) -> Int effects [stdio]\n stdio::println(\"job\")\n n\nend\n",
+            PARAMS,
+            adapter_call(
+                "worker, stream, begin\n let launched: Task<Int> = task::spawn_with(work, 1)\n listener\nend",
+            ),
+            &["stdio", "concurrency"],
+        ),
+        (
+            "effectful job expression in stream block",
+            "fn work() -> Int effects [stdio]\n stdio::println(\"job\")\n 1\nend\n",
+            PARAMS,
+            adapter_call(
+                "worker, begin\n let launched: Task<Int> = task::spawn(begin\n work\n end)\n stream\nend, listener",
+            ),
+            &["stdio", "concurrency"],
+        ),
+        (
             "time in worker block",
             "",
             PARAMS,
@@ -188,12 +215,62 @@ fn http2_join_adapter_infers_private_result_and_effects_in_core() {
     }
 }
 
+#[test]
+fn http2_join_adapter_uses_the_declared_operation_result() {
+    const SUPPLY: &str = "pub effect Supply\n worker() -> Task<Int>\nend\n";
+    for (case, prefix, worker) in [
+        ("direct perform worker", "", "perform Supply::worker()"),
+        (
+            "previously bound perform worker",
+            "let worker = perform Supply::worker()\n",
+            "worker",
+        ),
+    ] {
+        let call = adapter_call(&format!("{worker}, stream, None"));
+        let public = adapter_caller(
+            veln_stdlib::PACKAGE_NAME,
+            &format!(
+                "{SUPPLY}pub fn direct(stream: NetStream) -> {RESULT} effects [Supply, net::IO, concurrency]\n {prefix} let joined = {call}\n joined\nend\n"
+            ),
+        );
+        assert_adapter_core(case, &public, &["std::caller::Supply"]);
+    }
+    let wrapped = adapter_call("begin\n perform Supply::worker()\nend, stream, None");
+    let private =
+        format!("{SUPPLY}fn direct(stream: NetStream)\n let joined = {wrapped}\n joined\nend\n");
+    assert_private_adapter_signature("private perform worker", &private, &["std::caller::Supply"]);
+
+    let job_setup = "pub effect Supply\n job() -> fn() -> Int effects [stdio]\nend\n";
+    let spawn = adapter_call(
+        "worker, begin\n let launched: Task<Int> = task::spawn(perform Supply::job())\n stream\nend, listener",
+    );
+    for (case, declaration) in [
+        (
+            "public perform job",
+            format!(
+                "pub fn direct({PARAMS}) -> {RESULT} effects [Supply, stdio, net::IO, concurrency]"
+            ),
+        ),
+        ("private perform job", format!("fn direct({PARAMS})")),
+    ] {
+        let module = adapter_caller(
+            veln_stdlib::PACKAGE_NAME,
+            &format!("{job_setup}{declaration}\n let joined = {spawn}\n joined\nend\n"),
+        );
+        assert_adapter_core(case, &module, &["std::caller::Supply", "stdio"]);
+    }
+}
+
 fn assert_private_adapter_signature(case: &str, definitions: &str, argument_effects: &[&str]) {
-    let result = CoreType::result(CoreType::int(), CoreType::named("JoinError", Vec::new()));
     let module = adapter_caller(veln_stdlib::PACKAGE_NAME, definitions);
-    let diagnostics = analyze_surface_module(&module);
+    assert_adapter_core(case, &module, argument_effects);
+}
+
+fn assert_adapter_core(case: &str, module: &SurfaceModule, argument_effects: &[&str]) {
+    let result = CoreType::result(CoreType::int(), CoreType::named("JoinError", Vec::new()));
+    let diagnostics = analyze_surface_module(module);
     assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
-    let lowered = lower_checked_surface_module(&module);
+    let lowered = lower_checked_surface_module(module);
     assert!(
         lowered.diagnostics.is_empty(),
         "{case}: {:#?}",
@@ -213,7 +290,8 @@ fn assert_private_adapter_signature(case: &str, definitions: &str, argument_effe
     expected_effects.sort_unstable();
     expected_effects.dedup();
     assert_eq!(effects, expected_effects, "{case}");
-    assert_lowered_adapter_binding(case, &direct.body[0], &result);
+    let joined = &direct.body[direct.body.len() - 2];
+    assert_lowered_adapter_binding(case, joined, &result);
 }
 
 fn assert_public_caller_requires_adapter_effects(
@@ -284,6 +362,12 @@ fn http2_join_adapter_does_not_reinfer_an_independently_incomplete_worker() {
             "worker",
             "",
         ),
+        (
+            "independently incomplete local read in worker block",
+            "let worker = task::spawn(work)",
+            "begin\n worker\nend",
+            "",
+        ),
     ] {
         let call = adapter_call(&format!("{arg}, stream, None"));
         let module = adapter_caller(
@@ -312,6 +396,29 @@ fn http2_join_adapter_does_not_reinfer_an_independently_incomplete_worker() {
             "{case}"
         );
     }
+}
+
+#[test]
+fn http2_argument_inference_does_not_extend_private_selection_outside_the_adapter() {
+    let source = SourceFile::new(
+        "main.veln",
+        "fn run(left: Receiver<Int>, right: Receiver<Int>)\n channel::select(left, right)\nend\n\
+         pub fn main(left: Receiver<Int>, right: Receiver<Int>) -> () effects [concurrency]\n let _ = run(left, right)\nend\n",
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let module = lower_surface_ast(&parsed.tree);
+    assert!(analyze_surface_module(&module).is_empty());
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.ir.is_none());
+    assert!(
+        lowered
+            .diagnostics
+            .iter()
+            .any(|d| d.id == "core.type_incomplete"),
+        "{:?}",
+        lowered.diagnostics,
+    );
 }
 
 fn adapter_call(args: &str) -> String {

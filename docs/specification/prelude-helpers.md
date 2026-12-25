@@ -73,11 +73,12 @@ For an `Int`-returning job, the worker argument can supply `Task<Int>` using
 `task::spawn(work)`, `task::spawn<Int>(work)`, or `task::spawn_with(work, 1)`
 for a job with an `Int` parameter. This also works when the spawn is in a
 block within the worker argument and that block yields the spawned task.
-This inference is local to the adapter's worker argument. It does not complete
-a worker from an earlier binding or a separate function whose inferred type
-is already incomplete. A non-task operand or a task whose item type remains
-unresolved is rejected during surface checking, even when the expected result
-specifies the item type. The second and third arguments must be assignable to
+Only the worker argument determines the adapter's item type. A `perform`
+worker expression can supply that type from the selected operation's declared
+result. The adapter does not complete a worker from an earlier binding or a
+separate function whose inferred type is already incomplete. Surface checking
+rejects a non-task operand or a task whose item type remains unresolved, even
+when the expected result specifies the item type. The second and third arguments must be assignable to
 `NetStream` and `Option<NetListener>`, respectively.
 
 Only an admitted invocation requires `std::net::IO` and `concurrency`. An
@@ -88,12 +89,14 @@ For example, if the stream has the wrong type but a listener expression is
 valid using the expected `Option<NetListener>` type, the listener expression
 still contributes its own effects.
 
-A block argument can call a typed builtin before yielding a value of the
-required type. The call's parameter types apply in both public bodies and
-inferred private bodies. For example, `stdio::println("evaluated")` adds
-`stdio`, and `time::monotonic_ms()` adds `time`, to the two adapter effects
-when the arguments are admitted. `task::cancel(worker)` requires `concurrency`,
-which is already present if the adapter invocation is admitted.
+A block in any of the three arguments can call a typed builtin before yielding
+its required value. Both public and inferred private bodies use the builtin's
+parameter types. For `task::spawn` and `task::spawn_with`, these types include
+the job's effect row, whether the job is a function name or an expression
+that produces a function. Spawning a job with `stdio` in a stream block
+retains `stdio` on the caller even when the block yields the stream rather
+than the task. This argument checking does not extend private inference
+outside the adapter arguments.
 
 A correctly typed block tail does not make up for a rejected call earlier in
 the block. For example, if the worker block creates a channel with
