@@ -1,4 +1,5 @@
 mod dependencies;
+mod explicit_calls;
 mod http2_join;
 
 pub(super) use dependencies::collect_expr_effect_dependencies;
@@ -376,34 +377,7 @@ impl ExprEffectCollector<'_, '_, '_> {
                 effect_value_type_for_expr(callee, self.context)
             && !signature.type_parameters.is_empty()
         {
-            let Some(instance) = explicit_effect_instance(callee, self.context) else {
-                // Recover only the parameter-checking path admitted by the
-                // body, preserving individually known written substitutions.
-                let arguments = self.context.explicit_calls.recovery_arguments(
-                    callee,
-                    signature,
-                    self.context.current_module,
-                    self.context.current_package,
-                    self.context.bindings.caller(),
-                )?;
-                return Some(recovered_explicit_argument_context(
-                    signature,
-                    arguments,
-                    args.len(),
-                ));
-            };
-            if instance.target_name != signature.target_name {
-                return None;
-            }
-            let (effects, call) = instantiate_explicit_call_effects(
-                &instance,
-                signature,
-                args,
-                self.context,
-                expected,
-            )?;
-            self.push_all(&effects);
-            Some(call)
+            self.collect_explicit_generic_effects(callee, signature, args, expected)
         } else if matches!(callee.kind, ExprKind::NamePath { .. }) || !is_http2_join_path(segments)
         {
             self.collect_named_call_effects(segments, args, expected)

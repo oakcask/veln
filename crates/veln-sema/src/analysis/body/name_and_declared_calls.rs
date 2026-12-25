@@ -564,15 +564,53 @@ impl<'a> FunctionChecker<'a> {
                 .iter()
                 .map(|(_, expected, actual, _)| (&expected.ty, actual)),
         );
+        let admission = self.check_io_provider_state_arguments(
+            &inferred,
+            &origin,
+            &row_substitutions,
+            valid_arity,
+        );
+        if let Some(admission) = admission {
+            self.record_call_effects(expr, &origin, &admission);
+            let return_type = instantiate_effect_rows_in_type(&return_type, &row_substitutions);
+            return Some(if operation == "state" {
+                self.record_io_provider_state_type(expr, callee, return_type)
+            } else {
+                return_type
+            });
+        }
+        Some(if call_bound_row.is_some() {
+            Type::Unknown
+        } else {
+            return_type
+        })
+    }
+
+    fn record_io_provider_state_type(&mut self, expr: &Expr, callee: &Expr, ty: Type) -> Type {
+        let Ok(ground) = crate::semantic_model::GroundType::try_from(ty.clone()) else {
+            self.reject_incomplete_call_fact(callee);
+            return Type::Unknown;
+        };
+        self.checked_call_types.state.insert(expr.node_id, ground);
+        ty
+    }
+
+    fn check_io_provider_state_arguments(
+        &mut self,
+        inferred: &[InferredCallArgument<'_>],
+        origin: &CallOrigin,
+        row_substitutions: &crate::effect_rows::EffectRowSubstitutions,
+        valid_arity: bool,
+    ) -> Option<crate::types::admission::Admission> {
         let valid_arguments =
-            self.check_inferred_call_arguments(&inferred, &origin, &row_substitutions, None);
+            self.check_inferred_call_arguments(inferred, origin, row_substitutions, None);
         let admission = crate::types::admission::admit(
             valid_arity,
             inferred.iter().all(|(_, _, _, valid)| *valid),
             inferred
                 .iter()
                 .map(|(_, expected, actual, _)| (&expected.ty, actual)),
-            &row_substitutions,
+            row_substitutions,
             &self.environment.adts,
         );
         #[cfg(test)]
@@ -585,7 +623,7 @@ impl<'a> FunctionChecker<'a> {
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {
             body.decision(
-                &origin,
+                origin,
                 valid_arity,
                 admission.as_ref(),
                 inferred
@@ -593,24 +631,7 @@ impl<'a> FunctionChecker<'a> {
                     .map(|(arg, _, actual, valid)| (*arg, actual, *valid)),
             );
         }
-        if let Some(admission) = admission {
-            self.record_call_effects(expr, &origin, &admission);
-            let return_type = instantiate_effect_rows_in_type(&return_type, &row_substitutions);
-            if operation == "state" {
-                let Ok(ground) = crate::semantic_model::GroundType::try_from(return_type.clone())
-                else {
-                    self.reject_incomplete_call_fact(callee);
-                    return Some(Type::Unknown);
-                };
-                self.checked_call_types.state.insert(expr.node_id, ground);
-            }
-            return Some(return_type);
-        }
-        Some(if call_bound_row.is_some() {
-            Type::Unknown
-        } else {
-            return_type
-        })
+        admission
     }
 
     pub(super) fn declared_call_is_standard_prelude(&self, callee: &Expr) -> bool {

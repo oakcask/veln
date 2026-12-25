@@ -69,26 +69,35 @@ fn check_arguments(
         context.adts,
     );
     let recovery_only = arguments.result_refusal();
-    if admission.is_some() {
-        context.bindings.commit_inference_transaction();
-    } else {
-        let changed = context.bindings.inference_transaction_has_changes();
-        context.bindings.rollback_inference_transaction();
-        if changed
-            && context
-                .checked_http2_spawns
-                .as_ref()
-                .is_some_and(|spawns| !spawns.is_empty())
-        {
-            collect_independent_argument_spawns(args, &params, context);
-        }
-        context.accepted = false;
-    }
+    finish_argument_transaction(args, &params, admission.is_some(), context);
     let outcome = PrivateExprInference {
         recovery_only,
         ..PrivateExprInference::successful(result)
     };
     (outcome, admission.map(|admission| (params, admission)))
+}
+
+fn finish_argument_transaction(
+    args: &[impl Borrow<Expr>],
+    params: &[Type],
+    admitted: bool,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) {
+    if admitted {
+        context.bindings.commit_inference_transaction();
+        return;
+    }
+    let changed = context.bindings.inference_transaction_has_changes();
+    context.bindings.rollback_inference_transaction();
+    if changed
+        && context
+            .checked_http2_spawns
+            .as_ref()
+            .is_some_and(|spawns| !spawns.is_empty())
+    {
+        collect_independent_argument_spawns(args, params, context);
+    }
+    context.accepted = false;
 }
 
 // After rollback, effects of a valid sibling still count, but not evidence
@@ -200,7 +209,29 @@ pub(super) fn infer_argument_builtin(
     ))
 }
 
-pub(super) fn infer_spawn_argument_call(
+pub(super) fn infer_applied_spawn_argument_call(
+    callee: &Expr,
+    args: &[Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<Type> {
+    let signature = |job: Option<&Type>, context: &PrivateSignatureInferContext<'_, '_>| {
+        crate::call_resolution::type_applied_concurrency_signature(callee, expected, job, |ty| {
+            context.canonicalize_annotation_type(ty)
+        })
+    };
+    // The annotation index validates each written type; the call shape
+    // also needs a supported number of type arguments.
+    signature(None, context)?;
+    Some(
+        infer_spawn_argument_call(callee, args, context, |job, context| {
+            signature(job, context).expect("validated task type application has a signature")
+        })
+        .ty,
+    )
+}
+
+fn infer_spawn_argument_call(
     callee: &Expr,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,

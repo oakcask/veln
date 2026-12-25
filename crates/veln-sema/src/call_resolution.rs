@@ -340,20 +340,7 @@ fn core_name_path_call_signature(
         });
     }
     if concurrency_origin(segments, callee).is_some() {
-        let (params, return_type) = core_concurrency_signature(
-            segments,
-            expected,
-            crate::effects::receive_evidence(segments, evidence.first, evidence.second),
-            None,
-            None,
-        )?;
-        return Some(CoreCallSignature {
-            target: CoreCallTarget::ConcurrencyBuiltin(segments.join("::")),
-            params,
-            variadic: None,
-            return_type,
-            callsite: false,
-        });
+        return core_concurrency_call_signature(segments, expected, evidence);
     }
     if standard_library_origin(segments, callee).is_some() {
         let (params, return_type) = core_standard_library_signature(segments)?;
@@ -379,6 +366,27 @@ fn core_name_path_call_signature(
         BindingCallSignature::Missing => {}
     }
     core_function_call_signature(segments, expected, evidence, resolution)
+}
+
+fn core_concurrency_call_signature(
+    segments: &[String],
+    expected: Option<&CoreType>,
+    evidence: CallArgumentEvidence<'_, CoreType>,
+) -> Option<CoreCallSignature> {
+    let (params, return_type) = core_concurrency_signature(
+        segments,
+        expected,
+        crate::effects::receive_evidence(segments, evidence.first, evidence.second),
+        None,
+        None,
+    )?;
+    Some(CoreCallSignature {
+        target: CoreCallTarget::ConcurrencyBuiltin(segments.join("::")),
+        params,
+        variadic: None,
+        return_type,
+        callsite: false,
+    })
 }
 
 fn qualified_core_prelude_builtin_call_signature(

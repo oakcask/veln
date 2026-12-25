@@ -211,23 +211,7 @@ fn infer_private_compiler_known_call(
         && context.in_http2_join_arguments
         && crate::effects::task_creation_call(segments)
     {
-        // The annotation index validates each written type; the call shape
-        // also needs a supported number of type arguments.
-        crate::call_resolution::type_applied_concurrency_signature(callee, expected, None, |ty| {
-            context.canonicalize_annotation_type(ty)
-        })?;
-        return Some(
-            http2_join::infer_spawn_argument_call(callee, args, context, |job, context| {
-                crate::call_resolution::type_applied_concurrency_signature(
-                    callee,
-                    expected,
-                    job,
-                    |ty| context.canonicalize_annotation_type(ty),
-                )
-                .expect("validated task type application has a signature")
-            })
-            .ty,
-        );
+        return http2_join::infer_applied_spawn_argument_call(callee, args, expected, context);
     }
     context.bindings.begin_inference_transaction();
     let handle = args.first().map(|arg| context.infer(arg, None));
