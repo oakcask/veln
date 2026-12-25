@@ -563,7 +563,9 @@ invocation begins, the destination is not invoked and the record is counted as
 unresolved. An unresolved record host call that already began can finish after
 that report returns, but its completion cannot change health, release or retry
 work, start another record, or start the summary. A record call contract failure
-applies the same interrupted accounting and frozen-report rules.
+propagates through the shutdown caller. The worker's cleanup still applies the
+same interrupted accounting and freezes the report for later shutdown and
+health calls; it does not attempt later records or the summary.
 
 An already-started record or summary host call can append destination bytes
 after interrupted shutdown returns. The call can have committed only a prefix
@@ -579,8 +581,9 @@ enabled destination reports `Accepted` when it accepts the summary and
 failure. The summary attempt follows every record attempt, including when the
 record and diagnostic destinations identify the same output. A rejected
 summary does not change exporter health. A contract-failing summary attempt is
-a rejected unconfirmed attempt: shutdown freezes `Interrupted` with
-`Rejected` and does not retry.
+a rejected unconfirmed attempt. The contract failure propagates through the
+shutdown caller, while worker cleanup freezes `Interrupted` with `Rejected`
+for later shutdown and health calls and does not retry the summary.
 
 If interruption wins after the worker prepares an enabled summary call but
 before destination invocation begins, the destination is not invoked and the

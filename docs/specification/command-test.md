@@ -128,9 +128,10 @@ the test runner, it observes a general runtime failure, not a violated
 contract. The runner observes the same kind of failure when ordinary `Int`
 division or remainder receives zero at runtime, or when a shift receives a
 count outside `0..63`.
-A worker's division by zero can instead be observed as an `Err(JoinError)` by
-[`task::join`](effects.md#concurrency-calls). Closed scalar expressions use the
-shared [typed-IR folding boundary](types.md#closed-scalar-expression-folding).
+A worker's division by zero propagates through
+[`task::join`](effects.md#concurrency-calls). If that failure reaches the test
+runner, it remains a general runtime failure. Closed scalar expressions use
+the shared [typed-IR folding boundary](types.md#closed-scalar-expression-folding).
 
 For a general runtime failure without a runtime expectation, human `test`
 prints `not ok NAME` to stdout and reports the process exit status on stderr.
