@@ -17,7 +17,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   # renovate: datasource=github-releases depName=nextest-rs/nextest versioning=semver extractVersion=^cargo-nextest-(?<version>.*)$
-  NEXTEST_VERSION: "0.9.146"
+  NEXTEST_VERSION: "0.9.155"
   # renovate: datasource=github-releases depName=taiki-e/cargo-llvm-cov
   LLVM_COV_VERSION: "0.9.1"
   # Partition only targets whose prior test runtime exceeds this budget.
